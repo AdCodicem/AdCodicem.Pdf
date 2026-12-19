@@ -9,7 +9,8 @@ namespace AdCodicem.Pdf.Benchmarks.Comparison;
 /// </summary>
 /// <remarks>
 /// AdCodicem.Pdf repairs through <c>PdfRepairer</c>: a rebuild, the full rewrite the others write, and the conservative
-/// repair, an incremental update over the original bytes that no other library offers. iText and PdfPig rebuild the index
+/// repair, an incremental update over the original bytes that no other library offers; and a rebuild whose analysis leaves
+/// out the content rules, which decode every stream to report the data lost (#1069). iText and PdfPig rebuild the index
 /// as they open the file, then rewrite it as <see cref="RewriteBenchmarks"/> does; PDFsharp does not rebuild an index, and
 /// its row shows where it gives up.
 /// </remarks>
@@ -31,6 +32,9 @@ public class RepairBenchmarks
 
     [Benchmark(Description = "AdCodicem.Pdf (conservative)")]
     public long AdCodicemConservative() => AdCodicemScenarios.Repair(_bytes, new CountingStream(), rebuild: false);
+
+    [Benchmark(Description = "AdCodicem.Pdf (rebuild, content not checked)")]
+    public long AdCodicemWithoutContent() => AdCodicemScenarios.Repair(_bytes, new CountingStream(), rebuild: true, checkContent: false);
 
     [Benchmark(Description = "PdfPig (rebuilds page by page)")]
     public long PdfPig() => PdfPigScenarios.Rewrite(_bytes, new CountingStream());

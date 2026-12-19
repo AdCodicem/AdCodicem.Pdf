@@ -158,6 +158,12 @@ public class ServiceResultTests
 
         var rebuilt = new PdfRepairReport(PdfRepairMode.Rebuild, [], [], [], new PdfDiagnostics());
         (rebuilt.Revision, rebuilt.IsEmpty, rebuilt.LeavesFaults).Should().Be(((int?)null, true, false));
+        rebuilt.SkippedRuleIds.Should().BeEmpty("none was given");
+
+        var skipped = new List<PdfValidationRuleId>(ValidationProfile.Structural.ContentRuleIds);
+        var quick = new PdfRepairReport(PdfRepairMode.Rebuild, [], [], [], skippedRuleIds: skipped);
+        skipped.Clear();
+        quick.SkippedRuleIds.Should().Equal(ValidationProfile.Structural.ContentRuleIds);
     }
 
     [Fact]
@@ -192,6 +198,8 @@ public class ServiceResultTests
         FluentActions.Invoking(() => new PdfRepairReport(PdfRepairMode.Rebuild, [], [], [], revision: 0)).Should().Throw<ArgumentException>()
             .WithParameterName("revision");
         FluentActions.Invoking(() => new PdfRepairReport(PdfRepairMode.Conservative, [], [], [], bytesWritten: -1)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => new PdfRepairReport(PdfRepairMode.Conservative, [], [], [], skippedRuleIds: [PdfValidationRuleId.ObjectReferenceMissing]))
+            .Should().Throw<ArgumentException>().WithParameterName("skippedRuleIds");
     }
 
     [Fact]

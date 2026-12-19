@@ -163,6 +163,13 @@
         }
       }
     },
+    "skippedRules": {
+      "description": "PdfRepairReport.SkippedRuleIds: the rules the analysis left out, the content rules under --no-content; a stream whose data does not decode is then not reported. Absent from the output of a version that predates it, which left none out.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "diagnostics": {
       "description": "What the save reported (PdfRepairReport.Diagnostics).",
       "$ref": "#/$defs/diagnostics"

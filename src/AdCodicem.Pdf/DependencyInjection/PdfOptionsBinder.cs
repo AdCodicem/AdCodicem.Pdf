@@ -62,6 +62,7 @@ internal static class PdfOptionsBinder
     [
         new(nameof(PdfRepairOptions.Mode), static (options, section) => options with { Mode = Named<PdfRepairMode>(section) }),
         new(nameof(PdfRepairOptions.AllowInvalidatingSignatures), static (options, section) => options with { AllowInvalidatingSignatures = Boolean(section) }),
+        new(nameof(PdfRepairOptions.IncludeContentRules), static (options, section) => options with { IncludeContentRules = Boolean(section) }),
     ];
 
     /// <summary>

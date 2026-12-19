@@ -54,8 +54,9 @@ public sealed class PdfRepairer : IPdfRepairer
     /// </returns>
     /// <remarks>
     /// The document is validated as <see cref="PdfValidator.Validate"/> validates it, within its reader's limits: what a guard
-    /// leaves unread is not planned for, as it is not validated. A canceled analysis leaves the document as usable as a
-    /// canceled validation does.
+    /// leaves unread is not planned for, as it is not validated. The content rules run as
+    /// <see cref="PdfRepairOptions.IncludeContentRules"/> says, which changes what the plan leaves alone, never how it answers
+    /// a finding it keeps. A canceled analysis leaves the document as usable as a canceled validation does.
     /// <para>
     /// A document whose change set holds edits is refused: the repair's save would write them, and the plan would no longer
     /// be the whole of what the repair changes. Save the edits, open the file saved, and repair that.
@@ -72,7 +73,7 @@ public sealed class PdfRepairer : IPdfRepairer
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public PdfRepairPlan Analyze(IPdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
-        AnalyzeUnder(PdfDocument.Of(document), new OperationMonitor(progress, cancellationToken), Options.Mode);
+        AnalyzeUnder(PdfDocument.Of(document), new OperationMonitor(progress, cancellationToken), Options.Mode, Options.IncludeContentRules);
 
     /// <summary>Applies <paramref name="plan"/>, writing the repaired file into <paramref name="output"/>.</summary>
     /// <param name="plan">A plan <see cref="Analyze"/> made, of a document unchanged since.</param>
@@ -166,7 +167,8 @@ public sealed class PdfRepairer : IPdfRepairer
     IPdfRepairPlan IPdfRepairer.Analyze(IPdfDocument document, IProgress<PdfProgress>? progress, CancellationToken cancellationToken) =>
         Analyze(document, progress, cancellationToken);
 
-    internal static PdfRepairPlan AnalyzeUnder(PdfDocument document, OperationMonitor monitor, PdfRepairMode mode = PdfRepairMode.Conservative)
+    internal static PdfRepairPlan AnalyzeUnder(
+        PdfDocument document, OperationMonitor monitor, PdfRepairMode mode = PdfRepairMode.Conservative, bool includeContentRules = true)
     {
         ArgumentNullException.ThrowIfNull(document);
         document.ThrowIfDisposed();
@@ -179,7 +181,7 @@ public sealed class PdfRepairer : IPdfRepairer
 
         var rebuild = mode == PdfRepairMode.Rebuild;
         var version = document.ChangeVersion;
-        var validation = new PdfValidator(new PdfValidatorOptions { Profile = ValidationProfile.Structural })
+        var validation = new PdfValidator(new PdfValidatorOptions { Profile = ValidationProfile.Structural, IncludeContentRules = includeContentRules })
             .ValidateUnder(document, monitor);
 
         // Each operation counts its checks on from where the one before stopped, so that a test cancels at each in turn.
@@ -629,7 +631,8 @@ public sealed class PdfRepairer : IPdfRepairer
             lost.AsReadOnly(),
             result.Diagnostics,
             revision,
-            result.BytesWritten);
+            result.BytesWritten,
+            plan.Validation.SkippedRuleIds);
     }
 
     /// <summary>The objects of <paramref name="unproduced"/> no stream of <paramref name="streams"/> holds.</summary>

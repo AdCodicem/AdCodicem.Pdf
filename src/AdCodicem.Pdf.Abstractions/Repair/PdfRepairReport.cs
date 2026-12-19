@@ -22,6 +22,7 @@ public sealed class PdfRepairReport
     /// The index of the revision a conservative repair appended, or null: always null for a rebuild.
     /// </param>
     /// <param name="bytesWritten">The number of bytes the repaired file holds.</param>
+    /// <param name="skippedRuleIds">The rules the analysis left out, or null for none.</param>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="applied"/>, <paramref name="leftAlone"/> or <paramref name="losses"/> is null, or holds a null.
     /// </exception>
@@ -29,7 +30,10 @@ public sealed class PdfRepairReport
     /// <paramref name="mode"/> is not one of <see cref="PdfRepairMode"/>, or <paramref name="revision"/> or
     /// <paramref name="bytesWritten"/> is negative.
     /// </exception>
-    /// <exception cref="ArgumentException"><paramref name="revision"/> is given for a rebuild.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="revision"/> is given for a rebuild, or a skipped rule is not one of the structural profile's content
+    /// rules (<see cref="ValidationProfile.ContentRuleIds"/>), the only ones an analysis leaves out.
+    /// </exception>
     public PdfRepairReport(
         PdfRepairMode mode,
         IEnumerable<PdfRepairRemedy> applied,
@@ -37,7 +41,8 @@ public sealed class PdfRepairReport
         IEnumerable<PdfRepairLoss> losses,
         PdfDiagnostics? diagnostics = null,
         int? revision = null,
-        long bytesWritten = 0)
+        long bytesWritten = 0,
+        IEnumerable<PdfValidationRuleId>? skippedRuleIds = null)
         : this(
             mode,
             CopyOf(applied, nameof(applied)),
@@ -45,7 +50,8 @@ public sealed class PdfRepairReport
             CopyOf(losses, nameof(losses)),
             diagnostics ?? new PdfDiagnostics(),
             Checked(mode, revision, bytesWritten),
-            bytesWritten)
+            bytesWritten,
+            SkippedOf(skippedRuleIds))
     {
     }
 
@@ -56,7 +62,8 @@ public sealed class PdfRepairReport
         IReadOnlyList<PdfRepairLoss> losses,
         PdfDiagnostics diagnostics,
         int? revision,
-        long bytesWritten)
+        long bytesWritten,
+        IReadOnlyList<PdfValidationRuleId> skippedRuleIds)
     {
         Mode = mode;
         Applied = applied;
@@ -65,6 +72,7 @@ public sealed class PdfRepairReport
         Diagnostics = diagnostics;
         Revision = revision;
         BytesWritten = bytesWritten;
+        SkippedRuleIds = skippedRuleIds;
     }
 
     /// <summary>Gets how the repaired file was written.</summary>
@@ -119,6 +127,17 @@ public sealed class PdfRepairReport
     /// <summary>Gets the number of bytes the repaired file holds.</summary>
     public long BytesWritten { get; }
 
+    /// <summary>
+    /// Gets the rules the analysis left out, in the profile's order: the structural profile's content rules when
+    /// <see cref="PdfRepairOptions.IncludeContentRules"/> left them out, none otherwise.
+    /// </summary>
+    /// <remarks>
+    /// A rule left out found nothing because it looked at nothing: with the content rules left out, a stream whose data does
+    /// not decode is in neither <see cref="LeftAlone"/> nor <see cref="Losses"/>, and <see cref="LeavesFaults"/> does not
+    /// count it.
+    /// </remarks>
+    public IReadOnlyList<PdfValidationRuleId> SkippedRuleIds { get; }
+
     /// <summary>Gets a value indicating whether the repair applied no remedy and lost nothing.</summary>
     public bool IsEmpty => Applied.Count == 0 && Losses.Count == 0;
 
@@ -165,6 +184,36 @@ public sealed class PdfRepairReport
         }
 
         return copy.AsReadOnly();
+    }
+
+    /// <summary>Copies the rules a caller gives the public constructor as left out, refusing one no analysis leaves out.</summary>
+    private static System.Collections.ObjectModel.ReadOnlyCollection<PdfValidationRuleId> SkippedOf(IEnumerable<PdfValidationRuleId>? skippedRuleIds)
+    {
+        var copy = skippedRuleIds is null ? [] : new List<PdfValidationRuleId>(skippedRuleIds);
+        var content = ValidationProfile.Structural.ContentRuleIds;
+
+        foreach (var ruleId in copy)
+        {
+            if (!Contains(content, ruleId))
+            {
+                throw new ArgumentException($"An analysis leaves out the structural profile's content rules only, not {ruleId}.", nameof(skippedRuleIds));
+            }
+        }
+
+        return copy.AsReadOnly();
+
+        static bool Contains(IReadOnlyList<PdfValidationRuleId> ruleIds, PdfValidationRuleId ruleId)
+        {
+            foreach (var candidate in ruleIds)
+            {
+                if (candidate == ruleId)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     /// <summary>Checks the mode, the revision and the length a caller gives the public constructor, and returns the revision.</summary>

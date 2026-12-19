@@ -153,6 +153,21 @@ foreach (var exclusion in report.LeftAlone)
 }
 ```
 
+## Repair faster, without checking the streams
+
+The analysis decodes every stream it reaches, so that a stream whose data does not decode is reported with the page it draws. Where
+time counts more than that report — a batch that only needs the files readable again —, leave the content rules out:
+
+```csharp
+var quick = new PdfRepairer(new PdfRepairOptions { IncludeContentRules = false });
+var report = quick.Apply(quick.Analyze(document), "repaired.pdf");
+```
+
+The plan answers the same findings with the same remedies. What changes is the report: a stream whose data does not decode
+— its Flate data turned corrupt — is no longer among the losses, though one the file cuts short still is, the structure
+telling; and `report.SkippedRuleIds` names the rules left out, so that a report read later says the streams were not
+checked.
+
 ## Tell whether faults remain
 
 `report.IsEmpty` says the repair changed nothing and lost nothing; it does not say the file is sound. `report.LeavesFaults`
