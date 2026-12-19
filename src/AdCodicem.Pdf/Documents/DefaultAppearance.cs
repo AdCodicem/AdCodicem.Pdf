@@ -200,7 +200,7 @@ internal static class DefaultAppearance
         {
             var value = (byte)character;
 
-            if (PdfCharacters.NameVerbatim.Contains(value))
+            if (PdfCharacters.IsNameVerbatim(value))
             {
                 written.Add(value);
             }
