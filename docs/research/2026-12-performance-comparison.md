@@ -310,6 +310,9 @@ PGO's own: a static profile closes it except on the decoding, once the tool that
 The feature comparison still calls PDFsharp MIT; its 6.5, which these benchmarks use, is AGPL-3.0 and refuses every call
 until a license is loaded: [#1068](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1068).
 
+**Since.** The comparison gives PDFsharp's 6.5 license: the AGPL or a commercial one, which the application loads in code
+before it creates, opens or saves a document.
+
 ## Reproducing it
 
 The comparison project's README gives the commands. The `Comparison benchmarks` workflow runs the three parts on three
