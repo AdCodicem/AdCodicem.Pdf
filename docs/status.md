@@ -34,7 +34,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   call, walks locals rather than its fields, and inlines the number parser and the comment skipper; Native AOT goes from
   1.05–1.67 times the JIT to 1.01–1.33 (opening the form 1.46), the JIT gains up to 21 %, and `adpdf`, compiled for
   speed as well, 14 to 19 % on the command line. A static profile would close the rest except on the decoding; `dotnet-pgo`,
-  which writes it, is not published: [#1078], under M23. Next: [#1069], then [#1068].
+  which writes it, is not published: [#1078], under M23. [#1069] is paid in [#1080] (2026-12-19, the maintainer's
+  choice: the content rules kept by default, an option to leave them out): `PdfRepairOptions.IncludeContentRules` and
+  `adpdf repair --no-content` leave them out of a repair's analysis, and `PdfRepairReport.SkippedRuleIds` names the rules
+  left out; the plan answers the findings it keeps as it would, but a stream whose data does not decode and a change made
+  after a signature go unreported. The damaged Word document's repair goes from 20.1 to 2.4 ms that way, ahead of iText's
+  13.7; checked, it stays behind until [#810]. Next: [#1068].
 - **Last milestone closed**: **M06 — Pages and case-file assembly** (`docs/milestones/M06.md`), on 2026-12-18: its exit
   criteria ticked, the remote rows on `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree `main`
   holds at `525aeef` once it merged, with all 242 remote documents, and every issue filed under the
@@ -2682,3 +2687,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1076]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1076
 [#1078]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1078
 [#1079]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1079
+[#1080]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1080

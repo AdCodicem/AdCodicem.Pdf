@@ -7,6 +7,30 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-19 — A repair's analysis may leave the content rules out ([#1069], [#1080])
+
+- **The question.** [#1069]: the damaged Word document's repair took 20 ms against iText's 13.7, most of it in the
+  analysis's content rules, which decode every stream and give the repair no remedy. The maintainer first chose to skip
+  them by default; told that `stream.data-lost` feeds the report's lost streams, chose to keep them by default, with an
+  option to leave them out, the report saying so.
+- **The option.** `PdfRepairOptions.IncludeContentRules`, true by default, bound from configuration like the others;
+  `adpdf repair --no-content`. The analysis passes it to the structural validation, so the plan's `Validation` names the
+  rules left out, and `PdfRepairReport.SkippedRuleIds` carries them into the report: the tool's text ends with a line
+  saying the content was not checked, and its JSON gains `skippedRules`, optional in the schema.
+- **What changes.** No content rule has a remedy, so the plan answers the findings it keeps as it would. A stream the file
+  cuts short is a fault of its structure, reported as lost either way; one the file holds whole whose data does not
+  decode is reported only by the content rules, as are the changes made after a signature. Left out, both go unreported,
+  and the exit code can be 0 where the default gives 1.
+- **The report's constructor** refuses a skipped rule that is not a content rule, or that a finding applied or left alone
+  names, as the validation report does.
+- **Measured** (short job, confirmed by the default job, one machine): the Word document 20.1 to 2.39 ms, the CFR 3.05 to
+  0.88, the two other damaged files 21 to 28 % faster; allocations down by up to a quarter. On the Word document the
+  content rules only add five warnings of malformed data, left alone: same remedies, same losses. Checked, the repair
+  stays behind iText until [#810].
+- **Review.** One round, no blocker nor major: the documentation said "the same remedies", true only within the
+  validator's finding capacity, and named the streams alone; both corrected. Mutation over the report's new checks: see
+  the pull request.
+
 ## 2026-12-19 — The lexer's hot calls made direct under Native AOT ([#1072], [#1079])
 
 - **The question.** [#1072]: once warm, Native AOT ran the library up to 1.7 times slower than the JIT, mostly for want
@@ -6495,3 +6519,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1076]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1076
 [#1078]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1078
 [#1079]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1079
+[#1080]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1080
