@@ -34,8 +34,9 @@ internal ref struct PdfLexer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SkipWhitespaceAndComments()
     {
-        // The loops of the lexer walk locals, not its fields: a lexer is reached through a reference, so a field is read
-        // and written back at every byte, which Native AOT, with no profile to lay the loop out, paid for most (#1072).
+        // The loops that run over most of a file's bytes — this one, the name's and the regular run's — walk locals, not
+        // the lexer's fields: a lexer is reached through a reference, so a field is read and written back at every byte,
+        // which Native AOT, with no profile to lay the loop out, paid for most (#1072).
         var data = _data;
         var position = _position;
 

@@ -7,6 +7,31 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-19 — The lexer's hot calls made direct under Native AOT ([#1072], [#1079])
+
+- **The question.** [#1072]: once warm, Native AOT ran the library up to 1.7 times slower than the JIT, mostly for want
+  of dynamic PGO. The maintainer chose the code first, then static PGO measured; once measured, the code and a binary
+  compiled for speed in this change, static PGO left as debt.
+- **The profile.** `perf` over a Native AOT driver of the comparison scenarios, against the JIT with and without its
+  profile. Most of the gap was in the lexer: `SearchValues<byte>.Contains` per byte stayed a virtual call behind a check
+  that `PdfCharacters` was initialized, and `IsRegular` was not inlined; the loops read and wrote the lexer's fields
+  through `this` at every byte; `PdfNumberParser.TryParse`, `Accumulate` and `SkipWhitespaceAndComments` stayed calls.
+  Without a profile, ILC inlines no small method across an assembly unless it is marked.
+- **The code.** `PdfCharacters` classifies a byte in a 256-entry table, its three tests marked `AggressiveInlining`;
+  `Whitespace` stays a `SearchValues<byte>` for span searches, and the two sets only per-byte tests used are gone.
+  The lexer's loops walk locals and write the position once; the number parser, its accumulator and the comment skipper
+  are inlined. `PdfCharactersTests` holds every byte's classes to ISO 32000's sets. The rebuild's scan still inlines
+  `PdfLexer.Read` (the inlining check of [#374]).
+- **Measured** (short job, one machine, allocations unchanged). Native AOT against the JIT, before 1.05 to 1.67, after
+  1.01 to 1.33, opening the form 1.46; Native AOT up to 40 % faster, the JIT up to 21 %. Opening the journal under Native
+  AOT comes level with iText. `adpdf` is compiled for speed (`OptimizationPreference=Speed`), 0 to 4 % on its own for
+  6 % more size: with the code, 14 to 19 % faster on the command line.
+- **Static PGO.** `dotnet-pgo` is published neither on nuget.org nor on the .NET tools feed; built from the runtime's
+  `release/11.0`, a profile over the corpus brought Native AOT level with the JIT or ahead but on the decoding. Left
+  with its recipe and figures in [#1078], under M23, until the tool ships.
+- **Coverage.** The one line the patch leaves uncovered is the lexer's defensive branch for a run that consumes nothing,
+  which no input reaches and which stays.
+
 ## 2026-12-19 — adpdf Native AOT per platform, its executables on every release ([#1071], [#1036], [#1075])
 
 - **The question.** [#1071]: `dotnet tool install` gave every machine the framework-dependent tool, which pays the JIT,
@@ -6468,3 +6493,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1074]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1074
 [#1075]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1075
 [#1076]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1076
+[#1078]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1078
+[#1079]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1079

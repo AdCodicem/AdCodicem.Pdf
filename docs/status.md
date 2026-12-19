@@ -29,7 +29,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   8 MiB stack, without which the musl executable read every document as nested too deep, and CI holds every executable
   to the .NET tool over the corpus on its system. Filed under M23: [#1074] (the Windows and macOS executables are not
   code-signed), [#1076] (a library caller on the main thread under Native AOT on musl meets the same stack misread).
-  Next: [#1072], then [#1069], then [#1068].
+  [#1072] is paid in [#1079] (2026-12-19, the maintainer's choice: the code, then static PGO measured and left): the
+  lexer tests a byte's class in a 256-entry table rather than a `SearchValues<byte>`, which Native AOT left a virtual
+  call, walks locals rather than its fields, and inlines the number parser and the comment skipper; Native AOT goes from
+  1.05–1.67 times the JIT to 1.01–1.33 (opening the form 1.46), the JIT gains up to 21 %, and `adpdf`, compiled for
+  speed as well, 14 to 19 % on the command line. A static profile would close the rest but on the decoding; `dotnet-pgo`,
+  which writes it, is not published: [#1078], under M23. Next: [#1069], then [#1068].
 - **Last milestone closed**: **M06 — Pages and case-file assembly** (`docs/milestones/M06.md`), on 2026-12-18: its exit
   criteria ticked, the remote rows on `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree `main`
   holds at `525aeef` once it merged, with all 242 remote documents, and every issue filed under the
@@ -2675,3 +2680,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1074]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1074
 [#1075]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1075
 [#1076]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1076
+[#1078]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1078
+[#1079]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1079

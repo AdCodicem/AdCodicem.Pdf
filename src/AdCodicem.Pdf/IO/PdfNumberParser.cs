@@ -53,8 +53,9 @@ internal static class PdfNumberParser
     /// </param>
     /// <param name="isReal">Whether the number is a real: written with a period, or an integer past a <see cref="long"/>.</param>
     /// <returns>Whether the text is a number.</returns>
-    // Inlined into the lexer, its one hot caller, as the JIT does from its profile: Native AOT, which has none, left it a
-    // call that writes its three results through references (#1072).
+    // Inlined into the lexer, its hot caller, as the JIT does from its profile: Native AOT, which has none, left it a call
+    // that writes its three results through references (#1072). The header's backward read inlines it too, which the
+    // rebuild's scan carries, and still inlines the lexer's Read there (#374).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryParse(ReadOnlySpan<byte> text, out long integer, out double real, out bool isReal)
     {
