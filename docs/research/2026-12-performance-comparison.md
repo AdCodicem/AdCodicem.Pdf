@@ -237,12 +237,47 @@ per runtime identifier, Native AOT where it is built and framework-dependent els
 would take the fast binary: [#1071](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1071), a decision on what a release
 publishes and attests.
 
+**Since.** [#1075](https://github.com/AdCodicem/AdCodicem.Pdf/pull/1075) packs the tool that way: `dotnet tool install`
+takes the Native AOT executable on `linux-x64`, `linux-musl-x64`, `win-x64` and `osx-arm64`, the framework-dependent tool
+elsewhere, and every release and prerelease attaches the four executables.
+
 ### Native AOT once warm
 
 An application published with Native AOT runs the library up to 1.7 times slower than under the JIT — 1.07 to 1.74 on
 every path but the repair, up to 1.31 there —, mostly for want of dynamic PGO. A profile under Native AOT would show which calls the JIT's profile devirtualizes; where a few carry
 it, they can be made direct, and static PGO — a profile gathered over the corpus and given to the compiler — measured
 against it: [#1072](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1072).
+
+**Since.** A profile of the Native AOT binary put most of the gap in the lexer, which Native AOT compiles without the
+JIT's profile: it tested every byte's class with a `SearchValues<byte>`, a virtual call the JIT devirtualizes and
+inlines and Native AOT does not, behind a check that the class had been initialized; its loops read and wrote the lexer's
+fields at every byte; and the number parser and the comment skipper stayed calls.
+[#1079](https://github.com/AdCodicem/AdCodicem.Pdf/pull/1079) tests a byte in a 256-entry table, walks locals, and
+inlines the number parser, its accumulator and the comment skipper. Measured before and after on one machine, in a run
+of its own whose `main`, at 7016806, gives other figures than the run above (BenchmarkDotNet's short job, allocations
+unchanged):
+
+| Scenario | Native AOT, against the JIT, before | After | Native AOT, after against before |
+|---|---:|---:|---:|
+| Open, page count | 1.37× to 1.67× | 1.05× to 1.33×, the form 1.46× | 0.60× to 0.97× |
+| Decode every page | 1.09× to 1.42× | 1.04× to 1.22× | 0.75× to 0.93× |
+| Merge, by default and pages only | 1.22× to 1.25× | 1.03× to 1.18× | 0.83× to 0.93× |
+| Every other page | 1.24× to 1.53× | 1.09× to 1.21× | 0.76× to 0.95× |
+| Edit, in full and incremental | 1.21× to 1.50× | 1.04× to 1.24× | 0.74× to 0.91× |
+| Rewrite unchanged | 1.26× to 1.51× | 1.12× to 1.31× | 0.72× to 0.94× |
+| Repair | 1.05× to 1.48× | 1.01× to 1.30× | 0.81× to 1.01× |
+
+The JIT gains too, up to 21 % on the opening and the rewrite, its profile having inlined most of it already.
+On the repair the short job's JIT ran 0.91× to 1.17× its time before; measured again with the default job, it runs 0.93×
+to 1.03×, within its noise, which accounts for part of the repair row's narrowing.
+Against the other libraries, an estimate, since they were not run again: the report's Native AOT time for opening the
+journal, 5.7 ms, scaled by this run's gain, or its JIT time scaled by this run's JIT gain and ratio, comes to 4.1 to
+4.3 ms against iText's 4.4, level within the noise; splitting the three short documents and repairing the Word document
+stay behind. The `adpdf` binary,
+compiled for speed as well (`OptimizationPreference=Speed`, 6 % larger), runs 14 to 19 % faster on the command line, in
+a run of its own: 13.5 ms against 16.6 to read the journal's information, 78 against 94 to merge four documents. What remains is dynamic
+PGO's own: a static profile closes it except on the decoding, once the tool that writes one is published
+([#1078](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1078)).
 
 ### Not gaps
 

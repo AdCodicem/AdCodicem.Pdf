@@ -487,7 +487,7 @@ internal sealed class PdfObjectSerializer
             var room = sink.Room(3);
             var value = (byte)character;
 
-            if (PdfCharacters.NameVerbatim.Contains(value))
+            if (PdfCharacters.IsNameVerbatim(value))
             {
                 room[0] = value;
                 sink.Advance(1);

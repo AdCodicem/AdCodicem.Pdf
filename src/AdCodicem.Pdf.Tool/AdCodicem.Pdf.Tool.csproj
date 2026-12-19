@@ -31,6 +31,9 @@
        every build's included, download the host's AOT compiler and runtime packs. -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'any'">
     <PublishAot>true</PublishAot>
+    <!-- Compiled for speed rather than blended: the executable runs a whole document through the reader, and is some 6 %
+         larger for it (#1072). -->
+    <OptimizationPreference>Speed</OptimizationPreference>
     <!-- A native binary: neither its debug symbols, nor the libraries' managed symbols and XML documentation, which it does
          not read, go into its package. NuGet's symbol server takes portable PDBs only, so it carries no symbol package. -->
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>

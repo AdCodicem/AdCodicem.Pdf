@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace AdCodicem.Pdf.IO;
 
@@ -52,6 +53,10 @@ internal static class PdfNumberParser
     /// </param>
     /// <param name="isReal">Whether the number is a real: written with a period, or an integer past a <see cref="long"/>.</param>
     /// <returns>Whether the text is a number.</returns>
+    // Inlined into the lexer, its hot caller, as the JIT does from its profile: Native AOT, which has none, left it a call
+    // that writes its three results through references (#1072). The header's backward read inlines it too, which the
+    // rebuild's scan carries, and still inlines the lexer's Read there (#374).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryParse(ReadOnlySpan<byte> text, out long integer, out double real, out bool isReal)
     {
         integer = 0;
@@ -135,6 +140,9 @@ internal static class PdfNumberParser
     }
 
     /// <summary>Adds a digit to the mantissa while it still fits a <see cref="ulong"/>; past that, only says it no longer does.</summary>
+    // Inlined, so that the mantissa and its flag stay in registers rather than behind the references a call takes: Native
+    // AOT, with no profile to tell it the loop is hot, left it a call (#1072).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void Accumulate(ref ulong mantissa, ref bool fits, byte character)
     {
         var digit = (ulong)(character - '0');

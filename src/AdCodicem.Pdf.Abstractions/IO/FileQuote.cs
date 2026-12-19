@@ -181,7 +181,7 @@ internal static class FileQuote
     /// <summary>Writes a byte as itself when a writer would, as <c>#xx</c> otherwise, and returns how many characters it wrote.</summary>
     private static int Write(byte value, Span<char> destination)
     {
-        if (PdfCharacters.NameVerbatim.Contains(value))
+        if (PdfCharacters.IsNameVerbatim(value))
         {
             destination[0] = (char)value;
             return 1;

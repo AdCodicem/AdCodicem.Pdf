@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace AdCodicem.Pdf.IO;
 
 /// <summary>
@@ -29,29 +31,38 @@ internal ref struct PdfLexer
     public readonly bool IsAtEnd => _position >= _data.Length;
 
     /// <summary>Skips white space and comments, leaving the position on the next significant byte.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SkipWhitespaceAndComments()
     {
-        while (_position < _data.Length)
+        // The loops that run over most of a file's bytes — this one, the name's and the regular run's — walk locals, not
+        // the lexer's fields: a lexer is reached through a reference, so a field is read and written back at every byte,
+        // which Native AOT, with no profile to lay the loop out, paid for most (#1072).
+        var data = _data;
+        var position = _position;
+
+        while (position < data.Length)
         {
-            var current = _data[_position];
+            var current = data[position];
 
             if (PdfCharacters.IsWhitespace(current))
             {
-                _position++;
+                position++;
                 continue;
             }
 
             if (current != (byte)'%')
             {
-                return;
+                break;
             }
 
             // A comment runs to the end of the line; both line endings occur in the wild. Searched a vector at a time
             // rather than walked a byte at a time: the walk ran about a tenth slower once the 11.0.1xx compiler wrote
             // its loop (#491), and a comment is the longest run of bytes the lexer passes over without a token.
-            var end = _data[_position..].IndexOfAny((byte)'\r', (byte)'\n');
-            _position = end < 0 ? _data.Length : _position + end;
+            var end = data[position..].IndexOfAny((byte)'\r', (byte)'\n');
+            position = end < 0 ? data.Length : position + end;
         }
+
+        _position = position;
     }
 
     /// <summary>Reads the next token and advances past it.</summary>
@@ -141,40 +152,46 @@ internal ref struct PdfLexer
         var start = _position;
         _position++; // the solidus
 
+        var data = _data;
         var valueStart = _position;
-        while (_position < _data.Length && PdfCharacters.IsRegular(_data[_position]))
+        var end = valueStart;
+        while (end < data.Length && PdfCharacters.IsRegular(data[end]))
         {
-            _position++;
+            end++;
         }
 
-        return new PdfToken(PdfTokenKind.Name, start, _position, _data[valueStart.._position]);
+        _position = end;
+        return new PdfToken(PdfTokenKind.Name, start, end, data[valueStart..end]);
     }
 
     private PdfToken ReadRegularRun()
     {
+        var data = _data;
         var start = _position;
-        while (_position < _data.Length && PdfCharacters.IsRegular(_data[_position]))
+        var end = start;
+        while (end < data.Length && PdfCharacters.IsRegular(data[end]))
         {
-            _position++;
+            end++;
         }
 
-        if (_position == start)
+        if (end == start)
         {
             // A delimiter the switch did not claim. Skip it so the caller cannot loop forever.
-            _position++;
+            _position = start + 1;
             return new PdfToken(PdfTokenKind.Unknown, start, _position);
         }
 
-        var text = _data[start.._position];
+        _position = end;
+        var text = data[start..end];
 
         if (PdfNumberParser.TryParse(text, out var integer, out var real, out var isReal))
         {
             return isReal
-                ? new PdfToken(PdfTokenKind.Real, start, _position, integer, real)
-                : new PdfToken(PdfTokenKind.Integer, start, _position, integer, integer);
+                ? new PdfToken(PdfTokenKind.Real, start, end, integer, real)
+                : new PdfToken(PdfTokenKind.Integer, start, end, integer, integer);
         }
 
-        return new PdfToken(PdfTokenKind.Keyword, start, _position, text);
+        return new PdfToken(PdfTokenKind.Keyword, start, end, text);
     }
 
     private PdfToken ReadLiteralString()
