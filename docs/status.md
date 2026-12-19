@@ -39,7 +39,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `adpdf repair --no-content` leave them out of a repair's analysis, and `PdfRepairReport.SkippedRuleIds` names the rules
   left out; the plan answers the findings it keeps as it would, but a stream whose data does not decode and a change made
   after a signature go unreported. The damaged Word document's repair goes from 20.1 to 2.4 ms that way, ahead of iText's
-  13.7; checked, it stays behind until [#810]. Next: [#1068].
+  13.7; checked, it stays behind until [#810]. [#1068] is paid in [#1081] (2026-12-19): the feature comparison gives
+  PDFsharp's license from 6.5, the AGPL or a commercial one, loaded in code, checked by two independent passes. Next:
+  [#1076].
 - **Last milestone closed**: **M06 — Pages and case-file assembly** (`docs/milestones/M06.md`), on 2026-12-18: its exit
   criteria ticked, the remote rows on `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree `main`
   holds at `525aeef` once it merged, with all 242 remote documents, and every issue filed under the
@@ -2688,3 +2690,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1078]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1078
 [#1079]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1079
 [#1080]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1080
+[#1081]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1081
