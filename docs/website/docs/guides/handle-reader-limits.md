@@ -72,6 +72,34 @@ var trusted = new PdfReaderOptions { Limits = PdfReaderLimits.Unbounded };
 Never use it for uploads: under it, a file can make the reader hold whatever it asks for, up to about 2 GB per
 stream or object, and an index of two billion entries.
 
+## Read on a thread with a larger stack
+
+One bound is not a limit: the stack of the thread that reads. A document whose objects nest deeper than it leaves room
+for reports `limit.nesting-depth`, or `limit.nested-loads`, with a message that names the stack rather than a property:
+
+```text
+Warning limit.nesting-depth at 1187: An array nested inside 0 others reads as null, and what it holds is not read.
+The thread's stack had no room for more; read the document from a thread with a larger stack.
+```
+
+No `PdfReaderLimits` property lifts it. Run the work on a thread you start with an explicit stack size:
+
+```csharp
+var reading = new Thread(() =>
+{
+    using var document = new PdfReader().Open(path);
+    Process(document);
+}, maxStackSize: 8 * 1024 * 1024);
+
+reading.Start();
+reading.Join();
+```
+
+An application published with Native AOT for `linux-musl` (Alpine) needs it on the process's main thread for every
+document, as the [code's reference](../reference/api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitNestingDepth)
+explains: a console program, or a container's entry point that reads before it starts a host. ASP.NET Core's requests
+run on the pool's threads, which are not affected.
+
 ## Refuse the document instead
 
 To refuse a document rather than read part of it, set `ThrowOnLimit`, and reaching a limit throws a

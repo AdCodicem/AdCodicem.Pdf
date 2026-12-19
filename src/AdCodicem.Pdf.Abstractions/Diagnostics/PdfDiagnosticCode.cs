@@ -780,6 +780,13 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// deeper than the thread's stack leaves the parser room for: the container past the bound reads as null — an array
     /// element, or a dictionary's key dropped — and the object is one a guard cut. Reported once for each place.
     /// </summary>
+    /// <remarks>
+    /// The stack's case says so in its message, and no limit lifts it: the remedy is a thread with a larger stack, started
+    /// with an explicit size. An application published with Native AOT for <c>linux-musl</c> meets it on the process's main
+    /// thread with any document: the runtime takes that stack to be the few pages it has touched, so its check of the room
+    /// left fails before the first nested object, whatever <c>ulimit -s</c> or <c>DOTNET_DefaultStackSize</c> say. A thread
+    /// the application starts, and the pool's threads, have the size they were given.
+    /// </remarks>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitNestingDepth = Known(PdfDiagnosticCodes.LimitNestingDepth);
 
