@@ -1,6 +1,6 @@
 ---
 title: Read or refuse a document that reaches a limit
-description: Raise the limit a report names, read trusted documents without limits, or refuse a document rather than read part of it.
+description: Raise the limit a report names, read on a thread with a larger stack, read trusted documents without limits, or refuse a document rather than read part of it.
 ---
 
 # Read or refuse a document that reaches a limit
@@ -71,6 +71,47 @@ var trusted = new PdfReaderOptions { Limits = PdfReaderLimits.Unbounded };
 
 Never use it for uploads: under it, a file can make the reader hold whatever it asks for, up to about 2 GB per
 stream or object, and an index of two billion entries.
+
+## Read on a thread with a larger stack
+
+One bound is not a limit: the stack of the thread that reads. A document whose objects nest deeper than it leaves room
+for — under raised limits, or on a thread short of stack — reports `limit.nesting-depth`, or `limit.nested-loads`, with
+a message that names the stack rather than a property:
+
+```text
+Warning limit.nesting-depth at 1187: An array nested inside 412 others reads as null, and what it holds is not read.
+The thread's stack had no room for more; read the document from a thread with a larger stack.
+```
+
+No `PdfReaderLimits` property lifts it; under `ThrowOnLimit` it throws as a limit does, and the exception's `LimitName`
+still names `MaxNestingDepth` or `MaxNestedLoads`, which raising does not help. Run the work on a thread you start with an
+explicit stack size, and handle there what it throws, which would otherwise end the process:
+
+```csharp
+using AdCodicem.Pdf.Diagnostics;
+
+var reading = new Thread(() =>
+{
+    try
+    {
+        using var document = new PdfReader().Open(path);
+        Process(document);
+    }
+    catch (PdfException exception)
+    {
+        Reject(path, exception.Message);
+    }
+}, maxStackSize: 8 * 1024 * 1024);
+
+reading.Start();
+reading.Join();
+```
+
+An application published with Native AOT for `linux-musl` (Alpine) needs it on the process's main thread for every
+document, whose first array or dictionary reads as nested too deep there
+([`limit.nesting-depth`](../reference/api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitNestingDepth)):
+a console program, or a container's entry point that reads before it starts a host. ASP.NET Core's requests run on the
+pool's threads, which are not affected.
 
 ## Refuse the document instead
 
