@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Extracts every assembly and every native executable the packages ship, so that the provenance attestation can name
-# them as subjects next to the .nupkg and .snupkg files.
+# Extracts every assembly the packages ship, so that the provenance attestation can name them as subjects next to the
+# .nupkg and .snupkg files.
 #
 # Usage: package-assemblies.sh <packages-dir> <output-dir>
 #
@@ -13,10 +13,11 @@
 # Each package is extracted into a directory of its own, so that two packages shipping an assembly of the
 # same name never overwrite each other.
 #
-# A tool's Native AOT package ships one native executable, which has no extension on Linux and macOS: it is the
-# entry point its DotnetToolSettings.xml names for the executable runner, extracted too, and the binary the
-# workflows attach to the GitHub Release (#1036). A tool's pointer package ships nothing to run: it only names the
-# platform packages.
+# A tool's Native AOT package ships no assembly but one native executable, the entry point its DotnetToolSettings.xml
+# names for the executable runner, which has no extension on Linux and macOS. It is checked to be there and extracted
+# with the rest, so that the package does not read as empty; the workflows attest it under the name the GitHub Release
+# attaches it by, the same bytes (release-binaries.sh, #1036). A tool's pointer package ships nothing to run: it only
+# names the platform packages.
 set -euo pipefail
 
 packages_dir="${1:?packages directory required}"

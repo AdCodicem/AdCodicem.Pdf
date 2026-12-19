@@ -109,8 +109,8 @@ instance, or if the signer is not that workflow. Earlier previews, `0.1.1-previe
 Every preview published after `0.2.0-preview.831` is also tagged `preview/<version>`, on the commit it was built
 from, and has a GitHub prerelease of that name whose notes list what changed since the previous preview, the
 security advisories it fixes included, and carrying the attestation bundle, `AdCodicem.Pdf.<version>.sigstore.json`,
-with `adpdf`'s executables;
-each package's `releaseNotes` links to it. The tag, the commit named by
+and, from the first preview built after [#1036](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1036), `adpdf`'s
+executables with their notices; each package's `releaseNotes` links to it. The tag, the commit named by
 the package's nuspec (`<repository commit="…">`) and the commit in the attestation are the same. Earlier previews
 have none of these, and are not given them after the fact.
 

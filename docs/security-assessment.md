@@ -58,10 +58,15 @@ Every way untrusted input reaches code that runs with someone's privileges.
 - **The NuGet restore is not locked** ([#43](https://github.com/AdCodicem/AdCodicem.Pdf/issues/43)): a transitive
   version can change between two restores of the same commit.
 - **The compiler of `adpdf`'s glibc executable comes from a mirror, by branch.** The images `pack-native.yml` links in
-  are pinned by digest, but clang and zlib come from AlmaLinux 8's repositories as they stand when the pack runs, and
+  are pinned by digest, but clang comes from AlmaLinux 8's repositories as they stand when the pack runs, and
   bash and jq from Alpine's: dnf and apk check the repositories' signatures, and nothing pins the versions. A
   compromised AlmaLinux signing key or build could change an executable that ships; the musl executable's toolchain is
   the SDK image's own, pinned with it.
+- **`adpdf`'s executables take a .NET servicing fix only when they are packed again.** They compile the runtime in,
+  zlib-ng and the other libraries that read a hostile document included: a fix reaches them with the next preview
+  that publishes, the `global.json` bump Renovate proposes being an input of the gate, or with a stable release's
+  dispatch. Between a .NET patch and the musl image's bump, that leg links the previous patch; if the patch changed
+  .NET's notices, `release-binaries.sh` stops the publish rather than attach one set for both.
 - **Some referees are pinned by branch, not by digest.** The `alpine:3.21` image is named by tag and its packages —
   qpdf, poppler, MuPDF, NSS, Python, Node, tzdata — by Alpine's stable branch, which takes security fixes only; the
   Python referees' wheels by exact version, not by hash; pdf.js by exact version and by the hashes its lock records. A compromised mirror could change what judges a test, never what

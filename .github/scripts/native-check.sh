@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Checks adpdf's Native AOT binary of one platform, as native-pack.sh published it, on a machine of its system: the
 # binary starts, reads the contract as written, and over every committed document answers as the dotnet tool does
-# (compare-tool.sh). ci.yml's legs of pack-native.yml run it, then keep the binary it copies to artifacts/adpdf.
+# (compare-tool.sh). ci.yml's legs of pack-native.yml run it, then keep the binary it copies to artifacts/adpdf; the
+# legs of a preview or a release, whose binary ships, check that it starts and reads the contract, in a minute.
 #
-# Usage: native-check.sh <rid> [image]
+# Usage: native-check.sh [--start-only] <rid> [image]
+#   --start-only  the start and the contract, not the comparison
 #   image  the image the binary was linked in (native-pack.sh). A glibc binary starts there, on the oldest C library it
 #          needs, and is compared on this runner, whose glibc is later; a musl binary is compared there, the dotnet
 #          tool built and run by the image's SDK, since the runner's C library is not musl.
@@ -12,6 +14,8 @@
 # its main thread's stack misread, and a check of its exit code alone let it through (#1075).
 set -euo pipefail
 
+start_only=false
+[[ "${1:-}" == --start-only ]] && { start_only=true; shift; }
 rid="${1:?runtime identifier required}"
 image="${2:-}"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -37,13 +41,13 @@ if [[ "$rid" == linux-musl-* ]]; then
   inner='set -eu
 apk add -q --no-cache bash >/dev/null
 status=0
-{ sh -c "$START" && dotnet build "$TOOL" -c Release -nologo -v quiet &&
-  bash .github/scripts/compare-tool.sh "$BINARY" "$DLL"; } || status=$?
+{ sh -c "$START" && { [ "$START_ONLY" = true ] || { dotnet build "$TOOL" -c Release -nologo -v quiet &&
+  bash .github/scripts/compare-tool.sh "$BINARY" "$DLL"; }; }; } || status=$?
 chown -R "$OWNER" /work/artifacts /work/src
 exit "$status"'
-  START="$start" TOOL="$tool" BINARY="$binary" DLL="$dll" OWNER="$(id -u):$(id -g)" docker run --rm --network host \
+  START="$start" START_ONLY="$start_only" TOOL="$tool" BINARY="$binary" DLL="$dll" OWNER="$(id -u):$(id -g)" docker run --rm --network host \
     -v "$root:/work" -w /work \
-    -e START -e TOOL -e BINARY -e DLL -e OWNER -e GITHUB_ACTIONS \
+    -e START -e START_ONLY -e TOOL -e BINARY -e DLL -e OWNER -e GITHUB_ACTIONS \
     -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true -e DOTNET_SKIP_FIRST_TIME_EXPERIENCE=true \
     -e HTTPS_PROXY -e https_proxy -e NO_PROXY -e no_proxy \
     "$image" sh -c "$inner"
@@ -55,5 +59,6 @@ if [[ -n "$image" ]]; then
 else
   sh -c "$start"
 fi
+[[ "$start_only" == false ]] || exit 0
 dotnet build "$tool" -c Release -nologo -v quiet
 .github/scripts/compare-tool.sh "$binary" "$dll"

@@ -25,9 +25,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   macOS lack `unzip -Z1` and `grep -P`: a leg checks only its file's name, and the set is checked whole on Linux.
 - **The musl executable misread every document.** Under Native AOT on musl the main thread's stack is taken to be the
   pages it has touched, so the runtime's check of the room left failed at once and every object read as nested too
-  deep; CI ran the binary and checked its exit code only. The tool now runs on a thread of its own with 8 MiB, and every
-  leg holds its executable to the .NET tool over the corpus (`native-check.sh`). A library caller on that main thread
-  meets the same ([#1076]).
+  deep; CI ran the binary and checked its exit code only. The tool now runs on a thread of its own with 8 MiB; in CI
+  every leg holds its executable to the .NET tool over the corpus (`native-check.sh`), and where the executable ships,
+  checks that it reads a contract as written. A library caller on that main thread meets the same ([#1076]).
 - **Checked.** Installed from a local feed: the pointer gives Ubuntu the glibc executable and Alpine the musl one, and
   `AdCodicem.Pdf.Tool.any` installs by name. `ci.yml`'s new `packages` job does the same on every pull request.
   `push-packages.sh` pushes a pointer after its platforms, which `push-scenarios.sh` now holds.
@@ -38,7 +38,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   package carries its dependencies: every tool package but the pointer now carries `NOTICE` and the model's license, the
   Native AOT ones .NET's license and notices too — the framework-dependent tool shipped without them before.
 - **Left.** The Windows and macOS executables are not code-signed ([#1074]); the glibc executable's compiler comes from
-  AlmaLinux's mirrors, by branch (`docs/security-assessment.md`, *Residual risks*).
+  AlmaLinux's mirrors, by branch, and a .NET servicing fix reaches the executables only when they are packed again
+  (`docs/security-assessment.md`, *Residual risks*).
 
 ## 2026-12-18 — How the library compares: libraries, command-line tools, JIT and Native AOT ([#1066], [#1070])
 

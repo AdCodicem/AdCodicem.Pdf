@@ -144,7 +144,8 @@ are pinned by digest, which Renovate moves; their tags are a person's change, bu
 Renovate moves within the feature band `global.json` pins, so that the musl leg packs with the SDK the others set up.
 In `ci.yml`, `pack-native.yml` checks each executable on its system (`.github/scripts/native-check.sh`): it starts,
 a glibc one in the image that linked it, reads a contract as written, and answers as the .NET tool does over the
-committed corpus (`.github/scripts/compare-tool.sh`); the four are kept as the run's artifacts for fourteen days.
+committed corpus (`.github/scripts/compare-tool.sh`); the four are kept as the run's artifacts for fourteen days. In a
+preview or a release, whose executables ship, each leg checks that its executable starts and reads the contract.
 `ci.yml`'s `packages` job then installs the tool from the whole set, as a user would, checks that the pointer gives
 `ubuntu-latest` the Native AOT executable, and copies out what a release attaches.
 
@@ -253,7 +254,10 @@ the reason and the package inputs that changed:
 - **repair**: a previous push stopped midway, so nuget.org has the base version for some packages only. The
   run packs that commit again at that version, tests included, pushes only the missing packages, and tags and
   publishes the prerelease of that version if the stopped run had not.
-  Whatever `HEAD` changed since waits for the next run: dispatch again once the repair is green.
+  Whatever `HEAD` changed since waits for the next run: dispatch again once the repair is green. The musl leg packs
+  in the SDK image `HEAD`'s `pack-native.yml` names: if `HEAD` moved it to a feature band other than the one the
+  repaired commit's `global.json` pins, `pack-native.yml`'s `platforms` job stops and says so. Point the image back
+  to that band in a pull request, let the repair run, then move it again.
 - **none**: nothing that ships changed. The tests, the pack, the notes and the push are skipped.
 
 Whatever it decided, a run whose jobs all succeeded redeploys the site, labeled with the version on nuget.org
@@ -448,8 +452,9 @@ completes the release semantic-release made.
   `release-packages` artifact through nuget.org's upload page.
 - **The tag exists but the draft does not** ("release not found" in the step that checks the tag and the draft).
   The run stopped between the two. Create a draft GitHub Release from the tag by hand, with that version's section
-  of `CHANGELOG.md` as its notes and the files of the run's `release-packages` artifact as its assets, then **Re-run
-  failed jobs**: it pushes, attests and publishes the draft.
+  of `CHANGELOG.md` as its notes and the files of the run's `release-packages` artifact and of its
+  `native-<version>-<rid>` artifacts, one a platform, as its assets, then **Re-run failed jobs**: it pushes, attests
+  and publishes the draft.
 - **The attest provenance or publish documentation job failed.** Use **Re-run failed jobs**: dispatching
   the release again would find nothing to release and skip both. Do not publish the draft by hand, or the
   release goes public without its bundle.

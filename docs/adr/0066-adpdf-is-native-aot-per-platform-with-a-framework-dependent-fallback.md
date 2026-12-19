@@ -57,3 +57,6 @@ We will pack `adpdf` Native AOT for `linux-x64`, `linux-musl-x64`, `win-x64` and
 - The glibc executable's compiler comes from AlmaLinux's mirrors, by branch (`docs/security-assessment.md`, *Residual
   risks*). Moving the floor past glibc 2.28, or the SDK's image to another Alpine release or feature band, is a
   person's change to a tag, never Renovate's, which moves the SDK image by its patch alone.
+- A servicing fix of the .NET runtime reaches the executables only when they are packed again: a preview takes it
+  with the `global.json` bump that Renovate proposes, a stable release with a dispatch (`docs/security-assessment.md`,
+  *Residual risks*).

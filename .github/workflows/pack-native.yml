@@ -98,12 +98,20 @@ jobs:
           set -euo pipefail
           # Computed before they are written: a failure inside "$( )" in an echo would not stop the step.
           listed="$("$RUNNER_TEMP/scripts/package-ids.sh" --native . | awk '{ print $2 }')"
+          pinned="$(jq -r '.sdk.version' global.json)"
           rids=() include='[]'
           for rid in $listed; do
             [[ "$rid" =~ ^[a-z0-9.-]+$ ]] || { echo "::error::'$rid' is not a runtime identifier." >&2; exit 1; }
             line="$(awk -v rid="$rid" '$1 == rid' <<<"$PLATFORMS")"
             [[ -n "$line" ]] || { echo "::error::The commit's tool lists $rid, which pack-native.yml has no runner for." >&2; exit 1; }
             read -r _ os image <<<"$line"
+            # The SDK image brings its own SDK, which builds the commit only within the feature band it pins: a repair
+            # of a commit older than a change of band stops here, rather than in the pack (docs/releasing.md).
+            if [[ "${image:-}" == mcr.microsoft.com/dotnet/sdk:* ]]; then
+              tag="${image#*:}" && sdk="${tag%%-*}"
+              [[ "${sdk%??}" == "${pinned%??}" ]] ||
+                { echo "::error::$rid packs in the SDK $sdk, not of the band of the $pinned the commit pins." >&2; exit 1; }
+            fi
             include="$(jq -c --arg rid "$rid" --arg os "$os" --arg image "${image:-}" '. + [{rid: $rid, os: $os, image: $image}]' <<<"$include")"
             rids+=("$rid")
           done
@@ -209,12 +217,17 @@ jobs:
           echo "artifact-id-$RID=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
           echo "sha256-$RID=$SHA256" >> "$GITHUB_OUTPUT"
 
+      # Over the corpus in CI; where the binary ships, that it starts and reads a contract as written.
       - name: Check the binary
-        if: inputs.ci
         env:
           RID: ${{ matrix.rid }}
           IMAGE: ${{ matrix.image }}
-        run: .github/scripts/native-check.sh "$RID" ${IMAGE:+"$IMAGE"}
+          FULL: ${{ inputs.ci }}
+        run: |
+          set -euo pipefail
+          scope=()
+          [[ "$FULL" == true ]] || scope=(--start-only)
+          .github/scripts/native-check.sh ${scope[@]+"${scope[@]}"} "$RID" ${IMAGE:+"$IMAGE"}
 
       # overwrite, for "Re-run all jobs", as above.
       - name: Keep the binary

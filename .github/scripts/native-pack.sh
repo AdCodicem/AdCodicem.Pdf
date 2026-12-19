@@ -11,7 +11,7 @@
 # A Native AOT binary needs the C library it was linked against, at the version of the machine that linked it or
 # later: linked on AlmaLinux 8, the linux-x64 binary needs glibc 2.28, where linked on ubuntu-latest it would need
 # 2.34, which RHEL 8 lacks. The musl binary is linked on Alpine 3.24, musl being another C library; it ran on Alpine
-# 3.17 and later when this was set up.
+# 3.15 and later when this was set up.
 #
 # The container runs as root, over a checkout another user owns: SourceLink, which writes the commit into each nuspec
 # for preview-gate.sh, reads the repository only once it is declared safe, as git does; and what the pack writes is

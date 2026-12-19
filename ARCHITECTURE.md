@@ -176,10 +176,10 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 - **`adpdf`'s Native AOT executables**, in the tool's platform packages and attached to each release, compile in the
   .NET runtime and libraries (MIT), with the third-party software they include, whose notices each such package carries
   under `licenses/dotnet/`, beside `NOTICE`, and each release attaches beside the executables. They link the system's C
-  library and OpenSSL's `libssl` dynamically, never ship them: the Linux ones are linked in pinned images, by digest,
-  which Renovate moves — AlmaLinux 8 (glibc 2.28, clang and zlib from its repositories), its tag never, and the .NET
-  SDK's Alpine 3.24 image for Native AOT (musl), its tag by the SDK's patch within the band `global.json` pins —,
-  `pack-native.yml`.
+  library dynamically and, on Linux, load OpenSSL's `libssl` when they run, never ship either: the Linux ones are
+  linked in pinned images, by digest, which Renovate moves — AlmaLinux 8 (glibc 2.28, clang from its repositories,
+  with zlib-devel, which the link does not use), its tag never, and the .NET SDK's Alpine 3.24 image for Native AOT
+  (musl), its tag by the SDK's patch within the band `global.json` pins —, `pack-native.yml`.
 - **The release tooling and the documentation site** are npm packages pinned by `package-lock.json` and installed
   with `npm ci --ignore-scripts`. GitHub Actions are pinned by commit SHA.
 - **Updates come from Renovate**, self-hosted, configured in `renovate.json`: a version is proposed once it has been
