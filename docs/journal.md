@@ -7,6 +7,27 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-19 — adpdf's executables stay unsigned; its distribution channels planned ([#1074], [#1089], [#1090])
+
+- **The question.** Before opening the Store account of [#1088], the maintainer asked whether comparable tools sign
+  their executables.
+- **What they do** (their official files' Authenticode signatures, read on 2026-12-19; `nuget.exe`, signed by
+  Microsoft, as the check's control). Not signed: qpdf 12.4.3, its installer and `qpdf.exe`; MuPDF 1.28.5,
+  `mutool.exe`, though Artifex is a company; PDFsharp 6.5.1 and PdfPig 0.1.16, their DLLs. pdfcpu 0.16.4 has no
+  signing step in its release configuration; its binary, on GitHub, was out of this session's reach. pdftk-java and
+  poppler publish no Windows binary. Signed: iText 9.8.2, dual-licensed (AGPL or commercial) and sold by Apryse, which
+  signs it.
+- **Decided** (the maintainer's choice). The executables stay unsigned, and `adpdf` is not offered on the Microsoft
+  Store; SignPath and the Store are set aside. [#1074] closes with this pull request, and says what would reopen it:
+  users blocked by SmartScreen or Smart App Control where a package manager does not help.
+- **The channels**, planned in [#1089]. Shipped: the .NET tool. Merged in [#1075] and due with the next preview: the
+  attested executables attached to each release. Next: the Homebrew tap ([#1084]); winget through a manifest in
+  winget-pkgs, which takes an unsigned portable executable ([#1085], retitled, no longer waiting on the Store); a
+  Scoop bucket of the project's own; a container image on GHCR; `.deb` and `.rpm` packages. Chocolatey and the AUR
+  wait for a user to ask; homebrew/core, Scoop's main bucket, nixpkgs and Alpine for their acceptance criteria. Every
+  channel installs the attested files, pulls where it can, so that this repository holds no secret, and is tested
+  before it publishes.
+
 ## 2026-12-19 — adpdf on Windows through the Microsoft Store, rather than SignPath ([#1074], [#1085], [#1088])
 
 - **The question.** Before applying to SignPath Foundation, the maintainer asked whether a signature was needed at
@@ -6616,3 +6637,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1085]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1085
 [#1086]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1086
 [#1088]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1088
+[#1089]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1089
+[#1090]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1090
