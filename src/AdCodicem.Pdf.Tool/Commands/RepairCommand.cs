@@ -20,7 +20,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         new("--allow-invalidating-signatures", null, null, "Write the repair even where it voids a signature.");
 
     private static readonly ToolOption NoContent =
-        new("--no-content", null, null, "Leave out the content rules, which decode the streams: faster, but a stream whose data does not decode goes unreported.");
+        new("--no-content", null, null, "Leave out the content rules, which decode the streams and check the changes made after a signature: faster, but neither is reported.");
 
     /// <inheritdoc/>
     public string Name => "repair";
@@ -166,7 +166,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         if (report.SkippedRuleIds.Count > 0)
         {
             writer.WriteLine();
-            writer.WriteLine($"Content not checked: {string.Join(", ", report.SkippedRuleIds)} left out; a stream whose data does not decode is not reported.");
+            writer.WriteLine($"Content not checked: {string.Join(", ", report.SkippedRuleIds)} left out; a stream whose data does not decode, and a change made after a signature, are not reported.");
         }
     }
 

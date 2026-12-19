@@ -32,7 +32,8 @@ public sealed class PdfRepairReport
     /// </exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="revision"/> is given for a rebuild, or a skipped rule is not one of the structural profile's content
-    /// rules (<see cref="ValidationProfile.ContentRuleIds"/>), the only ones an analysis leaves out.
+    /// rules (<see cref="ValidationProfile.ContentRuleIds"/>), the only ones an analysis leaves out, or names a finding
+    /// applied or left alone, so it ran.
     /// </exception>
     public PdfRepairReport(
         PdfRepairMode mode,
@@ -53,6 +54,21 @@ public sealed class PdfRepairReport
             bytesWritten,
             SkippedOf(skippedRuleIds))
     {
+        foreach (var remedy in Applied)
+        {
+            if (Contains(SkippedRuleIds, remedy.Finding.RuleId))
+            {
+                throw new ArgumentException($"The rule {remedy.Finding.RuleId} has a remedy applied, so it ran.", nameof(skippedRuleIds));
+            }
+        }
+
+        foreach (var exclusion in LeftAlone)
+        {
+            if (Contains(SkippedRuleIds, exclusion.Finding.RuleId))
+            {
+                throw new ArgumentException($"The rule {exclusion.Finding.RuleId} has a finding left alone, so it ran.", nameof(skippedRuleIds));
+            }
+        }
     }
 
     internal PdfRepairReport(
@@ -201,19 +217,20 @@ public sealed class PdfRepairReport
         }
 
         return copy.AsReadOnly();
+    }
 
-        static bool Contains(IReadOnlyList<PdfValidationRuleId> ruleIds, PdfValidationRuleId ruleId)
+    /// <summary>Tells whether <paramref name="ruleIds"/> holds <paramref name="ruleId"/>.</summary>
+    private static bool Contains(IReadOnlyList<PdfValidationRuleId> ruleIds, PdfValidationRuleId ruleId)
+    {
+        foreach (var candidate in ruleIds)
         {
-            foreach (var candidate in ruleIds)
+            if (candidate == ruleId)
             {
-                if (candidate == ruleId)
-                {
-                    return true;
-                }
+                return true;
             }
-
-            return false;
         }
+
+        return false;
     }
 
     /// <summary>Checks the mode, the revision and the length a caller gives the public constructor, and returns the revision.</summary>

@@ -2334,13 +2334,15 @@ public sealed class RepairTests
         var data = Flate(string.Concat(Enumerable.Repeat("BT /F1 12 Tf (A page whose data is lost) Tj ET\n", 80)));
         data[data.Length / 2] ^= 0xFF;
         data[(data.Length / 2) + 1] ^= 0xFF;
-        using var document = new PdfReader().Open(TwoPages("8 0 R").Stream(8, "/Filter /FlateDecode", data).BuildClassic(1, includeXRef: false));
+        var bytes = TwoPages("8 0 R").Stream(8, "/Filter /FlateDecode", data).BuildClassic(1, includeXRef: false);
+        using var checkedDocument = new PdfReader().Open(bytes);
+        using var quickDocument = new PdfReader().Open(bytes);
         var checking = new PdfRepairer(new PdfRepairOptions { Mode = mode });
         var quick = new PdfRepairer(new PdfRepairOptions { Mode = mode, IncludeContentRules = false });
         var content = ValidationProfile.Structural.ContentRuleIds;
 
-        var full = checking.Analyze(document, cancellationToken: Token);
-        var plan = quick.Analyze(document, cancellationToken: Token);
+        var full = checking.Analyze(checkedDocument, cancellationToken: Token);
+        var plan = quick.Analyze(quickDocument, cancellationToken: Token);
         var report = quick.Apply(plan, new MemoryStream(), cancellationToken: Token);
 
         plan.Remedies.Select(remedy => (remedy.Kind, remedy.Finding.RuleId, remedy.Finding.Location))

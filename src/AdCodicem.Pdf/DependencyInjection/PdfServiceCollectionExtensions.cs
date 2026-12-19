@@ -207,9 +207,9 @@ public static class PdfServiceCollectionExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="configuration">
     /// The section whose keys name the properties of <see cref="PdfRepairOptions"/>: <c>Mode</c>, the name of a
-    /// <see cref="PdfRepairMode"/>, and <c>AllowInvalidatingSignatures</c>. <see cref="PdfRepairOptions.DocumentId"/> is
-    /// not among them: a file identifier belongs to one document, never to every repair an application makes. A key
-    /// missing leaves its option as it was.
+    /// <see cref="PdfRepairMode"/>, <c>AllowInvalidatingSignatures</c> and <c>IncludeContentRules</c>.
+    /// <see cref="PdfRepairOptions.DocumentId"/> is not among them: a file identifier belongs to one document, never to
+    /// every repair an application makes. A key missing leaves its option as it was.
     /// </param>
     /// <returns>The service collection, to chain another call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configuration"/> is null.</exception>

@@ -279,7 +279,8 @@ public class ToolCommandTests
         text.ExitCode.Should().Be(ToolExitCode.Success);
         text.Output.Should().Contain("\nLost:\n  streamData              ", "the stream the file cut short is a fault of its structure, which the analysis still reads")
             .And.EndWith("\nContent not checked: stream.data-lost, stream.data-malformed, stream.checked-in-part, signature.forbidden-change, "
-                + "signature.unexplained-change, signature.checked-in-part left out; a stream whose data does not decode is not reported.\n");
+                + "signature.unexplained-change, signature.checked-in-part left out; a stream whose data does not decode, and a change made after a signature, "
+                + "are not reported.\n");
         using var document = JsonDocument.Parse(json.Output);
         document.RootElement.GetProperty("skippedRules").EnumerateArray().Select(rule => rule.GetString())
             .Should().Equal(ValidationProfile.Structural.ContentRuleIds.Select(rule => rule.Value));

@@ -164,6 +164,13 @@ public class ServiceResultTests
         var quick = new PdfRepairReport(PdfRepairMode.Rebuild, [], [], [], skippedRuleIds: skipped);
         skipped.Clear();
         quick.SkippedRuleIds.Should().Equal(ValidationProfile.Structural.ContentRuleIds);
+        new PdfRepairReport(
+                PdfRepairMode.Rebuild,
+                [new PdfRepairRemedy(PdfRepairRemedyKind.NullReference, Warning, "Writes null.")],
+                [new PdfRepairExclusion(Error, PdfRepairExclusionReason.NeedsRebuild)],
+                [],
+                skippedRuleIds: ValidationProfile.Structural.ContentRuleIds)
+            .SkippedRuleIds.Should().Equal(ValidationProfile.Structural.ContentRuleIds, "the findings are of rules that ran");
     }
 
     [Fact]
@@ -200,6 +207,14 @@ public class ServiceResultTests
         FluentActions.Invoking(() => new PdfRepairReport(PdfRepairMode.Conservative, [], [], [], bytesWritten: -1)).Should().Throw<ArgumentOutOfRangeException>();
         FluentActions.Invoking(() => new PdfRepairReport(PdfRepairMode.Conservative, [], [], [], skippedRuleIds: [PdfValidationRuleId.ObjectReferenceMissing]))
             .Should().Throw<ArgumentException>().WithParameterName("skippedRuleIds");
+
+        var lost = new PdfValidationFinding(
+            PdfValidationRuleId.StreamDataLost, PdfValidationSeverity.Error, PdfValidationLocation.OnPage((PdfPageIndex)1, new PdfObjectId(8)), "Data lost.");
+        var content = ValidationProfile.Structural.ContentRuleIds;
+        FluentActions.Invoking(() => new PdfRepairReport(PdfRepairMode.Rebuild, [], [new PdfRepairExclusion(lost, PdfRepairExclusionReason.NotRestorable)], [], skippedRuleIds: content))
+            .Should().Throw<ArgumentException>().WithParameterName("skippedRuleIds").WithMessage("*has a finding left alone*");
+        FluentActions.Invoking(() => new PdfRepairReport(PdfRepairMode.Rebuild, [new PdfRepairRemedy(PdfRepairRemedyKind.NullReference, lost, "d")], [], [], skippedRuleIds: content))
+            .Should().Throw<ArgumentException>().WithParameterName("skippedRuleIds").WithMessage("*has a remedy applied*");
     }
 
     [Fact]
