@@ -7,6 +7,28 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-19 — adpdf on Windows through the Microsoft Store, rather than SignPath ([#1074], [#1085], [#1088])
+
+- **The question.** Before applying to SignPath Foundation, the maintainer asked whether a signature was needed at
+  all, and whether a free and lighter way existed. SignPath's [terms](https://signpath.org/terms) ask for a manual
+  approval, by one of the project's approvers, of every release it signs, an executable already released, and a
+  reputation it checks; its certificate names the foundation, not the project, as publisher.
+- **What the alternatives say** (checked on 2026-12-19). The Microsoft Store signs the MSIX packages it distributes,
+  and an individual developer account has been free since September 2025, opened from
+  [storedeveloper.microsoft.com](https://storedeveloper.microsoft.com) with an identity check. An MSIX declares a
+  console command with an `AppExecutionAlias`. Winget installs Store apps through its `msstore` source. A .NET tool
+  needs no Authenticode signature: nuget.org signs the package, and its installed files carry no Mark of the Web, so
+  only an application control policy would stop it: AppLocker or App Control for Business (WDAC) in an organization,
+  or Smart App Control on a Windows 11 home device, which checks every unsigned executable whatever its origin.
+- **Decided** (the maintainer's choice). Windows: the Store, from the maintainer's individual account. CI is to build
+  the MSIX for each stable release and attach it, unsigned; the maintainer uploads it to Partner Center, so no Store
+  credential enters this repository. The release's `.exe` and the .NET tool stay unsigned. Winget: through `msstore`
+  once the Store lists `adpdf`, with no manifest of its own in winget-pkgs ([#1085]). SignPath: set aside. macOS:
+  unchanged, the tap of [#1084].
+- **Not done.** The MSIX itself: it needs the package identity Partner Center gives once the maintainer has reserved
+  the app's name. [#1074] lists the pull request's parts: `makeappx` on the Windows leg, an install test with a
+  throwaway certificate, the install guide's Windows section, the certification notes, and the OpenSSF evidence.
+
 ## 2026-12-19 — How adpdf's executables are signed and distributed, decided ([#1074], [#1084], [#1085], [#1086])
 
 - **The question.** [#1074]: the Windows and macOS executables that every release attaches from the first after
@@ -6593,3 +6615,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1084]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1084
 [#1085]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1085
 [#1086]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1086
+[#1088]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1088
