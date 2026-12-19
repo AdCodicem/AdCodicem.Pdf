@@ -23,7 +23,7 @@
       "url": "https://www.pdfsharp.com/",
       "stack": ".NET",
       "license": "AGPL-3.0 or commercial since 6.5 (MIT up to 6.2.4); the application must load one or the other in code",
-      "pricingModel": "Free under AGPL; otherwise a perpetual commercial license, unlimited developers and deployments, B2B only; paid support plans and PsX add-ons",
+      "pricingModel": "Free under AGPL; otherwise a perpetual commercial license covering the 6.5 and 7.0 lines, unlimited developers and deployments, B2B only; paid support plans and PsX add-ons",
       "runtime": "Fully managed (Core build); GDI+/WPF builds Windows-only",
       "htmlToPdf": "none",
       "maintenance": "Active (6.5.1 and 7.0 Preview 3, Dec 2026)",
@@ -35,6 +35,7 @@
         "https://docs.pdfsharp.net/General/License/License.html",
         "https://docs.pdfsharp.net/General/License/License-loading.html",
         "https://www.pdfsharp.com/Pricing",
+        "https://www.pdfsharp.com/Offers",
         "https://docs.pdfsharp.net/General/Overview/Whats-New.html",
         "https://docs.pdfsharp.net/PDFsharp/Overview/Features.html"
       ]

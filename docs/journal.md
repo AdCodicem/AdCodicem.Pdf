@@ -15,12 +15,15 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   and the repository: every 6.x up to 6.2.4, and 7.0 Preview 1, MIT; 6.5.0 and 7.0 Preview 2 (2026-10-14) onward, and
   MigraDoc with them, `AGPL-3.0-only` on nuget.org, a dual license with a commercial one in empira's own words.
   `PdfSharpLicense.SetAgplLicense()` or `LoadLicense()` must run first: the `PdfDocument`, `PdfReader` and `PdfWriter`
-  constructors throw `PdfSharpLicenseException` otherwise. The commercial license is perpetual, for unlimited developers
-  and deployments, sold to businesses only; support plans and PsX add-ons are sold apart. Latest: 6.5.1 and 7.0 Preview 3,
+  constructors throw `PdfSharpLicenseException` otherwise. The commercial license is perpetual, covers the 6.5 and 7.0
+  lines, for unlimited developers and deployments, sold to businesses only; support plans and PsX add-ons are sold apart. Latest: 6.5.1 and 7.0 Preview 3,
   2026-12-14.
 - **The change.** PDFsharp's entry gets its license, pricing model, maintenance, best use and sources, without a price,
   as the page asks; *When to choose something else* no longer calls it permissive; *How this page is kept honest* says
   when its entry was brought up to date; the tables are regenerated. The other products' facts keep their date.
+- **Review.** One round, no blocker nor major: the commercial license's cover of two release lines was missing, which
+  the code enforces; the support plans lacked their source; the page's opening sentence still dated every claim to
+  September. All corrected, with three wording nits.
 
 ## 2026-12-19 — A repair's analysis may leave the content rules out ([#1069], [#1080])
 

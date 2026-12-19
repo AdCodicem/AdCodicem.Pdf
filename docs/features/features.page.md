@@ -8,7 +8,7 @@ sidebar_position: 2
 What AdCodicem.Pdf does today, what it will do and in which milestone, and how it compares with the PDF
 libraries a .NET team usually weighs against it. Every state below comes from the
 [roadmap](/project/roadmap); every claim about another product comes from that product's own public
-documentation, as found on {{asOf}}, and cites it.
+documentation, as found on {{asOf}} — PDFsharp's license, pricing and maintenance on 2026-12-19 —, and cites it.
 
 :::warning A young library
 
@@ -80,10 +80,10 @@ engine exists, the same benchmarks will measure it against headless Chromium.
   through PuppeteerSharp, Playwright or Gotenberg — is the only faithful renderer of the web. This library
   targets business documents, and never runs JavaScript
   ([ADR 37](/project/adr/out-of-scope-active-content-and-pdf-to-office)).
-- **You need the features today.** iText, Aspose.PDF, Syncfusion and the others ship now what is planned
-  here; PdfPig does so under a permissive license, PDFsharp under the AGPL or a commercial one.
-- **You need a vendor's support contract.** The commercial libraries sell one; an open-source project does
-  not.
+- **You need the features today.** iText, Aspose.PDF, Syncfusion, PDFsharp and the others ship now what is
+  planned here; PdfPig does so under a permissive license.
+- **You need a vendor's support contract.** The commercial libraries sell one, and so does PDFsharp's publisher;
+  this project does not.
 - **You need to run form scripts, render dynamic XFA, or convert PDF to Word.** None of it is planned here
   (ADR 37); Acrobat and the commercial SDKs do it.
 - **You prefer to lay out documents in C# rather than in HTML.** QuestPDF and MigraDoc are built for that; a

@@ -8,7 +8,7 @@ sidebar_position: 2
 What AdCodicem.Pdf does today, what it will do and in which milestone, and how it compares with the PDF
 libraries a .NET team usually weighs against it. Every state below comes from the
 [roadmap](/project/roadmap); every claim about another product comes from that product's own public
-documentation, as found on 2026-09-26, and cites it.
+documentation, as found on 2026-09-26 — PDFsharp's license, pricing and maintenance on 2026-12-19 —, and cites it.
 
 :::warning A young library
 
@@ -149,7 +149,7 @@ prices change too often to be worth copying here.
 | Product | Stack | License | Pricing model | Runs on | HTML to PDF | Status |
 |---|---|---|---|---|---|---|
 | [AdCodicem.Pdf](https://github.com/AdCodicem/AdCodicem.Pdf) | .NET 11 | MIT | Free | Fully managed; no native binary, browser or external process | Own managed engine (planned, M12) | Active; previews only, before 1.0 |
-| [PDFsharp and MigraDoc](https://www.pdfsharp.com/) | .NET | AGPL-3.0 or commercial since 6.5 (MIT up to 6.2.4); the application must load one or the other in code | Free under AGPL; otherwise a perpetual commercial license, unlimited developers and deployments, B2B only; paid support plans and PsX add-ons | Fully managed (Core build); GDI+/WPF builds Windows-only | none | Active (6.5.1 and 7.0 Preview 3, Dec 2026) |
+| [PDFsharp and MigraDoc](https://www.pdfsharp.com/) | .NET | AGPL-3.0 or commercial since 6.5 (MIT up to 6.2.4); the application must load one or the other in code | Free under AGPL; otherwise a perpetual commercial license covering the 6.5 and 7.0 lines, unlimited developers and deployments, B2B only; paid support plans and PsX add-ons | Fully managed (Core build); GDI+/WPF builds Windows-only | none | Active (6.5.1 and 7.0 Preview 3, Dec 2026) |
 | [QuestPDF](https://www.questpdf.com/) | .NET | Source-available Community or commercial | Free under revenue threshold; else perpetual per-entity license with annual update renewal | Native Skia and qpdf binaries per platform, via P/Invoke | none | Active (2026.9.1, Sep 2026) |
 | [PdfPig](https://github.com/UglyToad/PdfPig) | .NET | Apache-2.0 | Free, open source | Fully managed; Skia rendering is a separate native add-on | none | Active (0.1.16, Aug 2026; pre-1.0) |
 | [iText 9](https://itextpdf.com/) | .NET, Java | AGPL-3.0 or commercial | Free under AGPL; otherwise an annual subscription by volume, or OEM; some add-ons commercial only | Managed; the OCR add-on is native, rendering an external CLI | Own managed engine (add-on pdfHTML) | Active (9.7.0, Jul 2026) |
@@ -226,10 +226,10 @@ engine exists, the same benchmarks will measure it against headless Chromium.
   through PuppeteerSharp, Playwright or Gotenberg — is the only faithful renderer of the web. This library
   targets business documents, and never runs JavaScript
   ([ADR 37](/project/adr/out-of-scope-active-content-and-pdf-to-office)).
-- **You need the features today.** iText, Aspose.PDF, Syncfusion and the others ship now what is planned
-  here; PdfPig does so under a permissive license, PDFsharp under the AGPL or a commercial one.
-- **You need a vendor's support contract.** The commercial libraries sell one; an open-source project does
-  not.
+- **You need the features today.** iText, Aspose.PDF, Syncfusion, PDFsharp and the others ship now what is
+  planned here; PdfPig does so under a permissive license.
+- **You need a vendor's support contract.** The commercial libraries sell one, and so does PDFsharp's publisher;
+  this project does not.
 - **You need to run form scripts, render dynamic XFA, or convert PDF to Word.** None of it is planned here
   (ADR 37); Acrobat and the commercial SDKs do it.
 - **You prefer to lay out documents in C# rather than in HTML.** QuestPDF and MigraDoc are built for that; a
@@ -247,7 +247,7 @@ independent pass; PDFsharp's license, pricing and maintenance were brought to it
 
 ## Sources
 
-**PDFsharp and MigraDoc** — Code-built PDFs (drawing API, MigraDoc layout) and merging, splitting and editing PDFs, free for AGPL projects and under a commercial license otherwise. Sources: [1](https://www.nuget.org/packages/PDFsharp), [2](https://api.nuget.org/v3-flatcontainer/pdfsharp/index.json), [3](https://api.nuget.org/v3-flatcontainer/pdfsharp/6.5.0/pdfsharp.nuspec), [4](https://docs.pdfsharp.net/General/License/License.html), [5](https://docs.pdfsharp.net/General/License/License-loading.html), [6](https://www.pdfsharp.com/Pricing), [7](https://docs.pdfsharp.net/General/Overview/Whats-New.html), [8](https://docs.pdfsharp.net/PDFsharp/Overview/Features.html).
+**PDFsharp and MigraDoc** — Code-built PDFs (drawing API, MigraDoc layout) and merging, splitting and editing PDFs, free for AGPL projects and under a commercial license otherwise. Sources: [1](https://www.nuget.org/packages/PDFsharp), [2](https://api.nuget.org/v3-flatcontainer/pdfsharp/index.json), [3](https://api.nuget.org/v3-flatcontainer/pdfsharp/6.5.0/pdfsharp.nuspec), [4](https://docs.pdfsharp.net/General/License/License.html), [5](https://docs.pdfsharp.net/General/License/License-loading.html), [6](https://www.pdfsharp.com/Pricing), [7](https://www.pdfsharp.com/Offers), [8](https://docs.pdfsharp.net/General/Overview/Whats-New.html), [9](https://docs.pdfsharp.net/PDFsharp/Overview/Features.html).
 
 - Managed core: no native binary, browser or external process: ✅ Core build is pure managed C# (net8/9/10, netstandard2.0); GDI+ and WPF builds are Windows-only ([source](https://www.nuget.org/packages/PDFsharp))
 - Native AOT, documented: ◐ No documented AOT support; 6.2.4 net10.0 PdfSharp.dll declares IsAotCompatible (net8.0 only IsTrimmable) ([source](https://github.com/empira/PDFsharp/pull/171))
