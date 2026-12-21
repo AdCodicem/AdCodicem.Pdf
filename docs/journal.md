@@ -7,6 +7,22 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-21 — The first preview with the executables stopped twice before publishing ([#1084], [#1092])
+
+- **What happened.** The Monday preview ran at 14:59 UTC, almost nine hours late, packed every package and every
+  executable, and published nothing: two jobs failed, and the push waits for both.
+- **The notes.** Their table of packages refused any ID with a character outside letters, digits and dots, and the
+  platform packages [#1075] added, `AdCodicem.Pdf.Tool.linux-musl-x64` the first, have a hyphen. The block moved from
+  the workflow into `.github/scripts/preview-notes-assets.sh`, which checks every value before it prints anything,
+  and `notes-scenarios.sh`, which `ci.yml` runs on every pull request, now holds it to the IDs `package-ids.sh`
+  prints for this repository: with the old pattern, eight of its scenarios fail.
+- **The tests.** `preview.yml` and `release.yml` ran the whole unit suite in one process, the timing collection
+  with it. Its theories' rows, enumerated at discovery, stay live and make every forced collection slower, as
+  `ci.yml`'s `timing` job has said since 2026-12-13. One ratio of two timings went past its bound: 10.15 for 10,
+  168 ms against 17. Both workflows now run the timing collection alone, with `--pre-enumerate-theories off`, as
+  `ci.yml` does, and give the job 45 minutes, not 30.
+- **Not done.** The preview itself: the next Monday's run publishes it, or a dispatch of `preview.yml` before then.
+
 ## 2026-12-19 — adpdf's executables stay unsigned; its distribution channels planned ([#1074], [#1089], [#1090])
 
 - **The question.** Before opening the Store account of [#1088], the maintainer asked whether comparable tools sign
@@ -6639,3 +6655,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1088]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1088
 [#1089]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1089
 [#1090]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1090
+[#1092]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1092

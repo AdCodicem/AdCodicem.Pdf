@@ -288,9 +288,10 @@ its notes, its `v` tag and its GitHub Release (#485):
   releases': the previous preview, or the stable release cut since. A fix for a published security advisory
   names the advisory (`GHSA-…`) in its subject, so the notes of the preview that ships it name it too. GitHub
   holds a release body to 125,000 characters: notes longer than that are cut at a line, and end with a link to
-  the comparison that lists every commit. Below the notes, a table links each package to nuget.org, and the
-  `gh attestation verify` command checks an assembly restored from it; the list of `adpdf`'s executables follows,
-  with the command that checks one.
+  the comparison that lists every commit. Below the notes, a table links each package to nuget.org, the list of
+  `adpdf`'s executables follows, and the `gh attestation verify` commands check an assembly restored from nuget.org
+  and an executable. `.github/scripts/preview-notes-assets.sh` writes them, and stops the run on a version, a package
+  ID or a runtime identifier with a character outside what each may hold.
 - **The tag** is `preview/<version>`, lightweight, on the commit the packages were built from: `HEAD`, or for a
   repair the commit it completes. semantic-release's `tagFormat` is `v${version}`, and it reads a tag as a
   release only when it matches that format from its first character, so a `preview/` tag is never taken for

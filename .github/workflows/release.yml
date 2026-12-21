@@ -37,8 +37,9 @@ jobs:
   test:
     name: build and test
     runs-on: ubuntu-latest
-    # The unit and integration suites one after the other: ci.yml gives each fifteen minutes (#193).
-    timeout-minutes: 30
+    # The unit tests, the timing collection and the integration suite one after the other: about 22 minutes on
+    # 2026-12-15; on 2026-12-21, 13 for the unit tests, the timing collection among them. ci.yml gives each a job.
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -53,8 +54,18 @@ jobs:
       - name: Build
         run: dotnet build AdCodicem.Pdf.slnx -c Release
 
+      # Every test but the timing collection's, then that collection alone, as ci.yml runs them. Enumerated at
+      # discovery, the rows of the whole suite's theories stay live through the run, and every collection a timing
+      # test forces walks them: a ratio of two timings went past its bound so on 2026-12-21.
       - name: Unit tests
-        run: dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release --no-build
+        run: >-
+          dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release --no-build --
+          --filter-not-trait "Category=timing"
+
+      - name: Timing and memory tests
+        run: >-
+          dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release --no-build --
+          --filter-trait "Category=timing" --pre-enumerate-theories off
 
       # The independent referees run in containers, on the runner's Docker daemon.
       - name: Integration tests
