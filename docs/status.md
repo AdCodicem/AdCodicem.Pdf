@@ -47,8 +47,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   the report for the maintainer to file. [#1074] is closed in [#1090] (2026-12-19, the maintainer's choice): the
   executables stay unsigned, as qpdf's and MuPDF's are, and `adpdf` is not offered on the Microsoft Store; SignPath
   Foundation and the Store, chosen in [#1086] and [#1088], are set aside. [#1089] plans where `adpdf` is distributed:
-  macOS and Linux through a Homebrew tap of the project's own, [#1084]; winget through a manifest in winget-pkgs, [#1085]; then a Scoop bucket, a
-  container image and `.deb` and `.rpm` packages. The tap,
+  macOS and Linux through a Homebrew tap of the project's own, [#1084]; winget through a manifest in winget-pkgs,
+  [#1085]; then a Scoop bucket, a container image and `.deb` and `.rpm` packages. The tap,
   [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap), updates itself: its daily `update` workflow
   checks the executables of the release it follows against the release's attestation, renders the formula, installs
   and tests it on macOS Arm64 and Linux x64, checks that Homebrew left the macOS executable unquarantined, and commits

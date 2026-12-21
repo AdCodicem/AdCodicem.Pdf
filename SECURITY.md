@@ -105,7 +105,8 @@ gh attestation verify "$(brew --prefix)/bin/adpdf" \
   --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/preview.yml
 ```
 
-with `release.yml` and `--source-ref refs/heads/main` once the formula follows a stable release.
+with `release.yml` and `--source-ref refs/heads/main` once the formula follows a stable release, whose
+`adpdf --version` shows no `-preview`.
 
 A preview is built and signed by `preview.yml`:
 

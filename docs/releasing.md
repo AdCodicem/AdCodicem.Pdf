@@ -372,7 +372,7 @@ and the attestation of an assembly restored from nuget.org names the run that bu
   dispatches it. If the run page names an actor other than you, push a commit of your own that touches the
   cron line, or watch the workflow.
 - **After a release or a preview**, the Homebrew tap's `update` workflow, in [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap), picks up its
-  executables the next day: from the latest stable release, or the latest preview while there is none. Dispatch it
+  executables at its next daily run: from the latest stable release, or the latest preview while there is none. Dispatch it
   there to publish the formula at once. A red run commits nothing, and the formula stays on the release before.
 - **The first time `preview.yml` publishes**, and after any change to its publish job, dispatch it rather
   than wait for Monday, then check that nuget.org has the version the run printed, that an assembly restored

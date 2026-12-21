@@ -56,9 +56,11 @@ Every way untrusted input reaches code that runs with someone's privileges.
 - **The release App's key is shared.** The App 5993342 serves the account's other releasing repositories, its key in
   each one's environment, and it bypasses the `main` ruleset with *Always allow*: a key leaked from any of them could
   push to this repository's `main` without a pull request or a check ([GOVERNANCE.md](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/GOVERNANCE.md)).
-- **Homebrew checks the tap's SHA-256, not the attestation.** `brew install adcodicem/tap/adpdf` trusts the tap's
-  `main`: whoever could push there, the maintainer's account, could name another file and its digest. Verifying the
-  installed file with `gh attestation verify`, as `SECURITY.md` says, does not depend on the tap.
+- **The tap's formula is code Homebrew runs, and the tap's `main` takes direct pushes.** `brew install` and
+  `brew upgrade` run `Formula/adpdf.rb` as Ruby, and Homebrew checks the SHA-256 it names, not the attestation. The
+  tap's `main` has no ruleset: whoever can push there, the maintainer's account, can change what an install runs, not
+  only the file it downloads. `gh attestation verify` on the installed executable, as `SECURITY.md` says, detects a
+  substituted executable, not what the formula ran.
 - **The NuGet restore is not locked** ([#43](https://github.com/AdCodicem/AdCodicem.Pdf/issues/43)): a transitive
   version can change between two restores of the same commit.
 - **The compiler of `adpdf`'s glibc executable comes from a mirror, by branch.** The images `pack-native.yml` links in

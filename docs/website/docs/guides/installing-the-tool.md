@@ -55,8 +55,9 @@ dotnet tool install --global AdCodicem.Pdf.Tool.any --prerelease
 
 ## With Homebrew
 
-On macOS Arm64, macOS 14 or later, and on Linux x64, [the project's tap](https://github.com/AdCodicem/homebrew-tap)
-installs the executable a release attaches, with its notices:
+On macOS Arm64, macOS 14 or later, and on Linux x64, glibc 2.28 or later,
+[the project's tap](https://github.com/AdCodicem/homebrew-tap) installs the executable a release attaches, with its
+notices:
 
 ```bash
 brew install adcodicem/tap/adpdf
@@ -64,17 +65,9 @@ adpdf --version
 ```
 
 `brew upgrade adpdf` takes the latest. The formula follows the latest stable release, or the latest preview while
-there is none; the tap's workflow updates it each day. Before the formula names a file, the workflow checks it against
-the release's attestation and pins its download to its SHA-256, so Homebrew refuses a file that changed since. The file
-installed is the release's executable, and verifies as [the next section](#as-an-executable-from-a-release) says:
-
-```bash
-gh attestation verify "$(brew --prefix)/bin/adpdf" \
-  --repo AdCodicem/AdCodicem.Pdf \
-  --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/preview.yml
-```
-
-with `release.yml` as the signer, and `--source-ref refs/heads/main`, once the formula follows a stable release. Homebrew
+there is none; the tap's workflow updates it each day. The file installed, `$(brew --prefix)/bin/adpdf`, is the
+release's executable, and verifies as
+[`SECURITY.md`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md#verifying-a-release) says. Homebrew
 does not quarantine a formula's download, so macOS runs the executable, which is not notarized, without asking: the
 tap's workflow checks it for each release. On Linux, the executable needs OpenSSL's `libssl`, as the table above says.
 Elsewhere, install the .NET tool, or on Windows and on musl take the executable from a release.

@@ -9,9 +9,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 
 ## 2026-12-21 — adpdf installs with Homebrew ([#1084], [#1093])
 
-- **The preview.** Once [#1092] merged, the maintainer chose to dispatch `preview.yml` rather than wait for Monday:
-  `0.2.0-preview.1164` reached nuget.org at 22:45 UTC, its prerelease attaching the four executables and their notices,
-  the first to.
+- **The preview.** Once [#1092] merged, the maintainer chose to dispatch `preview.yml` rather than wait for the next
+  Monday: `0.2.0-preview.1164` reached nuget.org at 22:19 UTC, and its prerelease, published at 22:45, is the first to
+  attach the four executables and their notices.
 - **The tap.** Its `update` workflow, dispatched then, checked the `osx-arm64` and `linux-x64` executables and the
   four notices against the preview's attestation, installed the formula on macOS 15 Arm64 and Ubuntu 24.04, ran
   `brew test` and `adpdf --version` on both, found the macOS executable without `com.apple.quarantine` and its ad hoc
@@ -22,10 +22,10 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   `on_macos` and `on_linux`. Homebrew's `ComponentsOrder` cop allows those within a block only for a resource: its
   rule serves homebrew/core, which builds from source with one URL. The formula installs a different executable on
   each system, so the finding stays, and the tap's workflow says why.
-- **The documentation.** *Install the tool* gets a Homebrew section, with the `gh attestation verify` command for the
-  file installed; `SECURITY.md`, `GOVERNANCE.md` (the tap's access), `ARCHITECTURE.md` (an actor and an interface),
-  `docs/security-assessment.md` (an entry point, and the residual risk that Homebrew checks the tap's digest, not the
-  attestation) and `docs/releasing.md` (a routine) describe the tap.
+- **The documentation.** *Install the tool* gets a Homebrew section; `SECURITY.md` (verifying the file installed),
+  `GOVERNANCE.md` (the tap's access), `ARCHITECTURE.md` (an actor and an interface), `docs/security-assessment.md` (an
+  entry point, and the residual risk that the formula is code Homebrew runs, from a `main` with no ruleset) and
+  `docs/releasing.md` (a routine) describe the tap. The tap's test job now verifies the installed file's attestation.
 - **Left.** [#1089]'s other channels: the Scoop bucket waits on the maintainer creating its repository; the container
   image and the Linux packages follow; winget ([#1085]) waits on the first stable release.
 
