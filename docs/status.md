@@ -53,7 +53,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap), exists since 2026-12-19 and updates itself: its
   daily `update` workflow checks the executables of the release it follows against the release's attestation, renders
   the formula, installs and tests it on macOS Arm64 and Linux x64, checks that Homebrew left the macOS executable
-  unquarantined, and commits it; no release attaches the executables yet, so it holds no formula. Left of the
+  unquarantined, and commits it; no release attaches the executables yet, so it holds no formula: the preview of
+  2026-12-21 stopped before publishing, its notes refusing the hyphen of the platform packages' IDs and a timing test
+  past its bound among the whole suite's theories, both fixed in [#1092]. Left of the
   comparison's debt: [#1089], whose [#1084] waits on the first preview that carries the executables, the tap's first
   formula with its macOS check green and this repository's documentation of the tap, and whose [#1085] waits on the
   first stable release; [#1078] until `dotnet-pgo` ships; and [#1083]. Next: [#1084]'s documentation once the tap has
@@ -2715,3 +2717,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1088]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1088
 [#1089]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1089
 [#1090]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1090
+[#1092]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1092

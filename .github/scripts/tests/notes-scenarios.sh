@@ -2,9 +2,11 @@
 # Holds preview-notes.mjs to what docs/releasing.md says of it, over a synthetic history: the notes of a preview
 # start at the nearest earlier release, preview or stable, and group the commits under .releaserc.json's sections;
 # a rerun ignores its own tag; notes past GitHub's limit are cut and say where the rest is. And next-version.mjs,
-# like preview-gate.sh (gate-scenarios.sh), never takes a preview tag for the last stable release.
+# like preview-gate.sh (gate-scenarios.sh), never takes a preview tag for the last stable release. And
+# preview-notes-assets.sh to the packages and executables it lists, over the package IDs this repository makes.
 #
-# Usage: notes-scenarios.sh        (needs node, git, and the root's `npm ci`; ci.yml's release scripts job runs it)
+# Usage: notes-scenarios.sh        (needs node, git, the root's `npm ci`, and dotnet and jq for package-ids.sh; ci.yml's
+#                                   release scripts job runs it)
 set -uo pipefail
 scripts="$(cd "$(dirname "$0")/.." && pwd)"
 top="$(cd "$scripts/../.." && pwd)"
@@ -92,6 +94,36 @@ run "notes past the limit are cut, and say where the rest is" 0 'The notes stop 
   notes 0.3.0-preview.1001 long
 fits() { local n; n="$(notes "$@" 2>/dev/null | wc -m)"; (( n > 100000 && n <= 120000 )) && echo "fits: $n"; }
 run "notes cut fit a release body" 0 '^fits' -- fits 0.3.0-preview.1001 long
+
+# What the notes job appends: every package the pack job names, this repository's own list, platform packages and
+# their hyphen included (#1075 shipped them, and the notes job refused them until this script took over).
+assets() { "$scripts/preview-notes-assets.sh" "$@"; }
+ids="$("$scripts/package-ids.sh" "$top" | paste -sd ' ' -)"
+count="$(wc -w <<<"$ids")"
+rids="linux-x64 linux-musl-x64 win-x64 osx-arm64"
+listed() { local n; n="$(assets "$@" 2>/dev/null | grep -c '^| `')"; echo "listed: $n"; }
+run "every package the pack job names is listed" 0 "^listed: $count$" -- listed 0.2.0-preview.4 "$ids" "$rids"
+# shellcheck disable=SC2016 # backticks for Markdown
+run "a platform package is linked to its page on nuget.org" 0 \
+  '^\| `AdCodicem\.Pdf\.Tool\.linux-musl-x64` \| \[0\.2\.0-preview\.4\]\(https://www\.nuget\.org/packages/AdCodicem\.Pdf\.Tool\.linux-musl-x64/0\.2\.0-preview\.4\) \|$' -- \
+  assets 0.2.0-preview.4 "$ids" "$rids"
+# shellcheck disable=SC2016 # backticks for Markdown
+run "every executable is named, Windows' with its extension" 0 '^- `adpdf-0\.2\.0-preview\.4-win-x64\.exe`$' -- \
+  assets 0.2.0-preview.4 "$ids" "$rids"
+run "the example checks the linux-x64 executable, whatever the order" 0 'gh attestation verify adpdf-0\.2\.0-preview\.4-linux-x64 ' -- \
+  assets 0.2.0-preview.4 "$ids" "osx-arm64 win-x64 linux-x64"
+run "with no executable, the notes name none" 0 '^### NuGet packages' '!adpdf executables|adpdf-0\.2\.0' -- \
+  assets 0.2.0-preview.4 "$ids" ""
+run "with the runtime identifiers left out, the notes name no executable" 0 '^### NuGet packages' '!adpdf executables' -- \
+  assets 0.2.0-preview.4 "$ids"
+run "IDs one a line, as package-ids.sh prints them, are all listed" 0 "^listed: $count$" -- \
+  listed 0.2.0-preview.4 "$("$scripts/package-ids.sh" "$top")" "$rids"
+run "an ID with another character is refused, and nothing is printed" 1 "'AdCodicem\.Pdf\|x' is not a package ID" '!NuGet packages' -- \
+  assets 0.2.0-preview.4 "AdCodicem.Pdf AdCodicem.Pdf|x" "$rids"
+run "no package is refused" 1 'named no package' -- assets 0.2.0-preview.4 "" "$rids"
+run "a runtime identifier with another character is refused" 1 "'Linux_X64' is not a runtime identifier" '!NuGet packages' -- \
+  assets 0.2.0-preview.4 "$ids" "linux-x64 Linux_X64"
+run "a stable version is refused" 1 "'0\.2\.0' is not a preview version" -- assets 0.2.0 "$ids" "$rids"
 
 echo "notes scenarios: $pass passed, $fail failed"
 (( fail == 0 ))

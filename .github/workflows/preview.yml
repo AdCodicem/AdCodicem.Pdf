@@ -151,8 +151,9 @@ jobs:
     needs: plan
     if: github.event_name != 'push' && needs.plan.outputs.mode != 'none'
     runs-on: ubuntu-latest
-    # The unit and integration suites one after the other: ci.yml gives each fifteen minutes (#193).
-    timeout-minutes: 30
+    # The unit tests, the timing collection and the integration suite one after the other: about 22 minutes on
+    # 2026-12-15; on 2026-12-21, 13 for the unit tests, the timing collection among them. ci.yml gives each a job.
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -177,8 +178,18 @@ jobs:
       - name: Build
         run: dotnet build AdCodicem.Pdf.slnx -c Release
 
+      # Every test but the timing collection's, then that collection alone, as ci.yml runs them. Enumerated at
+      # discovery, the rows of the whole suite's theories stay live through the run, and every collection a timing
+      # test forces walks them: a ratio of two timings went past its bound so on 2026-12-21.
       - name: Unit tests
-        run: dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release --no-build
+        run: >-
+          dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release --no-build --
+          --filter-not-trait "Category=timing"
+
+      - name: Timing and memory tests
+        run: >-
+          dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release --no-build --
+          --filter-trait "Category=timing" --pre-enumerate-theories off
 
       # The independent referees run in containers, on the runner's Docker daemon.
       - name: Integration tests
@@ -462,52 +473,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/notes"
           notes="$RUNNER_TEMP/notes/notes.md"
           node .github/scripts/preview-notes.mjs "$VERSION" "$REF" > "$notes"
-          read -ra ids <<<"$IDS"
-          (( ${#ids[@]} > 0 )) || { echo "::error::The pack job named no package." >&2; exit 1; }
-          read -ra rids <<<"$RIDS"
-          {
-            echo
-            echo "### NuGet packages"
-            echo
-            echo "| Package | Version |"
-            echo "| --- | --- |"
-            for id in "${ids[@]}"; do
-              [[ "$id" =~ ^[A-Za-z0-9.]+$ ]] || { echo "::error::'$id' is not a package ID." >&2; exit 1; }
-              echo "| \`$id\` | [$VERSION](https://www.nuget.org/packages/$id/$VERSION) |"
-            done
-            echo
-            if (( ${#rids[@]} > 0 )); then
-              echo "### adpdf executables"
-              echo
-              echo "\`dotnet tool install AdCodicem.Pdf.Tool\` installs the Native AOT build of its platform, or the framework-dependent one elsewhere. The same executables are attached, to run without .NET:"
-              echo
-              for rid in "${rids[@]}"; do
-                [[ "$rid" =~ ^[a-z0-9.-]+$ ]] || { echo "::error::'$rid' is not a runtime identifier." >&2; exit 1; }
-                extension=""
-                [[ "$rid" == win-* ]] && extension=.exe
-                echo "- \`adpdf-$VERSION-$rid$extension\`"
-              done
-              echo
-              echo "Each executable compiles in the .NET runtime and libraries (MIT, Copyright (c) .NET Foundation and Contributors) with the third-party software they include. Their notices are attached beside the executables, with this project's: \`NOTICE\`, \`LICENSE-arlington-pdf-model\`, \`LICENSE-dotnet.txt\` and \`THIRD-PARTY-NOTICES-dotnet.txt\`."
-              echo
-            fi
-            echo "A preview carries no guarantee: its API may change or disappear in the next one ([docs/releasing.md](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/docs/releasing.md#what-a-preview-promises-nothing))."
-            if (( ${#rids[@]} > 0 )); then
-              # The most common platform as the example, whatever order the list has.
-              example="${rids[0]}"
-              for rid in "${rids[@]}"; do [[ "$rid" == linux-x64 ]] && example=linux-x64; done
-              echo "Every package, every assembly inside it and every executable carries a signed build provenance attestation (\`AdCodicem.Pdf.$VERSION.sigstore.json\`, attached). nuget.org re-signs each \`.nupkg\`, which changes its digest, but leaves the assemblies as they were packed, so a package restored from nuget.org is checked through one of them; an executable is checked as it is:"
-            else
-              echo "Every package and every assembly inside it carries a signed build provenance attestation (\`AdCodicem.Pdf.$VERSION.sigstore.json\`, attached). nuget.org re-signs each \`.nupkg\`, which changes its digest, but leaves the assemblies as they were packed, so a package restored from nuget.org is checked through one of them:"
-            fi
-            echo
-            echo '```sh'
-            echo "gh attestation verify ~/.nuget/packages/adcodicem.pdf/$VERSION/lib/net11.0/AdCodicem.Pdf.dll --repo AdCodicem/AdCodicem.Pdf --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/preview.yml"
-            if (( ${#rids[@]} > 0 )); then
-              echo "gh attestation verify adpdf-$VERSION-$example --repo AdCodicem/AdCodicem.Pdf --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/preview.yml"
-            fi
-            echo '```'
-          } >> "$notes"
+          .github/scripts/preview-notes-assets.sh "$VERSION" "$IDS" "$RIDS" >> "$notes"
           cat "$notes" >> "$GITHUB_STEP_SUMMARY"
           # Computed before it is written: a failure inside "$( )" in an echo would not stop the step.
           sha256="$(cd "$RUNNER_TEMP/notes" && sha256sum notes.md | base64 -w0)"
