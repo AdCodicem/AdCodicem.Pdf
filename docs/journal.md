@@ -7,6 +7,28 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-21 — adpdf installs with Homebrew ([#1084], [#1093])
+
+- **The preview.** Once [#1092] merged, the maintainer chose to dispatch `preview.yml` rather than wait for Monday:
+  `0.2.0-preview.1164` reached nuget.org at 22:45 UTC, its prerelease attaching the four executables and their notices,
+  the first to.
+- **The tap.** Its `update` workflow, dispatched then, checked the `osx-arm64` and `linux-x64` executables and the
+  four notices against the preview's attestation, installed the formula on macOS 15 Arm64 and Ubuntu 24.04, ran
+  `brew test` and `adpdf --version` on both, found the macOS executable without `com.apple.quarantine` and its ad hoc
+  signature valid (`codesign --verify`), and committed `Formula/adpdf.rb`. What [#1084] left to be confirmed on a Mac,
+  a formula's download installed without quarantine, holds.
+- **`brew audit`'s findings, advice by design.** Five: the formula's header over 118 characters, which the tap's
+  renderer now wraps (its commit `0ccfe3f`, effective from the next release), and `url` and `sha256` within
+  `on_macos` and `on_linux`. Homebrew's `ComponentsOrder` cop allows those within a block only for a resource: its
+  rule serves homebrew/core, which builds from source with one URL. The formula installs a different executable on
+  each system, so the finding stays, and the tap's workflow says why.
+- **The documentation.** *Install the tool* gets a Homebrew section, with the `gh attestation verify` command for the
+  file installed; `SECURITY.md`, `GOVERNANCE.md` (the tap's access), `ARCHITECTURE.md` (an actor and an interface),
+  `docs/security-assessment.md` (an entry point, and the residual risk that Homebrew checks the tap's digest, not the
+  attestation) and `docs/releasing.md` (a routine) describe the tap.
+- **Left.** [#1089]'s other channels: the Scoop bucket waits on the maintainer creating its repository; the container
+  image and the Linux packages follow; winget ([#1085]) waits on the first stable release.
+
 ## 2026-12-21 — The first preview with the executables stopped twice before publishing ([#1084], [#1092])
 
 - **What happened.** The Monday preview ran at 14:59 UTC, almost nine hours late, packed every package and every
@@ -6656,3 +6678,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1089]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1089
 [#1090]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1090
 [#1092]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1092
+[#1093]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1093

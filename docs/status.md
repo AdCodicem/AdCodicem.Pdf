@@ -47,19 +47,19 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   the report for the maintainer to file. [#1074] is closed in [#1090] (2026-12-19, the maintainer's choice): the
   executables stay unsigned, as qpdf's and MuPDF's are, and `adpdf` is not offered on the Microsoft Store; SignPath
   Foundation and the Store, chosen in [#1086] and [#1088], are set aside. [#1089] plans where `adpdf` is distributed:
-  macOS and Linux through a Homebrew tap of the project's own, [#1084], whose formula should install it without
-  quarantine, to be confirmed on a Mac; winget through a manifest in winget-pkgs, [#1085]; then a Scoop bucket, a
+  macOS and Linux through a Homebrew tap of the project's own, [#1084]; winget through a manifest in winget-pkgs, [#1085]; then a Scoop bucket, a
   container image and `.deb` and `.rpm` packages. The tap,
-  [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap), exists since 2026-12-19 and updates itself: its
-  daily `update` workflow checks the executables of the release it follows against the release's attestation, renders
-  the formula, installs and tests it on macOS Arm64 and Linux x64, checks that Homebrew left the macOS executable
-  unquarantined, and commits it; no release attaches the executables yet, so it holds no formula: the preview of
-  2026-12-21 stopped before publishing, its notes refusing the hyphen of the platform packages' IDs and a timing test
-  past its bound among the whole suite's theories, both fixed in [#1092]. Left of the
-  comparison's debt: [#1089], whose [#1084] waits on the first preview that carries the executables, the tap's first
-  formula with its macOS check green and this repository's documentation of the tap, and whose [#1085] waits on the
-  first stable release; [#1078] until `dotnet-pgo` ships; and [#1083]. Next: [#1084]'s documentation once the tap has
-  published, then the Scoop bucket, the container image and the Linux packages of [#1089].
+  [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap), updates itself: its daily `update` workflow
+  checks the executables of the release it follows against the release's attestation, renders the formula, installs
+  and tests it on macOS Arm64 and Linux x64, checks that Homebrew left the macOS executable unquarantined, and commits
+  it. The preview of 2026-12-21 stopped before publishing, its notes refusing the hyphen of the platform packages' IDs
+  and a timing test past its bound among the whole suite's theories, both fixed in [#1092]; `0.2.0-preview.1164`,
+  dispatched that evening, is the first to attach the executables, and `brew install adcodicem/tap/adpdf` installs it
+  since, unquarantined, its ad hoc signature valid. [#1084] is closed in [#1093]: *Install the tool*, `SECURITY.md`,
+  `GOVERNANCE.md`, `ARCHITECTURE.md`, `docs/security-assessment.md` and `docs/releasing.md` describe the tap. Left of
+  the comparison's debt: [#1089], whose [#1085] waits on the first stable release; [#1078] until `dotnet-pgo` ships;
+  and [#1083]. Next: [#1089]'s Scoop bucket, which waits on the maintainer creating its repository, its container
+  image and its Linux packages.
 - **Last milestone closed**: **M06 — Pages and case-file assembly** (`docs/milestones/M06.md`), on 2026-12-18: its exit
   criteria ticked, the remote rows on `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree `main`
   holds at `525aeef` once it merged, with all 242 remote documents, and every issue filed under the
@@ -2718,3 +2718,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1089]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1089
 [#1090]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1090
 [#1092]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1092
+[#1093]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1093
