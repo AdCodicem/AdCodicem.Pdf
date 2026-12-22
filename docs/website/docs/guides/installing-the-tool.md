@@ -86,8 +86,8 @@ adpdf --version
 `scoop update adpdf` takes the latest. The manifest follows the latest stable release, or the latest preview while
 there is none; the bucket's workflow updates it each day. The file installed, `$(scoop prefix adpdf)\adpdf.exe`, is
 the release's executable, and verifies as
-[`SECURITY.md`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md#verifying-a-release) says. It is not
-code-signed: where Smart App Control is on, Windows may refuse to run it.
+[`SECURITY.md`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md#verifying-a-release) says. Where Smart
+App Control is on, Windows may refuse it, as [the next section](#as-an-executable-from-a-release) says.
 
 ## As an executable from a release
 
@@ -117,7 +117,8 @@ chmod +x adpdf
 The executables are not code-signed. On macOS, a file a browser downloaded is quarantined, and the executable is not
 notarized by Apple: once the attestation is verified, `xattr -d com.apple.quarantine adpdf` lets it run. A file
 `gh release download` or `curl` fetched is not quarantined. On Windows, SmartScreen may warn about a downloaded
-executable it does not know: once the attestation is verified, *More info*, then *Run anyway*, lets it run.
+executable it does not know: once the attestation is verified, *More info*, then *Run anyway*, lets it run. Where Smart
+App Control is on, Windows may refuse the executable however it arrived, the .NET tool's included.
 
 Beside the executables, each release attaches the notices of what they contain: `NOTICE`, this project's,
 `LICENSE-arlington-pdf-model`, and the license and third-party notices of the .NET runtime each executable compiles in,

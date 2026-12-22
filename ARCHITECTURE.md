@@ -104,7 +104,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   **GitHub Releases** carry the stable packages, `adpdf`'s Native AOT executables and their attestation bundle, and
   each preview's notes, executables and bundle as a prerelease; **the Homebrew tap**, [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap),
   a repository of its own, installs the executables of the latest release with `brew install adcodicem/tap/adpdf`, and
-  **the Scoop bucket**, [AdCodicem/scoop-bucket](https://github.com/AdCodicem/scoop-bucket), the Windows one with `scoop install adcodicem/adpdf`;
+  **the Scoop bucket**, [AdCodicem/scoop-bucket](https://github.com/AdCodicem/scoop-bucket), installs the Windows executable with `scoop install adcodicem/adpdf`;
   **GitHub Pages** serves the documentation site.
 - **The repository's own automation** reaches nuget.org (publishing, and the API baseline package validation
   downloads), Codecov, the OpenSSF Scorecard API, the remote corpus's publishers and its copy, and, for the integration

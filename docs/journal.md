@@ -16,7 +16,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   `win-x64` executable and the four notices with `gh attestation verify`; `render-manifest.sh` writes
   `bucket/adpdf.json`, each URL pinned to its SHA-256, the executable saved as `adpdf.exe` by the URL's `#/` fragment
   and made the command by `bin`. The test job, on `windows-2025`, installs Scoop with its own installer
-  (`get.scoop.sh`, in a step that holds no token), installs the manifest from its file, checks that the executable and
+  (`get.scoop.sh`; Scoop, unpinned, never runs in a step that holds the token), installs the manifest from its file, checks that the executable and
   the notices are there, matches `adpdf --version`, rebuilds `test/blank.pdf` (a 352-byte PDF made for it, which the
   release's Linux executable validated first; `.gitattributes` keeps it binary, so a Windows checkout leaves its
   offsets alone), validates the result, and checks the installed file against the attestation. Only then does the
@@ -24,6 +24,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Its first run** (dispatched): every step green, the five hashes checked by Scoop, and `0.2.0-preview.1164`
   committed. actionlint and zizmor are clean, the publish job's persisted credentials suppressed where zizmor flags
   them, with the reason.
+- **Review round 1**: no blocker, no major. The attestation step built its path with `scoop prefix` under the token;
+  it now builds Scoop's path itself (`ea4c33c`), and the bucket and the tap commit from `main` only (`6e794c2`).
 - **The documentation.** *Install the tool* gets a Scoop section, and `SECURITY.md`, `GOVERNANCE.md`,
   `ARCHITECTURE.md`, `docs/security-assessment.md` (an entry point; the residual risk now names both channels) and
   `docs/releasing.md` describe the bucket.
