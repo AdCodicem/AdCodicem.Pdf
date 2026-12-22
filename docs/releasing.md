@@ -598,3 +598,5 @@ The site lands at `https://adcodicem.github.io/AdCodicem.Pdf/`. If the repositor
 
 Updating the site is part of the definition of done for every milestone, not a separate chore — see
 `docs/roadmap.md`.
+
+<!-- Demonstration of ADR 67 (#1095): a documentation-only change. Never merged. -->
