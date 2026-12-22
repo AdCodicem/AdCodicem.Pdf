@@ -27,7 +27,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   entry point, and the residual risk that the formula is code Homebrew runs, from a `main` with no ruleset) and
   `docs/releasing.md` (a routine) describe the tap. The tap's test job now verifies the installed file's attestation.
 - **Left.** [#1089]'s other channels: the Scoop bucket waits on the maintainer creating its repository; the container
-  image and the Linux packages follow; winget ([#1085]) waits on the first stable release.
+  image and the Linux packages follow; winget ([#1085]) waits on the first stable release. GitHub abandoned this pull
+  request's `native / osx-arm64` twice, for want of a macOS Arm64 runner: [#1094] (debt, M23) would skip the native legs
+  on a pull request that changes nothing they build.
 
 ## 2026-12-21 — The first preview with the executables stopped twice before publishing ([#1084], [#1092])
 
@@ -6679,3 +6681,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1090]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1090
 [#1092]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1092
 [#1093]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1093
+[#1094]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1094

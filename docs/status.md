@@ -58,7 +58,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   since, unquarantined, its ad hoc signature valid. [#1084] is closed in [#1093]: *Install the tool*, `SECURITY.md`,
   `GOVERNANCE.md`, `ARCHITECTURE.md`, `docs/security-assessment.md` and `docs/releasing.md` describe the tap. Left of
   the comparison's debt: [#1089], whose [#1085] waits on the first stable release; [#1078] until `dotnet-pgo` ships;
-  and [#1083]. Next: [#1089]'s Scoop bucket, which waits on the maintainer creating its repository, its container
+  and [#1083]. Filed under M23 in [#1093]: [#1094], `ci.yml` running the macOS Arm64 native leg on every pull request,
+  so that one changing only documentation waits on GitHub's runners, abandoned three times on 2026-12-21. Next: [#1089]'s Scoop bucket, which waits on the maintainer creating its repository, its container
   image and its Linux packages.
 - **Last milestone closed**: **M06 — Pages and case-file assembly** (`docs/milestones/M06.md`), on 2026-12-18: its exit
   criteria ticked, the remote rows on `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree `main`
@@ -2719,3 +2720,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1090]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1090
 [#1092]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1092
 [#1093]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1093
+[#1094]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1094
