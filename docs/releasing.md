@@ -331,8 +331,9 @@ its notes, its `v` tag and its GitHub Release (#485):
   image**, the one job of the workflow that writes to the registry (`packages: write`), pushes that archive
   (`container-push.sh`) and attests its digest in the registry. A preview's image carries its version's tag alone,
   never `latest`. Nothing waits for the image: a vulnerability Grype finds holds back the image, not the preview. GHCR
-  creates the package private, linked to this repository by the image's `org.opencontainers.image.source` label:
-  making it public is in the table [below](#also-configured-by-hand-once).
+  links the package to this repository by the image's `org.opencontainers.image.source` label, and the package takes
+  the repository's visibility: the first push, `0.2.0-preview.1172` on 2026-12-22, created it public, pulled without
+  a login.
 
 The notes are written in a job of their own, **write the release notes**, which holds a read-only token: the
 generator and its preset are npm packages, installed with `npm ci --ignore-scripts` and no cache. It runs
@@ -392,7 +393,10 @@ and the attestation of an assembly restored from nuget.org names the run that bu
   a generator that changed with a Renovate update, are the likely causes; once corrected, dispatch again.
 - **tag and publish the prerelease failed.** The packages are on nuget.org; only the tag or the prerelease is
   missing. Use **Re-run failed jobs**: it keeps what the first attempt made and adds the rest. If the tag
-  "exists on" another commit, someone tagged by hand: look at that tag before deleting it, then re-run. Left
+  "exists on" another commit, someone tagged by hand: look at that tag before deleting it, then re-run. If creating
+  the tag answers `Resource not accessible by integration`, `main`'s workflows changed since the published commit, and
+  the workflow's token may not tag it ([#1107](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1107)): push the tag from a clone, `git push origin
+  <commit>:refs/tags/preview/<version>`, with the commit the job's log names, then re-run the job. Left
   red, nothing is lost from the notes: the next preview's range starts at the previous tag, so its notes list
   these commits too.
 
@@ -550,7 +554,6 @@ Without them the release job stops at its first step, before anything is publish
 | The ruleset `main`: no deletion, no force push, linear history, pull requests only, squash only, review threads resolved, no approval required, the required status checks below, not strict. Bypass: the release App, *Always allow*; the Admin role, *For pull requests only* | Settings → Rules → Rulesets | Every change, bots' included, lands through a pull request whose checks passed. The release App pushes the release commit and the tag |
 | The ruleset `main-human-gates`: the same checks, strict (the branch up to date with `main`), plus code quality (errors) and code coverage (61 % at least). Exempt: the release App and the Renovate App | Settings → Rules → Rulesets | People meet the whole bar; the two bots meet `main`'s, so a Renovate update merges without being rebased onto `main` first |
 | Required status checks **`gate`**, **`pr-title`**, **`pre-commit`**, **`workflows`** and **`CodeQL`** | Both rulesets | `gate` succeeds only when every job of `ci.yml` has. The checks are job names: renaming one leaves every pull request waiting for a check that never reports |
-| The container image's package, `ghcr.io/adcodicem/adpdf`, public — **to do** once its first push has created it | The package's settings, **Change visibility** | Anyone pulling `adpdf`'s image: GHCR creates a package private |
 | Discussions, Sponsors | Settings → Features, and the GitHub account | The discussion template and `FUNDING.yml` |
 
 ## The documentation site

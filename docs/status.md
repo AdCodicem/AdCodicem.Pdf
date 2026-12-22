@@ -76,7 +76,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   of `preview.yml` and `release.yml`, and by `ci.yml`'s `packages` job, where a finding is a warning; their
   `image-push` job, the one holding `packages: write`, pushes that archive once nuget.org has the version, never over a
   version the registry has, and attests it in the registry (`container-push.sh`); `latest` and `<major>.<minor>` move
-  only to the highest stable version. Left for the maintainer: making the package public after its first push.
+  only to the highest stable version. The first push, `0.2.0-preview.1172` on 2026-12-22, created the package public:
+  it takes the repository's visibility. That preview's prerelease job could not tag its commit, `main`'s workflows having
+  changed since, and the maintainer pushed the tag ([#1107]).
 - **CI's native legs** ([#1094], in [#1095], 2026-12-22, the maintainer's decisions, ADR 67): GitHub abandoned
   `native / osx-arm64` three times on 2026-12-21 for want of a macOS Arm64 runner, and `gate` held [#1092] and
   [#1093]. A pull request now runs `pack-native.yml`'s legs and `packages` only when it changes a path off
@@ -2762,3 +2764,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1104]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1104
 [#1105]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1105
 [#1106]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1106
+[#1107]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1107
+[#1108]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1108
