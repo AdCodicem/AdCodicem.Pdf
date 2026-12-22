@@ -327,7 +327,7 @@ its notes, its `v` tag and its GitHub Release (#485):
 - **The container image** `ghcr.io/adcodicem/adpdf:<version>` (#1089). **build and check the container image** builds
   it from the linux-musl-x64 executable (`container-image.sh`, `packaging/container/Dockerfile`), runs it and has Grype
   scan it (`container-image-check.sh`, which says what fails it), with a read-only token; once nuget.org has the version, **push the container
-  image**, the one job of the workflow that writes to the registry (`packages: write`), pushes that archive unchanged
+  image**, the one job of the workflow that writes to the registry (`packages: write`), pushes that archive
   (`container-push.sh`) and attests its digest in the registry. A preview's image carries its version's tag alone,
   never `latest`. Nothing waits for the image: a vulnerability Grype finds holds back the image, not the preview. GHCR
   creates the package private, linked to this repository by the image's `org.opencontainers.image.source` label:

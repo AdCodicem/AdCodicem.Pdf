@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds adpdf's container image (#1089) with packaging/container/Dockerfile, from the linux-musl-x64 executable and the
 # notices release-binaries.sh copied out of the packages, and saves it as a Docker archive: container-image-check.sh
-# runs and scans that archive, and the push copies it to ghcr.io/adcodicem/adpdf unchanged.
+# runs and scans that archive, and the push copies its configuration and layers to ghcr.io/adcodicem/adpdf, the layers
+# compressed on the way, under the digest the attestation names.
 #
 # Usage: container-image.sh <release-dir> <version> <revision> <epoch> <archive>
 #   <release-dir>  release-binaries.sh's output: adpdf-<version>-linux-musl-x64 and the four notices

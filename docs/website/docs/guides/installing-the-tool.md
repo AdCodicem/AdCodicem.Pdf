@@ -110,8 +110,8 @@ No repository serves them: a later version installs the same way, over the one b
 
 ## With Docker
 
-Every version since [#1089](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1089) is also a container image for
-`linux/amd64`, `ghcr.io/adcodicem/adpdf:<version>`: the linux-musl-x64 executable on Alpine, as its entry point. `latest`
+From [#1089](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1089) on, a version whose image passed its checks is
+also a container image for `linux/amd64`, `ghcr.io/adcodicem/adpdf:<version>`: the linux-musl-x64 executable on Alpine, as its entry point. `latest`
 names the latest stable release; a preview has its version's tag alone. Check the image as
 [`SECURITY.md`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md#verifying-a-release) says, then run it
 on the current directory, mounted on `/work`, as your own user, so that what it writes is yours:

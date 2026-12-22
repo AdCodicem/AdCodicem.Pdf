@@ -55,7 +55,8 @@ digest="$(run --entrypoint sha256sum "$image" /usr/bin/adpdf)"
 [[ "${digest%% *}" == "$(sha256sum "$executable" | cut -d' ' -f1)" ]] ||
   fail "The image's /usr/bin/adpdf is not the release's executable."
 # Listed and read as the image's own user.
-notices="$(run --entrypoint sh "$image" -c 'cd /usr/share/doc/adpdf && cat -- * >/dev/null && ls' | tr '\n' ' ')"
+notices="$(run --entrypoint sh "$image" -c 'cd /usr/share/doc/adpdf && cat -- * >/dev/null && ls' | tr '\n' ' ')" ||
+  fail "The image's own user cannot list or read /usr/share/doc/adpdf."
 [[ "$notices" == "LICENSE-arlington-pdf-model LICENSE-dotnet.txt NOTICE THIRD-PARTY-NOTICES-dotnet.txt " ]] ||
   fail "/usr/share/doc/adpdf holds, readable, $notices"
 
@@ -70,9 +71,15 @@ run --user "$(id -u):$(id -g)" --volume "$work:/work" "$image" repair document.p
 [[ -s "$work/rebuilt.pdf" && -O "$work/rebuilt.pdf" ]] || fail "The repair wrote no rebuilt.pdf of the runner's."
 run --volume "$work:/work:ro" "$image" validate rebuilt.pdf
 
-if ! docker run --rm --volume "$archive:/image.tar:ro" "$grype_image" docker-archive:/image.tar \
-  --only-fixed --fail-on high; then
-  message="Grype found a high or a critical vulnerability with a fix the image lacks, or could not read it."
+# Grype exits 2 for what --fail-on counts and 1 for any other failure, which fails in either mode: a pull request
+# shows that the scan reads the image, even when what it finds is only a warning.
+rc=0
+docker run --rm --volume "$archive:/image.tar:ro" "$grype_image" docker-archive:/image.tar \
+  --only-fixed --fail-on high || rc=$?
+if (( rc == 2 )); then
+  message="Grype found a high or a critical vulnerability with a fix the image lacks."
   [[ "$scan" == report ]] || fail "$message"
   echo "::warning::$message"
+elif (( rc != 0 )); then
+  fail "Grype could not scan the image (exit code $rc)."
 fi

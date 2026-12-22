@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pushes adpdf's container image (#1089) to ghcr.io/adcodicem/adpdf: the archive container-image.sh wrote and
-# container-image-check.sh checked, unchanged, tagged with its version. A version already pushed is never pushed again,
+# container-image-check.sh checked, its layers compressed on the way, tagged with its version. A version already pushed is never pushed again,
 # whatever a rerun built, so that its tag keeps its digest and its attestation. A stable version also moves <major>.<minor>
 # and latest to it, each only when no higher stable version is pushed already, so that re-running an older release
 # moves neither back; a preview moves neither. Writes the digest it pushed, which the attestation names, as `digest`
@@ -21,11 +21,17 @@ version="${2:?version required}"
 : "${GH_TOKEN:?GH_TOKEN required}" "${GITHUB_ACTOR:?GITHUB_ACTOR required}" "${GITHUB_OUTPUT:?GITHUB_OUTPUT required}"
 
 docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
-if digest="$(skopeo inspect --format '{{.Digest}}' "docker://$image:$version" 2>/dev/null)"; then
+# Only an answer that the tag or the package does not exist leads to a push: a registry that failed to answer fails
+# the job, rather than have a rerun push its own build over a version.
+errors="$(mktemp)"
+digestfile="$(mktemp)"
+trap 'rm -f "$errors" "$digestfile"' EXIT
+if digest="$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://$image:$version" 2>"$errors")"; then
   echo "$image:$version is pushed already, $digest: it stays."
+elif ! grep -qiE 'manifest unknown|name unknown|not found|denied' "$errors"; then
+  echo "::error::GHCR did not say whether $image:$version exists: $(<"$errors")" >&2
+  exit 1
 else
-  digestfile="$(mktemp)"
-  trap 'rm -f "$digestfile"' EXIT
   skopeo copy --digestfile "$digestfile" "docker-archive:$archive" "docker://$image:$version"
   digest="$(<"$digestfile")"
   echo "Pushed $image:$version, $digest."
@@ -35,7 +41,8 @@ fi
 if [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
   minor="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
   # The stable versions pushed so far, this one among them.
-  stable="$(skopeo list-tags "docker://$image" | jq -r '.Tags[]' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V)"
+  stable="$(skopeo list-tags "docker://$image" | jq -r '.Tags[]' | { grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true; } |
+    sort -V)"
   grep -qxF "$version" <<<"$stable" ||
     { echo "::error::The registry does not list $version yet: latest and $minor are left as they are." >&2; exit 1; }
   tags=()

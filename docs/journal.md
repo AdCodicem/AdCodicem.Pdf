@@ -30,7 +30,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Review round 1**: one major. Grype also matches Alpine's packages against NVD, where a high finding can wait weeks
   for a fix that may never come, and would have held `gate`: the scan now counts only what has a fix, and warns on a
   pull request. The push no longer pushes a version the registry has. CI's first build found the notices' directory
-  0644, made by `COPY --chmod`, which the image's user could not enter; it is made in the `RUN` step.
+  0644, made by `COPY --chmod`, which the image's user could not enter; it is made in the `RUN` step. Round 2: no
+  blocker, no major; a scan that cannot read the image fails in either mode, and the push takes only a "not found"
+  for an absent version.
 - **Checked here.** shellcheck, actionlint, zizmor, the documentation site. Docker has no daemon here: the build, the
   run and the scan are CI's.
 - **Left.** The maintainer makes the package public after its first push. [#1089] then waits on winget alone.
