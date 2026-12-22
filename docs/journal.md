@@ -7,6 +7,17 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-22 — Native AOT's main thread on musl, reported upstream ([#1083], [#1102])
+
+- **Decided** (the maintainer, 2026-12-22): the draft [#1083] held is filed. A cloud session could not do it, since
+  the Claude GitHub App is not on dotnet/runtime and the maintainer's computer offered it no folder; the maintainer
+  filed it with `gh issue create`, as
+  [dotnet/runtime#139732](https://github.com/dotnet/runtime/issues/139732).
+- `limit.nesting-depth`'s remarks link it where they say why the main thread of a Native AOT application for
+  `linux-musl` meets the stack's case. The remedy they give, a thread started with an explicit stack size, stays.
+- What could reopen it: the runtime fixing that thread's bounds, after which the remarks and *Read or refuse a
+  document that reaches a limit* drop the `linux-musl` case for the versions that carry the fix.
+
 ## 2026-12-22 — native-retry.yml's loop ends as it should, and has its scenarios ([#1098], [#1101])
 
 - **What #1095's third review round left** (ADR 54 forbade fixing it unreviewed after the loop had stopped), and one
@@ -6820,3 +6831,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1099]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1099
 [#1100]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1100
 [#1101]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1101
+[#1102]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1102

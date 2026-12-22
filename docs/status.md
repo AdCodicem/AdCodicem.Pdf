@@ -43,8 +43,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   PDFsharp's license from 6.5, the AGPL or a commercial one, loaded in code, checked by two independent passes. [#1076]
   is paid in [#1082] (2026-12-19): `limit.nesting-depth`'s reference and *Read or refuse a document that reaches a limit*
   say that the stack's case is lifted by a thread started with an explicit stack size, which a Native AOT application
-  for `linux-musl` needs on its main thread; no dotnet/runtime issue was found for that main thread, and [#1083] holds
-  the report for the maintainer to file. [#1074] is closed in [#1090] (2026-12-19, the maintainer's choice): the
+  for `linux-musl` needs on its main thread; the maintainer filed the runtime's side as dotnet/runtime#139732
+  (2026-12-22), which the reference now links, closing [#1083] in [#1102]. [#1074] is closed in [#1090] (2026-12-19, the maintainer's choice): the
   executables stay unsigned, as qpdf's and MuPDF's are, and `adpdf` is not offered on the Microsoft Store; SignPath
   Foundation and the Store, chosen in [#1086] and [#1088], are set aside. [#1089] plans where `adpdf` is distributed:
   macOS and Linux through a Homebrew tap of the project's own, [#1084]; winget through a manifest in winget-pkgs,
@@ -62,7 +62,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   notices against the attestation, renders `bucket/adpdf.json`, installs it with Scoop on Windows, runs `adpdf`, a
   rebuild repair and the result's validation, checks the installed file against the attestation, and commits it;
   `scoop install adcodicem/adpdf` installs `0.2.0-preview.1164` since, documented in [#1097]. Left of the comparison's
-  debt: [#1089], whose [#1085] waits on the first stable release; [#1078] until `dotnet-pgo` ships; and [#1083]. [#1094],
+  debt: [#1089], whose [#1085] waits on the first stable release; and [#1078] until `dotnet-pgo` ships. [#1094],
   filed under M23 in [#1093], is paid in [#1095], below. [#1099] adds the Linux packages: every release attaches the
   linux-x64 executable as `adpdf-<version>-linux-x64.deb` and `.rpm`, built by nFPM in its pinned image
   (`packaging/linux/nfpm.yaml`, `linux-packages.sh`), read for their five files and no script, installed, run and
@@ -2754,3 +2754,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1099]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1099
 [#1100]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1100
 [#1101]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1101
+[#1102]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1102

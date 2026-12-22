@@ -785,8 +785,9 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// <see cref="PdfLimitExceededException.LimitName"/> names under <see cref="Documents.PdfReaderOptions.ThrowOnLimit"/>:
     /// the remedy is a thread with a larger stack, started with an explicit size. An application published with Native AOT
     /// for <c>linux-musl</c> meets it on the process's main thread with any document: the runtime takes that stack to be the
-    /// part musl reports mapped, about 128 KB, so its check of the room left fails at the first array or dictionary. A thread
-    /// the application starts, and the pool's threads, have the size they were given. So does <see cref="LimitNestedLoads"/>.
+    /// part musl reports mapped, about 128 KB, so its check of the room left fails at the first array or dictionary
+    /// (<see href="https://github.com/dotnet/runtime/issues/139732">dotnet/runtime#139732</see>). A thread the application
+    /// starts, and the pool's threads, have the size they were given. So does <see cref="LimitNestedLoads"/>.
     /// </remarks>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitNestingDepth = Known(PdfDiagnosticCodes.LimitNestingDepth);
