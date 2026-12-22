@@ -86,7 +86,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   leg, and `native-retry.yml` re-runs theirs up to twice, fifteen minutes apart, when macOS got no runner.
   `native-scenarios.sh` holds the three rules; the documentation-only [#1096] showed the legs skipped and `gate`
   green, and was closed unmerged. The retry loop's rare wrong endings are fixed, and the loop is held by scenarios
-  run against a fake API and clock ([#1098], in [#1101]).
+  run against a fake API and clock ([#1098], in [#1101]). A re-run that builds the site again names its Pages
+  artifact after its attempt, so its deployment no longer fails and ends the retries early ([#1103], in [#1104]).
 - **Last milestone closed**: **M06 — Pages and case-file assembly** (`docs/milestones/M06.md`), on 2026-12-18: its exit
   criteria ticked, the remote rows on `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree `main`
   holds at `525aeef` once it merged, with all 242 remote documents, and every issue filed under the
@@ -2755,3 +2756,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1100]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1100
 [#1101]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1101
 [#1102]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1102
+[#1103]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1103
+[#1104]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1104
