@@ -8,7 +8,8 @@ name: CI
 # editing the rulesets.
 on:
   pull_request:
-    branches: [main]
+    # Demonstration only (#1095): lets a pull request into this branch run CI. Never merged.
+    branches: [main, claude/native-demo-base-1094]
   push:
     branches: [main]
   workflow_dispatch:
