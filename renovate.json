@@ -156,6 +156,7 @@
       "semanticCommitType": "build"
     },
     {
+      "description": "The container image's Alpine moves by digest only, as the rule above says.",
       "matchFileNames": ["packaging/container/Dockerfile"],
       "matchDatasources": ["docker"],
       "matchUpdateTypes": ["major", "minor", "patch"],

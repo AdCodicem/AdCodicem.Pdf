@@ -352,7 +352,7 @@ jobs:
           archive="$RUNNER_TEMP/image/adpdf-$VERSION-image.tar"
           .github/scripts/container-image.sh "$RUNNER_TEMP/executables" "$VERSION" "$(git rev-parse HEAD)" \
             "$(git log -1 --format=%ct)" "$archive"
-          .github/scripts/container-image-check.sh "$archive" "$RUNNER_TEMP/executables" "$VERSION"
+          .github/scripts/container-image-check.sh "$archive" "$RUNNER_TEMP/executables" "$VERSION" gate
           # Computed before it is written: a failure inside "$( )" in an echo would not stop the step.
           sha256="$(cd "$RUNNER_TEMP/image" && sha256sum -- * | base64 -w0)"
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
@@ -678,13 +678,10 @@ jobs:
           gh release upload "$TAG" "$asset" executables/* --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
 
-  # The new snapshot only exists in the release commit, and the workflow was dispatched from the commit before
-  # it, so the build is pointed at the tag: without it the site would be rebuilt without the version just
-  # released.
   image-push:
     name: push the container image
     # Once nuget.org has the version, and apart from it: an image never comes before its packages, and a vulnerability
-    # the image job found holds back the image alone.
+    # with a fix the image lacks holds back the image alone.
     needs: [image, release]
     if: >-
       ${{ !cancelled() && needs.image.result == 'success' && needs.image.outputs.sha256 != '' &&
@@ -692,6 +689,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      contents: read
       packages: write # ghcr.io/adcodicem/adpdf; nothing else in this workflow writes to the registry
       # The Sigstore certificate of the attestation.
       id-token: write
@@ -730,6 +728,9 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
 
+  # The new snapshot only exists in the release commit, and the workflow was dispatched from the commit before
+  # it, so the build is pointed at the tag: without it the site would be rebuilt without the version just
+  # released.
   documentation:
     name: publish documentation
     needs: release

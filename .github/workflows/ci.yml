@@ -553,14 +553,15 @@ jobs:
           .github/scripts/linux-packages-check.sh "$RUNNER_TEMP/linux" "$RUNNER_TEMP/release" 0.1.0-alpha
 
       # The container image a release pushes, built from the linux-musl-x64 executable as preview.yml and release.yml
-      # build it, then run and scanned for known vulnerabilities (container-image-check.sh). Nothing is pushed.
+      # build it, then run and scanned for known vulnerabilities (container-image-check.sh), a finding reported rather
+      # than failing the job: what Alpine has yet to fix is no pull request's. Nothing is pushed.
       - name: The container image a release pushes
         run: |
           set -euo pipefail
           .github/scripts/container-image.sh "$RUNNER_TEMP/release" 0.1.0-alpha "$(git rev-parse HEAD)" \
             "$(git log -1 --format=%ct)" "$RUNNER_TEMP/image/adpdf-0.1.0-alpha-image.tar"
           .github/scripts/container-image-check.sh "$RUNNER_TEMP/image/adpdf-0.1.0-alpha-image.tar" "$RUNNER_TEMP/release" \
-            0.1.0-alpha
+            0.1.0-alpha report
 
   # The one check of this workflow the ruleset requires. Every job above is in needs; ci-gate.sh says what each must
   # have ended as (ADR 67). The run's jobs are read only on a pull request whose native legs did not all succeed, to

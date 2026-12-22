@@ -4,11 +4,15 @@
 # release's executable, byte for byte, and the notices. What it does, as a user runs it, without network: --version
 # names the version, and a repair that rewrites a PDF in the mounted directory, which loads OpenSSL's libssl, writes, as
 # the user the container is run as, a file that validates. Then Grype reads the archive, with the vulnerability
-# database it downloads, and fails on a high or a critical vulnerability.
+# database it downloads, for a high or a critical vulnerability with a fix the image lacks: one no fix exists for yet
+# is not held against the image, which the next build takes the fix into, since the Dockerfile upgrades Alpine's
+# packages.
 #
-# Usage: container-image-check.sh <archive> <release-dir> <version>
+# Usage: container-image-check.sh <archive> <release-dir> <version> <scan>
 #   <archive>      container-image.sh's output
 #   <release-dir>  release-binaries.sh's output, which holds the executable the image was built from
+#   <scan>         gate: such a vulnerability fails the check, before a push; report: it is a warning, so that a fix
+#                  Alpine has not shipped yet does not hold back a pull request
 #
 # Grype runs in its image, pinned by digest, which Renovate updates (renovate.json), given the archive read-only.
 set -euo pipefail
@@ -18,10 +22,12 @@ grype_image=docker.io/anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc
 archive="${1:?archive required}"
 release="${2:?release directory required}"
 version="${3:?version required}"
+scan="${4:?gate or report required}"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] ||
   { echo "::error::'$version' is not a version." >&2; exit 1; }
+[[ "$scan" == gate || "$scan" == report ]] || { echo "::error::'$scan' is neither gate nor report." >&2; exit 1; }
 [[ -s "$archive" ]] || { echo "::error::$archive is missing." >&2; exit 1; }
 archive="$(cd "$(dirname "$archive")" && pwd)/$(basename "$archive")"
 executable="$release/adpdf-$version-linux-musl-x64"
@@ -48,9 +54,10 @@ run() { docker run --rm --network none "$@"; }
 digest="$(run --entrypoint sha256sum "$image" /usr/bin/adpdf)"
 [[ "${digest%% *}" == "$(sha256sum "$executable" | cut -d' ' -f1)" ]] ||
   fail "The image's /usr/bin/adpdf is not the release's executable."
-notices="$(run --entrypoint ls "$image" /usr/share/doc/adpdf | tr '\n' ' ')"
+# Listed and read as the image's own user.
+notices="$(run --entrypoint sh "$image" -c 'cd /usr/share/doc/adpdf && cat -- * >/dev/null && ls' | tr '\n' ' ')"
 [[ "$notices" == "LICENSE-arlington-pdf-model LICENSE-dotnet.txt NOTICE THIRD-PARTY-NOTICES-dotnet.txt " ]] ||
-  fail "/usr/share/doc/adpdf holds $notices"
+  fail "/usr/share/doc/adpdf holds, readable, $notices"
 
 reported="$(run "$image" --version)"
 echo "adpdf --version: $reported"
@@ -63,5 +70,9 @@ run --user "$(id -u):$(id -g)" --volume "$work:/work" "$image" repair document.p
 [[ -s "$work/rebuilt.pdf" && -O "$work/rebuilt.pdf" ]] || fail "The repair wrote no rebuilt.pdf of the runner's."
 run --volume "$work:/work:ro" "$image" validate rebuilt.pdf
 
-docker run --rm --volume "$archive:/image.tar:ro" "$grype_image" docker-archive:/image.tar --fail-on high ||
-  fail "Grype found a high or a critical vulnerability in the image, or could not read it."
+if ! docker run --rm --volume "$archive:/image.tar:ro" "$grype_image" docker-archive:/image.tar \
+  --only-fixed --fail-on high; then
+  message="Grype found a high or a critical vulnerability with a fix the image lacks, or could not read it."
+  [[ "$scan" == report ]] || fail "$message"
+  echo "::warning::$message"
+fi

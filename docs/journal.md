@@ -18,7 +18,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   loader and `libssl.so.3` here, it prints its version, repairs and validates, and the repair fails without libssl.
 - **The check, before any push.** The archive is loaded and run without network: its configuration, the executable
   the release's, the notices, `--version`, a rebuild repair in a mounted directory as the runner's user, its result
-  validated as the image's user. Then Grype, pinned by digest, reads the archive and fails on high or critical.
+  validated as the image's user. Then Grype, pinned by digest, reads the archive for a high or a critical
+  vulnerability with a fix the image lacks: it fails the image job, and warns in `ci.yml`.
 - **Where it runs.** `ci.yml`'s `packages` job, on every pull request that runs the native legs; in `preview.yml` and
   `release.yml`, an `image` job with a read-only token, then an `image-push` job, the one job of each workflow with
   `packages: write`, after nuget.org has the version. It checks the archive against the digest the image job wrote,
@@ -26,8 +27,12 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   on the image: a vulnerability holds back the image, not the preview or the release.
 - **Tags.** `latest` and `<major>.<minor>` move only when no higher stable version is in the registry, so re-running an
   older release moves neither back; checked here with a fake skopeo over six tag sets.
+- **Review round 1**: one major. Grype also matches Alpine's packages against NVD, where a high finding can wait weeks
+  for a fix that may never come, and would have held `gate`: the scan now counts only what has a fix, and warns on a
+  pull request. The push no longer pushes a version the registry has. CI's first build found the notices' directory
+  0644, made by `COPY --chmod`, which the image's user could not enter; it is made in the `RUN` step.
 - **Checked here.** shellcheck, actionlint, zizmor, the documentation site. Docker has no daemon here: the build, the
-  run and the scan are CI's first.
+  run and the scan are CI's.
 - **Left.** The maintainer makes the package public after its first push. [#1089] then waits on winget alone.
 
 ## 2026-12-22 — adpdf comes as a .deb and an .rpm ([#1089], [#1099])

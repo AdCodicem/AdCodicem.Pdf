@@ -98,13 +98,15 @@ Debian and RPM packages of the `linux-x64` executable, `adpdf-<version>-linux-x6
 it is installed. The executables and packages the CI builds, from pull requests among them, carry no attestation and are
 not releases.
 
-The container image, `ghcr.io/adcodicem/adpdf:<version>`, pushed since #1089, is attested in the registry: verify the
-image before running it, by its tag or, better, by the digest you run,
+The container image, `ghcr.io/adcodicem/adpdf:<version>`, pushed since
+[#1089](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1089), is attested in the registry: verify the image before
+running it, by its tag or, better, by the digest you run,
 
 ```sh
 gh attestation verify oci://ghcr.io/adcodicem/adpdf:<version> \
   --repo AdCodicem/AdCodicem.Pdf \
-  --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/release.yml
+  --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/release.yml \
+  --source-ref refs/heads/main
 ```
 
 with `preview.yml` as the signer for a preview's. The attestation covers the image, not the executable alone: the

@@ -71,11 +71,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   executables; the first preview after the merge is the first to carry them. [#1100] adds the container image,
   `ghcr.io/adcodicem/adpdf:<version>`: the linux-musl-x64 executable on Alpine 3.24 with `libssl3`, run as uid 10001
   (`packaging/container/Dockerfile`, `container-image.sh`), checked — the release's executable, a rebuild repair
-  without network, its result validated — and scanned by Grype, failing on high, before anything is pushed
-  (`container-image-check.sh`), by `ci.yml`'s `packages` job and by a read-only `image` job of `preview.yml` and
-  `release.yml`; their `image-push` job, the one holding `packages: write`, pushes that archive once nuget.org has the
-  version and attests it in the registry (`container-push.sh`); `latest` and `<major>.<minor>` move only to the highest
-  stable version. Left for the maintainer: making the package public after its first push.
+  without network, its result validated — and scanned by Grype, which holds it back for a high or a critical
+  vulnerability with a fix it lacks, before anything is pushed (`container-image-check.sh`), by a read-only `image` job
+  of `preview.yml` and `release.yml`, and by `ci.yml`'s `packages` job, where a finding is a warning; their
+  `image-push` job, the one holding `packages: write`, pushes that archive once nuget.org has the version, never over a
+  version the registry has, and attests it in the registry (`container-push.sh`); `latest` and `<major>.<minor>` move
+  only to the highest stable version. Left for the maintainer: making the package public after its first push.
 - **CI's native legs** ([#1094], in [#1095], 2026-12-22, the maintainer's decisions, ADR 67): GitHub abandoned
   `native / osx-arm64` three times on 2026-12-21 for want of a macOS Arm64 runner, and `gate` held [#1092] and
   [#1093]. A pull request now runs `pack-native.yml`'s legs and `packages` only when it changes a path off

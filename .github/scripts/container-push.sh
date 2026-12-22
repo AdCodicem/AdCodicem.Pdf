@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Pushes adpdf's container image (#1089) to ghcr.io/adcodicem/adpdf: the archive container-image.sh wrote and
-# container-image-check.sh checked, unchanged, tagged with its version. A stable version also moves <major>.<minor>
+# container-image-check.sh checked, unchanged, tagged with its version. A version already pushed is never pushed again,
+# whatever a rerun built, so that its tag keeps its digest and its attestation. A stable version also moves <major>.<minor>
 # and latest to it, each only when no higher stable version is pushed already, so that re-running an older release
 # moves neither back; a preview moves neither. Writes the digest it pushed, which the attestation names, as `digest`
 # to $GITHUB_OUTPUT.
@@ -20,17 +21,23 @@ version="${2:?version required}"
 : "${GH_TOKEN:?GH_TOKEN required}" "${GITHUB_ACTOR:?GITHUB_ACTOR required}" "${GITHUB_OUTPUT:?GITHUB_OUTPUT required}"
 
 docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
-digestfile="$(mktemp)"
-trap 'rm -f "$digestfile"' EXIT
-skopeo copy --digestfile "$digestfile" "docker-archive:$archive" "docker://$image:$version"
-digest="$(<"$digestfile")"
-[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::skopeo wrote '$digest' as the digest." >&2; exit 1; }
-echo "Pushed $image:$version, $digest."
+if digest="$(skopeo inspect --format '{{.Digest}}' "docker://$image:$version" 2>/dev/null)"; then
+  echo "$image:$version is pushed already, $digest: it stays."
+else
+  digestfile="$(mktemp)"
+  trap 'rm -f "$digestfile"' EXIT
+  skopeo copy --digestfile "$digestfile" "docker-archive:$archive" "docker://$image:$version"
+  digest="$(<"$digestfile")"
+  echo "Pushed $image:$version, $digest."
+fi
+[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::'$digest' is not a digest." >&2; exit 1; }
 
 if [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
   minor="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
   # The stable versions pushed so far, this one among them.
   stable="$(skopeo list-tags "docker://$image" | jq -r '.Tags[]' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V)"
+  grep -qxF "$version" <<<"$stable" ||
+    { echo "::error::The registry does not list $version yet: latest and $minor are left as they are." >&2; exit 1; }
   tags=()
   [[ "$(awk -v prefix="$minor." 'index($0, prefix) == 1' <<<"$stable" | tail -n 1)" != "$version" ]] || tags+=("$minor")
   [[ "$(tail -n 1 <<<"$stable")" != "$version" ]] || tags+=(latest)

@@ -17,7 +17,7 @@ vendor: AdCodicem
 homepage: https://adcodicem.github.io/AdCodicem.Pdf/
 license: MIT
 description: |-
-  Read, validate, repair, merge and split PDF documents.
+  Inspect, validate, repair and edit PDF files.
   adpdf is the command-line tool of AdCodicem.Pdf, compiled ahead of time: it needs
   no .NET runtime. Issues: https://github.com/AdCodicem/AdCodicem.Pdf/issues
 

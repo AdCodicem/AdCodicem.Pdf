@@ -5,10 +5,11 @@ name: preview
 # one version, or none. The version is the one semantic-release would give the next stable release, suffixed
 # -preview.<commits since the last stable tag>. Once nuget.org has it, the commit is tagged preview/<version>
 # and a GitHub prerelease carries its notes, the Conventional Commits since the previous preview grouped as the
-# stable notes are, with the attestation bundle, adpdf's Native AOT executables (#1036) and its .deb and .rpm packages
-# (#1089); its container image, ghcr.io/adcodicem/adpdf:<version>, follows. A push to main publishes nothing: it redeploys the site when no package input changed since
-# that version, so that the project documents stay current and the preview documentation keeps describing a
-# package someone can install. Stable releases are cut by hand (release.yml).
+# stable notes are, with the attestation bundle, adpdf's Native AOT executables (#1036) and its .deb and .rpm
+# packages (#1089); its container image, ghcr.io/adcodicem/adpdf:<version>, follows. A push to main publishes
+# nothing: it redeploys the site when no package input changed since that version, so that the project
+# documents stay current and the preview documentation keeps describing a package someone can install. Stable
+# releases are cut by hand (release.yml).
 # docs/adr/0049-previews-weekly-when-a-package-input-changed.md has the reasoning.
 on:
   schedule:
@@ -410,7 +411,7 @@ jobs:
           archive="$RUNNER_TEMP/image/adpdf-$VERSION-image.tar"
           .github/scripts/container-image.sh "$RUNNER_TEMP/executables" "$VERSION" "$REF" \
             "$(git log -1 --format=%ct "$REF")" "$archive"
-          .github/scripts/container-image-check.sh "$archive" "$RUNNER_TEMP/executables" "$VERSION"
+          .github/scripts/container-image-check.sh "$archive" "$RUNNER_TEMP/executables" "$VERSION" gate
           # Computed before it is written: a failure inside "$( )" in an echo would not stop the step.
           sha256="$(cd "$RUNNER_TEMP/image" && sha256sum -- * | base64 -w0)"
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
@@ -741,21 +742,17 @@ jobs:
               --title "$tag" --notes-file notes/notes.md
           fi
 
-  # Redeploys the site, labeled with the version on nuget.org that describes the commit it builds. On the
-  # schedule and on dispatch, after every run that decided, published or not; on a push, only when nothing
-  # a package is built from changed since that version, so that /preview/ never describes a main nobody can
-  # install. Never after a failed or cancelled job: the notes job among them, whose failure skips the push. Not
-  # after the prerelease job, which does not change what nuget.org has.
   image-push:
     name: push the container image
     # Once nuget.org has the version, and apart from it: an image never comes before its packages, and a vulnerability
-    # the image job found holds back the image alone.
+    # with a fix the image lacks holds back the image alone.
     needs: [plan, image, publish]
     # No status function, so success() is implied: the image's check and the push to nuget.org must both have succeeded.
     if: github.event_name != 'push' && needs.plan.outputs.mode != 'none' && needs.image.outputs.sha256 != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      contents: read
       packages: write # ghcr.io/adcodicem/adpdf; nothing else in this workflow writes to the registry
       # The Sigstore certificate of the attestation.
       id-token: write
@@ -793,6 +790,11 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
 
+  # Redeploys the site, labeled with the version on nuget.org that describes the commit it builds. On the
+  # schedule and on dispatch, after every run that decided, published or not; on a push, only when nothing
+  # a package is built from changed since that version, so that /preview/ never describes a main nobody can
+  # install. Never after a failed or cancelled job: the notes job among them, whose failure skips the push. Not
+  # after the prerelease job, which does not change what nuget.org has.
   docs:
     name: publish documentation
     needs: [plan, test, pack, native, linux, notes, publish]

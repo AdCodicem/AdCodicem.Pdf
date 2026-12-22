@@ -326,13 +326,12 @@ its notes, its `v` tag and its GitHub Release (#485):
   so `gh` creates it as a draft, attaches the files, then publishes it, and nothing edits it afterwards.
 - **The container image** `ghcr.io/adcodicem/adpdf:<version>` (#1089). **build and check the container image** builds
   it from the linux-musl-x64 executable (`container-image.sh`, `packaging/container/Dockerfile`), runs it and has Grype
-  scan it (`container-image-check.sh`), with a read-only token; once nuget.org has the version, **push the container
+  scan it (`container-image-check.sh`, which says what fails it), with a read-only token; once nuget.org has the version, **push the container
   image**, the one job of the workflow that writes to the registry (`packages: write`), pushes that archive unchanged
   (`container-push.sh`) and attests its digest in the registry. A preview's image carries its version's tag alone,
-  never `latest`. Nothing waits for the image: a vulnerability Grype finds holds back the image, not the preview.
-  One manual step, once, after the first push: GHCR creates the package private, linked to this repository by the
-  image's `org.opencontainers.image.source` label; the maintainer makes it public (the package's settings, **Change
-  visibility**), or nobody can pull it.
+  never `latest`. Nothing waits for the image: a vulnerability Grype finds holds back the image, not the preview. GHCR
+  creates the package private, linked to this repository by the image's `org.opencontainers.image.source` label:
+  making it public is in the table [below](#also-configured-by-hand-once).
 
 The notes are written in a job of their own, **write the release notes**, which holds a read-only token: the
 generator and its preset are npm packages, installed with `npm ci --ignore-scripts` and no cache. It runs
@@ -362,9 +361,10 @@ and the attestation of an assembly restored from nuget.org names the run that bu
 - **The Linux packages job failed.** Nothing was pushed. A distribution's mirror that did not answer is retried by
   **Re-run failed jobs**; an image whose pinned digest can no longer be pulled needs Renovate's refresh of
   `linux-packages-check.sh` or `linux-packages.sh` merged first, then a new dispatch.
-- **The container image job failed.** The preview went out without its image. A vulnerability Grype found is fixed by
-  Alpine first: **Re-run failed jobs** once Alpine has published the fix, which the image's `apk upgrade` takes; a
-  mirror that did not answer is retried the same way. A failed push is re-run alike: it copies the same archive.
+- **The container image job failed.** The preview went out without its image. Grype fails it only on a high or a
+  critical vulnerability with a fix the image lacks, which means a fix Alpine has not shipped yet: **Re-run failed
+  jobs** once Alpine has, which the image's `apk upgrade` takes; a mirror that did not answer is retried the same way.
+  A failed push is re-run alike: it never pushes again a version the registry has.
 - **The publish job failed.** Use **Re-run failed jobs** on that run. It pushes the same bytes, already
   tested and attested, and only what nuget.org still lacks. If a newer run has published since, its recheck
   refuses ("something was published since"): dispatch `preview.yml` instead, which decides again.
@@ -490,7 +490,7 @@ completes the release semantic-release made.
   dispatch again. A distribution's mirror that did not answer the Linux packages job is retried by **Re-run failed
   jobs**.
 - **The container image job, or its push, failed.** The release itself is not held back. Re-run the failed jobs once
-  the cause is gone: for a vulnerability Grype found, once Alpine has published its fix.
+  the cause is gone: for a vulnerability Grype found, once Alpine has shipped its fix.
 - **The publish job failed before the tag.** Nothing was pushed to nuget.org. When the log says the tag "is not on
   GitHub: semantic-release released nothing", `main` moved past the dispatched commit before semantic-release ran:
   dispatch again, from the new `main`. Otherwise correct the cause, then **Re-run failed jobs**.
@@ -549,6 +549,7 @@ Without them the release job stops at its first step, before anything is publish
 | The ruleset `main`: no deletion, no force push, linear history, pull requests only, squash only, review threads resolved, no approval required, the required status checks below, not strict. Bypass: the release App, *Always allow*; the Admin role, *For pull requests only* | Settings → Rules → Rulesets | Every change, bots' included, lands through a pull request whose checks passed. The release App pushes the release commit and the tag |
 | The ruleset `main-human-gates`: the same checks, strict (the branch up to date with `main`), plus code quality (errors) and code coverage (61 % at least). Exempt: the release App and the Renovate App | Settings → Rules → Rulesets | People meet the whole bar; the two bots meet `main`'s, so a Renovate update merges without being rebased onto `main` first |
 | Required status checks **`gate`**, **`pr-title`**, **`pre-commit`**, **`workflows`** and **`CodeQL`** | Both rulesets | `gate` succeeds only when every job of `ci.yml` has. The checks are job names: renaming one leaves every pull request waiting for a check that never reports |
+| The container image's package, `ghcr.io/adcodicem/adpdf`, public — **to do** once its first push has created it | The package's settings, **Change visibility** | Anyone pulling `adpdf`'s image: GHCR creates a package private |
 | Discussions, Sponsors | Settings → Features, and the GitHub account | The discussion template and `FUNDING.yml` |
 
 ## The documentation site
