@@ -16,6 +16,8 @@
 #   NEEDS      the gate's needs, as toJSON(needs) gives them: each job's result, and `changes`' output `native`
 #   JOBS_FILE  the run attempt's jobs, as the REST API lists them ({"total_count": n, "jobs": [...]}); read only when
 #              the tolerance is the one way left to pass, and required then
+# The job names are those of ci.yml run by its own events: called from another workflow, which nothing does, they
+# would carry the caller's prefix, and the tolerance would never apply.
 # Writes the warning to the log and a line to $GITHUB_STEP_SUMMARY when it is set.
 set -euo pipefail
 
@@ -72,15 +74,16 @@ jq -e '(.jobs | type == "array") and (.total_count == (.jobs | length))' "$jobs_
 verdict="$(jq -r '
   def never_acquired: .status == "completed" and .conclusion == "cancelled"
     and ((.runner_id // 0) == 0) and ((.runner_name // "") == "") and ((.steps // []) | length) == 0;
-  [.jobs[] | select(.name | startswith("native / "))] as $native
+  ["native / platforms", "native / linux-x64", "native / linux-musl-x64", "native / win-x64"] as $required
+  | [.jobs[] | select(.name | startswith("native / "))] as $native
   | ($native | map(select(.name == "native / osx-arm64"))) as $osx
   | ($native | map(select(.name != "native / osx-arm64" and .name != "native / collect"))) as $others
   | ($native | map(select(.name == "native / collect"))) as $collect
   | if ($osx | length) != 1 then "native / osx-arm64 is listed \($osx | length) times, not once."
     elif ($osx[0] | never_acquired | not) then
       "native / osx-arm64 ended \($osx[0].conclusion // $osx[0].status) after a runner took it or a step ran: not tolerated."
-    elif ($others | map(.name) | index("native / platforms")) == null then "native / platforms is not listed."
-    elif ($others | length) < 2 then "No other native leg is listed."
+    elif ([$required[] | select(. as $name | $others | map(.name) | index($name) | not)] | length) > 0 then
+      "Not listed: " + ([$required[] | select(. as $name | $others | map(.name) | index($name) | not)] | join(", ")) + "."
     elif ($others | map(select(.conclusion != "success")) | length) > 0 then
       ($others | map(select(.conclusion != "success")) | map("\(.name): \(.conclusion // .status)") | join(", ")) + "."
     elif ($collect | length) != 1 or $collect[0].conclusion != "skipped" then "native / collect did not end skipped."

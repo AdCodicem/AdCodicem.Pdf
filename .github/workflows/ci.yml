@@ -523,7 +523,8 @@ jobs:
           "$RUNNER_TEMP/any/adpdf" --version
 
       # What the jobs that publish copy out of the set before attesting it, run here on every push to main and every pull
-      # request that runs the native legs, rather than first in a release: the assemblies, and an executable for every platform the pointer names, with its notices.
+      # request that runs the native legs, rather than first in a release: the assemblies, and an executable for every
+      # platform the pointer names, with its notices.
       - name: The assemblies and the executables a release attaches
         run: |
           set -euo pipefail

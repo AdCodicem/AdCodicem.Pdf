@@ -50,6 +50,16 @@ paths "the package icon: run" true assets/icon.png
 paths "Markdown below the root, outside docs: run" true src/AdCodicem.Pdf/README.md
 paths "a root file named like a skipped directory: run" true docs
 paths "one input among no-effect paths: run" true docs/a.md CLAUDE.md tools/AdCodicem.Pdf.Arlington/model/LICENSE
+paths "a .gitattributes under tests: run" true tests/.gitattributes
+paths "a .gitattributes under .github: run" true .github/.gitattributes
+paths "a .gitattributes under docs: run" true docs/.gitattributes
+# Every top-level entry off the list runs the legs, so that a change to the list cannot skip them silently.
+for entry in src/x tools/x assets/x samples/x benchmarks/x .config/x NOTICE LICENSE global.json nuget.config \
+  Directory.Build.props Directory.Packages.props .editorconfig .gitattributes .gitignore AdCodicem.Pdf.slnx \
+  package.json package-lock.json .nvmrc .releaserc.json renovate.json codecov.yml commitlint.config.mjs \
+  .pre-commit-config.yaml; do
+  paths "top-level $entry: run" true "$entry"
+done
 out="$("$scripts/native-inputs.sh" --paths </dev/null 2>&1)"; code=$?
 check "no path at all: run" 0 '^native=true$' "$code" "$out"
 
@@ -174,9 +184,11 @@ gate "Windows never got a runner, nor macOS" 1 'native / win-x64: cancelled' pul
   "$(needs true cancelled skipped)" "$(jobs abandoned 'native / win-x64=abandoned')"
 gate "macOS never got a runner, and musl failed" 1 'native / linux-musl-x64: failure' pull_request \
   "$(needs true failure skipped)" "$(jobs abandoned 'native / linux-musl-x64=failure')"
-gate "macOS never got a runner, and platforms is missing" 1 'platforms is not listed' pull_request \
+gate "macOS never got a runner, and Windows is not listed" 1 'Not listed: native / win-x64' pull_request \
+  "$(needs true cancelled skipped)" "$(jobs abandoned 'native / win-x64=absent')"
+gate "macOS never got a runner, and platforms is missing" 1 'Not listed: native / platforms' pull_request \
   "$(needs true cancelled skipped)" "$(jobs abandoned 'native / platforms=absent')"
-gate "macOS never got a runner, and no other leg is listed" 1 'No other native leg' pull_request \
+gate "macOS never got a runner, and no other leg is listed" 1 'Not listed: native / linux-x64, native / linux-musl-x64, native / win-x64' pull_request \
   "$(needs true cancelled skipped)" \
   "$(jobs abandoned 'native / linux-x64=absent' 'native / linux-musl-x64=absent' 'native / win-x64=absent')"
 gate "the macOS leg is not listed" 1 'listed 0 times' pull_request "$(needs true failure skipped)" "$(jobs absent)"
@@ -194,7 +206,9 @@ decide="$(awk '
 retry() {
   local out code
   out="$(jq -n --argjson run "$4" --argjson jobs "$5" '{run: $run, jobs: $jobs.jobs}' | jq -c "$decide" 2>&1)"; code=$?
-  check "$1" 0 "\"retry\":$2.*${3/#-/}" "$code" "$out"
+  local pattern="$3"
+  [[ "$pattern" != - ]] || pattern=""
+  check "$1" 0 "\"retry\":$2.*$pattern" "$code" "$out"
 }
 run() { # run <workflow> <event> <branch> <attempt> [conclusion]
   jq -n --arg path ".github/workflows/$1" --arg event "$2" --arg branch "$3" --argjson attempt "$4" --arg conclusion "${5:-failure}" \

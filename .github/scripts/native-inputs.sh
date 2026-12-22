@@ -13,6 +13,8 @@
 #                                   reads its contract; nothing else under tests/ is built or read by the legs
 #   .github/**, but .github/workflows/** and .github/scripts/**
 #                                   the workflows and the scripts are what runs the legs and checks the set
+# A .gitattributes runs them wherever it is: it changes how git checks out the files below it, the corpus and the
+# scripts included.
 # A path is the repository-relative name git prints, an old and a new name each for a rename; README.md is compared
 # without regard to case, since a file system that ignores it would pack a readme.md in its place.
 #
@@ -26,6 +28,9 @@ set -euo pipefail
 no_effect() {
   local path="$1" lower
   case "$path" in
+    # Git reads a .gitattributes in any directory for the paths below it: one under tests/ or .github/ can change the
+    # bytes of the corpus or of the scripts that the legs check out.
+    .gitattributes | */.gitattributes) return 1 ;;
     docs/*) return 0 ;;
     .claude/*) return 0 ;;
     tests/corpus/*) return 1 ;;

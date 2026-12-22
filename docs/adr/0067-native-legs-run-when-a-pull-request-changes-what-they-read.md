@@ -35,7 +35,9 @@ macOS Arm64 leg GitHub never gave a runner, and retry that leg where macOS is re
    `tests/**`, but `tests/corpus/**`, which `compare-tool.sh` and `native-check.sh` read; `.github/**`, but
    `.github/workflows/**` and `.github/scripts/**`. Each was checked against what the packs, `native-check.sh`,
    `compare-tool.sh` and the projects under `src/` read; the script's header says why each is there. `NOTICE`,
-   `LICENSE`, `assets/` and `tools/`, which the packages carry or compile in, are not on it.
+   `LICENSE`, `assets/` and `tools/`, which the packages carry or compile in, are not on it, and a `.gitattributes`
+   anywhere runs the legs, since it changes how the files below it are checked out. The scenarios hold every
+   top-level entry off the list to running them.
 4. **On a pull request, a macOS Arm64 leg that never got a runner is tolerated, and nothing else.** `gate`
    (`.github/scripts/ci-gate.sh`) accepts `native / osx-arm64` when the run's jobs, read through the API, show it
    cancelled with no runner and no step, while `native / platforms` and the three other legs succeeded. A failure, a
@@ -47,7 +49,9 @@ macOS Arm64 leg GitHub never gave a runner, and retry that leg where macOS is re
 6. **Retries where macOS is required.** `.github/workflows/native-retry.yml`, on `workflow_run`, re-runs the failed
    jobs of a run of `ci.yml` on a push to `main`, of `preview.yml` or of `release.yml` when its `osx-arm64` leg never
    got a runner and nothing else failed, `ci.yml`'s `gate` apart: at most twice, so three attempts, each about
-   fifteen minutes after the attempt before it ended, the wait on a Linux runner. Pull requests are not retried. The
+   fifteen minutes after the attempt before it ended, the wait on a Linux runner. Its one job waits, re-runs, waits
+   for the new attempt to end and decides again: a re-run asked with the workflow's token may start no
+   `workflow_run` when it ends, so the second retry cannot count on one. Pull requests are not retried. The
    workflow checks out and runs nothing of the repository, and holds `actions: write`, in its one job, and nothing
    more; zizmor's `dangerous-triggers` is ignored where it fires, with that reason.
 7. **The rules are scripts held by scenarios** in `ci.yml`'s `release-scripts` job

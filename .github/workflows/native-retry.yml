@@ -19,7 +19,7 @@ on:
 
 permissions: {}
 
-# One decision per run; the next attempt of the same run, if any, waits for this one's re-run to have been asked.
+# One job per run at a time; a run this workflow's re-run starts, if GitHub starts one, waits for it.
 concurrency:
   group: native-retry-${{ github.event.workflow_run.id }}
   cancel-in-progress: false
@@ -32,8 +32,8 @@ jobs:
       github.event.workflow_run.event != 'pull_request' &&
       (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')
     runs-on: ubuntu-latest
-    # The fifteen minutes' wait, and a few API calls.
-    timeout-minutes: 25
+    # Two rounds of fifteen minutes' wait and up to ninety for the re-run attempt to end, and a few API calls.
+    timeout-minutes: 220
     permissions:
       actions: write
     env:
@@ -70,43 +70,44 @@ jobs:
               end
           end
     steps:
-      - name: Decide
-        id: decide
+      # Decide, wait fifteen minutes, re-run, wait for that attempt to end, and decide again, in this one job: a re-run
+      # this token asks for may start no workflow_run of its own when it ends, as other events a GITHUB_TOKEN causes
+      # start no run, so the second retry cannot count on a second run of this workflow. If one does start, the
+      # concurrency group holds it until this job ends, and it then finds the cap reached or nothing to do. The wait
+      # is on this Linux runner: GitHub's macOS capacity comes back in minutes to hours, and a re-run at once would
+      # most likely meet the same queue. Cancelling this run during a wait cancels the re-run. A re-run is asked only
+      # if nobody re-ran or is re-running the run meanwhile.
+      - name: Decide and re-run
         run: |
           set -euo pipefail
           [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::'$RUN_ID' is not a run id." >&2; exit 1; }
-          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")"
-          attempt="$(jq -r '.run_attempt' <<<"$run")"
-          jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$attempt/jobs?per_page=100")"
-          jq -e '.total_count == (.jobs | length)' <<<"$jobs" >/dev/null ||
-            { echo "::error::The run's jobs are not one complete page." >&2; exit 1; }
-          verdict="$(jq -n --argjson run "$run" --argjson jobs "$jobs" '{run: $run, jobs: $jobs.jobs}' | jq -c "$DECIDE")"
-          reason="$(jq -r '.reason' <<<"$verdict")"
-          echo "$reason"
-          printf '### macOS Arm64 retry\n\nRun %s, attempt %s: %s\n' "$RUN_ID" "$attempt" "$reason" >> "$GITHUB_STEP_SUMMARY"
-          {
-            echo "retry=$(jq -r '.retry' <<<"$verdict")"
-            echo "attempt=$attempt"
-          } >> "$GITHUB_OUTPUT"
-
-      # On a Linux runner, about fifteen minutes after the attempt ended: GitHub's macOS capacity comes back in minutes
-      # to hours, and a re-run at once would most likely meet the same queue. Cancelling this run during the wait
-      # cancels the re-run.
-      - name: Wait
-        if: steps.decide.outputs.retry == 'true'
-        run: sleep 900
-
-      # Only if nobody re-ran or is re-running the run meanwhile.
-      - name: Re-run the failed jobs
-        if: steps.decide.outputs.retry == 'true'
-        env:
-          ATTEMPT: ${{ steps.decide.outputs.attempt }}
-        run: |
-          set -euo pipefail
-          now="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '"\(.run_attempt) \(.status)"')"
-          if [[ "$now" != "$ATTEMPT completed" ]]; then
-            echo "The run is now at attempt and status '$now', not '$ATTEMPT completed': someone re-ran it; nothing to do."
-            exit 0
-          fi
-          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"
-          echo "Re-run asked: attempt $((ATTEMPT + 1)) of 3."
+          api="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          # The decision caps the attempts at three; the loop's own bound only keeps it finite.
+          for _ in 1 2 3; do
+            run="$(gh api "$api")"
+            attempt="$(jq -r '.run_attempt' <<<"$run")"
+            [[ "$attempt" =~ ^[0-9]+$ ]] || { echo "::error::'$attempt' is not an attempt number." >&2; exit 1; }
+            jobs="$(gh api "$api/attempts/$attempt/jobs?per_page=100")"
+            jq -e '.total_count == (.jobs | length)' <<<"$jobs" >/dev/null ||
+              { echo "::error::The run's jobs are not one complete page." >&2; exit 1; }
+            verdict="$(jq -n --argjson run "$run" --argjson jobs "$jobs" '{run: $run, jobs: $jobs.jobs}' | jq -c "$DECIDE")"
+            reason="$(jq -r '.reason' <<<"$verdict")"
+            echo "Attempt $attempt: $reason"
+            printf -- '- Run %s, attempt %s: %s\n' "$RUN_ID" "$attempt" "$reason" >> "$GITHUB_STEP_SUMMARY"
+            [[ "$(jq -r '.retry' <<<"$verdict")" == true ]] || exit 0
+            sleep 900
+            now="$(gh api "$api" --jq '"\(.run_attempt) \(.status)"')"
+            if [[ "$now" != "$attempt completed" ]]; then
+              echo "The run is now at attempt and status '$now', not '$attempt completed': someone re-ran it; nothing to do."
+              exit 0
+            fi
+            gh api -X POST "$api/rerun-failed-jobs"
+            echo "Re-run asked: attempt $((attempt + 1)) of 3."
+            # The re-run jobs: the macOS leg, up to fifteen minutes queued before GitHub gives up and forty-five once
+            # it runs, then what needs it. Ninety minutes, or this job fails and says so.
+            deadline=$((SECONDS + 5400))
+            until [[ "$(gh api "$api" --jq '"\(.run_attempt) \(.status)"')" == "$((attempt + 1)) completed" ]]; do
+              ((SECONDS < deadline)) || { echo "::error::Attempt $((attempt + 1)) did not end within 90 minutes." >&2; exit 1; }
+              sleep 60
+            done
+          done
