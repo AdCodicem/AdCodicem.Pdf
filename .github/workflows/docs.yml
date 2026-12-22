@@ -39,6 +39,10 @@ jobs:
       contents: read
     outputs:
       commit: ${{ steps.version.outputs.commit }}
+      # The site's artifact, one per attempt that built it. Every attempt's artifacts stay with the run, and the
+      # deployment refuses a name two of them share, so a re-run that builds again uploads a name of its own. A
+      # re-run of the deployment alone reads this output from the attempt that last built.
+      artifact: github-pages-${{ github.run_attempt }}
     steps:
       # The commit the run was started on, not the caller's ref: the next step decides whether that one may
       # be built. A ref input passed to the checkout is what CodeQL reports as cache poisoning
@@ -106,6 +110,7 @@ jobs:
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: docs/website/build
+          name: github-pages-${{ github.run_attempt }}
 
       - name: Say what was built
         working-directory: docs/website
@@ -175,3 +180,5 @@ jobs:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         if: steps.freshness.outputs.skip != 'true'
         id: deployment
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}

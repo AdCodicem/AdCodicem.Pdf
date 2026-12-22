@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-22 — A re-run that rebuilds the site deploys it ([#1103], [#1104])
+
+- **Found** on the preview the maintainer had dispatched to push the first container image. Its `osx-arm64` leg went
+  without a runner, and `native-retry.yml` asked for attempt 2. `docs` re-ran with `native`, which it needs, and
+  `deploy-pages` refused: two artifacts in the run were named `github-pages`, since every attempt's artifacts stay with
+  the run. The retry workflow read that failure as a job other than macOS failing, and asked for no third attempt.
+  The macOS leg had again gone without a runner.
+- **Fixed**: `docs.yml` names the artifact `github-pages-<run_attempt>` and passes the name to the deployment as the
+  build job's output. A re-run of the deployment alone thus reads the name of the attempt that last built.
+- Nothing else in the run depended on the deployment, so the image push waited only on the macOS leg. The third
+  attempt, the one the retry workflow would have asked for, was asked by hand.
+
 ## 2026-12-22 — Native AOT's main thread on musl, reported upstream ([#1083], [#1102])
 
 - **Decided** (the maintainer, 2026-12-22): the draft [#1083] held is filed. A cloud session could not do it, since
@@ -6832,3 +6844,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1100]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1100
 [#1101]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1101
 [#1102]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1102
+[#1103]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1103
+[#1104]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1104
