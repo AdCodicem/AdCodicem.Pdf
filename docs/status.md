@@ -63,7 +63,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   rebuild repair and the result's validation, checks the installed file against the attestation, and commits it;
   `scoop install adcodicem/adpdf` installs `0.2.0-preview.1164` since, documented in [#1097]. Left of the comparison's
   debt: [#1089], whose [#1085] waits on the first stable release; [#1078] until `dotnet-pgo` ships; and [#1083]. [#1094],
-  filed under M23 in [#1093], is paid in [#1095], below. Next: [#1089]'s container image and Linux packages.
+  filed under M23 in [#1093], is paid in [#1095], below. [#1099] adds the Linux packages: every release attaches the
+  linux-x64 executable as `adpdf-<version>-linux-x64.deb` and `.rpm`, built by nFPM in its pinned image
+  (`packaging/linux/nfpm.yaml`, `linux-packages.sh`), read for their five files and no script, installed, run and
+  removed on Debian 12 and 13, AlmaLinux 8 and Fedora 45 (`linux-packages-check.sh`) by `ci.yml`'s `packages` job and by
+  a read-only `linux` job of `preview.yml` and `release.yml` before the push, then attested and attached with the
+  executables; the first preview after the merge is the first to carry them. Next: [#1089]'s container image.
 - **CI's native legs** ([#1094], in [#1095], 2026-12-22, the maintainer's decisions, ADR 67): GitHub abandoned
   `native / osx-arm64` three times on 2026-12-21 for want of a macOS Arm64 runner, and `gate` held [#1092] and
   [#1093]. A pull request now runs `pack-native.yml`'s legs and `packages` only when it changes a path off
@@ -2738,3 +2743,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1096]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1096
 [#1097]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1097
 [#1098]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1098
+[#1099]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1099

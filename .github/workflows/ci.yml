@@ -469,13 +469,15 @@ jobs:
   # The whole set, where the jobs' packages meet, as preview.yml and release.yml check it before they push: every
   # package the projects make, each pointer package with every platform package it names. Then installed as a user
   # would: on this runner the pointer resolves to the linux-x64 Native AOT package, and the framework-dependent one
-  # installs under its own ID. Last, what a release attaches is copied out of it. Skipped with `native`: when a pull
-  # request changes nothing they read, or when its macOS Arm64 leg got no runner, which the push to main replays.
+  # installs under its own ID. Last, what a release attaches is copied out of it, the Linux packages among it. Skipped
+  # with `native`: when a pull request changes nothing they read, or when its macOS Arm64 leg got no runner, which the
+  # push to main replays.
   packages:
     name: packages
     needs: [build, native]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The Linux packages are installed on four distributions, each pulling its packages.
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
@@ -540,6 +542,14 @@ jobs:
           expected=$(( $(wc -w <<<"$rids") + 4 ))
           found="$(find "$RUNNER_TEMP/release" -type f | wc -l)"
           (( found == expected )) || { echo "::error::$found files to attach, not $expected." >&2; exit 1; }
+
+      # The .deb and the .rpm a release attaches, built from that linux-x64 executable as preview.yml and release.yml
+      # build them, then installed, run and removed on the distributions they name (linux-packages-check.sh).
+      - name: The Linux packages a release attaches
+        run: |
+          set -euo pipefail
+          .github/scripts/linux-packages.sh "$RUNNER_TEMP/release" 0.1.0-alpha "$(git log -1 --format=%ct)" "$RUNNER_TEMP/linux"
+          .github/scripts/linux-packages-check.sh "$RUNNER_TEMP/linux" "$RUNNER_TEMP/release" 0.1.0-alpha
 
   # The one check of this workflow the ruleset requires. Every job above is in needs; ci-gate.sh says what each must
   # have ended as (ADR 67). The run's jobs are read only on a pull request whose native legs did not all succeed, to

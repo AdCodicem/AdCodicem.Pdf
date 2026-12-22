@@ -33,9 +33,22 @@
       "managerFilePatterns": ["/^\\.github/workflows/pack-native\\.yml$/"],
       "matchStrings": ["(?<depName>[a-z0-9][a-z0-9./-]*):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"],
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "nFPM's image, which builds adpdf's .deb and .rpm packages, and the images they are installed on to be checked, by tag and digest (#1089).",
+      "managerFilePatterns": ["/^\\.github/scripts/linux-packages(-check)?\\.sh$/"],
+      "matchStrings": ["(?<depName>[a-z0-9][a-z0-9./-]*):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
+    {
+      "description": "The distributions linux-packages-check.sh installs adpdf's packages on are lines a person chooses, the oldest and the newest of each: their digests are refreshed, never their tags.",
+      "matchFileNames": [".github/scripts/linux-packages-check.sh"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "enabled": false
+    },
     {
       "description": "NuGet packages, the .NET SDK in global.json and the local tools are build tooling: build(deps), which releases nothing.",
       "matchManagers": ["nuget"],

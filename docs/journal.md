@@ -7,6 +7,31 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-22 — adpdf comes as a .deb and an .rpm ([#1089], [#1099])
+
+- **Decided** (the maintainer, 2026-12-22): the packages name `AdCodicem <15627943+AdCodicem@users.noreply.github.com>`
+  as their maintainer, an address that receives nothing, rather than the one `CODE_OF_CONDUCT.md` gives; the
+  container image, which comes next, moves `latest` only on a stable release.
+- **The packages.** nFPM builds them from the linux-x64 executable and the four notices, byte for byte:
+  `/usr/bin/adpdf` and `/usr/share/doc/adpdf/`, depending on `libc6 (>= 2.28)` and
+  `libssl3t64 | libssl3 | libssl1.1`, or `glibc >= 2.28` and `openssl-libs`. The executable links only glibc (2.17
+  symbols at most) and needs no ICU. X.Y.Z-preview.N becomes X.Y.Z~preview.N, which sorts before X.Y.Z. Two builds are
+  the same bytes: the packed commit's time as `SOURCE_DATE_EPOCH`, and a fixed rpm build host, since nFPM records the
+  machine's name otherwise. nFPM's `type: doc` leaves a file out of a `.deb`, so the notices are plain files.
+- **The check.** Each package is read for its five files and no maintainer script, then installed by apt or dnf, which
+  resolves its dependencies, on Debian 12 (libssl3), Debian 13 (libssl3t64), AlmaLinux 8 (glibc 2.28, OpenSSL 1.1) and
+  Fedora 45; `adpdf --version` must name the version, a rebuild repair loads libssl and its result validates, the
+  installed executable is the release's, the notices are where they should be, and removing the package removes it.
+  The images are pinned by digest; Renovate refreshes the digests and never moves a distribution's line.
+- **Where it runs.** `ci.yml`'s `packages` job, on every pull request that runs the native legs; in `preview.yml` and
+  `release.yml`, a `linux` job with a read-only token, which the push waits for. The publish job (the provenance job in
+  a stable release) checks the packages against the digests the `linux` job wrote, attests them with the executables,
+  and attaches them. The preview notes and the stable release's body name them when there is a linux-x64 executable.
+- **Checked here.** Built with nFPM 2.49.2 (`go install`), the `.deb` installed, run and removed on this container
+  through the check's own script, and a wrong version refused; the container runs are CI's, Docker having no daemon
+  here.
+- **Left.** [#1089]'s container image, on GHCR.
+
 ## 2026-12-22 — adpdf installs with Scoop ([#1089], [#1097])
 
 - **The bucket.** The maintainer created the public repository
@@ -6736,3 +6761,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1096]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1096
 [#1097]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1097
 [#1098]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1098
+[#1099]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1099

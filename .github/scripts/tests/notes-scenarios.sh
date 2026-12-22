@@ -112,6 +112,14 @@ run "every executable is named, Windows' with its extension" 0 '^- `adpdf-0\.2\.
   assets 0.2.0-preview.4 "$ids" "$rids"
 run "the example checks the linux-x64 executable, whatever the order" 0 'gh attestation verify adpdf-0\.2\.0-preview\.4-linux-x64 ' -- \
   assets 0.2.0-preview.4 "$ids" "osx-arm64 win-x64 linux-x64"
+# shellcheck disable=SC2016 # backticks for Markdown
+run "with a linux-x64 executable, the Linux packages are named" 0 'comes as a Debian and an RPM package.*`adpdf-0\.2\.0-preview\.4-linux-x64\.rpm`' -- \
+  assets 0.2.0-preview.4 "$ids" "$rids"
+run "with a linux-x64 executable, the attestation covers the Linux packages" 0 'every executable and Linux package carries' -- \
+  assets 0.2.0-preview.4 "$ids" "$rids"
+# shellcheck disable=SC2016 # backticks for Markdown
+run "without a linux-x64 executable, the notes name no Linux package" 0 '^- `adpdf-0\.2\.0-preview\.4-linux-musl-x64`$' '!\.deb|\.rpm|Linux package' -- \
+  assets 0.2.0-preview.4 "$ids" "linux-musl-x64 win-x64 osx-arm64"
 run "with no executable, the notes name none" 0 '^### NuGet packages' '!adpdf executables|adpdf-0\.2\.0' -- \
   assets 0.2.0-preview.4 "$ids" ""
 run "with the runtime identifiers left out, the notes name no executable" 0 '^### NuGet packages' '!adpdf executables' -- \

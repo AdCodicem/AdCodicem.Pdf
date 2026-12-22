@@ -318,9 +318,12 @@ its notes, its `v` tag and its GitHub Release (#485):
   check reads the latest releases, prereleases among them, and would otherwise find a run of unsigned ones. Beside it
   are `adpdf`'s Native AOT executables, `adpdf-<version>-<rid>` (`.exe` on Windows), copied byte for byte out of
   their packages by `release-binaries.sh` and attested with them (#1036), and the notices those packages hold beside
-  them: `NOTICE`, `LICENSE-arlington-pdf-model`, `LICENSE-dotnet.txt` and `THIRD-PARTY-NOTICES-dotnet.txt`. Releases are immutable on this repository
-  once published, so `gh` creates it as a draft, attaches the files, then publishes it, and nothing edits it
-  afterwards.
+  them: `NOTICE`, `LICENSE-arlington-pdf-model`, `LICENSE-dotnet.txt` and `THIRD-PARTY-NOTICES-dotnet.txt`; and the
+  linux-x64 executable's Debian and RPM packages, `adpdf-<version>-linux-x64.deb` and `.rpm` (#1089), which the job
+  **build and check the Linux packages** builds with nFPM (`linux-packages.sh`), installs, runs and removes on Debian 12
+  and 13, AlmaLinux 8 and Fedora 45 (`linux-packages-check.sh`), with a read-only token, before the push, which waits
+  for it; the publish job attests them with the executables. Releases are immutable on this repository once published,
+  so `gh` creates it as a draft, attaches the files, then publishes it, and nothing edits it afterwards.
 
 The notes are written in a job of their own, **write the release notes**, which holds a read-only token: the
 generator and its preset are npm packages, installed with `npm ci --ignore-scripts` and no cache. It runs
@@ -429,11 +432,14 @@ The run has seven jobs:
    [the documentation site](#the-documentation-site) below), and uploads both, with their SHA-256 digests as job
    outputs. It packs on every run, the dry run included.
 3. **pack native** packs the tool's Native AOT packages at the same version, one runner per system
-   (`pack-native.yml`), on the dry run too.
+   (`pack-native.yml`), on the dry run too; then **build and check the Linux packages** builds the linux-x64
+   executable's `.deb` and `.rpm` and installs, runs and removes them on the distributions they name, as `preview.yml`
+   does, on the dry run too.
 4. **was it previewed**, beside them, warns on the run page, without ever blocking, when the release ships package
    inputs that no version on nuget.org carries, or when the version it compares with reached only some packages.
    It runs before the release job, so that its warning is there when the reviewer approves.
-5. **publish**, in `nuget-stable`, runs only when dry run is unticked and a commit releases something. It waits
+5. **publish**, in `nuget-stable`, runs only when dry run is unticked, a commit releases something and the Linux
+   packages checked out. It waits
    for the approval, then builds nothing: it checks the pack jobs' files against their digests and the set, puts
    the frozen documentation in place, and runs semantic-release, unless the version's tag exists already.
    semantic-release checks that the version it computes is the one packed, writes `CHANGELOG.md`, commits it with
@@ -442,9 +448,9 @@ The run has seven jobs:
    pushes the packages through `push-packages.sh` — dependencies first, only what nuget.org lacks, waiting until
    nuget.org lists them. Every write to the repository goes through the release App's token; the job's own token
    only reads.
-6. **attest provenance** attests every package, the assemblies inside them and `adpdf`'s executables, attaches the
-   bundle (`AdCodicem.Pdf.<version>.sigstore.json`), the executables (`adpdf-<version>-<rid>`) and their notices to
-   the draft, and publishes it.
+6. **attest provenance** attests every package, the assemblies inside them, `adpdf`'s executables and its Linux
+   packages, attaches the bundle (`AdCodicem.Pdf.<version>.sigstore.json`), the executables (`adpdf-<version>-<rid>`),
+   their notices and the `.deb` and `.rpm` to the draft, and publishes it.
 7. **publish documentation** redeploys the site from the release's tag, so its root is the version just released.
 
 A **dry run** stops after the pack: the publish job is skipped, so it asks for no approval, mints no App token and

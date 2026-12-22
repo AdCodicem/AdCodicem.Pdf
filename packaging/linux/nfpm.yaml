@@ -1,0 +1,60 @@
+# adpdf's .deb and .rpm packages (#1089), built by nFPM from the linux-x64 executable a release attaches and its
+# notices, byte for byte: a package installs the attested executable, and is attested in its turn. linux-packages.sh
+# runs nFPM in a directory holding them, the executable named adpdf, and sets ADPDF_VERSION and SOURCE_DATE_EPOCH, the
+# packed commit's time, which nFPM gives every file and the packages themselves, so that two builds of a version are
+# the same bytes.
+name: adpdf
+arch: amd64
+platform: linux
+# X.Y.Z-preview.N becomes X.Y.Z~preview.N in both formats, which sorts before X.Y.Z.
+version: ${ADPDF_VERSION}
+version_schema: semver
+release: "1"
+section: utils
+priority: optional
+maintainer: AdCodicem <15627943+AdCodicem@users.noreply.github.com>
+vendor: AdCodicem
+homepage: https://adcodicem.github.io/AdCodicem.Pdf/
+license: MIT
+description: |-
+  Read, validate, repair, merge and split PDF documents.
+  adpdf is the command-line tool of AdCodicem.Pdf, compiled ahead of time: it needs
+  no .NET runtime. Issues: https://github.com/AdCodicem/AdCodicem.Pdf/issues
+
+contents:
+  - src: adpdf
+    dst: /usr/bin/adpdf
+    file_info:
+      mode: 0755
+  - src: NOTICE
+    dst: /usr/share/doc/adpdf/NOTICE
+    file_info:
+      mode: 0644
+  - src: LICENSE-arlington-pdf-model
+    dst: /usr/share/doc/adpdf/LICENSE-arlington-pdf-model
+    file_info:
+      mode: 0644
+  - src: LICENSE-dotnet.txt
+    dst: /usr/share/doc/adpdf/LICENSE-dotnet.txt
+    file_info:
+      mode: 0644
+  - src: THIRD-PARTY-NOTICES-dotnet.txt
+    dst: /usr/share/doc/adpdf/THIRD-PARTY-NOTICES-dotnet.txt
+    file_info:
+      mode: 0644
+
+# The executable links only the C library, glibc 2.28 or later, the oldest pack-native.yml links it against, and loads
+# OpenSSL's libssl, 1.1 or 3, when it writes; it needs no ICU (InvariantGlobalization).
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.28)
+      - libssl3t64 | libssl3 | libssl1.1
+  rpm:
+    depends:
+      - glibc >= 2.28
+      - openssl-libs
+
+rpm:
+  # Not the machine's name, which an rpm records otherwise: the bytes would change with the runner.
+  buildhost: adcodicem.github.io

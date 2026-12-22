@@ -228,6 +228,77 @@ jobs:
       ref: ${{ github.sha }}
       version: ${{ needs.pack.outputs.version }}
 
+  # adpdf's .deb and .rpm packages (#1089), built from the linux-x64 executable the native job packed, then installed,
+  # run and removed on the distributions they name (linux-packages.sh, linux-packages-check.sh); on a dry run too. The
+  # release job waits for them, and the provenance job attests and attaches them with the executables. A job of its
+  # own, with a read-only token, since it runs nFPM's image and the distributions' package managers.
+  linux:
+    name: build and check the Linux packages
+    needs: [pack, native]
+    if: needs.pack.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.build.outputs.sha256 }}
+    steps:
+      # The scripts and nFPM's configuration at the commit packed, with the document the check repairs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .github/scripts
+            packaging
+            tests/corpus/documents/contract
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.pack.outputs.packages-artifact-id }}
+          path: packages
+
+      # Only with ids: with none, the action would download every artifact of the run.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.native.outputs.rids != ''
+        with:
+          artifact-ids: ${{ needs.native.outputs.artifact-ids }}
+          path: packages
+          merge-multiple: true
+
+      - name: Build and check the packages
+        id: build
+        env:
+          VERSION: ${{ needs.pack.outputs.version }}
+          SHA256: ${{ needs.pack.outputs.packages-sha256 }}
+          RIDS: ${{ needs.native.outputs.rids }}
+          NATIVE_SHA256: ${{ needs.native.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          if [[ " $RIDS " != *" linux-x64 "* ]]; then
+            echo "No linux-x64 executable: no Linux packages."
+            exit 0
+          fi
+          base64 -d <<<"$SHA256" | (cd packages && sha256sum --check --strict)
+          base64 -d <<<"$NATIVE_SHA256" | (cd packages && sha256sum --check --strict)
+          .github/scripts/release-binaries.sh packages "$VERSION" "$RUNNER_TEMP/executables"
+          .github/scripts/linux-packages.sh "$RUNNER_TEMP/executables" "$VERSION" "$(git log -1 --format=%ct)" \
+            "$RUNNER_TEMP/linux"
+          .github/scripts/linux-packages-check.sh "$RUNNER_TEMP/linux" "$RUNNER_TEMP/executables" "$VERSION"
+          # Computed before it is written: a failure inside "$( )" in an echo would not stop the step.
+          sha256="$(cd "$RUNNER_TEMP/linux" && sha256sum -- * | base64 -w0)"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        if: steps.build.outputs.sha256 != ''
+        with:
+          name: release-linux
+          path: ${{ runner.temp }}/linux/*
+          if-no-files-found: error
+          # "Re-run all jobs" uploads the same name again in the same run.
+          overwrite: true
+
   # Warns, without blocking, when this release ships package inputs that no preview carried: inputs that
   # changed since the version on nuget.org built from the nearest commit. Before the release job, so that the
   # warning is on the run page while the nuget-stable reviewer decides whether to approve.
@@ -260,10 +331,11 @@ jobs:
     name: publish
     # Waits for the warning to be on the run page, but only the tests and the packs can stop the release: a
     # failure anywhere in the previewed job, not only in its check, must not block it.
-    needs: [test, pack, native, previewed]
+    needs: [test, pack, native, linux, previewed]
     if: >-
       ${{ !cancelled() && !inputs.dry_run && needs.test.result == 'success' &&
-      needs.pack.result == 'success' && needs.pack.outputs.release == 'true' && needs.native.result == 'success' }}
+      needs.pack.result == 'success' && needs.pack.outputs.release == 'true' && needs.native.result == 'success' &&
+      needs.linux.result == 'success' }}
     runs-on: ubuntu-latest
     # The push, then up to 30 minutes for nuget.org to list it.
     timeout-minutes: 60
@@ -440,16 +512,17 @@ jobs:
   # (draftRelease in .releaserc.json) and this job publishes it once the bundle is attached.
   provenance:
     name: attest provenance
-    needs: [pack, native, release]
+    needs: [pack, native, linux, release]
     # A status function of its own: the implicit success() covers every job upstream, so a failed previewed
     # job would skip this one too.
     if: >-
       ${{ !cancelled() && needs.pack.result == 'success' && needs.native.result == 'success' &&
-      needs.release.result == 'success' && needs.release.outputs.released == 'true' }}
+      needs.linux.result == 'success' && needs.release.result == 'success' &&
+      needs.release.outputs.released == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      # Uploads the bundle and the executables to the draft GitHub Release, then publishes it.
+      # Uploads the bundle, the executables and the Linux packages to the draft GitHub Release, then publishes it.
       contents: write
       # Requests the short-lived Sigstore signing certificate.
       id-token: write
@@ -491,6 +564,28 @@ jobs:
             .github/scripts/release-binaries.sh packages "${TAG#v}" executables
           fi
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.linux.outputs.sha256 != ''
+        with:
+          artifact-ids: ${{ needs.linux.outputs.artifact-id }}
+          path: linux
+
+      # The .deb and the .rpm the linux job built and checked: only the files its digests name, which only that job
+      # writes, beside the executables.
+      - name: The Linux packages
+        if: needs.linux.outputs.sha256 != ''
+        env:
+          LINUX_SHA256: ${{ needs.linux.outputs.sha256 }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          base64 -d <<<"$LINUX_SHA256" | (cd linux && sha256sum --check --strict)
+          while read -r _ name; do
+            [[ "$name" == "adpdf-${TAG#v}-linux-x64.deb" || "$name" == "adpdf-${TAG#v}-linux-x64.rpm" ]] ||
+              { echo "::error::The linux job built '$name', not a package of ${TAG#v}." >&2; exit 1; }
+            cp "linux/$name" "executables/$name"
+          done < <(base64 -d <<<"$LINUX_SHA256")
+
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         id: attest
         with:
@@ -502,7 +597,7 @@ jobs:
 
       # Publishing is the last write: once the release is public it may be immutable, so everything it carries
       # has to be on the draft first.
-      - name: Attach the attestation and the executables, and publish the release
+      - name: Attach the attestation, the executables and the Linux packages, and publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release.outputs.tag }}

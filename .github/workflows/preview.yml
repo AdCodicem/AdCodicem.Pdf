@@ -5,7 +5,8 @@ name: preview
 # one version, or none. The version is the one semantic-release would give the next stable release, suffixed
 # -preview.<commits since the last stable tag>. Once nuget.org has it, the commit is tagged preview/<version>
 # and a GitHub prerelease carries its notes, the Conventional Commits since the previous preview grouped as the
-# stable notes are, with the attestation bundle and adpdf's Native AOT executables (#1036). A push to main publishes nothing: it redeploys the site when no package input changed since
+# stable notes are, with the attestation bundle, adpdf's Native AOT executables (#1036) and its .deb and .rpm packages
+# (#1089). A push to main publishes nothing: it redeploys the site when no package input changed since
 # that version, so that the project documents stay current and the preview documentation keeps describing a
 # package someone can install. Stable releases are cut by hand (release.yml).
 # docs/adr/0049-previews-weekly-when-a-package-input-changed.md has the reasoning.
@@ -275,11 +276,88 @@ jobs:
       ref: ${{ needs.plan.outputs.ref }}
       version: ${{ needs.plan.outputs.version }}
 
+  # adpdf's .deb and .rpm packages (#1089), built from the linux-x64 executable the native job packed, then installed,
+  # run and removed on the distributions they name (linux-packages.sh, linux-packages-check.sh): the publish job, which
+  # waits for them, attests them with the executables, and the prerelease attaches them. A job of its own, with a
+  # read-only token, since it runs nFPM's image and the distributions' package managers. It builds nothing when the
+  # packed commit has no linux-x64 executable, which a repair of an older commit may not.
+  linux:
+    name: build and check the Linux packages
+    needs: [plan, pack, native]
+    if: github.event_name != 'push' && needs.plan.outputs.mode != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.build.outputs.sha256 }}
+    steps:
+      # The scripts and nFPM's configuration at the commit the run was started on, as the plan ran them, with the
+      # document the check repairs; the whole history, for the packed commit's time.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          sparse-checkout: |
+            .github/scripts
+            packaging
+            tests/corpus/documents/contract
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact-id }}
+          path: packages
+
+      # Only with ids: with none, the action would download every artifact of the run.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.native.outputs.rids != ''
+        with:
+          artifact-ids: ${{ needs.native.outputs.artifact-ids }}
+          path: packages
+          merge-multiple: true
+
+      - name: Build and check the packages
+        id: build
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          REF: ${{ needs.plan.outputs.ref }}
+          SHA256: ${{ needs.pack.outputs.sha256 }}
+          RIDS: ${{ needs.native.outputs.rids }}
+          NATIVE_SHA256: ${{ needs.native.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          if [[ " $RIDS " != *" linux-x64 "* ]]; then
+            echo "No linux-x64 executable at ${REF:0:7}: no Linux packages."
+            exit 0
+          fi
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::'$REF' is not a commit." >&2; exit 1; }
+          base64 -d <<<"$SHA256" | (cd packages && sha256sum --check --strict)
+          base64 -d <<<"$NATIVE_SHA256" | (cd packages && sha256sum --check --strict)
+          .github/scripts/release-binaries.sh packages "$VERSION" "$RUNNER_TEMP/executables"
+          .github/scripts/linux-packages.sh "$RUNNER_TEMP/executables" "$VERSION" "$(git log -1 --format=%ct "$REF")" \
+            "$RUNNER_TEMP/linux"
+          .github/scripts/linux-packages-check.sh "$RUNNER_TEMP/linux" "$RUNNER_TEMP/executables" "$VERSION"
+          # Computed before it is written: a failure inside "$( )" in an echo would not stop the step.
+          sha256="$(cd "$RUNNER_TEMP/linux" && sha256sum -- * | base64 -w0)"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        if: steps.build.outputs.sha256 != ''
+        with:
+          name: linux-${{ needs.plan.outputs.version }}
+          path: ${{ runner.temp }}/linux/*
+          if-no-files-found: error
+          overwrite: true
+
   publish:
     name: publish to nuget.org
-    # The notes too: no preview reaches nuget.org without notes ready for its prerelease.
-    needs: [plan, test, pack, native, notes]
-    # No status function, so success() is implied: plan, test, pack, native and notes must all have succeeded.
+    # The notes too: no preview reaches nuget.org without notes ready for its prerelease, nor without its Linux
+    # packages checked.
+    needs: [plan, test, pack, native, linux, notes]
+    # No status function, so success() is implied: plan, test, pack, native, linux and notes must all have succeeded.
     if: github.event_name != 'push' && needs.plan.outputs.mode != 'none'
     runs-on: ubuntu-latest
     # The push, then up to 30 minutes for nuget.org to list it.
@@ -357,9 +435,31 @@ jobs:
           mkdir -p "$RUNNER_TEMP/release"
           [[ -z "$RIDS" ]] || .github/scripts/release-binaries.sh packages "$VERSION" "$RUNNER_TEMP/release"
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.linux.outputs.sha256 != ''
+        with:
+          artifact-ids: ${{ needs.linux.outputs.artifact-id }}
+          path: linux
+
+      # The .deb and the .rpm the linux job built and checked, beside the executables: attested with them, and attached
+      # by the prerelease. Only the files its digests name, which only that job writes.
+      - name: The Linux packages
+        if: needs.linux.outputs.sha256 != ''
+        env:
+          LINUX_SHA256: ${{ needs.linux.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          base64 -d <<<"$LINUX_SHA256" | (cd linux && sha256sum --check --strict)
+          while read -r _ name; do
+            [[ "$name" =~ ^adpdf-[0-9A-Za-z.-]+-linux-x64\.(deb|rpm)$ ]] ||
+              { echo "::error::The linux job built '$name', which the prerelease would not attach." >&2; exit 1; }
+            cp "linux/$name" "$RUNNER_TEMP/release/$name"
+          done < <(base64 -d <<<"$LINUX_SHA256")
+
       # Before the push, so that nothing reaches nuget.org unattested. The assemblies are subjects too:
       # nuget.org re-signs a .nupkg, which changes its digest, but leaves the files inside as they were packed.
-      # An executable is the same bytes downloaded from the prerelease and installed as a tool.
+      # An executable is the same bytes downloaded from the prerelease and installed as a tool; a Linux package is
+      # attested as the prerelease attaches it.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         id: attest
         with:
@@ -575,7 +675,7 @@ jobs:
   # after the prerelease job, which does not change what nuget.org has.
   docs:
     name: publish documentation
-    needs: [plan, test, pack, native, notes, publish]
+    needs: [plan, test, pack, native, linux, notes, publish]
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
