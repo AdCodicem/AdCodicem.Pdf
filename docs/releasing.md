@@ -160,7 +160,8 @@ push to `main` packs and checks the whole set.
 `release.yml` ends with `osx-arm64` never given a runner, and nothing else failed but `ci.yml`'s `gate` with it,
 `.github/workflows/native-retry.yml` re-runs its failed jobs about fifteen minutes later, waiting on a Linux runner: at
 most twice, three attempts in all. Cancelling that workflow's run during its wait cancels the re-run, which is the way
-to keep a run a person cancelled on purpose from coming back, the jobs not telling the two apart. After the third
+to keep a run a person cancelled on purpose from coming back, the jobs not telling the two apart; a person who re-runs
+the run takes it over, and the workflow stops waiting. After the third
 attempt, re-run the failed jobs by hand once macOS runners are back. The workflow checks out nothing and holds
 `actions: write` alone.
 

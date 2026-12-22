@@ -7,6 +7,25 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-22 — native-retry.yml's loop ends as it should, and has its scenarios ([#1098], [#1101])
+
+- **What #1095's third review round left** (ADR 54 forbade fixing it unreviewed after the loop had stopped), and one
+  case it misread:
+  - a person's re-run right after attempt N+1 ended moved the run to N+2, which the wait for N+1 never matched: the
+    job polled thirty minutes and ended red. A wait now ends on a run past the attempt it waits for, and the job
+    leaves the run to whoever re-ran it, green;
+  - a reply lost after GitHub took the re-run made its retries refused, and the job red. A refusal is now checked
+    against the run: if the next attempt exists, the re-run went through;
+  - a failed listing of the macOS leg did not stop the job, as the issue said: `read` took an empty line, and the
+    job ended green saying the leg "got a runner and ended". The listing is now checked before it is read;
+  - after the third attempt's leg went without a runner, the job waited for that attempt to end, then decided what
+    it already knew. It now ends there.
+- **The loop's scenarios.** `native-scenarios.sh` reads the step from the workflow, as it reads `DECIDE`, and runs
+  it against a fake `gh` that plays a run's attempts on a fake clock, `sleep` moving the clock: 13 scenarios, six of
+  which fail on the workflow before this change (each case above, and the summary's last line). The fake applies
+  the step's own `--jq` filters, and ends an attempt between two of the step's polls, as a person's re-run needs.
+- **Not done.** A person cancelling the queued macOS leg still looks like GitHub abandoning it (ADR 67).
+
 ## 2026-12-22 — adpdf comes as a container image ([#1089], [#1100])
 
 - **Decided** (the maintainer, 2026-12-22): `latest` moves only on a stable release; a preview's image carries its
@@ -6796,3 +6815,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1098]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1098
 [#1099]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1099
 [#1100]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1100
+[#1101]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1101

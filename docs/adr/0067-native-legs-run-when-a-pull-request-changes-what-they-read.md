@@ -56,7 +56,8 @@ macOS Arm64 leg GitHub never gave a runner, and retry that leg where macOS is re
    more; zizmor's `dangerous-triggers` is ignored where it fires, with that reason.
 7. **The rules are scripts held by scenarios** in `ci.yml`'s `release-scripts` job
    (`.github/scripts/tests/native-scenarios.sh`): the paths' classification, the gate's decision over the jobs'
-   results and the runner signal, and the retry's decision, read from the workflow, with its cap.
+   results and the runner signal, and the retry's decision and its loop, read from the workflow, with its cap, the
+   loop run against a fake API and a fake clock (#1098).
 
 ## Rejected alternatives
 

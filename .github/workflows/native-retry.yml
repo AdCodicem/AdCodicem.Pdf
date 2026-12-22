@@ -6,8 +6,9 @@ name: Native retry
 # minutes after it ended, at most twice: three attempts in all. A pull request is not retried: its gate tolerates that
 # leg instead (ADR 67).
 #
-# The decision is the jq program below, which .github/scripts/tests/native-scenarios.sh reads from this file and holds
-# to its scenarios: this workflow checks out and runs nothing of the repository. It reads the finished run and its jobs
+# The decision is the jq program below, and the loop the step around it: .github/scripts/tests/native-scenarios.sh
+# reads both from this file and holds them to its scenarios, the loop against a fake API and a fake clock. This
+# workflow checks out and runs nothing of the repository. It reads the finished run and its jobs
 # through the API and, when they say so, asks for the re-run; `actions: write`, its one permission, is what that takes.
 on:
   # zizmor: ignore[dangerous-triggers] -- runs no code of the triggering run nor of the repository: no checkout, no
@@ -77,7 +78,8 @@ jobs:
       # -- and it then finds the cap reached or nothing to do. The wait for the leg, not for the run: a re-run of
       # release.yml waits for its reviewer once macOS has packed. The wait is on this Linux runner: GitHub's macOS
       # capacity comes back in minutes to hours, and a re-run at once would most likely meet the same queue.
-      # Cancelling this run during a wait cancels the re-run. A re-run is asked only if nobody re-ran the run meanwhile.
+      # Cancelling this run during a wait cancels the re-run. A re-run is asked only if nobody re-ran the run meanwhile,
+      # and once somebody has, the run is theirs: the job stops waiting and ends green.
       - name: Decide and re-run
         run: |
           set -euo pipefail
@@ -91,7 +93,12 @@ jobs:
               --jq '.jobs[] | select(.name | test("(^| / )osx-arm64$")) | "\(.status) \(.conclusion) \(.runner_id // 0) \(.steps | length)"'
           }
           leg_ended() { [[ "$(osx "$next")" == completed* ]]; }
-          attempt_ended() { [[ "$(state)" == "$next completed" ]]; }
+          # The attempt ended, or somebody re-ran the run after it: either way there is nothing left to wait for.
+          attempt_ended() {
+            local now
+            now="$(state)" || return 1
+            [[ "$now" == "$next completed" ]] || { [[ "${now%% *}" =~ ^[0-9]+$ ]] && ((${now%% *} > next)); }
+          }
           until_or_fail() { # until_or_fail <minutes> <what> <predicate>: polls every minute
             local deadline=$((SECONDS + $1 * 60))
             until "$3"; do
@@ -118,18 +125,36 @@ jobs:
               echo "The run is now at attempt and status '$now', not '$attempt completed': someone re-ran it; nothing to do."
               exit 0
             fi
-            call -X POST "$api/rerun-failed-jobs"
             next=$((attempt + 1))
+            # A reply lost after GitHub took the request makes the tries that follow it refused, the run running again:
+            # the new attempt says whether one of them went through.
+            if ! call -X POST "$api/rerun-failed-jobs" >/dev/null; then
+              now="$(state)" || now="unknown"
+              [[ "$now" == "$next "* ]] ||
+                { echo "::error::GitHub refused the re-run, and the run is at attempt and status '$now'." >&2; exit 1; }
+              echo "GitHub refused a try, but attempt $next exists: the re-run went through."
+            fi
             echo "Re-run asked: attempt $next of 3."
             # The new attempt's macOS leg: up to fifteen minutes queued before GitHub gives up, forty-five once it runs.
             until_or_fail 70 "Attempt $next's osx-arm64 leg did not end" leg_ended || exit 1
             now="$(state)"
             [[ "$now" == "$next "* ]] || { echo "The run moved on to '$now': someone re-ran it; nothing to do."; exit 0; }
-            read -r _ conclusion runner steps <<<"$(osx "$next")"
+            leg="$(osx "$next")" && [[ "$leg" == completed* ]] ||
+              { echo "::error::Attempt $next's osx-arm64 leg ended, then could not be listed: '$leg'." >&2; exit 1; }
+            read -r _ conclusion runner steps <<<"$leg"
             if [[ "$conclusion" != cancelled || "$runner" != 0 || "$steps" != 0 ]]; then
               echo "Attempt $next's osx-arm64 leg got a runner and ended $conclusion: nothing more to do here."
               exit 0
             fi
-            # Abandoned again: what needs the leg is skipped at once, and the attempt ends within minutes.
+            # Abandoned again. The third attempt is the decision's last: nothing is left to wait for.
+            if ((next >= 3)); then
+              reason="Attempt $next's osx-arm64 leg never got a runner either: that was the last re-run."
+              echo "$reason"
+              printf -- '- Run %s, attempt %s: %s\n' "$RUN_ID" "$next" "$reason" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            # Otherwise what needs the leg is skipped at once, and the attempt ends within minutes.
             until_or_fail 30 "Attempt $next did not end" attempt_ended || exit 1
+            now="$(state)"
+            [[ "$now" == "$next "* ]] || { echo "The run moved on to '$now': someone re-ran it; nothing to do."; exit 0; }
           done
