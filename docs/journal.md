@@ -7,6 +7,28 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-22 — The first container image, and a preview tag pushed by hand ([#1107], [#1108])
+
+- **Shipped**: `0.2.0-preview.1172`, dispatched by the maintainer's decision so as to push the first image. It took
+  five attempts:
+  - two attempts where `osx-arm64` got no runner;
+  - a third, asked by hand because #1103 had stopped `native-retry.yml`;
+  - a fourth, because nuget.org served three of its packages only after the publish job's thirty minutes;
+  - a fifth for the prerelease.
+- **The image's package came out public.** GHCR links it to the repository through its source label, and it takes the
+  repository's visibility, which the maintainer did not touch. The step *Also configured by hand, once* that
+  `releasing.md` held is gone, and so is what `status.md`, `GOVERNANCE.md` and #1089 said about it.
+- **Found**: the prerelease job could not tag `ca44ee59`, answering `Resource not accessible by integration`. `main`'s
+  workflows had changed since, through #1104 and #1106 merged during the run, and the workflow's token cannot hold the
+  `workflows` permission. The maintainer let this session push the tag from their clone, and the job, re-run, published
+  the prerelease with its eleven files. A repair, which tags an older commit, meets it too.
+- **Decided** (the maintainer, 2026-12-22): the hand repair stays the answer, and [#1107] closes as an accepted risk.
+  The guide gives the repair, and the workflow is unchanged. Two cases meet it, both rare: a re-run of the job after a
+  workflow change on `main`, and a repair whose base predates one. Rejected:
+  - a fallback through the releases API, which might meet the same check;
+  - a GitHub App that holds `workflows`, which would put a long-lived key, able to write workflows, within reach of
+    every preview run. The release App holds no `workflows`, and it bypasses `main`'s ruleset, so it is not widened.
+
 ## 2026-12-22 — The site waits for the publish it labels ([#1105], [#1106])
 
 - **Found** by #1104's review, on the same preview run: its first attempt deployed the site labeled
@@ -6858,3 +6880,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1104]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1104
 [#1105]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1105
 [#1106]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1106
+[#1107]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1107
+[#1108]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1108
