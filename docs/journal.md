@@ -7,6 +7,29 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-22 — adpdf comes as a container image ([#1089], [#1100])
+
+- **Decided** (the maintainer, 2026-12-22): `latest` moves only on a stable release; a preview's image carries its
+  version's tag alone.
+- **The image.** `ghcr.io/adcodicem/adpdf:<version>`, `linux/amd64`: the linux-musl-x64 executable and the four
+  notices, byte for byte, on Alpine 3.24 pinned by digest, the release the executable is linked on, with `libssl3` and
+  `apk upgrade` from Alpine's mirrors; entry point `/usr/bin/adpdf`, user 10001, working directory `/work`, OCI labels
+  naming the repository, version, commit and commit time. The executable links only musl: run with Alpine 3.24's
+  loader and `libssl.so.3` here, it prints its version, repairs and validates, and the repair fails without libssl.
+- **The check, before any push.** The archive is loaded and run without network: its configuration, the executable
+  the release's, the notices, `--version`, a rebuild repair in a mounted directory as the runner's user, its result
+  validated as the image's user. Then Grype, pinned by digest, reads the archive and fails on high or critical.
+- **Where it runs.** `ci.yml`'s `packages` job, on every pull request that runs the native legs; in `preview.yml` and
+  `release.yml`, an `image` job with a read-only token, then an `image-push` job, the one job of each workflow with
+  `packages: write`, after nuget.org has the version. It checks the archive against the digest the image job wrote,
+  copies it with skopeo, and attests the digest in the registry (`actions/attest`, `push-to-registry`). Nothing waits
+  on the image: a vulnerability holds back the image, not the preview or the release.
+- **Tags.** `latest` and `<major>.<minor>` move only when no higher stable version is in the registry, so re-running an
+  older release moves neither back; checked here with a fake skopeo over six tag sets.
+- **Checked here.** shellcheck, actionlint, zizmor, the documentation site. Docker has no daemon here: the build, the
+  run and the scan are CI's first.
+- **Left.** The maintainer makes the package public after its first push. [#1089] then waits on winget alone.
+
 ## 2026-12-22 — adpdf comes as a .deb and an .rpm ([#1089], [#1099])
 
 - **Decided** (the maintainer, 2026-12-22): the packages name `AdCodicem <15627943+AdCodicem@users.noreply.github.com>`
@@ -6765,3 +6788,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1097]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1097
 [#1098]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1098
 [#1099]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1099
+[#1100]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1100

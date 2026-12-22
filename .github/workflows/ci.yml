@@ -476,8 +476,9 @@ jobs:
     name: packages
     needs: [build, native]
     runs-on: ubuntu-latest
-    # The Linux packages are installed on four distributions, each pulling its packages.
-    timeout-minutes: 25
+    # The Linux packages are installed on four distributions, each pulling its packages, and the container image is
+    # built and scanned.
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -550,6 +551,16 @@ jobs:
           set -euo pipefail
           .github/scripts/linux-packages.sh "$RUNNER_TEMP/release" 0.1.0-alpha "$(git log -1 --format=%ct)" "$RUNNER_TEMP/linux"
           .github/scripts/linux-packages-check.sh "$RUNNER_TEMP/linux" "$RUNNER_TEMP/release" 0.1.0-alpha
+
+      # The container image a release pushes, built from the linux-musl-x64 executable as preview.yml and release.yml
+      # build it, then run and scanned for known vulnerabilities (container-image-check.sh). Nothing is pushed.
+      - name: The container image a release pushes
+        run: |
+          set -euo pipefail
+          .github/scripts/container-image.sh "$RUNNER_TEMP/release" 0.1.0-alpha "$(git rev-parse HEAD)" \
+            "$(git log -1 --format=%ct)" "$RUNNER_TEMP/image/adpdf-0.1.0-alpha-image.tar"
+          .github/scripts/container-image-check.sh "$RUNNER_TEMP/image/adpdf-0.1.0-alpha-image.tar" "$RUNNER_TEMP/release" \
+            0.1.0-alpha
 
   # The one check of this workflow the ruleset requires. Every job above is in needs; ci-gate.sh says what each must
   # have ended as (ADR 67). The run's jobs are read only on a pull request whose native legs did not all succeed, to

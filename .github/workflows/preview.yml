@@ -6,7 +6,7 @@ name: preview
 # -preview.<commits since the last stable tag>. Once nuget.org has it, the commit is tagged preview/<version>
 # and a GitHub prerelease carries its notes, the Conventional Commits since the previous preview grouped as the
 # stable notes are, with the attestation bundle, adpdf's Native AOT executables (#1036) and its .deb and .rpm packages
-# (#1089). A push to main publishes nothing: it redeploys the site when no package input changed since
+# (#1089); its container image, ghcr.io/adcodicem/adpdf:<version>, follows. A push to main publishes nothing: it redeploys the site when no package input changed since
 # that version, so that the project documents stay current and the preview documentation keeps describing a
 # package someone can install. Stable releases are cut by hand (release.yml).
 # docs/adr/0049-previews-weekly-when-a-package-input-changed.md has the reasoning.
@@ -352,6 +352,78 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  image:
+    name: build and check the container image
+    needs: [plan, pack, native]
+    if: github.event_name != 'push' && needs.plan.outputs.mode != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.build.outputs.sha256 }}
+    steps:
+      # The scripts and the Dockerfile at the commit the run was started on, as the plan ran them, with the document the
+      # check repairs; the whole history, for the packed commit's time.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          sparse-checkout: |
+            .github/scripts
+            packaging
+            tests/corpus/documents/contract
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact-id }}
+          path: packages
+
+      # Only with ids: with none, the action would download every artifact of the run.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.native.outputs.rids != ''
+        with:
+          artifact-ids: ${{ needs.native.outputs.artifact-ids }}
+          path: packages
+          merge-multiple: true
+
+      - name: Build and check the image
+        id: build
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          REF: ${{ needs.plan.outputs.ref }}
+          SHA256: ${{ needs.pack.outputs.sha256 }}
+          RIDS: ${{ needs.native.outputs.rids }}
+          NATIVE_SHA256: ${{ needs.native.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          if [[ " $RIDS " != *" linux-musl-x64 "* ]]; then
+            echo "No linux-musl-x64 executable at ${REF:0:7}: no container image."
+            exit 0
+          fi
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::'$REF' is not a commit." >&2; exit 1; }
+          base64 -d <<<"$SHA256" | (cd packages && sha256sum --check --strict)
+          base64 -d <<<"$NATIVE_SHA256" | (cd packages && sha256sum --check --strict)
+          .github/scripts/release-binaries.sh packages "$VERSION" "$RUNNER_TEMP/executables"
+          archive="$RUNNER_TEMP/image/adpdf-$VERSION-image.tar"
+          .github/scripts/container-image.sh "$RUNNER_TEMP/executables" "$VERSION" "$REF" \
+            "$(git log -1 --format=%ct "$REF")" "$archive"
+          .github/scripts/container-image-check.sh "$archive" "$RUNNER_TEMP/executables" "$VERSION"
+          # Computed before it is written: a failure inside "$( )" in an echo would not stop the step.
+          sha256="$(cd "$RUNNER_TEMP/image" && sha256sum -- * | base64 -w0)"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        if: steps.build.outputs.sha256 != ''
+        with:
+          name: image-${{ needs.plan.outputs.version }}
+          path: ${{ runner.temp }}/image/*
+          if-no-files-found: error
+          overwrite: true
+
   publish:
     name: publish to nuget.org
     # The notes too: no preview reaches nuget.org without notes ready for its prerelease, nor without its Linux
@@ -674,6 +746,53 @@ jobs:
   # a package is built from changed since that version, so that /preview/ never describes a main nobody can
   # install. Never after a failed or cancelled job: the notes job among them, whose failure skips the push. Not
   # after the prerelease job, which does not change what nuget.org has.
+  image-push:
+    name: push the container image
+    # Once nuget.org has the version, and apart from it: an image never comes before its packages, and a vulnerability
+    # the image job found holds back the image alone.
+    needs: [plan, image, publish]
+    # No status function, so success() is implied: the image's check and the push to nuget.org must both have succeeded.
+    if: github.event_name != 'push' && needs.plan.outputs.mode != 'none' && needs.image.outputs.sha256 != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      packages: write # ghcr.io/adcodicem/adpdf; nothing else in this workflow writes to the registry
+      # The Sigstore certificate of the attestation.
+      id-token: write
+      attestations: write
+    steps:
+      # Only the scripts, at the commit the run was started on.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.image.outputs.artifact-id }}
+          path: image
+
+      # The archive the image job built and checked: only the file its digest names, which only that job writes.
+      - name: Push the image
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_SHA256: ${{ needs.image.outputs.sha256 }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          base64 -d <<<"$IMAGE_SHA256" | (cd image && sha256sum --check --strict)
+          [[ "$(base64 -d <<<"$IMAGE_SHA256" | cut -d' ' -f3-)" == "adpdf-$VERSION-image.tar" ]] ||
+            { echo "::error::The image job built something other than the image of $VERSION." >&2; exit 1; }
+          .github/scripts/container-push.sh "image/adpdf-$VERSION-image.tar" "$VERSION"
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/adcodicem/adpdf
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
   docs:
     name: publish documentation
     needs: [plan, test, pack, native, linux, notes, publish]

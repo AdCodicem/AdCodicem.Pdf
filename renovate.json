@@ -40,12 +40,23 @@
       "managerFilePatterns": ["/^\\.github/scripts/linux-packages(-check)?\\.sh$/"],
       "matchStrings": ["(?<depName>[a-z0-9][a-z0-9./-]*):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"],
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Grype's image, which scans adpdf's container image for known vulnerabilities, by tag and digest (#1089). The Dockerfile's Alpine is Renovate's own dockerfile manager's.",
+      "managerFilePatterns": ["/^\\.github/scripts/container-image-check\\.sh$/"],
+      "matchStrings": ["(?<depName>[a-z0-9][a-z0-9./-]*):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
     {
-      "description": "nFPM's image and the images adpdf's Linux packages are checked on: one pull request, apart from the GitHub Actions group, build(deps), which releases nothing.",
-      "matchFileNames": [".github/scripts/linux-packages.sh", ".github/scripts/linux-packages-check.sh"],
+      "description": "nFPM's image, the images adpdf's Linux packages are checked on, and Grype's, which scans its container image: one pull request, apart from the GitHub Actions group, build(deps), which releases nothing.",
+      "matchFileNames": [
+        ".github/scripts/linux-packages.sh",
+        ".github/scripts/linux-packages-check.sh",
+        ".github/scripts/container-image-check.sh"
+      ],
       "matchDatasources": ["docker"],
       "groupName": "Linux packages images",
       "semanticCommitType": "build"
@@ -136,6 +147,19 @@
       "matchDatasources": ["docker"],
       "groupName": "Native AOT images",
       "semanticCommitType": "build"
+    },
+    {
+      "description": "The container image's Alpine moves with the Native AOT images, and by digest only: its release is the one the linux-musl-x64 executable is linked on, in the SDK image's tag, which a person moves in both places.",
+      "matchFileNames": ["packaging/container/Dockerfile"],
+      "matchDatasources": ["docker"],
+      "groupName": "Native AOT images",
+      "semanticCommitType": "build"
+    },
+    {
+      "matchFileNames": ["packaging/container/Dockerfile"],
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "enabled": false
     },
     {
       "description": "AlmaLinux 8 moves by digest only: a new tag would change the glibc the linux-x64 executable needs.",

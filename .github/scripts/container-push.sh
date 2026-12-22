@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Pushes adpdf's container image (#1089) to ghcr.io/adcodicem/adpdf: the archive container-image.sh wrote and
+# container-image-check.sh checked, unchanged, tagged with its version. A stable version also moves <major>.<minor>
+# and latest to it, each only when no higher stable version is pushed already, so that re-running an older release
+# moves neither back; a preview moves neither. Writes the digest it pushed, which the attestation names, as `digest`
+# to $GITHUB_OUTPUT.
+#
+# Usage: container-push.sh <archive> <version>
+# Reads GH_TOKEN, a token allowed to write the package (packages: write), and GITHUB_ACTOR. The login is Docker's, which
+# skopeo reads, and so does actions/attest when it pushes the attestation to the registry.
+set -euo pipefail
+
+image=ghcr.io/adcodicem/adpdf
+
+archive="${1:?archive required}"
+version="${2:?version required}"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] ||
+  { echo "::error::'$version' is not a version." >&2; exit 1; }
+[[ -s "$archive" ]] || { echo "::error::$archive is missing." >&2; exit 1; }
+: "${GH_TOKEN:?GH_TOKEN required}" "${GITHUB_ACTOR:?GITHUB_ACTOR required}" "${GITHUB_OUTPUT:?GITHUB_OUTPUT required}"
+
+docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+digestfile="$(mktemp)"
+trap 'rm -f "$digestfile"' EXIT
+skopeo copy --digestfile "$digestfile" "docker-archive:$archive" "docker://$image:$version"
+digest="$(<"$digestfile")"
+[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::skopeo wrote '$digest' as the digest." >&2; exit 1; }
+echo "Pushed $image:$version, $digest."
+
+if [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
+  minor="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+  # The stable versions pushed so far, this one among them.
+  stable="$(skopeo list-tags "docker://$image" | jq -r '.Tags[]' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V)"
+  tags=()
+  [[ "$(awk -v prefix="$minor." 'index($0, prefix) == 1' <<<"$stable" | tail -n 1)" != "$version" ]] || tags+=("$minor")
+  [[ "$(tail -n 1 <<<"$stable")" != "$version" ]] || tags+=(latest)
+  for tag in "${tags[@]}"; do
+    skopeo copy --preserve-digests "docker://$image@$digest" "docker://$image:$tag"
+    echo "Moved $image:$tag to $version."
+  done
+fi
+echo "digest=$digest" >> "$GITHUB_OUTPUT"
