@@ -6,8 +6,9 @@ name: Native packages
 #
 # Called only. preview.yml and release.yml call it with the commit and the version their pack job packs: the job that
 # pushes downloads the packages by the artifact ids this workflow returns, and checks them against the digests beside
-# them, which only the leg that packed a package writes. ci.yml calls it on every pull request with `ci`, which also
-# checks each binary on its system (native-check.sh) and keeps the binaries.
+# them, which only the leg that packed a package writes. ci.yml calls it with `ci`, on every push to main and on a pull
+# request that changes what it reads (ADR 67), which also checks each binary on its system (native-check.sh) and keeps
+# the binaries.
 #
 # The platforms are those the commit to pack lists, not a fixed list: a repair completes a version at the commit that
 # first packed it (preview-gate.sh), which may list fewer, or none.

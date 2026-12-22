@@ -26,6 +26,7 @@ sensitive resource, and how decisions are made.
 | Codecov GitHub App (coverage reports on pull requests) | Installed on this repository; uploads authenticate by OIDC, with no stored token |
 | nuget.org: the `AdCodicem` account, the reserved `AdCodicem.*` prefix, two trusted publishing policies (`preview.yml` in `nuget`, `release.yml` in `nuget-stable`) | @AdCodicem. No API key exists: each push exchanges the job's OIDC token for a key valid one hour ([ADR 25](docs/adr/0025-trusted-publishing-rather-than-an-api-key.md)) |
 | Repository secret `REMOTE_CORPUS_CACHE_KEY` | `remote-corpus.yml` only, which runs on its schedule and on dispatch, never on a pull request |
+| Re-running a workflow run's failed jobs (`actions: write`) | `native-retry.yml`'s one job, on `workflow_run`, for a run of `ci.yml` on a push to `main`, `preview.yml` or `release.yml` whose `osx-arm64` leg GitHub never gave a runner; at most twice a run. It checks out and runs nothing of the repository ([ADR 67](docs/adr/0067-native-legs-run-when-a-pull-request-changes-what-they-read.md)). `ci.yml`'s `gate` reads the run's jobs (`actions: read`) |
 | Private vulnerability reports and security advisories | @AdCodicem |
 
 No other person has write access. Access is reviewed when this page changes.
