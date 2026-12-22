@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Holds the native legs' rules to what ADR 67 says of them: native-inputs.sh's classification of a pull request's
-# paths, ci-gate.sh's decision over the jobs' results and the runner signal, and native-retry.yml's decision, read from
-# that workflow, with its cap of three attempts. A job never given a runner is written as the REST API listed
+# paths, ci-gate.sh's decision over the jobs' results and the runner signal, and native-retry.yml's decision and loop,
+# read from that workflow, with its cap of three attempts. A job never given a runner is written as the REST API listed
 # `native / osx-arm64` in run 50921278983 (#1094): cancelled, runner_id 0, runner_name "", no step.
 #
-# Usage: native-scenarios.sh        (needs bash, git, jq, awk; ci.yml's release scripts job runs it)
+# Usage: native-scenarios.sh        (needs bash, git, jq, awk, GNU coreutils; ci.yml's release scripts job runs it)
 set -uo pipefail
 
 scripts="$(cd "$(dirname "$0")/.." && pwd)"
@@ -243,6 +243,137 @@ retry "Linux abandoned: no" false 'No osx-arm64 leg' "$(run ci.yml push main 1)"
 retry "preview.yml, a failing job named gate is not excused: no" false 'gate \(failure\)' "$(run preview.yml schedule main 1)" \
   "$(release_jobs abandoned | jq '.jobs += [{name: "gate", status: "completed", conclusion: "failure", steps: [{}]}]')"
 retry "an attempt that is not a number: no" false - "$(run ci.yml push main 1 | jq '.run_attempt = "1"')" "$(ci_jobs abandoned)"
+
+# --- native-retry.yml: the loop ----------------------------------------------------------------------------------------
+# The step's script, run against a fake `gh` that plays a run's attempts on a fake clock, which `sleep` moves instead of
+# waiting. An attempt's macOS leg is abandoned (fifteen minutes queued, then cancelled with no runner), success or
+# failure (twenty-five minutes on a runner), or stuck (never ends); an attempt ends ninety seconds after its leg, between
+# two of the step's polls, and attempt 1 at time 0. FAKE_PERSON re-runs the run during the fifteen-minute wait (`wait`)
+# or as soon as attempt 2 ends (`after`), before the step's next poll; FAKE_POST makes the re-run's reply
+# `lost` once after GitHub took it, or `refused` every time; FAKE_FLAKY fails once the first listing of attempt 2's macOS
+# leg (`list`) or the first reading of the run (`state`) made once that leg has ended. A failure writes its body to the
+# standard output with no newline, as gh does, and a message to the standard error.
+step="$(awk '
+  /^ +- name: Decide and re-run$/ { named = 1; next }
+  named && /^ +run: \|$/ { match($0, /^ +/); indent = RLENGTH; inside = 1; named = 0; next }
+  inside { match($0, /^ */); if ($0 != "" && RLENGTH <= indent) exit; print substr($0, indent + 3) }
+' "$workflows/native-retry.yml")"
+[[ "$step" == *'rerun-failed-jobs'* ]] || { echo "::error::No 'Decide and re-run' step in native-retry.yml." >&2; exit 1; }
+printf '%s\n' "$step" >"$work/loop.sh"
+mkdir -p "$work/bin"
+cat >"$work/bin/gh" <<'FAKE'
+#!/usr/bin/env bash
+set -euo pipefail
+f="$FAKE_DIR" now="$(<"$FAKE_DIR/clock")"
+[[ "$1" == api ]] || exit 2
+shift
+method=GET filter="" path=""
+refuse() { printf '{"message":"%s","status":"%s"}' "$2" "$1"; echo "gh: $2 (HTTP $1)" >&2; exit 1; }
+while (($#)); do
+  case "$1" in -X) method="$2"; shift 2 ;; --jq) filter="$2"; shift 2 ;; *) path="$1"; shift ;; esac
+done
+# attempts: one line each, "start leg_end end kind"
+add() { # add <start>
+  local n kind leg
+  n=$(($(wc -l <"$f/attempts") + 1))
+  kind="$(cut -d' ' -f"$n" "$f/plan")"
+  case "$kind" in abandoned) leg=$(($1 + 900)) ;; stuck) leg=999999999 ;; *) leg=$(($1 + 1500)) ;; esac
+  echo "$1 $leg $((leg + 90)) $kind" >>"$f/attempts"
+}
+field() { sed -n "$1p" "$f/attempts" | cut -d' ' -f"$2"; }
+count() { wc -l <"$f/attempts"; }
+[[ -s "$f/attempts" ]] || echo "-3000 -2000 0 $(cut -d' ' -f1 "$f/plan")" >"$f/attempts"
+case "${FAKE_PERSON:-}" in
+  wait) if (($(count) == 1 && now >= 300)); then add 300; fi ;;
+  after) if (($(count) == 2)) && ((now > $(field 2 3))); then add $(($(field 2 3) + 1)); fi ;;
+esac
+latest="$(count)"
+ended() { ((now >= $(field "$1" 3))); }
+if [[ "$method" == POST ]]; then
+  echo "post" >>"$f/posts"
+  [[ "${FAKE_POST:-}" != refused ]] || refuse 403 "Resource not accessible by integration"
+  ended "$latest" || refuse 403 "This workflow is already running"
+  add "$now"
+  if [[ "${FAKE_POST:-}" == lost ]] && (($(wc -l <"$f/posts") == 1)); then refuse 502 "Bad Gateway"; fi
+  echo '{}'
+  exit 0
+fi
+conclusion() { if [[ "$(field "$1" 4)" == success ]]; then echo success; else echo failure; fi; }
+flaky() { # flaky <what>: fails once, the first time it is read after attempt 2's leg ended
+  [[ "${FAKE_FLAKY:-}" == "$1" ]] && ((latest >= 2 && now >= $(field 2 2))) && [[ ! -e "$f/flaked" ]] || return 0
+  : >"$f/flaked"
+  refuse 500 "Server Error"
+}
+case "$path" in
+  */attempts/*/jobs*)
+    n="${path#*/attempts/}" n="${n%%/*}"
+    ((n <= latest)) || refuse 404 "Not Found"
+    if ((now < $(field "$n" 2))); then
+      osx='{status: "queued", conclusion: null, runner_id: 0, runner_name: "", steps: []}'
+    else
+      [[ "$filter" != *osx-arm64* ]] || flaky list
+      case "$(field "$n" 4)" in
+        abandoned) osx='{status: "completed", conclusion: "cancelled", runner_id: 0, runner_name: "", steps: []}' ;;
+        *) osx="{status: \"completed\", conclusion: \"$(field "$n" 4)\", runner_id: 7, runner_name: \"GitHub Actions 7\", steps: [{}]}" ;;
+      esac
+    fi
+    gate="$(if ended "$n"; then conclusion "$n"; else echo null; fi)"
+    json="$(jq -n --arg gate "$gate" "[
+      {name: \"native / linux-x64\", status: \"completed\", conclusion: \"success\", runner_id: 7, steps: [{}]},
+      $osx + {name: \"native / osx-arm64\"},
+      {name: \"native / collect\", status: \"completed\", conclusion: \"skipped\", runner_id: null, steps: []},
+      {name: \"gate\", status: \"completed\", conclusion: \$gate, runner_id: 7, steps: [{}]}
+    ] | {total_count: length, jobs: .}")"
+    ;;
+  */actions/runs/*)
+    flaky state
+    if ended "$latest"; then status=completed result="\"$(conclusion "$latest")\""; else status=in_progress result=null; fi
+    json="{\"path\": \".github/workflows/ci.yml\", \"event\": \"${FAKE_EVENT:-push}\", \"head_branch\": \"main\",
+      \"run_attempt\": $latest, \"status\": \"$status\", \"conclusion\": $result}"
+    ;;
+  *) echo "gh: unexpected path $path" >&2; exit 2 ;;
+esac
+if [[ -n "$filter" ]]; then jq -r "$filter" <<<"$json"; else echo "$json"; fi
+FAKE
+chmod +x "$work/bin/gh"
+loops=0
+# loop <name> <expected-exit> <expected-grep|-> <plan> [VAR=value ...]: the output, on one line, ends with the step's
+# summary, the re-runs asked and the fake time it took, in minutes.
+loop() {
+  local name="$1" want="$2" grep_for="$3" plan="$4" dir out code
+  shift 4
+  loops=$((loops + 1)) dir="$work/loop-$loops"
+  mkdir -p "$dir" && echo 0 >"$dir/clock" && echo "$plan" >"$dir/plan" && : >"$dir/posts" && : >"$dir/attempts"
+  out="$(
+    # shellcheck disable=SC2329 # exported, and called by the step's script
+    sleep() { local t=$(($(<"$FAKE_DIR/clock") + $1)); echo "$t" >"$FAKE_DIR/clock"; SECONDS=$t; }
+    export -f sleep
+    env "$@" FAKE_DIR="$dir" PATH="$work/bin:$PATH" RUN_ID=42 GITHUB_REPOSITORY=o/r GITHUB_STEP_SUMMARY="$dir/summary" \
+      DECIDE="$decide" timeout 60 bash "$work/loop.sh" 2>&1
+  )"; code=$?
+  out="$(tr '\n' ' ' <<<"$out")| summary: $(tr '\n' ' ' <"$dir/summary" 2>/dev/null)| re-runs: $(($(wc -l <"$dir/posts"))), minutes: $(($(<"$dir/clock") / 60))"
+  check "$name" "$want" "$grep_for" "$code" "$out"
+}
+loop "loop: attempt 2 gets a runner" 0 'ended success.*re-runs: 1, minutes: 4[0-9]$' "abandoned success"
+loop "loop: attempt 2 gets a runner and fails" 0 'ended failure' "abandoned failure"
+loop "loop: abandoned twice, attempt 3 gets a runner" 0 'Attempt 3.s osx-arm64 leg got a runner.*re-runs: 2' \
+  "abandoned abandoned success"
+loop "loop: abandoned three times, no wait after the last" 0 'last re-run.*re-runs: 2, minutes: 62$' \
+  "abandoned abandoned abandoned"
+loop "loop: the last attempt is in the summary" 0 'summary: .*attempt 3: [^|]*last re-run' "abandoned abandoned abandoned"
+loop "loop: re-run by a person during the wait" 0 'someone re-ran it.*re-runs: 0' "abandoned abandoned" FAKE_PERSON=wait
+loop "loop: re-run by a person once attempt 2 ended" 0 'someone re-ran it.*re-runs: 1' \
+  "abandoned abandoned abandoned" FAKE_PERSON=after
+loop "loop: the re-run's reply lost" 0 'went through.*ended success.*re-runs: 3' "abandoned success" FAKE_POST=lost
+loop "loop: the re-run refused" 1 '::error::GitHub refused the re-run' "abandoned success" FAKE_POST=refused
+loop "loop: a listing fails once, then answers" 0 'gh: Server Error.*Attempt 2.s osx-arm64 leg got a runner and ended success.*re-runs: 1' \
+  "abandoned success" FAKE_FLAKY=list
+loop "loop: a reading of the run fails once, then answers" 0 'Attempt 3.s osx-arm64 leg got a runner.*re-runs: 2' \
+  "abandoned abandoned success" FAKE_FLAKY=state
+loop "loop: the leg never ends" 1 '::error::Attempt 2.s osx-arm64 leg did not end, or could not be listed, within 70' \
+  "abandoned stuck"
+loop "loop: a pull request's run, nothing asked" 0 'pull request.*re-runs: 0' "abandoned success" FAKE_EVENT=pull_request
+loop "loop: a run that succeeded, nothing asked" 0 'completed, success.*re-runs: 0, minutes: 0' "success"
 
 echo "native scenarios: $pass passed, $fail failed"
 ((fail == 0))
