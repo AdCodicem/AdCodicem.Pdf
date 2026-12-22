@@ -149,6 +149,26 @@ preview or a release, whose executables ship, each leg checks that its executabl
 `ci.yml`'s `packages` job then installs the tool from the whole set, as a user would, checks that the pointer gives
 `ubuntu-latest` the Native AOT executable, and copies out what a release attaches.
 
+**When the native legs run** (ADR 67). A push to `main`, `preview.yml` and `release.yml` run and require every leg and,
+in `ci.yml`, `packages`: nothing ships unpacked. A pull request runs them only when it changes something they read:
+`ci.yml`'s `changes` job lists the pull request's paths, base to head, and `.github/scripts/native-inputs.sh` skips the
+legs and `packages` only when every path is one known to have no effect on them — `docs/`, Markdown at the root but
+`README.md`, which every package carries, `.claude/`, `tests/` but the corpus, which the comparison reads, and
+`.github/` but its workflows and scripts. Any other path runs them; the script's header says why each path is on the
+list. On a pull request that runs them, `gate` also accepts `native / osx-arm64` cancelled without ever having had a
+runner or run a step, as the run's jobs report it through the API, when the three other legs succeeded: GitHub at
+times has no macOS Arm64 runner to give (#1094). `packages` is then skipped, the gate writes a warning, and the push to
+`main` packs and checks the whole set. A failed, timed-out or started-then-cancelled leg, or a Linux or Windows one,
+stays blocking (`.github/scripts/ci-gate.sh`).
+
+**Retries where macOS is required.** When a run of `ci.yml` on a push to `main`, of `preview.yml` or of
+`release.yml` ends with `osx-arm64` never given a runner, and nothing else failed but `ci.yml`'s `gate` with it,
+`.github/workflows/native-retry.yml` re-runs its failed jobs about fifteen minutes later, waiting on a Linux runner: at
+most twice, three attempts in all. Cancelling that workflow's run during its wait cancels the re-run, which is the way
+to keep a run a person cancelled on purpose from coming back, the jobs not telling the two apart. After the third
+attempt, re-run the failed jobs by hand once macOS runners are back. The workflow checks out nothing and holds
+`actions: write` alone.
+
 `release-pack.sh` packs every release, preview or stable, and `verify-packages.sh` checks the set before
 anything is pushed, once every job's packages are together: one package per packable project and per platform of
 the tool, all at the version asked for, in the file name and in the nuspec, each package that ships an assembly with

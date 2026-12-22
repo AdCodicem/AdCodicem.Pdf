@@ -1,8 +1,11 @@
 name: CI
 
-# Every job runs on every pull request and every push to main. `gate` fails unless every other job succeeded: the
-# rulesets on main require `gate`, `workflows` (below), lint.yml's `pr-title` and `pre-commit`, and `CodeQL`, so
-# adding a job here means adding it to gate.needs, never editing the rulesets.
+# Every job runs on every push to main, and on every pull request but adpdf's Native AOT legs (`native`) and `packages`,
+# which a pull request runs only when it changes something they read (`changes`, ADR 67). `gate` fails unless every
+# other job succeeded, and those two as well wherever they ran; on a pull request it tolerates one thing more, a
+# macOS Arm64 leg GitHub never gave a runner (ci-gate.sh). The rulesets on main require `gate`, `workflows` (below),
+# lint.yml's `pr-title` and `pre-commit`, and `CodeQL`, so adding a job here means adding it to gate.needs, never
+# editing the rulesets.
 on:
   pull_request:
     branches: [main]
@@ -338,7 +341,8 @@ jobs:
   # preview-gate.sh and push-packages.sh decide what reaches nuget.org, for good, and preview.yml runs them weekly,
   # never on a pull request. Their scenarios run here instead, against a synthetic repository of two packages and a
   # fake feed (ADR 49): publish, repair, none, the recheck and the report; the push's dependency order, retries,
-  # symbols and listing wait. Required through the gate.
+  # symbols and listing wait. The native legs' rules too (ADR 67): which paths of a pull request leave them out, what the
+  # gate tolerates, and when native-retry.yml re-runs a run. Required through the gate.
   release-scripts:
     name: release scripts
     runs-on: ubuntu-latest
@@ -359,6 +363,9 @@ jobs:
 
       - name: Push scenarios
         run: .github/scripts/tests/push-scenarios.sh
+
+      - name: Native legs scenarios
+        run: .github/scripts/tests/native-scenarios.sh
 
       # The release tooling preview.yml's notes job installs, the same way, for preview-notes.mjs.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -408,13 +415,49 @@ jobs:
             exit 1
           fi
 
+  # Whether the pull request changes anything the native legs and `packages` read: native-inputs.sh lists the paths
+  # known to have no effect on them, and any other path runs them (ADR 67). Outside a pull request they always run.
+  # Commits and trees only, which is all the diff of names needs.
+  changes:
+    name: native inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      native: ${{ steps.decide.outputs.native }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Decide
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" == pull_request ]]; then
+            .github/scripts/native-inputs.sh "$BASE" "$HEAD"
+          else
+            echo "native=true" >> "$GITHUB_OUTPUT"
+            echo "Not a pull request: the native legs run."
+          fi
+
   # adpdf's Native AOT packages (#1071), packed as preview.yml and release.yml pack them, on a runner of each system and
   # the Linux ones in the container whose C library they link against: a trimming or AOT warning fails the pack, as
   # every warning fails the build. Each binary is run on its system over every committed document beside the dotnet
   # tool, and must answer the same bytes and exit codes (M06, slice 12; native-check.sh); the binaries are kept as the
-  # run's artifacts.
+  # run's artifacts. On a pull request, only when `changes` says it touches what they read.
   native:
     name: native
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     uses: ./.github/workflows/pack-native.yml
     permissions:
       contents: read
@@ -426,7 +469,8 @@ jobs:
   # The whole set, where the jobs' packages meet, as preview.yml and release.yml check it before they push: every
   # package the projects make, each pointer package with every platform package it names. Then installed as a user
   # would: on this runner the pointer resolves to the linux-x64 Native AOT package, and the framework-dependent one
-  # installs under its own ID. Last, what a release attaches is copied out of it.
+  # installs under its own ID. Last, what a release attaches is copied out of it. Skipped with `native`: when a pull
+  # request changes nothing they read, or when its macOS Arm64 leg got no runner, which the push to main replays.
   packages:
     name: packages
     needs: [build, native]
@@ -478,8 +522,8 @@ jobs:
           dotnet tool install AdCodicem.Pdf.Tool.any --version 0.1.0-alpha --configfile "$RUNNER_TEMP/nuget.config" --tool-path "$RUNNER_TEMP/any"
           "$RUNNER_TEMP/any/adpdf" --version
 
-      # What the jobs that publish copy out of the set before attesting it, run here on every pull request rather than
-      # first in a release: the assemblies, and an executable for every platform the pointer names, with its notices.
+      # What the jobs that publish copy out of the set before attesting it, run here on every push to main and every pull
+      # request that runs the native legs, rather than first in a release: the assemblies, and an executable for every platform the pointer names, with its notices.
       - name: The assemblies and the executables a release attaches
         run: |
           set -euo pipefail
@@ -496,18 +540,38 @@ jobs:
           found="$(find "$RUNNER_TEMP/release" -type f | wc -l)"
           (( found == expected )) || { echo "::error::$found files to attach, not $expected." >&2; exit 1; }
 
-  # The one check of this workflow the ruleset requires. Every job above is in needs.
+  # The one check of this workflow the ruleset requires. Every job above is in needs; ci-gate.sh says what each must
+  # have ended as (ADR 67). The run's jobs are read only on a pull request whose native legs did not all succeed, to
+  # tell a macOS Arm64 leg that never got a runner from one that failed.
   gate:
     name: gate
     if: always()
-    needs: [build, timing, integration, docs, workflows, release-scripts, dco, native, packages]
+    needs: [build, timing, integration, docs, workflows, release-scripts, dco, changes, native, packages]
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - name: Require every job to succeed
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: The run's jobs
+        if: >-
+          github.event_name == 'pull_request' && needs.changes.outputs.native == 'true' &&
+          needs.native.result != 'success'
         env:
-          RESULTS: ${{ toJSON(needs.*.result) }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+
+      - name: Require every job to end as it must
+        env:
+          EVENT: ${{ github.event_name }}
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo "$RESULTS"
-          echo "$RESULTS" | jq -e 'length > 0 and all(.[]; . == "success")' > /dev/null
+          echo "$NEEDS" | jq -c 'map_values(.result)'
+          JOBS_FILE="$RUNNER_TEMP/jobs.json" .github/scripts/ci-gate.sh
