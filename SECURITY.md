@@ -95,6 +95,19 @@ gh attestation verify adpdf-<version>-linux-x64 \
 with `preview.yml` as the signer for a preview's. The notices attached beside them are attested too. The
 executables the CI runs keep as artifacts, from pull requests among them, carry no attestation and are not releases.
 
+The Homebrew formula of [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap) installs the `osx-arm64` and `linux-x64`
+executables of the release it follows, each checked against this attestation before the formula names it, and pinned
+to its SHA-256. The file it installs is checked the same way, whatever the tap says:
+
+```sh
+gh attestation verify "$(brew --prefix)/bin/adpdf" \
+  --repo AdCodicem/AdCodicem.Pdf \
+  --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/preview.yml
+```
+
+with `release.yml` and `--source-ref refs/heads/main` once the formula follows a stable release, whose
+`adpdf --version` shows no `-preview`.
+
 A preview is built and signed by `preview.yml`:
 
 ```sh
