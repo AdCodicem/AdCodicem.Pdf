@@ -78,7 +78,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   version the registry has, and attests it in the registry (`container-push.sh`); `latest` and `<major>.<minor>` move
   only to the highest stable version. The first push, `0.2.0-preview.1172` on 2026-12-22, created the package public:
   it takes the repository's visibility. That preview's prerelease job could not tag its commit, `main`'s workflows having
-  changed since, and the maintainer pushed the tag ([#1107]).
+  changed since, and the maintainer pushed the tag. That hand repair, which `releasing.md` gives, is the accepted answer
+  (the maintainer's decision, [#1107]).
 - **CI's native legs** ([#1094], in [#1095], 2026-12-22, the maintainer's decisions, ADR 67): GitHub abandoned
   `native / osx-arm64` three times on 2026-12-21 for want of a macOS Arm64 runner, and `gate` held [#1092] and
   [#1093]. A pull request now runs `pack-native.yml`'s legs and `packages` only when it changes a path off

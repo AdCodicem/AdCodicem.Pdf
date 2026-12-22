@@ -21,8 +21,13 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Found**: the prerelease job could not tag `ca44ee59`, answering `Resource not accessible by integration`. `main`'s
   workflows had changed since, through #1104 and #1106 merged during the run, and the workflow's token cannot hold the
   `workflows` permission. The maintainer let this session push the tag from their clone, and the job, re-run, published
-  the prerelease with its eleven files. #1107 holds the cause and the options, since a repair, which tags an older
-  commit, meets it too. The guide gives the hand repair meanwhile.
+  the prerelease with its eleven files. A repair, which tags an older commit, meets it too.
+- **Decided** (the maintainer, 2026-12-22): the hand repair stays the answer, and [#1107] closes as an accepted risk.
+  The guide gives the repair, and the workflow is unchanged. Two cases meet it, both rare: a re-run of the job after a
+  workflow change on `main`, and a repair whose base predates one. Rejected:
+  - a fallback through the releases API, which might meet the same check;
+  - a GitHub App that holds `workflows`, which would put a long-lived key, able to write workflows, within reach of
+    every preview run. The release App holds no `workflows`, and it bypasses `main`'s ruleset, so it is not widened.
 
 ## 2026-12-22 — The site waits for the publish it labels ([#1105], [#1106])
 
