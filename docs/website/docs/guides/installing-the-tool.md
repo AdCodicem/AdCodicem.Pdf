@@ -1,13 +1,13 @@
 ---
 title: Install the tool
-description: Install adpdf as a .NET tool, Native AOT on the platforms that have a build, with Homebrew on macOS and Linux, or take its executable from a release.
+description: Install adpdf as a .NET tool, Native AOT on the platforms that have a build, with Homebrew on macOS and Linux or Scoop on Windows, or take its executable from a release.
 ---
 
 # Install the tool
 
 `adpdf`, the command-line tool, comes three ways: as a .NET tool, installed with `dotnet tool install`; as an
 executable attached to every release since [#1036](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1036), which
-runs without .NET; and, on macOS and Linux, as that executable installed by Homebrew.
+runs without .NET; and as that executable installed by Homebrew on macOS and Linux, or by Scoop on Windows.
 [The adpdf command](../reference/tool/index.md) describes it; [Use the command-line tool](use-the-command-line-tool.md)
 puts it to work.
 
@@ -70,7 +70,24 @@ release's executable, and verifies as
 [`SECURITY.md`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md#verifying-a-release) says. Homebrew
 does not quarantine a formula's download, so macOS runs the executable, which is not notarized, without asking: the
 tap's workflow checks it for each release. On Linux, the executable needs OpenSSL's `libssl`, as the table above says.
-Elsewhere, install the .NET tool, or on Windows and on musl take the executable from a release.
+Elsewhere, use Scoop on Windows, or install the .NET tool, or on musl take the executable from a release.
+
+## With Scoop
+
+On Windows x64, [the project's bucket](https://github.com/AdCodicem/scoop-bucket) installs the executable a release
+attaches, with its notices:
+
+```powershell
+scoop bucket add adcodicem https://github.com/AdCodicem/scoop-bucket
+scoop install adcodicem/adpdf
+adpdf --version
+```
+
+`scoop update adpdf` takes the latest. The manifest follows the latest stable release, or the latest preview while
+there is none; the bucket's workflow updates it each day. The file installed, `$(scoop prefix adpdf)\adpdf.exe`, is
+the release's executable, and verifies as
+[`SECURITY.md`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md#verifying-a-release) says. It is not
+code-signed: where Smart App Control is on, Windows may refuse to run it.
 
 ## As an executable from a release
 

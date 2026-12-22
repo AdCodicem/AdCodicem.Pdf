@@ -106,7 +106,9 @@ gh attestation verify "$(brew --prefix)/bin/adpdf" \
 ```
 
 with `release.yml` and `--source-ref refs/heads/main` once the formula follows a stable release, whose
-`adpdf --version` shows no `-preview`.
+`adpdf --version` shows no `-preview`. The Scoop manifest of [AdCodicem/scoop-bucket](https://github.com/AdCodicem/scoop-bucket) installs the
+`win-x64` executable the same way, checked and pinned, and the file it installs, `$(scoop prefix adpdf)\adpdf.exe`,
+is checked with the same command.
 
 A preview is built and signed by `preview.yml`:
 

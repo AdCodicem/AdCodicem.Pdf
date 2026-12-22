@@ -44,6 +44,7 @@ Every way untrusted input reaches code that runs with someone's privileges.
 | `remote-corpus.yml`'s `referee-verdicts` job, on a dispatch that asks for it | The remote documents, fetched afresh; the corpus build's referees in `alpine:3.21`, from Alpine's packages and PyPI | A read-only token, no secret | Every Python package pinned by `tests/corpus/build/requirements.txt`, installed without resolution as built wheels; its only output an artifact, of which a pull request takes the remote entries' verdicts alone |
 | Issues (`tracking.yml`, on `issues: [opened, edited]`) | An issue's body, from anyone who can open one | The workflow's token with `issues: write` | The job runs only for an issue whose author is an owner, member or collaborator (`author_association`); `sync_tracking.py`, from `main`, reads the bodies through the API, so no body reaches `run:`, and only adds or removes GitHub's dependencies between issues |
 | The Homebrew tap's `update` workflow, in [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap), daily and on dispatch | This repository's latest release, or its latest prerelease while no release exists: its tag, its `osx-arm64` and `linux-x64` executables and their notices | That repository's token: read-only, and `contents: write` in its publish job alone, which writes only the tap | Each file is checked with `gh attestation verify` against the workflow that signs that kind of release, as `SECURITY.md` names it; a tag neither `v*` nor `preview/*`, or a version or a download URL of another shape, stops the run; each URL is pinned to the SHA-256 of the file checked; the formula is installed and tested on macOS and Linux, the macOS executable found unquarantined and its ad hoc signature valid, before it is committed; actions pinned by SHA |
+| The Scoop bucket's `update` workflow, in [AdCodicem/scoop-bucket](https://github.com/AdCodicem/scoop-bucket), daily and on dispatch | The same release: its tag, its `win-x64` executable and its notices; Scoop's installer, from `get.scoop.sh`, in the Windows test job | That repository's token: read-only, and `contents: write` in its publish job alone, which writes only the bucket | The tap's checks, the manifest installed with Scoop on Windows, `adpdf` run (its version, a repair that rewrites a PDF, the result's validation) and the installed file checked against the attestation before it is committed; Scoop's installer runs in a step that holds no token, the checkout keeping none; actions pinned by SHA |
 | Renovate | Package registries' metadata | The Renovate App | Seven-day release age; the `main` ruleset's required checks before its merges; majors left to a person |
 
 ## Residual risks
@@ -56,11 +57,11 @@ Every way untrusted input reaches code that runs with someone's privileges.
 - **The release App's key is shared.** The App 5993342 serves the account's other releasing repositories, its key in
   each one's environment, and it bypasses the `main` ruleset with *Always allow*: a key leaked from any of them could
   push to this repository's `main` without a pull request or a check ([GOVERNANCE.md](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/GOVERNANCE.md)).
-- **The tap's formula is code Homebrew runs, and the tap's `main` takes direct pushes.** `brew install` and
-  `brew upgrade` run `Formula/adpdf.rb` as Ruby, and Homebrew checks the SHA-256 it names, not the attestation. The
-  tap's `main` has no ruleset: whoever can push there, the maintainer's account, can change what an install runs, not
-  only the file it downloads. `gh attestation verify` on the installed executable, as `SECURITY.md` says, detects a
-  substituted executable, not what the formula ran.
+- **The tap's formula and the bucket's manifest are code an install runs, and both `main` branches take direct
+  pushes.** `brew install` runs `Formula/adpdf.rb` as Ruby, and a Scoop manifest may hold scripts Scoop runs; each
+  checks the SHA-256 it names, not the attestation. Neither repository's `main` has a ruleset: whoever can push there,
+  the maintainer's account, can change what an install runs, not only the file it downloads. `gh attestation verify` on
+  the installed executable, as `SECURITY.md` says, detects a substituted executable, not what the install ran.
 - **The NuGet restore is not locked** ([#43](https://github.com/AdCodicem/AdCodicem.Pdf/issues/43)): a transitive
   version can change between two restores of the same commit.
 - **The compiler of `adpdf`'s glibc executable comes from a mirror, by branch.** The images `pack-native.yml` links in
