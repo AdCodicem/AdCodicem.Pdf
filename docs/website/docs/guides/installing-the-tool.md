@@ -1,13 +1,14 @@
 ---
 title: Install the tool
-description: Install adpdf as a .NET tool, Native AOT on the platforms that have a build, with Homebrew on macOS and Linux or Scoop on Windows, or take its executable from a release.
+description: Install adpdf as a .NET tool, Native AOT on the platforms that have a build, with Homebrew on macOS and Linux, Scoop on Windows, a Debian or RPM package on Linux, or take its executable from a release.
 ---
 
 # Install the tool
 
 `adpdf`, the command-line tool, comes three ways: as a .NET tool, installed with `dotnet tool install`; as an
 executable attached to every release since [#1036](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1036), which
-runs without .NET; and as that executable installed by Homebrew on macOS and Linux, or by Scoop on Windows.
+runs without .NET; and as that executable installed by Homebrew on macOS and Linux, by Scoop on Windows, or by a
+Debian or RPM package that a release attaches.
 [The adpdf command](../reference/tool/index.md) describes it; [Use the command-line tool](use-the-command-line-tool.md)
 puts it to work.
 
@@ -87,7 +88,25 @@ adpdf --version
 there is none; the bucket's workflow updates it each day. The file installed, `$(scoop prefix adpdf)\adpdf.exe`, is
 the release's executable, and verifies as
 [`SECURITY.md`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md#verifying-a-release) says. Where Smart
-App Control is on, Windows may refuse it, as [the next section](#as-an-executable-from-a-release) says.
+App Control is on, Windows may refuse it, as [the section on executables](#as-an-executable-from-a-release) says.
+
+## With a Debian or RPM package
+
+On Linux x64, every release since [#1089](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1089) attaches the
+linux-x64 executable as a Debian package and an RPM package. Each installs it as `/usr/bin/adpdf`, with its notices in
+`/usr/share/doc/adpdf`, and has the package manager install what it needs: glibc 2.28 or later and OpenSSL's `libssl`.
+Download the one your system takes from the [release](https://github.com/AdCodicem/AdCodicem.Pdf/releases), check it as
+[`SECURITY.md`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md#verifying-a-release) says, then
+install it:
+
+```bash
+sudo apt install ./adpdf-<version>-linux-x64.deb   # Debian 10, Ubuntu 20.04 and later
+sudo dnf install ./adpdf-<version>-linux-x64.rpm   # RHEL 8 and later, Fedora
+adpdf --version
+```
+
+No repository serves them: a later version installs the same way, over the one before, and `sudo apt remove adpdf` or
+`sudo dnf remove adpdf` removes it.
 
 ## As an executable from a release
 

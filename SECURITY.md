@@ -92,8 +92,11 @@ gh attestation verify adpdf-<version>-linux-x64 \
   --source-ref refs/heads/main
 ```
 
-with `preview.yml` as the signer for a preview's. The notices attached beside them are attested too. The
-executables the CI runs keep as artifacts, from pull requests among them, carry no attestation and are not releases.
+with `preview.yml` as the signer for a preview's. The notices attached beside them are attested too, and so are the
+Debian and RPM packages of the `linux-x64` executable, `adpdf-<version>-linux-x64.deb` and `.rpm`, attached since
+[#1089](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1089): each is checked as it is, with the same command, before
+it is installed. The executables and packages the CI builds, from pull requests among them, carry no attestation and are
+not releases.
 
 The Homebrew formula of [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap) installs the `osx-arm64` and `linux-x64`
 executables of the release it follows, each checked against this attestation before the formula names it, and pinned

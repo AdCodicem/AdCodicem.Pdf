@@ -67,7 +67,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 | The maintainer, [@AdCodicem](https://github.com/AdCodicem) | Reviews and merges pull requests, approves stable releases, owns the settings | Repository admin; the `nuget-stable` reviewer ([GOVERNANCE.md](GOVERNANCE.md)) |
 | A contributor | Opens issues, discussions and pull requests, signed off (DCO) | Read access; a fork's pull request runs CI with a read-only token and no secret |
 | `ci.yml`, `lint.yml`, `commits.yml`, `codeql.yml` | Build, test, lint and analyze every pull request and every push to `main`; `gate` sums up `ci.yml`, and on a pull request reads the run's jobs to tolerate a macOS Arm64 leg GitHub never gave a runner ([ADR 67](docs/adr/0067-native-legs-run-when-a-pull-request-changes-what-they-read.md)) | A read-only token; `gate`, `actions: read` as well; Codecov's upload by OIDC |
-| `preview.yml` | Publishes a preview to nuget.org weekly, when a package input changed, tags it `preview/<version>` with a GitHub prerelease carrying its notes and `adpdf`'s executables, then redeploys the site | Its publish job alone, in the `nuget` environment, gets a one-hour nuget.org key by trusted publishing; its prerelease job alone, after the push, gets the workflow's token with `contents: write`, and runs only `gh` |
+| `preview.yml` | Publishes a preview to nuget.org weekly, when a package input changed, tags it `preview/<version>` with a GitHub prerelease carrying its notes, `adpdf`'s executables and its Linux packages, then redeploys the site | Its publish job alone, in the `nuget` environment, gets a one-hour nuget.org key by trusted publishing; its prerelease job alone, after the push, gets the workflow's token with `contents: write`, and runs only `gh` |
 | `release.yml` | Publishes a stable release when the maintainer dispatches it and approves it | Its release job, in `nuget-stable`, after approval: the release App's token and a one-hour nuget.org key |
 | `pack-native.yml` | Packs `adpdf`'s Native AOT packages, one runner per platform the packed commit lists, the Linux ones in a pinned container; in `ci.yml`, also checks each executable against the .NET tool. Called by `ci.yml`, `preview.yml` and `release.yml` | A read-only token; no secret |
 | `native-retry.yml` | On `workflow_run`, when a run of `ci.yml` on a push to `main`, of `preview.yml` or of `release.yml` ended with its `osx-arm64` leg never given a runner, re-runs its failed jobs about fifteen minutes later, at most twice ([ADR 67](docs/adr/0067-native-legs-run-when-a-pull-request-changes-what-they-read.md)) | `actions: write` alone, in its one job; checks out and runs nothing of the repository |
@@ -102,8 +102,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   document to a resource on the machine. The HTML engine, when it arrives, loads resources deny-by-default
   ([ADR 38](docs/adr/0038-the-html-engine-loads-resources-deny-by-default.md)).
 - **nuget.org** receives the packages, by trusted publishing ([ADR 25](docs/adr/0025-trusted-publishing-rather-than-an-api-key.md));
-  **GitHub Releases** carry the stable packages, `adpdf`'s Native AOT executables and their attestation bundle, and
-  each preview's notes, executables and bundle as a prerelease; **the Homebrew tap**, [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap),
+  **GitHub Releases** carry the stable packages, `adpdf`'s Native AOT executables, its `.deb` and `.rpm` packages and
+  their attestation bundle, and each preview's notes, executables, Linux packages and bundle as a prerelease; **the Homebrew tap**, [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap),
   a repository of its own, installs the executables of the latest release with `brew install adcodicem/tap/adpdf`, and
   **the Scoop bucket**, [AdCodicem/scoop-bucket](https://github.com/AdCodicem/scoop-bucket), installs the Windows executable with `scoop install adcodicem/adpdf`;
   **GitHub Pages** serves the documentation site.
@@ -112,7 +112,10 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   tests' referees and for the remote corpus's referee verdicts `remote-corpus.yml` records on demand, Docker Hub (the
   `alpine` and `verapdf/cli` images), Alpine's package mirrors, PyPI and npm. To link `adpdf`'s Linux executables,
   `pack-native.yml` pulls AlmaLinux 8's image from quay.io and installs its compiler from AlmaLinux's mirrors, and pulls
-  the .NET SDK's Alpine image for Native AOT from mcr.microsoft.com, with packages from Alpine's mirrors. The comparison
+  the .NET SDK's Alpine image for Native AOT from mcr.microsoft.com, with packages from Alpine's mirrors. To build and
+  check `adpdf`'s `.deb` and `.rpm`, `ci.yml`, `preview.yml` and `release.yml` pull nFPM's image from ghcr.io, Debian's
+  images from Docker Hub, AlmaLinux 8's and Fedora's from quay.io, and the packages each installs from those
+  distributions' mirrors. The comparison
   benchmarks, run on demand, also reach Ubuntu's package archive (qpdf, MuPDF, pdftk-java, poppler) and the Go module
   proxy and checksum database (pdfcpu, and the Go toolchain its module asks for when the runner's is older).
 
@@ -185,6 +188,11 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   linked in pinned images, by digest, which Renovate moves — AlmaLinux 8 (glibc 2.28, clang from its repositories,
   with zlib-devel, which the link does not use), its tag never, and the .NET SDK's Alpine 3.24 image for Native AOT
   (musl), its tag by the SDK's patch within the band `global.json` pins —, `pack-native.yml`.
+- **`adpdf`'s `.deb` and `.rpm` packages** hold the linux-x64 executable and its notices, byte for byte, and depend on
+  the system's glibc and OpenSSL, which they never ship. nFPM (MIT) builds them, in its image (`linux-packages.sh`), and
+  each is installed and run on Debian 12 and 13, AlmaLinux 8 and Fedora 45, in their images
+  (`linux-packages-check.sh`): every image pinned by digest, which Renovate moves, the distributions' tags never;
+  nothing of either is linked, packed or distributed.
 - **The release tooling and the documentation site** are npm packages pinned by `package-lock.json` and installed
   with `npm ci --ignore-scripts`. GitHub Actions are pinned by commit SHA.
 - **Updates come from Renovate**, self-hosted, configured in `renovate.json`: a version is proposed once it has been
