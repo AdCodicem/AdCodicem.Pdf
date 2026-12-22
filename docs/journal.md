@@ -31,6 +31,32 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   `docs/releasing.md` describe the bucket.
 - **Left.** [#1089]'s container image and `.deb` and `.rpm` packages; winget ([#1085]) after the first stable release.
 
+## 2026-12-22 — The native legs run when a pull request changes what they read ([#1094], [#1095])
+
+- **What happened.** On 2026-12-21 GitHub abandoned `native / osx-arm64` three times, in [#1092] and in the
+  documentation-only [#1093]: "The job was not acquired by Runner of type hosted even after multiple attempts". The
+  job had no runner and no step, and `gate`, which required every leg, held both pull requests.
+- **Decided** (the maintainer, 2026-12-22, ADR 67). The scope is the native legs alone. A conservative list of paths
+  with no effect decides on a pull request. A macOS leg that never got a runner is tolerated on a pull request and
+  nothing else is. macOS stays required on `main` and in releases, with automatic retries there. The rejected
+  alternatives are in the ADR.
+- **Done.** `ci.yml`'s `changes` job runs `native-inputs.sh` over the pull request's paths. Each listed path was
+  checked: `README.md` stays an input as every package's readme, `NOTICE`, `assets/` and `tools/` are packed, and
+  `tests/corpus/` is read by the comparison. `gate` runs `ci-gate.sh`, which reads the run's jobs (`actions: read`)
+  only when the macOS tolerance is the one way left to pass. `native-retry.yml`, on `workflow_run`, re-runs failed
+  jobs up to twice, fifteen minutes apart. It has no checkout and only `actions: write`. Its decision is a jq program
+  that the scenarios read from the workflow. `native-scenarios.sh` adds 109 scenarios to `release-scripts`.
+- **Shown.** [#1096], which changes only `docs/releasing.md`, ran with `native` and `packages` skipped and `gate`
+  green. Its base was this branch plus a commit that let `ci.yml` run on a pull request into it. It was closed
+  unmerged.
+- **Review.** Three rounds (ADR 54). Round 1 found that a `.gitattributes` under a listed path changes what the legs
+  check out, and that a re-run asked with the workflow's token may start no `workflow_run`, so the retry now loops in
+  one job. Round 2 found that a re-run of `release.yml` waits for its reviewer, so the loop waits for the macOS leg,
+  not the attempt. Round 3 found no blocker or major. Its minors, which would change the loop's behavior, are filed as
+  [#1098] under M23, with the loop's missing committed test; the loop was checked once with a fake `gh`.
+- **Known limit.** The jobs cannot tell GitHub's abandonment from a person cancelling a run while only the macOS leg
+  waited. Cancelling `native-retry.yml`'s run during its wait stops the re-run.
+
 ## 2026-12-21 — adpdf installs with Homebrew ([#1084], [#1093])
 
 - **The preview.** Once [#1092] merged, the maintainer chose to dispatch `preview.yml` rather than wait for the next
@@ -6706,4 +6732,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1092]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1092
 [#1093]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1093
 [#1094]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1094
+[#1095]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1095
+[#1096]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1096
 [#1097]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1097
+[#1098]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1098

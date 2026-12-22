@@ -62,10 +62,18 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   notices against the attestation, renders `bucket/adpdf.json`, installs it with Scoop on Windows, runs `adpdf`, a
   rebuild repair and the result's validation, checks the installed file against the attestation, and commits it;
   `scoop install adcodicem/adpdf` installs `0.2.0-preview.1164` since, documented in [#1097]. Left of the comparison's
-  debt: [#1089], whose [#1085] waits on the first stable release; [#1078] until `dotnet-pgo` ships; and [#1083]. Filed
-  under M23 in [#1093]: [#1094], `ci.yml` running the macOS Arm64 native leg on every pull request, so that one
-  changing only documentation waits on GitHub's runners, abandoned three times on 2026-12-21; a dedicated session pays
-  it in [#1095]. Next: [#1089]'s container image and Linux packages.
+  debt: [#1089], whose [#1085] waits on the first stable release; [#1078] until `dotnet-pgo` ships; and [#1083]. [#1094],
+  filed under M23 in [#1093], is paid in [#1095], below. Next: [#1089]'s container image and Linux packages.
+- **CI's native legs** ([#1094], in [#1095], 2026-12-22, the maintainer's decisions, ADR 67): GitHub abandoned
+  `native / osx-arm64` three times on 2026-12-21 for want of a macOS Arm64 runner, and `gate` held [#1092] and
+  [#1093]. A pull request now runs `pack-native.yml`'s legs and `packages` only when it changes a path off
+  `native-inputs.sh`'s list of paths with no effect (`docs/`, root Markdown but `README.md`, `.claude/`, `tests/` but
+  the corpus, `.github/` but workflows and scripts); `gate` (`ci-gate.sh`) tolerates on a pull request a macOS leg the
+  run's jobs show never got a runner, with a warning; a push to `main`, `preview.yml` and `release.yml` require every
+  leg, and `native-retry.yml` re-runs theirs up to twice, fifteen minutes apart, when macOS got no runner.
+  `native-scenarios.sh` holds the three rules; the documentation-only [#1096] showed the legs skipped and `gate`
+  green, and was closed unmerged. Filed under M23: [#1098], the retry loop's rare red endings and its missing
+  committed test.
 - **Last milestone closed**: **M06 — Pages and case-file assembly** (`docs/milestones/M06.md`), on 2026-12-18: its exit
   criteria ticked, the remote rows on `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree `main`
   holds at `525aeef` once it merged, with all 242 remote documents, and every issue filed under the
@@ -2727,4 +2735,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1093]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1093
 [#1094]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1094
 [#1095]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1095
+[#1096]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1096
 [#1097]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1097
+[#1098]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1098
