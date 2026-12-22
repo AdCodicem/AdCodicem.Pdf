@@ -447,12 +447,13 @@ jobs:
         if: needs.linux.outputs.sha256 != ''
         env:
           LINUX_SHA256: ${{ needs.linux.outputs.sha256 }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
           base64 -d <<<"$LINUX_SHA256" | (cd linux && sha256sum --check --strict)
           while read -r _ name; do
-            [[ "$name" =~ ^adpdf-[0-9A-Za-z.-]+-linux-x64\.(deb|rpm)$ ]] ||
-              { echo "::error::The linux job built '$name', which the prerelease would not attach." >&2; exit 1; }
+            [[ "$name" == "adpdf-$VERSION-linux-x64.deb" || "$name" == "adpdf-$VERSION-linux-x64.rpm" ]] ||
+              { echo "::error::The linux job built '$name', not a package of $VERSION." >&2; exit 1; }
             cp "linux/$name" "$RUNNER_TEMP/release/$name"
           done < <(base64 -d <<<"$LINUX_SHA256")
 

@@ -320,9 +320,9 @@ its notes, its `v` tag and its GitHub Release (#485):
   their packages by `release-binaries.sh` and attested with them (#1036), and the notices those packages hold beside
   them: `NOTICE`, `LICENSE-arlington-pdf-model`, `LICENSE-dotnet.txt` and `THIRD-PARTY-NOTICES-dotnet.txt`; and the
   linux-x64 executable's Debian and RPM packages, `adpdf-<version>-linux-x64.deb` and `.rpm` (#1089), which the job
-  **build and check the Linux packages** builds with nFPM (`linux-packages.sh`), installs, runs and removes on Debian 12
-  and 13, AlmaLinux 8 and Fedora 45 (`linux-packages-check.sh`), with a read-only token, before the push, which waits
-  for it; the publish job attests them with the executables. Releases are immutable on this repository once published,
+  **build and check the Linux packages** builds with nFPM (`linux-packages.sh`), then installs, runs and removes on the
+  distributions `linux-packages-check.sh` names, with a read-only token, before the push, which waits for it; the
+  publish job attests them with the executables. Releases are immutable on this repository once published,
   so `gh` creates it as a draft, attaches the files, then publishes it, and nothing edits it afterwards.
 
 The notes are written in a job of their own, **write the release notes**, which holds a read-only token: the
@@ -350,6 +350,9 @@ and the attestation of an assembly restored from nuget.org names the run that bu
 
 #### When a preview run is red
 
+- **The Linux packages job failed.** Nothing was pushed. A distribution's mirror that did not answer is retried by
+  **Re-run failed jobs**; an image whose pinned digest can no longer be pulled needs Renovate's refresh of
+  `linux-packages-check.sh` or `linux-packages.sh` merged first, then a new dispatch.
 - **The publish job failed.** Use **Re-run failed jobs** on that run. It pushes the same bytes, already
   tested and attested, and only what nuget.org still lacks. If a newer run has published since, its recheck
   refuses ("something was published since"): dispatch `preview.yml` instead, which decides again.
@@ -423,7 +426,7 @@ package, so a release started earlier would compare against a nuget.org that has
 summary gives the version and the commits since the last stable release. Then dispatch it again with **dry run**
 unticked to release.
 
-The run has seven jobs:
+The run has eight jobs:
 
 1. **build and test** runs both suites on the dispatched commit, without any credential.
 2. **pack**, without any credential either, computes the version with `next-version.mjs`, writes the summary —
@@ -432,14 +435,14 @@ The run has seven jobs:
    [the documentation site](#the-documentation-site) below), and uploads both, with their SHA-256 digests as job
    outputs. It packs on every run, the dry run included.
 3. **pack native** packs the tool's Native AOT packages at the same version, one runner per system
-   (`pack-native.yml`), on the dry run too; then **build and check the Linux packages** builds the linux-x64
-   executable's `.deb` and `.rpm` and installs, runs and removes them on the distributions they name, as `preview.yml`
-   does, on the dry run too.
-4. **was it previewed**, beside them, warns on the run page, without ever blocking, when the release ships package
+   (`pack-native.yml`), on the dry run too.
+4. **build and check the Linux packages** builds the linux-x64 executable's `.deb` and `.rpm`, then installs, runs and
+   removes them on the distributions they name, as `preview.yml` does, on the dry run too.
+5. **was it previewed**, beside them, warns on the run page, without ever blocking, when the release ships package
    inputs that no version on nuget.org carries, or when the version it compares with reached only some packages.
    It runs before the release job, so that its warning is there when the reviewer approves.
-5. **publish**, in `nuget-stable`, runs only when dry run is unticked, a commit releases something and the Linux
-   packages checked out. It waits
+6. **publish**, in `nuget-stable`, runs only when dry run is unticked, a commit releases something and the Linux
+   packages passed their check. It waits
    for the approval, then builds nothing: it checks the pack jobs' files against their digests and the set, puts
    the frozen documentation in place, and runs semantic-release, unless the version's tag exists already.
    semantic-release checks that the version it computes is the one packed, writes `CHANGELOG.md`, commits it with
@@ -448,10 +451,10 @@ The run has seven jobs:
    pushes the packages through `push-packages.sh` — dependencies first, only what nuget.org lacks, waiting until
    nuget.org lists them. Every write to the repository goes through the release App's token; the job's own token
    only reads.
-6. **attest provenance** attests every package, the assemblies inside them, `adpdf`'s executables and its Linux
+7. **attest provenance** attests every package, the assemblies inside them, `adpdf`'s executables and its Linux
    packages, attaches the bundle (`AdCodicem.Pdf.<version>.sigstore.json`), the executables (`adpdf-<version>-<rid>`),
    their notices and the `.deb` and `.rpm` to the draft, and publishes it.
-7. **publish documentation** redeploys the site from the release's tag, so its root is the version just released.
+8. **publish documentation** redeploys the site from the release's tag, so its root is the version just released.
 
 A **dry run** stops after the pack: the publish job is skipped, so it asks for no approval, mints no App token and
 requests no publishing key, and nothing is tagged, pushed or deployed.
@@ -466,8 +469,9 @@ environment, or the account name `user` gives `NuGet/login`.
 The publish job resumes rather than starts over: on a rerun it finds the version's tag, skips semantic-release, and
 completes the release semantic-release made.
 
-- **The tests or the pack failed.** Nothing was published, tagged or committed: correct it and dispatch
-  again.
+- **The tests, the pack or the Linux packages failed.** Nothing was published, tagged or committed: correct it and
+  dispatch again. A distribution's mirror that did not answer the Linux packages job is retried by **Re-run failed
+  jobs**.
 - **The publish job failed before the tag.** Nothing was pushed to nuget.org. When the log says the tag "is not on
   GitHub: semantic-release released nothing", `main` moved past the dispatched commit before semantic-release ran:
   dispatch again, from the new `main`. Otherwise correct the cause, then **Re-run failed jobs**.

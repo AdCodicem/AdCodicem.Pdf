@@ -11,8 +11,8 @@
 #   <release-dir>   release-binaries.sh's output, which holds the executable the packages were built from
 #
 # The images are pinned by digest, which Renovate updates (renovate.json); a person moves a line. Debian 12 and 13 name
-# OpenSSL's library differently (libssl3, libssl3t64), and AlmaLinux 8 has the oldest glibc the executable runs on
-# (2.28) and OpenSSL 1.1.
+# OpenSSL's library differently (libssl3, libssl3t64), and AlmaLinux 8 has the oldest glibc the packages accept (2.28)
+# and OpenSSL 1.1.
 set -euo pipefail
 
 images=(
@@ -40,20 +40,22 @@ document="$root/tests/corpus/documents/contract/chromium-contract-fr.pdf"
 inner='
 set -eu
 package="/packages/adpdf-$VERSION-linux-x64.$1"
-# What the package holds and runs: the five files linux-packages.sh staged, and no script, so that installing it runs
-# nothing but the package manager.
-expected="/usr/bin/adpdf
-/usr/share/doc/adpdf/LICENSE-arlington-pdf-model
-/usr/share/doc/adpdf/LICENSE-dotnet.txt
-/usr/share/doc/adpdf/NOTICE
-/usr/share/doc/adpdf/THIRD-PARTY-NOTICES-dotnet.txt"
+# What the package holds and runs: the five files linux-packages.sh staged, each with its mode and owner, and no
+# script or trigger, so that installing it runs nothing but the package manager. Directories are left out.
+expected="-rwxr-xr-x root/root /usr/bin/adpdf
+-rw-r--r-- root/root /usr/share/doc/adpdf/LICENSE-arlington-pdf-model
+-rw-r--r-- root/root /usr/share/doc/adpdf/LICENSE-dotnet.txt
+-rw-r--r-- root/root /usr/share/doc/adpdf/NOTICE
+-rw-r--r-- root/root /usr/share/doc/adpdf/THIRD-PARTY-NOTICES-dotnet.txt"
 case "$1" in
   deb)
-    files="$(dpkg-deb --fsys-tarfile "$package" | tar -t | grep -v "/\$" | sed "s|^\./|/|" | LC_ALL=C sort)"
+    files="$(dpkg-deb --fsys-tarfile "$package" | tar -tv | grep -v "^d" |
+      awk "{ sub(/^\.\//, \"/\", \$6); print \$1, \$2, \$6 }" | LC_ALL=C sort -k 3)"
     scripts="$(dpkg-deb --ctrl-tarfile "$package" | tar -t | grep -vxE "\./|\./control|\./md5sums" || true)" ;;
   rpm)
-    files="$(rpm -qlp "$package" | LC_ALL=C sort)"
-    scripts="$(rpm -qp --scripts --triggers "$package")" ;;
+    files="$(rpm -qp --qf "[%{FILEMODES:perms} %{FILEUSERNAME}/%{FILEGROUPNAME} %{FILENAMES}\n]" "$package" |
+      grep -v "^d" | LC_ALL=C sort -k 3)"
+    scripts="$(rpm -qp --scripts --triggers --filetriggers "$package")" ;;
 esac
 [ "$files" = "$expected" ] || { printf "The package holds:\n%s\n" "$files" >&2; exit 1; }
 [ -z "$scripts" ] || { printf "The package runs scripts:\n%s\n" "$scripts" >&2; exit 1; }

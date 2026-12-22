@@ -66,7 +66,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   filed under M23 in [#1093], is paid in [#1095], below. [#1099] adds the Linux packages: every release attaches the
   linux-x64 executable as `adpdf-<version>-linux-x64.deb` and `.rpm`, built by nFPM in its pinned image
   (`packaging/linux/nfpm.yaml`, `linux-packages.sh`), read for their five files and no script, installed, run and
-  removed on Debian 12 and 13, AlmaLinux 8 and Fedora 45 (`linux-packages-check.sh`) by `ci.yml`'s `packages` job and by
+  removed on the oldest and newest Debian and RHEL lines (`linux-packages-check.sh`) by `ci.yml`'s `packages` job and by
   a read-only `linux` job of `preview.yml` and `release.yml` before the push, then attested and attached with the
   executables; the first preview after the merge is the first to carry them. Next: [#1089]'s container image.
 - **CI's native legs** ([#1094], in [#1095], 2026-12-22, the maintainer's decisions, ADR 67): GitHub abandoned

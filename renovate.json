@@ -44,6 +44,13 @@
   ],
   "packageRules": [
     {
+      "description": "nFPM's image and the images adpdf's Linux packages are checked on: one pull request, apart from the GitHub Actions group, build(deps), which releases nothing.",
+      "matchFileNames": [".github/scripts/linux-packages.sh", ".github/scripts/linux-packages-check.sh"],
+      "matchDatasources": ["docker"],
+      "groupName": "Linux packages images",
+      "semanticCommitType": "build"
+    },
+    {
       "description": "The distributions linux-packages-check.sh installs adpdf's packages on are lines a person chooses, the oldest and the newest of each: their digests are refreshed, never their tags.",
       "matchFileNames": [".github/scripts/linux-packages-check.sh"],
       "matchUpdateTypes": ["major", "minor", "patch"],

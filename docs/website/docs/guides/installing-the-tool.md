@@ -101,13 +101,12 @@ install it:
 
 ```bash
 sudo apt install ./adpdf-<version>-linux-x64.deb   # Debian 10, Ubuntu 20.04 and later
-sudo dnf install ./adpdf-<version>-linux-x64.rpm   # RHEL 8, Fedora and later
+sudo dnf install ./adpdf-<version>-linux-x64.rpm   # RHEL 8 and later, Fedora
 adpdf --version
 ```
 
 No repository serves them: a later version installs the same way, over the one before, and `sudo apt remove adpdf` or
-`sudo dnf remove adpdf` removes it. Before a release attaches them, CI installs, runs and removes each package on
-Debian 12 and 13, AlmaLinux 8 and Fedora 45.
+`sudo dnf remove adpdf` removes it.
 
 ## As an executable from a release
 
