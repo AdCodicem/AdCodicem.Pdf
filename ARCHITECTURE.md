@@ -67,8 +67,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 | The maintainer, [@AdCodicem](https://github.com/AdCodicem) | Reviews and merges pull requests, approves stable releases, owns the settings | Repository admin; the `nuget-stable` reviewer ([GOVERNANCE.md](GOVERNANCE.md)) |
 | A contributor | Opens issues, discussions and pull requests, signed off (DCO) | Read access; a fork's pull request runs CI with a read-only token and no secret |
 | `ci.yml`, `lint.yml`, `commits.yml`, `codeql.yml` | Build, test, lint and analyze every pull request and every push to `main`; `gate` sums up `ci.yml`, and on a pull request reads the run's jobs to tolerate a macOS Arm64 leg GitHub never gave a runner ([ADR 67](docs/adr/0067-native-legs-run-when-a-pull-request-changes-what-they-read.md)) | A read-only token; `gate`, `actions: read` as well; Codecov's upload by OIDC |
-| `preview.yml` | Publishes a preview to nuget.org weekly, when a package input changed, tags it `preview/<version>` with a GitHub prerelease carrying its notes, `adpdf`'s executables and its Linux packages, then redeploys the site | Its publish job alone, in the `nuget` environment, gets a one-hour nuget.org key by trusted publishing; its prerelease job alone, after the push, gets the workflow's token with `contents: write`, and runs only `gh` |
-| `release.yml` | Publishes a stable release when the maintainer dispatches it and approves it | Its release job, in `nuget-stable`, after approval: the release App's token and a one-hour nuget.org key |
+| `preview.yml` | Publishes a preview to nuget.org weekly, when a package input changed, tags it `preview/<version>` with a GitHub prerelease carrying its notes, `adpdf`'s executables and its Linux packages, pushes its container image to GHCR, then redeploys the site | Its publish job alone, in the `nuget` environment, gets a one-hour nuget.org key by trusted publishing; its prerelease job alone, after the push, gets the workflow's token with `contents: write`, and runs only `gh`; its image-push job alone, after the push, gets it with `packages: write`, and runs only skopeo and the attestation |
+| `release.yml` | Publishes a stable release when the maintainer dispatches it and approves it | Its release job, in `nuget-stable`, after approval: the release App's token and a one-hour nuget.org key; its image-push job, after the release job, the workflow's token with `packages: write` |
 | `pack-native.yml` | Packs `adpdf`'s Native AOT packages, one runner per platform the packed commit lists, the Linux ones in a pinned container; in `ci.yml`, also checks each executable against the .NET tool. Called by `ci.yml`, `preview.yml` and `release.yml` | A read-only token; no secret |
 | `native-retry.yml` | On `workflow_run`, when a run of `ci.yml` on a push to `main`, of `preview.yml` or of `release.yml` ended with its `osx-arm64` leg never given a runner, re-runs its failed jobs about fifteen minutes later, at most twice ([ADR 67](docs/adr/0067-native-legs-run-when-a-pull-request-changes-what-they-read.md)) | `actions: write` alone, in its one job; checks out and runs nothing of the repository |
 | `docs.yml` | Builds and deploys the documentation site, called by `preview.yml` and `release.yml` | The `github-pages` environment |
@@ -106,6 +106,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   their attestation bundle, and each preview's notes, executables, Linux packages and bundle as a prerelease; **the Homebrew tap**, [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap),
   a repository of its own, installs the executables of the latest release with `brew install adcodicem/tap/adpdf`, and
   **the Scoop bucket**, [AdCodicem/scoop-bucket](https://github.com/AdCodicem/scoop-bucket), installs the Windows executable with `scoop install adcodicem/adpdf`;
+  **the GitHub Container Registry** serves `adpdf`'s container image, `ghcr.io/adcodicem/adpdf`, with its attestations;
   **GitHub Pages** serves the documentation site.
 - **The repository's own automation** reaches nuget.org (publishing, and the API baseline package validation
   downloads), Codecov, the OpenSSF Scorecard API, the remote corpus's publishers and its copy, and, for the integration
@@ -115,7 +116,9 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   the .NET SDK's Alpine image for Native AOT from mcr.microsoft.com, with packages from Alpine's mirrors. To build and
   check `adpdf`'s `.deb` and `.rpm`, `ci.yml`, `preview.yml` and `release.yml` pull nFPM's image from ghcr.io, Debian's
   images from Docker Hub, AlmaLinux 8's and Fedora's from quay.io, and the packages each installs from those
-  distributions' mirrors. The comparison
+  distributions' mirrors. To build and check `adpdf`'s container image, the same workflows pull Alpine's image and
+  Grype's from Docker Hub, packages from Alpine's mirrors, and Grype's vulnerability database from Anchore; `preview.yml`
+  and `release.yml` push it to ghcr.io. The comparison
   benchmarks, run on demand, also reach Ubuntu's package archive (qpdf, MuPDF, pdftk-java, poppler) and the Go module
   proxy and checksum database (pdfcpu, and the Go toolchain its module asks for when the runner's is older).
 
@@ -193,6 +196,12 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   each is installed and run on Debian 12 and 13, AlmaLinux 8 and Fedora 45, in their images
   (`linux-packages-check.sh`): every image pinned by digest, which Renovate moves, the distributions' tags never;
   nothing of either is linked, packed or distributed.
+- **`adpdf`'s container image** holds the linux-musl-x64 executable and its notices, byte for byte, on Alpine 3.24's
+  image, with OpenSSL's `libssl3` (Apache-2.0) from Alpine's repositories: the image redistributes Alpine's packages,
+  each under its own license — musl's MIT, BusyBox's and apk-tools' GPL-2.0 among them —, unmodified, whose sources
+  Alpine publishes for the release (its `aports` repository and source mirrors). Alpine's image is pinned by digest in
+  `packaging/container/Dockerfile`, which Renovate moves, its release never. Grype (Apache-2.0) scans the image, in its
+  own image, pinned by digest (`container-image-check.sh`); nothing of Grype is distributed.
 - **The release tooling and the documentation site** are npm packages pinned by `package-lock.json` and installed
   with `npm ci --ignore-scripts`. GitHub Actions are pinned by commit SHA.
 - **Updates come from Renovate**, self-hosted, configured in `renovate.json`: a version is proposed once it has been

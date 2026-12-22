@@ -1,14 +1,14 @@
 ---
 title: Install the tool
-description: Install adpdf as a .NET tool, Native AOT on the platforms that have a build, with Homebrew on macOS and Linux, Scoop on Windows, a Debian or RPM package on Linux, or take its executable from a release.
+description: Install adpdf as a .NET tool, Native AOT on the platforms that have a build, with Homebrew on macOS and Linux, Scoop on Windows, a Debian or RPM package on Linux, run its container image, or take its executable from a release.
 ---
 
 # Install the tool
 
 `adpdf`, the command-line tool, comes three ways: as a .NET tool, installed with `dotnet tool install`; as an
 executable attached to every release since [#1036](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1036), which
-runs without .NET; and as that executable installed by Homebrew on macOS and Linux, by Scoop on Windows, or by a
-Debian or RPM package that a release attaches.
+runs without .NET; as that executable installed by Homebrew on macOS and Linux, by Scoop on Windows, or by a
+Debian or RPM package that a release attaches; and as a container image.
 [The adpdf command](../reference/tool/index.md) describes it; [Use the command-line tool](use-the-command-line-tool.md)
 puts it to work.
 
@@ -107,6 +107,22 @@ adpdf --version
 
 No repository serves them: a later version installs the same way, over the one before, and `sudo apt remove adpdf` or
 `sudo dnf remove adpdf` removes it.
+
+## With Docker
+
+From [#1089](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1089) on, a version whose image passed its checks is
+also a container image for `linux/amd64`, `ghcr.io/adcodicem/adpdf:<version>`: the linux-musl-x64 executable on Alpine, as its entry point. `latest`
+names the latest stable release; a preview has its version's tag alone. Check the image as
+[`SECURITY.md`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md#verifying-a-release) says, then run it
+on the current directory, mounted on `/work`, as your own user, so that what it writes is yours:
+
+```bash
+docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$PWD:/work" \
+  ghcr.io/adcodicem/adpdf:<version> repair document.pdf -o repaired.pdf
+```
+
+`adpdf` opens no connection, so `--network none` costs nothing. Without `--user`, it runs as the image's own user,
+uid 10001, which writes only where that user may.
 
 ## As an executable from a release
 
