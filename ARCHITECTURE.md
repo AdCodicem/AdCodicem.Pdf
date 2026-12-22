@@ -73,6 +73,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 | `native-retry.yml` | On `workflow_run`, when a run of `ci.yml` on a push to `main`, of `preview.yml` or of `release.yml` ended with its `osx-arm64` leg never given a runner, re-runs its failed jobs about fifteen minutes later, at most twice ([ADR 67](docs/adr/0067-native-legs-run-when-a-pull-request-changes-what-they-read.md)) | `actions: write` alone, in its one job; checks out and runs nothing of the repository |
 | `docs.yml` | Builds and deploys the documentation site, called by `preview.yml` and `release.yml` | The `github-pages` environment |
 | `scorecards.yml`, `fuzz.yml`, `remote-corpus.yml`, `benchmarks*.yml`, `tracking.yml`, `stale.yml` | Measure the supply chain, fuzz the reader, test the remote corpus and, on a dispatch that asks for it, record the referees' verdicts on it, run benchmarks, mirror the roadmap's milestones and labels and, on every issue a collaborator opens or edits, bring GitHub's dependencies between issues in line with the bodies' `Blocked by` and `Blocks` lines, mark stale issues and pull requests | No permission at the top (`scorecards.yml`: `read-all`), apart from those each job names; `tracking.yml`'s jobs `issues: write` |
+| The Homebrew tap's `update` workflow, in [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap) | Each day, checks the latest release's executables and notices against their attestations, writes `Formula/adpdf.rb`, installs and tests it on macOS and Linux, and commits it to the tap | That repository's token, `contents: write` in its publish job alone; none in this repository, which it only reads |
 | The release GitHub App | Commits the changelog and the frozen documentation, tags the release, drafts the GitHub Release | On the `main` ruleset's bypass list |
 | The Renovate GitHub App, self-hosted | Opens dependency updates and merges the non-major ones once the checks pass | Exempt from `main-human-gates`; meets the `main` ruleset |
 | The Codecov GitHub App | Reports coverage on pull requests, as `codecov[bot]` | Its installation on this repository |
@@ -101,8 +102,9 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   ([ADR 38](docs/adr/0038-the-html-engine-loads-resources-deny-by-default.md)).
 - **nuget.org** receives the packages, by trusted publishing ([ADR 25](docs/adr/0025-trusted-publishing-rather-than-an-api-key.md));
   **GitHub Releases** carry the stable packages, `adpdf`'s Native AOT executables and their attestation bundle, and
-  each preview's notes, executables and bundle as a prerelease; **GitHub Pages** serves the
-  documentation site.
+  each preview's notes, executables and bundle as a prerelease; **the Homebrew tap**, [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap),
+  a repository of its own, installs the executables of the latest release with `brew install adcodicem/tap/adpdf`;
+  **GitHub Pages** serves the documentation site.
 - **The repository's own automation** reaches nuget.org (publishing, and the API baseline package validation
   downloads), Codecov, the OpenSSF Scorecard API, the remote corpus's publishers and its copy, and, for the integration
   tests' referees and for the remote corpus's referee verdicts `remote-corpus.yml` records on demand, Docker Hub (the
