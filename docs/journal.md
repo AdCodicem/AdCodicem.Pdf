@@ -17,13 +17,17 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   - a reply lost after GitHub took the re-run made its retries refused, and the job red. A refusal is now checked
     against the run: if the next attempt exists, the re-run went through;
   - a failed listing of the macOS leg did not stop the job, as the issue said: `read` took an empty line, and the
-    job ended green saying the leg "got a runner and ended". The listing is now checked before it is read;
+    job ended green saying the leg "got a runner and ended". The listing read is now the one that said the leg ended;
   - after the third attempt's leg went without a runner, the job waited for that attempt to end, then decided what
     it already knew. It now ends there.
 - **The loop's scenarios.** `native-scenarios.sh` reads the step from the workflow, as it reads `DECIDE`, and runs
-  it against a fake `gh` that plays a run's attempts on a fake clock, `sleep` moving the clock: 13 scenarios, six of
-  which fail on the workflow before this change (each case above, and the summary's last line). The fake applies
-  the step's own `--jq` filters, and ends an attempt between two of the step's polls, as a person's re-run needs.
+  it against a fake `gh` that plays a run's attempts on a fake clock, `sleep` moving the clock: 14 scenarios, seven of
+  which fail on the workflow before this change. The fake applies the step's own `--jq` filters, writes an error's
+  body to its standard output as gh does, and ends an attempt between two of the step's polls.
+- **Review round 1**: no blocker, no major. Its minor was older than the issue: gh writes an error's body to its
+  standard output, so a try that failed before one that succeeded left `{"message":…}` in front of the value read,
+  and the job could take attempt 2 for a person's re-run and stop retrying. `call` now prints only a try that
+  succeeded; a scenario fails one reading of the run once.
 - **Not done.** A person cancelling the queued macOS leg still looks like GitHub abandoning it (ADR 67).
 
 ## 2026-12-22 — adpdf comes as a container image ([#1089], [#1100])

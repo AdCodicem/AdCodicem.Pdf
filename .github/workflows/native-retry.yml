@@ -78,21 +78,32 @@ jobs:
       # -- and it then finds the cap reached or nothing to do. The wait for the leg, not for the run: a re-run of
       # release.yml waits for its reviewer once macOS has packed. The wait is on this Linux runner: GitHub's macOS
       # capacity comes back in minutes to hours, and a re-run at once would most likely meet the same queue.
-      # Cancelling this run during a wait cancels the re-run. A re-run is asked only if nobody re-ran the run meanwhile,
-      # and once somebody has, the run is theirs: the job stops waiting and ends green.
+      # Cancelling this run during a wait cancels the re-run. A re-run is asked only if nobody re-ran the run meanwhile;
+      # once somebody has, this job stops waiting and ends green, and the end of their attempt, which a person's re-run
+      # makes start a run of this workflow, is decided by that run.
       - name: Decide and re-run
         run: |
           set -euo pipefail
           [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::'$RUN_ID' is not a run id." >&2; exit 1; }
           api="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
-          # One passing API error does not end the job: three tries, ten seconds apart.
-          call() { local try; for try in 1 2 3; do gh api "$@" && return 0; ((try == 3)) || sleep 10; done; return 1; }
+          fail() { echo "::error::$1" >&2; exit 1; }
+          # One passing API error does not end the job: three tries, ten seconds apart. gh writes an error's body to its
+          # standard output: only a try that succeeded is printed.
+          call() {
+            local try out
+            for try in 1 2 3; do
+              if out="$(gh api "$@")"; then printf '%s\n' "$out"; return 0; fi
+              ((try == 3)) || sleep 10
+            done
+            return 1
+          }
           state() { call "$api" --jq '"\(.run_attempt) \(.status)"'; }
           osx() { # the attempt's osx-arm64 jobs, as "status conclusion runner_id steps"
             call "$api/attempts/$1/jobs?per_page=100" \
               --jq '.jobs[] | select(.name | test("(^| / )osx-arm64$")) | "\(.status) \(.conclusion) \(.runner_id // 0) \(.steps | length)"'
           }
-          leg_ended() { [[ "$(osx "$next")" == completed* ]]; }
+          # The listing that says the leg ended is the one read after the wait.
+          leg_ended() { leg="$(osx "$next")" && [[ "$leg" == completed* ]]; }
           # The attempt ended, or somebody re-ran the run after it: either way there is nothing left to wait for.
           attempt_ended() {
             local now
@@ -108,19 +119,18 @@ jobs:
           }
           # The decision caps the attempts at three; the loop's own bound only keeps it finite.
           for _ in 1 2 3; do
-            run="$(call "$api")"
+            run="$(call "$api")" || fail "Could not read the run."
             attempt="$(jq -r '.run_attempt' <<<"$run")"
-            [[ "$attempt" =~ ^[0-9]+$ ]] || { echo "::error::'$attempt' is not an attempt number." >&2; exit 1; }
-            jobs="$(call "$api/attempts/$attempt/jobs?per_page=100")"
-            jq -e '.total_count == (.jobs | length)' <<<"$jobs" >/dev/null ||
-              { echo "::error::The run's jobs are not one complete page." >&2; exit 1; }
+            [[ "$attempt" =~ ^[0-9]+$ ]] || fail "'$attempt' is not an attempt number."
+            jobs="$(call "$api/attempts/$attempt/jobs?per_page=100")" || fail "Could not list attempt $attempt's jobs."
+            jq -e '.total_count == (.jobs | length)' <<<"$jobs" >/dev/null || fail "The run's jobs are not one complete page."
             verdict="$(jq -n --argjson run "$run" --argjson jobs "$jobs" '{run: $run, jobs: $jobs.jobs}' | jq -c "$DECIDE")"
             reason="$(jq -r '.reason' <<<"$verdict")"
             echo "Attempt $attempt: $reason"
             printf -- '- Run %s, attempt %s: %s\n' "$RUN_ID" "$attempt" "$reason" >> "$GITHUB_STEP_SUMMARY"
             [[ "$(jq -r '.retry' <<<"$verdict")" == true ]] || exit 0
             sleep 900
-            now="$(state)"
+            now="$(state)" || fail "Could not read the run's state."
             if [[ "$now" != "$attempt completed" ]]; then
               echo "The run is now at attempt and status '$now', not '$attempt completed': someone re-ran it; nothing to do."
               exit 0
@@ -130,17 +140,14 @@ jobs:
             # the new attempt says whether one of them went through.
             if ! call -X POST "$api/rerun-failed-jobs" >/dev/null; then
               now="$(state)" || now="unknown"
-              [[ "$now" == "$next "* ]] ||
-                { echo "::error::GitHub refused the re-run, and the run is at attempt and status '$now'." >&2; exit 1; }
+              [[ "$now" == "$next "* ]] || fail "GitHub refused the re-run, and the run is at attempt and status '$now'."
               echo "GitHub refused a try, but attempt $next exists: the re-run went through."
             fi
             echo "Re-run asked: attempt $next of 3."
             # The new attempt's macOS leg: up to fifteen minutes queued before GitHub gives up, forty-five once it runs.
-            until_or_fail 70 "Attempt $next's osx-arm64 leg did not end" leg_ended || exit 1
-            now="$(state)"
+            until_or_fail 70 "Attempt $next's osx-arm64 leg did not end, or could not be listed," leg_ended || exit 1
+            now="$(state)" || fail "Could not read the run's state."
             [[ "$now" == "$next "* ]] || { echo "The run moved on to '$now': someone re-ran it; nothing to do."; exit 0; }
-            leg="$(osx "$next")" && [[ "$leg" == completed* ]] ||
-              { echo "::error::Attempt $next's osx-arm64 leg ended, then could not be listed: '$leg'." >&2; exit 1; }
             read -r _ conclusion runner steps <<<"$leg"
             if [[ "$conclusion" != cancelled || "$runner" != 0 || "$steps" != 0 ]]; then
               echo "Attempt $next's osx-arm64 leg got a runner and ended $conclusion: nothing more to do here."
@@ -155,6 +162,6 @@ jobs:
             fi
             # Otherwise what needs the leg is skipped at once, and the attempt ends within minutes.
             until_or_fail 30 "Attempt $next did not end" attempt_ended || exit 1
-            now="$(state)"
+            now="$(state)" || fail "Could not read the run's state."
             [[ "$now" == "$next "* ]] || { echo "The run moved on to '$now': someone re-ran it; nothing to do."; exit 0; }
           done
