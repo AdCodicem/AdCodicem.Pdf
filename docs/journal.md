@@ -7,6 +7,16 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-22 — The site waits for the publish it labels ([#1105], [#1106])
+
+- **Found** by #1104's review, on the same preview run: its first attempt deployed the site labeled
+  `0.2.0-preview.1172` while nuget.org's latest was `0.2.0-preview.1164`. The `osx-arm64` leg went without a runner,
+  which skipped `collect`, `linux`, `notes` and `publish`. But `docs` refused only a failed or cancelled need, and
+  the `native` call's result with an abandoned leg is neither.
+- **Fixed**: when the plan's mode publishes, `docs` requires the publish job to have succeeded. The same clause
+  replaces the push condition, since the publish job never runs on a push.
+- `docs.yml` writes the artifact's name once, in a job variable, as #1104's review suggested.
+
 ## 2026-12-22 — A re-run that rebuilds the site deploys it ([#1103], [#1104])
 
 - **Found** on the preview the maintainer had dispatched to push the first container image. Its `osx-arm64` leg went
@@ -6846,3 +6856,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1102]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1102
 [#1103]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1103
 [#1104]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1104
+[#1105]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1105
+[#1106]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1106

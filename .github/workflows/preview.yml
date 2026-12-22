@@ -793,15 +793,18 @@ jobs:
   # Redeploys the site, labeled with the version on nuget.org that describes the commit it builds. On the
   # schedule and on dispatch, after every run that decided, published or not; on a push, only when nothing
   # a package is built from changed since that version, so that /preview/ never describes a main nobody can
-  # install. Never after a failed or cancelled job: the notes job among them, whose failure skips the push. Not
-  # after the prerelease job, which does not change what nuget.org has.
+  # install. Never after a failed or cancelled job: the notes job among them, whose failure skips the push. When
+  # the run publishes, only once the publish job has succeeded: a macOS leg that never got a runner leaves the
+  # native call neither failed nor cancelled, and skips every job after it, so the label would name a version
+  # nuget.org lacks (#1105). The same clause keeps a push, on which the publish job never runs, to a main with no
+  # package change. Not after the prerelease job, which does not change what nuget.org has.
   docs:
     name: publish documentation
     needs: [plan, test, pack, native, linux, notes, publish]
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
-      (github.event_name != 'push' || needs.plan.outputs.mode == 'none') }}
+      (needs.plan.outputs.mode == 'none' || needs.publish.result == 'success') }}
     permissions:
       contents: read
       pages: write
