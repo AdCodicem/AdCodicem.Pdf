@@ -79,11 +79,11 @@ verdict="$(jq -r '
   | ($native | map(select(.name == "native / osx-arm64"))) as $osx
   | ($native | map(select(.name != "native / osx-arm64" and .name != "native / collect"))) as $others
   | ($native | map(select(.name == "native / collect"))) as $collect
+  | [$required[] | select(. as $name | $others | map(.name) | index($name) | not)] as $missing
   | if ($osx | length) != 1 then "native / osx-arm64 is listed \($osx | length) times, not once."
     elif ($osx[0] | never_acquired | not) then
       "native / osx-arm64 ended \($osx[0].conclusion // $osx[0].status) after a runner took it or a step ran: not tolerated."
-    elif ([$required[] | select(. as $name | $others | map(.name) | index($name) | not)] | length) > 0 then
-      "Not listed: " + ([$required[] | select(. as $name | $others | map(.name) | index($name) | not)] | join(", ")) + "."
+    elif ($missing | length) > 0 then "Not listed: " + ($missing | join(", ")) + "."
     elif ($others | map(select(.conclusion != "success")) | length) > 0 then
       ($others | map(select(.conclusion != "success")) | map("\(.name): \(.conclusion // .status)") | join(", ")) + "."
     elif ($collect | length) != 1 or $collect[0].conclusion != "skipped" then "native / collect did not end skipped."

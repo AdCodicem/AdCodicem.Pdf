@@ -53,13 +53,16 @@ paths "one input among no-effect paths: run" true docs/a.md CLAUDE.md tools/AdCo
 paths "a .gitattributes under tests: run" true tests/.gitattributes
 paths "a .gitattributes under .github: run" true .github/.gitattributes
 paths "a .gitattributes under docs: run" true docs/.gitattributes
-# Every top-level entry off the list runs the legs, so that a change to the list cannot skip them silently.
-for entry in src/x tools/x assets/x samples/x benchmarks/x .config/x NOTICE LICENSE global.json nuget.config \
-  Directory.Build.props Directory.Packages.props .editorconfig .gitattributes .gitignore AdCodicem.Pdf.slnx \
-  package.json package-lock.json .nvmrc .releaserc.json renovate.json codecov.yml commitlint.config.mjs \
-  .pre-commit-config.yaml; do
-  paths "top-level $entry: run" true "$entry"
-done
+# Every top-level entry of the repository off the list runs the legs, so that a change to the list cannot skip them
+# silently.
+root="$(cd "$scripts/../.." && pwd)"
+entries=0
+while IFS= read -r entry; do
+  case "$entry" in docs | .claude | tests | .github | *.md) continue ;; esac
+  entries=$((entries + 1))
+  if [[ -d "$root/$entry" ]]; then paths "top-level $entry/: run" true "$entry/x"; else paths "top-level $entry: run" true "$entry"; fi
+done < <(git -C "$root" ls-tree --name-only HEAD)
+((entries > 10)) || { echo "::error::Only $entries top-level entries read from the repository." >&2; exit 1; }
 out="$("$scripts/native-inputs.sh" --paths </dev/null 2>&1)"; code=$?
 check "no path at all: run" 0 '^native=true$' "$code" "$out"
 
