@@ -56,11 +56,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   and a timing test past its bound among the whole suite's theories, both fixed in [#1092]; `0.2.0-preview.1164`,
   dispatched that evening, is the first to attach the executables, and `brew install adcodicem/tap/adpdf` installs it
   since, unquarantined, its ad hoc signature valid. [#1084] is closed in [#1093]: *Install the tool*, `SECURITY.md`,
-  `GOVERNANCE.md`, `ARCHITECTURE.md`, `docs/security-assessment.md` and `docs/releasing.md` describe the tap. Left of
-  the comparison's debt: [#1089], whose [#1085] waits on the first stable release; [#1078] until `dotnet-pgo` ships;
-  and [#1083]. Filed under M23 in [#1093]: [#1094], `ci.yml` running the macOS Arm64 native leg on every pull request,
-  so that one changing only documentation waits on GitHub's runners, abandoned three times on 2026-12-21. Next: [#1089]'s Scoop bucket, which waits on the maintainer creating its repository, its container
-  image and its Linux packages.
+  `GOVERNANCE.md`, `ARCHITECTURE.md`, `docs/security-assessment.md` and `docs/releasing.md` describe the tap. The Scoop
+  bucket, [AdCodicem/scoop-bucket](https://github.com/AdCodicem/scoop-bucket), which the maintainer created on
+  2026-12-22, follows the tap's design on Windows: its daily `update` workflow checks the `win-x64` executable and the
+  notices against the attestation, renders `bucket/adpdf.json`, installs it with Scoop on Windows, runs `adpdf`, a
+  rebuild repair and the result's validation, checks the installed file against the attestation, and commits it;
+  `scoop install adcodicem/adpdf` installs `0.2.0-preview.1164` since, documented in [#1097]. Left of the comparison's
+  debt: [#1089], whose [#1085] waits on the first stable release; [#1078] until `dotnet-pgo` ships; and [#1083]. [#1094],
+  filed under M23 in [#1093], is paid in [#1095], below. Next: [#1089]'s container image and Linux packages.
 - **CI's native legs** ([#1094], in [#1095], 2026-12-22, the maintainer's decisions, ADR 67): GitHub abandoned
   `native / osx-arm64` three times on 2026-12-21 for want of a macOS Arm64 runner, and `gate` held [#1092] and
   [#1093]. A pull request now runs `pack-native.yml`'s legs and `packages` only when it changes a path off
@@ -2733,4 +2736,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1094]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1094
 [#1095]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1095
 [#1096]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1096
+[#1097]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1097
 [#1098]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1098

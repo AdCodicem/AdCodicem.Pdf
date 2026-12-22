@@ -7,6 +7,30 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-22 — adpdf installs with Scoop ([#1089], [#1097])
+
+- **The bucket.** The maintainer created the public repository
+  [AdCodicem/scoop-bucket](https://github.com/AdCodicem/scoop-bucket) through the form this session offered, as for the
+  tap, and asked for its first commit on `main`, with no pull request.
+- **Its design is the tap's, on Windows.** `select-release.sh` follows the same release; the render job checks the
+  `win-x64` executable and the four notices with `gh attestation verify`; `render-manifest.sh` writes
+  `bucket/adpdf.json`, each URL pinned to its SHA-256, the executable saved as `adpdf.exe` by the URL's `#/` fragment
+  and made the command by `bin`. The test job, on `windows-2025`, installs Scoop with its own installer
+  (`get.scoop.sh`; Scoop, unpinned, never runs in a step that holds the token), installs the manifest from its file, checks that the executable and
+  the notices are there, matches `adpdf --version`, rebuilds `test/blank.pdf` (a 352-byte PDF made for it, which the
+  release's Linux executable validated first; `.gitattributes` keeps it binary, so a Windows checkout leaves its
+  offsets alone), validates the result, and checks the installed file against the attestation. Only then does the
+  publish job commit.
+- **Its first run** (dispatched): every step green, the five hashes checked by Scoop, and `0.2.0-preview.1164`
+  committed. actionlint and zizmor are clean, the publish job's persisted credentials suppressed where zizmor flags
+  them, with the reason.
+- **Review round 1**: no blocker, no major. The attestation step built its path with `scoop prefix` under the token;
+  it now builds Scoop's path itself (`ea4c33c`), and the bucket and the tap commit from `main` only (`6e794c2`).
+- **The documentation.** *Install the tool* gets a Scoop section, and `SECURITY.md`, `GOVERNANCE.md`,
+  `ARCHITECTURE.md`, `docs/security-assessment.md` (an entry point; the residual risk now names both channels) and
+  `docs/releasing.md` describe the bucket.
+- **Left.** [#1089]'s container image and `.deb` and `.rpm` packages; winget ([#1085]) after the first stable release.
+
 ## 2026-12-22 — The native legs run when a pull request changes what they read ([#1094], [#1095])
 
 - **What happened.** On 2026-12-21 GitHub abandoned `native / osx-arm64` three times, in [#1092] and in the
@@ -32,6 +56,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   [#1098] under M23, with the loop's missing committed test; the loop was checked once with a fake `gh`.
 - **Known limit.** The jobs cannot tell GitHub's abandonment from a person cancelling a run while only the macOS leg
   waited. Cancelling `native-retry.yml`'s run during its wait stops the re-run.
+
 ## 2026-12-21 — adpdf installs with Homebrew ([#1084], [#1093])
 
 - **The preview.** Once [#1092] merged, the maintainer chose to dispatch `preview.yml` rather than wait for the next
@@ -6709,4 +6734,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1094]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1094
 [#1095]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1095
 [#1096]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1096
+[#1097]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1097
 [#1098]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1098
