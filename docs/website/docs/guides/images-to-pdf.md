@@ -27,6 +27,13 @@ memory. The second argument says how the image becomes a page, and the third wha
 title, its labels —, as for any part ([Assemble documents](assemble-documents.md)). A document of images alone declares the
 version of PDF its images need, 1.4 at least.
 
+The same options, with a builder
+([`PdfImagePageOptionsBuilder`](../reference/api/AdCodicem.Pdf.Documents.PdfImagePageOptionsBuilder.md)):
+
+```csharp
+var plan = PdfAssemblyPart.FromImage("plan.jp2", image => image.KeepTrueSize().StripMetadata(), part => part.Titled("Site plan"));
+```
+
 In an open document, `InsertImage` puts the page at an index, and the next save writes it. The document opens the image
 once and reads it until you dispose of the document, so leave the file as it is until then. An incremental save to a stream
 holds what it appends in memory, the image with it: for a large one, save to a path, or set

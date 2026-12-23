@@ -64,4 +64,12 @@ public sealed record PdfImagePageOptions
             ? value
             : throw new ArgumentOutOfRangeException(nameof(Metadata), value, "The value is not an image metadata policy.");
     }
+
+    /// <summary>Gives a builder that starts from the defaults.</summary>
+    /// <returns>The builder.</returns>
+    public static PdfImagePageOptionsBuilder CreateBuilder() => new(new PdfImagePageOptions());
+
+    /// <summary>Gives a builder that starts from these options, which stay as they are.</summary>
+    /// <returns>The builder.</returns>
+    public PdfImagePageOptionsBuilder ToBuilder() => new(this);
 }

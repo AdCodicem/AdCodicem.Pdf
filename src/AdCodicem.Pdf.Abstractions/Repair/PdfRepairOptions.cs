@@ -56,4 +56,12 @@ public sealed record PdfRepairOptions
     /// and the report's <see cref="PdfRepairReport.SkippedRuleIds"/> name the rules left out.
     /// </remarks>
     public bool IncludeContentRules { get; init; } = true;
+
+    /// <summary>Gives a builder that starts from the defaults.</summary>
+    /// <returns>The builder.</returns>
+    public static PdfRepairOptionsBuilder CreateBuilder() => new(new PdfRepairOptions());
+
+    /// <summary>Gives a builder that starts from these options, which stay as they are.</summary>
+    /// <returns>The builder.</returns>
+    public PdfRepairOptionsBuilder ToBuilder() => new(this);
 }

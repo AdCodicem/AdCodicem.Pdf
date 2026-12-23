@@ -153,6 +153,26 @@ public sealed record PdfAttachmentSpec
     /// </summary>
     public bool Compress { get; init; } = true;
 
+    /// <summary>Gives a builder of an attachment that <see cref="PdfAttachmentSpec(string, Func{Stream})"/> initializes.</summary>
+    /// <param name="fileName">The file's name.</param>
+    /// <param name="content">Opens the file's bytes, at each save that writes them.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="fileName"/> or <paramref name="content"/> is null.</exception>
+    /// <exception cref="ArgumentException">The constructor refuses <paramref name="fileName"/>.</exception>
+    public static PdfAttachmentSpecBuilder CreateBuilder(string fileName, Func<Stream> content) => new(new PdfAttachmentSpec(fileName, content));
+
+    /// <summary>Gives a builder of an attachment that <see cref="PdfAttachmentSpec(string, Stream)"/> initializes.</summary>
+    /// <param name="fileName">The file's name.</param>
+    /// <param name="content">The file's bytes, from the position the stream stands at now; the stream stays the caller's.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="fileName"/> or <paramref name="content"/> is null.</exception>
+    /// <exception cref="ArgumentException">The constructor refuses <paramref name="fileName"/> or <paramref name="content"/>.</exception>
+    public static PdfAttachmentSpecBuilder CreateBuilder(string fileName, Stream content) => new(new PdfAttachmentSpec(fileName, content));
+
+    /// <summary>Gives a builder that starts from this attachment, which stays as it is.</summary>
+    /// <returns>The builder.</returns>
+    public PdfAttachmentSpecBuilder ToBuilder() => new(this);
+
     /// <summary>Gives the callback that lends <paramref name="content"/>, once checked.</summary>
     private static Func<Stream> Lend(Stream content)
     {

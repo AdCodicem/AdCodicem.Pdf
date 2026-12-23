@@ -48,6 +48,13 @@ var options = new PdfReaderOptions
 using var document = new PdfReader(options).Open("topographic-map.pdf");
 ```
 
+The same, with a builder: the method is `Cap` and the property's name without `Max`
+([`PdfReaderLimitsBuilder`](../reference/api/AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder.md)):
+
+```csharp
+var reader = new PdfReader(options => options.Limit(limits => limits.CapDecodedStreamLength(512 * 1024 * 1024)));
+```
+
 Every stream of that document decodes under its limits, however long after opening you decode it.
 
 The two bounds on a stream are not interchangeable. A large image stored without a filter reaches `MaxStreamLength`,

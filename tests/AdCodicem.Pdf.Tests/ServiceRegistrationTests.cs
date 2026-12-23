@@ -66,11 +66,11 @@ public class ServiceRegistrationTests
     {
         using var provider = new ServiceCollection()
             .AddAdCodicemPdf(pdf => pdf
-                .ConfigureReader(options => options with { ThrowOnLimit = true })
-                .ConfigureReader(options => options with { DiagnosticCapacity = options.ThrowOnLimit ? 7 : 0 })
-                .ConfigureValidator(options => options with { IncludeContentRules = false })
-                .ConfigureRepairer(options => options with { Mode = PdfRepairMode.Rebuild })
-                .ConfigureAssembler(options => options with { Structure = PdfStructurePolicy.Keep }))
+                .ConfigureReader(reader => reader.ThrowOnLimit())
+                .ConfigureReader(reader => reader.KeepDiagnostics(reader.Build().ThrowOnLimit ? 7 : 0))
+                .ConfigureValidator(validator => validator.SkipContent())
+                .ConfigureRepairer(repairer => repairer.Rebuild())
+                .ConfigureAssembler(assembler => assembler.KeepStructure()))
             .BuildServiceProvider();
 
         provider.GetRequiredService<IPdfReader>().Options.Should().Be(new PdfReaderOptions { ThrowOnLimit = true, DiagnosticCapacity = 7 });
@@ -161,7 +161,7 @@ public class ServiceRegistrationTests
     public void The_options_a_service_is_built_with_are_those_the_options_pattern_gives_under_every_name()
     {
         using var provider = new ServiceCollection()
-            .AddAdCodicemPdf(pdf => pdf.ConfigureValidator(options => options with { FindingCapacity = 3 }))
+            .AddAdCodicemPdf(pdf => pdf.ConfigureValidator(validator => validator.KeepFindings(3)))
             .BuildServiceProvider();
 
         var options = provider.GetRequiredService<IOptions<PdfValidatorOptions>>().Value;
@@ -177,7 +177,7 @@ public class ServiceRegistrationTests
     public void The_validations_registered_for_the_options_apply_after_every_change()
     {
         var services = new ServiceCollection()
-            .AddAdCodicemPdf(pdf => pdf.ConfigureReader(options => options with { Limits = PdfReaderLimits.Unbounded }));
+            .AddAdCodicemPdf(pdf => pdf.ConfigureReader(reader => reader.WithoutLimits()));
         services.AddOptions<PdfReaderOptions>()
             .Validate(options => options.Limits != PdfReaderLimits.Unbounded, "This application reads untrusted files.")
             .Validate(options => options.ThrowOnLimit, "This application refuses a file past the limits.");
@@ -219,7 +219,7 @@ public class ServiceRegistrationTests
     public async Task Options_held_to_a_policy_fail_at_startup_rather_than_at_the_first_document()
     {
         using var provider = new ServiceCollection()
-            .AddAdCodicemPdf(pdf => pdf.ConfigureReader(options => options with { Limits = PdfReaderLimits.Unbounded }))
+            .AddAdCodicemPdf(pdf => pdf.ConfigureReader(reader => reader.WithoutLimits()))
             .AddOptions<PdfReaderOptions>()
             .Validate(options => options.Limits != PdfReaderLimits.Unbounded, "This application reads untrusted files.")
             .ValidateOnStart()
@@ -248,14 +248,59 @@ public class ServiceRegistrationTests
     }
 
     [Fact]
-    public void A_change_that_returns_no_options_is_refused()
+    public void Each_service_registered_alone_takes_a_callback_that_starts_from_the_options_registered_before()
     {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Limits:MaxNestingDepth"] = "50", ["Limits:MaxStreamLength"] = "1000" })
+            .Build();
+
         using var provider = new ServiceCollection()
-            .AddAdCodicemPdf(pdf => pdf.ConfigureRepairer(_ => null!))
+            .AddPdfReader(configuration)
+            .AddPdfReader(reader => reader.ThrowOnLimit().Limit(limits => limits.CapStreamLength(2000)))
+            .AddPdfValidator(new PdfValidatorOptions { FindingCapacity = 5 })
+            .AddPdfValidator(validator => validator.SkipContent())
+            .AddPdfRepairer(repairer => repairer.Rebuild())
+            .AddPdfAssembler(assembler => assembler.NestFields())
             .BuildServiceProvider();
 
-        Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IPdfRepairer>())
-            .Message.Should().Contain(nameof(PdfRepairOptions));
+        provider.GetRequiredService<IPdfReader>().Options.Should().Be(
+            new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxNestingDepth = 50, MaxStreamLength = 2000 } });
+        provider.GetRequiredService<IPdfValidator>().Options.Should().Be(new PdfValidatorOptions { FindingCapacity = 5, IncludeContentRules = false });
+        provider.GetRequiredService<IPdfRepairer>().Options.Should().Be(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
+        provider.GetRequiredService<IPdfAssembler>().Options.Should().Be(new PdfAssemblyOptions { FieldCollisions = PdfFieldCollisionPolicy.Nest });
+    }
+
+    [Fact]
+    public void A_value_a_callback_gives_that_the_options_refuse_fails_when_the_options_are_built()
+    {
+        using var provider = new ServiceCollection().AddPdfReader(reader => reader.CacheObjects(-1)).BuildServiceProvider();
+
+        FluentActions.Invoking(() => provider.GetRequiredService<IPdfReader>())
+            .Should().Throw<ArgumentOutOfRangeException>().WithParameterName(nameof(PdfReaderOptions.ObjectCacheCapacity));
+    }
+
+    [Fact]
+    public void A_container_that_builds_the_services_by_their_type_uses_the_constructor_that_takes_options()
+    {
+        var options = new PdfReaderOptions { DiagnosticCapacity = 9 };
+
+        using var defaults = new ServiceCollection()
+            .AddSingleton<IPdfReader, PdfReader>()
+            .AddSingleton<IPdfValidator, PdfValidator>()
+            .AddSingleton<IPdfRepairer, PdfRepairer>()
+            .AddSingleton<IPdfAssembler, PdfAssembler>()
+            .BuildServiceProvider();
+        using var given = new ServiceCollection().AddSingleton(options).AddSingleton<IPdfReader, PdfReader>().BuildServiceProvider();
+
+        defaults.GetRequiredService<IPdfReader>().Options.Should().BeSameAs(PdfReaderOptions.Default);
+        defaults.GetRequiredService<IPdfValidator>().Options.Should().BeSameAs(PdfValidatorOptions.Default);
+        defaults.GetRequiredService<IPdfRepairer>().Options.Should().BeSameAs(PdfRepairOptions.Default);
+        defaults.GetRequiredService<IPdfAssembler>().Options.Should().BeSameAs(PdfAssemblyOptions.Default);
+        given.GetRequiredService<IPdfReader>().Options.Should().BeSameAs(options);
+        ActivatorUtilities.CreateInstance<PdfReader>(defaults).Options.Should().BeSameAs(PdfReaderOptions.Default);
+        ActivatorUtilities.CreateInstance<PdfReader>(defaults, options).Options.Should().BeSameAs(options);
+        ActivatorUtilities.CreateInstance<PdfReader>(defaults, (Action<PdfReaderOptionsBuilder>)(reader => reader.ThrowOnLimit()))
+            .Options.ThrowOnLimit.Should().BeTrue();
     }
 
     [Fact]
@@ -284,6 +329,14 @@ public class ServiceRegistrationTests
         Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureValidator(null!)));
         Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureRepairer(null!)));
         Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureAssembler(null!)));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfReader(_ => { }));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfReader((Action<PdfReaderOptionsBuilder>)null!));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfValidator(_ => { }));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfValidator((Action<PdfValidatorOptionsBuilder>)null!));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfRepairer(_ => { }));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfRepairer((Action<PdfRepairOptionsBuilder>)null!));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfAssembler(_ => { }));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfAssembler((Action<PdfAssemblyOptionsBuilder>)null!));
         Assert.Throws<ArgumentNullException>(() => new PdfOptionsStep<PdfReaderOptions>(null!));
     }
 
