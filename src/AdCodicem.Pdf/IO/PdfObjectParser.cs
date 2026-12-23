@@ -1124,7 +1124,7 @@ internal ref struct PdfObjectParser
         {
             // The endstream a search made for another object found — one body that many headers name — ends data this object
             // did not read the end of: its length is weighed as a confirmed one is (#280).
-            if (reused && TakeSearched(declared, dataStart, found, found, null, out var cut))
+            if (reused && TakeSearched(declared, dataStart, found, out var cut, found: found))
             {
                 return Finish(dictionary, dataStart, cut, span.Length);
             }
@@ -1134,7 +1134,7 @@ internal ref struct PdfObjectParser
             var hidden = declared.Form is StreamLengthForm.ObjectUnindexed or StreamLengthForm.ObjectCut;
 
             if (length != found && declared.Form != StreamLengthForm.Deferred && !hidden &&
-                KeepLengthFault(Fault(declared, dataStart, found, found, EndStreamState.Found, null)))
+                KeepLengthFault(Fault(declared, dataStart, found, EndStreamState.Found, found)))
             {
                 WarnLengthFault(PdfDiagnosticCode.StreamLengthInvalid, DescribeRecovered(declared, found), dataStart);
             }
@@ -1203,7 +1203,7 @@ internal ref struct PdfObjectParser
 
             if (taken != kept)
             {
-                if (KeepOverlapped(declared, dataStart, taken, placed, null))
+                if (KeepOverlapped(declared, dataStart, taken, placed))
                 {
                     WarnLengthFault(PdfDiagnosticCode.StreamLengthInvalid, DescribeUnsearchedOverlapped(declared, fits, length, taken, placed), dataStart);
                 }
@@ -1221,7 +1221,7 @@ internal ref struct PdfObjectParser
                 return Finish(dictionary, dataStart, upToStop, span.Length, cutByGuard: true);
             }
 
-            if (KeepLengthFault(Fault(declared, dataStart, kept, null, EndStreamState.NotSearched, null)))
+            if (KeepLengthFault(Fault(declared, dataStart, kept, EndStreamState.NotSearched)))
             {
                 WarnLengthFault(
                     PdfDiagnosticCode.StreamLengthInvalid,
@@ -1241,14 +1241,14 @@ internal ref struct PdfObjectParser
 
         // A search made for another object, whose data starts here too — one body that many headers name —, read where the
         // data ends for that object, not for this one: what the exit below keeps is weighed as a length taken unread (#280).
-        if (reused && TakeSearched(declared, dataStart, kept, null, search.DataStop, out var cut))
+        if (reused && TakeSearched(declared, dataStart, kept, out var cut, stop: search.DataStop))
         {
             return Finish(dictionary, dataStart, cut, span.Length);
         }
 
         if (kind == LostEndStreamEnd.DeclaredBeforeEndObj)
         {
-            if (KeepLengthFault(Fault(declared, dataStart, length, null, EndStreamState.MissingBeforeEndObj, null)))
+            if (KeepLengthFault(Fault(declared, dataStart, length, EndStreamState.MissingBeforeEndObj)))
             {
                 WarnLengthFault(
                     PdfDiagnosticCode.StreamTruncated,
@@ -1264,7 +1264,7 @@ internal ref struct PdfObjectParser
 
         if (kind == LostEndStreamEnd.EndObj)
         {
-            if (KeepLengthFault(Fault(declared, dataStart, kept, null, EndStreamState.MissingBeforeEndObj, search.DataStop)))
+            if (KeepLengthFault(Fault(declared, dataStart, kept, EndStreamState.MissingBeforeEndObj, nextObject: search.DataStop)))
             {
                 WarnLengthFault(
                     PdfDiagnosticCode.StreamTruncated,
@@ -1280,7 +1280,7 @@ internal ref struct PdfObjectParser
 
         if (kind == LostEndStreamEnd.Declared)
         {
-            if (KeepLengthFault(Fault(declared, dataStart, length, null, missing, search.DataStop)))
+            if (KeepLengthFault(Fault(declared, dataStart, length, missing, nextObject: search.DataStop)))
             {
                 WarnLengthFault(
                     PdfDiagnosticCode.StreamLengthInvalid,
@@ -1307,7 +1307,7 @@ internal ref struct PdfObjectParser
         // The data runs to the next object, which no declared length passes, or to the end of the file: past white space at
         // the row that places it, to the row, as where none lies. The object lacks its endobj, unless what is taken as its
         // data holds one, which may be the object's own: where it ends is then unknown.
-        if (KeepLengthFault(Fault(declared, dataStart, upToStop, null, missing, search.DataStop)))
+        if (KeepLengthFault(Fault(declared, dataStart, upToStop, missing, nextObject: search.DataStop)))
         {
             WarnLengthFault(
                 search.DataStop is null ? PdfDiagnosticCode.StreamTruncated : PdfDiagnosticCode.StreamLengthInvalid,
@@ -1335,7 +1335,7 @@ internal ref struct PdfObjectParser
     /// may, the data ends at a place an index gives inside it, or reads empty, which is said, the object's <c>endobj</c>
     /// then unjudged. True then, <paramref name="taken"/> bytes kept; false where the data keeps all it would.
     /// </summary>
-    private bool TakeSearched(DeclaredLength declared, int dataStart, int kept, int? found, long? stop, out int taken)
+    private bool TakeSearched(DeclaredLength declared, int dataStart, int kept, out int taken, int? found = null, long? stop = null)
     {
         // Only the reader's searches are reused, and only through the provider that keeps them.
         taken = _streamData!.TakeUnread(_objectNumber, _baseOffset + dataStart, kept, out var placed);
@@ -1464,7 +1464,7 @@ internal ref struct PdfObjectParser
 
         if (dataEnd >= 0)
         {
-            return new StreamEndSearch((int)(dataEnd - start), null, EndObjState.Unseen);
+            return new StreamEndSearch(EndObjState.Unseen, (int)(dataEnd - start));
         }
 
         if (header < 0 && !_endsData)
@@ -1479,7 +1479,7 @@ internal ref struct PdfObjectParser
         var objectEnd = tail.DataEnd(_baseOffset + stop);
 
         // The end of line before the object's endobj lies before the stop: the bytes held hold it.
-        return new StreamEndSearch(null, header < 0 ? null : header, EndObjState.Unknown)
+        return new StreamEndSearch(EndObjState.Unknown, NextObject: header < 0 ? null : header)
         {
             HeaderStopped = header >= 0,
             EndObjSeen = tail.Seen,
@@ -1643,8 +1643,8 @@ internal ref struct PdfObjectParser
     /// kept short of it, <paramref name="taken"/> bytes: ended at <paramref name="placed"/>, a place an index gives an object
     /// at, or read empty where that is -1. Says whether to report it (<see cref="KeepLengthFault"/>): the caller says how.
     /// </summary>
-    private bool KeepOverlapped(DeclaredLength declared, int dataStart, int taken, long placed, int? found) => KeepLengthFault(
-        Fault(declared, dataStart, taken, found, placed < 0 ? EndStreamState.ReadEmpty : EndStreamState.PastPlacedObject, placed < 0 ? null : placed));
+    private bool KeepOverlapped(DeclaredLength declared, int dataStart, int taken, long placed, int? found = null) => KeepLengthFault(
+        Fault(declared, dataStart, taken, placed < 0 ? EndStreamState.ReadEmpty : EndStreamState.PastPlacedObject, found, placed < 0 ? null : placed));
 
     /// <summary>
     /// Says how a stream's <c>/Length</c> was written, as a report starts: the length it declared, or why it gives none.
@@ -1696,7 +1696,7 @@ internal ref struct PdfObjectParser
 
     /// <summary>Describes what was found of the stream being read, whose data starts at <paramref name="dataStart"/>.</summary>
     private readonly StreamLengthFault Fault(
-        DeclaredLength declared, int dataStart, int taken, int? found, EndStreamState endStream, long? nextObject) => new()
+        DeclaredLength declared, int dataStart, int taken, EndStreamState endStream, int? found = null, long? nextObject = null) => new()
         {
             Form = declared.Form,
             Reference = declared.Reference,
