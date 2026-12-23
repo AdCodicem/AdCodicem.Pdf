@@ -176,7 +176,7 @@ widget and field among it, is named in `result.Report` ([Assembly report codes](
 
 Producers often give every page of a document one list of resources, so that a page would bring the fonts and images of
 all the others. `Extract` leaves behind those the content of the pages extracted does not name; what a page shows does not
-change. Content that cannot be decoded keeps every resource, which the report says. To keep them all, for a caller who will
+change, and the report does not list what was left. Content that cannot be decoded keeps every resource, which the report says. To keep them all, for a caller who will
 add content that uses them:
 
 ```csharp

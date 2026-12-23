@@ -239,7 +239,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <see cref="PdfSaveResult.Report"/> (<see cref="PdfOperationCodes.CatalogEntryDropped"/>), and a value that referred to a
     /// page not extracted is written as nothing (<see cref="PdfOperationCodes.PageReferenceDropped"/>).
     /// <para>
-    /// A resource the pages were given and do not use is left behind, unless <see cref="PdfSaveOptions.PruneResources"/> is false.
+    /// A resource the pages were given and do not use is left behind, unreported, unless
+    /// <see cref="PdfSaveOptions.PruneResources"/> is false.
     /// </para>
     /// <para>
     /// No signature survives into the document written, which is new bytes: each signature field is copied without its value

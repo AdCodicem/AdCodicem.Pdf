@@ -9,8 +9,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// documents whose pages share their resources, it finds nothing left to take out; on the same pages extracted whole, it does.
 /// </summary>
 /// <remarks>
-/// That nothing a page shows is lost is <see cref="PageCopyRefereeTests"/>'s: it extracts every page of the committed corpus
-/// alone, pruned, and compares the text pdftotext reads.
+/// That nothing a page shows is lost is <see cref="ResourceUsageRenderingTests"/>'s, which compares renderings.
 /// </remarks>
 [Collection(PythonRefereeCollection.Name)]
 public class ResourceUsageRefereeTests(PythonRefereeContainer referee, RefereeOutput output)

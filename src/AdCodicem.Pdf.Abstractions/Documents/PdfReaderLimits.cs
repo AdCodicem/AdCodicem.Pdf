@@ -501,9 +501,9 @@ public sealed record PdfReaderLimits
     /// classification it stops; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the validation throws
     /// there (ADR 57).
     /// <para>
-    /// A copy of pages weighs against it, for each document it copies from, what it reads and decodes to find the resources the
-    /// pages use (<see cref="PdfSaveOptions.PruneResources"/>): once it is spent, the pages left keep every resource they had,
-    /// reported as <see cref="PdfOperationCode.ResourcesKept"/>, and the guard once, at the content not read.
+    /// A copy of pages weighs against it, for each part it copies, what it reads and decodes to find the resources the pages use
+    /// (<see cref="PdfSaveOptions.PruneResources"/>), and those it lists: once it is spent, the pages left keep every resource they had,
+    /// reported as <see cref="PdfOperationCode.ResourcesKept"/>, and the guard once a part, at the content not read.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>

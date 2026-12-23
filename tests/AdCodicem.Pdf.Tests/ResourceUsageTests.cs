@@ -109,6 +109,96 @@ public class ResourceUsageTests
         Names((PdfDictionary)form.Dictionary.Get(PdfName.Resources)!).Should().Be("Font/A", "a form is pruned by its own content");
     }
 
+    [Theory]
+    [InlineData("/T Tf", "Font", "T", "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /CharProcs << /a 7 0 R >> /Resources << /Font << /A 5 0 R /C 5 0 R >> >> >>")]
+    [InlineData("/T scn", "Pattern", "T", "<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 1 1] /XStep 1 /YStep 1 /Resources << /Font << /A 5 0 R /C 5 0 R >> >> /Length 7 >>\nstream\n/A 1 Tf\nendstream")]
+    public void A_font_or_a_pattern_is_pruned_by_its_own_content(string content, string category, string name, string holder)
+    {
+        using var document = Page(content, $"/{category} << /{name} 6 0 R >>", Font, holder, Stream("", "/A 1 Tf"));
+
+        using var extracted = Extract(document);
+
+        var written = Resources(extracted).GetDictionary(PdfName.Get(category))!.Get(PdfName.Get(name))!;
+        var own = ((written as PdfStream)?.Dictionary ?? (PdfDictionary)written).GetDictionary(PdfName.Resources)!;
+        Names(own).Should().Be("Font/A");
+    }
+
+    [Fact]
+    public void A_font_written_direct_in_its_resources_keeps_its_own()
+    {
+        using var document = Page(
+            "/T Tf",
+            "/Font << /B 5 0 R /T << /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /CharProcs << /a 6 0 R >> /Resources << /Font << /A 5 0 R /C 5 0 R >> >> >> >>",
+            Font,
+            Stream("", "/A 1 Tf"));
+
+        using var extracted = Extract(document);
+
+        Names(Resources(extracted)).Should().Be("Font/T");
+        Names(Resources(extracted).GetDictionary(PdfName.Font)!.GetDictionary(PdfName.Get("T"))!.GetDictionary(PdfName.Resources)!).Should().Be("Font/A Font/C");
+    }
+
+    [Fact]
+    public void A_font_a_graphics_state_sets_is_followed()
+    {
+        using var document = Page(
+            "/G gs",
+            "/Font << /A 5 0 R /B 5 0 R >> /ExtGState << /G << /Font [6 0 R 1] >> >>",
+            Font,
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /CharProcs << /a 7 0 R >> >>",
+            Stream("", "/A 1 Tf"));
+
+        Kept(document).Should().Be("ExtGState/G Font/A");
+    }
+
+    [Fact]
+    public void A_forms_group_that_names_a_color_space_keeps_it()
+    {
+        using var document = Page(
+            "/F Do",
+            "/ColorSpace << /T /DeviceRGB /U /DeviceRGB >> /XObject << /F 5 0 R >>",
+            Stream("/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Group << /S /Transparency /CS /T >>", "q Q"));
+
+        Kept(document).Should().Be("ColorSpace/T XObject/F");
+    }
+
+    [Theory]
+    [InlineData("5 0 R", "[/Pattern 5 0 R]")]
+    [InlineData("5 0 R", "6 0 R")]
+    public void A_color_space_that_leads_back_to_itself_ends(string space, string value)
+    {
+        using var document = Page("/S cs", $"/ColorSpace << /S {space} /U /DeviceRGB >>", value, "5 0 R");
+
+        using var extracted = Extract(document);
+
+        (Resources(extracted).GetDictionary(PdfName.Get("ColorSpace"))?.ContainsKey(PdfName.Get("U")) ?? false).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Content_a_guard_cuts_keeps_every_resource()
+    {
+        var builder = Builder(Catalog, Tree, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 4 0 R /Resources << /Font << /A 5 0 R /B 5 0 R >> >> >>");
+        builder.Stream(4, "/Filter /FlateDecode", Deflate(Encoding.ASCII.GetBytes("/A 1 Tf" + new string(' ', 5000) + "/B 1 Tf"))).WithObject(5, Font);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxDecodedStreamLength = 1000 } }).Open(builder.BuildClassic(rootNumber: 1));
+
+        using var extracted = Extract(document, out var report);
+
+        Names(Resources(extracted)).Should().Be("Font/A Font/B");
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept);
+    }
+
+    [Fact]
+    public void Content_whose_checksum_alone_is_wrong_is_known_whole()
+    {
+        var data = Deflate("/A 1 Tf"u8.ToArray());
+        data[^1] ^= 0xFF;
+        var builder = Builder(Catalog, Tree, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 4 0 R /Resources << /Font << /A 5 0 R /B 5 0 R >> >> >>");
+        builder.Stream(4, "/Filter /FlateDecode", data).WithObject(5, Font);
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        Kept(document).Should().Be("Font/A");
+    }
+
     [Fact]
     public void A_name_met_late_is_kept_in_a_form_scanned_before()
     {
@@ -222,21 +312,43 @@ public class ResourceUsageTests
         report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept);
     }
 
-    [Fact]
-    public void A_form_not_known_whole_keeps_its_own_resources_and_the_page_is_pruned()
+    [Theory]
+    [InlineData("")]
+    [InlineData("/Font << /C 5 0 R >>")]
+    public void A_form_not_known_whole_may_name_what_the_page_gives(string own)
     {
         using var document = Page(
             "/F Do",
             "/Font << /A 5 0 R >> /XObject << /F 6 0 R >>",
             Font,
-            Stream("/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Filter /NoSuchFilter /Resources << /Font << /C 5 0 R >> >>", "/B 1 Tf"));
+            Stream($"/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Filter /NoSuchFilter /Resources << {own} >>", "/A 1 Tf"));
 
         using var extracted = Extract(document, out var report);
 
-        Names(Resources(extracted)).Should().Be("XObject/F");
-        var form = (PdfStream)Resources(extracted).GetDictionary(PdfName.XObject)!.Get(PdfName.Get("F"))!;
-        Names((PdfDictionary)form.Dictionary.Get(PdfName.Resources)!).Should().Be("Font/C");
+        Names(Resources(extracted)).Should().Be("Font/A XObject/F");
         report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept).Which.ObjectId!.Value.Number.Should().Be(6);
+    }
+
+    [Theory]
+    [InlineData("/DA (/A 12 Tf 0 g)", "", "")]
+    [InlineData("/Parent 7 0 R", "/DA (/A 12 Tf 0 g)", "")]
+    [InlineData("/Parent 7 0 R", "/Parent 7 0 R", "/DA (/A 12 Tf 0 g)")]
+    public void An_appearance_keeps_the_font_its_field_is_filled_with(string widget, string field, string form)
+    {
+        using var document = Open(
+            $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] {form} >> >>",
+            Tree,
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Annots [4 0 R] >>",
+            $"<< /Type /Annot /Subtype /Widget /FT /Tx /T (f) /Rect [0 0 1 1] /AP << /N 6 0 R >> {widget} >>",
+            Font,
+            Form("/Tx BMC EMC", "/Font << /A 5 0 R /B 5 0 R >>"),
+            $"<< /T (p) {field} >>");
+
+        using var extracted = Extract(document);
+
+        var annotation = (PdfDictionary)extracted.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!.Resolved(0);
+        var appearance = (PdfStream)annotation.GetDictionary(PdfName.Get("AP"))!.Get(PdfName.Get("N"))!;
+        Names(appearance.Dictionary.GetDictionary(PdfName.Resources)!).Should().Be("Font/A");
     }
 
     [Fact]

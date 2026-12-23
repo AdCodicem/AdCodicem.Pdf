@@ -288,7 +288,7 @@ public class PageCopyTests
             "<< /FT /Tx /T (field) /Kids [6 0 R] >>");
 
         var output = new MemoryStream();
-        var result = document.Pages.Extract(output, Indexes(0), Whole);
+        var result = document.Pages.Extract(output, Indexes(0));
         using var extracted = new PdfReader().Open(output.ToArray());
 
         var annotations = extracted.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!;
@@ -310,7 +310,7 @@ public class PageCopyTests
             "[]");
 
         var output = new MemoryStream();
-        var result = document.Pages.Extract(output, Indexes(0), Whole);
+        var result = document.Pages.Extract(output, Indexes(0));
         using var extracted = new PdfReader().Open(output.ToArray());
 
         result.Report.Count(PdfOperationCode.CatalogEntryDropped).Should().Be(1, "a form that is no dictionary is left out; an outline is carried, an empty one written as none");
@@ -342,7 +342,7 @@ public class PageCopyTests
             "<< /Type /Page /Parent 2 0 R >>");
 
         var output = new MemoryStream();
-        var result = document.Pages.Extract(output, Indexes(1, 0), Whole);
+        var result = document.Pages.Extract(output, Indexes(1, 0));
         using var extracted = new PdfReader().Open(output.ToArray());
 
         extracted.Pages[(PdfPageIndex)0].MediaBox.Should().Be(new PdfRectangle(0, 0, 612, 792));
@@ -383,8 +383,8 @@ public class PageCopyTests
 
         var once = new MemoryStream();
         var twice = new MemoryStream();
-        _ = document.Pages.Extract(once, Indexes(4, 2, 0), Whole);
-        _ = document.Pages.Extract(twice, Indexes(4, 2, 0), Whole);
+        _ = document.Pages.Extract(once, Indexes(4, 2, 0));
+        _ = document.Pages.Extract(twice, Indexes(4, 2, 0));
 
         twice.ToArray().Should().Equal(once.ToArray());
     }
@@ -606,7 +606,7 @@ public class PageCopyTests
             "<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
             "<< /Type /Page /Parent 2 0 R >>");
 
-        FluentActions.Invoking(() => document.Pages.Extract(new MemoryStream(), Indexes(0, 1), Whole)).Should().Throw<ArgumentException>().WithParameterName("indexes");
+        FluentActions.Invoking(() => document.Pages.Extract(new MemoryStream(), Indexes(0, 1))).Should().Throw<ArgumentException>().WithParameterName("indexes");
 
         using var extracted = Extract(document, 1);
         extracted.Pages.Count.Should().Be(1);

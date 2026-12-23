@@ -27,18 +27,20 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// <b>Names that reach further.</b> Content whose holder gives no <c>/Resources</c>, or whose name is not among them, reads
 /// its holder's holder's in some readers and the page's in others; a color space may name another. Such a name is kept
-/// wherever it is met in the part from then on (<see cref="_spread"/>). So are <c>DefaultGray</c>, <c>DefaultRGB</c> and
+/// wherever it is met in the part from then on (<see cref="_spread"/>); a holder written before, for an earlier page, stays as
+/// it was. A name the holder gives in one category is not looked for in another: only an invalid file needs either. A font a
+/// field's <c>/DA</c> names is kept so too: readers that fill the field take it from the appearance where <c>/DR</c> lacks it. So are <c>DefaultGray</c>, <c>DefaultRGB</c> and
 /// <c>DefaultCMYK</c>, which apply without being named (ISO 32000-1, 8.6.5.6). Only the seven categories a name selects from are
 /// pruned; any other entry of <c>/Resources</c> is written as it is.
 /// </para>
 /// <para>
-/// <b>When it does not know, it keeps.</b> Content the reader does not decode whole keeps every resource of its holder, and is
-/// reported (<see cref="PdfOperationCode.ResourcesKept"/>); content with no resources of its own that it does not decode, the
-/// document's <see cref="PdfReaderLimits.MaxContentCheckLength"/> spent, or more names that reach further than
+/// <b>When it does not know, it keeps.</b> A page whose content the reader does not decode whole keeps every resource it was given,
+/// and is reported (<see cref="PdfOperationCode.ResourcesKept"/>); any other content it does not decode, whose names may reach
+/// further, the <see cref="PdfReaderLimits.MaxContentCheckLength"/> spent, or more names that reach further than
 /// <see cref="MaxSpread"/> holds, stop the pruning of the part there.
 /// </para>
 /// </remarks>
-internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfLimitGuard guard, List<PdfOperationEntry> entries, int? part)
+internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, PdfLimitGuard guard, List<PdfOperationEntry> entries, int? part)
 {
     /// <summary>
     /// The most <see cref="_spread"/> holds, a name counted as its length and <see cref="NameCost"/>. Real content holds a few
@@ -66,6 +68,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfLimitGuard gua
     private static readonly PdfName Shading = PdfName.Get("Shading");
     private static readonly PdfName Properties = PdfName.Get("Properties");
     private static readonly PdfName AP = PdfName.Get("AP");
+    private static readonly PdfName DA = PdfName.Get("DA");
     private static readonly PdfName SMask = PdfName.Get("SMask");
     private static readonly PdfName G = PdfName.Get("G");
     private static readonly PdfName Group = PdfName.Get("Group");
@@ -120,6 +123,10 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfLimitGuard gua
     private long _position;
 
     private bool _stopped;
+
+    /// <summary>Whether the content of the page being pruned was reported not read whole.</summary>
+    private bool _reported;
+
     private int _page;
 
     /// <summary>
@@ -139,6 +146,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfLimitGuard gua
         }
 
         _page = index;
+        _reported = false;
 
         if (StopIfSpent())
         {
@@ -275,6 +283,8 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfLimitGuard gua
                 continue;
             }
 
+            DefaultAppearance(annotation);
+
             foreach (var (_, appearance) in appearances)
             {
                 if (Load(appearance, out _) is PdfDictionary states)
@@ -292,6 +302,33 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfLimitGuard gua
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Has the names of the default appearance of an annotation kept wherever they are met: its own, or the one it inherits,
+    /// from a field above it or from the form.
+    /// </summary>
+    private void DefaultAppearance(PdfDictionary annotation)
+    {
+        for (var field = annotation; field is not null; field = Load(field.GetRaw(PdfName.Parent), out _, once: DA) as PdfDictionary)
+        {
+            if (Load(field.GetRaw(DA), out _) is PdfString own)
+            {
+                Appearance(own);
+                return;
+            }
+        }
+
+        if (Load(form, out _, once: DA) is PdfDictionary fields && Load(fields.GetRaw(DA), out _) is PdfString shared)
+        {
+            Appearance(shared);
+        }
+    }
+
+    private void Appearance(PdfString value)
+    {
+        Weigh(value.Length);
+        _ = Names(null, value.Bytes.Span);
     }
 
     /// <summary>Has the names a color space names another by kept wherever they are met: an image's, or one of the resources'.</summary>
@@ -455,8 +492,10 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfLimitGuard gua
     }
 
     /// <summary>Keeps the resources of <paramref name="holder"/> whose name follows a solidus of <paramref name="data"/>.</summary>
+    /// <param name="holder">What the content is read under; null for names kept wherever they are met.</param>
+    /// <param name="data">The content.</param>
     /// <returns>Whether the data ends in a name.</returns>
-    private bool Names(Holder holder, ReadOnlySpan<byte> data)
+    private bool Names(Holder? holder, ReadOnlySpan<byte> data)
     {
         // A name longer than any resource's selects none of them: only where it may reach further is it read whole.
         Span<byte> bytes = stackalloc byte[128];
@@ -503,9 +542,13 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfLimitGuard gua
     }
 
     /// <summary>Keeps the resources <paramref name="name"/> selects: a page's are its own; any other holder's may lie further.</summary>
-    private void Named(Holder holder, ReadOnlySpan<char> name)
+    private void Named(Holder? holder, ReadOnlySpan<char> name)
     {
-        if (!Keep(holder, name) && !ReferenceEquals(holder, _holders[0]) && holder.Entries?.Holds(name) != true)
+        if (holder is null)
+        {
+            Reaching(name);
+        }
+        else if (!Keep(holder, name) && !ReferenceEquals(holder, _holders[0]) && holder.Entries?.Holds(name) != true)
         {
             Reaching(name);
         }
@@ -574,40 +617,44 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfLimitGuard gua
     }
 
     /// <summary>
-    /// Keeps every resource of <paramref name="holder"/>, whose content is not known whole, and reports it: where it gives none
-    /// of its own, those it names are some other holder's, and the part is pruned no further.
+    /// Keeps every resource of the page, whose content is not known whole, and reports it; where the content is another
+    /// holder's, a name in it may reach the resources of any other, and the part is pruned no further.
     /// </summary>
     private void Unread(Holder holder, string why)
     {
-        var page = ReferenceEquals(holder, _holders[0]);
-        var what = page ? "The page's content" : holder.Id.Number > 0
-            ? string.Create(CultureInfo.InvariantCulture, $"The content of object {holder.Id.Number} {holder.Id.Generation}, which the page leads to,")
-            : "The content of a font the page writes with";
-
-        if (!page && holder.Entries is null)
+        if (!ReferenceEquals(holder, _holders[0]))
         {
-            Stop($"{char.ToLowerInvariant(what[0])}{what[1..]} {why} and gives no resources of its own");
-            return;
+            if (holder.Id.Number > 0)
+            {
+                Stop(string.Create(CultureInfo.InvariantCulture, $"the content of object {holder.Id.Number} {holder.Id.Generation}, which the page leads to, {why}"), holder.Id);
+            }
+            else
+            {
+                Stop($"the content of a font the page writes with {why}");
+            }
         }
-
-        if (holder.Reported || holder.Entries is null or { Count: 0 })
+        else if (!_reported && holder.Entries is { Count: > 0 })
         {
-            return;
+            _reported = true;
+            KeepAll(holder);
+            Report($"The page's content {why}: every resource it was given is kept, used or not.");
         }
-
-        holder.Reported = true;
-        KeepAll(holder);
-        Report($"{what} {why}: every resource it was given is kept, used or not.", holder.Id.Number > 0 ? holder.Id : null);
     }
 
     /// <summary>
     /// Ends the pruning of the part, reported once: the page being pruned and those after it keep the resources they had.
     /// </summary>
     /// <param name="why">What ended it, in words.</param>
-    private void Stop(string why)
+    /// <param name="id">The object that did, if one.</param>
+    private void Stop(string why, PdfObjectId? id = null)
     {
+        if (_stopped)
+        {
+            return;
+        }
+
         _stopped = true;
-        Report($"The resources no content uses are left out no further: {why}. This page and the pages after it from the same document keep every resource they had, used or not.");
+        Report($"The resources no content uses are left out no further: {why}. This page and the pages after it from the same document keep every resource they had, used or not.", id);
     }
 
     /// <summary>Ends the pruning of the part where the bound is spent, the guard reported at the content that spent it.</summary>
@@ -621,7 +668,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfLimitGuard gua
             return false;
         }
 
-        Stop($"finding the resources the pages name read and decoded {CountText.Bytes(_weighed)}, as much as PdfReaderLimits.MaxContentCheckLength lets it");
+        Stop($"finding the resources the pages name read, decoded and listed {CountText.Bytes(_weighed)}, as much as PdfReaderLimits.MaxContentCheckLength lets it");
         guard.Reach(PdfLimit.ContentCheck, diagnostics: null, "The content of the pages copied was not all read for the resources it names: the pages left keep every resource they had.", _position);
         return true;
     }
@@ -713,9 +760,6 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfLimitGuard gua
 
         /// <summary>Gets or sets how many of the names that reach further it was given.</summary>
         public int Spread { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether its content was reported not read whole.</summary>
-        public bool Reported { get; set; }
 
         public bool Keep(int at)
         {

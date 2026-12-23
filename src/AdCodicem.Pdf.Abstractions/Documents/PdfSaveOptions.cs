@@ -122,9 +122,10 @@ public sealed record PdfSaveOptions
     /// a part that takes them all is copied as it is, and a save of a document writes its resources whatever this says.
     /// </summary>
     /// <remarks>
-    /// A resource whose name the content writes anywhere is kept, in every category: what a page shows does not change. Content
-    /// that cannot be read whole keeps every resource it was given, reported as
-    /// <see cref="PdfOperationCodes.ResourcesKept"/>. What is read and decoded to find the names is bounded, for each part, by
+    /// A resource whose name the content writes anywhere is kept, in every category: what a page shows does not change. What is
+    /// left behind is not reported. Content that cannot be read whole keeps the resources it may use, reported as
+    /// <see cref="PdfOperationCode.ResourcesKept"/>; a page whose content is cut into streams within a name keeps every one.
+    /// What is read, decoded and listed to find the names is bounded, for each part, by
     /// <see cref="PdfReaderLimits.MaxContentCheckLength"/>.
     /// </remarks>
     public bool PruneResources { get; init; } = true;

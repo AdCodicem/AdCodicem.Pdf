@@ -83,7 +83,8 @@ be ambiguous, refuse it. M07 brings the full selection grammar.
 | `insert-blank` | Inserts a blank page before each page named; the page count plus one adds one at the end. |
 
 In `merge`, `IN:PAGES` takes the pages of `IN` that `PAGES` names, in that order, each once; an argument that names an
-existing file as it stands is that whole file, so that a path holding a colon is read as a path. The assembly reports
+existing file as it stands is that whole file, so that a path holding a colon is read as a path. Pages taken from an
+input leave behind the resources they do not use ([Assemble documents](../../guides/assemble-documents.md)). The assembly reports
 what it left out of each part — a catalog entry a copy of pages does not carry, a conformance claim that no longer
 holds —, and what reading each part and writing the file raised — an index rebuilt, a value repaired, the version
 raised —, each counted by code in the text and listed in the JSON, by part where it comes from one.
