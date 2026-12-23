@@ -36,7 +36,7 @@ internal sealed class OwnOutline
     {
         if (_cut)
         {
-            output.Report(PdfOperationCode.OutlineCut, OutlineEditor.Cut);
+            output.ReportWhole(PdfOperationCode.OutlineCut, OutlineEditor.Cut);
         }
 
         for (var at = 0; at < _nodes.Count && _nodes.Count > 1; at++)
@@ -52,7 +52,7 @@ internal sealed class OwnOutline
 
         if (_structured > 0)
         {
-            output.Report(PdfOperationCode.OutlineStructureDropped, OutlineEditor.Unstructured(_structured));
+            output.ReportWhole(PdfOperationCode.OutlineStructureDropped, OutlineEditor.Unstructured(_structured));
         }
     }
 
@@ -76,7 +76,7 @@ internal sealed class OwnOutline
 
         if (item.Target is PdfOtherTarget)
         {
-            output.Report(PdfOperationCode.OutlineActionDropped, OutlineEditor.Dropped);
+            output.ReportWhole(PdfOperationCode.OutlineActionDropped, OutlineEditor.Dropped);
         }
         else if (item.Target is { } target)
         {
@@ -86,7 +86,7 @@ internal sealed class OwnOutline
 
         if (item.Origin is { HoldsMore: true } && item.Target is not PdfOtherTarget)
         {
-            output.Report(PdfOperationCode.OutlineActionShortened, OutlineEditor.Shortened);
+            output.ReportWhole(PdfOperationCode.OutlineActionShortened, OutlineEditor.Shortened);
         }
 
         if (item.Color is { } color)

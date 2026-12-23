@@ -5,8 +5,8 @@ namespace AdCodicem.Pdf.Tests;
 /// <summary>The tool's own argument parser (M06, slice 12): what a verb's command line reads as, and what it refuses.</summary>
 public class ToolArgumentsTests
 {
-    private static readonly ToolOption Output = new("--output", "-o", "OUT", "The output.");
-    private static readonly ToolOption Flag = new("--flag", null, null, "A flag.");
+    private static readonly ToolOption Output = new("--output", "The output.", "OUT", "-o");
+    private static readonly ToolOption Flag = new("--flag", "A flag.");
     private static readonly ToolOption[] Accepted = [Output, Flag, ToolOption.Json];
 
     [Fact]
@@ -65,7 +65,7 @@ public class ToolArgumentsTests
     [Fact]
     public void An_option_of_free_text_takes_an_empty_value()
     {
-        var text = new ToolOption("--text", null, "TEXT", "Free text.") { TakesEmpty = true };
+        var text = new ToolOption("--text", "Free text.", "TEXT") { TakesEmpty = true };
 
         ToolArguments.Parse(["--text", ""], [text]).Value("--text").Should().BeEmpty();
         ToolArguments.Parse(["--text="], [text]).Value("--text").Should().BeEmpty();

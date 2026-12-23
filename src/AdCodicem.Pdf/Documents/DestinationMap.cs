@@ -161,7 +161,7 @@ internal sealed class DestinationMap : ICopyRewriter
     /// Whether the key stays where its document holds it, outside the merged tree: an entry of the catalog's <c>/Dests</c> of
     /// the document pages are inserted into (#1038), which what names it finds as it did.
     /// </param>
-    public void Name(bool nameObject, string key, PdfString? written, int? page, PdfObjectId target = default, bool asItIs = false)
+    public void Name(bool nameObject, string key, PdfString? written = null, int? page = null, PdfObjectId target = default, bool asItIs = false)
     {
         if (!(nameObject ? _names : _strings).TryAdd(key, new Named(written, target, page, asItIs)))
         {

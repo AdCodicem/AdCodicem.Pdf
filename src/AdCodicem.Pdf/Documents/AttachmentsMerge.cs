@@ -152,12 +152,11 @@ internal sealed class AttachmentsMerge : CatalogMerge
 
         if (_associatedParts > 1)
         {
-            output.Report(
+            output.ReportWhole(
                 PdfOperationCode.AssociatedFilesCombined,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{_associatedParts} parts have document-level associated files: the catalog's /AF lists them all, where a consumer such as Factur-X expects one."),
-                null);
+                    $"{_associatedParts} parts have document-level associated files: the catalog's /AF lists them all, where a consumer such as Factur-X expects one."));
         }
 
         if (_entries.Count == 0)
