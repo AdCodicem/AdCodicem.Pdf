@@ -7,20 +7,20 @@ namespace AdCodicem.Pdf.DependencyInjection;
 
 /// <summary>
 /// Sets the options of the services <see cref="PdfServiceCollectionExtensions.AddAdCodicemPdf(IServiceCollection, Action{PdfServicesBuilder}?)"/>
-/// registers. The options are immutable records: each method takes a function that returns the options to use from the
-/// options so far, usually through a <c>with</c> expression.
+/// registers: each method takes a callback over the options' builder, which starts from the options so far.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The functions run each time a service's options are built, after the configuration sections registered before
-/// them and before those registered after, each change applying to what the previous ones gave. A package that extends the
+/// The callbacks run each time a service's options are built, after the configuration sections registered before
+/// them and before those registered after, each change applying to what the previous ones gave. What a callback returns is not
+/// read: options built whole are given to the <c>AddPdf…</c> method of their service. A package that extends the
 /// library registers its own services through <see cref="Services"/>.
 /// </para>
 /// <example>
 /// <code>
 /// services.AddAdCodicemPdf(pdf => pdf
-///     .ConfigureReader(options => options with { ThrowOnLimit = true })
-///     .ConfigureValidator(options => options with { IncludeContentRules = false }));
+///     .ConfigureReader(reader => reader.ThrowOnLimit())
+///     .ConfigureValidator(validator => validator.SkipContent()));
 /// </code>
 /// </example>
 /// </remarks>
@@ -32,42 +32,46 @@ public sealed class PdfServicesBuilder
     public IServiceCollection Services { get; }
 
     /// <summary>Changes the options of the registered <see cref="IPdfReader"/>.</summary>
-    /// <param name="configure">Returns the options to use from the options so far.</param>
+    /// <param name="configure">Changes the options, from the options so far.</param>
     /// <returns>This builder, to chain another call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
-    public PdfServicesBuilder ConfigureReader(Func<PdfReaderOptions, PdfReaderOptions> configure)
+    public PdfServicesBuilder ConfigureReader(Action<PdfReaderOptionsBuilder> configure)
     {
-        PdfServiceRegistration.AddStep(Services, configure);
+        ArgumentNullException.ThrowIfNull(configure);
+        PdfServiceRegistration.AddStep<PdfReaderOptions>(Services, options => PdfReaderOptionsBuilder.Apply(options, configure));
         return this;
     }
 
     /// <summary>Changes the options of the registered <see cref="IPdfValidator"/>.</summary>
-    /// <param name="configure">Returns the options to use from the options so far.</param>
+    /// <param name="configure">Changes the options, from the options so far.</param>
     /// <returns>This builder, to chain another call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
-    public PdfServicesBuilder ConfigureValidator(Func<PdfValidatorOptions, PdfValidatorOptions> configure)
+    public PdfServicesBuilder ConfigureValidator(Action<PdfValidatorOptionsBuilder> configure)
     {
-        PdfServiceRegistration.AddStep(Services, configure);
+        ArgumentNullException.ThrowIfNull(configure);
+        PdfServiceRegistration.AddStep<PdfValidatorOptions>(Services, options => PdfValidatorOptionsBuilder.Apply(options, configure));
         return this;
     }
 
     /// <summary>Changes the options of the registered <see cref="IPdfRepairer"/>.</summary>
-    /// <param name="configure">Returns the options to use from the options so far.</param>
+    /// <param name="configure">Changes the options, from the options so far.</param>
     /// <returns>This builder, to chain another call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
-    public PdfServicesBuilder ConfigureRepairer(Func<PdfRepairOptions, PdfRepairOptions> configure)
+    public PdfServicesBuilder ConfigureRepairer(Action<PdfRepairOptionsBuilder> configure)
     {
-        PdfServiceRegistration.AddStep(Services, configure);
+        ArgumentNullException.ThrowIfNull(configure);
+        PdfServiceRegistration.AddStep<PdfRepairOptions>(Services, options => PdfRepairOptionsBuilder.Apply(options, configure));
         return this;
     }
 
     /// <summary>Changes the options of the registered <see cref="IPdfAssembler"/>.</summary>
-    /// <param name="configure">Returns the options to use from the options so far.</param>
+    /// <param name="configure">Changes the options, from the options so far.</param>
     /// <returns>This builder, to chain another call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
-    public PdfServicesBuilder ConfigureAssembler(Func<PdfAssemblyOptions, PdfAssemblyOptions> configure)
+    public PdfServicesBuilder ConfigureAssembler(Action<PdfAssemblyOptionsBuilder> configure)
     {
-        PdfServiceRegistration.AddStep(Services, configure);
+        ArgumentNullException.ThrowIfNull(configure);
+        PdfServiceRegistration.AddStep<PdfAssemblyOptions>(Services, options => PdfAssemblyOptionsBuilder.Apply(options, configure));
         return this;
     }
 }

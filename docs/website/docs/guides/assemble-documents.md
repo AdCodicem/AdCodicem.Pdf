@@ -62,6 +62,12 @@ field its form goes under when the fields of two parts collide under `PdfFieldCo
 PdfAssemblyPart.FromFile("contract.pdf", new PdfAssemblyPartOptions { Title = "Contract", LabelPrefix = "C-" });
 ```
 
+The same, with a builder ([`PdfAssemblyPartOptionsBuilder`](../reference/api/AdCodicem.Pdf.Documents.PdfAssemblyPartOptionsBuilder.md)):
+
+```csharp
+PdfAssemblyPart.FromFile("contract.pdf", part => part.Titled("Contract").PrefixLabels("C-"));
+```
+
 ## Collate the pages of the parts
 
 A scanner that reads one side at a time gives two files: the fronts, then, the pile turned over, the backs from the last
@@ -72,8 +78,10 @@ var assembler = new PdfAssembler(new PdfAssemblyOptions { PageOrder = PdfPageOrd
 var plan = assembler.Analyze([PdfAssemblyPart.FromFile("fronts.pdf"), PdfAssemblyPart.FromFile("backs.pdf")]);
 ```
 
+The same, with a builder: `new PdfAssembler(assembly => assembly.InterleaveBacks())`.
+
 Pass `reverseBacks: false` where the backs were scanned in the order of the fronts. For any number of parts,
-`PdfPageOrder.Collate()` takes a page of each in turn, and `PdfPageOrder.Collate(2)` two.
+`PdfPageOrder.Collate()`, or `CollateParts()` on the builder, takes a page of each in turn, and `PdfPageOrder.Collate(2)` two.
 
 Where the parts give different numbers of pages, the remaining ones follow and the report says so
 (`assembly.page-counts-uneven`): check it, since a sheet the feeder skipped shifts every page after it. Labels,
@@ -149,6 +157,21 @@ var options = new PdfAssemblyOptions
         ModificationDate = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.FromHours(1)),
     },
 };
+```
+
+A builder ([`PdfAssemblyOptionsBuilder`](../reference/api/AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder.md)) sets what nests in the options through a callback of its own — the
+document information, the viewer preferences, the reader's and the save's options:
+
+```csharp
+var date = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.FromHours(1));
+var assembler = new PdfAssembler(options => options
+    .DescribedBy(information => information
+        .Titled("Dossier de plaidoirie")
+        .WrittenBy("Cabinet Martin")
+        .CreatedOn(date)
+        .ModifiedOn(date))
+    .ViewedWith(viewer => viewer.PrintDuplexLongEdge())
+    .SaveWith(save => save.WritePdf20()));
 ```
 
 To write a packet of your own — your own schemas, an identifier your system assigns —, give its bytes as `Metadata`: it

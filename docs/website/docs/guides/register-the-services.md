@@ -35,28 +35,32 @@ One call registers the four services with their default options:
 builder.Services.AddAdCodicemPdf();
 ```
 
-To change options, give a callback. Each options type is an immutable record: return the options you want from the
-options so far, with a `with` expression:
+To change options, give a callback. It takes the options' builder, which starts from the options so far, those a
+configuration section set included:
 
 ```csharp
 builder.Services.AddAdCodicemPdf(pdf => pdf
-    .ConfigureReader(options => options with { ThrowOnLimit = true })
-    .ConfigureValidator(options => options with { IncludeContentRules = false })
-    .ConfigureRepairer(options => options with { Mode = PdfRepairMode.Rebuild })
-    .ConfigureAssembler(options => options with { Structure = PdfStructurePolicy.Keep }));
+    .ConfigureReader(reader => reader.ThrowOnLimit())
+    .ConfigureValidator(validator => validator.SkipContent())
+    .ConfigureRepairer(repairer => repairer.Rebuild())
+    .ConfigureAssembler(assembler => assembler.KeepStructure()));
 ```
+
+A callback changes the builder it is given, and what it returns is not read: `ConfigureReader(_ => new PdfReaderOptions { … })`
+compiles and changes nothing. Give options built whole to the service's own method, below.
 
 ## Register one service
 
-When the application needs one service only, register it alone, with its options or without:
+When the application needs one service only, register it alone, with its options, a callback, or neither:
 
 ```csharp
 builder.Services.AddPdfValidator(new PdfValidatorOptions { FindingCapacity = 100 });
+builder.Services.AddPdfRepairer(repairer => repairer.Rebuild());
 builder.Services.AddPdfReader();
 ```
 
-Options given whole replace every option set before them, by a configuration section or a callback too; a
-registration without options keeps them.
+Options given whole replace every option set before them, by a configuration section or a callback too; a callback
+changes what it names, and a registration without options keeps them all.
 
 ## Set the options in appsettings.json
 

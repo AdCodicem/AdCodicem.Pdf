@@ -1,0 +1,48 @@
+using System.Reflection;
+using AdCodicem.Pdf.Documents;
+
+namespace AdCodicem.Pdf.Tests.OptionsBuilders;
+
+/// <summary>Every options record of the abstractions has its builder, and every builder its tests (ADR 69).</summary>
+public class OptionsBuilderCoverageTests
+{
+    /// <summary>The records a caller sets a property of that are no options: add one here only where ADR 69 asks no builder.</summary>
+    private static readonly Type[] NoOptions = [typeof(PdfDestination)];
+
+    public static TheoryData<Type> OptionsRecords() =>
+        new(new[] { typeof(IPdfDocument).Assembly, typeof(PdfDocument).Assembly }.SelectMany(assembly => assembly.GetExportedTypes())
+            .Where(type => type.Name.EndsWith("Options", StringComparison.Ordinal) || type.Name.EndsWith("Limits", StringComparison.Ordinal)
+                || (type.GetMethod("<Clone>$") is not null
+                && type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Any(property => property.GetSetMethod() is not null && !IsPositional(property))))
+            .Except(NoOptions));
+
+    [Fact]
+    public void The_options_records_are_found()
+    {
+        OptionsRecords().Select(row => row.Data).Should().HaveCountGreaterThanOrEqualTo(11).And.Contain(typeof(PdfReaderOptions));
+    }
+
+    [Theory]
+    [MemberData(nameof(OptionsRecords))]
+    public void Every_options_record_has_a_builder_and_the_tests_of_its_verbs(Type options)
+    {
+        var builder = options.Assembly.GetType(options.FullName + "Builder");
+
+        builder.Should().NotBeNull($"{options.Name} ships with its builder, {options.Name}Builder (ADR 69)");
+        builder!.IsSealed.Should().BeTrue();
+        builder.GetConstructors().Should().BeEmpty("a builder comes from CreateBuilder or ToBuilder");
+        builder.GetMethod("Build", []).Should().NotBeNull().And.Subject.ReturnType.Should().Be(options);
+        options.GetMethod("ToBuilder", []).Should().NotBeNull().And.Subject.ReturnType.Should().Be(builder);
+        options.GetMethods(BindingFlags.Public | BindingFlags.Static).Where(method => method.Name == "CreateBuilder")
+            .Should().NotBeEmpty().And.OnlyContain(method => method.ReturnType == builder);
+
+        var tests = typeof(OptionsBuilderTests<,>).MakeGenericType(options, builder);
+        typeof(OptionsBuilderCoverageTests).Assembly.GetTypes()
+            .Should().Contain(type => type.IsSubclassOf(tests), $"a class derived from OptionsBuilderTests holds the verbs of {builder.Name}");
+    }
+
+    /// <summary>Tells whether a constructor of the record takes the property: a finding or an entry gives what it holds so.</summary>
+    private static bool IsPositional(PropertyInfo property) =>
+        property.DeclaringType!.GetConstructors()
+            .Any(constructor => constructor.GetParameters().Any(parameter => string.Equals(parameter.Name, property.Name, StringComparison.OrdinalIgnoreCase)));
+}

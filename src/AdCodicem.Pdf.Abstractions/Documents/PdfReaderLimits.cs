@@ -604,6 +604,14 @@ public sealed record PdfReaderLimits
         }
     } = 256 * 1024 * 1024;
 
+    /// <summary>Gives a builder that starts from the defaults.</summary>
+    /// <returns>The builder.</returns>
+    public static PdfReaderLimitsBuilder CreateBuilder() => new(new PdfReaderLimits());
+
+    /// <summary>Gives a builder that starts from these limits, which stay as they are.</summary>
+    /// <returns>The builder.</returns>
+    public PdfReaderLimitsBuilder ToBuilder() => new(this);
+
     private static int Length(int value, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, property);

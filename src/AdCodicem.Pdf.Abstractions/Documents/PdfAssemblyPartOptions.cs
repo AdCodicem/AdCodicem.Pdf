@@ -78,4 +78,12 @@ public sealed record PdfAssemblyPartOptions
             field = value;
         }
     }
+
+    /// <summary>Gives a builder that starts from the defaults.</summary>
+    /// <returns>The builder.</returns>
+    public static PdfAssemblyPartOptionsBuilder CreateBuilder() => new(new PdfAssemblyPartOptions());
+
+    /// <summary>Gives a builder that starts from these options, which stay as they are.</summary>
+    /// <returns>The builder.</returns>
+    public PdfAssemblyPartOptionsBuilder ToBuilder() => new(this);
 }
