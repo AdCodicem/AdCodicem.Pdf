@@ -1318,7 +1318,7 @@
         },
         "transformation": {
           "type": "string",
-          "description": "The function of build_corpus.py that makes the variant from its source.",
+          "description": "The function of build_corpus.py, or of corpus_images.py for an image file, that makes the variant from its source.",
           "pattern": "^[a-z][a-z0-9_]*$(?!\\n)"
         }
       }

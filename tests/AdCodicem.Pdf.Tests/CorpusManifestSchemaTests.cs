@@ -306,11 +306,12 @@ public partial class CorpusManifestSchemaTests
     }
 
     [Fact]
-    public void Every_derived_document_names_a_source_of_the_corpus_and_a_transformation_build_corpus_defines()
+    public void Every_derived_document_names_a_source_of_the_corpus_and_a_transformation_the_corpus_build_defines()
     {
         // What the schema cannot see across entries and files: the source is an entry, and the transformation a
-        // function of the script that writes the variant.
-        var script = File.ReadAllText(Path.Combine(Corpus.Root, "build", "build_corpus.py"));
+        // function of the script that writes the variant, or of the module it makes the image files with.
+        var script = File.ReadAllText(Path.Combine(Corpus.Root, "build", "build_corpus.py"))
+            + File.ReadAllText(Path.Combine(Corpus.Root, "build", "corpus_images.py"));
         var files = Corpus.Files.Select(document => document.File).ToHashSet(StringComparer.Ordinal);
 
         foreach (var document in Corpus.Files.Where(document => document.DerivedFrom is not null))
@@ -318,7 +319,7 @@ public partial class CorpusManifestSchemaTests
             var derivation = document.DerivedFrom!;
             files.Should().Contain(derivation.File, $"{document.File} is derived from a document of the corpus");
             derivation.File.Should().NotBe(document.File, $"{document.File} is derived from another document");
-            script.Should().Contain($"\ndef {derivation.Transformation}(", $"{document.File} names a function of build_corpus.py");
+            script.Should().Contain($"\ndef {derivation.Transformation}(", $"{document.File} names a function of build_corpus.py or corpus_images.py");
         }
     }
 
