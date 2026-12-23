@@ -77,7 +77,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         var analyzed = Analyze(assembler, parts, cancellationToken);
 
         // The assembler refuses explicit ranges past the last page as it writes, once the pages are counted: named here first.
-        if (plan?.Options.PageLabels is { Kind: PdfPageLabelPlanKind.Explicit, Labels.Ranges: [.., var last] } && (int)last.StartIndex >= analyzed.PageCount)
+        if (plan?.Options.PageLabels is PdfExplicitPageLabels { Labels.Ranges: [.., var last] } && (int)last.StartIndex >= analyzed.PageCount)
         {
             throw new ToolUsageException(
                 $"{plan.Path}: pageLabels gives a range at startIndex {(int)last.StartIndex}, past the {analyzed.PageCount} page{(analyzed.PageCount == 1 ? "" : "s")} merged.");
