@@ -39,6 +39,8 @@ by git - and which the tests use when they are present.
     python3 build_corpus.py --links            rebuild only the exhibits list, whose links LibreOffice writes
                                                relative, and its variant given a base URI (M06): needs LibreOffice,
                                                qpdf and requirements.txt
+    python3 build_corpus.py --metadata         rebuild only the archival report whose metadata pikepdf rewrote (M07),
+                                               from the committed one: needs qpdf and requirements.txt
 
 The referees are qpdf, whose `qpdf --check` is the verdict the integration tests hold every document to and whose
 `--json` gives each page's label (M06, record_page_labels), and, from
@@ -348,6 +350,27 @@ def derive_with_uri_base(source: Path, target: Path) -> None:
     with pikepdf.open(source) as pdf:
         pdf.Root.URI = pikepdf.Dictionary(Base=pikepdf.String(EXHIBITS_BASE))
         pdf.save(target)
+
+
+def derive_with_pikepdf_metadata(source: Path, target: Path) -> None:
+    """
+    Writes the document's metadata anew through pikepdf, its PDF/A-2b claim made again, as a script around pikepdf does:
+    each property element pikepdf adds declares its own namespace. No date nor tool name of pikepdf's is added.
+    """
+    import pikepdf
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    with pikepdf.open(source) as pdf:
+        info = pdf.docinfo
+        info["/Title"] = "Rapport d'audit"
+        info["/Author"] = "AdCodicem"
+        del pdf.Root.Metadata
+        with pdf.open_metadata(set_pikepdf_as_editor=False) as metadata:
+            metadata.load_from_docinfo(info)
+            metadata["pdfaid:part"] = "2"
+            metadata["pdfaid:conformance"] = "B"
+        pdf.save(target, deterministic_id=True)
 
 
 # ------------------------------------------------------------------------------------------ damage
@@ -1170,6 +1193,9 @@ def signed_then_update_size_wrong(source: Path, pki: dict) -> bytes:
 
 
 SIGNED_PREFIX = "documents/signed/"
+
+# The archival report whose metadata pikepdf wrote anew (M07, #1056).
+PIKEPDF_METADATA = "documents/archival/pikepdf-metadata-report-pdfa2b.pdf"
 
 # Where the exhibits list's relative links lead once a base is given: a host reserved for examples (RFC 2606).
 EXHIBITS_BASE = "https://dossiers.example.org/2026-0417/bordereau/"
@@ -2189,6 +2215,33 @@ def refresh_links() -> int:
     return 0
 
 
+def build_metadata_document(versions: dict[str, str]) -> dict:
+    """Writes the archival report whose metadata pikepdf rewrote, from the committed one, and returns its manifest entry."""
+    source = DOCUMENTS / "archival" / "libreoffice-report-pdfa2b.pdf"
+    target = ROOT / PIKEPDF_METADATA
+    derive_with_pikepdf_metadata(source, target)
+    return make_entry(target, title="Archival report whose metadata pikepdf wrote anew, each property declaring its namespace",
+                      useCase="archival", producer=versions["qpdf"], origin="derived",
+                      license="MIT (derived from our own document)",
+                      derivedFrom=derivation(source, derive_with_pikepdf_metadata),
+                      features=["pdf-a-2b", "xmp-metadata", "output-intent"],
+                      expect={"pages": page_count(target), "clean": True, "indexRebuilt": False,
+                              "requiredDiagnostics": [], "claimsConformance": "PDF/A-2b"})
+
+
+def refresh_metadata() -> int:
+    """
+    Rebuilds the archival report whose metadata pikepdf rewrote alone (`--metadata`), and replaces its entry where the
+    manifest holds it: nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    versions = dict(manifest.get("producers", {}))
+    write_manifest(versions, replace_entries(
+        manifest["documents"], [build_metadata_document(versions)],
+        lambda entry: is_ours(entry) and entry["file"] == PIKEPDF_METADATA))
+    return 0
+
+
 def refresh_damaged() -> int:
     """
     Rebuilds the damaged copies of other producers' documents and the damaged signed twin alone (`--damaged`), from
@@ -2232,6 +2285,8 @@ def main() -> int:
         return refresh_forms()
     if "--links" in sys.argv[1:]:
         return refresh_links()
+    if "--metadata" in sys.argv[1:]:
+        return refresh_metadata()
 
     manifest = read_manifest()
     kept = [entry for entry in manifest["documents"] if not is_ours(entry)]
@@ -2389,6 +2444,7 @@ def main() -> int:
     entries.extend(build_signed_documents(contract, versions))
     entries.extend(build_damaged_documents(entries + kept, versions))
     entries.extend(build_link_documents(versions))
+    entries.append(build_metadata_document(versions))
 
     # Every other document comes last, untouched but for the referee's verdict: it cannot be regenerated,
     # only attributed.

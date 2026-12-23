@@ -15,7 +15,7 @@ internal sealed record MetadataSettlement(
     bool InfoReplaced,
     PdfDictionary? Info,
     IReadOnlyList<XmpSpan> Removed,
-    IReadOnlyList<KeyValuePair<XmpPropertyInfo, string>> Added)
+    IReadOnlyList<XmpEdit> Added)
 {
     /// <summary>Gets a value indicating whether the packet is edited, or created where there is none.</summary>
     public bool EditsPacket => Removed.Count > 0 || Added.Count > 0;

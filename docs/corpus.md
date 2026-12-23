@@ -332,6 +332,10 @@ exports `sources/exhibits-fr.html` with its links to the exhibits written relati
 (`derive_with_uri_base`), so that the rule that resolves a part's relative links against its own base has a real case.
 `build_corpus.py --links` rebuilds the two alone.
 
+**The report whose metadata pikepdf wrote (M07)** is `documents/archival/pikepdf-metadata-report-pdfa2b.pdf`: LibreOffice's
+archival report, its packet written anew through pikepdf (`derive_with_pikepdf_metadata`), which declares each property's
+namespace on the property itself, the PDF/A-2b claim's included. `build_corpus.py --metadata` rebuilds it alone.
+
 `derivedFrom` names, for each variant `build_corpus.py` derives, the source document — an entry of the manifest — and
 the function of the script that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said
 "derived from …"; `CorpusManifestSchemaTests` holds both to the manifest and to the script. The print driver's invoice,
