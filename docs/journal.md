@@ -7,6 +7,16 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-23 — Every options type has a fluent builder (ADR 69, [#1126])
+
+- **Asked by the maintainer** once M07 was open: options are built with fluent builders, those that exist included. ADR 69
+  records the form and the names, settled through questions: a builder per type over the immutable records, which stay; a
+  lambda wherever options are taken; dependency injection configured through the builder, in place of a function from options
+  to options; three descriptive values included.
+- **Against the recommendation**: chosen verbs rather than `With` and the property's name, so the builders are written by hand
+  and each new option's name is the maintainer's to settle; verbs of action for the save, the validator and the repair.
+- Paid under M07 by a session of its own; the options M07's slices add get their builders with them.
+
 ## 2026-12-23 — M07 opened, its public API settled (ADR 68)
 
 - Its thirteen slices are issues [#1110] to [#1122], its adversarial review [#1123], blocked by every slice and by the nine
@@ -6911,3 +6921,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1121]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1121
 [#1122]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1122
 [#1123]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1123
+[#1126]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1126
