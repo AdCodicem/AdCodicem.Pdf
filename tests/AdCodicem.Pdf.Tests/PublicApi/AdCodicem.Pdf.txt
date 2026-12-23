@@ -31,6 +31,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec) { }
         public AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Objects.PdfObjectId annotation, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec) { }
         public AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Documents.PdfRectangle area, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec) { }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfAttachment> AddRange(System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfAttachmentSpec> specs) { }
         public AdCodicem.Pdf.Documents.PdfAttachment? Find(string key) { }
         public System.Collections.Generic.IEnumerator<AdCodicem.Pdf.Documents.PdfAttachment> GetEnumerator() { }
         public void Remove(AdCodicem.Pdf.Documents.PdfAttachment attachment) { }
