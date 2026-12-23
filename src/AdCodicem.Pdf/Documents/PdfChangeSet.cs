@@ -54,7 +54,7 @@ internal sealed class PdfChangeSet
     /// </summary>
     public bool PagesMoved { get; private set; }
 
-    /// <summary>Gets a value indicating whether the trailer's <c>/Info</c> was set or removed (<see cref="PdfDocument.SetInfo"/>).</summary>
+    /// <summary>Gets a value indicating whether the trailer's <c>/Info</c> was set or removed (<see cref="PdfDocument.SetInfo"/>, <see cref="PdfDocument.RemoveInfo"/>).</summary>
     public bool InfoChanged { get; private set; }
 
     /// <summary>

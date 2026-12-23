@@ -51,6 +51,13 @@ internal static class AttachmentDocuments
             using var lent = new MemoryStream(Encoding.UTF8.GetBytes("lent and pinned"));
             _ = document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(40, 40, 60, 60), new PdfAttachmentSpec("pinned.txt", lent) { Description = "Pinned" });
 
+            // Files attached together, more than a leaf of the name tree holds, two of them under each name.
+            _ = document.Attachments.AddRange(Enumerable.Range(0, 70).Select(index =>
+                Spec(string.Create(CultureInfo.InvariantCulture, $"exhibit-{index / 2}.txt"), string.Create(CultureInfo.InvariantCulture, $"exhibit {index}")) with
+                {
+                    Collision = PdfAttachmentCollision.Rename,
+                }));
+
             var path = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"{prefix}-{mode}.pdf"));
 
             using (var stream = File.Create(path))

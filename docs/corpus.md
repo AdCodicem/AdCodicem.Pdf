@@ -218,7 +218,9 @@ read it yet.
 - `Corpus.Documents`, and every list the test model draws from it, holds the PDF files alone, so a test that opens each
   document needs no filter of its own; `Corpus.Files` holds every format. A test that reads the manifest raw filters on
   `format` itself. Each format has its own acceptance tests, in the milestone that reads it.
-- `build_corpus.py` asks qpdf, pikepdf and pyHanko about PDF entries only.
+- `build_corpus.py` asks qpdf, pikepdf and pyHanko about PDF entries only, and Pillow about the image files
+  (`record_image`): the sizes and the orientation the file stores, though Pillow turns a TIFF when it decodes it, and
+  the first image alone of an animated PNG. `PillowRefereeTests` hears Pillow again in CI.
 - What is written from a standard rather than received — M10's barcode payload set — is test data in
   `tests/AdCodicem.Pdf.TestSupport`, not a corpus document.
 
@@ -365,9 +367,37 @@ archival report, its packet written anew through pikepdf (`derive_with_pikepdf_m
 namespace on the property itself, the PDF/A-2b claim's included. `build_corpus.py --metadata` rebuilds it alone.
 
 `derivedFrom` names, for each variant `build_corpus.py` derives, the source document — an entry of the manifest — and
-the function of the script that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said
+the function of the script, or of `corpus_images.py`, that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said
 "derived from …"; `CorpusManifestSchemaTests` holds both to the manifest and to the script. The print driver's invoice,
 scrubbed of its author by `build_word.ps1` from an output the corpus does not hold, is derived without one.
+
+**The image files (M07)** live under `documents/scan/` and `vendor/pngsuite/`:
+
+- `build/corpus_images.py` makes 62 from our own drawing and from the pages of a public-domain scan the corpus holds
+  (`vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf`), with Pillow, OpenJPEG and libtiff's `tiffcp`:
+  JPEGs in the eight EXIF orientations, with a JFIF density and without a JFIF segment, in gray, CMYK and YCCK, and with
+  an ICC profile in three segments; PNGs with a profile, with chromaticities, animated and turned; TIFFs in every
+  compression copiers use, in strips, tiles and separate planes, in both bit and byte orders and both photometric
+  interpretations; JPEG 2000 files and a raw codestream. `build_corpus.py --images` rebuilds them alone, byte for byte
+  under the same pins, and records what Pillow reads in every committed image.
+- `vendor/pngsuite/` is Willem van Schaik's PngSuite: every color type, bit depth, interlacing and transparency, and
+  files damaged on purpose. The seven files whose text names the author's e-mail address, and the logo, are left out.
+- `remote/exif-orientation-examples/` holds one photograph in the orientations 0 to 8. Its repository is under the MIT
+  license, but the photograph is a third party's, so it is fetched rather than committed.
+
+**The pieces that link to one another, the portfolio and the scan batch (M07)**, which `build_corpus.py --pieces`
+rebuilds alone:
+
+- `libreoffice-linked-pleading-fr.pdf` and `libreoffice-linked-contract-fr.pdf`, under `documents/contract/`, link by
+  `GoToR`; `chromium-linked-letter-fr.pdf` links to both by `file:` URIs with `#page=` and `#nameddest=`. Each names the
+  others by their corpus file names, in one folder. LibreOffice writes a link to `#page=2` as the named destination
+  `page3D2`, which no document defines; the file is kept as it writes it, and
+  `qpdf-linked-pleading-fr-page-destinations.pdf` is the same pleading with explicit page numbers there. The pleading's
+  third piece, `constat-a-venir.pdf`, is in no set on purpose.
+- `qpdf-portfolio-fr-folders.pdf`, beside them, makes the exhibits list the cover of a portfolio: six members, two of
+  them no PDF, in folders nested and side by side, compressed and not, under a schema with a hidden field and a sort.
+- `documents/scan/qpdf-scan-batch-blank-separators.pdf` holds three scanned documents with a blank page after the first,
+  without content, and after the second, whose content paints nothing.
 
 ## Use-case categories
 
@@ -418,7 +448,7 @@ set, as in CI, a referee that cannot start fails it.
 | Container | Tools | Pinned by | Helpers |
 |---|---|---|---|
 | `RefereeContainer` | qpdf; poppler's `pdfinfo`, `pdftotext`, `pdffonts` and `pdfsig` (NSS, an empty database, `-nocert`); MuPDF's `mutool` | Alpine 3.21's packages, a stable branch | `PopplerReferee`, `PdfsigReferee`, `MutoolReferee`, and `RunAsync` for qpdf |
-| `PythonRefereeContainer` | pikepdf, pyHanko | `Referees/requirements.txt`: every package at an exact version, built wheels only, over Alpine 3.21's Python | `PikepdfReferee`, `PyHankoReferee` |
+| `PythonRefereeContainer` | pikepdf, pyHanko, Pillow | `Referees/requirements.txt`: every package at an exact version, built wheels only, over Alpine 3.21's Python | `PikepdfReferee`, `PyHankoReferee`, `PillowReferee` |
 | `VeraPdfContainer` | veraPDF | The consortium's `verapdf/cli` image, by tag and digest | `VeraPdfReferee` |
 | `PdfJsRefereeContainer` | pdf.js (`pdfjs-dist` under Node) | `Referees/pdfjs/package.json` at an exact version and its lock, `npm ci` without scripts or the optional canvas binding, over Alpine 3.21's Node | `PdfJsReferee` |
 

@@ -26,6 +26,7 @@ Producer:       Skia/PDF m141; pyHanko 0.38.2
 CreationDate:   D:20260913125214+00'00'
 ModDate:        D:20260302100000Z
 Pages:          2
+Bookmarks:      0
 Attachments:    0
 Revisions:      2
 Signatures:     1

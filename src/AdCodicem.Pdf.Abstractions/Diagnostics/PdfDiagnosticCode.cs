@@ -824,6 +824,14 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitProfileDecode = Known(PdfDiagnosticCodes.LimitProfileDecode);
 
     /// <summary>
+    /// The outline holds more than <see cref="Documents.PdfReaderLimits.MaxOutlineLength"/> characters, every object it
+    /// is read from counted, when it is read as a value (<see cref="Documents.IPdfDocument.Outline"/>): it is read up to the item
+    /// that passes the bound, the rest left out. Warning, with no position, reported once each time the outline is read.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitOutline = Known(PdfDiagnosticCodes.LimitOutline);
+
+    /// <summary>
     /// A full rewrite removed the catalog's <c>/Version</c>, which named a version lower than the one the header it wrote
     /// names — a reader takes the later of the two (ISO 32000-1, 7.7.2), and a lower one only misleads a tool that reads the
     /// catalog alone (#240) —, or a later one ISO 32000 does not define, which the save read as the version it wrote
@@ -1053,6 +1061,15 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode NameTreeEntriesIgnored = Known(PdfDiagnosticCodes.NameTreeEntriesIgnored);
+
+    /// <summary>
+    /// The outline holds items its reading leaves out (<see cref="Documents.IPdfDocument.Outline"/>): one met again — a loop, or
+    /// an item two others lead to, kept where it is met first —, one that is no dictionary, or one written inside another item
+    /// rather than as an object of its own (ISO 32000-1, Table 153). What only such an item leads to is left out with it.
+    /// Warning, with no position, its message counting each kind, reported once each time the outline is read.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode OutlineItemsIgnored = Known(PdfDiagnosticCodes.OutlineItemsIgnored);
 
     /// <summary>Gets whether the code is one of the <c>limit.*</c> codes, under which a guard reached is reported.</summary>
     internal bool IsLimit => Value.StartsWith("limit.", StringComparison.Ordinal);

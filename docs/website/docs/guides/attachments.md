@@ -101,6 +101,17 @@ The file takes its name as its key unless `Key` gives another. A key the documen
 `Collision` is `PdfAttachmentCollision.Rename`, which takes the first free key of the form `name~2`, `name~3`; the file
 keeps its name either way.
 
+## Attach many files
+
+Each `Add` costs what the document already holds, so a loop over hundreds of files costs the square of their number.
+`AddRange` attaches them in one edit, all or none, and gives the attachments in the order of the files:
+
+```csharp
+document.Attachments.AddRange(Directory.EnumerateFiles("annexes").Order(StringComparer.Ordinal)
+    .Select(path => new PdfAttachmentSpec(Path.GetFileName(path), () => File.OpenRead(path))));
+document.Save("case-file.pdf");
+```
+
 ## Associate an invoice's XML with the document
 
 A Factur-X or ZUGFeRD invoice, and PDF/A-3, ask that the XML be an *associated file*: listed in the catalog's `/AF` with a
