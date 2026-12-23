@@ -659,7 +659,7 @@ internal static class PageAssemblyWriter
         void Begin(PdfDocument document)
         {
             plan = CrossReferencePlan.For(document, document.Catalog ?? new PdfDictionary(0), options, diagnostics);
-            var number = Version(prelude.Versions, basePart, options, plan, diagnostics);
+            var number = Version(prelude.Versions, basePart, options, plan, diagnostics, settings.Outline);
             version = PdfVersionRequirements.Format(number);
             writer = new PdfWriter(
                 output,
@@ -871,9 +871,10 @@ internal static class PageAssemblyWriter
     /// <summary>
     /// Gives the version written (ADR 40): the caller's choice, or else what the base, part <paramref name="basePart"/>, needs,
     /// raised to the highest any part needs — the version it declares, its developer extensions, what the cross-reference plan
-    /// asks — where that is later, and the raise reported, naming the part and what needs it.
+    /// asks — or <paramref name="outline"/>, the caller's, does where that is later, and the raise reported, naming the part and
+    /// what needs it.
     /// </summary>
-    private static int Version(VersionNeed[] needs, int basePart, PdfSaveOptions options, CrossReferencePlan plan, PdfDiagnostics diagnostics)
+    private static int Version(VersionNeed[] needs, int basePart, PdfSaveOptions options, CrossReferencePlan plan, PdfDiagnostics diagnostics, PdfOutline? outline = null)
     {
         var minimum = 10;
         var needing = 0;
@@ -895,6 +896,11 @@ internal static class PageAssemblyWriter
             }
         }
 
+        if (outline is not null && OutlineLayout.Needs(outline) is var given && given.Version > minimum)
+        {
+            (minimum, needing, cause) = (given.Version, -1, given.Cause);
+        }
+
         var target = options.Version switch
         {
             PdfOutputVersion.Pdf17 => 17,
@@ -907,7 +913,7 @@ internal static class PageAssemblyWriter
             return target;
         }
 
-        var where = needs.Length > 1 ? string.Create(CultureInfo.InvariantCulture, $"in part {needing}, ") : string.Empty;
+        var where = needs.Length > 1 && needing >= 0 ? string.Create(CultureInfo.InvariantCulture, $"in part {needing}, ") : string.Empty;
         diagnostics.Add(
             PdfDiagnosticSeverity.Information,
             PdfDiagnosticCode.WriteVersionRaised,

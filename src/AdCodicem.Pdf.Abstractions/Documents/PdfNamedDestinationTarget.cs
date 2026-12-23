@@ -16,4 +16,16 @@ public sealed record PdfNamedDestinationTarget : PdfOutlineTarget
     /// target a caller makes.
     /// </summary>
     public PdfDestination? Destination { get; internal init; }
+
+    /// <summary>
+    /// Tells whether <paramref name="other"/> opens the destination of the same name. Where the name led is the document's to
+    /// say, and takes no part in it.
+    /// </summary>
+    /// <param name="other">The target to compare with.</param>
+    /// <returns>Whether the two are equal.</returns>
+    public bool Equals(PdfNamedDestinationTarget? other) => other is not null && Name == other.Name;
+
+    /// <summary>Gives a hash of the name.</summary>
+    /// <returns>The hash.</returns>
+    public override int GetHashCode() => Name.GetHashCode(StringComparison.Ordinal);
 }

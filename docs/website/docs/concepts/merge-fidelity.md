@@ -61,7 +61,8 @@ keep. [M06](/project/milestones/M06) gives the policy of every entry; they fall 
 | Left out | Signature material, usage rights, a portfolio's collection, and any entry no policy names | They are true of a part as it was signed or packaged, or nothing says what they mean in another document. An entry no policy names is still the base's, and each other part's is reported by name |
 
 Bookmarks follow their part: each part's outline is kept at the top level, put under a bookmark titled for the part — what
-a case file wants, and the default —, or left out, as the caller chooses for each part.
+a case file wants, and the default —, or left out, as the caller chooses for each part. An outline the caller gives takes the
+place of them all ([Edit bookmarks](../guides/outlines.md)).
 
 ## Forms
 

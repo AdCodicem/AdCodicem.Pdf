@@ -95,7 +95,8 @@ internal static class PageLabelEditor
         document.SetObject(catalogId, changed);
     }
 
-    private static PdfObjectId? CatalogId(PdfDocument document) =>
+    /// <summary>Gives the object the catalog of <paramref name="document"/> is; null where the trailer leads to none.</summary>
+    internal static PdfObjectId? CatalogId(PdfDocument document) =>
         document.Trailer.GetRaw(PdfName.Root) is PdfReference root && root.Target() is var id && document.GetObject(id) is PdfDictionary
             ? id
             : null;

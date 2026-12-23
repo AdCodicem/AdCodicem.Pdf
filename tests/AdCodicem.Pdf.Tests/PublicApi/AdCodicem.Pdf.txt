@@ -71,6 +71,7 @@ namespace AdCodicem.Pdf.Documents
         public System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.PdfSaveResult> SaveAsync(string path, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
         public void SetInfo(AdCodicem.Pdf.Objects.PdfDictionary info) { }
         public void SetObject(AdCodicem.Pdf.Objects.PdfObjectId id, AdCodicem.Pdf.Objects.PdfObject value) { }
+        public void SetOutline(AdCodicem.Pdf.Documents.PdfOutline outline) { }
     }
     public sealed class PdfPageCollection : AdCodicem.Pdf.Documents.IPdfPageCollection, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.Generic.IReadOnlyCollection<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.IEnumerable
     {

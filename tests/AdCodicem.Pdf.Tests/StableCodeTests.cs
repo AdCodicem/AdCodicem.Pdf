@@ -58,7 +58,8 @@ public sealed class StableCodeTests
 
         codes.Should().OnlyContain(code => code.Contains('.') && StableCode.IsWellFormed(code));
         codes.Should().OnlyHaveUniqueItems("a code names one thing: an operation's codes and a rule's identifiers are disjoint from the reader's codes");
-        PdfOperationCode.KnownValues.Should().OnlyContain(code => code.Value.StartsWith("assembly.", StringComparison.Ordinal) || code.Value.StartsWith("image.", StringComparison.Ordinal));
+        string[] families = ["assembly.", "outline.", "image."];
+        PdfOperationCode.KnownValues.Should().OnlyContain(code => families.Any(family => code.Value.StartsWith(family, StringComparison.Ordinal)));
     }
 
     [Fact]

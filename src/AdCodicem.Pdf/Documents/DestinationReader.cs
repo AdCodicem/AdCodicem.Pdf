@@ -91,6 +91,24 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
     public static string KeyOf(PdfObject name) => name is PdfName named ? named.Value : DestinationMap.Key((PdfString)name);
 
     /// <summary>
+    /// Gives what names the destination whose name reads as <paramref name="text"/>, as the document holds it: a string of the
+    /// bytes the <c>/Dests</c> name tree has, which a viewer compares, or else the name the catalog's <c>/Dests</c> has. One the
+    /// document lacks is named by the text itself.
+    /// </summary>
+    public PdfObject KeyFor(string text)
+    {
+        _stringsByText ??= ByText(_strings ??= Strings());
+
+        if (_stringsByText.TryGetValue(text, out var read))
+        {
+            return new PdfString(System.Text.Encoding.Latin1.GetBytes(read.Key));
+        }
+
+        _namesByText ??= ByText(_names ??= Names());
+        return _namesByText.TryGetValue(text, out read) ? PdfName.Get(read.Key) : PdfString.FromText(text);
+    }
+
+    /// <summary>
     /// Gives where the named destination <paramref name="name"/>, a name or a string, leads; null for nowhere.
     /// </summary>
     private PdfDestination? Named(PdfObject name)
