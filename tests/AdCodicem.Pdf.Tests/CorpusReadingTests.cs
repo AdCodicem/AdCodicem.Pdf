@@ -47,6 +47,9 @@ public class CorpusReadingTests
         AttributesToSkip = 0,
     };
 
+    /// <summary>The folders of the corpus that hold documents, rather than what they are built from.</summary>
+    private static readonly string[] DocumentFolders = ["documents", "vendor", "private", "remote"];
+
     [Fact]
     public void The_corpus_manifest_describes_every_document_present()
     {
@@ -61,6 +64,23 @@ public class CorpusReadingTests
 
         // A document nobody asserts anything about is not part of the corpus, it is clutter.
         described.Should().Equal(onDisk);
+    }
+
+    [Fact]
+    public void The_corpus_manifest_describes_every_file_of_another_format_present()
+    {
+        // In the folders documents live in alone: sources/ holds images and XML of its own, which are inputs.
+        var onDisk = DocumentFolders
+            .Select(folder => Path.Combine(Corpus.Root, folder))
+            .Where(Directory.Exists)
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*", EveryFile))
+            .Where(path => Corpus.Extensions.Any(format =>
+                format.Key != Corpus.Pdf && format.Value.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)))
+            .Select(path => Path.GetRelativePath(Corpus.Root, path).Replace(Path.DirectorySeparatorChar, '/'))
+            .Order()
+            .ToList();
+
+        Corpus.Files.Where(file => file.Format != Corpus.Pdf).Select(file => file.File).Order().Should().Equal(onDisk);
     }
 
     [Fact]
@@ -156,7 +176,7 @@ public class CorpusReadingTests
         // documents are never committed, so their weight is nobody's download.
         const long Threshold = 2_000_000;
 
-        var oversized = Corpus.Documents
+        var oversized = Corpus.Files
             .Where(document => document.Origin != "remote" && !document.File.StartsWith("private/", StringComparison.Ordinal))
             .Where(document => new FileInfo(Corpus.PathOf(document.File)).Length > Threshold)
             .Select(document => document.File);

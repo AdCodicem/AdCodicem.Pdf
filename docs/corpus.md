@@ -86,7 +86,7 @@ tests/corpus/
                          one folder each, with its license and SOURCE
     ocr/                 OCR sidecars (hOCR, ALTO, TSV) of committed scans, with the engine's version (M22)
   build/                 the generation scripts and their recorded producer versions
-  documents/             the committed PDF files, by category
+  documents/             the committed files, by category
   vendor/                third-party files, by source, with NOTICE and LICENSES/ for their terms
   remote/                documents fetched on demand by build/fetch_remote.py (ADR 32); ignored by git
   referee/               reports of a referee that cannot run in CI, each bound to the SHA-256 it judged (M29)
@@ -175,7 +175,7 @@ certified at P=2, then a field filled and a countersignature added:
 `expect` grows as milestones land, each adding its fields and their schema in the slice that first needs them: page
 count and repair status from M01, validation findings from M02, round-trip fidelity from M03, revisions and signatures
 — pyHanko's coverage and modification levels — and `derivedFrom` from M04, repaired-equals-original from M05,
-attachments, form fields, page labels and merge invariants from M06, the formats beyond PDF from M07 (below),
+attachments, form fields, page labels and merge invariants from M06, a block per format beyond PDF, defined in M07 (below),
 annotations and layers from M11, the PDF/UA claim beside the PDF/A one from M13, Factur-X facts from M14, extracted
 text — reading order, tables, images, hidden text, textless pages — from M15, encryption from M16, detections and
 disclosure findings from M19, conformance verdicts from M20 — one list of every claim a document makes, PDF/A and
@@ -187,12 +187,40 @@ referee — qpdf, pikepdf, poppler, MuPDF, veraPDF, pyHanko, EU DSS, KoSIT's val
 library is fixed, or the expectation is corrected with the reason recorded in the commit message.
 
 **Formats other than PDF.** Image files (M07), XML invoices (M14), FDF and XFDF (M16), messages (M18) and DOCX (M31)
-are corpus inputs too, and one manifest describes them all (the maintainer's decision of 2026-09-27): M07 adds a
-`format` field — `pdf` when absent —, file patterns keyed on it and one expectation block per format, and every PDF
-acceptance test filters on it. A non-PDF file follows the provenance, license, personal-data and size rules a PDF
-does, lives where a PDF of its origin would, and when remote is fetched and verified by the same `fetch_remote.py`.
-What is written from a standard rather than received — M10's barcode payload set — is test data in
-`tests/AdCodicem.Pdf.TestSupport`, not a corpus document.
+are corpus inputs too, and one manifest describes them all (the maintainer's decision of 2026-09-27). An entry's
+`format` says what its file is — `pdf` when absent —; the file's extension follows it, and so does what `expect` may
+hold: a PDF's fields for a PDF, the block of its format alone for any other, with `unsupported` where the library cannot
+read it yet.
+
+| `format` | Extensions | Block in `expect` | Independent tool | From |
+|---|---|---|---|---|
+| `jpeg` | `.jpg`, `.jpeg` | `image`: each frame's size in pixels, mode, resolution and orientation | Pillow | M07 |
+| `png` | `.png` | `image` | Pillow | M07 |
+| `tiff` | `.tif`, `.tiff` | `image` | Pillow | M07 |
+| `jp2` | `.jp2`, `.j2k` (a raw codestream), `.jpx` | `image` | Pillow | M07 |
+| `xml` | `.xml` | `invoice`: its syntax, its profile and whether it is accepted | KoSIT's validator | M14 |
+| `fdf`, `xfdf` | `.fdf`, `.xfdf` | `exchange`: its fields and their values | Chosen by M16 | M16 |
+| `eml`, `msg` | `.eml`, `.msg` | `message`: headers, body strings, attachments with their SHA-256 | Python's `email`, `olefile` | M18 |
+| `docx` | `.docx` | `docx`: headings, tables, and the PDF Word made of the same version | Chosen by M31 | M31 |
+
+```jsonc
+"file": "documents/scan/a-photograph.jpg",
+"format": "jpeg",
+"expect": {
+  "image": { "frames": [ { "width": 640, "height": 480, "mode": "RGB", "resolution": [300, 300], "orientation": 6 } ] }
+}
+```
+
+- A milestone may add fields to its own block with its first files, and never changes another's.
+- A non-PDF file follows the provenance, license, personal-data and size rules a PDF does, lives where a PDF of its
+  origin would — `documents/<use-case>/`, `vendor/<source>/`, `remote/<source>/` —, and when remote is fetched and
+  verified by the same `fetch_remote.py`. `CorpusReadingTests` fails on one no entry describes.
+- `Corpus.Documents`, and every list the test model draws from it, holds the PDF files alone, so a test that opens each
+  document needs no filter of its own; `Corpus.Files` holds every format. A test that reads the manifest raw filters on
+  `format` itself. Each format has its own acceptance tests, in the milestone that reads it.
+- `build_corpus.py` asks qpdf, pikepdf and pyHanko about PDF entries only.
+- What is written from a standard rather than received — M10's barcode payload set — is test data in
+  `tests/AdCodicem.Pdf.TestSupport`, not a corpus document.
 
 Five fields serve that rule:
 

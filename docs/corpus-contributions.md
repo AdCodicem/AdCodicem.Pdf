@@ -78,8 +78,8 @@ W13 onwards were drawn on 2026-09-27 from the milestones' own gaps (*Gaps by mil
 once, what only a contribution or a public source can bring. Several are public material we fetch ourselves —
 W16, W18, W19, W20 —, where a pointer to a source under an attribution-only license is worth as much as the
 file. The image files, DOCX, standalone XML and messages of W13, W15, W16 and W17 enter the corpus through the
-manifest's `format` field, which the maintainer decided on 2026-09-27 and M07 adds for every format at once —
-images, XML invoices, FDF and XFDF, messages, DOCX (`docs/corpus.md`).
+manifest's `format` field, which M07 added for every format at once — images, XML invoices, FDF and XFDF, messages,
+DOCX (`docs/corpus.md`).
 
 Nothing here needs to be pretty, recent, or a good example. A file is interesting because of how it was
 made, not because of what it says.
@@ -178,7 +178,7 @@ goes under `tests/corpus/vendor/<source>/` instead, described in the same manife
 attribution-only license recorded in `tests/corpus/NOTICE` (ADR 23).
 
 An image file, an XML invoice, an FDF or XFDF file, an e-mail or a DOCX goes in the same places, under the same
-rules, once M07 has given the manifest its `format` field; until then, hand it over and say what it is. A
+rules; its entry names its `format`, and its expectations are that format's (`docs/corpus.md`). A
 stylesheet, an HTML template, a test suite or an ICC profile someone else wrote is an input rather than a
 document: it goes under `tests/corpus/sources/third-party/<name>/`, as `docs/corpus.md` says.
 

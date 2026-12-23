@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -158,6 +159,111 @@ public partial class CorpusManifestSchemaTests
         Properties(definition).Should().BeEquivalentTo(ModelProperties(model));
     }
 
+    [Theory]
+    [InlineData("imageExpectation", typeof(CorpusImage))]
+    [InlineData("imageFrame", typeof(CorpusImageFrame))]
+    [InlineData("invoiceExpectation", typeof(CorpusInvoice))]
+    [InlineData("exchangeExpectation", typeof(CorpusExchange))]
+    [InlineData("exchangeField", typeof(CorpusExchangeField))]
+    [InlineData("messageExpectation", typeof(CorpusMessage))]
+    [InlineData("messageAttachment", typeof(CorpusMessageAttachment))]
+    [InlineData("docxExpectation", typeof(CorpusDocx))]
+    [InlineData("docxHeading", typeof(CorpusDocxHeading))]
+    [InlineData("docxTable", typeof(CorpusDocxTable))]
+    public void The_schema_describes_what_the_model_reads_of_the_other_formats(string definition, Type model)
+    {
+        Properties(definition).Should().BeEquivalentTo(ModelProperties(model));
+    }
+
+    [Fact]
+    public void The_schema_admits_the_formats_the_model_knows_and_no_other()
+    {
+        var formats = Definition("document")["properties"]!["format"]!["enum"]!.AsArray().Select(value => value!.GetValue<string>());
+
+        formats.Should().BeEquivalentTo(Corpus.Extensions.Keys);
+    }
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public void A_file_of_each_format_has_that_format_s_extensions_and_no_other_wherever_it_lives(string format)
+    {
+        foreach (var (owner, extensions) in Corpus.Extensions)
+        {
+            foreach (var extension in extensions)
+            {
+                foreach (var sound in new[]
+                {
+                    Sample(format).With(entry => entry["file"] = $"documents/scan/a-file{extension}"),
+                    Sample(format).With(entry => entry["file"] = $"vendor/somewhere/a-file{extension}"),
+                    Sample(format).With(entry => entry["file"] = $"private/Pièces 2026/Un fichier{extension}"),
+                    AsRemote(Sample(format), $"remote/somewhere/a-file{extension}"),
+                })
+                {
+                    var problems = Problems(Manifest(sound));
+
+                    if (owner == format)
+                    {
+                        problems.Should().BeEmpty($"{sound["file"]} is a file of format {format}");
+                    }
+                    else
+                    {
+                        problems.Should().ContainSingle($"{sound["file"]} is no file of format {format}").Which.Should().StartWith("/documents/0/file: pattern: ");
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public void A_file_of_each_format_carries_its_own_expectation_block_alone(string format)
+    {
+        var own = Sample(format)["expect"]!.AsObject();
+
+        foreach (var other in Corpus.Extensions.Keys)
+        {
+            foreach (var (name, value) in Sample(other)["expect"]!.AsObject().Where(field => !own.ContainsKey(field.Key)))
+            {
+                Problems(Manifest(Sample(format).With(entry => entry["expect"]![name] = value!.DeepClone())))
+                    .Should().NotBeEmpty($"'{name}' says nothing of a file of format {format}");
+            }
+        }
+
+        Problems(Manifest(Sample(format).With(entry => entry["expect"] = new JsonObject())))
+            .Should().Contain(problem => problem.Contains("/expect: required: ", StringComparison.Ordinal), $"nothing would be asserted of a file of format {format}");
+    }
+
+    [Fact]
+    public void The_model_reads_each_format_and_gives_the_pdf_tests_the_pdf_files_alone()
+    {
+        var samples = Corpus.Extensions.Keys.Select(Sample).ToArray<JsonNode>();
+        using var manifest = new MemoryStream(Encoding.UTF8.GetBytes(new JsonObject { ["documents"] = new JsonArray(samples) }.ToJsonString()));
+
+        var files = Corpus.Parse(manifest);
+
+        files.Select(file => file.Format).Should().Equal(Corpus.Extensions.Keys, "an entry that names no format is a PDF");
+        Corpus.PdfAmong(files).Should().ContainSingle().Which.File.Should().Be("documents/invoice/an-invoice.pdf");
+        var expect = files.ToDictionary(file => file.Format, file => file.Expect);
+        expect["tiff"].Image!.Frames.Should().ContainSingle().Which.Orientation.Should().Be(6);
+        expect["xml"].Invoice!.Accepted.Should().BeTrue();
+        expect["xfdf"].Exchange!.Fields.Select(field => field.Value?.ValueKind).Should().Equal(JsonValueKind.String, JsonValueKind.Array, null);
+        expect["msg"].Message!.Attachments.Select(attachment => attachment.Name).Should().Equal("piece-1.pdf", null);
+        expect["docx"].Docx!.Tables.Should().ContainSingle().Which.Columns.Should().Be(3);
+    }
+
+    [Fact]
+    public void The_pdf_tests_read_every_pdf_of_the_manifest_and_no_other_file()
+    {
+        // Read raw, so that a mistake of the model's filter does not hide itself: what the PDF tests read is what their
+        // file names say is a PDF, fetched or committed.
+        using var manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Corpus.Root, "manifest.json")));
+        var pdfs = manifest.RootElement.GetProperty("documents").EnumerateArray()
+            .Select(entry => entry.GetProperty("file").GetString()!)
+            .Where(file => file.EndsWith(".pdf", StringComparison.Ordinal) && File.Exists(Corpus.PathOf(file)));
+
+        Corpus.Paths.Where(file => !file.StartsWith("private/", StringComparison.Ordinal)).Should().Equal(pdfs);
+    }
+
     [Fact]
     public void Every_committed_document_carries_pyhanko_s_revisions_and_each_signature_closes_one_of_them()
     {
@@ -205,9 +311,9 @@ public partial class CorpusManifestSchemaTests
         // What the schema cannot see across entries and files: the source is an entry, and the transformation a
         // function of the script that writes the variant.
         var script = File.ReadAllText(Path.Combine(Corpus.Root, "build", "build_corpus.py"));
-        var files = Corpus.Documents.Select(document => document.File).ToHashSet(StringComparer.Ordinal);
+        var files = Corpus.Files.Select(document => document.File).ToHashSet(StringComparer.Ordinal);
 
-        foreach (var document in Corpus.Documents.Where(document => document.DerivedFrom is not null))
+        foreach (var document in Corpus.Files.Where(document => document.DerivedFrom is not null))
         {
             var derivation = document.DerivedFrom!;
             files.Should().Contain(derivation.File, $"{document.File} is derived from a document of the corpus");
@@ -274,7 +380,7 @@ public partial class CorpusManifestSchemaTests
             }
         }
 
-        foreach (var document in Corpus.Documents)
+        foreach (var document in Corpus.Files)
         {
             foreach (var test in document.Expect.UnsupportedTests ?? [])
             {
@@ -282,6 +388,8 @@ public partial class CorpusManifestSchemaTests
             }
         }
     }
+
+    public static TheoryData<string> Formats => [.. Corpus.Extensions.Keys];
 
     public static TheoryData<string> AcceptedEntries => [.. Accepted.Keys];
 
@@ -335,6 +443,28 @@ public partial class CorpusManifestSchemaTests
         {
             entry["expect"]!["catalogRecoverable"] = false;
             entry["expect"]!["pages"] = null;
+        }),
+        ["an image derived from a scan"] = () => Derived().With(entry =>
+        {
+            entry["file"] = "documents/scan/a-scan.tif";
+            entry["format"] = "tiff";
+            entry["expect"] = Sample("tiff")["expect"]!.DeepClone();
+        }),
+        ["a page derived from an image"] = () => Derived().With(entry => entry["derivedFrom"]!["file"] = "documents/scan/a-scan.tif"),
+        ["a file of another format the library cannot read yet"] = () => Sample("jp2").With(entry =>
+        {
+            entry["expect"]!["unsupported"] = "M07: slice 9 reads it.";
+            entry["expect"]!["unsupportedTests"] = new JsonArray("Every_jpeg_2000_becomes_a_page_without_re_encoding");
+        }),
+        ["an image that states neither resolution nor orientation"] = () => Sample("png").With(entry =>
+        {
+            Frame(entry).Remove("resolution");
+            Frame(entry).Remove("orientation");
+        }),
+        ["an invoice KoSIT has no scenario for"] = () => Sample("xml").With(entry =>
+        {
+            entry["expect"]!["invoice"]!.AsObject().Remove("accepted");
+            entry["expect"]!["invoice"]!["notJudged"] = "No scenario matches ZUGFeRD 1.";
         }),
         ["a derived document and its source"] = Derived,
         ["a derived document whose source is not in the corpus, which another script writes"] = () => Derived().With(entry =>
@@ -607,6 +737,34 @@ public partial class CorpusManifestSchemaTests
         ["a path with an empty segment"] = (() => Committed().With(entry => entry["file"] = "documents//an-invoice.pdf"), "not"),
         ["a private path climbing out"] = (() => Committed().With(entry => entry["file"] = "private/../../elsewhere.pdf"), "not"),
 
+        // Formats.
+        ["a format the manifest does not know"] = (() => Sample("png").With(entry => entry["format"] = "gif"), "enum"),
+        ["a PDF under the format of an image"] = (() => Sample("png").With(entry => entry["file"] = "documents/scan/a-file.pdf"), "pattern"),
+        ["an image under no format"] = (() => Committed().With(entry => entry["file"] = "documents/scan/a-file.png"), "pattern"),
+        ["a reader limit on a file that is not a PDF"] = (() => Sample("png").With(entry =>
+            entry["readerLimits"] = new JsonObject { ["maxDecodedStreamLength"] = 536870912 }), "not"),
+        ["an image of no frame"] = (() => Sample("tiff").With(entry => entry["expect"]!["image"]!["frames"] = new JsonArray()), "minItems"),
+        ["an image without its height"] = (() => Sample("png").With(entry => Frame(entry).Remove("height")), "required"),
+        ["an image of no width"] = (() => Sample("png").With(entry => Frame(entry)["width"] = 0), "minimum"),
+        ["an orientation of 9"] = (() => Sample("jpeg").With(entry => Frame(entry)["orientation"] = 9), "maximum"),
+        ["a resolution of zero"] = (() => Sample("jpeg").With(entry => Frame(entry)["resolution"] = new JsonArray(0, 72)), "exclusiveMinimum"),
+        ["a resolution on one axis"] = (() => Sample("jpeg").With(entry => Frame(entry)["resolution"] = new JsonArray(72)), "minItems"),
+        ["an unknown key on a frame"] = (() => Sample("jpeg").With(entry => Frame(entry)["dpi"] = 72), "additionalProperties"),
+        ["an invoice in another syntax"] = (() => Sample("xml").With(entry => entry["expect"]!["invoice"]!["syntax"] = "edifact"), "enum"),
+        ["an invoice with neither a verdict nor the reason there is none"] = (() => Sample("xml").With(entry =>
+            entry["expect"]!["invoice"]!.AsObject().Remove("accepted")), "oneOf"),
+        ["an invoice with a verdict beside the reason there is none"] = (() => Sample("xml").With(entry =>
+            entry["expect"]!["invoice"]!["notJudged"] = "No scenario matches."), "oneOf"),
+        ["an exchanged field without its value"] = (() => Sample("fdf").With(entry =>
+            entry["expect"]!["exchange"]!["fields"]![0]!.AsObject().Remove("value")), "required"),
+        ["a message without its attachments, none included"] = (() => Sample("eml").With(entry =>
+            entry["expect"]!["message"]!.AsObject().Remove("attachments")), "required"),
+        ["an attachment whose SHA-256 is in capitals"] = (() => Sample("eml").With(entry =>
+            entry["expect"]!["message"]!["attachments"]![0]!["sha256"] = Hash.ToUpperInvariant()), "pattern"),
+        ["a heading at level 0"] = (() => Sample("docx").With(entry => entry["expect"]!["docx"]!["headings"]![0]!["level"] = 0), "minimum"),
+        ["a Word PDF that is not a PDF"] = (() => Sample("docx").With(entry =>
+            entry["expect"]!["docx"]!["wordPdf"] = "documents/report/a-report.docx"), "pattern"),
+
         // Remote documents.
         ["a remote document without a source"] = (() => Remote().With(entry => entry.Remove("source")), "required"),
         ["a remote document without its size"] = (() => Remote().With(entry => entry["source"]!.AsObject().Remove("bytes")), "required"),
@@ -690,6 +848,52 @@ public partial class CorpusManifestSchemaTests
             ["refereeCheckSucceeds"] = true,
         },
     };
+
+    /// <summary>A sound committed entry of <paramref name="format"/>, its own expectation block in <c>expect</c>.</summary>
+    private static JsonObject Sample(string format)
+    {
+        if (format == Corpus.Pdf)
+        {
+            return Committed();
+        }
+
+        var (block, value) = format switch
+        {
+            "jpeg" or "png" or "tiff" or "jp2" => ("image", """
+                {"frames":[{"width":640,"height":480,"mode":"RGB","resolution":[299.9994,300],"orientation":6}]}
+                """),
+            "xml" => ("invoice", """{"syntax":"cii","profile":"urn:cen.eu:en16931:2017","accepted":true}"""),
+            "fdf" or "xfdf" => ("exchange", """
+                {"fields":[{"name":"nom","value":"Dupont"},{"name":"options","value":["a","b"]},{"name":"date","value":null}]}
+                """),
+            "eml" or "msg" => ("message", $$"""
+                {"headers":{"Subject":"Pièces"},"bodyContains":["Bonjour"],
+                 "attachments":[{"name":"piece-1.pdf","sha256":"{{Hash}}"},{"name":null,"sha256":"{{Hash}}"}]}
+                """),
+            "docx" => ("docx", """
+                {"headings":[{"level":1,"text":"Rapport"}],"tables":[{"rows":4,"columns":3}],"wordPdf":"documents/report/a-report.pdf"}
+                """),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, "A format of the manifest needs a sample here."),
+        };
+
+        return Committed().With(entry =>
+        {
+            entry["file"] = $"documents/scan/a-file{Corpus.Extensions[format][0]}";
+            entry["format"] = format;
+            entry["expect"] = new JsonObject { [block] = JsonNode.Parse(value) };
+        });
+    }
+
+    private static JsonObject Frame(JsonObject entry) => entry["expect"]!["image"]!["frames"]![0]!.AsObject();
+
+    /// <summary><paramref name="sample"/> as a remote entry whose file is <paramref name="file"/>.</summary>
+    private static JsonObject AsRemote(JsonObject sample, string file) => sample.With(entry =>
+    {
+        entry["file"] = file;
+        entry["origin"] = "remote";
+        entry["license"] = "Usable, not redistributable";
+        entry["source"] = Source("https://example.org/a-file", bytes: 1024);
+    });
 
     private static JsonObject Derived() => Committed().With(entry =>
     {
@@ -789,7 +993,7 @@ public partial class CorpusManifestSchemaTests
         // empty one under additionalProperties.
         foreach (var error in node.Errors ?? new Dictionary<string, string>())
         {
-            if (error.Key is not ("" or "properties" or "items" or "allOf" or "$ref"))
+            if (error.Key is not ("" or "properties" or "items" or "allOf" or "then" or "else" or "$ref"))
             {
                 problems.Add($"{node.InstanceLocation}: {error.Key}: {error.Value}");
             }

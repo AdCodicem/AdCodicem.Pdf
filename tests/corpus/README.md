@@ -6,7 +6,7 @@ from, what the manifest promises and what closing a milestone requires — is in
 ```
 sources/          the HTML documents the corpus is generated from
 build/            the generation scripts and their pinned Python requirements
-documents/        the committed PDF files, by use case
+documents/        the committed files, by use case, PDF unless their entry says otherwise
 vendor/           third-party files, by source, used unmodified under the terms in NOTICE
 remote/           documents we may use but not redistribute, put there by build/fetch_remote.py (ADR 32);
                   ignored by git, never committed
@@ -98,6 +98,8 @@ handing it over, and which of the public and private corpora it belongs in.
    which diagnostics the reader must report, which validation findings it earns (`findings`, left out when
    none), and whatever later milestones will assert (text, attachments, form fields, conformance level). A valid document that exceeds a default reader limit also gets
    `readerLimits`, the limits it is opened with (`docs/corpus.md`).
+   A file that is not a PDF — an image, an XML invoice, an FDF or XFDF file, a message, a DOCX — names its `format`
+   beside `file`, and its `expect` holds that format's block instead (`docs/corpus.md`, *Formats other than PDF*).
 3. Establish the page count with an **independent tool**, never with our own reader — an expectation
    derived from the code under test proves nothing.
 4. Record the origin and the license. Contributed documents must carry no confidential content.

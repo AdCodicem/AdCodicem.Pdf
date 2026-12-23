@@ -2016,15 +2016,22 @@ def is_remote(entry: dict) -> bool:
     return entry.get("origin") == "remote"
 
 
+def is_pdf(entry: dict) -> bool:
+    """Whether the entry describes a PDF, the format of an entry that names none: qpdf and pyHanko judge no other."""
+    return entry.get("format", "pdf") == "pdf"
+
+
 def refresh_verdicts(entries: list[dict]) -> None:
     """
     Gives each document the referees' verdicts: qpdf's, recorded by the same command the integration tests run, and its
-    page labels, and pyHanko's revisions and signatures.
+    page labels, and pyHanko's revisions and signatures. A file of another format keeps its expectations as written.
     """
     for entry in entries:
         path = ROOT / entry["file"]
         if not path.exists():
             raise FileNotFoundError(f"{entry['file']} is in the manifest, but not in tests/corpus")
+        if not is_pdf(entry):
+            continue
         entry.setdefault("expect", {})["refereeCheckSucceeds"] = referee_check_succeeds(path)
         record_page_labels(entry, path)
         record_signatures(entry, path)
@@ -2052,9 +2059,8 @@ def write_manifest(versions: dict[str, str], entries: list[dict]) -> None:
 
     ours = sum(1 for entry in entries if is_ours(entry))
     remote = sum(1 for entry in entries if is_remote(entry))
-    committed = [path for path in ROOT.rglob("*.pdf")
-                 if not {"private", "remote"} & set(path.relative_to(ROOT).parts)]
-    total = sum(path.stat().st_size for path in committed)
+    total = sum((ROOT / entry["file"]).stat().st_size for entry in entries
+                if not is_remote(entry) and (ROOT / entry["file"]).exists())
     print(f"{len(entries)} documents: {ours} built here, {len(entries) - ours - remote} committed from elsewhere, "
           f"{remote} remote; {total / 1024 / 1024:.1f} MB committed")
     for name, version in versions.items():
@@ -2083,7 +2089,7 @@ def refresh_forms() -> int:
     filled = build_filled_forms(DOCUMENTS / "form" / "reportlab-subscription-form.pdf", versions)
     documents = replace_entries(documents, filled, lambda entry: is_ours(entry) and entry["file"].startswith(FILLED_PREFIX))
     for entry in documents:
-        if not is_remote(entry):
+        if not is_remote(entry) and is_pdf(entry):
             record_form_fields(entry, ROOT / entry["file"])
     write_manifest(versions, documents)
     return 0
