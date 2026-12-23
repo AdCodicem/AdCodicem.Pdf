@@ -152,30 +152,26 @@ internal static class SignatureDescriber
     /// <c>/UR</c> does, a document time stamp when its dictionary says so by its type or its subfilter, an approval otherwise.
     /// </summary>
     internal static PdfSignatureKind KindOf(FoundSignature signature, PdfDictionary dictionary, PdfName? subFilter) =>
-        signature.IsDocMdp || signature.IsUsageRights || signature.IsLegacyUsageRights
-            ? KindOf(signature, type: null, subFilter)
-            : KindOf(signature, dictionary.GetName(PdfName.Type), subFilter);
+        KindInPermissions(signature) ?? KindOf(dictionary.GetName(PdfName.Type), subFilter);
 
     /// <summary>
     /// The kind of a signature, as <see cref="KindOf(FoundSignature, PdfDictionary, PdfName?)"/> gives it, its dictionary's
     /// <c>/Type</c> given as <paramref name="type"/>, read as the caller reads names.
     /// </summary>
-    internal static PdfSignatureKind KindOf(FoundSignature signature, PdfName? type, PdfName? subFilter)
-    {
-        if (signature.IsDocMdp)
-        {
-            return PdfSignatureKind.Certification;
-        }
+    internal static PdfSignatureKind KindOf(FoundSignature signature, PdfName? type, PdfName? subFilter) =>
+        KindInPermissions(signature) ?? KindOf(type, subFilter);
 
-        if (signature.IsUsageRights || signature.IsLegacyUsageRights)
-        {
-            return PdfSignatureKind.UsageRights;
-        }
+    /// <summary>The kind the catalog's <c>/Perms</c> gives a signature, whatever its dictionary says; null when it names it as neither.</summary>
+    private static PdfSignatureKind? KindInPermissions(FoundSignature signature) =>
+        signature.IsDocMdp ? PdfSignatureKind.Certification
+        : signature.IsUsageRights || signature.IsLegacyUsageRights ? PdfSignatureKind.UsageRights
+        : null;
 
-        return DocTimeStamp.Equals(type) || Rfc3161.Equals(subFilter)
+    /// <summary>The kind the entries of a signature's dictionary give it.</summary>
+    private static PdfSignatureKind KindOf(PdfName? type, PdfName? subFilter) =>
+        DocTimeStamp.Equals(type) || Rfc3161.Equals(subFilter)
             ? PdfSignatureKind.DocumentTimestamp
             : PdfSignatureKind.Approval;
-    }
 
     /// <summary>
     /// Reads a <c>/ByteRange</c> in one pass: its integers when it is a direct array of direct integers, nothing otherwise. Its

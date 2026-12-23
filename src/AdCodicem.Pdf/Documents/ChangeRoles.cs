@@ -416,7 +416,7 @@ internal sealed class ChangeRoles
 
         if (value is PdfStream stream)
         {
-            PushParts(stream.Dictionary, new Pending(null, parts, item.Field, item.Owner, item.Container));
+            PushParts(stream.Dictionary, item with { Value = null, Kind = parts });
             return;
         }
 

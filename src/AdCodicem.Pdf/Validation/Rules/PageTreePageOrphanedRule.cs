@@ -121,8 +121,7 @@ internal sealed class PageTreePageOrphanedRule : IValidationRule
                 PdfValidationLocation.OfObject(id),
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Object {number} is a page, of /Type /Page with {(parent ? "a /Parent" : "a /Contents")}, that the page tree does not list: no reader shows it."),
-                remedy: null);
+                    $"Object {number} is a page, of /Type /Page with {(parent ? "a /Parent" : "a /Contents")}, that the page tree does not list: no reader shows it."));
         }
     }
 
