@@ -94,6 +94,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   saved to a stream with no directory named, it holds the revision in memory. The registration for dependency injection (`AddAdCodicemPdf`, [ADR 64](docs/adr/0064-every-service-is-an-interface-and-an-implementation.md))
   also reads the options from a configuration section the application hands over: its own settings, trusted, of which
   a key the options do not have is refused rather than ignored.
+- **An outline's JSON** (`PdfOutline.ToJson`, `WriteJson` and `FromJson`), which follows a published schema: the text
+  read may come from anywhere, and is bounded and checked as a document is.
 - **The `adpdf` command line** ([reference](https://adcodicem.github.io/AdCodicem.Pdf/reference/tool)): its
   arguments and a merge plan are the caller's, the files they name hostile like any document; it calls the public API above and nothing
   else. Its outputs are the standard output — text, or JSON following a published schema —, the standard error, the
