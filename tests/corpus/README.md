@@ -33,7 +33,7 @@ and say in the commit message why the corpus changed.
 
 ```bash
 pip install -r tests/corpus/build/requirements.txt
-apt-get install -y --no-install-recommends qpdf   # the referee that authors part of the manifest
+apt-get install -y --no-install-recommends qpdf libtiff-tools   # a referee, and the writer of the TIFF files
 python3 tests/corpus/build/build_corpus.py
 ```
 
@@ -70,6 +70,14 @@ dropped from the script leaves its old file behind, to delete by hand: the scrip
 from the committed originals, with qpdf and the packages of `requirements.txt`, and replaces their entries in place;
 the invoice's own five copies are rebuilt only with the invoice. A copy renamed or dropped from the script leaves its
 old file behind, to delete by hand; its entry goes once the file is gone.
+
+**Rebuilding the linked pieces, the portfolio and the scan batch only** — `python3 tests/corpus/build/build_corpus.py
+--pieces` — needs Chromium, LibreOffice, qpdf and the packages of `requirements.txt`, and replaces their six entries.
+
+**Rebuilding the image files only** — `python3 tests/corpus/build/build_corpus.py --images` — writes the files of
+`corpus_images.py` under `documents/scan/` again, with libtiff's `tiffcp` (Debian's `libtiff-tools`) and the packages of
+`requirements.txt`, replaces their entries, and records what Pillow reads in every committed image file. The same
+versions, which the manifest's `producers` states, give the same bytes.
 
 **Refreshing the referees' verdicts on committed documents only** — after adding a file under `vendor/` or
 `documents/` with its entry, or after a referee's pin moves — rebuilds nothing, and needs qpdf and the packages of
