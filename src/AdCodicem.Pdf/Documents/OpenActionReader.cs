@@ -27,7 +27,7 @@ internal static class OpenActionReader
 
             case PdfDictionary action:
                 var type = action.GetName(S);
-                return new PdfOpenAction(action, type, type == GoTo ? new DestinationReader(document).Read(action.GetRaw(D)) : null);
+                return new PdfOpenAction(action, type, type == GoTo && action.GetRaw(D) is { } held ? new DestinationReader(document).Read(held) : null);
 
             default:
                 return null;

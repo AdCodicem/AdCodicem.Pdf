@@ -55,7 +55,7 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
     /// Gives where <paramref name="value"/>, a go-to action's <c>/D</c> or an item's <c>/Dest</c>, leads: an explicit
     /// destination, or a named one looked up — its value an explicit destination, or a dictionary whose <c>/D</c> is one.
     /// </summary>
-    public PdfDestination? Read(PdfObject? value) => value?.Resolve() switch
+    public PdfDestination? Read(PdfObject value) => value.Resolve() switch
     {
         PdfArray array => Explicit(array),
         PdfName name => Named(name),
@@ -99,27 +99,27 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
 
         if (!_landed.TryGetValue(key, out var landed))
         {
-            landed = Memoized(
-                Value(key.Item1, key.Item2),
-                _values,
-                static (reader, value) => value is PdfDictionary dictionary
-                    ? reader.Memoized(dictionary.GetRaw(D), reader._explicit, static (inner, held) => inner.ExplicitOf(held))
-                    : reader.ExplicitOf(value));
+            landed = Value(key.Item1, key.Item2) is { } named
+                ? Memoized(named, _values, static (reader, value) => value is PdfDictionary dictionary ? reader.OfDictionary(dictionary) : reader.ExplicitOf(value))
+                : null;
             _landed.Add(key, landed);
         }
 
         return landed;
     }
 
+    private PdfDestination? OfDictionary(PdfDictionary dictionary) =>
+        dictionary.GetRaw(D) is { } value ? Memoized(value, _explicit, static (reader, held) => reader.ExplicitOf(held)) : null;
+
     private PdfDestination? ExplicitOf(PdfObject value) => value is PdfArray array ? Explicit(array) : null;
 
     /// <summary>Reads where <paramref name="value"/>, resolved, leads: once for each object it is read from.</summary>
     private PdfDestination? Memoized(
-        PdfObject? value, Dictionary<PdfObjectId, PdfDestination?> memo, Func<DestinationReader, PdfObject, PdfDestination?> read)
+        PdfObject value, Dictionary<PdfObjectId, PdfDestination?> memo, Func<DestinationReader, PdfObject, PdfDestination?> read)
     {
         if (value is not PdfReference reference)
         {
-            return value is null ? null : read(this, value);
+            return read(this, value);
         }
 
         if (!_chain.TryRecall(reference, memo, out var key, out var landed))

@@ -283,7 +283,7 @@ internal static class NameTreeReader
     }
 
     /// <summary>Gives each object a walk reads to the caller's weighing, if there is one, until it ends the walk.</summary>
-    private sealed class Weigher(Func<PdfObject, bool>? admit)
+    private sealed class Weigher(Func<PdfObject, bool>? admit = null)
     {
         /// <summary>Gets a value indicating whether the caller's weighing ended the walk.</summary>
         public bool Ended { get; private set; }

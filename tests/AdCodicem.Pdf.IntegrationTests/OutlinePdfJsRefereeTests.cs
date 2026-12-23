@@ -69,9 +69,12 @@ public class OutlinePdfJsRefereeTests(PdfJsRefereeContainer container)
 
         while (pending.TryPop(out var next))
         {
-            var page = next.Item.Target is { Kind: PdfOutlineTargetKind.Page or PdfOutlineTargetKind.NamedDestination, Destination: { } destination }
-                ? destination.Page.Value
-                : (int?)null;
+            var page = next.Item.Target switch
+            {
+                PdfPageTarget target => target.Destination.Page.Value,
+                PdfNamedDestinationTarget { Destination: { } destination } => destination.Page.Value,
+                _ => (int?)null,
+            };
             listed.Add(new(next.Item.Title, next.Depth, page));
             Push(next.Item.Children, next.Depth + 1);
         }

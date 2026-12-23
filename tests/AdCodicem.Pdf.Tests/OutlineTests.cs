@@ -194,7 +194,6 @@ public class OutlineTests
         var target = TargetOf("/Dest [4 0 R /XYZ 10 700 1.5]");
 
         target.Should().Be(PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.Create("XYZ"), Left = 10, Top = 700, Zoom = 1.5 }));
-        target!.Action.Should().BeNull();
     }
 
     [Fact]
@@ -213,14 +212,8 @@ public class OutlineTests
     }
 
     [Fact]
-    public void A_go_to_action_is_the_page_its_destination_opens_and_the_action()
-    {
-        var target = TargetOf("/A << /S /GoTo /D [5 0 R /Fit] >>");
-
-        (target!.Kind, target.Destination).Should().Be((PdfOutlineTargetKind.Page, new PdfDestination((PdfPageIndex)2)));
-        target.ActionType.Should().Be(PdfName.Get("GoTo"));
-        target.Action!.ContainsKey(PdfName.Get("D")).Should().BeTrue();
-    }
+    public void A_go_to_action_is_the_page_its_destination_opens() =>
+        TargetOf("/A << /S /GoTo /D [5 0 R /Fit] >>").Should().Be(PdfOutlineTarget.ToPage((PdfPageIndex)2));
 
     [Theory]
     [InlineData("/Dest (chapter)")]
@@ -230,21 +223,16 @@ public class OutlineTests
     [InlineData("/A << /S /GoTo /D (chapter) >>")]
     public void A_named_destination_is_its_name_and_the_page_it_leads_to(string entry)
     {
-        var target = TargetOf(entry, "/Names << /Dests << /Names [(chapter) [4 0 R /Fit]] >> >>");
+        var target = TargetOf(entry, "/Names << /Dests << /Names [(chapter) [4 0 R /Fit]] >> >>").Should().BeOfType<PdfNamedDestinationTarget>().Subject;
 
-        (target!.Kind, target.DestinationName, target.Destination)
-            .Should().Be((PdfOutlineTargetKind.NamedDestination, "chapter", new PdfDestination((PdfPageIndex)1)));
+        (target.Name, target.Destination).Should().Be(("chapter", new PdfDestination((PdfPageIndex)1)));
     }
 
     [Theory]
     [InlineData("/Dest (nowhere)")]
     [InlineData("/A << /S /GoTo /D (nowhere) >>")]
-    public void A_named_destination_the_document_does_not_give_keeps_its_name(string entry)
-    {
-        var target = TargetOf(entry);
-
-        (target!.Kind, target.DestinationName, target.Destination).Should().Be((PdfOutlineTargetKind.NamedDestination, "nowhere", null));
-    }
+    public void A_named_destination_the_document_does_not_give_keeps_its_name(string entry) =>
+        TargetOf(entry).Should().Be(PdfOutlineTarget.ToNamedDestination("nowhere"));
 
     [Theory]
     [InlineData("", "it gives neither a destination nor an action")]
@@ -261,7 +249,7 @@ public class OutlineTests
         var target = TargetOf("/Dest [4 0 R /Fit] /A << /S /URI /URI (https://example.com/) >>");
 
         target.Should().Be(PdfOutlineTarget.ToPage((PdfPageIndex)1));
-        TargetOf("/Dest null /A << /S /URI /URI (https://example.com/) >>")!.Uri.Should().Be("https://example.com/", "a null destination is none");
+        TargetOf("/Dest null /A << /S /URI /URI (https://example.com/) >>").Should().Be(PdfOutlineTarget.ToUri("https://example.com/"), "a null destination is none");
     }
 
     [Theory]
@@ -278,37 +266,37 @@ public class OutlineTests
     [InlineData("/F << /DOS (dos.pdf) /Mac (mac.pdf) >>", "dos.pdf", null, null)]
     public void A_go_to_remote_action_is_a_file_and_where_it_opens(string entries, string file, int? page, string? name)
     {
-        var target = TargetOf($"/A << /S /GoToR {entries} >>");
+        var target = TargetOf($"/A << /S /GoToR {entries} >>").Should().BeOfType<PdfRemoteTarget>().Subject;
 
-        (target!.Kind, target.File, target.DestinationName).Should().Be((PdfOutlineTargetKind.Remote, file, name));
-        target.Destination.Should().Be(page is { } index ? new PdfDestination((PdfPageIndex)index) : null);
-        target.ActionType.Should().Be(PdfName.Get("GoToR"));
+        target.Should().Be(PdfOutlineTarget.ToRemote(file, Opening(page, name)));
+        Opened(target.Destination).Should().Be((page, name));
     }
 
     [Theory]
-    [InlineData("/T << /R /C /N (exhibit.pdf) >> /D [0 /Fit]", "exhibit.pdf", null, 0, null)]
-    [InlineData("/T << /R /C /N (exhibit.pdf) >> /D (chapter)", "exhibit.pdf", null, null, "chapter")]
-    [InlineData("/F (other.pdf) /T << /R /C /N (exhibit.pdf) >>", "exhibit.pdf", "other.pdf", null, null)]
-    [InlineData("/T << /R /C /N (exhibit.pdf) /T << /R /C /N (inner.pdf) >> >>", null, null, null, null)]
-    [InlineData("/T << /R /P >>", null, null, null, null)]
-    [InlineData("/T << /R /C /P 0 /A 0 >>", null, null, null, null)]
-    [InlineData("/T (exhibit.pdf)", null, null, null, null)]
-    [InlineData("", null, null, null, null)]
-    public void A_go_to_embedded_action_is_an_attachment_and_where_it_opens(string entries, string? attachment, string? file, int? page, string? name)
+    [InlineData("/T << /R /C /N (exhibit.pdf) >> /D [0 /Fit]", 0, null)]
+    [InlineData("/T << /R /C /N (exhibit.pdf) >> /D (chapter)", null, "chapter")]
+    [InlineData("/T << /R /C /N (exhibit.pdf) >>", null, null)]
+    public void A_go_to_embedded_action_is_an_attachment_and_where_it_opens(string entries, int? page, string? name)
     {
-        var target = TargetOf($"/A << /S /GoToE {entries} >>");
+        var target = TargetOf($"/A << /S /GoToE {entries} >>").Should().BeOfType<PdfEmbeddedTarget>().Subject;
 
-        (target!.Kind, target.Attachment, target.File, target.DestinationName).Should().Be((PdfOutlineTargetKind.Embedded, attachment, file, name));
-        target.Destination.Should().Be(page is { } index ? new PdfDestination((PdfPageIndex)index) : null);
+        target.Should().Be(PdfOutlineTarget.ToEmbedded("exhibit.pdf", Opening(page, name)));
+        Opened(target.Destination).Should().Be((page, name));
     }
+
+    private static PdfRemoteDestination Opening(int? page, string? name) =>
+        page is { } index ? new PdfDestination((PdfPageIndex)index) : name is not null ? name : default(PdfRemoteDestination);
+
+    private static (int? Page, string? Name) Opened(PdfRemoteDestination destination) => destination switch
+    {
+        PdfDestination page => (page.Page.Value, null),
+        string name => (null, name),
+        null => (null, null),
+    };
 
     [Fact]
-    public void A_URI_action_is_its_URI()
-    {
-        var target = TargetOf("/A << /S /URI /URI (https://example.com/a) >>");
-
-        (target!.Kind, target.Uri).Should().Be((PdfOutlineTargetKind.Uri, "https://example.com/a"));
-    }
+    public void A_URI_action_is_its_URI() =>
+        TargetOf("/A << /S /URI /URI (https://example.com/a) >>").Should().BeOfType<PdfUriTarget>().Which.Uri.Should().Be("https://example.com/a");
 
     [Theory]
     [InlineData("<68747470733A2F2F782E66722FC3A02F41>", "https://x.fr/%C3%A0/A")]
@@ -318,13 +306,8 @@ public class OutlineTests
     [InlineData("<EFBBBF613AC3A9>", "a:%C3%A9")]
     [InlineData("<FFFE61003A00E900>", "a:%C3%A9")]
     [InlineData("9 0 R", "chapter")]
-    public void A_URI_past_ASCII_is_percent_encoded(string uri, string read)
-    {
-        var target = TargetOf($"/A << /S /URI /URI {uri} >>");
-
-        target!.Uri.Should().Be(read);
-        PdfOutlineTarget.ToUri(target.Uri!).Uri.Should().Be(read, "a caller can give it back");
-    }
+    public void A_URI_past_ASCII_is_percent_encoded(string uri, string read) =>
+        TargetOf($"/A << /S /URI /URI {uri} >>").Should().Be(PdfOutlineTarget.ToUri(read), "a caller can give it back");
 
     [Theory]
     [InlineData("<< /S /JavaScript /JS (app.alert\\(1\\)) >>", "JavaScript")]
@@ -334,16 +317,19 @@ public class OutlineTests
     [InlineData("<< /S /GoToR /F 12 >>", "GoToR")]
     [InlineData("<< /S /GoTo >>", "GoTo")]
     [InlineData("<< /S /GoTo /D [99 0 R /Fit] >>", "GoTo")]
+    [InlineData("<< /S /GoToE /F (other.pdf) /T << /R /C /N (exhibit.pdf) >> >>", "GoToE")]
+    [InlineData("<< /S /GoToE /T << /R /C /N (exhibit.pdf) /T << /R /C /N (inner.pdf) >> >> >>", "GoToE")]
+    [InlineData("<< /S /GoToE /T << /R /P >> >>", "GoToE")]
+    [InlineData("<< /S /GoToE /T << /R /C /P 0 /A 0 >> >>", "GoToE")]
+    [InlineData("<< /S /GoToE /T (exhibit.pdf) >>", "GoToE")]
+    [InlineData("<< /S /GoToE >>", "GoToE")]
     [InlineData("<< /D [3 0 R /Fit] >>", null)]
     [InlineData("<< /S (GoTo) /D [3 0 R /Fit] >>", null)]
     public void Any_other_action_is_given_as_the_document_holds_it(string action, string? type)
     {
-        var target = TargetOf($"/A {action}");
+        var target = TargetOf($"/A {action}").Should().BeOfType<PdfOtherTarget>().Subject;
 
-        target!.Kind.Should().Be(PdfOutlineTargetKind.Action);
-        (target.ActionType?.Value).Should().Be(type);
-        target.Action.Should().NotBeNull();
-        (target.Destination, target.DestinationName, target.File, target.Uri, target.Attachment).Should().Be((null, null, null, null, null));
+        ((target.Action.GetRaw(PdfName.Get("S")) as PdfName)?.Value).Should().Be(type);
     }
 
     [Fact]
@@ -361,7 +347,7 @@ public class OutlineTests
 
         items[1].Title.Should().BeSameAs(items[0].Title);
         items[1].Target.Should().BeSameAs(items[0].Target);
-        items[0].Target!.Uri.Should().Be("https://example.com/");
+        items[0].Target.Should().Be(PdfOutlineTarget.ToUri("https://example.com/"));
     }
 
     // ---- Read: again, and when it cannot be ----
@@ -379,8 +365,8 @@ public class OutlineTests
         document.Pages.RemoveAt((PdfPageIndex)0);
 
         document.Outline.Should().NotBeSameAs(read);
-        document.Outline.Items[0].Target!.Destination!.Page.Should().Be((PdfPageIndex)1, "the page moved up by one");
-        read.Items[0].Target!.Destination!.Page.Should().Be((PdfPageIndex)2, "a value read does not change");
+        document.Outline.Items[0].Target.Should().Be(PdfOutlineTarget.ToPage((PdfPageIndex)1), "the page moved up by one");
+        read.Items[0].Target.Should().Be(PdfOutlineTarget.ToPage((PdfPageIndex)2), "a value read does not change");
     }
 
     [Fact]
@@ -550,7 +536,8 @@ public class OutlineTests
             "<< /Dest () >>",
             "<< /Names [() [3 0 R /Fit]] >>");
 
-        document.Outline.Items.Should().ContainSingle().Which.Target!.Destination.Should().Be(new PdfDestination((PdfPageIndex)0));
+        document.Outline.Items.Should().ContainSingle().Which.Target
+            .Should().BeOfType<PdfNamedDestinationTarget>().Which.Destination.Should().Be(new PdfDestination((PdfPageIndex)0));
     }
 
     [Fact]
@@ -563,7 +550,8 @@ public class OutlineTests
 
         var items = document.Outline.Items;
 
-        items[1].Target!.Destination.Should().NotBeNull().And.BeSameAs(items[0].Target!.Destination);
+        ((PdfNamedDestinationTarget)items[1].Target!).Destination
+            .Should().NotBeNull().And.BeSameAs(((PdfNamedDestinationTarget)items[0].Target!).Destination);
     }
 
     [Fact]
@@ -690,7 +678,7 @@ public class OutlineTests
     {
         using var document = Document("/Outlines << /First 6 0 R >>", "<< /Title (T) /Dest 7 0 R /A << /S /URI /URI (a:b) >> >>", "null");
 
-        document.Outline.Items[0].Target!.Uri.Should().Be("a:b");
+        document.Outline.Items[0].Target.Should().Be(PdfOutlineTarget.ToUri("a:b"));
     }
 
     [Fact]
@@ -968,16 +956,37 @@ public class OutlineTests
         var there = new PdfDestination((PdfPageIndex)3) { Top = 700, Fit = PdfDestinationFit.Create("FitH") };
 
         PdfOutlineTarget.ToPage((PdfPageIndex)3).Should().Be(PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)3)));
-        Given(PdfOutlineTarget.ToPage(there)).Should().Be((PdfOutlineTargetKind.Page, there, null, null, null, null));
-        Given(PdfOutlineTarget.ToNamedDestination("chapter")).Should().Be((PdfOutlineTargetKind.NamedDestination, null, "chapter", null, null, null));
-        Given(PdfOutlineTarget.ToRemote("a.pdf", there)).Should().Be((PdfOutlineTargetKind.Remote, there, null, "a.pdf", null, null));
-        Given(PdfOutlineTarget.ToRemote("a.pdf", "chapter")).Should().Be((PdfOutlineTargetKind.Remote, null, "chapter", "a.pdf", null, null));
-        Given(PdfOutlineTarget.ToEmbedded("a.pdf", there)).Should().Be((PdfOutlineTargetKind.Embedded, there, null, null, "a.pdf", null));
-        Given(PdfOutlineTarget.ToEmbedded("a.pdf", "chapter")).Should().Be((PdfOutlineTargetKind.Embedded, null, "chapter", null, "a.pdf", null));
-        Given(PdfOutlineTarget.ToUri("https://example.com/")).Should().Be((PdfOutlineTargetKind.Uri, null, null, null, null, "https://example.com/"));
+        PdfOutlineTarget.ToPage(there).Destination.Should().BeSameAs(there);
+        PdfOutlineTarget.ToNamedDestination("chapter").Name.Should().Be("chapter");
+        PdfOutlineTarget.ToNamedDestination("chapter").Destination.Should().BeNull();
+        PdfOutlineTarget.ToRemote("a.pdf", there).File.Should().Be("a.pdf");
+        PdfOutlineTarget.ToEmbedded("a.pdf", there).Attachment.Should().Be("a.pdf");
+        PdfOutlineTarget.ToUri("https://example.com/").Uri.Should().Be("https://example.com/");
 
-        static (PdfOutlineTargetKind, PdfDestination?, string?, string?, string?, string?) Given(PdfOutlineTarget target) =>
-            (target.Kind, target.Destination, target.DestinationName, target.File, target.Attachment, target.Uri);
+        foreach (var made in (PdfRemoteDestination[])[PdfOutlineTarget.ToRemote("a.pdf", there).Destination, PdfOutlineTarget.ToEmbedded("a.pdf", there).Destination])
+        {
+            Opened(made).Should().Be((3, null));
+        }
+
+        Opened(PdfOutlineTarget.ToRemote("a.pdf", "chapter").Destination).Should().Be((null, "chapter"));
+        Opened(PdfOutlineTarget.ToRemote("a.pdf").Destination).Should().Be((null, null));
+    }
+
+    [Fact]
+    public void Targets_are_equal_where_all_they_give_is()
+    {
+        var there = new PdfDestination((PdfPageIndex)3);
+        PdfOutlineTarget[] apart =
+        [
+            PdfOutlineTarget.ToPage(there), PdfOutlineTarget.ToNamedDestination("a"), PdfOutlineTarget.ToUri("a"),
+            PdfOutlineTarget.ToRemote("a"), PdfOutlineTarget.ToRemote("a", there), PdfOutlineTarget.ToRemote("a", "b"),
+            PdfOutlineTarget.ToEmbedded("a"), PdfOutlineTarget.ToEmbedded("a", there), PdfOutlineTarget.ToEmbedded("a", "b"),
+        ];
+
+        apart.Distinct().Should().HaveCount(apart.Length);
+        PdfOutlineTarget.ToRemote("a", new PdfDestination((PdfPageIndex)3)).Should().Be(apart[4]);
+        PdfOutlineTarget.ToRemote("a", new PdfDestination((PdfPageIndex)3)).GetHashCode().Should().Be(apart[4].GetHashCode());
+        PdfOutlineTarget.ToEmbedded("a", "b").Should().Be(apart[8]);
     }
 
     [Fact]

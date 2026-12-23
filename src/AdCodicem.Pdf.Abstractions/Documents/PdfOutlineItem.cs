@@ -17,7 +17,7 @@ public sealed record PdfOutlineItem
 
     /// <summary>Initializes an item.</summary>
     /// <param name="title">The item's title.</param>
-    /// <param name="target">Where the item leads; null for nowhere, as an item that only groups others does.</param>
+    /// <param name="target">Where the item leads; nowhere by default, as an item that only groups others does.</param>
     /// <exception cref="ArgumentNullException"><paramref name="title"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="title"/> holds a lone surrogate, which no text string encodes.</exception>
     public PdfOutlineItem(string title, PdfOutlineTarget? target = null)
@@ -30,10 +30,9 @@ public sealed record PdfOutlineItem
     /// Initializes an item of a document's outline, its title decoded by the library, which holds no lone surrogate: it is not
     /// read again, so that items sharing a long one cost no more than one.
     /// </summary>
-    internal PdfOutlineItem(string title, PdfOutlineTarget? target, PdfOutlineItem[] children)
+    internal PdfOutlineItem(string title, PdfOutlineItem[] children)
     {
         _title = title;
-        Target = target;
         _children = children.Length == 0 ? ReadOnlyCollection<PdfOutlineItem>.Empty : Array.AsReadOnly(children);
         (Count, Depth) = Measure(_children, nameof(children));
     }
