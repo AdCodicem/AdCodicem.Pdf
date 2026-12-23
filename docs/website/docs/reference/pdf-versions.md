@@ -88,17 +88,19 @@ these entries between the document information dictionary and the XMP packet (IS
 | A guard cuts the decoding of the file's packet the caller replaced | The guard's `limit.*` report; the caller's packet edited, each of its values taken as changed | The same |
 | An entry that is no value of its kind, or text XML cannot hold | Kept where it is, `write.metadata-not-moved` | Kept where it is, `write.metadata-not-moved` |
 
-An entry no edit touched is given to the form that lacks it. An empty value carries nothing in either form: an empty text
-of `/Info` is not added to the packet, and an empty item, array or property element of the packet counts as no value — it
-never displaces, contradicts or replaces a value of `/Info`, which takes its place. A value `/Info` gives a language
-alternative replaces its `x-default` item and any item in another language that held the value replaced, other
+An entry no edit touched is given to the form that lacks it. An empty value carries nothing in either form: an empty
+text of `/Info` is not added to the packet, and an empty item, array or property element of the packet counts as no
+value — it never displaces, contradicts or replaces a value of `/Info`, which takes its place. A value `/Info` gives a
+language alternative replaces its `x-default` item and any item in another language that held the value replaced, other
 languages kept — an assembly's `Information` replaces the base part's in every language —; an entry cleared or removed
-takes the whole property out. A packet the file holds is edited, not rebuilt: what it held
-otherwise is kept as written, a value it replaces taken out, and one description added before its `rdf:RDF` end tag, in
-the packet's own encoding. A new packet is UTF-8, in its `xpacket` wrapper with 2 KB of padding, and holds nothing `/Info`
-did not give. A value from XMP goes into `/Info` as a text string, PDFDocEncoding where every character has a code there
-and UTF-16BE otherwise; a date as `D:YYYYMMDDHHmmSS` and its offset, as precise as XMP gave it. A document claiming
-PDF/A-1, 2 or 3 written in 2.0 is reported `write.conformance-lost`.
+takes the whole property out. A property the packet holds at several places, which XMP does not admit, is read at the
+last that gives a value — more than white space, and a date where one is expected —, as a tool that adds a value without
+finding the older one leaves it. A packet the file holds is edited, not rebuilt: what it held otherwise is kept as
+written, a value it replaces taken out, and one description added before its `rdf:RDF` end tag, in the packet's own
+encoding. A new packet is UTF-8, in its `xpacket` wrapper with 2 KB of padding, and holds nothing `/Info` did not give.
+A value from XMP goes into `/Info` as a text string, PDFDocEncoding where every character has a code there and UTF-16BE
+otherwise; a date as `D:YYYYMMDDHHmmSS` and its offset, as precise as XMP gave it. A document claiming PDF/A-1, 2 or 3
+written in 2.0 is reported `write.conformance-lost`.
 
 ## Developer extensions
 

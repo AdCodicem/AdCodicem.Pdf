@@ -63,7 +63,7 @@ using (var original = first.Open())
 ```
 
 The view reads lazily, nothing past the revision's end, and shares the document's source: dispose of the view when you
-are done, and keep the document open while you use it. `SetObject`, `AddObject`, `RemoveObject` and `SetInfo` throw on
+are done, and keep the document open while you use it. `SetObject`, `AddObject`, `RemoveObject`, `SetInfo` and `RemoveInfo` throw on
 it.
 
 ## Copy a revision out

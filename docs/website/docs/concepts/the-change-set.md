@@ -32,14 +32,15 @@ document.SetObject(((PdfReference)document.Trailer[PdfName.Root]!).Id, catalog);
 
 ## The change set
 
-Four members record an edit:
+Five members record an edit:
 
 | Member | What it records |
 |---|---|
 | `SetObject(id, value)` | A new value for the object `id` names |
 | `AddObject(value)` | A new object, numbered after every number the file names — defined, or named by a trailer or by a reference, even one to an object the file lacks — or the change set holds; it gives the reference to it |
 | `RemoveObject(id)` | The removal of the object `id` names: it reads as null |
-| `SetInfo(info)` | The document information dictionary the trailer's `/Info` refers to, or none for null |
+| `SetInfo(info)` | The document information dictionary the trailer's `/Info` refers to |
+| `RemoveInfo()` | The removal of the trailer's `/Info` |
 
 From then on the document reads the change set's version of what it holds: `GetObject`, every reference read from the
 document, `Trailer`, `Catalog` and `Info`. The change set keeps what it is given — not a copy — and nothing else, so its

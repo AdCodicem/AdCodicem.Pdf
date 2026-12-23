@@ -3,6 +3,7 @@ using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.TestSupport;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -64,6 +65,67 @@ public sealed class XmpPacketTests
         var edited = Encoding.UTF8.GetString(XmpPacketWriter.Edit(packet, packet.SpansOf(XmpProperty.Producer), []));
 
         edited.Should().Be("""<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdf:Keywords>k</pdf:Keywords></rdf:Description></rdf:RDF>""");
+    }
+
+    [Theory]
+    [InlineData("<dc:title>Old</dc:title>", "<dc:title>New</dc:title>", "New", 1, 0, "")]
+    [InlineData("<dc:title>Old</dc:title>", "<dc:title><rdf:Alt><rdf:li xml:lang='x-default'>New</rdf:li><rdf:li xml:lang='fr'>Neuf</rdf:li></rdf:Alt></dc:title>", "New", 1, 2, "Neuf")]
+    [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang='x-default'>Old</rdf:li><rdf:li xml:lang='fr'>Vieux</rdf:li></rdf:Alt></dc:title>", "<dc:title>New</dc:title>", "New", 1, 0, "")]
+    [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang='x-default'>Old</rdf:li><rdf:li xml:lang='fr'>Vieux</rdf:li></rdf:Alt></dc:title>", "<dc:title/>", "Old", 0, 2, "Vieux")]
+    [InlineData("<dc:title>Old</dc:title>", "<dc:title>\n </dc:title>", "Old", 0, 0, "")]
+    [InlineData("<dc:title>Old</dc:title>", "<dc:title rdf:resource='r'/>", "Old", 0, 0, "")]
+    [InlineData("<dc:title rdf:resource='r'/>", "<dc:title>New</dc:title>", "New", 1, 0, "")]
+    [InlineData("<dc:title/>", "<dc:title rdf:resource='r'/>", "", 0, 0, "")]
+    [InlineData("<dc:title rdf:resource='r'/>", "<dc:title/>", null, 0, 0, "")]
+    public void A_property_held_twice_is_read_at_its_last_place_that_gives_a_value(string first, string second, string? value, int place, int items, string languages)
+    {
+        var packet = XmpPacketReader.Read(Encoding.UTF8.GetBytes(Pdf20MetadataTests.Packet(
+            $"<rdf:Description rdf:about='uuid:1' xmlns:dc='http://purl.org/dc/elements/1.1/'>{first}</rdf:Description>"
+            + $"<rdf:Description rdf:about='' xmlns:dc='http://purl.org/dc/elements/1.1/'>{second}</rdf:Description>")), out var reason);
+
+        packet.Should().NotBeNull(reason);
+        packet!.ValueOf(XmpProperty.Title).Should().Be(value);
+        packet.ReadAt(XmpProperty.Title).Should().Be(place);
+        packet.ItemCountOf(XmpProperty.Title).Should().Be(items);
+        string.Concat(packet.OtherLanguagesOf(XmpProperty.Title).Select(item => item.Text)).Should().Be(languages);
+        packet.SpansOf(XmpProperty.Title).Should().HaveCount(2, "an edit of the property takes out every place");
+    }
+
+    [Theory]
+    [InlineData("2026-12-23T10:00:00Z", "2026-12-23T10:00:00Z")]
+    [InlineData(" 2026-12-23 ", " 2026-12-23 ")]
+    [InlineData("yesterday", "2001-02-03")]
+    [InlineData("", "2001-02-03")]
+    public void A_date_held_twice_is_read_at_its_last_place_that_reads_as_one(string second, string value)
+    {
+        var packet = XmpPacketReader.Read(Encoding.UTF8.GetBytes(Pdf20MetadataTests.Packet(
+            $"<rdf:Description xmlns:xmp='http://ns.adobe.com/xap/1.0/' xmp:ModifyDate='2001-02-03'/><rdf:Description xmlns:xmp='http://ns.adobe.com/xap/1.0/' xmp:ModifyDate='{second}'/>")), out var reason);
+
+        packet.Should().NotBeNull(reason);
+        packet!.ValueOf(XmpProperty.ModDate).Should().Be(value);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_title_pikepdf_wrote_after_the_one_an_old_adobe_packet_holds_is_the_one_a_save_keeps(bool pdf20)
+    {
+        // The packet of an InDesign CS file, whose descriptions give a uuid as their rdf:about, as pikepdf 10.13 edits it: it
+        // finds none under rdf:about="" and writes the title in one of its own (#1125).
+        using var flyer = new PdfReader().Open(Corpus.PathOf("vendor/opf-format-corpus/indesign-cs-puppet-guild-event-flyer.pdf"));
+        var held = Encoding.UTF8.GetString(flyer.Catalog.GetStream(PdfName.Metadata)!.Decode().Span);
+        held.Should().Contain("Neddy_Flyer.indd");
+        const string Written = """<rdf:Description rdf:about=""><dc:title xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Alt><rdf:li xml:lang="x-default">Puppet guild</rdf:li></rdf:Alt></dc:title></rdf:Description></rdf:RDF>""";
+        var edited = held.Replace("</rdf:RDF>", Written, StringComparison.Ordinal);
+        using var document = new PdfReader().Open(Pdf20MetadataTests.WithInfo("/Title (Puppet guild)", Encoding.UTF8.GetBytes(edited)));
+        var output = new MemoryStream();
+
+        var report = document.Save(output, new PdfSaveOptions { Version = pdf20 ? PdfOutputVersion.Pdf20 : PdfOutputVersion.Pdf17 });
+
+        report.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict);
+        using var saved = new PdfReader().Open(output.ToArray());
+        Pdf20MetadataTests.PacketOf(saved).ValueOf(XmpProperty.Title).Should().Be("Puppet guild");
+        (saved.Info?.GetText(PdfName.Get("Title"))).Should().Be(pdf20 ? null : "Puppet guild");
     }
 
     [Fact]

@@ -64,7 +64,7 @@ public sealed class ReentryTests
         var reporter = new Once(() =>
         {
             save = Catch(() => document.Save(new MemoryStream(), update));
-            change = Catch(() => document.SetInfo(null));
+            change = Catch(() => document.RemoveInfo());
         });
         var expected = new MemoryStream();
         _ = document.Save(expected, update);
