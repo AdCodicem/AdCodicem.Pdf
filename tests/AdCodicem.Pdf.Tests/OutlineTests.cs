@@ -276,6 +276,7 @@ public class OutlineTests
     [InlineData("/T << /R /C /N (exhibit.pdf) >> /D [0 /Fit]", 0, null)]
     [InlineData("/T << /R /C /N (exhibit.pdf) >> /D (chapter)", null, "chapter")]
     [InlineData("/T << /R /C /N (exhibit.pdf) >>", null, null)]
+    [InlineData("/F null /T << /R /C /N (exhibit.pdf) >>", null, null)]
     public void A_go_to_embedded_action_is_an_attachment_and_where_it_opens(string entries, int? page, string? name)
     {
         var target = TargetOf($"/A << /S /GoToE {entries} >>").Should().BeOfType<PdfEmbeddedTarget>().Subject;

@@ -43,11 +43,12 @@ public closed record PdfOutlineTarget
     /// <summary>Gives the target that opens another PDF file.</summary>
     /// <param name="file">The file, relative to the item's document or absolute, its separators <c>/</c>.</param>
     /// <param name="destination">
-    /// Where the file opens: a page of it, or the name of a destination it gives; as it opens itself by default.
+    /// Where the file opens: a page of it, or the name of a destination it gives; as it opens itself by default, and for one
+    /// that holds null.
     /// </param>
     /// <returns>The target.</returns>
     /// <exception cref="ArgumentException">
-    /// <paramref name="file"/>, or the name <paramref name="destination"/> gives, is null or empty, or holds a lone surrogate.
+    /// <paramref name="file"/> is null, or it or the name <paramref name="destination"/> gives is empty or holds a lone surrogate.
     /// </exception>
     public static PdfRemoteTarget ToRemote(string file, PdfRemoteDestination destination = default) =>
         new(Text(file), Checked(destination));
@@ -55,11 +56,12 @@ public closed record PdfOutlineTarget
     /// <summary>Gives the target that opens a PDF embedded in the item's document.</summary>
     /// <param name="attachment">The file's name among the document's embedded files.</param>
     /// <param name="destination">
-    /// Where the file opens: a page of it, or the name of a destination it gives; as it opens itself by default.
+    /// Where the file opens: a page of it, or the name of a destination it gives; as it opens itself by default, and for one
+    /// that holds null.
     /// </param>
     /// <returns>The target.</returns>
     /// <exception cref="ArgumentException">
-    /// <paramref name="attachment"/>, or the name <paramref name="destination"/> gives, is null or empty, or holds a lone
+    /// <paramref name="attachment"/> is null, or it or the name <paramref name="destination"/> gives is empty or holds a lone
     /// surrogate.
     /// </exception>
     public static PdfEmbeddedTarget ToEmbedded(string attachment, PdfRemoteDestination destination = default) =>

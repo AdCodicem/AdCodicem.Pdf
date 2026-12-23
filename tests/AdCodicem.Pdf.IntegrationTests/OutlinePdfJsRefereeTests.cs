@@ -73,7 +73,7 @@ public class OutlinePdfJsRefereeTests(PdfJsRefereeContainer container)
             {
                 PdfPageTarget target => target.Destination.Page.Value,
                 PdfNamedDestinationTarget { Destination: { } destination } => destination.Page.Value,
-                _ => (int?)null,
+                PdfNamedDestinationTarget or PdfRemoteTarget or PdfEmbeddedTarget or PdfUriTarget or PdfOtherTarget or null => (int?)null,
             };
             listed.Add(new(next.Item.Title, next.Depth, page));
             Push(next.Item.Children, next.Depth + 1);
