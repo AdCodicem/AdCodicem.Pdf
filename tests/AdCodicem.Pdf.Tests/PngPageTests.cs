@@ -228,6 +228,21 @@ public class PngPageTests
     }
 
     [Fact]
+    public void A_profile_is_not_read_past_the_length_it_states()
+    {
+        // A stored block of all of it, which ends where the inflater's read of the file does; nine bytes that end the data follow.
+        var profile = ImageFiles.Icc("RGB", length: 8187);
+        byte[] compressed = [0x78, 0x01, 0, 0xFB, 0x1F, 0x04, 0xE0, .. profile, 1, 0, 0, 0xFF, 0xFF, 0, 0, 0, 0];
+        var file = File(13, 11, 8, 2, PngFiles.Samples(13, 11, 8, 2), false, PngFiles.Chunk("iCCP", [65, 0, 0, .. compressed]));
+        var tail = file.AsSpan().IndexOf(compressed) + compressed.Length - 9;
+        var stream = new StartsStream(file);
+
+        _ = new PdfAssembler().Analyze([PdfAssemblyPart.FromImage(() => stream)]);
+
+        stream.Starts.Should().Contain(tail - 8192, "the profile is read").And.NotContain(tail);
+    }
+
+    [Fact]
     public void An_analysis_canceled_while_it_reads_a_profile_stops()
     {
         using var canceled = new CancellationTokenSource();
@@ -873,6 +888,26 @@ public class PngPageTests
     }
 
     /// <summary>A file that cancels a source once a tenth of it was read.</summary>
+    /// <summary>A file that says where each of its reads started.</summary>
+    private sealed class StartsStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public List<long> Starts { get; } = [];
+
+        public override int Read(Span<byte> buffer)
+        {
+            var array = new byte[buffer.Length];
+            var read = Read(array, 0, array.Length);
+            array.AsSpan(0, read).CopyTo(buffer);
+            return read;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            Starts.Add(Position);
+            return base.Read(buffer, offset, count);
+        }
+    }
+
     private sealed class CancelingStream(byte[] bytes, CancellationTokenSource source) : MemoryStream(bytes)
     {
         public long Total { get; private set; }
