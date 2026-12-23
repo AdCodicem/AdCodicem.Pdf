@@ -39,9 +39,10 @@ public class CorpusImagePageTests
             Holds(made, image);
         }
 
-        // The 56 of the milestone's table, and the three of the variant made of one of its documents by damaging it.
-        images.Should().Be(59);
-        wrapped.Should().Be(4, "a producer's Flate layer over a JPEG is taken off first");
+        // The 56 of the milestone's table, the three of the variant made of one of its documents by damaging it, and the one of
+        // the scans parted by blank sheets.
+        images.Should().Be(60);
+        wrapped.Should().Be(5, "a producer's layer over a JPEG, Flate or ASCII85, is taken off first");
     }
 
     [Theory]
@@ -63,6 +64,37 @@ public class CorpusImagePageTests
         }
 
         images.Should().Be(count);
+    }
+
+    /// <summary>The image files of the corpus the pages are made of without a rewrite: those of the table's first two rows.</summary>
+    public static TheoryData<string> Files() => new(Corpus.Files.Where(file => file.Format is "jpeg" or "jp2").Select(file => file.File));
+
+    [Theory]
+    [MemberData(nameof(Files))]
+    public void Every_image_file_becomes_a_page_as_the_table_says(string file)
+    {
+        Assert.SkipUnless(File.Exists(Corpus.PathOf(file)), $"{file} is a remote file this machine did not fetch");
+        var expected = Corpus.Files.Single(image => image.File == file).Expect.Image!.Frames.Should().ContainSingle().Which;
+        var bytes = Corpus.Read(file);
+
+        using var made = ImagePage.Of(bytes, TrueSize);
+
+        made.Document.Pages.Count.Should().Be(1);
+        made.Image.GetRawBytes().Span.SequenceEqual(bytes).Should().BeTrue("the stream is the file byte for byte");
+        (made["Width"], made["Height"]).Should().Be((expected.Width.ToString(CultureInfo.InvariantCulture), expected.Height.ToString(CultureInfo.InvariantCulture)));
+        made["Filter"].Should().Be(file.EndsWith(".jpg", StringComparison.Ordinal) ? "/DCTDecode" : "/JPXDecode");
+
+        // The size Pillow reads, at the resolution it reads or the fallback, upright: a file it reads none in says so.
+        var (across, down) = expected.Resolution is [var x, var y] ? (x, y) : (96, 96);
+        var (width, height) = (expected.Width * 72 / across, expected.Height * 72 / down);
+
+        // Its pixels are twice as wide as high, the one thing its density says.
+        height = file.EndsWith("no-density.jpg", StringComparison.Ordinal) ? height / 2 : height;
+        var turned = expected.Orientation is >= 5 and <= 8;
+        made.Page.MediaBox.Width.Should().BeApproximately(turned ? height : width, 0.1);
+        made.Page.MediaBox.Height.Should().BeApproximately(turned ? width : height, 0.1);
+        made.Codes.Contains(PdfOperationCode.ImageResolutionAssumed).Should().Be(expected.Resolution is null);
+        made.Document.Diagnostics.Should().BeEmpty();
     }
 
     [Fact]
