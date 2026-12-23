@@ -106,6 +106,20 @@ document.Pages.Insert((PdfPageIndex)document.Pages.Count, annex, options: new Pd
 });
 ```
 
+With builders, one titles the annex and the other,
+[`PdfPageInsertOptionsBuilder`](../reference/api/AdCodicem.Pdf.Documents.PdfPageInsertOptionsBuilder.md), sets the same
+policies:
+
+```csharp
+document.Pages.Insert(
+    (PdfPageIndex)document.Pages.Count,
+    annex,
+    part => part.Titled("Annex"),
+    insertion => insertion.NestFields().NumberContinuously());
+```
+
+To set the policies alone, name the argument: `options: insertion => insertion.NestFields()`.
+
 Each policy and its default are in [`PdfPageInsertOptions`](../reference/api/AdCodicem.Pdf.Documents.PdfPageInsertOptions.md).
 What the pages brought, and what a policy renamed or left out, is in `result.Report`
 ([Assembly report codes](../reference/assembly-report-codes.md)).

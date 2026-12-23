@@ -1902,6 +1902,33 @@
       }
     },
     {
+      "file": "documents/archival/pikepdf-metadata-report-pdfa2b.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Archival report whose metadata pikepdf wrote anew, each property declaring its namespace",
+      "useCase": "archival",
+      "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
+      "origin": "derived",
+      "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/archival/libreoffice-report-pdfa2b.pdf",
+        "transformation": "derive_with_pikepdf_metadata"
+      },
+      "features": [
+        "pdf-a-2b",
+        "xmp-metadata",
+        "output-intent"
+      ],
+      "expect": {
+        "pages": 3,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "claimsConformance": "PDF/A-2b",
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
       "file": "vendor/verapdf/pdfa1b-annotations-pass.pdf",
       "title": "veraPDF test suite: 6.5.3 Annotation dictionaries, valid PDF/A-1b",
       "useCase": "archival",

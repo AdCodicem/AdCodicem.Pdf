@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 
@@ -44,7 +45,17 @@ public sealed class PdfValidator : IPdfValidator
 {
     /// <summary>Initializes a validator.</summary>
     /// <param name="options">How to validate; <see cref="PdfValidatorOptions.Default"/> when null.</param>
+    // A null or a new() converts to a callback too: the options come first, so that a call that gives either stays one.
+    [OverloadResolutionPriority(1)]
     public PdfValidator(PdfValidatorOptions? options = null) => Options = options ?? PdfValidatorOptions.Default;
+
+    /// <summary>Initializes a validator with the options <paramref name="configure"/> builds.</summary>
+    /// <param name="configure">Sets how to validate, from <see cref="PdfValidatorOptions.Default"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
+    public PdfValidator(Action<PdfValidatorOptionsBuilder> configure)
+        : this(PdfValidatorOptionsBuilder.Apply(PdfValidatorOptions.Default, configure))
+    {
+    }
 
     /// <inheritdoc/>
     public PdfValidatorOptions Options { get; }

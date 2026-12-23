@@ -146,6 +146,14 @@ public sealed record PdfViewerPreferences
         }
     }
 
+    /// <summary>Gives a builder that starts with nothing given.</summary>
+    /// <returns>The builder.</returns>
+    public static PdfViewerPreferencesBuilder CreateBuilder() => new(new PdfViewerPreferences());
+
+    /// <summary>Gives a builder that starts from these preferences, which stay as they are.</summary>
+    /// <returns>The builder.</returns>
+    public PdfViewerPreferencesBuilder ToBuilder() => new(this);
+
     /// <summary>Tells whether <paramref name="other"/> gives the same preferences, the page ranges and names compared in order.</summary>
     /// <param name="other">The preferences compared.</param>
     /// <returns>True where every preference is equal.</returns>

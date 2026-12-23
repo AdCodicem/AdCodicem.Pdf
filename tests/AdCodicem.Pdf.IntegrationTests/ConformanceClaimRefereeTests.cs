@@ -28,6 +28,8 @@ public class ConformanceClaimRefereeTests(VeraPdfContainer referee, RefereeOutpu
         { "vendor/zugferd/mustang-zugferd2-en16931-invoice.pdf", "vendor/zugferd/mustang-zugferd1-basic-invoice.pdf" },
         { "vendor/opf-format-corpus/pdfmaker9-word-distiller-pdfa1b-test-document.pdf", "vendor/opf-format-corpus/acrobat11-image-conversion-pdfa1b-image.pdf" },
         { "vendor/verapdf/pdfa2b-content-pass.pdf", "vendor/verapdf/pdfa2b-content-pass.pdf" },
+        { "documents/archival/pikepdf-metadata-report-pdfa2b.pdf", "documents/archival/libreoffice-report-pdfa2b.pdf" },
+        { "documents/archival/pikepdf-metadata-report-pdfa2b.pdf", "documents/contract/chromium-contract-fr.pdf" },
         { "vendor/docentric/fop-factur-x-visualization.pdf", "vendor/docentric/fop-factur-x-visualization.pdf" },
         { "vendor/verapdf/pdfa4-metadata-pass.pdf", "vendor/verapdf/pdfa4-metadata-pass.pdf" },
     };
@@ -83,6 +85,7 @@ public class ConformanceClaimRefereeTests(VeraPdfContainer referee, RefereeOutpu
     [
         "vendor/verapdf/pdfa1b-annotations-pass.pdf",
         "vendor/verapdf/pdfa2b-content-pass.pdf",
+        "documents/archival/pikepdf-metadata-report-pdfa2b.pdf",
         "vendor/zugferd/mustang-zugferd2-en16931-invoice.pdf",
         "vendor/verapdf/pdfa4-metadata-pass.pdf",
         "vendor/verapdf/pdf20-version-mismatch.pdf",

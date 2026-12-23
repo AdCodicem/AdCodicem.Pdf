@@ -25,6 +25,12 @@ var options = new PdfReaderOptions
 using var document = new PdfReader(options).Open("catalog.pdf");
 ```
 
+The same, with a builder ([`PdfReaderOptionsBuilder`](../reference/api/AdCodicem.Pdf.Documents.PdfReaderOptionsBuilder.md)):
+
+```csharp
+using var document = new PdfReader(reader => reader.CacheObjects(32_768)).Open("catalog.pdf");
+```
+
 The cache keeps at least 64 objects: a smaller value reads as 64. Measure before and after: the cache only pays off
 when the same objects are read again. A stream in the cache holds
 its dictionary and where its data lies, not the data: its size does not weigh on the cache.
