@@ -1645,6 +1645,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapNestingDepth(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapObjectLength(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapObjectStreamDecodePasses(int limit) { }
+        public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapOutlineLength(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapPageLabelLength(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapProfileDecodeLength(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapRebuildReadPasses(int limit) { }
