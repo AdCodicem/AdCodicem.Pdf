@@ -15,6 +15,19 @@ public sealed class PdfAssemblyPartOptionsBuilderTests() : OptionsBuilderTests<P
     new("GroupFieldsUnder", builder => builder.GroupFieldsUnder("group"), options => options with { FieldGroupName = "group" }),
     new("WithoutFieldGroupName", builder => builder.WithoutFieldGroupName(), options => options with { FieldGroupName = null }))
 {
+    [Fact]
+    public void The_pages_of_a_part_are_taken_as_a_list_or_as_a_selection_read_from_text()
+    {
+        PdfPageSelection list = [0..3, 5, ^1];
+        PdfPageSelection range = [0..3];
+        PdfPageSelection last = [^1];
+
+        PdfAssemblyPartOptions.CreateBuilder().Take(0..3, 5, ^1).Build().Pages.Should().Be(list);
+        PdfAssemblyPartOptions.CreateBuilder().Take(0..3).Build().Pages.Should().Be(range);
+        PdfAssemblyPartOptions.CreateBuilder().Take(^1).Build().Pages.Should().Be(last);
+        PdfAssemblyPartOptions.CreateBuilder().Take(PdfPageSelection.Parse("1-3,6,z")).Build().Pages.Should().Be(PdfPageSelection.Parse("1-3,6,z"));
+    }
+
     protected override PdfAssemblyPartOptionsBuilder Create() => PdfAssemblyPartOptions.CreateBuilder();
 
     protected override PdfAssemblyPartOptions Defaults => PdfAssemblyPartOptions.Default;

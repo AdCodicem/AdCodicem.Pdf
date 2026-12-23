@@ -80,7 +80,8 @@ var plan = assembler.Analyze([PdfAssemblyPart.FromFile("fronts.pdf"), PdfAssembl
 
 The same, with a builder: `new PdfAssembler(assembly => assembly.InterleaveBacks())`.
 
-Pass `reverseBacks: false` where the backs were scanned in the order of the fronts. For any number of parts,
+Where the backs were scanned in the order of the fronts, call `PdfPageOrder.Duplex(reverseBacks: false)`, or
+`InterleaveBacks(reversed: false)` on the builder. For any number of parts,
 `PdfPageOrder.Collate()`, or `CollateParts()` on the builder, takes a page of each in turn, and `PdfPageOrder.Collate(2)` two.
 
 Where the parts give different numbers of pages, the remaining ones follow and the report says so

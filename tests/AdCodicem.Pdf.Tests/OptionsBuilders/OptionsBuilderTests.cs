@@ -127,6 +127,7 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
             var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
             var left = LeftToTheRecord.Where(value => value.Property == property.Name).Select(value => value.Value);
             Values(type).Except(left).Except(given).Should().BeEmpty($"{typeof(TBuilder).Name} has a verb for each value of {property.Name} (ADR 69)");
+            Cases(type).Except(given.OfType<object>().Select(value => value.GetType())).Should().BeEmpty($"{typeof(TBuilder).Name} has a verb for each case of {property.Name} (ADR 69)");
         }
     }
 
@@ -140,6 +141,12 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
         : type == typeof(PdfPageLabelPlan) ? [PdfPageLabelPlan.Keep, PdfPageLabelPlan.Continuous, PdfPageLabelPlan.PerPart]
         : type.Assembly != typeof(TOptions).Assembly ? []
         : type.GetFields(BindingFlags.Public | BindingFlags.Static).Where(field => field.FieldType == type).Select(field => field.GetValue(null)!);
+
+    /// <summary>The cases of a closed record.</summary>
+    private static IEnumerable<Type> Cases(Type type) =>
+        type.IsAbstract && !type.IsInterface && type.Assembly == typeof(TOptions).Assembly
+            ? type.Assembly.GetTypes().Where(candidate => !candidate.IsAbstract && candidate.IsSubclassOf(type))
+            : [];
 
     protected static void AssertSame(TOptions actual, TOptions expected, string verb)
     {

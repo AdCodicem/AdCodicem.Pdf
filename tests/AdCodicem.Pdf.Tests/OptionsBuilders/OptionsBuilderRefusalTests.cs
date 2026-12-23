@@ -33,22 +33,6 @@ public class OptionsBuilderRefusalTests
     }
 
     [Fact]
-    public void The_pages_of_a_part_are_taken_as_a_list_or_as_a_selection_read_from_text()
-    {
-        PdfPageSelection list = [0..3, 5, ^1];
-
-        PdfAssemblyPartOptions.CreateBuilder().Take(0..3, 5, ^1).Build().Pages.Should().Be(list);
-        PdfAssemblyPartOptions.CreateBuilder().Take(PdfPageSelection.Parse("1-3,6,z")).Build().Pages.Should().Be(PdfPageSelection.Parse("1-3,6,z"));
-    }
-
-    [Fact]
-    public void The_backs_are_interleaved_from_the_last_and_the_parts_collated_a_page_at_a_time_by_default()
-    {
-        PdfAssemblyOptions.CreateBuilder().InterleaveBacks().Build().PageOrder.Should().Be(PdfPageOrder.Duplex());
-        PdfAssemblyOptions.CreateBuilder().CollateParts().Build().PageOrder.Should().Be(PdfPageOrder.Collate());
-    }
-
-    [Fact]
     public void A_value_refused_leaves_the_builder_as_it_was()
     {
         var builder = PdfReaderOptions.CreateBuilder().CacheObjects(100);

@@ -209,7 +209,7 @@ public sealed class PdfAssemblyOptionsBuilder
 
     /// <summary>
     /// Sets <see cref="PdfAssemblyOptions.PageOrder"/> to a <see cref="PdfDuplexPageOrder"/>: each back behind its front, the
-    /// first part the fronts and the second the backs.
+    /// first part the fronts and the second the backs. <see cref="IPdfAssembler.Analyze"/> refuses any other number of parts.
     /// </summary>
     /// <param name="reversed">Whether the backs were scanned from the last sheet to the first: the default.</param>
     /// <returns>This builder, to chain another call.</returns>

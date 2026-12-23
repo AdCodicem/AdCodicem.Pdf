@@ -50,6 +50,13 @@ public sealed class PdfAssemblyOptionsBuilderTests() : OptionsBuilderTests<PdfAs
     new("ViewedWith", builder => builder.ViewedWith(viewer => viewer.HideToolbar()), options => options with { ViewerPreferences = (options.ViewerPreferences ?? new()) with { HideToolbar = true } }),
     new("KeepViewerPreferences", builder => builder.KeepViewerPreferences(), options => options with { ViewerPreferences = null }))
 {
+    [Fact]
+    public void The_backs_are_interleaved_from_the_last_and_the_parts_collated_a_page_at_a_time_by_default()
+    {
+        PdfAssemblyOptions.CreateBuilder().InterleaveBacks().Build().PageOrder.Should().Be(PdfPageOrder.Duplex());
+        PdfAssemblyOptions.CreateBuilder().CollateParts().Build().PageOrder.Should().Be(PdfPageOrder.Collate());
+    }
+
     protected override PdfAssemblyOptionsBuilder Create() => PdfAssemblyOptions.CreateBuilder();
 
     protected override PdfAssemblyOptions Defaults => PdfAssemblyOptions.Default;
