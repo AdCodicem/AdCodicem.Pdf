@@ -51,12 +51,8 @@ internal sealed class PngRows : IDisposable
 
         row[held..].Clear();
 
-        // A row the data does not hold at all is blank, not a copy of the one above. One of an unknown filter is left as it is.
-        if (held > 0)
-        {
-            _ = PredictorTransform.UndoPngRow(row[0], row[1..], _above.AsSpan(1, _length - 1), _pixel);
-        }
-
+        // One of an unknown filter is left as it is; one the data does not hold at all names none, and is zeros.
+        _ = PredictorTransform.UndoPngRow(row[0], row[1..], _above.AsSpan(1, _length - 1), _pixel);
         return row[1..];
     }
 

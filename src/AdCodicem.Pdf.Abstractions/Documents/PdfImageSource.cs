@@ -6,7 +6,8 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// The image is read where it lies, its headers alone held in memory: its data is copied from the file or the stream to the
-/// document written, a piece at a time, and never decoded. The default of the type names no file, and is refused wherever a
+/// document written, a piece at a time, and decoded only where it must be encoded
+/// otherwise (<see cref="PdfImagePageOptions.AllowLosslessRewrites"/>). The default of the type names no file, and is refused wherever a
 /// source is taken.
 /// </remarks>
 public union PdfImageSource(PdfFilePath, PdfStreamFactory)

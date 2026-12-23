@@ -259,13 +259,13 @@ public class PngPageTests
     [Fact]
     public void Samples_the_files_data_could_not_decode_to_are_refused_before_any_is_made()
     {
-        // Ten bytes decode to 10,320 at most: rows of an opacity and a gray, and the byte that names their filter.
+        // Ten bytes decode to 10,320 at most, and 64 MB are always made: rows of an opacity and a gray, and the byte that names their filter.
         byte[] Sized(uint width, uint height) => PngFiles.Of(PngFiles.Header(width, height, 8, 4), PngFiles.Chunk("IDAT", PngFiles.Compressed([0, 1, 2])[..10]));
 
         Refused(Sized(100_000_000, 1), PdfImageFault.Damaged, "too short for 100000000 by 1 pixels");
         Refused(Sized(1, 80_000_000), PdfImageFault.Damaged, "too short");
-        Refused(Sized(1, 3441), PdfImageFault.Damaged, "too short");
-        using var made = ImagePage.Of(Sized(1, 3440));
+        Refused(Sized(524_288, 64), PdfImageFault.Damaged, "too short");
+        using var made = ImagePage.Of(Sized(524_287, 64));
         made.Codes.Should().Contain(PdfOperationCode.ImageDataTruncated);
     }
 
@@ -314,6 +314,53 @@ public class PngPageTests
 
         (made.Page.MediaBox.Width, made.Page.MediaBox.Height).Should().Be((80, 120));
         made.Codes.Should().Contain(PdfOperationCode.ImageMetadataStripped).And.NotContain(PdfOperationCode.ImageResolutionAssumed);
+    }
+
+    [Fact]
+    public void What_the_data_of_a_palettes_indexes_beyond_the_first_says_is_not_read_twice()
+    {
+        // A second palette, a second transparency, and one after the data: the first of each stands.
+        var samples = PngFiles.Samples(13, 11, 1, 3);
+        byte[] first = [1, 2, 3, 4, 5, 6];
+        var data = PngFiles.Compressed(PngFiles.Filtered(13, 11, 1, 3, samples));
+
+        using var made = ImagePage.Of(PngFiles.Of(
+            PngFiles.Header(13, 11, 1, 3),
+            PngFiles.Chunk("PLTE", first),
+            PngFiles.Chunk("PLTE", [9, 9, 9, 9, 9, 9]),
+            PngFiles.Chunk("tRNS", [255, 0, 7]),
+            PngFiles.Chunk("tRNS", [0, 0]),
+            PngFiles.Chunk("IDAT", data)));
+        using var late = ImagePage.Of(PngFiles.Of(PngFiles.Header(13, 11, 1, 3), PngFiles.Chunk("PLTE", first), PngFiles.Chunk("IDAT", data), PngFiles.Chunk("tRNS", [255, 0])));
+
+        made["ColorSpace"].Should().Be("[/Indexed /DeviceRGB 1 <010203040506>]");
+        made["Mask"].Should().Be("[1 1]", "an opacity past the palette's colors says nothing");
+        late["Mask"].Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(2835, 120, 80)]
+    [InlineData(1, 60, 40)]
+    public void The_resolution_of_the_file_comes_before_the_exif_chunks_where_it_is_plausible(uint perMeter, double width, double height)
+    {
+        using var made = ImagePage.Of(File(120, 80, 8, 2, PngFiles.Samples(120, 80, 8, 2), false, PngFiles.PhysicalSize(perMeter, perMeter, 1), PngFiles.Chunk("eXIf", ImageFiles.Exif(1, (144, 1), (144, 1), 2)[10..])));
+
+        made.Page.MediaBox.Width.Should().BeApproximately(width, 0.02);
+        made.Page.MediaBox.Height.Should().BeApproximately(height, 0.02);
+    }
+
+    [Fact]
+    public void An_exif_chunk_is_read_no_further_than_a_jpeg_files_segment_goes()
+    {
+        // Its first directory, which says the image is turned, lies at 70,000 bytes, then at 1,000.
+        using var past = ImagePage.Of(File(120, 80, 8, 2, PngFiles.Samples(120, 80, 8, 2), chunks: PngFiles.Chunk("eXIf", Turned(70_000))));
+        using var within = ImagePage.Of(File(120, 80, 8, 2, PngFiles.Samples(120, 80, 8, 2), chunks: PngFiles.Chunk("eXIf", Turned(1_000))));
+
+        past.Page.MediaBox.Width.Should().BeGreaterThan(past.Page.MediaBox.Height);
+        within.Page.MediaBox.Width.Should().BeLessThan(within.Page.MediaBox.Height);
+
+        static byte[] Turned(int at) =>
+            [.. "II*\0"u8, .. BitConverter.GetBytes(at), .. new byte[at - 8], 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0];
     }
 
     [Fact]
@@ -510,8 +557,9 @@ public class PngPageTests
     [InlineData(true)]
     public void What_decodes_before_damage_is_kept_however_the_file_is_read(bool interlaced)
     {
-        // Rows of noise, so that the data is as long as they are, damaged at a place each.
-        var samples = PngFiles.Samples(100, 100, 8, 6);
+        // Rows that compress little, so that where the data is damaged says how many rows it held before.
+        var samples = PngFiles.Samples(100, 100, 8, 6, most: 64);
+        var reported = 0;
         var filtered = PngFiles.Filtered(100, 100, 8, 6, samples, interlaced);
         var whole = PngFiles.Compressed(filtered);
 
@@ -525,6 +573,7 @@ public class PngPageTests
 
             var bytes = made.Image.Decode().ToArray();
             trickled.Bytes.Should().Equal(made.Bytes, $"damaged at {at}");
+            reported += made.Codes.Contains(PdfOperationCode.ImageDataTruncated) ? 1 : 0;
 
             if (!interlaced)
             {
@@ -533,6 +582,8 @@ public class PngPageTests
                 bytes[..(rows * 300)].Should().Equal(Colors(samples, 8, 6)[..(rows * 300)], $"damaged at {at}");
             }
         }
+
+        reported.Should().BeGreaterThan(5, "most of the damage stops the decoding");
     }
 
     [Fact]

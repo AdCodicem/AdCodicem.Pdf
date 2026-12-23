@@ -491,7 +491,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// An image file ends before its image does: what it holds was carried, and a reader shows what it can of it. A JPEG 2000
     /// file is told by the length of its codestream's box; a JPEG file or a raw codestream only where its metadata is stripped
     /// (<see cref="PdfImageMetadataPolicy.Strip"/>), its data not being read otherwise; a PNG file by its chunks, and, where its
-    /// samples were encoded otherwise, by its data, damaged or cut, what it lacks left blank.
+    /// samples were encoded otherwise, by its data, cut or damaged where it no longer decodes: the samples it lacks are zero, black, or transparent where the image
+    /// has an opacity.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ImageDataTruncated = Known(PdfOperationCodes.ImageDataTruncated);

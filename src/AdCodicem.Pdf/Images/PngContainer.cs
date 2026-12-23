@@ -36,6 +36,7 @@ internal sealed class PngContainer
     private const uint CompressedText = 0x7A545874; // zTXt
     private const uint InternationalText = 0x69545874; // iTXt
     private const uint Time = 0x74494D45; // tIME
+    private const uint Provenance = 0x63614258; // caBX, of C2PA
 
     /// <summary>The bit that tells a chunk a decoder may ignore from one it must understand: that of its first letter's case.</summary>
     private const uint Ancillary = 0x20000000;
@@ -54,6 +55,12 @@ internal sealed class PngContainer
     /// blank ones made follow a number the file states.
     /// </summary>
     private const int GreatestRatio = 1032;
+
+    /// <summary>
+    /// What samples may take whatever the data's length: a scan at 300 dots per inch takes 35 MB, and one of a white page, cut, is
+    /// still a page.
+    /// </summary>
+    private const int AlwaysMade = 64 * 1024 * 1024;
 
     /// <summary>
     /// How many rows are held at once at most while samples are made and written: two a pass of an interlaced image, the row put
@@ -254,7 +261,7 @@ internal sealed class PngContainer
                 _metadata += length + Around;
                 ReadExif(length);
                 break;
-            case Text or CompressedText or InternationalText or Time:
+            case Text or CompressedText or InternationalText or Time or Provenance:
                 _metadata += length + Around;
                 break;
             case Palette or Header:
@@ -386,7 +393,7 @@ internal sealed class PngContainer
             {
                 throw new PdfImageException(
                     PdfImageFault.Unsupported,
-                    $"The PNG file {why}, which no stream of a PDF document holds: its samples must be encoded otherwise, without loss, and {nameof(PdfImagePageOptions)}.{nameof(PdfImagePageOptions.AllowLosslessRewrites)} is false.");
+                    $"The PNG file {why}, which no stream of a PDF document holds: it must be encoded otherwise, without loss, and {nameof(PdfImagePageOptions)}.{nameof(PdfImagePageOptions.AllowLosslessRewrites)} is false.");
             }
 
             CheckLength(image, partial);
@@ -398,7 +405,7 @@ internal sealed class PngContainer
         if (made ? check && !PngRows.AreWhole(_file, image, cancellationToken) : _truncated)
         {
             Report(PdfOperationCode.ImageDataTruncated, made
-                ? "The PNG file ends before its image does, or its data is damaged: what it holds of it was carried, the rest left blank."
+                ? "The PNG file ends before its image does, or its data is damaged: what it holds of it was carried, and the samples it lacks are zero."
                 : "The PNG file ends before its last chunk: what it holds of its image was carried.");
         }
 
@@ -423,7 +430,7 @@ internal sealed class PngContainer
             Orientation = _exif?.Orientation ?? 1,
             Resolution = _resolution is { IsPlausible: true } ? _resolution : _exif?.Resolution ?? _resolution,
             PixelAspect = _aspect,
-            Version = _bits == 16 ? 15 : made ? 14 : 13,
+            Version = _bits == 16 ? 15 : 14,
         };
     }
 
@@ -440,7 +447,7 @@ internal sealed class PngContainer
             throw _guard.Refusal(PdfLimit.DecodedStream, $"The samples of a PNG image that must be encoded otherwise take {CountText.Bytes(most)}, past {CountText.Bytes(bound)}.");
         }
 
-        if (image.DecodedLength > _data.Length * GreatestRatio)
+        if (image.DecodedLength > Math.Max(AlwaysMade, _data.Length * GreatestRatio))
         {
             throw Damaged(string.Create(CultureInfo.InvariantCulture, $"its data is too short for {_width} by {_height} pixels"));
         }

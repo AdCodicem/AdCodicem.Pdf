@@ -86,7 +86,8 @@ public sealed class PdfAssembler : IPdfAssembler
     /// </exception>
     /// <exception cref="PdfLimitExceededException">A read reached one of the reader's limits, which throw; or cut a read of a
     /// part's signatures, which could then have been missed; or an image takes more pieces of its file than
-    /// <see cref="PdfReaderLimits.MaxImagePieces"/>.</exception>
+    /// <see cref="PdfReaderLimits.MaxImagePieces"/>, or its samples or its color profile, decoded, past
+    /// <see cref="PdfReaderLimits.MaxDecodedStreamLength"/>.</exception>
     /// <exception cref="IOException">A part's file cannot be read.</exception>
     /// <exception cref="UnauthorizedAccessException">A part's path is a directory, or a file the caller may not read.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>

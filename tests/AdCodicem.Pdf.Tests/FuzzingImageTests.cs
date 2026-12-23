@@ -85,6 +85,9 @@ public sealed class FuzzingImageTests
     {
         var (made, refused) = (0, 0);
 
+        // A header that asks for many blank rows is a time to wait, not a defect to look for.
+        var limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 4 * 1024 * 1024 };
+
         for (var seed = 0; seed < FuzzingTests.Iterations * Share; seed++)
         {
             var mutated = Mutate(original, seed);
@@ -101,7 +104,7 @@ public sealed class FuzzingImageTests
                 {
                     try
                     {
-                        using var image = ImageDocument.Open(PdfImageSource.FromStream(() => new MemoryStream(mutated)), options, PdfReaderLimits.Default, default).Document;
+                        using var image = ImageDocument.Open(PdfImageSource.FromStream(() => new MemoryStream(mutated)), options, limits, default).Document;
                         var stream = ImagePage.ImageOf(image.Pages[(PdfPageIndex)0]);
                         var data = stream.GetRawBytes().Length;
                         _ = stream.Dictionary.GetStream(PdfName.Get("SMask"))?.GetRawBytes();
@@ -111,6 +114,7 @@ public sealed class FuzzingImageTests
                             throw new InvalidOperationException($"the document around the image is not sound: {string.Join("; ", image.Diagnostics)}");
                         }
 
+                        _ = image.Save(Stream.Null);
                         made++;
                     }
                     catch (Exception refusal) when (refusal is PdfImageException || (encodedAgain && refusal is PdfLimitExceededException))

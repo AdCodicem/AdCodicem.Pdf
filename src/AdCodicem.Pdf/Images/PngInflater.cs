@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Images;
 /// </summary>
 /// <remarks>
 /// The zlib header is read here and the checksum after the data is not: a wrong one says that some byte changed, not which, and
-/// the samples are there. Damage in the data is told by the platform's inflater with an exception, which loses what the
+/// the samples are there. It is not reported, no more than for data copied as it is. Damage in the data is told by the platform's inflater with an exception, which loses what the
 /// same call had decoded: the data is then inflated again, a byte at a time from where that call began.
 /// </remarks>
 /// <param name="file">The image file, which this inflater does not own.</param>
