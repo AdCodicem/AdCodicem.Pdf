@@ -26,8 +26,9 @@ internal sealed class PngRows : IDisposable
         _skip = pass.Start;
         _row = ArrayPool<byte>.Shared.Rent(_length);
         _above = ArrayPool<byte>.Shared.Rent(_length);
+
+        // The row above the first is zeros.
         _row.AsSpan(0, _length).Clear();
-        _above.AsSpan(0, _length).Clear();
     }
 
     /// <summary>Gives the next row, its samples packed as the file packs them: good until the next is asked for.</summary>

@@ -217,6 +217,30 @@ public class PngPageTests
     }
 
     [Fact]
+    public void A_profile_as_long_as_the_guard_lets_it_be_is_carried()
+    {
+        var part = PdfAssemblyPart.FromImage(() => new MemoryStream(File(13, 11, 8, 2, PngFiles.Samples(13, 11, 8, 2), false, PngFiles.Profile(ImageFiles.Icc("RGB", length: 5000)))));
+
+        using var made = ImagePage.Of([part], Bounded(5000));
+
+        made.Codes.Should().NotContain(PdfOperationCode.ImageColorProfileIgnored);
+        FluentActions.Invoking(() => ImagePage.Of([part], Bounded(4999))).Should().Throw<PdfLimitExceededException>();
+    }
+
+    [Fact]
+    public void An_analysis_canceled_while_it_reads_a_profile_stops()
+    {
+        using var canceled = new CancellationTokenSource();
+        var profile = ImageFiles.Icc("RGB", length: 4_000_000);
+        new Random(1).NextBytes(profile.AsSpan(128));
+        var file = File(13, 11, 8, 2, PngFiles.Samples(13, 11, 8, 2), false, PngFiles.Profile(profile));
+        var stream = new CancelingStream(file, canceled);
+
+        FluentActions.Invoking(() => new PdfAssembler().Analyze([PdfAssemblyPart.FromImage(() => stream)], cancellationToken: canceled.Token)).Should().Throw<OperationCanceledException>();
+        stream.Total.Should().BeLessThan(file.Length / 2);
+    }
+
+    [Fact]
     public void A_profile_is_not_read_past_what_a_stream_may_decode_to()
     {
         // A header that says a gigabyte follows, over data that inflates to more than the guard: refused without reading it all.
@@ -538,7 +562,7 @@ public class PngPageTests
 
     [Theory]
     [InlineData(0x78, 0xBB)]
-    [InlineData(0x79, 0x9C)]
+    [InlineData(0x77, 0x09)]
     [InlineData(0x78, 0x9D)]
     [InlineData(0x88, 0x1C)]
     public void Data_whose_header_png_does_not_allow_is_blank_and_reported(byte method, byte flags)
@@ -652,6 +676,50 @@ public class PngPageTests
 
         refused.Should().Throw<PdfLimitExceededException>().WithMessage("*MaxDecodedStreamLength*");
         ImagePage.Of(parts, Bounded(8_000_000)).Dispose();
+    }
+
+    [Fact]
+    public void Rows_of_a_mask_are_counted_as_long_as_they_are()
+    {
+        // One bit a pixel in the file, a byte in the mask: 100,000 bytes a row.
+        var part = PdfAssemblyPart.FromImage(() => new MemoryStream(File(100_000, 1, 1, 3, PngFiles.Samples(100_000, 1, 1, 3), false, PngFiles.Chunk("tRNS", [128]))));
+
+        FluentActions.Invoking(() => ImagePage.Of([part], Bounded(1_999_999))).Should().Throw<PdfLimitExceededException>().WithMessage("*rows held*");
+        ImagePage.Of([part], Bounded(2_000_000)).Dispose();
+    }
+
+    [Fact]
+    public void Samples_of_64_MB_are_made_whatever_the_data_holds()
+    {
+        // 1,024 rows of 65,535 indexes and the byte that names their filter: 64 MB, and not one more.
+        byte[] Sized(uint height) => PngFiles.Of(PngFiles.Header(65_535, height, 8, 3), PngFiles.Chunk("PLTE", [1, 2, 3]), PngFiles.Chunk("tRNS", [128]), PngFiles.Chunk("IDAT", PngFiles.Compressed([0, 1, 2])));
+
+        using var image = ImageDocument.Open(PdfImageSource.FromStream(() => new MemoryStream(Sized(1024))), PdfImagePageOptions.Default, PdfReaderLimits.Default, default, check: false).Document;
+
+        image.Pages.Count.Should().Be(1);
+        Refused(Sized(1025), PdfImageFault.Damaged, "too short");
+    }
+
+    [Fact]
+    public void Chunks_cut_or_of_another_length_say_nothing()
+    {
+        var samples = PngFiles.Samples(13, 11, 8, 2);
+        byte[] cut = [.. PngFiles.Signature, .. PngFiles.Header(13, 11, 8, 2), .. PngFiles.Chunk("IDAT", PngFiles.Compressed(PngFiles.Filtered(13, 11, 8, 2, samples))), .. PngFiles.Chunk("tEXt", [65, 0, 66])[..^1]];
+
+        using var text = ImagePage.Of(cut);
+        using var sized = ImagePage.Of(File(13, 11, 8, 2, samples, false, PngFiles.Chunk("pHYs", [0, 0, 0x0B, 0x13, 0, 0, 0x0B, 0x13, 1, 0])));
+
+        text.Codes.Should().Contain(PdfOperationCode.ImageDataTruncated).And.NotContain(PdfOperationCode.ImageMetadataStripped);
+        sized.Codes.Should().Contain(PdfOperationCode.ImageResolutionAssumed);
+        Refused([.. PngFiles.Signature, .. PngFiles.Header(13, 11, 8, 2)], PdfImageFault.Damaged, "ends before its last chunk, and holds no data");
+    }
+
+    [Fact]
+    public void Data_that_lacks_its_last_byte_alone_is_reported()
+    {
+        using var made = ImagePage.Of(PngFiles.Of(PngFiles.Header(13, 11, 8, 6), PngFiles.Chunk("IDAT", PngFiles.Compressed(PngFiles.Filtered(13, 11, 8, 6, PngFiles.Samples(13, 11, 8, 6))[..^1]))));
+
+        made.Codes.Should().Contain(PdfOperationCode.ImageDataTruncated);
     }
 
     [Fact]

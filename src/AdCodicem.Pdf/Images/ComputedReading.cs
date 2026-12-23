@@ -83,7 +83,7 @@ internal sealed class ComputedReading(int segment, ImageComputedData data, PdfFi
     {
         var read = _open!.Read(buffer);
 
-        if (_position == _kept && _kept < _start.Length)
+        if (_position == _kept)
         {
             var kept = Math.Min(read, _start.Length - _kept);
             buffer[..kept].CopyTo(_start.AsSpan(_kept));

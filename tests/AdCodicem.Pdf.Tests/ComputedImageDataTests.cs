@@ -63,7 +63,7 @@ public class ComputedImageDataTests
         {
             streams.Sum(stream => stream.Total).Should().BeLessThanOrEqualTo(8192, "a window over the object before the data reads its start alone");
             ImagePage.ImageOf(image.Pages[(PdfPageIndex)0]).GetRawBytes().ToArray().Should().Equal(data);
-            streams.Should().HaveCount(1);
+            streams.Should().ContainSingle().Which.Disposed.Should().BeTrue("nothing is held of data read to its end");
         }
 
         streams.Should().OnlyContain(stream => stream.Disposed);
@@ -180,6 +180,54 @@ public class ComputedImageDataTests
                 above = line[1..];
             }
         }
+    }
+
+    [Fact]
+    public void Rows_that_fill_what_the_compressor_is_handed_at_once_are_all_written()
+    {
+        // Five bytes a row, the byte that names its filter among them: 16,380 of the 16,384 held, and no room for one more.
+        var rows = new SampleRows(4, 1, 8);
+        var samples = Bytes(4 * 4000);
+        using var output = new MemoryStream();
+
+        using (var predictor = new PngPredictorStream(output, rows))
+        {
+            predictor.Write(samples);
+        }
+
+        var predicted = output.ToArray();
+        predicted.Should().HaveCount(5 * 4000);
+        var above = new byte[4];
+
+        for (var row = 0; row < 4000; row++)
+        {
+            var line = predicted.AsSpan((row * 5) + 1, 4);
+            PredictorTransform.UndoPngRow(predicted[row * 5], line, above, 1).Should().BeTrue();
+            line.SequenceEqual(samples.AsSpan(row * 4, 4)).Should().BeTrue();
+            above = line.ToArray();
+        }
+    }
+
+    [Fact]
+    public void Lengths_past_what_a_stream_holds_are_refused()
+    {
+        FluentActions.Invoking(() => ImageComputedData.OfSamples(new SampleRows(int.MaxValue, 4, 16), int.MaxValue, _ => Stream.Null)).Should().Throw<OverflowException>();
+        FluentActions.Invoking(() => Open(Frame(new ImageComputedData(1L + int.MaxValue, Samples: null, _ => Stream.Null)))).Should()
+            .Throw<PdfImageException>().Which.Fault.Should().Be(PdfImageFault.Unsupported);
+    }
+
+    [Fact]
+    public void Samples_read_past_their_last_row_give_nothing()
+    {
+        var samples = PngFiles.Samples(4, 3, 8, 6);
+        var data = PngFiles.Compressed(PngFiles.Filtered(4, 3, 8, 6, samples));
+        var pieces = new ImagePieces(new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: true));
+        pieces.Add(0, data.Length);
+        using var opacity = PngSamples.Opacity(new PngImage(4, 3, 8, 4, Interlaced: false, pieces)).Open(PdfFileSource.FromMemory(data));
+        var buffer = new byte[100];
+
+        opacity.Read(buffer).Should().Be(12);
+        opacity.Read(buffer).Should().Be(0);
     }
 
     [Fact]

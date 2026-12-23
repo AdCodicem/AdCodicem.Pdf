@@ -560,11 +560,6 @@ internal sealed class PngContainer
             read += count;
         }
 
-        if (read < header.Length)
-        {
-            return (read, read);
-        }
-
         long total = read;
         var stated = BinaryPrimitives.ReadUInt32BigEndian(header);
         var bound = _guard.Bound(PdfLimit.DecodedStream);

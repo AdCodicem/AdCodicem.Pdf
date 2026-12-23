@@ -16,7 +16,7 @@ public class PngInflaterTests
         // The inflater is given all of the block and none of the damage, then the damage alone.
         var length = (8192 * reads) - 5;
 
-        Read(new MemoryStream(Stored(length))).Should().Equal(Enumerable.Repeat((byte)7, length));
+        Read(PdfFileSource.FromMemory(Stored(length))).Should().Equal(Enumerable.Repeat((byte)7, length));
     }
 
     [Fact]
@@ -25,17 +25,40 @@ public class PngInflaterTests
         for (var reads = 1; reads < 12; reads++)
         {
             var data = Stored(40_000);
-            var stream = new UnsteadyStream(data, int.MaxValue);
-            stream.ChangeAfter(reads, () => data[2] = 0xFF);
+            var file = new ChangingFile(data, reads, () => data[2] = 0xFF);
 
-            Read(stream, each => each.Should().BeGreaterThan(1, $"changed after {reads} reads")).Should().OnlyContain(value => value == 7);
+            Read(file, each => each.Should().BeGreaterThan(1, $"changed after {reads} reads")).Should().OnlyContain(value => value == 7);
         }
+    }
+
+    [Fact]
+    public void Damage_gone_at_the_second_reading_gives_a_block_at_most()
+    {
+        // A hundred bytes, damage, and what a sound block of 40,000 would hold after it: sound once the first reading is over.
+        byte[] data = [.. Stored(100), .. Enumerable.Repeat((byte)7, 40_000)];
+        var file = new ChangingFile(data, reads: 2, () => new byte[] { 1, 0x40, 0x9C, 0xBF, 0x63 }.CopyTo(data, 107));
+
+        Read(file).Should().Equal(Enumerable.Repeat((byte)7, 32 * 1024));
+    }
+
+    [Fact]
+    public void Data_is_not_read_again_once_it_ended_in_damage()
+    {
+        var file = new ChangingFile(Stored(100), int.MaxValue, () => { });
+        using var inflater = Over(file);
+        while (inflater.Read(new byte[64]) > 0)
+        {
+        }
+
+        var reads = file.Reads;
+        inflater.Read(new byte[64]).Should().Be(0);
+        file.Reads.Should().Be(reads);
     }
 
     [Fact]
     public void An_inflater_disposed_of_gives_nothing()
     {
-        var inflater = Over(new MemoryStream(Stored(100)), 109);
+        var inflater = Over(PdfFileSource.FromMemory(Stored(100)));
         inflater.Dispose();
         inflater.Dispose();
 
@@ -47,16 +70,16 @@ public class PngInflaterTests
     private static byte[] Stored(int length) =>
         [0x78, 0x01, 0, (byte)length, (byte)(length >> 8), (byte)~length, (byte)(~length >> 8), .. Enumerable.Repeat((byte)7, length), 0xFF, 0xFF, 0xFF, 0xFF];
 
-    private static PngInflater Over(Stream stream, long length)
+    private static PngInflater Over(PdfFileSource file)
     {
         var pieces = new ImagePieces(new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: true));
-        pieces.Add(0, length);
-        return new PngInflater(PdfFileSource.FromStream(stream), pieces);
+        pieces.Add(0, file.Length);
+        return new PngInflater(file, pieces);
     }
 
-    private static List<byte> Read(Stream stream, Action<int>? each = null)
+    private static List<byte> Read(PdfFileSource file, Action<int>? each = null)
     {
-        using var inflater = Over(stream, stream.Length);
+        using var inflater = Over(file);
         var decoded = new List<byte>();
         var buffer = new byte[64 * 1024];
 
@@ -67,5 +90,25 @@ public class PngInflaterTests
         }
 
         return decoded;
+    }
+
+    /// <summary>A file changed by another after so many reads.</summary>
+    private sealed class ChangingFile(byte[] data, int reads, Action change) : PdfFileSource
+    {
+        public int Reads { get; private set; }
+
+        public override long Length => data.Length;
+
+        public override int Read(long offset, Span<byte> buffer)
+        {
+            if (Reads++ == reads)
+            {
+                change();
+            }
+
+            var part = data.AsSpan((int)offset, buffer.Length);
+            part.CopyTo(buffer);
+            return part.Length;
+        }
     }
 }
