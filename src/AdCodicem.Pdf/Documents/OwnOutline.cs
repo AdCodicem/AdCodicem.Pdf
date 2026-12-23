@@ -9,6 +9,9 @@ internal sealed class OwnOutline
     private readonly bool _cut;
     private int _structured;
 
+    /// <summary>The names written as objects of their own (<see cref="OutlineLayout.IsPadded"/>), by the text an item gives.</summary>
+    private readonly Dictionary<string, PdfObjectId> _padded = new(StringComparer.Ordinal);
+
     /// <summary>Lays <paramref name="outline"/> out and reserves its objects' numbers in <paramref name="output"/>.</summary>
     public OwnOutline(PdfOutline outline, CatalogOutput output)
     {
@@ -77,7 +80,7 @@ internal sealed class OwnOutline
         }
         else if (item.Target is { } target)
         {
-            var (key, value) = OutlineLayout.Written(target, page => PdfObjectCopier.Own(output.Tree.Page(page.Value)), name);
+            var (key, value) = OutlineLayout.Written(target, page => PdfObjectCopier.Own(output.Tree.Page(page.Value)), text => NameOf(text, output, name));
             written.Set(key, value);
         }
 
@@ -97,6 +100,25 @@ internal sealed class OwnOutline
         }
 
         return written;
+    }
+
+    private PdfObject NameOf(string text, CatalogOutput output, Func<string, PdfObject> name)
+    {
+        if (!_padded.TryGetValue(text, out var id))
+        {
+            var given = name(text);
+
+            if (!OutlineLayout.IsPadded(given, text))
+            {
+                return given;
+            }
+
+            id = output.Writer.Reserve();
+            output.Writer.WriteObject(id, given, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
+            _padded.Add(text, id);
+        }
+
+        return PdfObjectCopier.Own(id);
     }
 
     private void Link(PdfDictionary written, OutlineLayout.Node node)

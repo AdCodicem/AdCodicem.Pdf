@@ -39,6 +39,12 @@ internal sealed class PdfChangeSet
     /// <summary>Those of <see cref="_copied"/> that an edit of the outline added, an item each.</summary>
     private HashSet<int>? _items;
 
+    /// <summary>
+    /// Gets the lowest number <see cref="Copied"/> was given; 0 for none. Numbers are given upwards and never twice, so that one
+    /// above it that the change set lacks and the file does not name was forgotten.
+    /// </summary>
+    public int FirstCopied { get; private set; }
+
     /// <summary>Gets the number of object numbers changed, added or removed, but for the pages <see cref="Reattachment"/> holds.</summary>
     public int Count => _changes.Count;
 
@@ -115,7 +121,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, PagesMoved = PagesMoved, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), Required = Required };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), Required = Required };
 
         foreach (var (number, change) in _changes)
         {
@@ -156,7 +162,11 @@ internal sealed class PdfChangeSet
     }
 
     /// <summary>Records that an insertion of pages added object <paramref name="number"/> (<see cref="ForgetUnreached"/>).</summary>
-    internal void Copied(int number) => _ = (_copied ??= new HashSet<int>(SeededComparer.Instance)).Add(number);
+    internal void Copied(int number)
+    {
+        _ = (_copied ??= new HashSet<int>(SeededComparer.Instance)).Add(number);
+        FirstCopied = FirstCopied == 0 ? number : Math.Min(FirstCopied, number);
+    }
 
     /// <summary>Records that an edit of the outline added object <paramref name="number"/>, recorded as copied already.</summary>
     internal void AddedItem(int number) => _ = (_items ??= new HashSet<int>(SeededComparer.Instance)).Add(number);
@@ -235,6 +245,7 @@ internal sealed class PdfChangeSet
 
         // Each number an insertion gave that nothing reached is forgotten, and no other.
         _ = copied.RemoveWhere(number => !reached.Contains(number) && (!itemsOnly || _items?.Contains(number) == true) && _changes.Remove(number));
+        _ = _items?.RemoveWhere(number => !copied.Contains(number));
     }
 
     /// <summary>Records <paramref name="change"/> in place of what its number held.</summary>

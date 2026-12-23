@@ -116,6 +116,14 @@ internal static class OutlineLayout
         PdfOtherTarget held => (A, held.Reference is { } reference ? reference : held.Action.Clone()),
     };
 
+    /// <summary>
+    /// Tells whether <paramref name="name"/>, which names a destination read as <paramref name="text"/>, holds more than any
+    /// encoding of the text takes: a key's bytes may say nothing — a text string's language codes —, and thousands of items can
+    /// name it. It is written once, as an object of its own.
+    /// </summary>
+    public static bool IsPadded(PdfObject name, string text) =>
+        (name is PdfName named ? named.Value.Length : ((PdfString)name).Length) > (4L * text.Length) + 3;
+
     public static PdfArray ColorOf(PdfRgbColor color) =>
         new([PdfPageCollection.Number(color.Red), PdfPageCollection.Number(color.Green), PdfPageCollection.Number(color.Blue)]);
 

@@ -564,8 +564,87 @@ public class SetOutlineTests
         back.Outline.Items[^1].Target.Should().BeOfType<PdfOtherTarget>().Which.Action.GetRaw(PdfName.Get("JS"))!.Resolve().Should().BeOfType<PdfString>();
     }
 
+    [Fact]
+    public void A_copy_of_the_change_set_knows_which_objects_an_edit_of_the_outline_added()
+    {
+        var changes = new PdfChangeSet();
+        changes.Record(new PdfChange(new PdfObjectId(7, 0), PdfChangeKind.Added, PdfNull.Instance));
+        changes.Copied(7);
+        changes.AddedItem(7);
+        var copy = changes.Clone();
+
+        copy.ForgetUnreached(itemsOnly: true);
+
+        copy.Count.Should().Be(0);
+        copy.FirstCopied.Should().Be(7);
+        changes.Count.Should().Be(1);
+    }
+
+    [Fact]
+    public void An_undo_gives_an_item_its_structure_element_back()
+    {
+        using var tagged = Document("<< /Title (A) /Parent 6 0 R /SE 3 0 R >>");
+        tagged.SetOutline(tagged.Outline.Add(tagged.Outline.Items[0]));
+        var two = tagged.Outline;
+
+        tagged.SetOutline(two.RemoveAt(1));
+        tagged.SetOutline(two);
+
+        tagged.PendingReport.Entries.Should().BeEmpty();
+        tagged.Outline.Items.Should().HaveCount(2).And.OnlyContain(item => item.Origin!.Structure == new PdfObjectId(3, 0));
+    }
+
+    [Fact]
+    public void An_action_that_names_an_object_the_file_lacks_is_kept()
+    {
+        using var document = Document("<< /Title (S) /Parent 6 0 R /A << /S /JavaScript /JS (code) /Win 99 0 R >> >>");
+        document.SetOutline(document.Outline.Add(new PdfOutlineItem("First")));
+
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("New", document.Outline.Items[0].Target)]));
+
+        document.Outline.Items[0].Target.Should().BeOfType<PdfOtherTarget>();
+        document.PendingReport.Entries.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_key_that_outweighs_its_text_is_written_once_however_many_items_name_it(bool nameObject)
+    {
+        // Language codes a text string may hold, which its text leaves out (ISO 32000-1, 7.9.2.2).
+        const int Escapes = 20_000;
+        var escapes = string.Concat(Enumerable.Repeat(nameObject ? "#00#1B#00a#00#1B" : "001B0061001B", Escapes));
+        var dests = nameObject ? $"/Dests << /#FE#FF{escapes}#00x [3 0 R /Fit] >>" : $"/Names << /Dests << /Names [<FEFF{escapes}0078> [3 0 R /Fit]] >> >>";
+        using var document = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R {dests} >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(1));
+        var outline = new PdfOutline(Enumerable.Repeat(new PdfOutlineItem("T", new PdfNamedDestinationTarget("x")), 100));
+
+        document.SetOutline(outline);
+        document.SetOutline(document.Outline.Add(new PdfOutlineItem("Last", new PdfNamedDestinationTarget("x"))));
+
+        using var saved = new MemoryStream();
+        _ = document.Save(saved, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        saved.Length.Should().BeLessThan(20L * 6 * Escapes);
+        using var back = new PdfReader().Open(saved.ToArray());
+        back.Outline.Items.Should().HaveCount(101).And.OnlyContain(item => ((PdfNamedDestinationTarget)item.Target!).Destination != null);
+
+        var (_, merged) = Assemble(new PdfAssemblyOptions { Outline = outline }, document);
+
+        using (merged)
+        {
+            merged.Outline.Items.Should().HaveCount(100).And.OnlyContain(item => ((PdfNamedDestinationTarget)item.Target!).Destination != null);
+            merged.Outline.Items.Select(item => item.Origin!.Id).Select(id => ((PdfDictionary)merged.GetObject(id)).GetRaw(PdfName.Get("Dest")))
+                .Should().AllBeOfType<PdfReference>().Which.Select(reference => reference.Id).Distinct().Should().ContainSingle();
+        }
+    }
+
     [Theory]
     [InlineData("/A << /S /JavaScript /JS 8 0 R >>", "(code)")]
+    [InlineData("/A << /S /Named /N /Print /Next [8 0 R] >>", "<< /S /JavaScript /JS (code) >>")]
+    [InlineData("/A << /S /Launch /F << /Type /Filespec /F 8 0 R >> >>", "(run.exe)")]
     [InlineData("/A 8 0 R", "<< /S /JavaScript /JS (code) >>")]
     public void An_action_an_insertion_let_go_is_reported(string action, string held)
     {

@@ -422,7 +422,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// Outline items named an element of their document's logical structure (<c>/SE</c>), which their new place does not have:
-    /// they were put in another document, or came through JSON. Each still leads where it did. One entry for an outline,
+    /// they were put in another document, came through JSON, or the element was taken out since. Each still leads where it did. One entry for an outline,
     /// counting them.
     /// </summary>
     [KnownValue]

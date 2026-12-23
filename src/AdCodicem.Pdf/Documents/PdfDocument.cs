@@ -439,6 +439,13 @@ public sealed partial class PdfDocument : IPdfDocument
     /// </summary>
     internal void ForgetUnreached() => _changes?.ForgetUnreached();
 
+    /// <summary>
+    /// Tells whether object <paramref name="id"/> is one an edit added that was taken out since. One the file names and lacks is
+    /// not: a reference to it is null (ISO 32000-1, 7.3.10), and was when it was read.
+    /// </summary>
+    internal bool IsForgotten(PdfObjectId id) => _changes is { FirstCopied: > 0 and var first } changes && id.Number >= first
+        && !changes.TryGet(id.Number, out _) && GetNamedNumbers().Next(id.Number) == id.Number;
+
     /// <summary>Records which objects an edit of the outline added, and forgets those an earlier one did that nothing reaches.</summary>
     internal void ForgetItems(ReadOnlySpan<PdfObjectId> added)
     {

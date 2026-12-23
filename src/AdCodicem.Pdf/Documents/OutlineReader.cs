@@ -49,7 +49,7 @@ internal sealed class OutlineReader
     private static readonly PdfName NewWindow = PdfName.Get("NewWindow");
     private static readonly PdfName R = PdfName.Get("R");
     private static readonly PdfName Fs = PdfName.Get("FS");
-    private static readonly PdfName Se = PdfName.Get("SE");
+    internal static readonly PdfName Se = PdfName.Get("SE");
     private static readonly PdfName S = PdfName.Get("S");
     private static readonly PdfName T = PdfName.Get("T");
     private static readonly PdfName Title = PdfName.Get("Title");
@@ -244,6 +244,7 @@ internal sealed class OutlineReader
             Id = id,
             HoldsMore = holdsMore,
             HasStructure = source.GetRaw(Se) is not (null or PdfNull),
+            Structure = (source.GetRaw(Se) as PdfReference)?.Id,
             Title = title,
             Target = target,
             IsOpen = Integer(source, PdfName.Count) > 0,
@@ -530,7 +531,7 @@ internal sealed class OutlineReader
         Color = item.Color,
         IsBold = item.IsBold,
         IsItalic = item.IsItalic,
-        Origin = new PdfOutlineOrigin(_document.Identity, item.Id) { HoldsMore = item.HoldsMore, HasStructure = item.HasStructure },
+        Origin = new PdfOutlineOrigin(_document.Identity, item.Id) { HoldsMore = item.HoldsMore, HasStructure = item.HasStructure, Structure = item.Structure },
     };
 
     /// <summary>An item read, or the outline's root.</summary>
@@ -543,6 +544,8 @@ internal sealed class OutlineReader
         public bool HoldsMore { get; init; }
 
         public bool HasStructure { get; init; }
+
+        public PdfObjectId? Structure { get; init; }
 
         public string Title { get; init; } = string.Empty;
 

@@ -17,4 +17,7 @@ internal sealed record PdfOutlineOrigin(object Document, PdfObjectId Id)
 
     /// <summary>Gets a value indicating whether the item names an element of its document's logical structure (<c>/SE</c>).</summary>
     public bool HasStructure { get; init; }
+
+    /// <summary>Gets the object that element is; null where the item names none, or holds it itself, which ISO 32000 does not allow.</summary>
+    public PdfObjectId? Structure { get; init; }
 }

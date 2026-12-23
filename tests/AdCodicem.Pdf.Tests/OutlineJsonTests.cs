@@ -355,6 +355,16 @@ public class OutlineJsonTests
     }
 
     [Theory]
+    [InlineData(10_000, true)]
+    [InlineData(10_001, false)]
+    public void The_text_of_an_outline_of_many_items_is_not_indented(int items, bool indented)
+    {
+        var item = new PdfOutlineItem("T");
+
+        new PdfOutline(Enumerable.Repeat(item, items)).ToJson().Contains('\n', StringComparison.Ordinal).Should().Be(indented);
+    }
+
+    [Theory]
     [InlineData(128, 128)]
     [InlineData(129, 128)]
     [InlineData(127, 127, "\U0001F600")]

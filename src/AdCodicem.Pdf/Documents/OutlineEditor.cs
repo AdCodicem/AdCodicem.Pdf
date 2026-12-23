@@ -26,7 +26,14 @@ internal sealed class OutlineEditor
     private readonly OutlineReader _reader;
     private readonly List<OutlineLayout.Node> _nodes;
     private readonly List<PdfOperationEntry> _entries = [];
+    private readonly ContainerWalk _walk = new();
     private int _structured;
+
+    /// <summary>What names each destination, by the text an item gives: one object, however many items name it.</summary>
+    private readonly Dictionary<string, PdfObject> _names = new(StringComparer.Ordinal);
+
+    /// <summary>The names written as objects of their own (<see cref="OutlineLayout.IsPadded"/>), and what names a destination by each.</summary>
+    private readonly Dictionary<PdfObject, List<EditedDictionary>> _padded = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Whether each action the document held still refers to objects it has: read once however many items share it.</summary>
     private readonly Dictionary<PdfDictionary, bool> _whole = new(ReferenceEqualityComparer.Instance);
@@ -54,9 +61,9 @@ internal sealed class OutlineEditor
     /// <summary>What the report says of an action cut to where it leads.</summary>
     public const string Shortened = "An outline item's action held more than where it led, the actions after it or its window: the item was written without the rest.";
 
-    /// <summary>What the report says of <paramref name="count"/> items that named a structure element of another document.</summary>
+    /// <summary>What the report says of <paramref name="count"/> items whose structure element the document written lacks.</summary>
     public static string Unstructured(int count) =>
-        $"The outline holds {CountText.Of(count, "item", "items")} that named an element of another document's logical structure: each was written without it.";
+        $"The outline holds {CountText.Of(count, "item", "items")} that named an element of another document's logical structure, or one taken out since: each was written without it.";
 
     /// <summary>Puts <paramref name="outline"/>, whose pages the caller checked, in <paramref name="document"/>.</summary>
     /// <exception cref="InvalidOperationException">The document has no catalog of its own, or no object number is left.</exception>
@@ -152,7 +159,19 @@ internal sealed class OutlineEditor
     {
         var (item, edited) = (node.Item!, node.Edited!);
         var read = source is null ? null : _reader.Read(source, item.Origin!.Id);
-        _structured += source is null && item.Origin is { HasStructure: true } ? 1 : 0;
+
+        if (source is null && item.Origin is { HasStructure: true } origin)
+        {
+            // The item's own object may be gone, let go by a later edit, and the element it named still there.
+            if (origin.Structure is { } element && ReferenceEquals(origin.Document, _document.Identity) && !_document.IsForgotten(element))
+            {
+                edited.Set(OutlineReader.Se, _document.ReferenceTo(element));
+            }
+            else
+            {
+                _structured++;
+            }
+        }
 
         if (read?.Title != item.Title || !edited.Holds(OutlineLayout.Title))
         {
@@ -200,8 +219,18 @@ internal sealed class OutlineEditor
         }
         else if (item.Target is { } target)
         {
-            var (key, value) = OutlineLayout.Written(target, PageAt, _reader.KeyFor);
+            var (key, value) = OutlineLayout.Written(target, PageAt, NameOf);
             edited.Set(key, value);
+
+            if (target is PdfNamedDestinationTarget named && OutlineLayout.IsPadded(value, named.Name))
+            {
+                if (!_padded.TryGetValue(value, out var naming))
+                {
+                    _padded.Add(value, naming = []);
+                }
+
+                naming.Add(edited);
+            }
         }
 
         if ((read ?? item).Origin is { HoldsMore: true } && item.Target is not PdfOtherTarget)
@@ -226,17 +255,55 @@ internal sealed class OutlineEditor
 
         if (!_whole.TryGetValue(target.Action, out var whole))
         {
-            whole = target.Reference is not { } reference || _document.GetObject(reference.Id) is not PdfNull;
-
-            foreach (var (_, entry) in target.Action)
-            {
-                whole = whole && (entry is not PdfReference held || _document.GetObject(held.Id) is not PdfNull);
-            }
-
+            whole = (target.Reference is not { } reference || !_document.IsForgotten(reference.Id)) && IsWhole(target.Action);
             _whole.Add(target.Action, whole);
         }
 
         return whole;
+    }
+
+    /// <summary>Tells whether no reference <paramref name="action"/> holds, however deep in it, is to an object taken out since.</summary>
+    private bool IsWhole(PdfDictionary action)
+    {
+        var whole = true;
+        _walk.Push(action);
+
+        while (whole && _walk.TryPop(out var container))
+        {
+            if (container is PdfDictionary dictionary)
+            {
+                foreach (var (_, entry) in dictionary)
+                {
+                    whole &= Follow(entry);
+                }
+            }
+            else
+            {
+                foreach (var entry in (PdfArray)container)
+                {
+                    whole &= Follow(entry);
+                }
+            }
+        }
+
+        _walk.End();
+        return whole;
+
+        bool Follow(PdfObject entry)
+        {
+            _walk.Push(entry);
+            return entry is not PdfReference held || !_document.IsForgotten(held.Id);
+        }
+    }
+
+    private PdfObject NameOf(string text)
+    {
+        if (!_names.TryGetValue(text, out var name))
+        {
+            _names.Add(text, name = _reader.KeyFor(text));
+        }
+
+        return name;
     }
 
     /// <summary>Tells whether an object that leads to <paramref name="read"/> leads where an item does, one action the document holds being itself.</summary>
@@ -252,14 +319,26 @@ internal sealed class OutlineEditor
     private void Record(PdfObjectId catalogId)
     {
         var added = _nodes.Count == 1 ? [] : _nodes.FindAll(static node => node.Id == default);
-        var numbers = _document.NumberObjects(added.Count);
+        var numbers = _document.NumberObjects(added.Count + _padded.Count);
 
-        for (var at = 0; at < numbers.Length; at++)
+        for (var at = 0; at < added.Count; at++)
         {
             added[at].Id = numbers[at];
         }
 
         var given = new HashSet<PdfObjectId>(numbers);
+        var next = added.Count;
+
+        foreach (var (name, naming) in _padded)
+        {
+            var id = numbers[next++];
+            _document.RecordWritten(id, name, added: true);
+
+            foreach (var edited in naming)
+            {
+                edited.Set(OutlineLayout.Dest, _document.ReferenceTo(id));
+            }
+        }
 
         foreach (var node in _nodes)
         {

@@ -42,6 +42,12 @@ public sealed record PdfOutline
     /// <summary>The deepest outline <see cref="ToJson"/> indents: a book's has some six levels.</summary>
     private const int IndentedDepth = 16;
 
+    /// <summary>
+    /// How many items <see cref="ToJson"/> indents: an item's lines each cost their indentation, which has an outline a reader's
+    /// default bound lets through hold more than a string can.
+    /// </summary>
+    private const int IndentedCount = 10_000;
+
     /// <summary>Gets the outline that holds no item, a document without bookmarks'.</summary>
     public static PdfOutline Empty { get; } = new([]);
 
@@ -124,8 +130,8 @@ public sealed record PdfOutline
     /// whatever the platform: the same outline gives the same text everywhere.
     /// </summary>
     /// <remarks>
-    /// An outline of more than 16 levels is written on one line: what indents it would grow with the square of its depth. The text
-    /// is held whole; of an outline read under a raised <see cref="PdfReaderLimits.MaxOutlineLength"/>, which may hold more than a
+    /// An outline of more than 16 levels, or of more than 10,000 items, is written on one line: what indents it would outweigh
+    /// what it says. The text is held whole; of an outline read under a raised <see cref="PdfReaderLimits.MaxOutlineLength"/>, which may hold more than a
     /// string can, write the JSON with <see cref="WriteJson"/>.
     /// </remarks>
     /// <param name="labels">The labels of the document's pages, as <see cref="WriteJson"/> takes them. None by default.</param>
@@ -133,7 +139,7 @@ public sealed record PdfOutline
     public string ToJson(PdfPageLabels? labels = null)
     {
         var buffer = new ArrayBufferWriter<byte>();
-        var options = Validation.ValidationReportJson.Options with { MaxDepth = int.MaxValue, Indented = Depth <= IndentedDepth };
+        var options = Validation.ValidationReportJson.Options with { MaxDepth = int.MaxValue, Indented = Depth <= IndentedDepth && Count <= IndentedCount };
 
         using (var writer = new Utf8JsonWriter(buffer, options))
         {
