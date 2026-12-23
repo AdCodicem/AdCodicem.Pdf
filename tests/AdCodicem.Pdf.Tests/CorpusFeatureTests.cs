@@ -47,7 +47,7 @@ public partial class CorpusFeatureTests
         }
     }
 
-    /// <summary>Gets each committed document of the manifest, every one but those whose origin is remote, with its features.</summary>
+    /// <summary>Gets each committed PDF document of the manifest, every one but those whose origin is remote, with its features.</summary>
     private static List<(string File, HashSet<string> Features)> CommittedDocuments()
     {
         using var manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Corpus.Root, "manifest.json")));
@@ -55,7 +55,8 @@ public partial class CorpusFeatureTests
 
         foreach (var entry in manifest.RootElement.GetProperty("documents").EnumerateArray())
         {
-            if (entry.GetProperty("origin").GetString() != "remote")
+            var isPdf = !entry.TryGetProperty("format", out var format) || format.GetString() == Corpus.Pdf;
+            if (isPdf && entry.GetProperty("origin").GetString() != "remote")
             {
                 documents.Add((
                     entry.GetProperty("file").GetString()!,

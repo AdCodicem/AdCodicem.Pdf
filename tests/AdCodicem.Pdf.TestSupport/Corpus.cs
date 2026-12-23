@@ -106,6 +106,21 @@ public sealed record CorpusExpectation
     [JsonIgnore]
     public int? ExpectedRevisions => RevisionsDisagreement?.Revisions ?? Revisions;
 
+    /// <summary>What Pillow reads in an image file (M07); null for any other format.</summary>
+    public CorpusImage? Image { get; init; }
+
+    /// <summary>What an XML invoice is, and KoSIT's verdict on it (M14); null for any other format.</summary>
+    public CorpusInvoice? Invoice { get; init; }
+
+    /// <summary>The form data of an FDF or XFDF file (M16); null for any other format.</summary>
+    public CorpusExchange? Exchange { get; init; }
+
+    /// <summary>What a message holds (M18); null for any other format.</summary>
+    public CorpusMessage? Message { get; init; }
+
+    /// <summary>What a Word document holds (M31); null for any other format.</summary>
+    public CorpusDocx? Docx { get; init; }
+
     /// <summary>
     /// Why the library cannot yet meet this document's expectations, and the milestone that will: the
     /// acceptance tests skip the document with this reason instead of failing.
@@ -199,6 +214,9 @@ public sealed record CorpusDocument
 {
     public required string File { get; init; }
 
+    /// <summary>What the file is: a key of <see cref="Corpus.Extensions"/>, <c>pdf</c> when the entry names none.</summary>
+    public string Format { get; init; } = Corpus.Pdf;
+
     public required string Title { get; init; }
 
     public string UseCase { get; init; } = "unknown";
@@ -232,27 +250,51 @@ public sealed record CorpusDocument
 /// <remarks>
 /// Tests read the manifest rather than hard-coding file names, so adding a document to the corpus adds it
 /// to every acceptance test at once — and a document nobody asserts anything about cannot hide in the tree.
+/// The manifest describes files of other formats too (docs/corpus.md): <see cref="Documents"/>, and every list drawn from
+/// it, holds the PDF files alone, so that a test that opens a document never meets one; <see cref="Files"/> holds them all.
 /// </remarks>
 public static class Corpus
 {
-    private static readonly Lazy<(string Root, IReadOnlyList<CorpusDocument> Documents)> Loaded = new(Load);
+    /// <summary>The format of an entry that names none.</summary>
+    public const string Pdf = "pdf";
+
+    /// <summary>The extensions a file of each format has, as the schema and <c>fetch_remote.py</c> hold them.</summary>
+    public static readonly IReadOnlyDictionary<string, string[]> Extensions = new Dictionary<string, string[]>(StringComparer.Ordinal)
+    {
+        [Pdf] = [".pdf"],
+        ["jpeg"] = [".jpg", ".jpeg"],
+        ["png"] = [".png"],
+        ["tiff"] = [".tif", ".tiff"],
+        ["jp2"] = [".jp2", ".j2k", ".jpx"],
+        ["xml"] = [".xml"],
+        ["fdf"] = [".fdf"],
+        ["xfdf"] = [".xfdf"],
+        ["eml"] = [".eml"],
+        ["msg"] = [".msg"],
+        ["docx"] = [".docx"],
+    };
+
+    private static readonly Lazy<(string Root, IReadOnlyList<CorpusDocument> Files, IReadOnlyList<CorpusDocument> Documents)> Loaded = new(Load);
 
     private static readonly JsonSerializerOptions ManifestOptions = new() { PropertyNameCaseInsensitive = true };
 
     /// <summary>Gets the corpus directory.</summary>
     public static string Root => Loaded.Value.Root;
 
-    /// <summary>Gets every document described by the manifest.</summary>
+    /// <summary>Gets every file described by the manifest, whatever its format.</summary>
+    public static IReadOnlyList<CorpusDocument> Files => Loaded.Value.Files;
+
+    /// <summary>Gets every PDF document described by the manifest.</summary>
     public static IReadOnlyList<CorpusDocument> Documents => Loaded.Value.Documents;
 
-    /// <summary>Gets the relative path of every document, for use as test data.</summary>
+    /// <summary>Gets the relative path of every PDF document, for use as test data.</summary>
     public static IReadOnlyList<string> Paths => [.. Documents.Select(document => document.File)];
 
-    /// <summary>Gets the paths of the documents carrying any of the given features.</summary>
+    /// <summary>Gets the paths of the PDF documents carrying any of the given features.</summary>
     public static IReadOnlyList<string> PathsWithFeature(params string[] features) =>
         [.. Documents.Where(document => features.Any(document.Features.Contains)).Select(document => document.File)];
 
-    /// <summary>Gets the paths of the documents matching a predicate.</summary>
+    /// <summary>Gets the paths of the PDF documents matching a predicate.</summary>
     public static IReadOnlyList<string> PathsWhere(Func<CorpusDocument, bool> predicate) =>
         [.. Documents.Where(predicate).Select(document => document.File)];
 
@@ -287,9 +329,9 @@ public static class Corpus
     public static bool Locks(CorpusDocument document) =>
         SignaturesOf(document) is { } signatures && signatures.Any(signature => signature.DocMdp is not null || signature.FieldMdp is not null);
 
-    /// <summary>Returns the manifest entry for a relative path.</summary>
+    /// <summary>Returns the manifest entry for a relative path, whatever its format.</summary>
     public static CorpusDocument Get(string file) =>
-        Documents.FirstOrDefault(document => document.File == file)
+        Files.FirstOrDefault(document => document.File == file)
         ?? throw new InvalidOperationException($"'{file}' is not in the corpus manifest.");
 
     /// <summary>Returns the absolute path of a corpus document.</summary>
@@ -303,7 +345,19 @@ public static class Corpus
     /// <summary>Reads a corpus document.</summary>
     public static byte[] Read(string file) => System.IO.File.ReadAllBytes(PathOf(file));
 
-    private static (string, IReadOnlyList<CorpusDocument>) Load()
+    /// <summary>Reads the entries of a manifest, as the corpus is loaded: every format, fetched or not.</summary>
+    public static List<CorpusDocument> Parse(Stream manifest)
+    {
+        using var json = JsonDocument.Parse(manifest);
+        return json.RootElement.GetProperty("documents").Deserialize<List<CorpusDocument>>(ManifestOptions)
+            ?? throw new InvalidOperationException("The corpus manifest has no documents.");
+    }
+
+    /// <summary>Gets the PDF files among <paramref name="files"/>: what every test that opens a document reads.</summary>
+    public static IReadOnlyList<CorpusDocument> PdfAmong(IEnumerable<CorpusDocument> files) =>
+        [.. files.Where(file => file.Format == Pdf)];
+
+    private static (string, IReadOnlyList<CorpusDocument>, IReadOnlyList<CorpusDocument>) Load()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
 
@@ -313,25 +367,24 @@ public static class Corpus
             if (System.IO.File.Exists(candidate))
             {
                 var root = System.IO.Path.GetDirectoryName(candidate)!;
-                var documents = ReadManifest(candidate)
-                    ?? throw new InvalidOperationException("The corpus manifest has no documents.");
+                var files = ReadManifest(candidate);
 
                 // Documents we may use but not redistribute (origin "remote") are fetched on demand into
                 // tests/corpus/remote/, which git ignores (ADR 32). Only those actually fetched join the
                 // corpus, so a run without the network tests exactly what is committed.
-                documents.RemoveAll(document =>
+                files.RemoveAll(document =>
                     document.Origin == "remote" && !System.IO.File.Exists(Resolve(root, document.File)));
 
                 // An optional private manifest lets a team test against confidential documents without
                 // committing them: tests/corpus/private/ and private.json are ignored by git, and
                 // everything simply runs on the public corpus when they are absent.
                 var privateManifest = System.IO.Path.Combine(root, "private.json");
-                if (System.IO.File.Exists(privateManifest) && ReadManifest(privateManifest) is { } confidential)
+                if (System.IO.File.Exists(privateManifest))
                 {
-                    documents.AddRange(confidential);
+                    files.AddRange(ReadManifest(privateManifest));
                 }
 
-                return (root, documents);
+                return (root, files, PdfAmong(files));
             }
 
             directory = directory.Parent;
@@ -356,10 +409,9 @@ public static class Corpus
         return resolved;
     }
 
-    private static List<CorpusDocument>? ReadManifest(string path)
+    private static List<CorpusDocument> ReadManifest(string path)
     {
         using var stream = System.IO.File.OpenRead(path);
-        using var json = JsonDocument.Parse(stream);
-        return json.RootElement.GetProperty("documents").Deserialize<List<CorpusDocument>>(ManifestOptions);
+        return Parse(stream);
     }
 }

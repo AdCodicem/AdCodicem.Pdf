@@ -2042,15 +2042,22 @@ def is_remote(entry: dict) -> bool:
     return entry.get("origin") == "remote"
 
 
+def is_pdf(entry: dict) -> bool:
+    """Whether the entry describes a PDF, the format of an entry that names none: qpdf and pyHanko judge no other."""
+    return entry.get("format", "pdf") == "pdf"
+
+
 def refresh_verdicts(entries: list[dict]) -> None:
     """
     Gives each document the referees' verdicts: qpdf's, recorded by the same command the integration tests run, and its
-    page labels, and pyHanko's revisions and signatures.
+    page labels, and pyHanko's revisions and signatures. A file of another format keeps its expectations as written.
     """
     for entry in entries:
         path = ROOT / entry["file"]
         if not path.exists():
             raise FileNotFoundError(f"{entry['file']} is in the manifest, but not in tests/corpus")
+        if not is_pdf(entry):
+            continue
         entry.setdefault("expect", {})["refereeCheckSucceeds"] = referee_check_succeeds(path)
         record_page_labels(entry, path)
         record_signatures(entry, path)
@@ -2078,9 +2085,8 @@ def write_manifest(versions: dict[str, str], entries: list[dict]) -> None:
 
     ours = sum(1 for entry in entries if is_ours(entry))
     remote = sum(1 for entry in entries if is_remote(entry))
-    committed = [path for path in ROOT.rglob("*.pdf")
-                 if not {"private", "remote"} & set(path.relative_to(ROOT).parts)]
-    total = sum(path.stat().st_size for path in committed)
+    total = sum((ROOT / entry["file"]).stat().st_size for entry in entries
+                if not is_remote(entry) and (ROOT / entry["file"]).exists())
     print(f"{len(entries)} documents: {ours} built here, {len(entries) - ours - remote} committed from elsewhere, "
           f"{remote} remote; {total / 1024 / 1024:.1f} MB committed")
     for name, version in versions.items():
@@ -2109,7 +2115,7 @@ def refresh_forms() -> int:
     filled = build_filled_forms(DOCUMENTS / "form" / "reportlab-subscription-form.pdf", versions)
     documents = replace_entries(documents, filled, lambda entry: is_ours(entry) and entry["file"].startswith(FILLED_PREFIX))
     for entry in documents:
-        if not is_remote(entry):
+        if not is_remote(entry) and is_pdf(entry):
             record_form_fields(entry, ROOT / entry["file"])
     write_manifest(versions, documents)
     return 0
@@ -2122,12 +2128,12 @@ MISSING_REMOTE = 3
 
 def refresh_remote() -> int:
     """
-    Records the referee's verdict on each remote document, from the file fetch_remote.py put in remote/. The
+    Records the referee's verdict on each remote PDF, from the file fetch_remote.py put in remote/. The
     verdict is written by this script, with the command the integration tests run, for the same reason as
     everywhere else in the corpus: an expectation nobody observed proves nothing.
     """
     manifest = read_manifest()
-    remote = [entry for entry in manifest["documents"] if is_remote(entry)]
+    remote = [entry for entry in manifest["documents"] if is_remote(entry) and is_pdf(entry)]
     fetched = [entry for entry in remote if (ROOT / entry["file"]).exists()]
     refresh_verdicts(fetched)
     write_manifest(manifest.get("producers", {}), manifest["documents"])
@@ -2135,7 +2141,7 @@ def refresh_remote() -> int:
     for entry in remote:
         if entry not in fetched:
             print(f"not fetched, verdict left as it was: {entry['file']}")
-    print(f"{len(fetched)} of {len(remote)} remote documents checked by the referee")
+    print(f"{len(fetched)} of {len(remote)} remote PDF documents checked by the referee")
     return MISSING_REMOTE if len(fetched) < len(remote) else 0
 
 
@@ -2143,6 +2149,8 @@ def make_entry(path: Path, table: bool = False, **fields) -> dict:
     """The manifest entry of a document this script wrote, its referees' verdicts and its structure read from the file."""
     entry = {"file": str(path.relative_to(ROOT)).replace(os.sep, "/"), "builtBy": BUILT_BY}
     entry.update(fields)
+    if not is_pdf(entry):
+        return entry
 
     # The cross-reference structure is read from the file written, never written by hand: the classic table named
     # where `table` asks for it, as the entries that name it always have.

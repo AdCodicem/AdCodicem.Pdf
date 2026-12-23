@@ -72,6 +72,11 @@ DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 COPY = re.compile(r"https://(raw\.githubusercontent\.com/AdCodicem/AdCodicem\.Pdf\.Corpus/[0-9a-f]{40}/"
                   r"|github\.com/AdCodicem/AdCodicem\.Pdf\.Corpus/releases/download/[A-Za-z0-9._-]+/)[!-~]+")
 URL = re.compile(r"https?://[!-~]+")
+# The extensions of each format the manifest describes, "pdf" for an entry that names none: those of the schema.
+EXTENSIONS = {
+    "pdf": ("pdf",), "jpeg": ("jpg", "jpeg"), "png": ("png",), "tiff": ("tif", "tiff"), "jp2": ("jp2", "j2k", "jpx"),
+    "xml": ("xml",), "fdf": ("fdf",), "xfdf": ("xfdf",), "eml": ("eml",), "msg": ("msg",), "docx": ("docx",),
+}
 
 
 class InvalidManifest(Exception):
@@ -138,8 +143,12 @@ def load_entries() -> list[dict]:
         source = entry.get("source") or {}
         if not isinstance(name, str) or not isinstance(source, dict):
             raise InvalidManifest(f"'{name}': file is a path and source an object")
-        if not re.fullmatch(r"remote/[a-z0-9-]+/[a-z0-9.-]+\.pdf", name) or ".." in name:
-            raise InvalidManifest(f"'{name}': a remote document lives at remote/<source>/<name>.pdf")
+        form = entry.get("format", "pdf")
+        extensions = EXTENSIONS.get(form) if isinstance(form, str) else None
+        if extensions is None:
+            raise InvalidManifest(f"'{name}': '{form}' is not a format of the manifest")
+        if not re.fullmatch(rf"remote/[a-z0-9-]+/[a-z0-9.-]+\.({'|'.join(extensions)})", name) or ".." in name:
+            raise InvalidManifest(f"'{name}': a remote document lives at remote/<source>/<name>.{extensions[0]}")
         if name in seen:
             raise InvalidManifest(f"'{name}' is listed twice")
         seen.add(name)

@@ -72,6 +72,7 @@ public class AssemblyBenchmarks
             var expect = document.TryGetProperty("expect", out var found) ? found : default;
 
             if (files.Count == count
+                || (document.TryGetProperty("format", out var format) && format.GetString() != "pdf")
                 || (document.TryGetProperty("origin", out var origin) && origin.GetString() == "remote")
                 || Is(expect, "clean", true) is false
                 || Is(expect, "encrypted", false)
