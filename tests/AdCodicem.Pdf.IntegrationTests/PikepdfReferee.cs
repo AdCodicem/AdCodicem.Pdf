@@ -179,6 +179,17 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
         return documents;
     }
 
+    /// <summary>
+    /// Has qpdf take out of each document the fonts and XObjects it finds no content to use, and says which, by the page or the
+    /// form that gives them, and how many it leaves. One run of the referee judges them all.
+    /// </summary>
+    public async Task<IReadOnlyList<(IReadOnlyList<string> Removed, int Kept, IReadOnlyList<string> Warnings)>> UnreferencedAsync(IReadOnlyList<string> paths)
+    {
+        using var answer = await RunAsync(["unreferenced", .. paths.Select(container.Map)]).ConfigureAwait(false);
+        return [.. answer.RootElement.GetProperty("documents").EnumerateArray().Select(document =>
+            ((IReadOnlyList<string>)Strings(document.GetProperty("removed")), document.GetProperty("kept").GetInt32(), (IReadOnlyList<string>)Strings(document.GetProperty("warnings"))))];
+    }
+
     private static List<int> Numbers(JsonElement array)
     {
         var numbers = new List<int>();

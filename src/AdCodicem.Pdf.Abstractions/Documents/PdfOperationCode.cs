@@ -403,6 +403,17 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfOperationCode UriBaseChanged = Known(PdfOperationCodes.UriBaseChanged);
 
+    /// <summary>
+    /// Resources a page copied may not use were kept (<see cref="PdfSaveOptions.PruneResources"/>), because what its content
+    /// names is not known whole: the page's content, or that of a form, a pattern or a Type 3 font it leads to, does not decode
+    /// whole, and keeps every resource it was given. Where that content gives no resources of its own, where finding the names
+    /// reached <see cref="PdfReaderLimits.MaxContentCheckLength"/>, or where forms name more resources they do not give than are
+    /// followed, the page and those after it from the same part keep every resource they had, in one entry. The entry names the
+    /// page, in the document written.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ResourcesKept = Known(PdfOperationCodes.ResourcesKept);
+
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>
     /// <returns>Success, or an invalid-format failure.</returns>

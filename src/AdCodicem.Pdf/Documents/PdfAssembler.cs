@@ -456,6 +456,7 @@ public sealed class PdfAssembler : IPdfAssembler
 
         return new AssemblySettings
         {
+            Pruning = Options.SaveOptions.PruneResources ? ResourcePruning.Partial : ResourcePruning.None,
             PageLabels = Options.PageLabels,
             PageLabelPrefixes = prefixes,
             Structure = Options.Structure,

@@ -857,6 +857,8 @@ namespace AdCodicem.Pdf.Documents
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode PortfolioCoverOnly;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ResourcesKept;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SignatureMaterialDropped;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SignatureNotCarried;
@@ -1504,6 +1506,7 @@ namespace AdCodicem.Pdf.Documents
         public long? IncrementalMemoryLimit { get; init; }
         public AdCodicem.Pdf.Documents.PdfSaveMode Mode { get; init; }
         public AdCodicem.Pdf.Documents.PdfObjectStreamMode ObjectStreams { get; init; }
+        public bool PruneResources { get; init; }
         public string? TemporaryDirectory { get; init; }
         public AdCodicem.Pdf.Documents.PdfOutputVersion? Version { get; init; }
         public static AdCodicem.Pdf.Documents.PdfSaveOptions Default { get; }

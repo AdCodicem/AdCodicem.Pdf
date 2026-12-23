@@ -69,7 +69,8 @@ IO/           PdfLexer (tokens), PdfObjectParser (objects), Filters/ (Flate with
               cross-reference streams, object streams, the /Prev chain, rebuilding),
               PdfWriter (forward-only output).
 Documents/    IPdfReader and PdfReader (open), PdfDocument (save), PdfReaderOptions and PdfReaderLimits, PdfPage,
-              PdfPageCollection, attribute inheritance, cross-document deep copy, assembly.
+              PdfPageCollection, attribute inheritance, cross-document deep copy, assembly; PdfResourceUsage, which
+              finds the resources a page copied uses by the names its content writes, reading no operator (M07).
 Fonts/        TrueType and OpenType parsing, metrics, subsetting, Type0/CIDFontType2 embedding,
               the ToUnicode CMap, the font registry and family resolution.
 Content/      Content stream writing; the content stream interpreter used by extraction (M15).

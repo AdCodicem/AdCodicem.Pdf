@@ -744,6 +744,13 @@ internal static class PageAssemblyWriter
                         Profiles = profiles,
                         Deduplicate = built.Settings.Deduplicate,
                     };
+
+                    if (built.Settings.Pruning == ResourcePruning.Every ||
+                        (built.Settings.Pruning == ResourcePruning.Partial && pages.Length < list.Count))
+                    {
+                        copier.Resources = new PdfResourceUsage(copier, document.Reader.Guard, entries, several ? p : null);
+                    }
+
                     var associated = signatures.Prepare(p, copier, writer);
                     var firstPage = written;
                     var part = new CatalogPart(sources[p], copier, buffer);

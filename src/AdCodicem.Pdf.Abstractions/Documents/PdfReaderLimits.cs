@@ -500,6 +500,11 @@ public sealed record PdfReaderLimits
     /// of the first stream left unchecked starts, or, where the change rules reach it first, at the first signature whose
     /// classification it stops; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the validation throws
     /// there (ADR 57).
+    /// <para>
+    /// A copy of pages weighs against it, for each document it copies from, what it reads and decodes to find the resources the
+    /// pages use (<see cref="PdfSaveOptions.PruneResources"/>): once it is spent, the pages left keep every resource they had,
+    /// reported as <see cref="PdfOperationCode.ResourcesKept"/>, and the guard once, at the content not read.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxContentCheckLength

@@ -757,7 +757,8 @@ public partial class SignedPartTests
         var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
         var tree = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>");
         var annotations = string.Join(' ', Enumerable.Range(100, 2 * Each).Select(number => $"{number} 0 R"));
-        var page = file.Object(3, $"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 150 0 R /F2 151 0 R >> >> /Annots [{annotations}] >>");
+        var page = file.Object(3, $"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 150 0 R /F2 151 0 R >> >> /Contents 4 0 R /Annots [{annotations}] >>");
+        var content = file.Object(4, "<< /Length 17 >>\nstream\n/F1 1 Tf /F2 1 Tf\nendstream");
         var even = file.PaddedObjectStream(21, Members(0), 17 * 1024 * 1024);
         var odd = file.PaddedObjectStream(22, Members(1), 17 * 1024 * 1024);
         file.CompressedCrossReferenceStream(
@@ -768,6 +769,7 @@ public partial class SignedPartTests
                 1 => (1, catalog, 0),
                 2 => (1, tree, 0),
                 3 => (1, page, 0),
+                4 => (1, content, 0),
                 21 => (1, even, 0),
                 22 => (1, odd, 0),
                 >= 150 => (2, 21 + (number % 2), Each),

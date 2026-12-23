@@ -864,7 +864,7 @@ public class HostileDestinationTests
         var result = document.Pages.Extract(new MemoryStream(), Indexes(Enumerable.Range(0, pages).ToArray()));
 
         result.Report.Entries.Should().BeEmpty("the link lands on page 0");
-        source.WatchedReads.Should().BeLessThan(pages / 4, "a link is looked up once, and read a fixed number of times, not once a page");
+        source.WatchedReads.Should().BeLessThan(pages / 3, "a link is looked up once, and read a fixed number of times, not once a page");
     }
 
     [Theory]

@@ -1,0 +1,481 @@
+using System.IO.Compression;
+using System.Text;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// M07's second slice: pages copied leave behind the resources their content does not name, and never one it may reach —
+/// through a form, a pattern, a font, a mask, an appearance, a color space —, nor any where the content is not known whole.
+/// </summary>
+public class ResourceUsageTests
+{
+    private const string Catalog = "<< /Type /Catalog /Pages 2 0 R >>";
+
+    /// <summary>The resources a one-page document gives, by the content that names them; what is kept, by category and name.</summary>
+    [Theory]
+    [InlineData("/A Tf", "Font/A")]
+    [InlineData("(/A) Tj", "Font/A", "a name written in a string is kept, for nothing")]
+    [InlineData("% /A\n", "Font/A")]
+    [InlineData("(unbalanced /A Tf", "Font/A")]
+    [InlineData("BX /A nosuchoperator EX", "Font/A")]
+    [InlineData("BI /W 1 /H 1 /BPC 8 /CS /A ID \u0001 EI", "Font/A")]
+    [InlineData("BI /W 1 /H 1 /BPC 8 /CS /G ID x/A EI Q", "Font/A")]
+    [InlineData("/#41 Tf", "Font/A", "the name is the one its escapes spell")]
+    [InlineData("/A", "Font/A", "content may end in a name")]
+    [InlineData("/A/B Tf", "Font/A Font/B XObject/B")]
+    [InlineData("/B Do", "Font/B XObject/B", "a name is kept in every category")]
+    [InlineData("/AB Tf A B", "", "a name is whole, and starts at a solidus")]
+    [InlineData("/ Tf", "")]
+    public void A_page_keeps_the_resources_its_content_names(string content, string kept, string because = "")
+    {
+        using var document = Page(content, "/Font << /A 5 0 R /B 5 0 R /C 5 0 R >> /XObject << /B 6 0 R /D 6 0 R >>", Font, Form("q Q"));
+
+        Kept(document).Should().Be(kept, because);
+    }
+
+    [Fact]
+    public void A_name_longer_than_any_resource_selects_the_one_it_spells()
+    {
+        var name = new string('n', 200);
+        using var document = Page($"/{name} Tf", $"/Font << /{name} 5 0 R /B 5 0 R >>", Font);
+
+        Kept(document).Should().Be($"Font/{name}");
+    }
+
+    [Fact]
+    public void Entries_no_name_selects_from_are_written_as_they_are_and_an_emptied_category_is_not()
+    {
+        using var document = Page("q Q", "/ProcSet [/PDF /Text] /Font << /A 5 0 R >> /Vendor << /X 1 >>", Font);
+
+        using var extracted = Extract(document);
+
+        var resources = Resources(extracted);
+        resources.GetArray(PdfName.Get("ProcSet"))!.Count.Should().Be(2);
+        resources.GetDictionary(PdfName.Get("Vendor"))!.GetInteger(PdfName.Get("X")).Should().Be(1);
+        resources.GetRaw(PdfName.Font).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("/F Do", "XObject/F")]
+    [InlineData("/P scn", "Pattern/P")]
+    [InlineData("/T Tf", "Font/T")]
+    [InlineData("/G gs", "ExtGState/G")]
+    [InlineData("/H scn", "Pattern/H")]
+    public void What_content_leads_to_without_resources_of_its_own_keeps_the_pages(string content, string leader)
+    {
+        using var document = Page(
+            content,
+            "/Font << /A 5 0 R /B 5 0 R /T 8 0 R >> /XObject << /F 6 0 R >> /Pattern << /P 7 0 R /H 11 0 R >> /ExtGState << /G 9 0 R >>",
+            Font,
+            Stream("/Type /XObject /Subtype /Form /BBox [0 0 1 1]", "/A 1 Tf"),
+            Stream("/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 1 1] /XStep 1 /YStep 1", "/A 1 Tf"),
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /CharProcs << /a 10 0 R >> >>",
+            "<< /SMask << /S /Luminosity /G 6 0 R >> >>",
+            Stream("", "/A 1 Tf"),
+            "<< /PatternType 2 /ExtGState 9 0 R >>");
+
+        Kept(document).Split(' ').Should().BeEquivalentTo("Font/A", leader);
+    }
+
+    [Theory]
+    [InlineData("<< /N 6 0 R >>")]
+    [InlineData("<< /D << /On 6 0 R /Off 5 0 R >> >>")]
+    public void An_annotations_appearance_without_resources_keeps_the_pages(string appearance)
+    {
+        using var document = Page(
+            "q Q",
+            "/Font << /A 5 0 R /B 5 0 R >>",
+            " /Annots [<< /Type /Annot /Subtype /Stamp /Rect [0 0 1 1] /AP " + appearance + " >>]",
+            Font,
+            Form("/A 1 Tf", resources: null));
+
+        Kept(document).Should().Be("Font/A");
+    }
+
+    [Fact]
+    public void A_name_a_form_does_not_give_is_kept_wherever_it_is_met()
+    {
+        // The form gives A and not B: some readers take B from the page.
+        using var document = Page("/F Do", "/Font << /A 5 0 R /B 5 0 R >> /XObject << /F 6 0 R >>", Font, Form("/A 1 Tf /B 1 Tf", "/Font << /A 5 0 R /C 5 0 R >>"));
+
+        using var extracted = Extract(document);
+
+        Names(Resources(extracted)).Should().Be("Font/B XObject/F");
+        var form = (PdfStream)Resources(extracted).GetDictionary(PdfName.XObject)!.Get(PdfName.Get("F"))!;
+        Names((PdfDictionary)form.Dictionary.Get(PdfName.Resources)!).Should().Be("Font/A", "a form is pruned by its own content");
+    }
+
+    [Fact]
+    public void A_name_met_late_is_kept_in_a_form_scanned_before()
+    {
+        // Outer gives B and does not name it; Inner, which Outer draws, names B and gives nothing.
+        using var document = Page(
+            "/Outer Do",
+            "/XObject << /Outer 6 0 R >>",
+            Font,
+            Form("/Inner Do", "/XObject << /Inner 7 0 R >> /Font << /B 5 0 R /C 5 0 R >>"),
+            Form("/B 1 Tf", resources: null));
+
+        using var extracted = Extract(document);
+
+        var outer = (PdfStream)Resources(extracted).GetDictionary(PdfName.XObject)!.Get(PdfName.Get("Outer"))!;
+        Names((PdfDictionary)outer.Dictionary.Get(PdfName.Resources)!).Should().Be("Font/B XObject/Inner");
+    }
+
+    [Theory]
+    [InlineData("/ColorSpace << /S [/Indexed /T 1 <0000>] /T [/ICCBased 5 0 R] /U /DeviceRGB >>", "/S cs", "ColorSpace/S ColorSpace/T")]
+    [InlineData("/ColorSpace << /S [/Pattern /T] /T /DeviceRGB /U /DeviceRGB >>", "/S cs", "ColorSpace/S ColorSpace/T")]
+    [InlineData("/ColorSpace << /S [/Separation /Spot /T 5 0 R] /T /DeviceRGB /U /DeviceRGB /Spot /DeviceRGB >>", "/S cs", "ColorSpace/S ColorSpace/T")]
+    [InlineData("/ColorSpace << /S [/ICCBased 6 0 R] /T /DeviceRGB /U /DeviceRGB >>", "/S cs", "ColorSpace/S ColorSpace/T")]
+    [InlineData("/ColorSpace << /T /DeviceRGB /U /DeviceRGB >> /XObject << /I 7 0 R >>", "/I Do", "ColorSpace/T XObject/I")]
+    [InlineData("/ColorSpace << /T /DeviceRGB /U /DeviceRGB >> /Shading << /I 8 0 R >>", "/I sh", "ColorSpace/T Shading/I")]
+    [InlineData("/ColorSpace << /T /DeviceRGB /U /DeviceRGB >> /Pattern << /I 9 0 R >>", "/I scn", "ColorSpace/T Pattern/I")]
+    [InlineData("/ColorSpace << /DefaultGray /T /DefaultRGB /T /DefaultCMYK /T /U /DeviceRGB >>", "q Q", "ColorSpace/DefaultCMYK ColorSpace/DefaultGray ColorSpace/DefaultRGB")]
+    public void A_color_space_that_names_another_keeps_it(string resources, string content, string kept)
+    {
+        using var document = Page(
+            content,
+            resources,
+            Font,
+            Stream("/N 3 /Alternate /T", "icc"),
+            Stream("/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /T", "abc"),
+            "<< /ShadingType 2 /ColorSpace /T >>",
+            "<< /PatternType 2 /Shading 8 0 R >>");
+
+        Kept(document).Should().Be(kept);
+    }
+
+    [Fact]
+    public void A_group_that_names_a_color_space_keeps_it()
+    {
+        using var document = Page("q Q", "/ColorSpace << /T /DeviceRGB /U /DeviceRGB >>", " /Group << /S /Transparency /CS /T >>");
+
+        Kept(document).Should().Be("ColorSpace/T");
+    }
+
+    [Fact]
+    public void Forms_that_draw_each_other_are_read_once()
+    {
+        using var document = Page(
+            "/F Do",
+            "/Font << /A 5 0 R /B 5 0 R >> /XObject << /F 6 0 R /G 7 0 R >>",
+            Font,
+            Form("/G Do", "/XObject << /G 7 0 R /F 6 0 R >>"),
+            Form("/F Do /A 1 Tf", "/XObject << /G 7 0 R /F 6 0 R >>"));
+
+        Kept(document).Should().Be("Font/A XObject/F");
+    }
+
+    [Theory]
+    [InlineData("/A", " 1 Tf", "Font/A")]
+    [InlineData("/A", "B 1 Tf", "Font/A Font/AB Font/C", "some readers join the streams, others do not")]
+    [InlineData("/A", "", "Font/A")]
+    public void A_name_cut_between_two_content_streams_loses_nothing(string first, string second, string kept, string because = "")
+    {
+        using var document = Open(
+            Catalog,
+            Tree,
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents [4 0 R null 6 0 R] /Resources << /Font << /A 5 0 R /AB 5 0 R /C 5 0 R >> >> >>",
+            Stream("", first),
+            Font,
+            Stream("", second));
+
+        Kept(document).Should().Be(kept, because);
+    }
+
+    [Theory]
+    [InlineData("/Contents 4 0 R", "/Filter /DCTDecode", "/A 1 Tf")]
+    [InlineData("/Contents 4 0 R", "/Filter /NoSuchFilter", "/A 1 Tf")]
+    [InlineData("/Contents 4 0 R", "/Filter /FlateDecode", "/A 1 Tf")]
+    [InlineData("/Contents 5 0 R", "", "")]
+    [InlineData("/Contents [4 0 R 12]", "", "/A 1 Tf")]
+    public void Content_not_known_whole_keeps_every_resource_and_is_reported(string contents, string filter, string data)
+    {
+        using var document = Open(
+            Catalog,
+            Tree,
+            $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] {contents} /Resources << /Font << /A 5 0 R /B 5 0 R >> >> >>",
+            Stream(filter, data),
+            Font);
+
+        using var extracted = Extract(document, out var report);
+
+        Names(Resources(extracted)).Should().Be("Font/A Font/B");
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept).Which.PageIndex.Should().Be((PdfPageIndex)0);
+    }
+
+    [Fact]
+    public void Truncated_content_keeps_every_resource()
+    {
+        var whole = Deflate(Encoding.ASCII.GetBytes(string.Concat(Enumerable.Range(0, 400).Select(i => $"{i * 7919 % 1000} 0 m ")) + "/B 1 Tf"));
+        var builder = Builder(Catalog, Tree, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 4 0 R /Resources << /Font << /A 5 0 R /B 5 0 R >> >> >>");
+        builder.Stream(4, "/Filter /FlateDecode", whole[..(whole.Length / 2)]).WithObject(5, Font);
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        using var extracted = Extract(document, out var report);
+
+        Names(Resources(extracted)).Should().Be("Font/A Font/B");
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept);
+    }
+
+    [Fact]
+    public void A_form_not_known_whole_keeps_its_own_resources_and_the_page_is_pruned()
+    {
+        using var document = Page(
+            "/F Do",
+            "/Font << /A 5 0 R >> /XObject << /F 6 0 R >>",
+            Font,
+            Stream("/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Filter /NoSuchFilter /Resources << /Font << /C 5 0 R >> >>", "/B 1 Tf"));
+
+        using var extracted = Extract(document, out var report);
+
+        Names(Resources(extracted)).Should().Be("XObject/F");
+        var form = (PdfStream)Resources(extracted).GetDictionary(PdfName.XObject)!.Get(PdfName.Get("F"))!;
+        Names((PdfDictionary)form.Dictionary.Get(PdfName.Resources)!).Should().Be("Font/C");
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept).Which.ObjectId!.Value.Number.Should().Be(6);
+    }
+
+    [Fact]
+    public void A_form_not_known_whole_and_without_resources_ends_the_pruning_from_its_page_on()
+    {
+        const string resources = "/Resources << /Font << /A 6 0 R /B 6 0 R >> /XObject << /F 7 0 R >> >>";
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 9 9] >>",
+            $"<< /Type /Page /Parent 2 0 R /Contents 8 0 R {resources} >>",
+            $"<< /Type /Page /Parent 2 0 R /Contents 9 0 R {resources} >>",
+            $"<< /Type /Page /Parent 2 0 R /Contents 8 0 R {resources} >>",
+            Font,
+            Stream("/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Filter /NoSuchFilter", "?"),
+            Stream("", "/A 1 Tf"),
+            Stream("", "/F Do"));
+
+        using var extracted = Extract(document, out var report);
+
+        Names(Resources(extracted, 0)).Should().Be("Font/A");
+        Names(Resources(extracted, 1)).Should().Be("Font/A Font/B XObject/F");
+        Names(Resources(extracted, 2)).Should().Be("Font/A Font/B XObject/F");
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept).Which.PageIndex.Should().Be((PdfPageIndex)1);
+    }
+
+    [Fact]
+    public void More_names_that_reach_further_than_are_followed_end_the_pruning()
+    {
+        var names = string.Concat(Enumerable.Range(0, (PdfResourceUsage.MaxSpread / 20) + 1).Select(i => $"/n{i:d5} "));
+        using var document = Page("/F Do", "/Font << /A 5 0 R >> /XObject << /F 6 0 R >>", Font, Form(names, resources: null));
+
+        using var extracted = Extract(document, out var report);
+
+        Names(Resources(extracted)).Should().Be("Font/A XObject/F");
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept);
+    }
+
+    [Fact]
+    public void The_bound_spent_keeps_the_resources_of_the_pages_left_and_is_reported_as_a_guard()
+    {
+        using var document = Three(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 1200 } });
+
+        using var extracted = Extract(document, out var report);
+
+        Names(Resources(extracted, 0)).Should().Be("Font/A");
+        Names(Resources(extracted, 2)).Should().Be("Font/A Font/B");
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept).Which.Message.Should().Contain(nameof(PdfReaderLimits.MaxContentCheckLength));
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitContentCheck);
+    }
+
+    [Fact]
+    public void The_bound_spent_throws_where_the_caller_asked_for_it()
+    {
+        using var document = Three(new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxContentCheckLength = 1200 } });
+
+        var extract = () => document.Pages.Extract(new MemoryStream(), All(document));
+
+        extract.Should().Throw<PdfLimitExceededException>();
+    }
+
+    [Fact]
+    public void A_form_two_pages_share_is_written_once_and_pruned()
+    {
+        const string resources = "/Resources << /Font << /B 6 0 R >> /XObject << /F 5 0 R >> >>";
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 9 9] >>",
+            $"<< /Type /Page /Parent 2 0 R /Contents 7 0 R {resources} >>",
+            $"<< /Type /Page /Parent 2 0 R /Contents 7 0 R {resources} >>",
+            Form("/A 1 Tf", "/Font << /A 6 0 R /C 6 0 R >>"),
+            Font,
+            Stream("", "/F Do"));
+
+        using var extracted = Extract(document);
+
+        var forms = Enumerable.Range(0, 2).Select(i => (PdfReference)Resources(extracted, i).GetDictionary(PdfName.XObject)!.GetRaw(PdfName.Get("F"))!).ToArray();
+        forms[0].Id.Should().Be(forms[1].Id);
+        Names((PdfDictionary)((PdfStream)forms[0].Resolve()!).Dictionary.Get(PdfName.Resources)!).Should().Be("Font/A");
+    }
+
+    [Fact]
+    public void Nothing_only_a_resource_left_out_leads_to_is_written()
+    {
+        using var document = Page("/A 1 Tf", "/Font << /A 5 0 R >> /XObject << /Big 6 0 R >>", Font, Form(new string('z', 10_000)));
+        var output = new MemoryStream();
+
+        _ = document.Pages.Extract(output, All(document));
+
+        output.Length.Should().BeLessThan(2_000);
+    }
+
+    [Fact]
+    public void An_extraction_keeps_every_resource_where_the_option_is_off()
+    {
+        using var document = Page("/A 1 Tf", "/Font << /A 5 0 R /B 5 0 R >>", Font);
+        var output = new MemoryStream();
+
+        _ = document.Pages.Extract(output, All(document), new PdfSaveOptions { PruneResources = false });
+
+        using var extracted = new PdfReader().Open(output.ToArray());
+        Names(Resources(extracted)).Should().Be("Font/A Font/B");
+    }
+
+    [Theory]
+    [InlineData(true, false, "Font/A")]
+    [InlineData(true, true, "Font/A Font/B")]
+    [InlineData(false, false, "Font/A Font/B")]
+    public void A_part_is_pruned_where_it_takes_some_of_its_documents_pages(bool prune, bool all, string kept)
+    {
+        using var document = Three(new PdfReaderOptions());
+        var output = new MemoryStream();
+        var assembler = new PdfAssembler(new PdfAssemblyOptions { SaveOptions = new PdfSaveOptions { PruneResources = prune } });
+        var plan = assembler.Analyze([PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { Pages = [new PdfPageRange((PdfPageIndex)0, (PdfPageIndex)(all ? 2 : 1))] })]);
+
+        _ = assembler.Write(plan, output);
+
+        using var assembled = new PdfReader().Open(output.ToArray());
+        Names(Resources(assembled)).Should().Be(kept);
+    }
+
+    [Fact]
+    public async Task An_asynchronous_assembly_writes_the_same_bytes()
+    {
+        using var document = Three(new PdfReaderOptions());
+        var assembler = new PdfAssembler();
+        var plan = assembler.Analyze([PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)1)] })]);
+        var (first, second) = (new MemoryStream(), new MemoryStream());
+
+        _ = assembler.Write(plan, first);
+        _ = await assembler.WriteAsync(plan, second, cancellationToken: TestContext.Current.CancellationToken);
+
+        second.ToArray().Should().Equal(first.ToArray());
+    }
+
+    /// <summary>Pages that each give a dictionary of their own over one huge category: the bound stops what they would cost.</summary>
+    [Fact]
+    public void Pages_that_share_a_huge_category_cost_no_more_than_the_bound()
+    {
+        const int pages = 2_000;
+        var builder = new TestPdfBuilder().WithObject(1, Catalog);
+        builder.WithObject(2, $"<< /Type /Pages /Count {pages} /MediaBox [0 0 9 9] /Kids [{string.Join(' ', Enumerable.Range(10, pages).Select(i => $"{i} 0 R"))}] >>");
+        builder.WithObject(3, $"<< {string.Concat(Enumerable.Range(0, 20_000).Select(i => $"/N{i} 4 0 R "))} >>").WithObject(4, Font);
+        builder.WithObject(5, Stream("", "/N1 1 Tf"));
+
+        for (var i = 0; i < pages; i++)
+        {
+            builder.WithObject(10 + i, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R /Resources << /Font 3 0 R >> >>");
+        }
+
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 10_000_000 } }).Open(builder.BuildClassic(rootNumber: 1));
+        var output = new MemoryStream();
+
+        var report = document.Pages.Extract(output, All(document)).Report;
+
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept);
+        output.Length.Should().BeLessThan(5_000_000, "the pages left keep the category by its reference");
+    }
+
+    private const string Tree = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
+    private const string Font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+
+    private static string Stream(string entries, string data) => $"<< {entries} /Length {data.Length} >>\nstream\n{data}\nendstream";
+
+    private static string Form(string data, string? resources = "") =>
+        Stream("/Type /XObject /Subtype /Form /BBox [0 0 1 1]" + (resources is null ? null : $" /Resources << {resources} >>"), data);
+
+    /// <summary>A one-page document: its content is object 4, and <paramref name="objects"/> follow from 5.</summary>
+    private static PdfDocument Page(string content, string resources, params string[] objects)
+    {
+        // Entries of the page itself come first, told apart by the space they start with.
+        var entries = objects is [[' ', ..], ..] ? objects[0] : null;
+        return Open([
+            Catalog,
+            Tree,
+            $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 4 0 R /Resources << {resources} >>{entries} >>",
+            Stream("", content),
+            .. entries is null ? objects : objects[1..],
+        ]);
+    }
+
+    /// <summary>Three pages that name A of the A and B they inherit.</summary>
+    private static PdfDocument Three(PdfReaderOptions options) =>
+        new PdfReader(options).Open(Builder(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 9 9] /Resources << /Font << /A 6 0 R /B 6 0 R >> >> >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>",
+            Font,
+            Stream("", "/A 1 Tf" + new string(' ', 500))).BuildClassic(rootNumber: 1));
+
+    private static TestPdfBuilder Builder(params string[] bodies)
+    {
+        var builder = new TestPdfBuilder();
+
+        for (var index = 0; index < bodies.Length; index++)
+        {
+            builder.WithObject(index + 1, bodies[index]);
+        }
+
+        return builder;
+    }
+
+    private static PdfDocument Open(params string[] bodies) => new PdfReader().Open(Builder(bodies).BuildClassic(rootNumber: 1));
+
+    private static PdfPageIndex[] All(PdfDocument document) => [.. Enumerable.Range(0, document.Pages.Count).Select(index => (PdfPageIndex)index)];
+
+    private static PdfDocument Extract(PdfDocument document) => Extract(document, out _);
+
+    private static PdfDocument Extract(PdfDocument document, out PdfOperationReport report)
+    {
+        var output = new MemoryStream();
+        report = document.Pages.Extract(output, All(document)).Report;
+        return new PdfReader().Open(output.ToArray());
+    }
+
+    private static string Kept(PdfDocument document)
+    {
+        using var extracted = Extract(document, out var report);
+        report.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.ResourcesKept);
+        return Names(Resources(extracted));
+    }
+
+    private static PdfDictionary Resources(PdfDocument document, int page = 0) => document.Pages[(PdfPageIndex)page].Resources!;
+
+    private static string Names(PdfDictionary resources) => string.Join(' ', resources
+        .Where(entry => entry.Value.Resolve() is PdfDictionary)
+        .SelectMany(entry => ((PdfDictionary)entry.Value.Resolve()!).Select(resource => $"{entry.Key.Value}/{resource.Key.Value}"))
+        .Order(StringComparer.Ordinal));
+
+    private static byte[] Deflate(byte[] data)
+    {
+        using var output = new MemoryStream();
+
+        using (var zlib = new ZLibStream(output, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(data);
+        }
+
+        return output.ToArray();
+    }
+}

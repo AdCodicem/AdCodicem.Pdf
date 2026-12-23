@@ -116,6 +116,20 @@ public sealed record PdfSaveOptions
     public bool AllowInvalidatingSignatures { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether pages copied into a new document leave behind the resources — fonts, images, color
+    /// spaces — their content does not use. Defaults to true. An extraction (<see cref="IPdfPageCollection.Extract"/>) and each
+    /// part of an assembly that takes some of its document's pages (<see cref="PdfAssemblyPartOptions.Pages"/>) are written so;
+    /// a part that takes them all is copied as it is, and a save of a document writes its resources whatever this says.
+    /// </summary>
+    /// <remarks>
+    /// A resource whose name the content writes anywhere is kept, in every category: what a page shows does not change. Content
+    /// that cannot be read whole keeps every resource it was given, reported as
+    /// <see cref="PdfOperationCodes.ResourcesKept"/>. What is read and decoded to find the names is bounded, for each part, by
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/>.
+    /// </remarks>
+    public bool PruneResources { get; init; } = true;
+
+    /// <summary>
     /// Gets how many bytes of an incremental update's revision are held in memory, the rest going to a temporary file: 4 MB,
     /// the default, or null to hold the whole revision in memory.
     /// </summary>

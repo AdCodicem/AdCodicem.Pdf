@@ -118,6 +118,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// <summary>The entries replaced in dictionaries of the source when they are written (<see cref="Replace"/>).</summary>
     private readonly Dictionary<PdfObjectId, Dictionary<PdfName, PdfObject?>> _replaced = [];
 
+    /// <summary>The resources the holders of content not yet written are written with (<see cref="Prune"/>).</summary>
+    private readonly Dictionary<PdfObjectId, PdfDictionary> _pruned = [];
+
     private readonly Queue<Item> _queue = new();
 
     /// <summary>The streams met and not yet written: their data goes where the writer settles the copy (<see cref="Settle"/>).</summary>
@@ -229,6 +232,18 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// </summary>
     public List<ICopyRewriter> Rewriters { get; } = [];
 
+    /// <summary>
+    /// Gets or sets what leaves out of each page, and of each form, pattern and font it leads to, the resources its content
+    /// does not name (<see cref="PdfResourceUsage"/>); null to copy every one.
+    /// </summary>
+    public PdfResourceUsage? Resources { get; set; }
+
+    /// <summary>
+    /// Has object <paramref name="source"/> of the source, a form, a pattern or a font, written with
+    /// <paramref name="resources"/> in place of its own; one written already stays as it was, its resources whole.
+    /// </summary>
+    public void Prune(PdfObjectId source, PdfDictionary resources) => _pruned[source] = resources;
+
     /// <summary>Gives a reference to object <paramref name="target"/> of the output, which the copier writes as it is.</summary>
     public static PdfReference Own(PdfObjectId target) => new(target, Written.Instance);
 
@@ -338,6 +353,11 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         // A page is no content item, but one that says it is takes a key of the output's, never one another may hold.
         MapStructureKey(written, StructParent);
         Associate(written, associated);
+
+        if (Resources?.Prune(written, index) is { } pruned)
+        {
+            written.Set(PdfName.Resources, pruned);
+        }
 
         if (written.GetRaw(PdfName.Resources) is { } resources)
         {
@@ -610,6 +630,27 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         return value;
     }
 
+    /// <summary>
+    /// Reads object <paramref name="id"/> of the source as the copy writes it: a holder of content with the resources
+    /// <see cref="Prune"/> gave it, so that its key names what is written and nothing it leaves out is read.
+    /// </summary>
+    /// <exception cref="PdfLimitExceededException">The guard cut a read.</exception>
+    internal PdfObject ReadPruned(PdfObjectId id)
+    {
+        var value = Read(id);
+
+        if (!_pruned.TryGetValue(id, out var resources))
+        {
+            return value;
+        }
+
+        // The scan met the object as a stream or a dictionary, and the index was settled before it.
+        var stream = value as PdfStream;
+        var dictionary = (stream?.Dictionary ?? (PdfDictionary)value).Clone();
+        dictionary.Set(PdfName.Resources, resources);
+        return stream is null ? dictionary : new PdfStream(dictionary, stream.Data);
+    }
+
     /// <summary>Gets a value indicating whether a reference to object <paramref name="id"/> is written as nothing.</summary>
     private bool Excluded(PdfObjectId id) => _structural.Contains(id) || _exclusion?.Excludes(id) == true;
 
@@ -735,6 +776,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         {
             if (_index.TryGetValue(key, out mapped))
             {
+                _ = _pruned.Remove(id);
                 _targets.Add(id, mapped);
                 return true;
             }
@@ -816,7 +858,12 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         {
             _monitor.Monitor.Check();
             _shared = item.Shared;
-            var value = item.Direct ?? Read(item.Source);
+            var value = item.Direct ?? ReadPruned(item.Source);
+
+            if (item.Direct is null)
+            {
+                _ = _pruned.Remove(item.Source);
+            }
 
             switch (value)
             {

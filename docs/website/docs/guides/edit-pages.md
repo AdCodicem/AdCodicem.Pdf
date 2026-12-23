@@ -174,6 +174,15 @@ destination, only while an item below it stays; a link to such a page goes. A PD
 meets is taken out of the metadata, and a key of the catalog no merge carries yet is left out. Everything left out, each
 widget and field among it, is named in `result.Report` ([Assembly report codes](../reference/assembly-report-codes.md)).
 
+Producers often give every page of a document one list of resources, so that a page would bring the fonts and images of
+all the others. `Extract` leaves behind those the content of the pages extracted does not name; what a page shows does not
+change. Content that cannot be decoded keeps every resource, which the report says. To keep them all, for a caller who will
+add content that uses them:
+
+```csharp
+var result = document.Pages.Extract(output, [(PdfPageIndex)4], new PdfSaveOptions { PruneResources = false });
+```
+
 Pages extracted from a signed document are new bytes, which no signature covers: each signature field is carried without
 its signature, and named in the report. A certified document's pages are not extracted unless `AllowInvalidatingSignatures`
 is set, which carries them the same way and reports the certification void:

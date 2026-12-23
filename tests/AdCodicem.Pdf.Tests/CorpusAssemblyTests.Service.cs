@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 
@@ -42,7 +43,7 @@ public partial class CorpusAssemblyTests
             {
                 var (before, after) = (source.Pages[(PdfPageIndex)edit.SourcePages[page]], written.Pages[(PdfPageIndex)page]);
                 var turned = edit.Turned && page == 0;
-                Differences(before, after, rotation: !turned).Should().BeEmpty($"{file}, {edit.Name}: page {page}");
+                Differences(before, after, rotation: !turned, pruned: edit.Extracted).Should().BeEmpty($"{file}, {edit.Name}: page {page}");
 
                 if (edit.Extracted)
                 {
@@ -83,7 +84,7 @@ public partial class CorpusAssemblyTests
         for (var page = 0; page < document.Pages.Count; page++)
         {
             var (before, after) = (document.Pages[(PdfPageIndex)page], rejoined.Pages[(PdfPageIndex)page]);
-            Differences(before, after).Should().BeEmpty($"{entry.Name}, page {page}");
+            Differences(before, after, pruned: true).Should().BeEmpty($"{entry.Name}, page {page}");
             Contents(after).Should().Equal(Contents(before), $"{entry.Name}, page {page}: its content is copied as it was");
         }
     }
@@ -276,8 +277,10 @@ public partial class CorpusAssemblyTests
 
 
     /// <summary>What differs between two pages' boxes, rotation, user unit and resources, as the library resolves them.</summary>
-    private static List<string> Differences(PdfPage before, PdfPage after, bool rotation = true)
+    private static List<string> Differences(PdfPage before, PdfPage after, bool rotation = true, bool pruned = false)
     {
+        // An extraction leaves behind the resources no content names (M07, slice 2): those the page's own names are there.
+        var content = pruned ? Written(before) : null;
         var differences = new List<string>();
         Expect(differences, "media box", before.MediaBox, after.MediaBox);
         Expect(differences, "crop box", before.CropBox, after.CropBox);
@@ -292,7 +295,10 @@ public partial class CorpusAssemblyTests
         }
 
         // A page with no resources shows what one with an empty dictionary does: a copy writes the entry ISO 32000 requires.
-        Expect(differences, "resource categories", string.Join(' ', Present(before.Resources)), string.Join(' ', Present(after.Resources)));
+        if (!pruned)
+        {
+            Expect(differences, "resource categories", string.Join(' ', Present(before.Resources)), string.Join(' ', Present(after.Resources)));
+        }
 
         if (before.Resources is { } resources)
         {
@@ -300,6 +306,11 @@ public partial class CorpusAssemblyTests
             {
                 // A name whose object the file lacks names nothing, and a copy writes no entry for it.
                 var (expected, actual) = (Present(names.AsDictionary()), Present(after.Resources?.GetDictionary(category)));
+
+                if (content is not null)
+                {
+                    _ = expected.RemoveAll(name => !actual.Contains(name) && !Regex.IsMatch(content, $@"/{Regex.Escape(name)}(?![^\s()<>\[\]{{}}/%])"));
+                }
 
                 if (!expected.SequenceEqual(actual))
                 {
@@ -310,6 +321,14 @@ public partial class CorpusAssemblyTests
 
         return differences;
     }
+
+    /// <summary>A page's content, decoded as far as it is.</summary>
+    private static string Written(PdfPage page) => string.Join('\n', (page.Dictionary.Get(PdfName.Contents) switch
+    {
+        PdfArray pieces => pieces.Select(piece => piece.Resolve()),
+        { } one => [one],
+        null => [],
+    }).OfType<PdfStream>().Select(piece => System.Text.Encoding.Latin1.GetString(piece.Decode().Span)));
 
     private static void Expect<T>(List<string> differences, string what, T before, T after)
     {

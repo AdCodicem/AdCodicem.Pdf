@@ -760,7 +760,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// A validation's content rules read and decoded as many bytes of the document's streams as
     /// <see cref="Documents.PdfReaderLimits.MaxContentCheckLength"/> lets them: the streams left were not checked, which the
     /// report says as information (<c>stream.checked-in-part</c>). Reported once a validation, where the data of the first
-    /// stream left unchecked starts.
+    /// stream left unchecked starts. Or a copy of pages did, to find the resources they use: the pages left keep every
+    /// resource they had (<see cref="Documents.PdfOperationCode.ResourcesKept"/>).
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitContentCheck = Known(PdfDiagnosticCodes.LimitContentCheck);

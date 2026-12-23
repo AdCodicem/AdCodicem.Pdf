@@ -46,4 +46,5 @@ internal static class PdfOperationCodes
     internal const string ActionDestinationRemoved = "assembly.action-destination-removed";
     internal const string UriBaseResolved = "assembly.uri-base-resolved";
     internal const string UriBaseChanged = "assembly.uri-base-changed";
+    internal const string ResourcesKept = "assembly.resources-kept";
 }
