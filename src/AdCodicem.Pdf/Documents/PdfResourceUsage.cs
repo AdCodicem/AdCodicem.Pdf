@@ -133,9 +133,9 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     /// The categories the page being pruned listed, and those the page before it did: holders that share one, as the pages that
     /// inherit it do, list it once, and what is held follows the pages at hand rather than the document.
     /// </summary>
-    private Dictionary<(PdfName Name, object Source), Category> _listed = [];
+    private Dictionary<(PdfName Name, PdfObjectId Id, PdfDictionary? Direct), Category> _listed = [];
 
-    private Dictionary<(PdfName Name, object Source), Category> _listedBefore = [];
+    private Dictionary<(PdfName Name, PdfObjectId Id, PdfDictionary? Direct), Category> _listedBefore = [];
 
     /// <summary>What the scan read, decoded and listed, against <see cref="PdfReaderLimits.MaxContentCheckLength"/>.</summary>
     private long _weighed;
@@ -474,7 +474,19 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     private Category? List(PdfName name, PdfObject value)
     {
         // By the number it is named by, so that it is not read again, or, written direct, by the dictionary itself.
-        var key = (name, value is PdfReference reference && copier.OfSource(reference) ? reference.Id : (object)value);
+        (PdfName, PdfObjectId, PdfDictionary?) key;
+
+        switch (value)
+        {
+            case PdfReference reference when copier.OfSource(reference):
+                key = (name, reference.Id, null);
+                break;
+            case PdfDictionary direct:
+                key = (name, default, direct);
+                break;
+            default:
+                return null;
+        }
 
         if (_listed.TryGetValue(key, out var category))
         {

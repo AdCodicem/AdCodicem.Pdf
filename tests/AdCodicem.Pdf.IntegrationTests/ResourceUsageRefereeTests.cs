@@ -46,7 +46,7 @@ public class ResourceUsageRefereeTests(PythonRefereeContainer referee, RefereeOu
             judged[page].Kept.Should().Be(judged[pruned.Count + page].Kept, $"{file}, page {page}: what qpdf leaves of the page extracted whole is what was kept");
         }
 
-        judged.Skip(pruned.Count).Any(document => document.Removed.Count > 0).Should().BeTrue( "the pages extracted whole carry what their document shares");
+        judged.Skip(pruned.Count).Any(document => document.Removed.Count > 0).Should().BeTrue("the pages extracted whole carry what their document shares");
     }
 
     private string Extract(PdfDocument document, int page, bool prune, string file)
