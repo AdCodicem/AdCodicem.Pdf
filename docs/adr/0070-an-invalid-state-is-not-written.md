@@ -34,8 +34,10 @@ In both, a switch that leaves out a case raises a warning, which this build make
   and its static factories stay the way to create it: `PdfPageOrder.Collate(2)`.
 - **An enumeration, when no alternative carries data.** A policy stays one.
 - **A switch is exhaustive without a discard**, so that a new case is an error wherever it matters. Over a union, it has a `null`
-  arm. A member that receives a union refuses its default.
-- **A union's cases are types that say what they are**: a `PdfFilePath`, not a `string`.
+  arm. A member that receives a union refuses its default, unless it is an optional parameter's and says something:
+  `ToRemote("a.pdf")` lets the file open as it does.
+- **A union's cases are types that say what they are**: a `PdfFilePath`, not a `string`. One exception: where another PDF opens is
+  a destination or its name, the name being a `string`, so that `ToRemote("a.pdf", "chapter")` needs no type of its own.
 - **Its cases are held by the public API's baseline** as its constructors, and named by `<see cref>` in its summary: neither the
   baseline's generator nor the site's reference shows them otherwise.
 - **Not on a hot path** where a case is a value type (invariant 3), nor where properties may be absent independently of one
@@ -47,6 +49,7 @@ In both, a switch that leaves out a case raises a warning, which this build make
 | `PdfImageSource` | union | `PdfFilePath`, `PdfStreamFactory` |
 | `PdfImagePageSize` | closed record | `PdfTrueImagePageSize`, `PdfA4LimitedImagePageSize`, `PdfFittedImagePageSize` |
 | `PdfOutlineTarget` | closed record | `PdfPageTarget`, `PdfNamedDestinationTarget`, `PdfRemoteTarget`, `PdfEmbeddedTarget`, `PdfUriTarget`, `PdfOtherTarget` |
+| `PdfRemoteDestination` | union | `PdfDestination`, `string` |
 | `PdfPageOrder` | closed record | `PdfSequentialPageOrder`, `PdfCollatedPageOrder`, `PdfDuplexPageOrder` |
 | `PdfPageLabelPlan` | closed record | `PdfKeptPageLabels`, `PdfContinuousPageLabels`, `PdfPerPartPageLabels`, `PdfExplicitPageLabels` |
 

@@ -13,7 +13,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   solution. The two meet: a kind beside nullable properties is where most of the public nulls came from.
 - **Evaluated with the pinned SDK**: a union takes an interface as a case, but its default holds null and passes a switch without
   a warning; a closed record has no such hole. Hence a union for cases without a common parent, a closed record for ours.
-- **Six types take one form or the other during M07**, four of them before they reach `main`; `PdfPageLabelPlan` is [#1139].
+- **Seven types take one form or the other during M07**, five of them before they reach `main`; `PdfPageLabelPlan` is [#1139].
 - **ADR 69 amended**: a verb goes back to a default, where null did. The names are the maintainer's.
 - **Left**: about 230 lines of internal code that pass a null, once the open pull requests have merged ([#1140]).
 
