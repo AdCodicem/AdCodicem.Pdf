@@ -209,7 +209,7 @@ public class OptionsConfigurationTests
         using var provider = new ServiceCollection()
             .AddAdCodicemPdf(
                 Configuration(new() { ["Reader:DiagnosticCapacity"] = "5", ["Reader:ThrowOnLimit"] = "true" }),
-                pdf => pdf.ConfigureReader(options => options with { DiagnosticCapacity = options.DiagnosticCapacity * 2 }))
+                pdf => pdf.ConfigureReader(reader => reader.KeepDiagnostics(reader.Build().DiagnosticCapacity * 2)))
             .BuildServiceProvider();
 
         provider.GetRequiredService<IPdfReader>().Options.Should().Be(new PdfReaderOptions { DiagnosticCapacity = 10, ThrowOnLimit = true });

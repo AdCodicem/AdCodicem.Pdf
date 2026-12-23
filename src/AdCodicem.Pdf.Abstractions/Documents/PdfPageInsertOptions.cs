@@ -90,6 +90,14 @@ public sealed record PdfPageInsertOptions
         }
     } = PdfPageLabelPlan.Keep;
 
+    /// <summary>Gives a builder that starts from the defaults.</summary>
+    /// <returns>The builder.</returns>
+    public static PdfPageInsertOptionsBuilder CreateBuilder() => new(new PdfPageInsertOptions());
+
+    /// <summary>Gives a builder that starts from these options, which stay as they are.</summary>
+    /// <returns>The builder.</returns>
+    public PdfPageInsertOptionsBuilder ToBuilder() => new(this);
+
     private static T Defined<T>(T value, string name)
         where T : struct, Enum =>
         Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(name, value, $"The value is not one of {typeof(T).Name}'s.");

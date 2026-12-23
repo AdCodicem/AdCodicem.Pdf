@@ -45,4 +45,12 @@ public sealed record PdfValidatorOptions
     /// (ADR 57). They say nothing of an encrypted document's streams, whose data waits for decryption.
     /// </remarks>
     public bool IncludeContentRules { get; init; } = true;
+
+    /// <summary>Gives a builder that starts from the defaults.</summary>
+    /// <returns>The builder.</returns>
+    public static PdfValidatorOptionsBuilder CreateBuilder() => new(new PdfValidatorOptions());
+
+    /// <summary>Gives a builder that starts from these options, which stay as they are.</summary>
+    /// <returns>The builder.</returns>
+    public PdfValidatorOptionsBuilder ToBuilder() => new(this);
 }

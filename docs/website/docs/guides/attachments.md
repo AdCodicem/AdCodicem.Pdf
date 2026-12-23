@@ -67,6 +67,15 @@ document.Attachments.Add(new PdfAttachmentSpec("terms.pdf", () => File.OpenRead(
 document.Save("invoice-with-terms.pdf");
 ```
 
+The same, with a builder ([`PdfAttachmentSpecBuilder`](../reference/api/AdCodicem.Pdf.Documents.PdfAttachmentSpecBuilder.md)):
+
+```csharp
+document.Attachments.Add("terms.pdf", () => File.OpenRead("terms.pdf"), file => file
+    .OfType("application/pdf")
+    .DescribedAs("General terms of sale")
+    .CreatedOn(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.FromHours(1))));
+```
+
 An incremental update holds what it writes until it ends, the file included, so that a failure leaves the output untouched:
 past 4 MB, in a temporary file beside the target of `Save(path)`. Saved to a stream, it holds the revision in memory unless
 `PdfSaveOptions.TemporaryDirectory` names a directory for that file.

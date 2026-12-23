@@ -10,6 +10,7 @@ Producers used:
   * LibreOffice                  - classic cross-reference tables, a different font pipeline, PDF/A export
   * ReportLab                    - a third writer, plus AcroForms and image-only pages
   * qpdf via pikepdf             - encryption, linearization, object-stream rewrites, attachments
+  * Pillow, OpenJPEG and libtiff - image files: JPEG, PNG, TIFF and JPEG 2000 (M07, corpus_images.py)
   * pyHanko                      - signatures, certifications, a document time stamp and their attacks (M04)
 
 Damaged variants are derived by byte-level surgery on a valid document, so each one isolates exactly one
@@ -39,12 +40,20 @@ by git - and which the tests use when they are present.
     python3 build_corpus.py --links            rebuild only the exhibits list, whose links LibreOffice writes
                                                relative, and its variant given a base URI (M06): needs LibreOffice,
                                                qpdf and requirements.txt
+    python3 build_corpus.py --metadata         rebuild only the archival report whose metadata pikepdf rewrote (M07),
+                                               from the committed one: needs qpdf and requirements.txt
+    python3 build_corpus.py --pieces           rebuild only the pieces that link to one another, the portfolio and the
+                                               scan batch with blank separators (M07): needs Chromium, LibreOffice,
+                                               qpdf and requirements.txt
+    python3 build_corpus.py --images           rebuild only the image files (M07, corpus_images.py), from our own
+                                               drawing and a committed scan, and record what Pillow reads in every
+                                               committed image: needs libtiff's tiffcp and requirements.txt
 
 The referees are qpdf, whose `qpdf --check` is the verdict the integration tests hold every document to and whose
 `--json` gives each page's label (M06, record_page_labels), and, from
 M04, pyHanko, pinned in requirements.txt: its count of revisions and, for each signature, the revision it closes, its
 coverage and the modification level of what follows (referee_signatures). From M06, qpdf through pikepdf names the
-form fields (record_form_fields). No expectation comes from our own reader.
+form fields (record_form_fields). From M07, Pillow reads the image files (record_image). No expectation comes from our own reader.
 """
 
 from __future__ import annotations
@@ -75,6 +84,7 @@ BUILT_BY = "build_corpus.py"
 
 CHROMIUM_CANDIDATES = [
     "/opt/pw-browsers/chromium-1194/chrome-linux/chrome",
+    "/opt/pw-browsers/chromium",
     "/usr/bin/chromium",
     "/usr/bin/chromium-browser",
     "/usr/bin/google-chrome",
@@ -131,7 +141,8 @@ def build_with_chromium(source: Path, target: Path) -> None:
         ])
 
 
-def build_with_libreoffice(source: Path, target: Path, pdf_a: bool = False, relative_links: bool = False) -> None:
+def build_with_libreoffice(source: Path, target: Path, pdf_a: bool = False, relative_links: bool = False,
+                           remote_links: bool = False) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     options = {}
     if pdf_a:
@@ -140,6 +151,10 @@ def build_with_libreoffice(source: Path, target: Path, pdf_a: bool = False, rela
     if relative_links:
         # Links are written as the source gives them, relative ones relative, rather than resolved against its place.
         options["ExportLinksRelativeFsys"] = {"type": "boolean", "value": True}
+    if remote_links:
+        # Links to other PDFs are written as GoToR actions, and each anchor of the document as a named destination.
+        options["PDFViewSelection"] = {"type": "long", "value": 1}
+        options["ExportBookmarksToPDFDestination"] = {"type": "boolean", "value": True}
     convert_to = "pdf:writer_pdf_Export:" + json.dumps(options, separators=(",", ":")) if options else "pdf"
 
     with tempfile.TemporaryDirectory() as outdir:
@@ -348,6 +363,27 @@ def derive_with_uri_base(source: Path, target: Path) -> None:
     with pikepdf.open(source) as pdf:
         pdf.Root.URI = pikepdf.Dictionary(Base=pikepdf.String(EXHIBITS_BASE))
         pdf.save(target)
+
+
+def derive_with_pikepdf_metadata(source: Path, target: Path) -> None:
+    """
+    Writes the document's metadata anew through pikepdf, its PDF/A-2b claim made again, as a script around pikepdf does:
+    each property element pikepdf adds declares its own namespace. No date nor tool name of pikepdf's is added.
+    """
+    import pikepdf
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    with pikepdf.open(source) as pdf:
+        info = pdf.docinfo
+        info["/Title"] = "Rapport d'audit"
+        info["/Author"] = "AdCodicem"
+        del pdf.Root.Metadata
+        with pdf.open_metadata(set_pikepdf_as_editor=False) as metadata:
+            metadata.load_from_docinfo(info)
+            metadata["pdfaid:part"] = "2"
+            metadata["pdfaid:conformance"] = "B"
+        pdf.save(target, deterministic_id=True)
 
 
 # ------------------------------------------------------------------------------------------ damage
@@ -1170,6 +1206,9 @@ def signed_then_update_size_wrong(source: Path, pki: dict) -> bytes:
 
 
 SIGNED_PREFIX = "documents/signed/"
+
+# The archival report whose metadata pikepdf wrote anew (M07, #1056).
+PIKEPDF_METADATA = "documents/archival/pikepdf-metadata-report-pdfa2b.pdf"
 
 # Where the exhibits list's relative links lead once a base is given: a host reserved for examples (RFC 2606).
 EXHIBITS_BASE = "https://dossiers.example.org/2026-0417/bordereau/"
@@ -2004,7 +2043,7 @@ def read_manifest() -> dict:
 
 
 def derivation(source: Path, transformation) -> dict:
-    """Where a derived variant comes from: its source document and the function of this script that makes it."""
+    """Where a derived variant comes from: its source document and the function of this script, or of corpus_images.py, that makes it."""
     return {"file": str(source.relative_to(ROOT)).replace(os.sep, "/"), "transformation": transformation.__name__}
 
 
@@ -2021,15 +2060,69 @@ def is_pdf(entry: dict) -> bool:
     return entry.get("format", "pdf") == "pdf"
 
 
+def is_image(entry: dict) -> bool:
+    return entry.get("format") in ("jpeg", "png", "tiff", "jp2")
+
+
+def stated_resolution(image) -> list[float]:
+    """The resolution the file states, in dots per inch: Pillow gives a JPEG or a TIFF that states none one of its own."""
+    if image.format == "TIFF":
+        stated = 0x011A in image.tag_v2 and 0x011B in image.tag_v2
+    elif image.format == "JPEG":
+        stated = image.info.get("jfif_unit") in (1, 2) or 0x011A in image.getexif()
+    else:
+        stated = True
+    resolution = [round(float(value), 4) for value in image.info.get("dpi", ())] if stated else []
+    return resolution if resolution and min(resolution) > 0 else []
+
+
+def record_image(entry: dict, path: Path) -> None:
+    """
+    What Pillow reads in an image file (M07): each frame's size as stored, its mode, its resolution and its orientation,
+    or why it reads none. Every frame is decoded, so that a file Pillow only identifies is not said to be read.
+    """
+    from PIL import Image
+
+    frames = []
+    try:
+        with Image.open(path) as image:
+            # A PNG's or a JPEG's other frames are an animation's or a camera's, not pages (docs/corpus.md).
+            for number in range(getattr(image, "n_frames", 1) if entry["format"] == "tiff" else 1):
+                if number:
+                    image.seek(number)
+                width, height = image.size
+                orientation = image.getexif().get(0x0112)
+                if entry["format"] == "tiff":
+                    # Pillow turns a TIFF as its tag says, and forgets the tag, when it decodes it: the file's own values.
+                    width, height, orientation = (image.tag_v2.get(tag) for tag in (0x0100, 0x0101, 0x0112))
+                image.load()
+                frame = {"width": width, "height": height, "mode": image.mode}
+                if resolution := stated_resolution(image):
+                    frame["resolution"] = resolution
+                if orientation is not None:
+                    frame["orientation"] = orientation
+                frames.append(frame)
+    except (OSError, SyntaxError, ValueError) as error:
+        if frames:
+            # Read in part: neither expectation says so, and whoever adds the file decides what to hold it to.
+            raise
+        entry.setdefault("expect", {})["image"] = {"notRead": str(error).replace(str(path), path.name)}
+        return
+    entry.setdefault("expect", {})["image"] = {"frames": frames}
+
+
 def refresh_verdicts(entries: list[dict]) -> None:
     """
     Gives each document the referees' verdicts: qpdf's, recorded by the same command the integration tests run, and its
-    page labels, and pyHanko's revisions and signatures. A file of another format keeps its expectations as written.
+    page labels, and pyHanko's revisions and signatures; an image file, what Pillow reads in it. A file of any other
+    format keeps its expectations as written.
     """
     for entry in entries:
         path = ROOT / entry["file"]
         if not path.exists():
             raise FileNotFoundError(f"{entry['file']} is in the manifest, but not in tests/corpus")
+        if is_image(entry):
+            record_image(entry, path)
         if not is_pdf(entry):
             continue
         entry.setdefault("expect", {})["refereeCheckSucceeds"] = referee_check_succeeds(path)
@@ -2102,12 +2195,12 @@ MISSING_REMOTE = 3
 
 def refresh_remote() -> int:
     """
-    Records the referee's verdict on each remote PDF, from the file fetch_remote.py put in remote/. The
+    Records the referee's verdict on each remote PDF and image, from the file fetch_remote.py put in remote/. The
     verdict is written by this script, with the command the integration tests run, for the same reason as
     everywhere else in the corpus: an expectation nobody observed proves nothing.
     """
     manifest = read_manifest()
-    remote = [entry for entry in manifest["documents"] if is_remote(entry) and is_pdf(entry)]
+    remote = [entry for entry in manifest["documents"] if is_remote(entry) and (is_pdf(entry) or is_image(entry))]
     fetched = [entry for entry in remote if (ROOT / entry["file"]).exists()]
     refresh_verdicts(fetched)
     write_manifest(manifest.get("producers", {}), manifest["documents"])
@@ -2115,7 +2208,7 @@ def refresh_remote() -> int:
     for entry in remote:
         if entry not in fetched:
             print(f"not fetched, verdict left as it was: {entry['file']}")
-    print(f"{len(fetched)} of {len(remote)} remote PDF documents checked by the referee")
+    print(f"{len(fetched)} of {len(remote)} remote PDFs and images checked by the referees")
     return MISSING_REMOTE if len(fetched) < len(remote) else 0
 
 
@@ -2123,6 +2216,8 @@ def make_entry(path: Path, table: bool = False, **fields) -> dict:
     """The manifest entry of a document this script wrote, its referees' verdicts and its structure read from the file."""
     entry = {"file": str(path.relative_to(ROOT)).replace(os.sep, "/"), "builtBy": BUILT_BY}
     entry.update(fields)
+    if is_image(entry):
+        record_image(entry, path)
     if not is_pdf(entry):
         return entry
 
@@ -2184,6 +2279,206 @@ def build_link_documents(versions: dict[str, str]) -> list[dict]:
     ]
 
 
+PIECES = "documents/contract/"
+LINKED_PLEADING = PIECES + "libreoffice-linked-pleading-fr.pdf"
+LINKED_CONTRACT = PIECES + "libreoffice-linked-contract-fr.pdf"
+LINKED_LETTER = PIECES + "chromium-linked-letter-fr.pdf"
+PAGE_LINKED_PLEADING = PIECES + "qpdf-linked-pleading-fr-page-destinations.pdf"
+PORTFOLIO = PIECES + "qpdf-portfolio-fr-folders.pdf"
+SCAN_BATCH = "documents/scan/qpdf-scan-batch-blank-separators.pdf"
+PIECE_FILES = (LINKED_PLEADING, LINKED_CONTRACT, LINKED_LETTER, PAGE_LINKED_PLEADING, PORTFOLIO, SCAN_BATCH)
+# The date every piece of the portfolio carries, and its folders' and files' order in it.
+PIECES_DAY = "D:20261223090000Z"
+
+
+def derive_with_page_destinations(source: Path, target: Path) -> None:
+    """
+    Gives each GoToR action whose destination LibreOffice made of `#page=N` - the name `page3DN`, which no document
+    defines - the explicit destination it stands for: a page number, from zero (ISO 32000-2, 12.6.4.3).
+    """
+    import pikepdf
+
+    with pikepdf.open(source) as pdf:
+        for page in pdf.pages:
+            for annotation in page.get("/Annots", []):
+                action = annotation.get("/A", {})
+                number = re.fullmatch(r"/page3D(\d+)", str(action.get("/D", "")))
+                if number:
+                    action.D = pikepdf.Array([int(number.group(1)) - 1, pikepdf.Name.XYZ, None, None, None])
+        pdf.save(target, deterministic_id=True)
+
+
+def derive_portfolio(source: Path, target: Path) -> None:
+    """
+    Makes the source the cover of a portfolio, as Acrobat 9 writes one (ISO 32000-2, 7.11.6 and 12.3.5): a schema of
+    fields taken from the file and of the collection's own, one of them hidden, a sort, an initial document, and folders,
+    nested, whose files are told by the `<id>` their name-tree keys start with. Some members are compressed, some not.
+    """
+    import pikepdf
+    import zlib
+    from pikepdf import Array, Dictionary, Name, String
+
+    members = (
+        # Folder, name, file, MIME type, compressed, number, amount in euros, internal note.
+        (0, "Conclusions.pdf", LINKED_PLEADING, "application/pdf", True, 1, None, "projet"),
+        (1, "Contrat de prestation.pdf", PIECES + "chromium-contract-fr.pdf", "application/pdf", True, 2, None, None),
+        (1, "Facture F-2026-0481.pdf", "documents/invoice/chromium-invoice-fr.pdf", "application/pdf", False, 3, 1000, None),
+        (2, "Re\u00e7u num\u00e9ris\u00e9.pdf", "documents/scan/reportlab-scanned-receipt.pdf", "application/pdf", False, 4, 42.5,
+         None),
+        (2, "Photographie.jpg", "documents/scan/pillow-photo-exif-orientation-6.jpg", "image/jpeg", False, 5, None, None),
+        (3, "D\u00e9compte.csv", "Pi\u00e8ce;Montant\r\nFacture F-2026-0481;1000,00\r\nRe\u00e7u;42,50\r\n".encode("utf-8"),
+         "text/csv", True, 6, None, "\u00e0 v\u00e9rifier"),
+    )
+
+    with pikepdf.open(source) as pdf:
+        names = []
+        for folder, name, content, mime, compressed, number, amount, note in members:
+            data = content if isinstance(content, bytes) else (ROOT / content).read_bytes()
+            stream = pdf.make_stream(zlib.compress(data, 9) if compressed else data)
+            if compressed:
+                stream.Filter = Name.FlateDecode
+            stream.Type = Name.EmbeddedFile
+            stream.Subtype = Name("/" + mime)
+            stream.Params = Dictionary(Size=len(data), ModDate=String(PIECES_DAY),
+                                       CheckSum=pikepdf.String(hashlib.md5(data, usedforsecurity=False).digest()))
+            item = Dictionary(Type=Name.CollectionItem, Numero=number)
+            if amount is not None:
+                item.Montant = Dictionary(Type=Name.CollectionSubitem, D=amount, P=String("EUR "))
+            if note is not None:
+                item.Note = String(note)
+            specification = pdf.make_indirect(Dictionary(
+                Type=Name.Filespec, F=String(name.encode("ascii", "replace").decode()), UF=String(name),
+                Desc=String(f"Pi\u00e8ce n\u00b0 {number}"), EF=Dictionary(F=stream, UF=stream), CI=item))
+            names.append((f"<{folder}>{name}" if folder else name, specification))
+        # A name tree's keys are sorted as the bytes written.
+        names.sort(key=lambda pair: bytes(String(pair[0])))
+        pdf.Root.Names = Dictionary(EmbeddedFiles=Dictionary(Names=Array(
+            [part for key, specification in names for part in (String(key), specification)])))
+
+        root, pieces, findings, annexes = (pdf.make_indirect(Dictionary(
+            Type=Name.Folder, ID=number, Name=String(name), CreationDate=String(PIECES_DAY), ModDate=String(PIECES_DAY)))
+            for number, name in enumerate(("Dossier 2026-0417", "Pi\u00e8ces", "Constat", "Annexes")))
+        root.Child, pieces.Parent, pieces.Child, findings.Parent = pieces, root, findings, pieces
+        # Beside the first folder, and before it by name.
+        pieces.Next, annexes.Parent = annexes, root
+
+        def column(subtype: Name, name: str, order: int, visible: bool = True) -> Dictionary:
+            return Dictionary(Type=Name.CollectionField, Subtype=subtype, N=String(name), O=order, V=visible)
+
+        pdf.Root.Collection = Dictionary(
+            Type=Name.Collection, View=Name.D, D=String("Conclusions.pdf"), Folders=root,
+            Sort=Dictionary(Type=Name.CollectionSort, S=Name.Numero, A=True),
+            Schema=Dictionary(
+                Type=Name.CollectionSchema, Numero=column(Name.N, "N\u00b0", 0), Nom=column(Name.F, "Nom", 1),
+                Description=column(Name.Desc, "Description", 2), Montant=column(Name.N, "Montant", 3),
+                Taille=column(Name.Size, "Taille", 4), Note=column(Name.S, "Note interne", 5, visible=False)))
+        # Folders are of Adobe's extension level 3 to PDF 1.7, before ISO 32000-2 took them. Streams are left as made above.
+        pdf.save(target, min_version=("1.7", 3), compress_streams=False, deterministic_id=True)
+
+
+def derive_scan_batch(source: Path, target: Path) -> None:
+    """
+    A batch of three scanned documents with a blank page after the first and the second: the source's four pages, the
+    receipt, and the first page of the form of 1988. The first blank page has no content at all, the second an empty
+    drawing between `q` and `Q`, as a page some software blanked keeps.
+    """
+    import pikepdf
+
+    with pikepdf.new() as pdf, pikepdf.open(source) as first, \
+            pikepdf.open(DOCUMENTS / "scan" / "reportlab-scanned-receipt.pdf") as second, \
+            pikepdf.open(ROOT / "vendor/us-federal/acrobat3-import-irs-1040-1988-scan.pdf") as third:
+        def separate(content: bytes | None) -> None:
+            pdf.add_blank_page(page_size=(612, 792))
+            if content is None:
+                del pdf.pages[-1].Contents
+            else:
+                pdf.pages[-1].Contents = pdf.make_stream(content)
+
+        pdf.pages.extend(first.pages)
+        separate(None)
+        pdf.pages.extend(second.pages)
+        separate(b"q\nQ\n")
+        pdf.pages.append(third.pages[0])
+        for page in pdf.pages:
+            # What belongs to the document each page left: its structure and its links.
+            for key in ("/StructParents", "/Annots", "/B"):
+                if key in page:
+                    del page[key]
+        pdf.save(target, deterministic_id=True)
+
+
+def build_piece_documents(versions: dict[str, str]) -> list[dict]:
+    """
+    Writes the pieces that link to one another, the portfolio and the scan batch with blank separators (M07), and
+    returns their manifest entries.
+    """
+    pleading, contract, letter, paged, portfolio, batch = (ROOT / file for file in PIECE_FILES)
+    build_with_libreoffice(SOURCES / "linked-pleading-fr.html", pleading, relative_links=True, remote_links=True)
+    build_with_libreoffice(SOURCES / "linked-contract-fr.html", contract, relative_links=True, remote_links=True)
+    build_with_chromium(SOURCES / "linked-letter-fr.html", letter)
+    derive_with_page_destinations(pleading, paged)
+    cover = ROOT / EXHIBITS[0]
+    derive_portfolio(cover, portfolio)
+    scan = ROOT / "vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf"
+    derive_scan_batch(scan, batch)
+
+    writer = run(["soffice", "--version"]).stdout.strip().splitlines()[0]
+    # The version that wrote this file: a partial rebuild leaves the other Chromium documents to the one in `producers`.
+    browser = run([chromium_path(), "--version"]).stdout.strip()
+    # LibreOffice gives a link to a whole document no /D, which ISO 32000-2 requires of a GoToR action.
+    whole = ["object.key-missing"]
+    ours, derived = "MIT (our own source)", "MIT (derived from our own document)"
+
+    def expect(path: Path, *text: str, **more) -> dict:
+        return {"pages": page_count(path), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
+                **({"textContains": list(text)} if text else {}), **more}
+
+    return [
+        make_entry(pleading, title="Pleading whose links open two other pieces, by GoToR: whole, at a page and at a named "
+                   "destination, LibreOffice naming page 2 `page3D2`; and a piece the set does not hold",
+                   useCase="contract", producer=writer, origin="generated", license=ours, table=True,
+                   features=["remote-goto-links", "linked-pieces"], expect=expect(pleading, "Conclusions en demande", findings=whole)),
+        make_entry(contract, title="First piece of the pleading: three pages, a named destination on the last, a link "
+                   "back to the pleading", useCase="contract", producer=writer, origin="generated", license=ours, table=True,
+                   features=["remote-goto-links", "linked-pieces", "named-destinations", "internal-links"],
+                   expect=expect(contract, "Article 7")),
+        make_entry(letter, title="Second piece of the pleading: file: URIs with #page= and #nameddest= into the others",
+                   useCase="contract", producer=browser, origin="generated", license=ours, table=True,
+                   features=["file-uri-links", "open-parameters", "linked-pieces"], expect=expect(letter, "Mise en demeure")),
+        make_entry(paged, title="The pleading, its links to a page made explicit remote destinations", useCase="contract",
+                   producer=versions["qpdf"], origin="derived", license=derived,
+                   derivedFrom=derivation(pleading, derive_with_page_destinations), table=True,
+                   features=["remote-goto-links", "linked-pieces"], expect=expect(paged, "Conclusions en demande", findings=whole)),
+        make_entry(portfolio, title="Portfolio of six files in folders nested and side by side, with a schema, a sort, a hidden field and "
+                   "members that are not PDFs", useCase="contract", producer=versions["qpdf"], origin="derived",
+                   license=derived, derivedFrom=derivation(cover, derive_portfolio), table=True,
+                   features=["portfolio", "portfolio-folders", "embedded-file", "relative-uri-links"],
+                   # As pikepdf lists them, by key: the folder of each is the number before its name.
+                   expect=expect(portfolio, attachments=[
+                       "<1>Contrat de prestation.pdf", "<1>Facture F-2026-0481.pdf", "<2>Photographie.jpg",
+                       "<2>Re\u00e7u num\u00e9ris\u00e9.pdf", "<3>D\u00e9compte.csv", "Conclusions.pdf"])),
+        make_entry(batch, title="Three scanned documents in one batch, a blank page after the first and the second",
+                   useCase="scan", producer=versions["qpdf"], origin="derived",
+                   license="Public domain and MIT (derived from documents of the Board of Governors of the Federal Reserve "
+                           "System and of the Internal Revenue Service, and from our own)",
+                   derivedFrom=derivation(scan, derive_scan_batch), table=True,
+                   features=["blank-separators", "ccitt", "dct-image", "ocr-layer"], expect=expect(batch)),
+    ]
+
+
+def refresh_pieces() -> int:
+    """
+    Rebuilds the linked pieces, the portfolio and the scan batch alone (`--pieces`), and replaces their entries where
+    the manifest holds them: nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    versions = dict(manifest.get("producers", {}))
+    built = build_piece_documents(versions)
+    write_manifest(versions, replace_entries(
+        manifest["documents"], built, lambda entry: is_ours(entry) and entry["file"] in PIECE_FILES))
+    return 0
+
+
 def refresh_links() -> int:
     """
     Rebuilds the exhibits list and its variant with a base URI alone (`--links`), and replaces their entries where the
@@ -2194,6 +2489,83 @@ def refresh_links() -> int:
     built = build_link_documents(versions)
     write_manifest(versions, replace_entries(
         manifest["documents"], built, lambda entry: is_ours(entry) and entry["file"] in EXHIBITS))
+    return 0
+
+
+def build_metadata_document(versions: dict[str, str]) -> dict:
+    """Writes the archival report whose metadata pikepdf rewrote, from the committed one, and returns its manifest entry."""
+    source = DOCUMENTS / "archival" / "libreoffice-report-pdfa2b.pdf"
+    target = ROOT / PIKEPDF_METADATA
+    derive_with_pikepdf_metadata(source, target)
+    return make_entry(target, title="Archival report whose metadata pikepdf wrote anew, each property declaring its namespace",
+                      useCase="archival", producer=versions["qpdf"], origin="derived",
+                      license="MIT (derived from our own document)",
+                      derivedFrom=derivation(source, derive_with_pikepdf_metadata),
+                      features=["pdf-a-2b", "xmp-metadata", "output-intent"],
+                      expect={"pages": page_count(target), "clean": True, "indexRebuilt": False,
+                              "requiredDiagnostics": [], "claimsConformance": "PDF/A-2b"})
+
+
+def refresh_metadata() -> int:
+    """
+    Rebuilds the archival report whose metadata pikepdf rewrote alone (`--metadata`), and replaces its entry where the
+    manifest holds it: nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    versions = dict(manifest.get("producers", {}))
+    write_manifest(versions, replace_entries(
+        manifest["documents"], [build_metadata_document(versions)],
+        lambda entry: is_ours(entry) and entry["file"] == PIKEPDF_METADATA))
+    return 0
+
+
+IMAGE_FOLDER = "documents/scan/"
+IMAGE_FORMATS = {".jpg": "jpeg", ".png": "png", ".tif": "tiff", ".jp2": "jp2", ".jpx": "jp2", ".j2k": "jp2"}
+
+
+def build_image_files(versions: dict[str, str]) -> list[dict]:
+    """The image files of corpus_images.py (M07), and the entry of each."""
+    import corpus_images
+    from PIL import __version__ as pillow, features
+
+    # libtiff's tool states its version on the first line of its usage, on its standard error.
+    usage = subprocess.run(["tiffcp", "-h"], capture_output=True, text=True, check=False)
+    tool = re.search(r"LIBTIFF, Version ([\d.]+)", usage.stdout + usage.stderr)
+    versions["pillow"] = f"Pillow {pillow} (libtiff {features.version('libtiff')})"
+    versions["openjpeg"] = f"OpenJPEG {features.version('jpg_2000')} via Pillow {pillow}"
+    versions["tiffcp"] = f"tiffcp, LibTIFF {tool.group(1) if tool else 'of an unknown version'}"
+
+    entries = []
+
+    def record(name: str, data: bytes, **fields) -> None:
+        path = ROOT / IMAGE_FOLDER / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        entries.append(make_entry(path, format=IMAGE_FORMATS[path.suffix], useCase="scan", **fields))
+
+    for name, title, producer, features_shown, data in corpus_images.generated_images():
+        record(name, data, title=title, producer=versions[producer], origin="generated", license="MIT (our own source)",
+               features=features_shown)
+
+    source = ROOT / corpus_images.EXAMINER_SCAN
+    for name, title, producer, features_shown, transformation, data in corpus_images.scanned_images(source):
+        record(name, data, title=title, producer=versions[producer], origin="derived",
+               license="Public domain (derived from a document of the Board of Governors of the Federal Reserve System)",
+               derivedFrom=derivation(source, transformation), features=features_shown)
+    return entries
+
+
+def refresh_images() -> int:
+    """
+    Rebuilds the image files alone (`--images`), and records what Pillow reads in every committed image, those of a third
+    party included: no other verdict is heard again, and nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    versions = dict(manifest.get("producers", {}))
+    built = build_image_files(versions)
+    documents = replace_entries(manifest["documents"], built, lambda entry: is_ours(entry) and is_image(entry))
+    refresh_verdicts([entry for entry in documents if is_image(entry) and not is_remote(entry)])
+    write_manifest(versions, documents)
     return 0
 
 
@@ -2240,6 +2612,15 @@ def main() -> int:
         return refresh_forms()
     if "--links" in sys.argv[1:]:
         return refresh_links()
+    if "--metadata" in sys.argv[1:]:
+        return refresh_metadata()
+    if "--pieces" in sys.argv[1:]:
+        return refresh_pieces()
+    if "--images" in sys.argv[1:]:
+        return refresh_images()
+
+    if not shutil.which("tiffcp"):
+        raise RuntimeError("libtiff's tiffcp is required to build the corpus")
 
     manifest = read_manifest()
     kept = [entry for entry in manifest["documents"] if not is_ours(entry)]
@@ -2397,6 +2778,9 @@ def main() -> int:
     entries.extend(build_signed_documents(contract, versions))
     entries.extend(build_damaged_documents(entries + kept, versions))
     entries.extend(build_link_documents(versions))
+    entries.append(build_metadata_document(versions))
+    entries.extend(build_image_files(versions))
+    entries.extend(build_piece_documents(versions))
 
     # Every other document comes last, untouched but for the referee's verdict: it cannot be regenerated,
     # only attributed.

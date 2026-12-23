@@ -132,6 +132,12 @@ var classic = new PdfSaveOptions { CrossReference = PdfCrossReferenceFormat.Tabl
 document.Save("copy.pdf", compact);
 ```
 
+The same, with a builder ([`PdfSaveOptionsBuilder`](../reference/api/AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder.md)):
+
+```csharp
+document.Save("copy.pdf", save => save.WriteCrossReferenceStream().PackObjects());
+```
+
 Object streams need a cross-reference stream: `Generate` with `Table` is refused. A PDF/A-1 document written with a
 stream or object streams no longer conforms, which the result reports as `write.conformance-lost`.
 
