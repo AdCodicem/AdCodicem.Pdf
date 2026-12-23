@@ -11,6 +11,9 @@ public readonly struct PdfRectangle : IEquatable<PdfRectangle>
     /// <summary>The US Letter page, 612 by 792 points: the media box readers give a page that has none.</summary>
     public static readonly PdfRectangle Letter = new(0, 0, 612, 792);
 
+    /// <summary>The A4 page, 210 by 297 millimeters: 595.276 by 841.89 points.</summary>
+    public static readonly PdfRectangle A4 = new(0, 0, 595.276, 841.89);
+
     /// <summary>Initializes a rectangle from two opposite corners, in either order.</summary>
     /// <param name="x1">The horizontal coordinate of one corner.</param>
     /// <param name="y1">The vertical coordinate of that corner.</param>

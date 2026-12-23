@@ -45,7 +45,7 @@ jobs:
       # Seeded mutations of the corpus: a failure names the document and the seed, so it replays exactly.
       # Each night fuzzes the smallest document of every reader structure and a share of the others chosen
       # by the run number, so every seed document is reached within a few nights at a constant cost
-      # (FuzzingSeeds). A replay without the rotation includes every seed document. The three targets are three classes,
+      # (FuzzingSeeds). A replay without the rotation includes every seed document. The four targets are four classes,
       # which the test runner runs side by side on the runner's cores.
       - name: Fuzz the reader and the parser
         env:

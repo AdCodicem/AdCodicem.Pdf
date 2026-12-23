@@ -155,6 +155,8 @@ public class PublicApiTests
 
         generated.Should().Contain("// AdCodicem.Pdf.Documents.PdfRemoteDestination(AdCodicem.Pdf.Documents.PdfDestination value)\n");
         generated.Should().Contain("// AdCodicem.Pdf.Documents.PdfRemoteDestination(System.String value)\n");
+        generated.Should().Contain("// AdCodicem.Pdf.Documents.PdfImageSource(AdCodicem.Pdf.Documents.PdfFilePath value)\n");
+        generated.Should().Contain("// AdCodicem.Pdf.Documents.PdfImageSource(AdCodicem.Pdf.Documents.PdfStreamFactory value)\n");
     }
 
     private static string BaselinePath(string package) => Path.Combine(BaselineDirectory, package + ".txt");

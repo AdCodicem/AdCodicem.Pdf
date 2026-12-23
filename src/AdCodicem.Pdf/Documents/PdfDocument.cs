@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -486,6 +487,32 @@ public sealed partial class PdfDocument : IPdfDocument
                 changes.ReadFrom(further);
             }
         }
+    }
+
+    /// <summary>The documents this one opened for its own edits, and closes with itself: the images inserted (<see cref="Own"/>).</summary>
+    private readonly List<PdfDocument> _owned = [];
+
+    /// <summary>Takes over <paramref name="source"/>, whose data the change set holds: it is disposed of with this document.</summary>
+    internal void Own(PdfDocument source) => _owned.Add(source);
+
+    /// <summary>Disposes of each document owned, though a caller's stream throws from one; the first exception goes to the caller.</summary>
+    private void DisposeOwned()
+    {
+        ExceptionDispatchInfo? thrown = null;
+
+        foreach (var owned in _owned)
+        {
+            try
+            {
+                owned.Dispose();
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                thrown ??= ExceptionDispatchInfo.Capture(exception);
+            }
+        }
+
+        thrown?.Throw();
     }
 
     /// <summary>
@@ -991,7 +1018,8 @@ public sealed partial class PdfDocument : IPdfDocument
 
     /// <summary>Closes the file or the stream the document reads, and lets go of what it holds.</summary>
     /// <remarks>
-    /// It never throws, and a second call does nothing. Disposing a document whose <c>SaveAsync</c> has not completed closes
+    /// It throws nothing but what a stream the caller gave throws when it is closed, everything else closed all the same, and a
+    /// second call does nothing. Disposing a document whose <c>SaveAsync</c> has not completed closes
     /// what the save reads from under it, and the save then fails with the <see cref="ObjectDisposedException"/> its next read
     /// throws: await the save before disposing the document, which is the caller's to do.
     /// </remarks>
@@ -1003,6 +1031,14 @@ public sealed partial class PdfDocument : IPdfDocument
         }
 
         _disposed = true;
-        _reader.Close();
+
+        try
+        {
+            _reader.Close();
+        }
+        finally
+        {
+            DisposeOwned();
+        }
     }
 }

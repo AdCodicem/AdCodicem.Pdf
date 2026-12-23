@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
@@ -127,9 +129,13 @@ public sealed class PdfAssemblyPartOptionsBuilder
     public PdfAssemblyPartOptions Build() => _options;
 
     /// <summary>Gives what <paramref name="configure"/> makes of <paramref name="options"/>.</summary>
-    internal static PdfAssemblyPartOptions Apply(PdfAssemblyPartOptions options, Action<PdfAssemblyPartOptionsBuilder> configure)
+    /// <param name="options">The options it starts from.</param>
+    /// <param name="configure">Sets the options.</param>
+    /// <param name="name">What the caller names <paramref name="configure"/>, for its refusal.</param>
+    internal static PdfAssemblyPartOptions Apply(
+        PdfAssemblyPartOptions options, Action<PdfAssemblyPartOptionsBuilder> configure, [CallerArgumentExpression(nameof(configure))] string? name = null)
     {
-        ArgumentNullException.ThrowIfNull(configure);
+        ArgumentNullException.ThrowIfNull(configure, name);
         var builder = new PdfAssemblyPartOptionsBuilder(options);
         configure(builder);
         return builder.Build();

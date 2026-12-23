@@ -51,4 +51,12 @@ internal static class PdfOperationCodes
     internal const string OutlineCut = "outline.cut";
     internal const string UriBaseChanged = "assembly.uri-base-changed";
     internal const string PageCountsUneven = "assembly.page-counts-uneven";
+    internal const string ImageScaledDown = "image.scaled-down";
+    internal const string ImageResolutionAssumed = "image.resolution-assumed";
+    internal const string ImagePageSizeLimited = "image.page-size-limited";
+    internal const string ImageColorProfileIgnored = "image.color-profile-ignored";
+    internal const string ImageColorAssumed = "image.color-assumed";
+    internal const string ImageExtensionsCarried = "image.extensions-carried";
+    internal const string ImageDataTruncated = "image.data-truncated";
+    internal const string ImageMetadataStripped = "image.metadata-stripped";
 }

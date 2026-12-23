@@ -832,6 +832,14 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitOutline = Known(PdfDiagnosticCodes.LimitOutline);
 
     /// <summary>
+    /// The pages of an image file would be put together from more pieces of it than
+    /// <see cref="Documents.PdfReaderLimits.MaxImagePieces"/>: the image is refused, by a
+    /// <see cref="PdfLimitExceededException"/> under this code.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitImagePieces = Known(PdfDiagnosticCodes.LimitImagePieces);
+
+    /// <summary>
     /// A full rewrite removed the catalog's <c>/Version</c>, which named a version lower than the one the header it wrote
     /// names — a reader takes the later of the two (ISO 32000-1, 7.7.2), and a lower one only misleads a tool that reads the
     /// catalog alone (#240) —, or a later one ISO 32000 does not define, which the save read as the version it wrote

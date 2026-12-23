@@ -1,6 +1,6 @@
 namespace AdCodicem.Pdf.Documents;
 
-/// <summary>Inserts and extracts pages under options built in place, by the methods of <see cref="IPdfPageCollection"/> that take them.</summary>
+/// <summary>Inserts and extracts pages, and inserts images, under options built in place, by the methods of <see cref="IPdfPageCollection"/> that take them.</summary>
 public static class PdfPageCollectionExtensions
 {
     /// <summary>
@@ -63,6 +63,23 @@ public static class PdfPageCollectionExtensions
             source,
             PdfAssemblyPartOptionsBuilder.Apply(PdfAssemblyPartOptions.Default, part),
             PdfPageInsertOptionsBuilder.Apply(PdfPageInsertOptions.Default, options));
+    }
+
+    /// <summary>
+    /// Inserts the pages made of an image file as <see cref="IPdfPageCollection.InsertImage"/> does, under the options
+    /// <paramref name="configure"/> builds.
+    /// </summary>
+    /// <param name="pages">The pages inserted into.</param>
+    /// <param name="index">The index the first page inserted has.</param>
+    /// <param name="source">The image file.</param>
+    /// <param name="configure">Sets how it becomes pages, from <see cref="PdfImagePageOptions.Default"/>.</param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="pages"/> or <paramref name="configure"/> is null, or <paramref name="source"/> is its type's default.
+    /// </exception>
+    public static void InsertImage(this IPdfPageCollection pages, PdfPageIndex index, PdfImageSource source, Action<PdfImagePageOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(pages);
+        pages.InsertImage(index, source, PdfImagePageOptionsBuilder.Apply(PdfImagePageOptions.Default, configure));
     }
 
     /// <summary>

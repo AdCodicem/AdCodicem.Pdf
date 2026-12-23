@@ -30,7 +30,7 @@ var report = assembler.Write(plan, output);
 ## Name the parts
 
 A part reads a file (`FromFile`), the streams a factory gives (`FromStream`), or a document you opened and keep
-(`FromDocument`). The assembler opens a file or a stream under `PdfAssemblyOptions.ReaderOptions` each time it reads the
+(`FromDocument`); an image file becomes a page (`FromImage`, [Make pages of images](images-to-pdf.md)). The assembler opens a file or a stream under `PdfAssemblyOptions.ReaderOptions` each time it reads the
 part — once to analyze it, then once for its catalog and once for its pages as it writes, and a base other than the first
 once more as the write begins —, one at a time, and closes it
 after each: a case file of a hundred documents holds one open. A document you give is read where it stands and left open.

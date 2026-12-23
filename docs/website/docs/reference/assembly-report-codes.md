@@ -129,3 +129,20 @@ A copy of pages, from one document or from several, carries the logical structur
 | `assembly.structure-type-renamed` | A structure type meant another thing in an earlier part, or was a standard type the part remapped, and was renamed ([`StructureTypeRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureTypeRenamed)) |
 | `assembly.structure-class-renamed` | An attribute class meant another thing in an earlier part, and was renamed ([`StructureClassRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureClassRenamed)) |
 | `assembly.structure-id-renamed` | A structure element's identifier was held already by an earlier part, and was renamed, with the table headers naming it ([`StructureIdRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureIdRenamed)) |
+
+## Codes an image made a page reports
+
+A part made of an image (`PdfAssemblyPart.FromImage`) and an image inserted in a document (`InsertImage`) report what the page
+could not take from the file, or took otherwise. The page index is the page's in the document an assembly writes, or the one
+`InsertImage` gave it, which later edits do not move. In an assembly's report these entries come first. [Make pages of images](../guides/images-to-pdf.md) says how to choose.
+
+| Code | Raised when |
+|---|---|
+| `image.scaled-down` | The image's true size was larger than an A4 sheet, and the page was scaled down to it, its proportions kept; the message gives both sizes ([`ImageScaledDown`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageScaledDown)) |
+| `image.resolution-assumed` | The file states no resolution, or one that is zero, below 10 or above 20,000 dots an inch: the page was sized with `PdfImagePageOptions.FallbackResolution` ([`ImageResolutionAssumed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageResolutionAssumed)) |
+| `image.page-size-limited` | The page was past 14,400 units on a side, and was given a `/UserUnit`, which raises the version to PDF 1.6; or it was below 3 units on a side, and was widened to them ([`ImagePageSizeLimited`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImagePageSizeLimited)) |
+| `image.color-profile-ignored` | The file's ICC profile lacks a piece, is damaged or describes colors of another kind: the image has the device color space of its components ([`ImageColorProfileIgnored`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageColorProfileIgnored)) |
+| `image.color-assumed` | The file does not say what its colors are, as a raw JPEG 2000 codestream does not: they were read as gray, RGB or CMYK by their count ([`ImageColorAssumed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageColorAssumed)) |
+| `image.extensions-carried` | A JPEG 2000 file uses features past the baseline: it was carried unchanged, and a reader may not show it ([`ImageExtensionsCarried`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageExtensionsCarried)) |
+| `image.data-truncated` | The file ends before its image does: what it holds was carried. A JPEG file or a raw codestream is told only where its metadata is stripped, its data not being read otherwise ([`ImageDataTruncated`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageDataTruncated)) |
+| `image.metadata-stripped` | Metadata was left out of the image's stream, as `PdfImageMetadataPolicy.Strip` asks; the message counts the bytes ([`ImageMetadataStripped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageMetadataStripped)) |
