@@ -3,10 +3,10 @@ using DotNet.Testcontainers.Configurations;
 
 namespace AdCodicem.Pdf.IntegrationTests;
 
-/// <summary>The container holding the Python referees: pikepdf and pyHanko.</summary>
+/// <summary>The container holding the Python referees: pikepdf, pyHanko and Pillow.</summary>
 /// <remarks>
 /// Python comes from Alpine 3.21's packages, and the referees from PyPI into a virtual environment, every package —
-/// pikepdf, pyHanko and what they depend on — at the exact version <c>Referees/requirements.txt</c> pins, as built
+/// pikepdf, pyHanko, Pillow and what they depend on — at the exact version <c>Referees/requirements.txt</c> pins, as built
 /// wheels only: nothing is compiled at start-up, and nothing floats. The scripts the helpers run,
 /// <c>Referees/*.py</c>, are mounted read-only at <see cref="ScriptsMount"/>. pyHanko reads a named time zone when it
 /// loads, which wants Alpine's <c>tzdata</c>; <c>TZ</c> is set to UTC so no answer depends on the machine's zone.
@@ -30,7 +30,7 @@ public sealed class PythonRefereeContainer(RefereeOutput output) : RefereeContai
 
     /// <inheritdoc />
     protected override string[] VersionCommand =>
-        [Python, "-I", "-c", "import importlib.metadata as m, sys; print(sys.version.split()[0]); [print(p, m.version(p)) for p in ('pikepdf', 'pyHanko')]"];
+        [Python, "-I", "-c", "import importlib.metadata as m, sys; print(sys.version.split()[0]); [print(p, m.version(p)) for p in ('pikepdf', 'pyHanko', 'pillow')]"];
 
     /// <summary>Runs one of the referee scripts and returns its exit code and both output streams.</summary>
     /// <param name="script">The script's file name under <c>Referees/</c>.</param>
