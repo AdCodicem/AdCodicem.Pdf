@@ -328,9 +328,9 @@ public sealed class PdfAssemblyOptionsBuilder
         return this;
     }
 
-    /// <summary>Sets <see cref="PdfAssemblyOptions.Outline"/> back to null: the parts' own.</summary>
+    /// <summary>Sets <see cref="PdfAssemblyOptions.Outline"/> back to null: each part's outline, where its <see cref="PdfAssemblyPartOptions.Outline"/> puts it.</summary>
     /// <returns>This builder, to chain another call.</returns>
-    public PdfAssemblyOptionsBuilder KeepOutlines()
+    public PdfAssemblyOptionsBuilder CarryPartOutlines()
     {
         _options = _options with { Outline = null };
         return this;

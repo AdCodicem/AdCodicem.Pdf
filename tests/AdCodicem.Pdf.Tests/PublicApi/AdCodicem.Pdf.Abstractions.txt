@@ -413,6 +413,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder AttachSignedOriginals() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder BaseOn(int part) { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptions Build() { }
+        public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder CarryPartOutlines() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder CarryPartsUnsigned() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder CarryXmp(System.ReadOnlyMemory<byte> packet) { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder DescribedBy(System.Action<AdCodicem.Pdf.Documents.PdfDocumentInformationBuilder> configure) { }
@@ -421,7 +422,6 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder KeepDuplicates() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder KeepInformation() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder KeepOpenAction() { }
-        public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder KeepOutlines() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder KeepPageLabels() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder KeepPageLayout() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder KeepPageMode() { }
