@@ -207,6 +207,19 @@ public class ImagePageTests
     }
 
     [Fact]
+    public void An_image_a_collation_moves_is_reported_at_the_page_it_becomes()
+    {
+        static PdfAssemblyPart Image(byte components) => PdfAssemblyPart.FromImage(() => new MemoryStream(ImageFiles.Jpeg(96, 96, components)));
+        using var pages = ImagePage.Of([Image(1), Image(3), Image(4)]);
+
+        using var made = ImagePage.Of([PdfAssemblyPart.FromDocument(pages.Document), Image(1)], new PdfAssemblyOptions { PageOrder = PdfPageOrder.Collate() });
+
+        // Between the first and the second page of the document; the uneven counts come first, being of the whole.
+        made.Report.Entries.Select(entry => (entry.Code, (int?)entry.PageIndex, entry.Part)).Should().Equal(
+            (PdfOperationCode.PageCountsUneven, null, null), (PdfOperationCode.ImageResolutionAssumed, 1, 1));
+    }
+
+    [Fact]
     public void An_image_given_twice_is_written_once()
     {
         var file = ImageFiles.Jpeg(96, 48, 3, ImageFiles.Jfif(1, 96, 96), ImageFiles.IccSegment(1, 1, ImageFiles.Icc("RGB")));

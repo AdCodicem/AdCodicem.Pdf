@@ -84,6 +84,35 @@ public sealed class PdfPageLabels
     /// <returns>The label: empty before the first range, the page's number from 1 where there is no range.</returns>
     public string GetLabel(PdfPageIndex index) => Format(LabelAt(index), _maxLength);
 
+    /// <summary>
+    /// Adds to each label of <paramref name="labels"/>, one at least, the pages that show it, in order, in one pass over
+    /// <paramref name="count"/> pages; a page's label is made only where its length is one of theirs.
+    /// </summary>
+    internal void Find(Dictionary<string, List<int>> labels, int count)
+    {
+        // Whether a label sought has each length: they come from a selection's text, which is bounded.
+        var lengths = new bool[labels.Keys.Max(label => label.Length) + 2];
+
+        foreach (var label in labels.Keys)
+        {
+            lengths[label.Length] = true;
+
+            // A label cut within a surrogate pair is one character shorter than the bound (Format).
+            lengths[label.Length + 1] |= label.Length == _maxLength - 1;
+        }
+
+        for (var page = 0; page < count; page++)
+        {
+            var own = LabelAt(page);
+            var length = Math.Min(Length(own), _maxLength);
+
+            if (length < lengths.Length && lengths[length] && labels.TryGetValue(Format(own, _maxLength), out var pages))
+            {
+                pages.Add(page);
+            }
+        }
+    }
+
     /// <summary>Gives the label of page <paramref name="index"/>, materialized.</summary>
     internal PageLabel LabelAt(int index)
     {

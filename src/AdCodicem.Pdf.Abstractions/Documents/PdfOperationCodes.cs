@@ -46,6 +46,7 @@ internal static class PdfOperationCodes
     internal const string ActionDestinationRemoved = "assembly.action-destination-removed";
     internal const string UriBaseResolved = "assembly.uri-base-resolved";
     internal const string UriBaseChanged = "assembly.uri-base-changed";
+    internal const string PageCountsUneven = "assembly.page-counts-uneven";
     internal const string ImageScaledDown = "image.scaled-down";
     internal const string ImageResolutionAssumed = "image.resolution-assumed";
     internal const string ImagePageSizeLimited = "image.page-size-limited";

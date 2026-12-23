@@ -135,15 +135,15 @@ public class ToolMergeTests
         using var directory = new TempDirectory();
         var odd = ToolPagesTests.Write(directory, "case:1.pdf", TwoPages);
 
-        MergeCommand.Split(odd).Should().Be((odd, (PageRanges?)null));
+        MergeCommand.Split(odd).Should().Be((odd, (PdfPageSelection?)null));
         MergeCommand.Split(@"C:\case\a.pdf").Path.Should().Be(@"C:\case\a.pdf");
         MergeCommand.Split("a.pdf:").Pages.Should().BeNull();
         MergeCommand.Split(":1").Pages.Should().BeNull();
         MergeCommand.Split("a.pdf:intro").Pages.Should().BeNull();
 
-        var (path, pages) = MergeCommand.Split("a.pdf:2-z");
-        path.Should().Be("a.pdf");
-        pages!.Text.Should().Be("2-z");
+        MergeCommand.Split("a.pdf:2-z").Should().Be(("a.pdf", PdfPageSelection.Parse("2-z")));
+        MergeCommand.Split(@"C:\a.pdf:label:1..3:odd").Should().Be((@"C:\a.pdf", PdfPageSelection.Parse("label:1..3:odd")), "the first colon a selection follows ends the path");
+        MergeCommand.Split(odd + ":1:even").Should().Be((odd, PdfPageSelection.Parse("1:even")), "the longest start that names a file is the path");
 
         var output = Path.Combine(directory.Path, "out.pdf");
         ToolRun.Of("merge", "-o", output, odd).ExitCode.Should().Be(ToolExitCode.Success);
@@ -152,9 +152,11 @@ public class ToolMergeTests
 
     [Theory]
     [InlineData("Missing argument: IN, one or more.", false)]
-    [InlineData("Invalid pages '9': page 9 is past the last page, 5.", true, ":9")]
+    [InlineData("Invalid pages '9': The selection names page 9, past the last page, 5.", true, ":9")]
     [InlineData("Invalid pages '1,1': page 1 is named twice.", true, ":1,1")]
-    [InlineData("Invalid pages '1--2'", false, ":1--2")]
+    [InlineData("Invalid pages '1--2', at character 3: a page is expected", false, ":1--2")]
+    [InlineData("Invalid pages 'intro', at character 1: a page is expected", false, ":intro")]
+    [InlineData("Invalid pages 'label:x': The selection names the label 'x', which no page of the document shows.", true, ":label:x")]
     public void Merge_refuses_a_command_line_that_names_no_part_or_pages_a_part_lacks(string message, bool namesThePart, params string[] suffix)
     {
         using var directory = new TempDirectory();

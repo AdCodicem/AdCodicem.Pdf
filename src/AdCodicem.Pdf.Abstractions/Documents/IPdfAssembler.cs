@@ -15,7 +15,7 @@ public interface IPdfAssembler
     PdfAssemblyOptions Options { get; }
 
     /// <summary>Reads every part of <paramref name="parts"/>, in order, and plans their assembly; writes nothing.</summary>
-    /// <param name="parts">The parts, in the order their pages are to follow one another.</param>
+    /// <param name="parts">The parts, whose order <see cref="PdfAssemblyOptions.PageOrder"/> takes their pages by.</param>
     /// <param name="progress">Where the analysis reports how far it has gone, or null.</param>
     /// <param name="cancellationToken">Cancels the analysis.</param>
     /// <returns>The plan.</returns>

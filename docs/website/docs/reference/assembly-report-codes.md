@@ -58,6 +58,7 @@ catalogs; an entry's `Part` is then the index of the document it concerns among 
 
 | Code | Raised when |
 |---|---|
+| `assembly.page-counts-uneven` | The parts an assembly collates give different numbers of pages: those left over follow the others; one entry, giving the counts, with no `Part` ([`PageCountsUneven`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PageCountsUneven)) |
 | `assembly.output-intent-conflict` | Two parts give an output intent of one subtype with different profiles: the base's is kept, the other left out ([`OutputIntentConflict`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutputIntentConflict)) |
 | `assembly.usage-rights-removed` | A part grants usage rights, which no merge keeps valid ([`UsageRightsRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_UsageRightsRemoved)) |
 | `assembly.document-action-dropped` | A part other than the base has document actions: the base's alone are kept ([`DocumentActionDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_DocumentActionDropped)) |

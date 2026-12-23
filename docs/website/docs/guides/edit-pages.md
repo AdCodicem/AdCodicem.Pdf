@@ -85,7 +85,7 @@ using var annex = new PdfReader().Open("annex.pdf");
 
 document.Pages.Insert((PdfPageIndex)3, annex, new PdfAssemblyPartOptions
 {
-    Pages = [new PdfPageRange((PdfPageIndex)0, (PdfPageIndex)1)],
+    Pages = [0..2],
     Title = "Annex",
 });
 

@@ -51,7 +51,8 @@ public class PropertyTests
             ? value
             : DefaultSeed;
 
-    private static Config Settings =>
+    /// <summary>The settings of a run: fixed on a commit, set by the environment on a campaign.</summary>
+    internal static Config Settings =>
         Config.QuickThrowOnFailure
             .WithMaxTest(Cases)
             .WithReplay(Seed, Gamma)

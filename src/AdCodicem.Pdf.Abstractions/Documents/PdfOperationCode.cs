@@ -404,6 +404,14 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode UriBaseChanged = Known(PdfOperationCodes.UriBaseChanged);
 
     /// <summary>
+    /// The parts a collation takes in turn (<see cref="PdfPageOrder.Collate"/>, <see cref="PdfPageOrder.Duplex"/>) do not give
+    /// the same number of pages: those of the longer ones that had no counterpart follow, in turn, where the shorter ran out.
+    /// For a scan, a sheet was missed or fed twice. The message gives each part's count, the first few.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode PageCountsUneven = Known(PdfOperationCodes.PageCountsUneven);
+
+    /// <summary>
     /// The page of an image was larger than an A4 sheet at the image's true size, and was scaled down to it, its proportions
     /// kept (<see cref="PdfImagePageSize.TrueSizeUpToA4"/>): no pixel changed. The message gives both sizes.
     /// </summary>

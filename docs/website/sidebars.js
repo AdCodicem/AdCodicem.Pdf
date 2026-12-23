@@ -54,6 +54,7 @@ const sidebars = {
       },
       items: [
         'reference/tool/index',
+        'reference/page-selection',
         'reference/diagnostics',
         'reference/object-model',
         'reference/assembly-report-codes',

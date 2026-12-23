@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Text.Json;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -14,8 +13,6 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
 {
     /// <summary>The schema the JSON follows.</summary>
     public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-1.json";
-
-    private static readonly SearchValues<char> RangeCharacters = SearchValues.Create("0123456789z,-");
 
     private static readonly ToolOption Output = new("--output", "-o", "OUT", "The file to write; it may be one of the parts.");
     private static readonly ToolOption AllowInvalidating =
@@ -60,12 +57,22 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
             throw new ToolUsageException($"{plan.Path}: basePart is {plan.Options.BasePart}, past the {inputs.Count} part{(inputs.Count == 1 ? "" : "s")} merged.");
         }
 
+        // So it does an order of fronts and backs, for any other number of parts than two.
+        if (plan?.Options.PageOrder is PdfDuplexPageOrder && inputs.Count != 2)
+        {
+            throw new ToolUsageException($"{plan.Path}: pageOrder is duplex, which takes two parts, the fronts then the backs, and {inputs.Count} {(inputs.Count == 1 ? "is" : "are")} merged.");
+        }
+
         var parts = new List<PdfAssemblyPart>(inputs.Count);
 
-        foreach (var (path, pages, options) in inputs)
+        foreach (var (path, options) in inputs)
         {
-            var given = pages is null ? options : options with { Pages = RangesOf(path, pages, unbounded) };
-            parts.Add(PdfAssemblyPart.FromFile(path, given == PdfAssemblyPartOptions.Default ? null : given));
+            if (options.Pages is { } pages)
+            {
+                Check(path, pages, unbounded);
+            }
+
+            parts.Add(PdfAssemblyPart.FromFile(path, options));
         }
 
         var allowInvalidating = arguments.Has(AllowInvalidating.Name) || plan?.AllowInvalidatingSignatures == true;
@@ -129,7 +136,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         foreach (var argument in arguments)
         {
             var (path, pages) = Split(argument);
-            parts.Add(new MergePlanPart(path, pages, PdfAssemblyPartOptions.Default));
+            parts.Add(new MergePlanPart(path, new PdfAssemblyPartOptions { Pages = pages }));
         }
 
         return parts;
@@ -137,75 +144,58 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
 
     /// <summary>
     /// Splits <c>IN:PAGES</c>: an argument that names a file as it stands is the whole file, so that a path holding a colon —
-    /// <c>C:\case\a.pdf</c> — is read as a path; otherwise the text after the last colon, when it is page ranges, gives the
-    /// pages.
+    /// <c>C:\case\a.pdf</c> — is read as a path; otherwise the text after the longest start that names a file gives the pages,
+    /// or, where none does, after the first colon a selection follows, so that the refusal names the file.
     /// </summary>
-    internal static (string Path, PageRanges? Pages) Split(string argument)
+    /// <exception cref="ToolUsageException">What follows a file is no selection.</exception>
+    internal static (string Path, PdfPageSelection? Pages) Split(string argument)
     {
-        var colon = argument.LastIndexOf(':');
-
-        if (colon <= 0 || colon == argument.Length - 1 || File.Exists(argument) || !IsRanges(argument.AsSpan(colon + 1)))
+        if (File.Exists(argument))
         {
             return (argument, null);
         }
 
-        return (argument[..colon], PageRanges.Parse(argument[(colon + 1)..]));
-    }
-
-    private static bool IsRanges(ReadOnlySpan<char> text) => !text.ContainsAnyExcept(RangeCharacters);
-
-    /// <summary>
-    /// The library's ranges for the pages <paramref name="pages"/> names in the file at <paramref name="path"/>, counted against
-    /// its pages: each run of pages that follow one another is one range, so that a range written backward gives one range a
-    /// page.
-    /// </summary>
-    private List<PdfPageRange> RangesOf(string path, PageRanges pages, bool unbounded)
-    {
-        int count;
-
-        // The file is opened for its page count alone, and closed before the next: one part open at a time.
-        using (var document = opener.Open(path, allowEncrypted: false, unbounded))
+        for (var colon = argument.LastIndexOf(':'); colon > 0; colon = argument.LastIndexOf(':', colon - 1))
         {
-            count = document.Pages.Count;
+            if (colon < argument.Length - 1 && File.Exists(argument[..colon]))
+            {
+                return (argument[..colon], PageSelections.Parse(argument[(colon + 1)..]));
+            }
         }
 
-        if (count == 0)
+        for (var colon = argument.IndexOf(':', StringComparison.Ordinal); colon >= 0; colon = argument.IndexOf(':', colon + 1))
+        {
+            if (colon > 0 && PdfPageSelection.TryParse(argument[(colon + 1)..], out var pages))
+            {
+                return (argument[..colon], pages);
+            }
+        }
+
+        return (argument, null);
+    }
+
+    /// <summary>
+    /// Checks <paramref name="pages"/> against the file at <paramref name="path"/>, so that pages it lacks, or named twice, are
+    /// refused as the command line's fault. The file is opened for that alone, and closed before the next: one part open at a
+    /// time.
+    /// </summary>
+    private void Check(string path, PdfPageSelection pages, bool unbounded)
+    {
+        using var document = opener.Open(path, allowEncrypted: false, unbounded);
+
+        if (document.Pages.Count == 0)
         {
             throw new ToolInputException($"{path}: the document has no page to take.");
         }
 
-        IReadOnlyList<int> named;
-
         try
         {
-            named = pages.Resolve(count, refuseRepeats: true);
+            _ = pages.ResolveIn(document, refuseRepeats: true);
         }
         catch (ToolUsageException exception)
         {
             throw new ToolUsageException($"{path}: {exception.Message}");
         }
-
-        var ranges = new List<PdfPageRange>();
-        var first = named[0];
-        var last = first;
-
-        for (var at = 1; at <= named.Count; at++)
-        {
-            if (at < named.Count && named[at] == last + 1)
-            {
-                last = named[at];
-                continue;
-            }
-
-            ranges.Add(new PdfPageRange((PdfPageIndex)first, (PdfPageIndex)last));
-
-            if (at < named.Count)
-            {
-                first = last = named[at];
-            }
-        }
-
-        return ranges;
     }
 
     /// <summary>
@@ -220,9 +210,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         }
         catch (ArgumentException exception) when (plan?.MetadataPath is { } packet)
         {
-            // The tool runs with invariant globalization: the message ends with the parameter's name, as the runtime words it.
-            var message = exception.Message.Replace($" (Parameter '{exception.ParamName}')", string.Empty, StringComparison.Ordinal);
-            throw new ToolInputException($"{packet}: {message}", exception);
+            throw new ToolInputException($"{packet}: {exception.WithoutParameter()}", exception);
         }
     }
 

@@ -18,11 +18,14 @@ public sealed class PdfAssemblyPartOptionsBuilder
     internal PdfAssemblyPartOptionsBuilder(PdfAssemblyPartOptions options) => _options = options;
 
     /// <summary>Sets <see cref="PdfAssemblyPartOptions.Pages"/>.</summary>
-    /// <param name="pages">The pages, range after range.</param>
+    /// <param name="pages">
+    /// The pages, in the order the selection names them: <c>Take(0..3, 5, ^1)</c>, or
+    /// <c>Take(PdfPageSelection.Parse("1-3,6,z"))</c>.
+    /// </param>
     /// <returns>This builder, to chain another call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="pages"/> is null.</exception>
     /// <exception cref="ArgumentException"><see cref="PdfAssemblyPartOptions.Pages"/> refuses the value.</exception>
-    public PdfAssemblyPartOptionsBuilder Take(params IReadOnlyList<PdfPageRange> pages)
+    public PdfAssemblyPartOptionsBuilder Take(params PdfPageSelection pages)
     {
         ArgumentNullException.ThrowIfNull(pages);
         _options = _options with { Pages = pages };

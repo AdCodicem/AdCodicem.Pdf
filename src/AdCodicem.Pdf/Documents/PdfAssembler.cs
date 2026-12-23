@@ -61,13 +61,15 @@ public sealed class PdfAssembler : IPdfAssembler
     /// <param name="cancellationToken">Cancels the analysis, checked before each part is read.</param>
     /// <returns>The plan: each part's pages, in order.</returns>
     /// <remarks>
-    /// Each part given as a file or a stream is opened, read and closed before the next is opened. The parts and the pages they
-    /// name are counted from 0 in the messages of the exceptions.
+    /// Each part given as a file or a stream is opened, read and closed before the next is opened. In the messages of the
+    /// exceptions, the parts are counted from 0, and the pages a selection names from 1, as its text counts them.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="parts"/> is null, or holds a null part.</exception>
     /// <exception cref="ArgumentException">
-    /// No part is given; a part takes no page — its document has none —, names one page twice, or takes a page object its page
-    /// tree lists twice; a part's document is not one <see cref="PdfReader"/> opened.
+    /// No part is given; a part takes no page — its document has none, or its selection names none —, names one page twice, or
+    /// takes a page object its page tree lists twice; its selection names a label its document lacks; a part's document is not
+    /// one <see cref="PdfReader"/> opened; <see cref="PdfAssemblyOptions.PageOrder"/> is <see cref="PdfPageOrder.Duplex"/>, and
+    /// the parts are not two.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">A part names a page its document does not have.</exception>
     /// <exception cref="InvalidOperationException">A part's stream factory gave no stream, or, for an image, one that does not read and seek.</exception>
@@ -95,6 +97,11 @@ public sealed class PdfAssembler : IPdfAssembler
         if (parts.Count == 0)
         {
             throw new ArgumentException("No part is given: an assembly takes one part at least.", nameof(parts));
+        }
+
+        if (Options.PageOrder is PdfDuplexPageOrder && parts.Count != 2)
+        {
+            throw new ArgumentException(Text($"PdfAssemblyOptions.PageOrder is Duplex, and {parts.Count} {(parts.Count == 1 ? "part is" : "parts are")} given: it takes two, the fronts then the backs."), nameof(parts));
         }
 
         var monitor = new OperationMonitor(progress, cancellationToken);
@@ -132,7 +139,14 @@ public sealed class PdfAssembler : IPdfAssembler
                 }
 
                 var count = document.Pages.Count;
-                pages[p] = Select(part.Options.Pages, count, p, nameof(parts));
+                pages[p] = Select(part.Options, document, p, nameof(parts));
+
+                // The backs of a pile turned over: read from the last sheet to the first.
+                if (p == 1 && Options.PageOrder is PdfDuplexPageOrder { ReverseBacks: true })
+                {
+                    Array.Reverse(pages[p]);
+                }
+
                 Distinct(document, pages[p], p, nameof(parts));
 
                 // A part its signature policy refuses is refused here, before a byte is written. A document given as several
@@ -160,7 +174,19 @@ public sealed class PdfAssembler : IPdfAssembler
         }
 
         monitor.End(total);
-        return new PdfAssemblyPlan(plans, pages, total, prelude, analyzed, Options.ReaderOptions);
+
+        // How many pages each part gives in turn; 0 for parts that follow one another. One part in turn with itself is that part.
+        var group = parts.Count == 1 ? 0 : Options.PageOrder switch
+        {
+            PdfSequentialPageOrder => 0,
+            PdfCollatedPageOrder collated => collated.GroupSize,
+            PdfDuplexPageOrder => 1,
+        };
+        return new PdfAssemblyPlan(plans, pages, total, prelude, analyzed, Options.ReaderOptions)
+        {
+            Places = group > 0 ? PageOrdering.Collate(pages, total, group) : [],
+            Uneven = group > 0 ? PageOrdering.Uneven(pages) : null,
+        };
     }
 
     /// <summary>Writes the document <paramref name="plan"/> makes into <paramref name="output"/>.</summary>
@@ -186,7 +212,7 @@ public sealed class PdfAssembler : IPdfAssembler
     /// part's reading raised past <see cref="PdfDiagnostics.Capacity"/>.
     /// </returns>
     /// <remarks>
-    /// The pages follow one another in the plan's order, under a balanced page tree; the document information dictionary is the
+    /// The pages follow one another in the order the plan settled (<see cref="PdfAssemblyOptions.PageOrder"/>), under a balanced page tree; the document information dictionary is the
     /// base part's (<see cref="PdfAssemblyOptions.BasePart"/>). The same parts and options write the same bytes. A part given
     /// as a file or a stream is opened twice, one such part at a time — once for the analysis of its catalog, once for the
     /// copy of its pages, and a base other than the first once more before, for the version and the cross-reference format
@@ -229,7 +255,7 @@ public sealed class PdfAssembler : IPdfAssembler
 
         try
         {
-            var result = PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own), prelude: own.Prelude);
+            var result = PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own), prelude: own.Prelude, places: own.Places);
             return Report(result, read, own);
         }
         catch (ArgumentException exception) when (exception.ParamName == "indexes")
@@ -251,7 +277,7 @@ public sealed class PdfAssembler : IPdfAssembler
         var own = Own(plan, output);
         var read = new Read[own.Parts.Count];
         var parts = Parts(own, read, cancellationToken);
-        return Written(PageAssemblyWriter.WriteAsync(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own), own.Prelude, cancellationToken), read, own);
+        return Written(PageAssemblyWriter.WriteAsync(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own), own.Prelude, own.Places, cancellationToken), read, own);
     }
 
     /// <summary>
@@ -284,11 +310,11 @@ public sealed class PdfAssembler : IPdfAssembler
     }
 
     /// <summary>Awaits the asynchronous write and gives its report, as <see cref="Write"/> does.</summary>
-    private static async ValueTask<PdfOperationReport> Written(ValueTask<PdfSaveResult> writing, Read[] read, PdfAssemblyPlan plan)
+    private static async ValueTask<PdfOperationReport> Written(ValueTask<PdfSaveResult> writing, Read[] read, PdfAssemblyPlan own)
     {
         try
         {
-            return Report(await writing.ConfigureAwait(false), read, plan);
+            return Report(await writing.ConfigureAwait(false), read, own);
         }
         catch (ArgumentException exception) when (exception.ParamName == "indexes")
         {
@@ -419,7 +445,7 @@ public sealed class PdfAssembler : IPdfAssembler
     /// Gives the writer's report, what the pages made of images report before it, with the diagnostics the reading of each part raised during the write, under the part — the
     /// first of those that give the same document —, then the writer's own, and what each did not keep.
     /// </summary>
-    private static PdfOperationReport Report(PdfSaveResult result, Read[] read, PdfAssemblyPlan plan)
+    private static PdfOperationReport Report(PdfSaveResult result, Read[] read, PdfAssemblyPlan own)
     {
         var diagnostics = new List<PdfOperationDiagnostic>();
         var suppressed = result.Diagnostics.SuppressedCount;
@@ -459,7 +485,8 @@ public sealed class PdfAssembler : IPdfAssembler
             diagnostics.Add(new PdfOperationDiagnostic(diagnostic));
         }
 
-        return new PdfOperationReport([.. Images(plan), .. result.Report.Entries], diagnostics, suppressed);
+        PdfOperationEntry[] uneven = own.Uneven is { } entry ? [entry] : [];
+        return new PdfOperationReport([.. uneven, .. Images(own), .. result.Report.Entries], diagnostics, suppressed);
     }
 
     /// <summary>Gives an entry for each finding on a frame <paramref name="plan"/> takes of an image, at its page in the document written.</summary>
@@ -478,7 +505,7 @@ public sealed class PdfAssembler : IPdfAssembler
 
                 for (var i = 0; i < pages.Length; i++)
                 {
-                    _ = written.TryAdd(pages[i], start + i);
+                    _ = written.TryAdd(pages[i], plan.Places is { Length: > 0 } places ? places[start + i] : start + i);
                 }
 
                 foreach (var finding in findings)
@@ -537,65 +564,31 @@ public sealed class PdfAssembler : IPdfAssembler
     private PdfCertifiedPartPolicy CertifiedParts =>
         Options.SaveOptions.AllowInvalidatingSignatures ? PdfCertifiedPartPolicy.Insist : Options.CertifiedParts;
 
-    /// <summary>Gives the pages <paramref name="ranges"/> name in a document of <paramref name="count"/> pages, in order.</summary>
-    internal static int[] Select(IReadOnlyList<PdfPageRange>? ranges, int count, int part, string parameter)
+    /// <summary>Gives the pages of <paramref name="document"/> a part of <paramref name="options"/> takes, in order.</summary>
+    internal static int[] Select(PdfAssemblyPartOptions options, PdfDocument document, int part, string parameter)
     {
-        if (ranges is null)
+        if (options.Pages is not { } selection)
         {
-            if (count == 0)
-            {
-                throw new ArgumentException(Text($"Part {part} takes no page: its document has none."), parameter);
-            }
+            var all = new int[document.Pages.Count];
 
-            var all = new int[count];
-
-            for (var i = 0; i < count; i++)
+            for (var i = 0; i < all.Length; i++)
             {
                 all[i] = i;
             }
 
-            return all;
+            return all.Length > 0 ? all : throw new ArgumentException(Text($"Part {part} takes no page: its document has none."), parameter);
         }
 
-        var length = 0L;
+        var pages = selection.Resolve(document, Text($"Part {part}"), parameter, out var repeated);
 
-        foreach (var range in ranges)
+        if (repeated is { } page)
         {
-            if (range.Last >= count)
-            {
-                throw new ArgumentOutOfRangeException(
-                    parameter,
-                    Text($"Part {part} names page {(int)range.Last}, and its document has {count} {(count == 1 ? "page" : "pages")}, counted from 0."));
-            }
-
-            length += range.Count;
+            throw new ArgumentException(
+                Text($"Part {part} names page {page + 1} twice: a page taken twice from one part would share its content with itself. Give the document as two parts instead."),
+                parameter);
         }
 
-        // Each range is within the document, and no page is taken twice: the pages taken are at most the document's.
-        if (length > count)
-        {
-            throw Twice(parameter, part);
-        }
-
-        var pages = new int[(int)length];
-        var seen = new bool[count];
-        var at = 0;
-
-        foreach (var range in ranges)
-        {
-            for (int page = range.First; page <= range.Last; page++)
-            {
-                if (seen[page])
-                {
-                    throw Twice(parameter, part, page);
-                }
-
-                seen[page] = true;
-                pages[at++] = page;
-            }
-        }
-
-        return pages;
+        return pages.Length > 0 ? pages : throw new ArgumentException(Text($"Part {part} takes no page: its selection, {selection}, names none of its document's."), parameter);
     }
 
     /// <summary>
@@ -659,12 +652,6 @@ public sealed class PdfAssembler : IPdfAssembler
     }
 
     private static UnreachableException Sourceless() => new("A source that names nothing is refused where it is taken.");
-
-    private static ArgumentException Twice(string parameter, int part, int? page = null) => new(
-        page is { } index
-            ? Text($"Part {part} names page {index} twice: a page taken twice from one part would share its content with itself. Give the document as two parts instead.")
-            : Text($"Part {part} names a page twice: a page taken twice from one part would share its content with itself. Give the document as two parts instead."),
-        parameter);
 
     private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
