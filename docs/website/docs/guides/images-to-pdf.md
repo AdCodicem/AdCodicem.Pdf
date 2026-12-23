@@ -50,7 +50,7 @@ document.Pages.InsertImage((PdfPageIndex)2, PdfImageSource.FromFile("photograph.
 |---|---|---|
 | JPEG, baseline or progressive, 8 bits, 1, 3 or 4 components | The file's bytes; gray, RGB or CMYK, or the file's ICC profile. The inverted inks of Adobe's applications are shown as they are meant | Lossless, hierarchical and arithmetic-coded JPEG, JPEG-LS, 12 bits a component |
 | JPEG 2000, a JP2 file or a raw codestream | The file's bytes; the colors the file states, and its transparency | A file that states no colors and has neither 1, 3 nor 4 components of color |
-| PNG, of every color type and depth | The file's compressed data, its palette, its ICC profile and its transparency. An interlaced image, or one with a transparency of its own for each pixel, is [encoded otherwise](#allow-or-refuse-another-encoding), without loss | A damaged header or palette, first bytes a transfer changed, or a chunk PNG does not define and says must be understood |
+| PNG, of every color type and depth | The file's compressed data, its palette, its ICC profile and its transparency. An interlaced image, or one with a transparency of its own for each pixel, is [encoded otherwise](#allow-or-refuse-another-encoding), without loss | A damaged header, a palette or data missing or damaged at its start, first bytes a transfer changed, or a chunk PNG does not define and says must be understood |
 
 A file that cannot become a page throws `PdfImageException`, from `Analyze` or `InsertImage`, before anything is written.
 Its `Fault` says whether the format is unknown, a feature of it is one PDF cannot hold, or the headers are damaged. An image
@@ -73,8 +73,10 @@ default image (`image.frames-skipped`).
 PDF has no interlaced images, and holds the opacity of each pixel apart from its color. A PNG file that is interlaced, or
 that holds an opacity for each pixel, is decoded and compressed again a row at a time: every pixel is the file's, the bytes
 are not, and the report says so (`image.rewritten`). One whose palette has partly transparent colors keeps its data, and gains
-the opacity of its pixels beside it, reported the same. One transparent color needs neither. It takes the time of decoding and compressing the image, where any other file is copied. An image
-whose samples pass `PdfReaderLimits.MaxDecodedStreamLength`, 256 MB unless you set it, is refused with
+the opacity of its pixels beside it, reported the same. One transparent color needs neither.
+
+Encoding an image otherwise takes the time of decoding and compressing it, where any other file is copied. An image
+whose samples pass `PdfReaderLimits.MaxDecodedStreamLength`, 256 MB unless you set it, or whose rows are some millions of pixels long, is refused with
 `PdfLimitExceededException`.
 
 To have such a file refused instead, with `PdfImageException`, before anything is written:

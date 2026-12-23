@@ -587,6 +587,35 @@ public class PngPageTests
     }
 
     [Fact]
+    public void Every_byte_before_the_damage_is_kept()
+    {
+        // The image whole, then a block of a type there is none of in place of the data's end.
+        var samples = PngFiles.Samples(13, 11, 8, 6);
+
+        using var made = ImagePage.Of(PngFiles.Of(PngFiles.Header(13, 11, 8, 6), PngFiles.Chunk("IDAT", Unended(PngFiles.Filtered(13, 11, 8, 6, samples)))));
+
+        Holds(made, 13, 11, 8, 6, samples);
+        made.Codes.Should().NotContain(PdfOperationCode.ImageDataTruncated);
+    }
+
+    [Fact]
+    public void A_file_that_shrinks_while_its_damaged_data_is_read_again_ends_there()
+    {
+        // Fewer rows than the header says: reading goes on to the damage, then again from the start, over a file cut meanwhile.
+        var file = PngFiles.Of(PngFiles.Header(300, 400, 8, 6), PngFiles.Chunk("IDAT", Unended(PngFiles.Filtered(300, 300, 8, 6, PngFiles.Samples(300, 300, 8, 6)))));
+
+        for (var reads = 0; reads < 60; reads++)
+        {
+            UnsteadyStream? stream = null;
+            using var document = new PdfReader().Open(ImagePage.Of(ImageFiles.Jpeg(96, 48, 3)).Bytes);
+            document.Pages.InsertImage((PdfPageIndex)0, PdfImageSource.FromStream(() => stream = new UnsteadyStream(file, int.MaxValue)));
+            stream!.EndAfter(reads);
+
+            document.Save(Stream.Null).Report.Should().NotBeNull();
+        }
+    }
+
+    [Fact]
     public void A_read_that_fails_leaves_nothing_of_it_in_the_next()
     {
         var samples = PngFiles.Samples(60, 60, 8, 6);
@@ -756,6 +785,16 @@ public class PngPageTests
         {
             mask.Should().BeNull();
         }
+    }
+
+    /// <summary>Compresses <paramref name="data"/> in blocks none of which is the last, followed by one of a type there is none of.</summary>
+    private static byte[] Unended(byte[] data)
+    {
+        using var output = new MemoryStream();
+        using var zlib = new System.IO.Compression.ZLibStream(output, System.IO.Compression.CompressionLevel.Optimal);
+        zlib.Write(data);
+        zlib.Flush();
+        return [.. output.ToArray(), 0xFF, 0xFF, 0xFF, 0xFF];
     }
 
     private static void Refused(byte[] file, PdfImageFault fault, string named, PdfImagePageOptions? options = null)

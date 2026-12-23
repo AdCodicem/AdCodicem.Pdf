@@ -51,8 +51,8 @@ internal sealed class PngContainer
 
     /// <summary>
     /// The most bytes a byte of Flate data decodes to: a block of matches of 258 bytes, two bits each. A header that asks for more
-    /// than the data gives at that rate lies, or the data was cut near its start: refused, so that neither the rows held nor the
-    /// blank ones made follow a number the file states.
+    /// than the data gives at that rate, and than is always made, lies, or the data was cut near its start: refused, so that the
+    /// blank rows made do not follow a number the file states.
     /// </summary>
     private const int GreatestRatio = 1032;
 

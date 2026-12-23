@@ -10,8 +10,9 @@ namespace AdCodicem.Pdf.Images;
 /// </summary>
 /// <remarks>
 /// The zlib header is read here and the checksum after the data is not: a wrong one says that some byte changed, not which, and
-/// the samples are there. It is not reported, no more than for data copied as it is. Damage in the data is told by the platform's inflater with an exception, which loses what the
-/// same call had decoded: the data is then inflated again, a byte at a time from where that call began.
+/// the samples are there. It is not reported, no more than for data copied as it is. Damage in the data is told by the
+/// platform's inflater with an exception, which loses what the same call had decoded: the data is then inflated again, a byte
+/// at a time from where that call began.
 /// </remarks>
 /// <param name="file">The image file, which this inflater does not own.</param>
 /// <param name="data">The compressed data, each piece in the file.</param>
@@ -118,29 +119,57 @@ internal sealed class PngInflater(PdfFileSource file, ImagePieces data) : IDispo
         return true;
     }
 
-    /// <summary>Decodes again what the call that found the damage lost, and gives how many bytes that is.</summary>
+    /// <summary>
+    /// Decodes again what the call that found the damage lost, and gives how many bytes that is: none where the file no longer
+    /// decodes as it did, another having changed it since.
+    /// </summary>
     private int DecodeToDamage()
     {
         _inflater!.Dispose();
-        _ = Open();
-
-        for (var left = _decoded; left > 0;)
-        {
-            left -= _inflater.Read(_block, 0, (int)Math.Min(BlockLength, left));
-        }
-
-        var count = 0;
+        _inflater = null;
+        var (count, counting) = (0, false);
 
         try
         {
-            while (count < BlockLength && _inflater.Read(_block, count, 1) == 1)
+            if (!Open())
             {
+                return 0;
+            }
+
+            for (var left = _decoded; left > 0;)
+            {
+                var read = _inflater!.Read(_block, 0, (int)Math.Min(BlockLength, left));
+
+                if (read == 0)
+                {
+                    return 0;
+                }
+
+                left -= read;
+            }
+
+            counting = true;
+
+            while (count < BlockLength)
+            {
+                _block[count] = 0;
+
+                if (_inflater!.Read(_block, count, 1) == 0)
+                {
+                    break;
+                }
+
                 count++;
             }
         }
         catch (InvalidDataException)
         {
-            // What decoded before it is what was asked for.
+            // The inflater may have written the byte asked for before it went on to the damage: one it did not write is a zero, as
+            // what follows is taken to be.
+            if (counting && _block[count] != 0)
+            {
+                count++;
+            }
         }
 
         return count;
