@@ -390,7 +390,14 @@ internal sealed class Jpeg2000Container
                 break;
             }
 
-            // A segment cut in its length, or past it, is all that is left of the header: no tile follows.
+            // A marker without a segment, which a decoder passes over (ISO/IEC 15444-1, A.1.1).
+            if (marker is >= 0xFF30 and <= 0xFF3F)
+            {
+                at += 2;
+                continue;
+            }
+
+            // A segment that goes past the end is taken for one cut there: a length that is damaged cannot be told from it.
             if (end - at < 4 || !_cursor.TryReadUInt16(out var length) || length + 2 > end - at)
             {
                 _truncated = true;

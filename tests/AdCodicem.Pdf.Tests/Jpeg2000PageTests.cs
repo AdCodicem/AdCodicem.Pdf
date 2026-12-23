@@ -251,6 +251,10 @@ public class Jpeg2000PageTests
     [InlineData(new byte[] { 0xFF, 0x52, 0, 12, 0, 0 }, true)] // Past it.
     [InlineData(new byte[] { 0xFF, 0x64, 0, 12, 0, 0 }, true)] // In a comment.
     [InlineData(new byte[] { 0xFF, 0x52, 0, 5, 0, 0 }, true)] // By one byte.
+    [InlineData(new byte[] { 0xFF, 0x64, 0, 5, 0, 0 }, true)] // A comment too, which stays.
+    [InlineData(new byte[] { 0xFF, 0xD9 }, false)] // Not cut: a codestream that ends without a tile.
+    [InlineData(new byte[] { 0xFF, 0x30, 0xFF, 0xD9 }, false)] // Nor is a marker without a segment.
+    [InlineData(new byte[] { 0xFF, 0x3F, 0xFF, 0x52, 0 }, true)]
     [InlineData(new byte[] { 0xFF, 0x52, 0, 1, 0, 0 }, false)] // A length no segment has is damage, not a cut.
     [InlineData(new byte[] { 0x12, 0x34, 0, 12, 0, 0 }, false)] // So is what is no marker.
     public void Stripping_a_codestream_cut_in_its_main_header_keeps_it_whole_and_says_so(byte[] last, bool reported)
@@ -261,6 +265,28 @@ public class Jpeg2000PageTests
 
         made.Image.GetRawBytes().ToArray().Should().Equal(cut);
         made.Codes.Contains(PdfOperationCode.ImageDataTruncated).Should().Be(reported);
+    }
+
+    [Fact]
+    public void Stripping_reads_no_length_past_the_box_a_codestream_is_cut_in()
+    {
+        // Three bytes are left of the header, and the box after it begins with the zero that would end a length.
+        byte[] cut = [.. ImageFiles.Codestream(144, 72, 3)[..^18], 0xFF, 0x52, 0];
+
+        using var made = ImagePage.Of(ImageFiles.Jp2([ImageFiles.Colors(16)], ImageFiles.Box("jp2c", cut), ImageFiles.Box("free")), Stripped);
+
+        made.Codes.Should().Contain(PdfOperationCode.ImageDataTruncated);
+    }
+
+    [Fact]
+    public void Stripping_passes_over_markers_without_a_segment_to_the_comment_after_them()
+    {
+        var file = ImageFiles.Codestream(144, 72, 3, 0, [0xFF, 0x30], [0xFF, 0x3F], ImageFiles.Segment(0x64, 0, 1, 65));
+
+        using var made = ImagePage.Of(file, Stripped);
+
+        made.Image.GetRawBytes().ToArray().Should().Equal(ImageFiles.Codestream(144, 72, 3, 0, [0xFF, 0x30], [0xFF, 0x3F]));
+        made.Codes.Should().Contain(PdfOperationCode.ImageMetadataStripped).And.NotContain(PdfOperationCode.ImageDataTruncated);
     }
 
     [Fact]
