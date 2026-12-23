@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
@@ -29,8 +30,8 @@ namespace AdCodicem.Pdf.Documents;
 /// its holder's holder's in some readers and the page's in others; a color space may name another. Such a name is kept
 /// wherever it is met in the part from then on (<see cref="_spread"/>); a holder written before, for an earlier page, stays as
 /// it was. A name the holder gives in one category is not looked for in another: only an invalid file needs either. A font a
-/// field's <c>/DA</c> names is kept so too: readers that fill the field take it from the appearance where <c>/DR</c> lacks it. So are <c>DefaultGray</c>, <c>DefaultRGB</c> and
-/// <c>DefaultCMYK</c>, which apply without being named (ISO 32000-1, 8.6.5.6). Only the seven categories a name selects from are
+/// field's <c>/DA</c> names is kept so too: readers that fill the field take it from the appearance where <c>/DR</c> lacks it. So are
+/// <c>DefaultGray</c>, <c>DefaultRGB</c> and <c>DefaultCMYK</c>, which apply without being named (ISO 32000-1, 8.6.5.6). Only the seven categories a name selects from are
 /// pruned; any other entry of <c>/Resources</c> is written as it is.
 /// </para>
 /// <para>
@@ -38,6 +39,10 @@ namespace AdCodicem.Pdf.Documents;
 /// and is reported (<see cref="PdfOperationCode.ResourcesKept"/>); any other content it does not decode, whose names may reach
 /// further, the <see cref="PdfReaderLimits.MaxContentCheckLength"/> spent, or more names that reach further than
 /// <see cref="MaxSpread"/> holds, stop the pruning of the part there.
+/// </para>
+/// <para>
+/// <b>What it costs.</b> Everything done as often as the file says is weighed as it is done (<see cref="Weigh"/>): content read
+/// and decoded, a decoder set up, an entry listed, looked up or written again. What many holders share is listed and followed once.
 /// </para>
 /// </remarks>
 internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, PdfLimitGuard guard, List<PdfOperationEntry> entries, int? part)
@@ -50,8 +55,14 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
 
     private const int NameCost = 16;
 
-    /// <summary>What an entry of a resource dictionary weighs against the bound, about what a page writes for one it keeps.</summary>
+    /// <summary>What a value listed, followed or written weighs against the bound, beside its length.</summary>
     private const int EntryCost = 16;
+
+    /// <summary>What decoding a stream weighs beside its data, for it and for each of its filters: a decoder is set up for each.</summary>
+    private const int DecodingCost = 1024;
+
+    /// <summary>The longest a real number is written, expanded: the smallest double's.</summary>
+    private const int MaxRealLength = 350;
 
     /// <summary>
     /// The deepest a color space names another: an indexed space over a separation whose alternate is an ICC profile's is three.
@@ -69,6 +80,8 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     private static readonly PdfName Properties = PdfName.Get("Properties");
     private static readonly PdfName AP = PdfName.Get("AP");
     private static readonly PdfName DA = PdfName.Get("DA");
+    private static readonly PdfName N = PdfName.Get("N");
+    private static readonly PdfName Off = PdfName.Get("Off");
     private static readonly PdfName SMask = PdfName.Get("SMask");
     private static readonly PdfName G = PdfName.Get("G");
     private static readonly PdfName Group = PdfName.Get("Group");
@@ -83,7 +96,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     private static readonly PdfName Alternate = PdfName.Get("Alternate");
 
     /// <summary>The categories of <c>/Resources</c> whose entries a name selects (ISO 32000-1, Table 33).</summary>
-    private static readonly PdfName[] Categories = [ExtGState, ColorSpace, Pattern, Shading, PdfName.XObject, PdfName.Font, Properties];
+    private static readonly PdfName[] CategoryNames = [ExtGState, ColorSpace, Pattern, Shading, PdfName.XObject, PdfName.Font, Properties];
 
     private static readonly string[] Implicit = ["DefaultGray", "DefaultRGB", "DefaultCMYK"];
 
@@ -109,12 +122,17 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     private readonly Queue<(PdfName Category, PdfObject Value)> _queue = new();
 
     /// <summary>
-    /// The entries of the last page's resources: pages that share one dictionary, as those that inherit it do, list it once.
+    /// The categories the page being pruned listed, and those the page before it did: holders that share one, as the pages that
+    /// inherit it do, list it once, and what is held follows the pages at hand rather than the document.
     /// </summary>
-    private Entries? _last;
+    private Dictionary<(PdfName Name, object Source), Category> _listed = [];
+
+    private Dictionary<(PdfName Name, object Source), Category> _listedBefore = [];
 
     /// <summary>What the scan read, decoded and listed, against <see cref="PdfReaderLimits.MaxContentCheckLength"/>.</summary>
     private long _weighed;
+
+    private readonly long _bound = guard.Bound(PdfLimit.ContentCheck) is var bound and < int.MaxValue ? bound : long.MaxValue;
 
     /// <summary>The direct values left to weigh of a resource.</summary>
     private readonly Stack<PdfObject> _direct = new();
@@ -148,14 +166,11 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
         _page = index;
         _reported = false;
 
-        if (StopIfSpent())
-        {
-            return null;
-        }
-
+        (_listed, _listedBefore) = (_listedBefore, _listed);
+        _listed.Clear();
         _holders.Clear();
         _queue.Clear();
-        var root = Hold(default, page, share: true);
+        var root = Hold(default, page);
         Contents(root, page.GetRaw(PdfName.Contents));
         Space(Load(page.GetRaw(Group), out _) is PdfDictionary group ? group.GetRaw(CS) : null);
         Annotations(page.GetRaw(PdfName.Annots));
@@ -198,12 +213,47 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
             // Following grows the names that reach further, never the holders while they are given them.
             foreach (var holder in _holders)
             {
-                for (; holder.Spread < _spread.Count; holder.Spread++)
+                more |= KeepSpread(holder);
+
+                if (_stopped)
                 {
-                    more |= Keep(holder, _spread[holder.Spread]);
+                    break;
                 }
             }
         }
+    }
+
+    /// <summary>Keeps the resources of <paramref name="holder"/> whose name reaches further, for the names met since it was last asked.</summary>
+    private bool KeepSpread(Holder holder)
+    {
+        var kept = false;
+        var from = holder.Spread;
+        holder.Spread = _spread.Count;
+
+        foreach (var category in holder.Categories)
+        {
+            // Whichever is fewer is looked up in the other.
+            if (category.Count < _spread.Count - from)
+            {
+                Weigh((category.Count + 1L) * EntryCost);
+
+                for (var at = 0; at < category.Count && !_stopped; at++)
+                {
+                    kept |= _spreadSet.Contains(category[at].Name.Value) && Keep(holder, category, at);
+                }
+            }
+            else
+            {
+                Weigh((_spread.Count - from + 1L) * EntryCost);
+
+                for (var i = from; i < _spread.Count && !_stopped; i++)
+                {
+                    kept |= category.IndexOf(_spread[i]) is >= 0 and var at && Keep(holder, category, at);
+                }
+            }
+        }
+
+        return kept;
     }
 
     /// <summary>Follows resource <paramref name="value"/> of <paramref name="category"/> to the content and the color spaces it leads to.</summary>
@@ -253,6 +303,11 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
 
             foreach (var (_, glyph) in glyphs)
             {
+                if (_stopped)
+                {
+                    break;
+                }
+
                 Contents(type3, glyph);
             }
         }
@@ -278,28 +333,40 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
 
         for (var i = 0; i < annotations.Count && !_stopped; i++)
         {
-            if (Load(annotations[i], out _, once: AP) is not PdfDictionary annotation || Load(annotation.GetRaw(AP), out _) is not PdfDictionary appearances)
+            if (Load(annotations[i], out _, once: AP) is not PdfDictionary annotation || annotation.GetRaw(AP) is not { } given)
             {
                 continue;
             }
 
             DefaultAppearance(annotation);
 
-            foreach (var (_, appearance) in appearances)
+            // Followed once however many annotations give them: what they lead to is kept for the whole part.
+            if (Load(given, out _, once: N) is PdfDictionary appearances)
             {
-                if (Load(appearance, out _) is PdfDictionary states)
-                {
-                    Weigh(states.Count * (long)EntryCost);
+                Appearances(appearances, states: false);
+            }
+        }
+    }
 
-                    foreach (var (_, state) in states)
-                    {
-                        Kept(PdfName.XObject, state);
-                    }
-                }
-                else
-                {
-                    Kept(PdfName.XObject, appearance);
-                }
+    /// <summary>Has each of <paramref name="appearances"/> followed: a form, or, but where they are <paramref name="states"/> already, a dictionary of forms by state.</summary>
+    private void Appearances(PdfDictionary appearances, bool states)
+    {
+        Weigh(appearances.Count * (long)EntryCost);
+
+        foreach (var (_, appearance) in appearances)
+        {
+            if (_stopped)
+            {
+                return;
+            }
+
+            if (!states && Load(appearance, out _, once: Off) is PdfDictionary byState)
+            {
+                Appearances(byState, states: true);
+            }
+            else
+            {
+                Kept(PdfName.XObject, appearance);
             }
         }
     }
@@ -355,56 +422,68 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
 
     /// <summary>Gives the holder of content object <paramref name="id"/> is, or null where the part met it already.</summary>
     private Holder? Enter(PdfObjectId id, PdfDictionary dictionary) =>
-        id.Number > 0 && !_met.Add(id) ? null : Hold(id, dictionary, share: false);
+        id.Number > 0 && !_met.Add(id) ? null : Hold(id, dictionary);
 
-    /// <summary>Lists the resources of <paramref name="holder"/>'s dictionary, those that apply without being named kept.</summary>
-    private Holder Hold(PdfObjectId id, PdfDictionary holder, bool share)
+    /// <summary>
+    /// Lists the resources of <paramref name="holder"/>'s dictionary, a category it shares with another holder of the page or of
+    /// the page before listed once, and weighs what writing it again takes whatever it keeps.
+    /// </summary>
+    private Holder Hold(PdfObjectId id, PdfDictionary holder)
     {
-        var raw = holder.GetRaw(PdfName.Resources);
-        Entries? listed = null;
+        var resources = Load(holder.GetRaw(PdfName.Resources), out _) as PdfDictionary;
+        var categories = new List<Category>(CategoryNames.Length);
 
-        if (Load(raw, out var from) is PdfDictionary resources)
+        if (resources is not null)
         {
-            if (share && _last is { } last && (from.Number > 0 ? last.Id == from : ReferenceEquals(last.Source, resources)))
+            foreach (var (key, value) in resources)
             {
-                listed = last;
-            }
-            else
-            {
-                listed = List(from, resources);
-
-                if (share)
+                if (_stopped)
                 {
-                    _last = listed;
+                    break;
+                }
+
+                if (Array.IndexOf(CategoryNames, key) >= 0 && List(key, value) is { } category)
+                {
+                    // A bit each, and what is written of it as it is kept.
+                    Weigh(EntryCost + category.Count);
+                    categories.Add(category);
+                }
+                else
+                {
+                    Weigh(WeightOf(key, value));
                 }
             }
-
-            // What a page writes of it is no more, whatever it keeps: the dictionaries written for pages that share one are
-            // bounded with the content read.
-            Weigh(listed.Weight);
         }
 
-        var held = new Holder(id, listed);
+        var held = new Holder(id, resources, _stopped ? [] : [.. categories]);
         _holders.Add(held);
         return held;
     }
 
-    private Entries List(PdfObjectId id, PdfDictionary resources)
+    /// <summary>Gives the entries of a category of resources; null where <paramref name="value"/> gives no dictionary.</summary>
+    private Category? List(PdfName name, PdfObject value)
     {
-        var listed = new Entries(id, resources);
+        // By the number it is named by, so that it is not read again, or, written direct, by the dictionary itself.
+        var key = (name, value is PdfReference reference && copier.OfSource(reference) ? reference.Id : (object)value);
 
-        for (var c = 0; c < Categories.Length; c++)
+        if (_listed.TryGetValue(key, out var category))
         {
-            if (Load(resources.GetRaw(Categories[c]), out _) is PdfDictionary category)
-            {
-                foreach (var (name, value) in category)
-                {
-                    listed.Add(c, name, value, WeightOf(name, value));
-                }
-            }
+            return category;
         }
 
-        return listed;
+        if (!_listedBefore.TryGetValue(key, out category))
+        {
+            if (Load(value, out _) is not PdfDictionary entries)
+            {
+                return null;
+            }
+
+            Weigh(entries.Count * (long)EntryCost);
+            category = new Category(name, entries);
+        }
+
+        _listed.Add(key, category);
+        return category;
     }
 
     /// <summary>Scans the content <paramref name="value"/> gives <paramref name="holder"/>: a stream, or an array of them read as one.</summary>
@@ -459,15 +538,21 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
 
         copier.Check();
         _position = stream.Data.Position;
+        Weigh(stream.Data.Length + (DecodingCost * (1L + (Load(stream.Dictionary.GetRaw(PdfName.Filter), out _) is PdfArray filters ? filters.Count : 1))));
 
-        if (StopIfSpent())
+        // Weighed before it is decoded: a stream begun within the bound is decoded whole.
+        if (_stopped)
         {
             return false;
         }
 
-        Weigh(stream.Data.Length);
         var whole = PdfFilterPipeline.TryDecodeWhole(stream, out var decoded, out var produced);
         Weigh(produced);
+
+        if (_stopped)
+        {
+            return false;
+        }
 
         if (!whole)
         {
@@ -501,7 +586,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
         Span<byte> bytes = stackalloc byte[128];
         Span<char> characters = stackalloc char[128];
 
-        while (true)
+        while (!_stopped)
         {
             var solidus = data.IndexOf((byte)'/');
 
@@ -510,6 +595,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
                 return false;
             }
 
+            Weigh(NameCost);
             data = data[(solidus + 1)..];
             var end = 0;
 
@@ -539,6 +625,8 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
 
             data = data[end..];
         }
+
+        return false;
     }
 
     /// <summary>Keeps the resources <paramref name="name"/> selects: a page's are its own; any other holder's may lie further.</summary>
@@ -548,7 +636,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
         {
             Reaching(name);
         }
-        else if (!Keep(holder, name) && !ReferenceEquals(holder, _holders[0]) && holder.Entries?.Holds(name) != true)
+        else if (!Keep(holder, name) && !ReferenceEquals(holder, _holders[0]) && !holder.Holds(name))
         {
             Reaching(name);
         }
@@ -560,28 +648,29 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     {
         var kept = false;
 
-        if (holder.Entries is { } listed)
+        foreach (var category in holder.Categories)
         {
-            for (var at = listed.First(name); at >= 0; at = listed[at].Next)
-            {
-                kept |= Keep(holder, listed, at);
-            }
+            kept |= category.IndexOf(name) is >= 0 and var at && Keep(holder, category, at);
         }
 
         return kept;
     }
 
-    private bool Keep(Holder holder, Entries listed, int at)
+    private bool Keep(Holder holder, Category category, int at)
     {
-        if (!holder.Keep(at))
+        if (!holder.Keep(category, at))
         {
             return false;
         }
 
-        // Followed once however many pages share the dictionary.
-        if (listed.Follow(at))
+        // What the holder writes of it, its dictionary being written again.
+        var entry = category[at];
+        Weigh(WeightOf(entry.Name, entry.Value));
+
+        // Followed once however many holders share the category.
+        if (category.Follow(at))
         {
-            _queue.Enqueue((Categories[listed[at].Category], listed[at].Value));
+            _queue.Enqueue((category.Name, entry.Value));
         }
 
         return true;
@@ -589,9 +678,12 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
 
     private void KeepAll(Holder holder)
     {
-        for (var at = 0; at < (holder.Entries?.Count ?? 0); at++)
+        foreach (var category in holder.Categories)
         {
-            _ = Keep(holder, holder.Entries!, at);
+            for (var at = 0; at < category.Count && !_stopped; at++)
+            {
+                _ = Keep(holder, category, at);
+            }
         }
     }
 
@@ -633,7 +725,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
                 Stop($"the content of a font the page writes with {why}");
             }
         }
-        else if (!_reported && holder.Entries is { Count: > 0 })
+        else if (!_reported && holder.Categories.Any(category => category.Count > 0))
         {
             _reported = true;
             KeepAll(holder);
@@ -657,26 +749,26 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
         Report($"The resources no content uses are left out no further: {why}. This page and the pages after it from the same document keep every resource they had, used or not.", id);
     }
 
-    /// <summary>Ends the pruning of the part where the bound is spent, the guard reported at the content that spent it.</summary>
+    /// <summary>
+    /// Counts <paramref name="weight"/> against the bound, and ends the pruning of the part where that spends it, the guard
+    /// reported at the content last read.
+    /// </summary>
     /// <exception cref="PdfLimitExceededException">The document asked to throw at a guard.</exception>
-    private bool StopIfSpent()
+    private void Weigh(long weight)
     {
-        var bound = guard.Bound(PdfLimit.ContentCheck);
+        _weighed += weight;
 
-        if (bound == int.MaxValue || _weighed < bound)
+        if (_stopped || _weighed < _bound)
         {
-            return false;
+            return;
         }
 
         Stop($"finding the resources the pages name read, decoded and listed {CountText.Bytes(_weighed)}, as much as PdfReaderLimits.MaxContentCheckLength lets it");
         guard.Reach(PdfLimit.ContentCheck, diagnostics: null, "The content of the pages copied was not all read for the resources it names: the pages left keep every resource they had.", _position);
-        return true;
     }
 
     private void Report(string message, PdfObjectId? id = null) =>
         entries.Add(new PdfOperationEntry(PdfOperationCode.ResourcesKept, message, (PdfPageIndex)_page, id, part));
-
-    private void Weigh(long bytes) => _weighed += bytes;
 
     /// <summary>Gives what writing resource <paramref name="value"/> under <paramref name="name"/> costs, what it holds direct included.</summary>
     private long WeightOf(PdfName name, PdfObject value)
@@ -692,10 +784,14 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
             switch (item)
             {
                 case PdfName text:
-                    weight += text.Value.Length;
+                    // Each byte escaped, at worst.
+                    weight += 3L * text.Value.Length;
                     break;
                 case PdfString text:
-                    weight += text.Length;
+                    weight += 4L * text.Length;
+                    break;
+                case PdfReal real when Math.Abs(real.Value) is not (0 or (> 1e-9 and < 1e15)):
+                    weight += MaxRealLength;
                     break;
                 case PdfArray array:
                     foreach (var element in array)
@@ -748,123 +844,144 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     }
 
     /// <summary>What content is read under, and which of its resources it keeps.</summary>
-    private sealed class Holder(PdfObjectId id, Entries? entries)
+    private sealed class Holder(PdfObjectId id, PdfDictionary? resources, Category[] categories)
     {
-        private readonly bool[] _kept = new bool[entries?.Count ?? 0];
-        private int _count;
+        private readonly BitArray[] _kept = [.. categories.Select(category => new BitArray(category.Count))];
+        private readonly int[] _counts = new int[categories.Length];
 
         public PdfObjectId Id => id;
 
-        /// <summary>Gets its resources; null where it gives none, or no dictionary.</summary>
-        public Entries? Entries => entries;
+        /// <summary>Gets the categories of its resources that are dictionaries; none where it gives none.</summary>
+        public Category[] Categories => categories;
 
         /// <summary>Gets or sets how many of the names that reach further it was given.</summary>
         public int Spread { get; set; }
 
-        public bool Keep(int at)
+        /// <summary>Tells whether it gives a resource of this name, in any category.</summary>
+        public bool Holds(ReadOnlySpan<char> name)
         {
-            if (_kept[at])
+            foreach (var category in categories)
+            {
+                if (category.IndexOf(name) >= 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public bool Keep(Category category, int at)
+        {
+            var index = Array.IndexOf(categories, category);
+
+            if (_kept[index][at])
             {
                 return false;
             }
 
-            _kept[at] = true;
-            _count++;
+            _kept[index][at] = true;
+            _counts[index]++;
             return true;
         }
 
-        /// <summary>Gives its resources without those it does not keep; null where it keeps them all.</summary>
-        public PdfDictionary? Pruned() => entries is null || _count == entries.Count ? null : entries.Without(_kept);
-    }
-
-    /// <summary>The entries of one resource dictionary, by category then as it holds them, each found by its name.</summary>
-    private sealed class Entries(PdfObjectId id, PdfDictionary source)
-    {
-        private readonly List<Entry> _entries = [];
-        private readonly Dictionary<string, int> _first = new(StringComparer.Ordinal);
-        private bool[] _followed = [];
-
-        public PdfObjectId Id => id;
-
-        public PdfDictionary Source => source;
-
-        public int Count => _entries.Count;
-
-        /// <summary>Gets what writing every entry costs.</summary>
-        public long Weight { get; private set; }
-
-        public Entry this[int at] => _entries[at];
-
-        public void Add(int category, PdfName name, PdfObject value, long weight)
+        /// <summary>
+        /// Gives its resources without those it does not keep, a category kept whole as it is written and one left empty left
+        /// out; null where it keeps them all.
+        /// </summary>
+        public PdfDictionary? Pruned()
         {
-            Weight += weight;
-            var next = _first.TryGetValue(name.Value, out var first) ? first : -1;
-            _first[name.Value] = _entries.Count;
-            _entries.Add(new Entry(category, name, value, next));
-        }
-
-        /// <summary>Gives the first entry of this name, the others behind it (<see cref="Entry.Next"/>); negative for none.</summary>
-        public int First(ReadOnlySpan<char> name) =>
-            _first.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(name, out var first) ? first : -1;
-
-        public bool Holds(ReadOnlySpan<char> name) => First(name) >= 0;
-
-        /// <summary>Records that entry <paramref name="at"/> is followed; false where it was already.</summary>
-        public bool Follow(int at)
-        {
-            if (_followed.Length == 0)
+            if (resources is null || !Lacks())
             {
-                _followed = new bool[_entries.Count];
+                return null;
             }
 
-            var first = !_followed[at];
-            _followed[at] = true;
-            return first;
-        }
+            var written = new PdfDictionary(resources.Count);
 
-        /// <summary>Gives the dictionary without the entries <paramref name="kept"/> does not hold: a category kept whole as it is written, one left empty left out.</summary>
-        public PdfDictionary Without(bool[] kept)
-        {
-            var categories = new PdfDictionary?[Categories.Length];
-            var whole = new bool[Categories.Length];
-            var listed = new bool[Categories.Length];
-            Array.Fill(whole, true);
-
-            for (var at = 0; at < kept.Length; at++)
+            foreach (var (key, value) in resources)
             {
-                var entry = _entries[at];
-                listed[entry.Category] = true;
+                var index = Array.FindIndex(categories, category => category.Name == key);
 
-                if (kept[at])
-                {
-                    (categories[entry.Category] ??= new PdfDictionary(4)).Set(entry.Name, entry.Value);
-                }
-                else
-                {
-                    whole[entry.Category] = false;
-                }
-            }
-
-            var written = new PdfDictionary(source.Count);
-
-            foreach (var (key, value) in source)
-            {
-                var category = Array.IndexOf(Categories, key);
-
-                if (category < 0 || !listed[category] || whole[category])
+                if (index < 0 || _counts[index] == categories[index].Count)
                 {
                     written.Set(key, value);
                 }
-                else if (categories[category] is { } some)
+                else if (_counts[index] > 0)
                 {
-                    written.Set(key, some);
+                    written.Set(key, Some(categories[index], _kept[index], _counts[index]));
                 }
             }
 
             return written;
         }
+
+        private bool Lacks()
+        {
+            for (var index = 0; index < categories.Length; index++)
+            {
+                if (_counts[index] < categories[index].Count)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static PdfDictionary Some(Category category, BitArray kept, int count)
+        {
+            var some = new PdfDictionary(count);
+
+            for (var at = 0; at < kept.Length; at++)
+            {
+                if (kept[at])
+                {
+                    some.Set(category[at].Name, category[at].Value);
+                }
+            }
+
+            return some;
+        }
     }
 
-    /// <summary>A resource: its category, by its place in <see cref="Categories"/>, its name, its value, and the next entry of its name.</summary>
-    private readonly record struct Entry(int Category, PdfName Name, PdfObject Value, int Next);
+    /// <summary>The entries of one category of resources, as its dictionary holds them, each found by its name.</summary>
+    private sealed class Category
+    {
+        private readonly (PdfName Name, PdfObject Value)[] _entries;
+        private readonly Dictionary<string, int> _places;
+        private readonly BitArray _followed;
+
+        public Category(PdfName name, PdfDictionary source)
+        {
+            Name = name;
+            _entries = new (PdfName, PdfObject)[source.Count];
+            _places = new Dictionary<string, int>(source.Count, StringComparer.Ordinal);
+            _followed = new BitArray(source.Count);
+            var at = 0;
+
+            foreach (var (key, value) in source)
+            {
+                _entries[at] = (key, value);
+                _places.Add(key.Value, at++);
+            }
+        }
+
+        public PdfName Name { get; }
+
+        public int Count => _entries.Length;
+
+        public (PdfName Name, PdfObject Value) this[int at] => _entries[at];
+
+        /// <summary>Gives the place of the entry of this name; negative for none.</summary>
+        public int IndexOf(ReadOnlySpan<char> name) =>
+            _places.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(name, out var at) ? at : -1;
+
+        /// <summary>Records that entry <paramref name="at"/> is followed; false where it was already.</summary>
+        public bool Follow(int at)
+        {
+            var first = !_followed[at];
+            _followed[at] = true;
+            return first;
+        }
+    }
 }

@@ -389,7 +389,7 @@ public class ResourceUsageTests
     [Fact]
     public void The_bound_spent_keeps_the_resources_of_the_pages_left_and_is_reported_as_a_guard()
     {
-        using var document = Three(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 1200 } });
+        using var document = Three(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 4000 } });
 
         using var extracted = Extract(document, out var report);
 
@@ -402,7 +402,7 @@ public class ResourceUsageTests
     [Fact]
     public void The_bound_spent_throws_where_the_caller_asked_for_it()
     {
-        using var document = Three(new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxContentCheckLength = 1200 } });
+        using var document = Three(new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxContentCheckLength = 4000 } });
 
         var extract = () => document.Pages.Extract(new MemoryStream(), All(document));
 
@@ -505,6 +505,101 @@ public class ResourceUsageTests
 
         report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept);
         output.Length.Should().BeLessThan(5_000_000, "the pages left keep the category by its reference");
+    }
+
+    /// <summary>
+    /// Work many holders, annotations or pages repeat over one shared object: weighed as it is done, so that the bound ends it, or
+    /// done once. Each shape would otherwise list, queue, decode or write some hundred million things from a small file.
+    /// </summary>
+    [Theory]
+    [InlineData("glyphs that are no stream", true)]
+    [InlineData("glyphs that are null", true)]
+    [InlineData("content streams of no data", true)]
+    [InlineData("states shared by annotations", false)]
+    [InlineData("appearances shared by annotations", false)]
+    [InlineData("a category shared by fonts", false)]
+    [InlineData("an entry of no category shared by pages", true)]
+    [InlineData("long numbers shared by pages", true)]
+    public void Work_repeated_over_a_shared_object_is_bounded(string shape, bool stopped)
+    {
+        const int many = 2_000;
+        var builder = new TestPdfBuilder().WithObject(1, Catalog).WithObject(4, Font).WithObject(6, Stream("", ""));
+        var (pages, page) = (1, "");
+        string Repeated(int count, Func<int, string> value) => string.Concat(Enumerable.Range(0, count).Select(value));
+
+        switch (shape)
+        {
+            case "glyphs that are no stream" or "glyphs that are null":
+                builder.WithObject(3, $"<< {Repeated(10 * many, i => $"/g{i} {(shape.EndsWith("null", StringComparison.Ordinal) ? "5 0 R" : "0")} ")}>>").WithObject(5, "[null]");
+                page = $"/Contents 9 0 R /Resources << /Font << {Repeated(many, i => $"/F{i} {10 + i} 0 R ")}>> >>";
+                builder.WithObject(9, Stream("", Repeated(many, i => $"/F{i} ")));
+                Fonts("/CharProcs 3 0 R");
+                break;
+            case "content streams of no data":
+                builder.WithObject(3, $"[{Repeated(10 * many, _ => "6 0 R ")}]");
+                (pages, page) = (200, "/Contents 3 0 R /Resources << /Font << /A 4 0 R >> >>");
+                break;
+            case "states shared by annotations":
+                builder.WithObject(3, $"<< {Repeated(10 * many, i => $"/s{i} 5 0 R ")}>>").WithObject(5, Form("q Q"));
+                page = $"/Annots [{Repeated(many, _ => "<< /Subtype /Stamp /Rect [0 0 1 1] /AP << /N 3 0 R >> >> ")}]";
+                break;
+            case "appearances shared by annotations":
+                builder.WithObject(3, $"<< {Repeated(10 * many, i => $"/s{i} 5 0 R ")}>>").WithObject(5, Form("q Q"));
+                page = $"/Annots [{Repeated(many, _ => "<< /Subtype /Stamp /Rect [0 0 1 1] /AP 3 0 R >> ")}]";
+                break;
+            case "a category shared by fonts":
+                builder.WithObject(3, $"<< /Font << {Repeated(10 * many, i => $"/N{i} 4 0 R ")}>> >>").WithObject(5, "<< /a 6 0 R >>");
+                page = $"/Contents 9 0 R /Resources << /Font << {Repeated(many, i => $"/F{i} {10 + i} 0 R ")}>> >>";
+                builder.WithObject(9, Stream("", Repeated(many, i => $"/F{i} ")));
+                Fonts("/Resources 3 0 R /CharProcs 5 0 R");
+                break;
+            default:
+                var direct = shape.StartsWith("long", StringComparison.Ordinal)
+                    ? $"/ExtGState << /A << /D [{Repeated(many, _ => $"1{new string('0', 300)}. ")}] >> /B << >> >>"
+                    : $"/ExtGState << /A << >> /B << >> >> /Vendor [{Repeated(10 * many, _ => "0 ")}]";
+                builder.WithObject(3, $"<< {direct} >>").WithObject(9, Stream("", "/A gs"));
+                (pages, page) = (3_000, "/Contents 9 0 R /Resources 3 0 R");
+                break;
+        }
+
+        builder.WithObject(2, $"<< /Type /Pages /Count {pages} /MediaBox [0 0 9 9] /Kids [{Repeated(pages, i => $"{10_000 + i} 0 R ")}] >>");
+
+        for (var i = 0; i < pages; i++)
+        {
+            builder.WithObject(10_000 + i, $"<< /Type /Page /Parent 2 0 R {page} >>");
+        }
+
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 60_000_000 } }).Open(builder.BuildClassic(rootNumber: 1));
+        var output = new MemoryStream();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var report = document.Pages.Extract(output, All(document)).Report;
+
+        report.Entries.Count(entry => entry.Code == PdfOperationCode.ResourcesKept).Should().Be(stopped ? 1 : 0);
+        document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitContentCheck).Should().Be(stopped && shape != "glyphs that are no stream" ? 1 : 0);
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(400_000_000);
+        output.Length.Should().BeLessThan(80_000_000);
+
+        void Fonts(string entries)
+        {
+            for (var i = 0; i < many; i++)
+            {
+                builder.WithObject(10 + i, $"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] {entries} >>");
+            }
+        }
+    }
+
+    [Fact]
+    public void One_dictionary_given_as_two_categories_is_followed_as_each()
+    {
+        using var document = Page(
+            "/R gs /R Do",
+            "/ExtGState 6 0 R /XObject 6 0 R /Font << /A 5 0 R /B 5 0 R >>",
+            Font,
+            "<< /R 7 0 R /S 7 0 R >>",
+            Form("/A 1 Tf", resources: null));
+
+        Kept(document).Should().Be("ExtGState/R Font/A XObject/R");
     }
 
     private const string Tree = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
