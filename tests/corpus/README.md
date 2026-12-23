@@ -71,6 +71,9 @@ from the committed originals, with qpdf and the packages of `requirements.txt`, 
 the invoice's own five copies are rebuilt only with the invoice. A copy renamed or dropped from the script leaves its
 old file behind, to delete by hand; its entry goes once the file is gone.
 
+**Rebuilding the linked pieces, the portfolio and the scan batch only** — `python3 tests/corpus/build/build_corpus.py
+--pieces` — needs Chromium, LibreOffice, qpdf and the packages of `requirements.txt`, and replaces their six entries.
+
 **Rebuilding the image files only** — `python3 tests/corpus/build/build_corpus.py --images` — writes the files of
 `corpus_images.py` under `documents/scan/` again, with libtiff's `tiffcp` (Debian's `libtiff-tools`) and the packages of
 `requirements.txt`, replaces their entries, and records what Pillow reads in every committed image file. The same

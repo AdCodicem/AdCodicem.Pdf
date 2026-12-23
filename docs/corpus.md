@@ -381,6 +381,20 @@ scrubbed of its author by `build_word.ps1` from an output the corpus does not ho
 - `remote/exif-orientation-examples/` holds one photograph in the orientations 0 to 8. Its repository is under the MIT
   license, but the photograph is a third party's, so it is fetched rather than committed.
 
+**The pieces that link to one another, the portfolio and the scan batch (M07)**, which `build_corpus.py --pieces`
+rebuilds alone:
+
+- `libreoffice-linked-pleading-fr.pdf` and `libreoffice-linked-contract-fr.pdf`, under `documents/contract/`, link by
+  `GoToR`; `chromium-linked-letter-fr.pdf` links to both by `file:` URIs with `#page=` and `#nameddest=`. Each names the
+  others by their corpus file names, in one folder. LibreOffice writes a link to `#page=2` as the named destination
+  `page3D2`, which no document defines; the file is kept as it writes it, and
+  `qpdf-linked-pleading-fr-page-destinations.pdf` is the same pleading with explicit page numbers there. The pleading's
+  third piece, `constat-a-venir.pdf`, is in no set on purpose.
+- `qpdf-portfolio-fr-folders.pdf`, beside them, makes the exhibits list the cover of a portfolio: six members, two of
+  them no PDF, in nested folders, compressed and not, under a schema with a hidden field and a sort.
+- `documents/scan/qpdf-scan-batch-blank-separators.pdf` holds three scanned documents with a blank page after the first,
+  without content, and after the second, whose content paints nothing.
+
 ## Use-case categories
 
 The corpus is organized by what the document *is*, not by which feature it exercises, so that coverage

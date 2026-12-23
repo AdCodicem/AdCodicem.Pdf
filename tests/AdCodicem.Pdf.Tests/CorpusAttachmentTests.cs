@@ -58,8 +58,9 @@ public sealed class CorpusAttachmentTests
     [Fact]
     public void Attachments_survive_a_merge()
     {
+        // A portfolio is merged by its cover alone (M06): its members are reported, not carried.
         var entries = Corpus.Documents
-            .Where(document => document.Origin != "remote" && document.Expect.Attachments is { Length: > 0 } && document.Expect.Pages is > 0
+            .Where(document => document.Origin != "remote" && !document.Features.Contains("portfolio") && document.Expect.Attachments is { Length: > 0 } && document.Expect.Pages is > 0
                 && document.Expect.CatalogRecoverable && !document.Expect.Encrypted && !document.Expect.IsUnsupportedIn(nameof(Attachments_survive_a_merge)))
             .ToArray();
         var documents = new List<PdfDocument>();

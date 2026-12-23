@@ -3945,6 +3945,183 @@
       }
     },
     {
+      "file": "documents/contract/libreoffice-linked-pleading-fr.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Pleading whose links open two other pieces, by GoToR: whole, at a page and at a named destination, LibreOffice naming page 2 `page3D2`; and a piece the set does not hold",
+      "useCase": "contract",
+      "producer": "LibreOffice 24.2.7.2 420(Build:2)",
+      "origin": "generated",
+      "license": "MIT (our own source)",
+      "features": [
+        "xref-table",
+        "remote-goto-links",
+        "linked-pieces"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Conclusions en demande"
+        ],
+        "findings": [
+          "object.key-missing"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/contract/libreoffice-linked-contract-fr.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "First piece of the pleading: three pages, a named destination on the last, a link back to the pleading",
+      "useCase": "contract",
+      "producer": "LibreOffice 24.2.7.2 420(Build:2)",
+      "origin": "generated",
+      "license": "MIT (our own source)",
+      "features": [
+        "xref-table",
+        "remote-goto-links",
+        "linked-pieces",
+        "named-destinations",
+        "internal-links"
+      ],
+      "expect": {
+        "pages": 3,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Article 7"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/contract/chromium-linked-letter-fr.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Second piece of the pleading: file: URIs with #page= and #nameddest= into the others",
+      "useCase": "contract",
+      "producer": "Google Chrome for Testing 159.0.8154.112",
+      "origin": "generated",
+      "license": "MIT (our own source)",
+      "features": [
+        "xref-table",
+        "file-uri-links",
+        "open-parameters",
+        "linked-pieces"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Mise en demeure"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/contract/qpdf-linked-pleading-fr-page-destinations.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The pleading, its links to a page made explicit remote destinations",
+      "useCase": "contract",
+      "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
+      "origin": "derived",
+      "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/contract/libreoffice-linked-pleading-fr.pdf",
+        "transformation": "derive_with_page_destinations"
+      },
+      "features": [
+        "xref-table",
+        "remote-goto-links",
+        "linked-pieces"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Conclusions en demande"
+        ],
+        "findings": [
+          "object.key-missing"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/contract/qpdf-portfolio-fr-folders.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Portfolio of six files in nested folders, with a schema, a sort, a hidden field and members that are not PDFs",
+      "useCase": "contract",
+      "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
+      "origin": "derived",
+      "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/contract/libreoffice-exhibits-list-fr.pdf",
+        "transformation": "derive_portfolio"
+      },
+      "features": [
+        "xref-table",
+        "portfolio",
+        "portfolio-folders",
+        "embedded-file",
+        "relative-uri-links"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "attachments": [
+          "<1>Contrat de prestation.pdf",
+          "<1>Facture F-2026-0481.pdf",
+          "<2>Photographie.jpg",
+          "<2>Reçu numérisé.pdf",
+          "Conclusions.pdf",
+          "Décompte.csv"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/scan/qpdf-scan-batch-blank-separators.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Three scanned documents in one batch, a blank page after the first and the second",
+      "useCase": "scan",
+      "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
+      "origin": "derived",
+      "license": "Public domain and MIT (derived from documents of the Board of Governors of the Federal Reserve System and of the Internal Revenue Service, and from our own)",
+      "derivedFrom": {
+        "file": "vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf",
+        "transformation": "derive_scan_batch"
+      },
+      "features": [
+        "xref-table",
+        "blank-separators",
+        "ccitt",
+        "dct-image",
+        "ocr-layer"
+      ],
+      "expect": {
+        "pages": 8,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
       "file": "vendor/verapdf/pdfa1b-annotations-pass.pdf",
       "title": "veraPDF test suite: 6.5.3 Annotation dictionaries, valid PDF/A-1b",
       "useCase": "archival",

@@ -211,5 +211,10 @@ documents/scan/*-examiner-guidance-*.tif
     vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf, in the public domain by the Board of
     Governors of the Federal Reserve System's website notice.
 
+documents/scan/qpdf-scan-batch-blank-separators.pdf
+    The pages of vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf, as above, the first page of
+    vendor/us-federal/acrobat3-import-irs-1040-1988-scan.pdf, a work of the United States Government
+    (17 U.S.C. 105), and a receipt of our own, assembled by build/build_corpus.py.
+
 Everything else under tests/corpus is generated from our own sources, or produced from them on
 Windows by build/build_word.ps1, and is covered by the repository's MIT licence.
