@@ -74,6 +74,7 @@ A settled decision is not reopened without new evidence — that is what writing
 | [65](0065-a-value-with-a-rule-of-its-own-is-a-value-object.md) | A value with a rule of its own is a value object | — |
 | [66](0066-adpdf-is-native-aot-per-platform-with-a-framework-dependent-fallback.md) | adpdf is Native AOT per platform, with a framework-dependent fallback | — |
 | [67](0067-native-legs-run-when-a-pull-request-changes-what-they-read.md) | The native legs run when a pull request changes what they read | — |
+| [68](0068-the-case-file-operations-of-m07.md) | The case-file operations: selections, splits, images, outlines, links and portfolios | — |
 
 ## Decisions too small for a record of their own
 

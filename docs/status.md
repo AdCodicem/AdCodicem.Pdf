@@ -8,10 +8,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: M07 — Case-file completion (`docs/milestones/M07.md`), next by the roadmap's order, not
-  started: its slices open as issues when it starts, beside the debts already filed under the
+- **Current milestone**: M07 — Case-file completion (`docs/milestones/M07.md`), opened on 2026-12-23: its thirteen slices
+  are [#1110] to [#1122] and its adversarial review [#1123], beside the debts filed under the
   [M07 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/8) — [#39], [#925], [#1001], [#1005], [#1014],
-  [#1020], [#1056], [#1058] and [#1059] — and the `help wanted` [#63], [#65], [#66], [#70], [#72], [#81] and [#88].
+  [#1020], [#1056], [#1058] and [#1059] — and the `help wanted` [#63], [#65], [#66], [#70], [#72], [#81] and [#88]. The
+  maintainer settled its public API that day (ADR 68). The slices run in parallel sessions, whose pull requests carry
+  their own journal entry in their body; this file and the journal follow in one pull request per wave.
 - **Performance comparison** ([#1066], in [#1070], 2026-12-18, the maintainer's request): the comparison benchmarks
   measure merging, splitting, editing in full and incrementally, rewriting and repairing against PdfPig, PDFsharp and
   iText, AdCodicem.Pdf under the JIT and Native AOT, and `adpdf` against qpdf, `mutool`, pdfcpu, pdftk and `pdfunite`, with
@@ -1526,9 +1528,14 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M07 — case-file completion (`docs/milestones/M07.md`): open its slices as issues, beside the debts already filed under it,
-[#39], [#925], [#1001], [#1005], [#1014], [#1020], [#1056], [#1058] and [#1059], and the `help wanted` [#63], [#65],
-[#66], [#70], [#72], [#81] and [#88].
+M07 — case-file completion (`docs/milestones/M07.md`), in this order:
+
+1. In parallel: page selection and collation [#1110], pruning [#1111] with [#925] and [#1014], outlines and their JSON
+   [#1115] with [#1001], the corpus's formats beyond PDF [#1117], JPEG and JPEG 2000 pages [#1118], and the debts [#1005],
+   [#1020], [#1056], [#1058] and [#1059].
+2. Then the splits [#1112], [#1113] and [#1114], the links between pieces [#1116], TIFF [#1119] and PNG [#1120], and
+   portfolios [#1121].
+3. Then the tool's verbs [#1122] and what is left of [#39], and the review [#1123].
 
 M06 — pages and case-file assembly (`docs/milestones/M06.md`), closed on 2026-12-18: its slices [#880] to [#891]; the
 debts filed under it, [#815] and [#869] first, then those of its slices and of the stopped review; the adversarial review
@@ -2767,3 +2774,17 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1106]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1106
 [#1107]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1107
 [#1108]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1108
+[#1110]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1110
+[#1111]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1111
+[#1112]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1112
+[#1113]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1113
+[#1114]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1114
+[#1115]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1115
+[#1116]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1116
+[#1117]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1117
+[#1118]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1118
+[#1119]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1119
+[#1120]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1120
+[#1121]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1121
+[#1122]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1122
+[#1123]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1123

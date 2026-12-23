@@ -7,6 +7,21 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-23 — M07 opened, its public API settled (ADR 68)
+
+- Its thirteen slices are issues [#1110] to [#1122], its adversarial review [#1123], blocked by every slice and by the nine
+  debts filed under the milestone.
+- **The maintainer's decisions**, through questions, recorded in ADR 68: one `PdfPageSelection` in place of the list of
+  ranges, written as text or as a C# collection expression with C#'s own indexes and ranges; collation an option of the
+  assembly; a split a plan, then a write; an image a part of an assembly; an outline an immutable value; links between the
+  pieces of a volume made internal by default; an image's page at true size up to A4; a portfolio read by the document and
+  unpacked by a service; `adpdf split --by`. Each is the recommended option, the selection with the collection expression
+  the maintainer asked for.
+- **How it runs**: the slices in parallel sessions, one branch each; this session merges their pull requests once CI is
+  green and the review loop of ADR 54 has stopped, and starts the final review in a session of its own, whose triage the
+  maintainer sees first.
+- `docs/milestones/M07.md` follows ADR 63, ADR 64 and ADR 68: the static and mutable facades it drew are gone.
+
 ## 2026-12-22 — The first container image, and a preview tag pushed by hand ([#1107], [#1108])
 
 - **Shipped**: `0.2.0-preview.1172`, dispatched by the maintainer's decision so as to push the first image. It took
@@ -6882,3 +6897,17 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1106]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1106
 [#1107]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1107
 [#1108]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1108
+[#1110]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1110
+[#1111]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1111
+[#1112]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1112
+[#1113]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1113
+[#1114]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1114
+[#1115]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1115
+[#1116]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1116
+[#1117]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1117
+[#1118]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1118
+[#1119]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1119
+[#1120]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1120
+[#1121]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1121
+[#1122]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1122
+[#1123]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1123
