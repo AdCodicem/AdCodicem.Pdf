@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
 
@@ -16,7 +17,17 @@ public sealed class PdfReader : IPdfReader
 {
     /// <summary>Initializes a reader.</summary>
     /// <param name="options">How to open a document; <see cref="PdfReaderOptions.Default"/> when null.</param>
+    // A null or a new() converts to a callback too: the options come first, so that a call that gives either stays one.
+    [OverloadResolutionPriority(1)]
     public PdfReader(PdfReaderOptions? options = null) => Options = options ?? PdfReaderOptions.Default;
+
+    /// <summary>Initializes a reader with the options <paramref name="configure"/> builds.</summary>
+    /// <param name="configure">Sets how to open a document, from <see cref="PdfReaderOptions.Default"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
+    public PdfReader(Action<PdfReaderOptionsBuilder> configure)
+        : this(PdfReaderOptionsBuilder.Apply(PdfReaderOptions.Default, configure))
+    {
+    }
 
     /// <inheritdoc/>
     public PdfReaderOptions Options { get; }

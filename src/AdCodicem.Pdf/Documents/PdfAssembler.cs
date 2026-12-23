@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Metadata;
@@ -21,6 +22,8 @@ public sealed class PdfAssembler : IPdfAssembler
     /// <summary>Initializes an assembler.</summary>
     /// <param name="options">How to read the parts and write the document; <see cref="PdfAssemblyOptions.Default"/> when null.</param>
     /// <exception cref="ArgumentException"><see cref="PdfAssemblyOptions.Metadata"/> is no packet the library can edit, as it says.</exception>
+    // A null or a new() converts to a callback too: the options come first, so that a call that gives either stays one.
+    [OverloadResolutionPriority(1)]
     public PdfAssembler(PdfAssemblyOptions? options = null)
     {
         Options = options ?? PdfAssemblyOptions.Default;
@@ -30,6 +33,15 @@ public sealed class PdfAssembler : IPdfAssembler
             _metadata = XmpPacketReader.Read(Options.Metadata.Span, out var reason)
                 ?? throw new ArgumentException(Text($"PdfAssemblyOptions.Metadata is no XMP packet the library can edit: {reason}."), nameof(options));
         }
+    }
+
+    /// <summary>Initializes an assembler with the options <paramref name="configure"/> builds.</summary>
+    /// <param name="configure">Sets how to read the parts and write the document, from <see cref="PdfAssemblyOptions.Default"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
+    /// <exception cref="ArgumentException"><see cref="PdfAssemblyOptions.Metadata"/> is no packet the library can edit, as it says.</exception>
+    public PdfAssembler(Action<PdfAssemblyOptionsBuilder> configure)
+        : this(PdfAssemblyOptionsBuilder.Apply(PdfAssemblyOptions.Default, configure))
+    {
     }
 
     /// <summary>The packet <see cref="PdfAssemblyOptions.Metadata"/> gives, as it reads; null where it gives none.</summary>
