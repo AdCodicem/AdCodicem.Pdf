@@ -78,7 +78,7 @@ internal sealed class ToolArguments
                     throw new ToolUsageException($"Option '{option.Name}' takes no value.");
                 }
 
-                options.Add(option.Name, null);
+                options[option.Name] = null;
                 continue;
             }
 

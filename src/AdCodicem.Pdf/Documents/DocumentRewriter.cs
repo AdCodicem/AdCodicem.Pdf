@@ -194,7 +194,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             var target = tree.Page(i);
             _numbers.Add(list[i].Id, target);
             _treePages.Add(target, i);
-            _pending.Add(new Pending(target, list[i].Id, null));
+            _pending.Add(new Pending(target, list[i].Id));
         }
 
         return tree;
@@ -557,7 +557,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
 
         mapped = _writer.Reserve();
         _numbers.Add(id, mapped);
-        _pending.Add(new Pending(mapped, id, null));
+        _pending.Add(new Pending(mapped, id));
         return true;
     }
 
@@ -692,7 +692,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             if (direct is not null)
             {
                 // A direct value is held only until its turn.
-                _pending[i] = new Pending(id, source, null);
+                _pending[i] = new Pending(id, source);
             }
 
             // The direct streams the object held, and those they hold, are written now, whatever was reserved before them.
@@ -1020,5 +1020,5 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     }
 
     /// <summary>An object to write: the identifier written, and the one the file names or the direct value to write.</summary>
-    private readonly record struct Pending(PdfObjectId Id, PdfObjectId Source, PdfObject? Direct);
+    private readonly record struct Pending(PdfObjectId Id, PdfObjectId Source, PdfObject? Direct = null);
 }

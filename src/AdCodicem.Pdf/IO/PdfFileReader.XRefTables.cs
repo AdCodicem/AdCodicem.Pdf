@@ -650,7 +650,7 @@ internal sealed partial class PdfFileReader
             // The bytes the caller holds are looked at first, read already; then the file, each piece eight times the last
             // up to a megabyte, so that a trailer a few rows on costs a read of those rows, not of a megabyte.
             var length = held.IsEmpty ? (int)Math.Min(piece, _source.Length - start) : held.Length;
-            using var window = held.IsEmpty ? _source.GetWindow(start, length) : new PdfWindow(held, start, rented: null);
+            using var window = held.IsEmpty ? _source.GetWindow(start, length) : new PdfWindow(held, start);
             piece = held.IsEmpty ? Math.Min(piece * 8, ScanChunkSize) : piece;
             held = default;
             var span = window.Memory.Span;

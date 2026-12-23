@@ -336,7 +336,7 @@ internal sealed partial class PdfFileReader
                 // value no section read so far places, or what the values read give.
                 var file = UnreadValue(dictionary, out var unreadCut) is { } unplaced && unreadCut is null
                     ? unplaced
-                    : FaultBesideCut(dictionary, null, out _);
+                    : FaultBesideCut(dictionary, out _);
                 section.Fault = file ?? lengthFault;
                 return file is null ? CutByValue(section, past, dictionary, absolute, checkOnly) : XRefSectionState.Malformed;
             }
@@ -375,7 +375,7 @@ internal sealed partial class PdfFileReader
                 ? xrefStream
                 : null;
             var besideCut = candidate || checkOnly ? _diagnostics.GetMarkWithDecodingReports() : default;
-            var file = FaultBesideCut(dictionary, judged, out var holds);
+            var file = FaultBesideCut(dictionary, out var holds, judged);
 
             if (checkOnly)
             {
@@ -1195,11 +1195,11 @@ internal sealed partial class PdfFileReader
     /// that cannot be read is one a guard cut.
     /// </remarks>
     /// <param name="dictionary">The stream's dictionary.</param>
-    /// <param name="stream">The stream, whose data's extent is the file's, or null when it is not.</param>
     /// <param name="held">
     /// The most rows the data holds, where the fault is that it holds fewer than the section declares; null otherwise.
     /// </param>
-    private string? FaultBesideCut(PdfDictionary dictionary, PdfStream? stream, out long? held)
+    /// <param name="stream">The stream, whose data's extent is the file's, or null when it is not.</param>
+    private string? FaultBesideCut(PdfDictionary dictionary, out long? held, PdfStream? stream = null)
     {
         held = null;
 
@@ -1260,7 +1260,7 @@ internal sealed partial class PdfFileReader
                 return UndecodedFault(stream);
             }
 
-            if (NumberingFault(null, null, size?.AsInteger(), out _) is { } sizeFault)
+            if (SizeFault(size?.AsInteger()) is { } sizeFault)
             {
                 return sizeFault;
             }
@@ -1271,7 +1271,7 @@ internal sealed partial class PdfFileReader
         {
             if (index is not PdfArray ranges || PairsFault(ranges) is not null)
             {
-                return NumberingFault(dictionary.GetRaw(PdfName.Index), index, null, out _);
+                return RangesFault(dictionary.GetRaw(PdfName.Index)!, index, out _);
             }
 
             declared = 0;
@@ -1750,8 +1750,23 @@ internal sealed partial class PdfFileReader
         // The /Index is resolved from what was written: either is null only when the dictionary has none to read.
         if (written is null || index is null)
         {
-            return size is null or < 0 ? "it has no /Index, and its /Size gives no count of objects" : null;
+            return SizeFault(size);
         }
+
+        return RangesFault(written, index, out subsections);
+    }
+
+    /// <summary>Says what is wrong with the <c>/Size</c> of a stream that has no <c>/Index</c>, or null when it numbers the rows.</summary>
+    private static string? SizeFault(long? size) =>
+        size is null or < 0 ? "it has no /Index, and its /Size gives no count of objects" : null;
+
+    /// <summary>
+    /// Says what is wrong with the <c>/Index</c> written as <paramref name="written"/> and resolved to
+    /// <paramref name="index"/>, or null, giving its <paramref name="subsections"/>.
+    /// </summary>
+    private static string? RangesFault(PdfObject written, PdfObject index, out long[] subsections)
+    {
+        subsections = [];
 
         if (index is not PdfArray ranges)
         {

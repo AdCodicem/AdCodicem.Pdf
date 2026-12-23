@@ -32,8 +32,11 @@ internal struct OperationMonitor
     /// an operation so at each of its checks in turn.
     /// </param>
     public OperationMonitor(IProgress<PdfProgress>? progress, CancellationToken cancellationToken, long cancelAtCheck = 0)
+        : this(cancelAtCheck, cancellationToken) => _progress = progress;
+
+    /// <summary>Initializes a monitor that reports no progress.</summary>
+    private OperationMonitor(long cancelAtCheck, CancellationToken cancellationToken)
     {
-        _progress = progress;
         _cancellationToken = cancellationToken;
         _cancelAtCheck = cancelAtCheck;
     }
@@ -45,7 +48,7 @@ internal struct OperationMonitor
     /// Gives a copy that checks the same token, and cancels at the same check, but reports no progress: work an operation does
     /// inside another's stage — a validation's rule that classifies changes — reports none of its own.
     /// </summary>
-    public readonly OperationMonitor WithoutProgress() => new(null, _cancellationToken, _cancelAtCheck) { Checks = Checks };
+    public readonly OperationMonitor WithoutProgress() => new(_cancelAtCheck, _cancellationToken) { Checks = Checks };
 
     /// <summary>
     /// Takes up the count of checks a stage run under a copy of this monitor reached — a revision's view opened within a

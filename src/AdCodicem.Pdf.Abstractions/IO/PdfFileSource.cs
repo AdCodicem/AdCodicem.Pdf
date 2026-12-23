@@ -243,7 +243,7 @@ public abstract class PdfFileSource : IDisposable
 
         if (TryGetMemory(offset, available, out var memory))
         {
-            return new PdfWindow(memory, offset, rented: null);
+            return new PdfWindow(memory, offset);
         }
 
         var buffer = ArrayPool<byte>.Shared.Rent(available);
