@@ -43,7 +43,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <c>/Info</c> holds a value, it takes the empty one's place. A value <c>/Info</c> gives the packet replaces only what the
 /// packet read of the property: a language alternative keeps its items in other languages, the value written as its
 /// <c>x-default</c> item and in any item that held the value replaced, and <c>dc:creator</c>, held as more than one item, is written item by item, <c>/Author</c>'s value
-/// split at each <c>"; "</c>, as the reader joins them (<see cref="XmpPacketWriter.Edit"/>). An entry cleared or removed
+/// split at each <c>"; "</c>, as the reader joins them (<see cref="XmpPacketWriter.Edit"/>); an entry an assembly's
+/// information gives replaces the base part's in every language. An entry cleared or removed
 /// takes the whole property out, its other languages with it, which would otherwise read as its value.
 /// </para>
 /// <para>
@@ -178,7 +179,8 @@ internal static class MetadataPlanner
     /// caller set, <paramref name="packet"/> for the packet they set, reporting into <paramref name="diagnostics"/>. The
     /// caller's dictionary replaces the base part's whole: each entry it gives is a change, whatever value the base part
     /// held, and an entry the base part's packet holds counts as one the file held, so that an entry the caller leaves out
-    /// is taken out of the packet too.
+    /// is taken out of the packet too, and one they give replaces the packet's property in every language, unless
+    /// <paramref name="packet"/> changed it.
     /// </summary>
     /// <param name="pdf20">Whether the document is written in PDF 2.0.</param>
     /// <param name="info">The dictionary the document is written with: the caller's, or the base part's.</param>
@@ -563,7 +565,7 @@ internal static class MetadataPlanner
     /// <summary>The settling of each entry, and what it leaves to write.</summary>
     private sealed class State(bool pdf20, bool infoTouched, bool xmpTouched, PdfDictionary? info, string?[] fileValues, bool[] fileHeld, string?[] filePacketValues, XmpPacket? packet)
     {
-        private readonly List<KeyValuePair<XmpPropertyInfo, string>> _added = [];
+        private readonly List<XmpEdit> _added = [];
         private readonly List<XmpSpan> _removed = [];
         private readonly Dictionary<PdfName, PdfObject?> _infoChanges = [];
         private readonly List<string> _moved = [];
@@ -626,7 +628,8 @@ internal static class MetadataPlanner
             var xmpChanged = xmpTouched && (PacketChanged?[(int)property.Property] ?? (inXmp && filePacketValues[(int)property.Property] != xmpText));
 
             // An empty first value leads nothing, changed or not: /Info's value takes its place below, the packet's other
-            // languages kept and its places after the first, which XMP does not admit, taken out with it.
+            // languages kept, unless an assembly's information replaces a property the caller's packet left alone, and its
+            // places after the first, which XMP does not admit, taken out with it.
             if (inInfo && xmpChanged && inXmp)
             {
                 // The caller changed this property of the packet: the dictionary takes its value — XMP leading where the caller
@@ -661,7 +664,25 @@ internal static class MetadataPlanner
                 var cleared = empty && changed;
                 var spans = !empty || cleared ? packet?.SpansOf(property.Property) ?? [] : [];
 
-                if (!equal && (!empty || spans.Count > 0))
+                // Text the packet holds past an empty first value is cleared with it. Where the caller's packet is what gave
+                // that text, the two edits disagree, and the packet leads, as over an entry left out.
+                var clearsText = cleared && packet is not null && HoldsText(packet, property.Property);
+
+                if (clearsText && xmpChanged)
+                {
+                    _conflicts.Add($"{key} cleared, {property.QualifiedName} changed");
+                    Drop(property, key, drop, _emptied);
+                    return;
+                }
+
+                // An assembly's information replaces the base part's whole, translations included, but for a property the
+                // caller's own packet changed.
+                var whole = PacketChanged is not null && infoTouched && !xmpChanged;
+                var replacesText = whole && !empty && packet is not null
+                    && (spans.Count > 1 || packet.OtherLanguagesOf(property.Property).Count > 0
+                        || (property.Form == XmpValueForm.LanguageAlternative && packet.ItemCountOf(property.Property) > 1));
+
+                if ((!equal || clearsText || replacesText) && (!empty || spans.Count > 0))
                 {
                     foreach (var span in spans)
                     {
@@ -670,7 +691,7 @@ internal static class MetadataPlanner
 
                     if (!empty)
                     {
-                        _added.Add(new(property, property.Form == XmpValueForm.Date ? infoDate.ToXmp() : infoText));
+                        _added.Add(new(property, property.Form == XmpValueForm.Date ? infoDate.ToXmp() : infoText, whole));
                     }
 
                     if (!pdf20 || property.StaysInInfo || changed)
@@ -847,7 +868,7 @@ internal static class MetadataPlanner
                 newInfo = newInfo.Count > 0 ? newInfo : null;
             }
 
-            _added.Sort(static (left, right) => left.Key.Property.CompareTo(right.Key.Property));
+            _added.Sort(static (left, right) => left.Property.Property.CompareTo(right.Property.Property));
             return new MetadataSettlement(infoReplaced, newInfo, _removed, _added);
         }
 
