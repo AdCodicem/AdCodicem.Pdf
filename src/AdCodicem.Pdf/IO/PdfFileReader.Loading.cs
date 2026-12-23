@@ -584,7 +584,6 @@ internal sealed partial class PdfFileReader
                     }
                 }
 
-
                 if (parsed is PdfStream read)
                 {
                     CountParsed(Math.Clamp(read.Data.Position - offset, 0, parser.Position), read.Data.Length);
@@ -2531,7 +2530,6 @@ internal sealed partial class PdfFileReader
             var roundWhole = expansionCuts == _expansionCuts;
             var whole = before.WalkCuts == _walkCuts && roundWhole;
 
-
             if (contents is null && hidden && whole)
             {
                 _objectStreamsHiddenByGuard.Add(number);
@@ -3026,8 +3024,8 @@ internal sealed partial class PdfFileReader
 
             var data = Filters.PdfFilterPipeline.Decode(
                 stream, diagnostics, stream.Data.LimitGuard, endHidden: false, reachedBefore: false, discard: false,
-                out var leftEncoded, out var cutByGuard, out var undecoded, out var produced);
-            reader.CountObjectStream(number, stream.Data.Length + produced);
+                out var leftEncoded, out var cutByGuard, out var undecoded, out var produced, out var searched);
+            reader.CountObjectStream(number, stream.Data.Length + produced + searched);
 
             // Data the guard on filters left encoded holds none of the stream's objects, as data a guard cut before /First.
             if (leftEncoded)

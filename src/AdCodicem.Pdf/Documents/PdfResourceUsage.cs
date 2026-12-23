@@ -37,8 +37,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// <b>When it does not know, it keeps.</b> A page whose content the reader does not decode whole keeps every resource it was given,
 /// and is reported (<see cref="PdfOperationCode.ResourcesKept"/>); any other content it does not decode, whose names may reach
-/// further, the <see cref="PdfReaderLimits.MaxContentCheckLength"/> spent, or more names that reach further than
-/// <see cref="MaxSpread"/> holds, stop the pruning of the part there.
+/// further, the <see cref="PdfReaderLimits.MaxContentCheckLength"/> spent, more names that reach further than
+/// <see cref="MaxSpread"/> holds, or more holders on a page than <see cref="MaxHeld"/> does, stop the pruning of the part there.
 /// </para>
 /// <para>
 /// <b>What it costs.</b> Everything done as often as the file says is weighed as it is done (<see cref="Weigh"/>): content read
@@ -52,6 +52,12 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     /// dozen such names, a structure's tags most. It bounds no reading: past it, the part's resources are kept, and reported.
     /// </summary>
     internal const int MaxSpread = 64 * 1024;
+
+    /// <summary>
+    /// The most a page's holders take at once, by what <see cref="HolderCost"/> and <see cref="HeldCategoryCost"/> say: some
+    /// thirty thousand forms one page leads to. It bounds no reading either: past it, the part's resources are kept, and reported.
+    /// </summary>
+    internal const int MaxHeld = 64 * 1024 * 1024;
 
     private const int NameCost = 16;
 
@@ -159,6 +165,9 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     /// <summary>What a default appearance is read under: it gives no resource, so that every name it holds reaches further.</summary>
     private readonly Holder _nowhere = new(default, new PdfDictionary(), []);
 
+    /// <summary>What the holders of the page being pruned take (<see cref="MaxHeld"/>).</summary>
+    private long _held;
+
     /// <summary>Whether the content of the page being pruned was reported not read whole.</summary>
     private bool _reported;
 
@@ -182,6 +191,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
 
         _page = index;
         _reported = false;
+        _held = 0;
 
         (_listed, _listedBefore) = (_listedBefore, _listed);
         _listed.Clear();
@@ -451,6 +461,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
         var resources = Load(Raw(holder, PdfName.Resources), out _) as PdfDictionary ?? new PdfDictionary();
         var categories = new List<Category>(CategoryNames.Length);
         Weigh(HolderCost);
+        _held += HolderCost;
 
         foreach (var (key, value) in resources)
         {
@@ -463,12 +474,18 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
             {
                 // A bit each, and what is written of it as it is kept.
                 Weigh(HeldCategoryCost + category.Count);
+                _held += HeldCategoryCost + (category.Count / 8);
                 categories.Add(category);
             }
             else
             {
                 Weigh(WeightOf(key, value));
             }
+        }
+
+        if (_held > MaxHeld)
+        {
+            Stop("the page leads to more forms, patterns and fonts than are held at once");
         }
 
         var held = new Holder(id, resources, _stopped ? [] : [.. categories]);
@@ -574,8 +591,8 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
             return false;
         }
 
-        var whole = PdfFilterPipeline.TryDecodeWhole(stream, out var decoded, out var produced);
-        Weigh(produced);
+        var whole = PdfFilterPipeline.TryDecodeWhole(stream, out var decoded, out var cost);
+        Weigh(cost);
 
         if (_stopped)
         {

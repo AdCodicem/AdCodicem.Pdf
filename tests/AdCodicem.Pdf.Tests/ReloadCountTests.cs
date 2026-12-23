@@ -69,6 +69,22 @@ public class ReloadCountTests
     }
 
     [Fact]
+    public void An_object_stream_decoded_again_costs_what_looking_for_a_line_ending_spent()
+    {
+        // Stored line feeds, none of which makes the checksum agree.
+        var padding = new string('\n', 80) + new string(' ', 17 * 1024 * 1024);
+        var bytes = Document()
+            .Stream(4, "/Type /ObjStm /N 3 /First 15 /Filter /FlateDecode", Damaged("10 0 11 4 12 8 [1] [2] [3] " + padding))
+            .Stream(5, "/Type /ObjStm /N 2 /First 10 /Filter /FlateDecode", Damaged("20 0 21 4 [4] [5] " + padding))
+            .BuildClassic(rootNumber: 1, includeXRef: false);
+        using var document = new PdfReader().Open(bytes);
+        document.Reader.CountReloads();
+        _ = Load(document, [10, 20, 11, 21]);
+
+        Load(document, [12]).Should().BeGreaterThan(60L * 2 * padding.Length);
+    }
+
+    [Fact]
     public void Counting_ended_tells_nothing_more()
     {
         var builder = Document();
@@ -99,6 +115,20 @@ public class ReloadCountTests
         }
 
         return document.Reader.ReloadingCost - before;
+    }
+
+    private static byte[] Damaged(string text)
+    {
+        using var encoded = new MemoryStream();
+
+        using (var zlib = new ZLibStream(encoded, CompressionLevel.NoCompression, leaveOpen: true))
+        {
+            zlib.Write(Encoding.ASCII.GetBytes(text));
+        }
+
+        var data = encoded.ToArray();
+        data[^1] ^= 1;
+        return data;
     }
 
     private static (string Encoded, int Deflated, int Decoded) Pack(string header, string members)

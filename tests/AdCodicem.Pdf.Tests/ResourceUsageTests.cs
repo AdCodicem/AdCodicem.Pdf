@@ -507,6 +507,39 @@ public class ResourceUsageTests
         output.Length.Should().BeLessThan(5_000_000, "the pages left keep the category by its reference");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Looking_for_the_line_ending_that_makes_a_checksum_agree_is_weighed(bool damaged)
+    {
+        // Eighty stored line feeds, each a candidate that decodes the megabyte after it again: some 64 decodings for one.
+        byte[] plain = [.. Enumerable.Repeat((byte)'\n', 80), .. Enumerable.Repeat((byte)' ', 1 << 20), .. "/F1 1 Tf"u8];
+        using var encoded = new MemoryStream();
+
+        using (var zlib = new ZLibStream(encoded, CompressionLevel.NoCompression, leaveOpen: true))
+        {
+            zlib.Write(plain);
+        }
+
+        var data = encoded.ToArray();
+        data[^1] ^= (byte)(damaged ? 1 : 0);
+        var builder = new TestPdfBuilder().WithObject(1, Catalog).WithObject(5, Font)
+            .WithObject(2, "<< /Type /Pages /Count 2 /MediaBox [0 0 9 9] /Kids [3 0 R 4 0 R] >>")
+            .Stream(6, "/Filter /FlateDecode", data);
+
+        for (var page = 3; page < 5; page++)
+        {
+            builder.WithObject(page, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Font << /F1 5 0 R /F2 5 0 R >> >> >>");
+        }
+
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 20_000_000 } }).Open(builder.BuildClassic(rootNumber: 1));
+
+        using var extracted = Extract(document, out var report);
+
+        report.Entries.Count(entry => entry.Code == PdfOperationCode.ResourcesKept).Should().Be(damaged ? 1 : 0);
+        Names(Resources(extracted, page: 1)).Should().Be(damaged ? "Font/F1 Font/F2" : "Font/F1");
+    }
+
     /// <summary>
     /// Work many holders, annotations or pages repeat over one shared object: weighed as it is done, so that the bound ends it, or
     /// done once. Each shape would otherwise list, queue, decode or write some hundred million things from a small file.
@@ -647,6 +680,37 @@ public class ResourceUsageTests
                 builder.WithObject(10 + i, $"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] {entries} >>");
             }
         }
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public void A_page_that_leads_to_more_holders_than_are_held_at_once_ends_the_pruning(int pages, bool stopped)
+    {
+        // As many as the bound holds and some more, on one page or over two.
+        const int fonts = (PdfResourceUsage.MaxHeld / 1024) + 100;
+        var builder = new TestPdfBuilder().WithObject(1, Catalog).WithObject(5, Font)
+            .WithObject(2, $"<< /Type /Pages /Count {pages} /MediaBox [0 0 9 9] /Kids [{string.Concat(Enumerable.Range(0, pages).Select(i => $"{10 + i} 0 R "))}] >>");
+
+        for (var page = 0; page < pages; page++)
+        {
+            var own = Enumerable.Range(0, fonts).Where(i => i % pages == page).ToList();
+            builder.WithObject(10 + page, $"<< /Type /Page /Parent 2 0 R /Contents {20 + page} 0 R /Resources << /ExtGState << /unused 5 0 R >> /Font << {string.Concat(own.Select(i => $"/F{i} {100 + i} 0 R "))}>> >> >>")
+                .WithObject(20 + page, Stream("", string.Concat(own.Select(i => $"/F{i} "))));
+        }
+
+        for (var i = 0; i < fonts; i++)
+        {
+            builder.WithObject(100 + i, "<< /Subtype /Type3 /CharProcs << >> >>");
+        }
+
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        using var extracted = Extract(document, out var report);
+
+        report.Entries.Count(entry => entry.Code == PdfOperationCode.ResourcesKept).Should().Be(stopped ? 1 : 0);
+        Resources(extracted).ContainsKey(PdfName.Get("ExtGState")).Should().Be(stopped);
+        document.Diagnostics.Should().BeEmpty();
     }
 
     [Fact]

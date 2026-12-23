@@ -60,12 +60,13 @@ internal static class LineEndingRepair
     /// <param name="buffer">A buffer to decode into, whose contents are discarded.</param>
     /// <param name="index">Where in <paramref name="data"/> the byte the edit is made at lies; -1 when none was found.</param>
     /// <param name="edit">The edit found, or <see cref="LineEndingEdit.None"/>.</param>
+    /// <param name="spent">What the search spent, as <paramref name="budget"/> counts it.</param>
     /// <returns>Whether an edit was found within the budget.</returns>
     public static bool TryFind(
-        ReadOnlyMemory<byte> data, int searchEnd, long budget, int maxLength, byte[] buffer, out int index, out LineEndingEdit edit)
+        ReadOnlyMemory<byte> data, int searchEnd, long budget, int maxLength, byte[] buffer, out int index, out LineEndingEdit edit, out long spent)
     {
         var end = Math.Min(searchEnd, data.Length);
-        long spent = 0;
+        spent = 0;
         Span<LineEndingEdit> edits = stackalloc LineEndingEdit[2];
 
         for (var i = ZlibHeaderLength; i < end; i++)

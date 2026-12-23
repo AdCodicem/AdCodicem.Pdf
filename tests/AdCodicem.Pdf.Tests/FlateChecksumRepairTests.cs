@@ -468,11 +468,12 @@ public class FlateChecksumRepairTests
         var spent = LineEndingRepair.CandidateCost + damaged.Length + 1 + plain.Length;
         var buffer = new byte[1024];
 
-        LineEndingRepair.TryFind(damaged, damaged.Length, spent, int.MaxValue, buffer, out var index, out var edit).Should().BeTrue();
-        LineEndingRepair.TryFind(damaged, damaged.Length, spent - 1, int.MaxValue, buffer, out var none, out var noEdit).Should().BeFalse();
+        LineEndingRepair.TryFind(damaged, damaged.Length, spent, int.MaxValue, buffer, out var index, out var edit, out var counted).Should().BeTrue();
+        LineEndingRepair.TryFind(damaged, damaged.Length, spent - 1, int.MaxValue, buffer, out var none, out var noEdit, out _).Should().BeFalse();
 
         index.Should().Be(10);
         edit.Should().Be(LineEndingEdit.CarriageReturnInserted);
+        counted.Should().Be(spent);
         none.Should().Be(-1);
         noEdit.Should().Be(LineEndingEdit.None);
     }
@@ -493,7 +494,7 @@ public class FlateChecksumRepairTests
         byte[] damaged = [.. EmptyDynamicBlock];
         damaged[2] = 0x0A;
 
-        var found = LineEndingRepair.TryFind(damaged, damaged.Length, long.MaxValue, int.MaxValue, new byte[1024], out var index, out var edit);
+        var found = LineEndingRepair.TryFind(damaged, damaged.Length, long.MaxValue, int.MaxValue, new byte[1024], out var index, out var edit, out _);
 
         found.Should().BeTrue();
         index.Should().Be(2);
@@ -510,8 +511,8 @@ public class FlateChecksumRepairTests
         damaged[2] = 0x0A;
         var buffer = new byte[1024];
 
-        var withinOne = LineEndingRepair.TryFind(damaged, damaged.Length, LineEndingRepair.CandidateCost, int.MaxValue, buffer, out var index, out _);
-        var withinTwo = LineEndingRepair.TryFind(damaged, damaged.Length, 3L * LineEndingRepair.CandidateCost, int.MaxValue, buffer, out _, out _);
+        var withinOne = LineEndingRepair.TryFind(damaged, damaged.Length, LineEndingRepair.CandidateCost, int.MaxValue, buffer, out var index, out _, out _);
+        var withinTwo = LineEndingRepair.TryFind(damaged, damaged.Length, 3L * LineEndingRepair.CandidateCost, int.MaxValue, buffer, out _, out _, out _);
 
         withinOne.Should().BeFalse();
         index.Should().Be(-1);
