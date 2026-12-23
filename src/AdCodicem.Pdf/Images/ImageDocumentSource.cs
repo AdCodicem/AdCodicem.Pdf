@@ -92,7 +92,13 @@ internal sealed class ImageDocumentSource(PdfFileSource file, ReadOnlyMemory<byt
     /// <summary>Reads computed data from <paramref name="offset"/> on, from what is open of it or else opened now.</summary>
     private int ReadComputed(int index, long offset, Span<byte> buffer)
     {
-        var at = _reading.FindIndex(reading => reading.Segment == index);
+        var at = _reading.Count - 1;
+
+        while (at >= 0 && _reading[at].Segment != index)
+        {
+            at--;
+        }
+
         var reading = at >= 0 ? _reading[at] : new ComputedReading(index, segments[index].Data!, file);
 
         if (at >= 0)

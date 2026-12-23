@@ -3,6 +3,10 @@ using AdCodicem.Pdf.IO;
 namespace AdCodicem.Pdf.Images;
 
 /// <summary>Reads the pieces of an image file one after another, forward, as the one stream they make.</summary>
+/// <remarks>
+/// A read is filled as long as the pieces go on: what decodes them is asked for the same bytes at the same calls, however the
+/// caller's stream splits its own.
+/// </remarks>
 /// <param name="file">The image file, which this stream does not own.</param>
 /// <param name="pieces">The pieces, each in the file.</param>
 internal sealed class ImagePieceStream(PdfFileSource file, ImagePieces pieces) : ForwardStream
@@ -13,21 +17,30 @@ internal sealed class ImagePieceStream(PdfFileSource file, ImagePieces pieces) :
     /// <inheritdoc/>
     public override int Read(Span<byte> buffer)
     {
-        while (_piece < pieces.Count && !buffer.IsEmpty)
+        var total = 0;
+
+        while (_piece < pieces.Count && total < buffer.Length)
         {
             var (offset, length, _) = pieces[_piece];
 
-            if (_into < length)
+            if (_into == length)
             {
-                var read = file.Read(offset + _into, buffer[..(int)Math.Min(buffer.Length, length - _into)]);
-                _into += read;
-                return read;
+                _piece++;
+                _into = 0;
+                continue;
             }
 
-            _piece++;
-            _into = 0;
+            var read = file.Read(offset + _into, buffer.Slice(total, (int)Math.Min(buffer.Length - total, length - _into)));
+
+            if (read == 0)
+            {
+                break;
+            }
+
+            _into += read;
+            total += read;
         }
 
-        return 0;
+        return total;
     }
 }

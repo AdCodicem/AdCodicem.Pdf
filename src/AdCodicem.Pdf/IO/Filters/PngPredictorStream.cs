@@ -5,7 +5,7 @@ namespace AdCodicem.Pdf.IO.Filters;
 
 /// <summary>
 /// Predicts the samples written to it before a compressor takes them: each row as PNG's Paeth filter does, the byte that names
-/// it first, which <c>FlateDecode</c> undoes with a <c>/Predictor</c> of 15. Two rows are held.
+/// it first, which <c>FlateDecode</c> undoes with a <c>/Predictor</c> of 15. Two rows are held, and what is predicted.
 /// </summary>
 /// <remarks>
 /// One filter for every row, where PNG's encoders try the five of them on each: Paeth takes the nearest of the left, the upper
@@ -13,12 +13,16 @@ namespace AdCodicem.Pdf.IO.Filters;
 /// </remarks>
 internal sealed class PngPredictorStream : Stream
 {
+    /// <summary>How much is handed to the compressor at once, where rows are shorter: a call to it costs more than a short row.</summary>
+    private const int BlockLength = 16 * 1024;
+
     private readonly Stream _compressor;
     private readonly int _pixel;
     private readonly int _length;
     private byte[] _row;
     private byte[] _above;
     private byte[] _predicted;
+    private int _pending;
     private int _held;
 
     /// <summary>Initializes the stream over <paramref name="compressor"/>, which it disposes of.</summary>
@@ -29,7 +33,7 @@ internal sealed class PngPredictorStream : Stream
         _length = checked((int)rows.Length);
         _row = ArrayPool<byte>.Shared.Rent(_length);
         _above = ArrayPool<byte>.Shared.Rent(_length);
-        _predicted = ArrayPool<byte>.Shared.Rent(_length + 1);
+        _predicted = ArrayPool<byte>.Shared.Rent(Math.Max(_length + 1, BlockLength));
         _above.AsSpan(0, _length).Clear();
     }
 
@@ -71,8 +75,13 @@ internal sealed class PngPredictorStream : Stream
 
             if (_held == _length)
             {
+                if (_pending > _predicted.Length - _length - 1)
+                {
+                    HandOver();
+                }
+
                 Predict();
-                _compressor.Write(_predicted, 0, _length + 1);
+                _pending += _length + 1;
                 (_row, _above) = (_above, _row);
                 _held = 0;
             }
@@ -82,7 +91,7 @@ internal sealed class PngPredictorStream : Stream
     /// <inheritdoc/>
     public override void Flush()
     {
-        // A row goes to the compressor whole, and the compressor's end is its writer's to say.
+        // Rows go to the compressor whole, and the compressor's end is its writer's to say.
     }
 
     /// <inheritdoc/>
@@ -99,22 +108,35 @@ internal sealed class PngPredictorStream : Stream
     {
         if (disposing && _row.Length > 0)
         {
-            ArrayPool<byte>.Shared.Return(_row);
-            ArrayPool<byte>.Shared.Return(_above);
-            ArrayPool<byte>.Shared.Return(_predicted);
-            (_row, _above, _predicted) = ([], [], []);
-            _compressor.Dispose();
+            try
+            {
+                HandOver();
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(_row);
+                ArrayPool<byte>.Shared.Return(_above);
+                ArrayPool<byte>.Shared.Return(_predicted);
+                (_row, _above, _predicted) = ([], [], []);
+                _compressor.Dispose();
+            }
         }
 
         base.Dispose(disposing);
+    }
+
+    private void HandOver()
+    {
+        _compressor.Write(_predicted, 0, _pending);
+        _pending = 0;
     }
 
     private void Predict()
     {
         var row = _row.AsSpan(0, _length);
         var above = _above.AsSpan(0, row.Length);
-        var predicted = _predicted.AsSpan(1, row.Length);
-        _predicted[0] = 4;
+        var predicted = _predicted.AsSpan(_pending + 1, row.Length);
+        _predicted[_pending] = 4;
 
         for (var i = 0; i < Math.Min(_pixel, row.Length); i++)
         {

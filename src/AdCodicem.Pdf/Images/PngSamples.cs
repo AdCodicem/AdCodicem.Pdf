@@ -30,7 +30,7 @@ internal sealed class PngSamples : ForwardStream
         _opacities = opacities;
         _length = checked((int)rows.Length);
         _given = _length;
-        _pixels = ArrayPool<byte>.Shared.Rent(checked((int)image.Row));
+        _pixels = image.Interlaced ? ArrayPool<byte>.Shared.Rent(checked((int)image.Row)) : [];
         _samples = ArrayPool<byte>.Shared.Rent(_length);
         _passes = new PngRows[image.Passes.Length];
 
@@ -67,22 +67,30 @@ internal sealed class PngSamples : ForwardStream
     /// <inheritdoc/>
     public override int Read(Span<byte> buffer)
     {
-        if (_given == _length)
+        var read = 0;
+
+        // As many rows as fit: an image a pixel wide would otherwise cost what is around a read for each of its bytes.
+        while (read < buffer.Length)
         {
-            if (_row == _image.Height)
+            if (_given == _length)
             {
-                return 0;
+                if (_row == _image.Height)
+                {
+                    break;
+                }
+
+                MakeRow();
+                _row++;
+                _given = 0;
             }
 
-            MakeRow();
-            _row++;
-            _given = 0;
+            var count = Math.Min(buffer.Length - read, _length - _given);
+            _samples.AsSpan(_given, count).CopyTo(buffer[read..]);
+            _given += count;
+            read += count;
         }
 
-        var count = Math.Min(buffer.Length, _length - _given);
-        _samples.AsSpan(_given, count).CopyTo(buffer);
-        _given += count;
-        return count;
+        return read;
     }
 
     /// <inheritdoc/>
@@ -95,7 +103,11 @@ internal sealed class PngSamples : ForwardStream
                 pass.Dispose();
             }
 
-            ArrayPool<byte>.Shared.Return(_pixels);
+            if (_pixels.Length > 0)
+            {
+                ArrayPool<byte>.Shared.Return(_pixels);
+            }
+
             ArrayPool<byte>.Shared.Return(_samples);
             (_pixels, _samples) = ([], []);
         }

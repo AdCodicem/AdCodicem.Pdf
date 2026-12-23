@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Globalization;
-using System.IO.Compression;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
@@ -55,6 +54,15 @@ internal sealed class PngContainer
     /// blank ones made follow a number the file states.
     /// </summary>
     private const int GreatestRatio = 1032;
+
+    /// <summary>
+    /// How many rows are held at once at most while samples are made and written: two a pass of an interlaced image, the row put
+    /// together and its samples, for the colors and for the opacity, and three to predict them.
+    /// </summary>
+    private const int RowsHeld = 20;
+
+    /// <summary>What the rows held may take under any guard: a caller who bounds what a stream decodes to closely does not bound these.</summary>
+    private const int RowsAlwaysHeld = 1024 * 1024;
 
     private static ReadOnlySpan<byte> Signature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
@@ -339,7 +347,9 @@ internal sealed class PngContainer
         {
             if (_cursor.TryRead(segment.AsSpan(0, count)))
             {
-                _exif = ExifData.Read(segment.AsSpan(0, count));
+                // The data alone, which PNG asks for, or after what a JPEG file puts before it.
+                var data = segment.AsSpan(0, count);
+                _exif = ExifData.Read(data.StartsWith("Exif\0\0"u8) ? data[6..] : data);
             }
         }
         finally
@@ -385,11 +395,11 @@ internal sealed class PngContainer
                 : $"The PNG file {why}: its data was kept, and the opacity of its pixels written beside it.");
         }
 
-        if (_truncated || (made && check && !PngRows.AreWhole(_file, image, cancellationToken)))
+        if (made ? check && !PngRows.AreWhole(_file, image, cancellationToken) : _truncated)
         {
             Report(PdfOperationCode.ImageDataTruncated, made
                 ? "The PNG file ends before its image does, or its data is damaged: what it holds of it was carried, the rest left blank."
-                : "The PNG file ends before its image does: what it holds of it was carried.");
+                : "The PNG file ends before its last chunk: what it holds of its image was carried.");
         }
 
         ReportLeftOut();
@@ -406,7 +416,7 @@ internal sealed class PngContainer
                 : string.Create(CultureInfo.InvariantCulture, $"<</Predictor 15/Colors {channels}/BitsPerComponent {_bits}/Columns {_width}>>"),
             BitsPerComponent = _bits,
             ColorSpace = colors == 1 ? "DeviceGray" : "DeviceRGB",
-            Profile = _profile is { } profile ? ReadProfile(profile.Offset, profile.Length, colors) : null,
+            Profile = _profile is { } profile ? ReadProfile(profile.Offset, profile.Length, colors, cancellationToken) : null,
             Palette = _type == Indexed ? _palette : null,
             ColorKey = key,
             SoftMask = alpha ? new ImageSoftMask(PngSamples.Opacity(image), _bits) : partial ? new ImageSoftMask(PngSamples.Opacity(image, opacities), 8) : null,
@@ -417,9 +427,9 @@ internal sealed class PngContainer
         };
     }
 
-    /// <summary>Holds what the samples take to the guard on what a stream decodes to, and to what the data can decode to.</summary>
+    /// <summary>Holds what the samples take, and the rows held of them, to the guard on what a stream decodes to, and the samples to what the data can decode to.</summary>
     /// <exception cref="PdfImageException">The data cannot decode to the samples the header says.</exception>
-    /// <exception cref="PdfLimitExceededException">The samples pass the guard.</exception>
+    /// <exception cref="PdfLimitExceededException">The samples pass the guard, or the rows held of them.</exception>
     private void CheckLength(PngImage image, bool partial)
     {
         var most = Math.Max(image.DecodedLength, partial ? (long)_width * _height : 0);
@@ -433,6 +443,13 @@ internal sealed class PngContainer
         if (image.DecodedLength > _data.Length * GreatestRatio)
         {
             throw Damaged(string.Create(CultureInfo.InvariantCulture, $"its data is too short for {_width} by {_height} pixels"));
+        }
+
+        var held = Math.Max(image.Row, partial ? _width : 0) * RowsHeld;
+
+        if (held > Math.Max(bound, RowsAlwaysHeld))
+        {
+            throw _guard.Refusal(PdfLimit.DecodedStream, $"The rows held of a PNG image that must be encoded otherwise take {CountText.Bytes(held)}, past {CountText.Bytes(bound)}.");
         }
     }
 
@@ -478,7 +495,7 @@ internal sealed class PngContainer
     {
         if (_coded || (_calibrated && !_standard && _profile is null))
         {
-            Report(PdfOperationCode.ImageCalibrationIgnored, "The PNG file says what its colors are by a gamma, chromaticities or code points: they were not carried, and its samples were given the device color space of their components.");
+            Report(PdfOperationCode.ImageCalibrationIgnored, "The PNG file says what its colors are by a gamma, chromaticities or code points: they were not carried, and its samples have the color space of its profile, or else the device color space of their components.");
         }
 
         if (_animated)
@@ -497,7 +514,7 @@ internal sealed class PngContainer
     /// that cannot be used.
     /// </summary>
     /// <exception cref="PdfLimitExceededException">The profile passes the guard on what a stream decodes to.</exception>
-    private IccProfile? ReadProfile(long offset, long length, int components)
+    private IccProfile? ReadProfile(long offset, long length, int components, CancellationToken cancellationToken)
     {
         // The name, 79 bytes at most, a zero, and the compression method.
         Span<byte> start = stackalloc byte[81];
@@ -512,7 +529,7 @@ internal sealed class PngContainer
             var data = new ImagePieces(_guard);
             data.Add(offset + named + 2, length - named - 2);
             Span<byte> header = stackalloc byte[IccProfile.HeaderLength];
-            var (read, whole) = Inflate(data, header);
+            var (read, whole) = Inflate(data, header, cancellationToken);
             profile = IccProfile.Read(header[..read], data, whole, components, out why) is { } found ? found with { Filter = "FlateDecode" } : null;
         }
 
@@ -526,50 +543,34 @@ internal sealed class PngContainer
 
     /// <summary>Reads the start of a profile into <paramref name="header"/>, and counts the profile's bytes up to the length it states.</summary>
     /// <returns>How many bytes of the header were read, and how many bytes the profile has.</returns>
-    private (int Header, long Length) Inflate(ImagePieces data, Span<byte> header)
+    private (int Header, long Length) Inflate(ImagePieces data, Span<byte> header, CancellationToken cancellationToken)
     {
-        using var inflater = new ZLibStream(new ImagePieceStream(_file, data), CompressionMode.Decompress);
-        var buffer = ArrayPool<byte>.Shared.Rent(16 * 1024);
+        using var inflater = new PngInflater(_file, data);
         var read = 0;
-        long total = 0;
 
-        try
+        while (read < header.Length && inflater.Read(header[read..]) is > 0 and var count)
         {
-            read = inflater.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
-            total = read;
-
-            if (read < header.Length)
-            {
-                return (read, total);
-            }
-
-            var stated = BinaryPrimitives.ReadUInt32BigEndian(header);
-            var bound = _guard.Bound(PdfLimit.DecodedStream);
-
-            while (total < stated)
-            {
-                if (total > bound)
-                {
-                    throw _guard.Refusal(PdfLimit.DecodedStream, $"The ICC profile of a PNG image decodes to more than {CountText.Bytes(bound)}.");
-                }
-
-                var count = inflater.Read(buffer, 0, buffer.Length);
-
-                if (count == 0)
-                {
-                    break;
-                }
-
-                total += count;
-            }
+            read += count;
         }
-        catch (InvalidDataException)
+
+        if (read < header.Length)
         {
-            // What decoded before the damage is counted, and falls short of the length the profile states.
+            return (read, read);
         }
-        finally
+
+        long total = read;
+        var stated = BinaryPrimitives.ReadUInt32BigEndian(header);
+        var bound = _guard.Bound(PdfLimit.DecodedStream);
+
+        while (total < stated && inflater.Skip(stated - total) is > 0 and var skipped)
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            cancellationToken.ThrowIfCancellationRequested();
+            total += skipped;
+
+            if (total > bound)
+            {
+                throw _guard.Refusal(PdfLimit.DecodedStream, $"The ICC profile of a PNG image decodes to more than {CountText.Bytes(bound)}.");
+            }
         }
 
         return (read, total);

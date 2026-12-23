@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.IO.Compression;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.IO.Filters;
 
@@ -11,24 +10,24 @@ namespace AdCodicem.Pdf.Images;
 /// </summary>
 internal sealed class PngRows : IDisposable
 {
-    private readonly ZLibStream _inflater;
+    private readonly PngInflater _inflater;
     private readonly int _length;
     private readonly int _pixel;
     private byte[] _row;
     private byte[] _above;
     private long _skip;
-    private bool _ended;
 
     /// <summary>Opens the rows of <paramref name="pass"/>, one of <paramref name="image"/>'s, over the image file.</summary>
     public PngRows(PdfFileSource file, PngImage image, PngPass pass)
     {
-        _inflater = new ZLibStream(new ImagePieceStream(file, image.Data), CompressionMode.Decompress);
-        _length = checked((int)pass.RowLength) + 1;
+        _inflater = new PngInflater(file, image.Data);
+        _length = checked((int)(pass.RowLength + 1));
         _pixel = image.BytesPerPixel;
         _skip = pass.Start;
         _row = ArrayPool<byte>.Shared.Rent(_length);
         _above = ArrayPool<byte>.Shared.Rent(_length);
         _row.AsSpan(0, _length).Clear();
+        _above.AsSpan(0, _length).Clear();
     }
 
     /// <summary>Gives the next row, its samples packed as the file packs them: good until the next is asked for.</summary>
@@ -38,17 +37,16 @@ internal sealed class PngRows : IDisposable
         (_row, _above) = (_above, _row);
         var row = _row.AsSpan(0, _length);
 
-        // What comes before the pass is inflated into the row that follows it, and written over.
-        while (_skip > 0 && !_ended)
+        while (_skip > 0 && _inflater.Skip(_skip) is > 0 and var skipped)
         {
-            _skip -= Inflate(row[..(int)Math.Min(_length, _skip)]);
+            _skip -= skipped;
         }
 
         var held = 0;
 
-        while (held < _length && !_ended)
+        while (held < _length && _inflater.Read(row[held..]) is > 0 and var read)
         {
-            held += Inflate(row[held..]);
+            held += read;
         }
 
         row[held..].Clear();
@@ -69,36 +67,22 @@ internal sealed class PngRows : IDisposable
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public static bool AreWhole(PdfFileSource file, PngImage image, CancellationToken cancellationToken)
     {
-        using var inflater = new ZLibStream(new ImagePieceStream(file, image.Data), CompressionMode.Decompress);
-        var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+        using var inflater = new PngInflater(file, image.Data);
+        var left = image.DecodedLength;
 
-        try
+        while (left > 0)
         {
-            var left = image.DecodedLength;
+            cancellationToken.ThrowIfCancellationRequested();
 
-            while (left > 0)
+            if (inflater.Skip(left) is not (> 0 and var skipped))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var read = inflater.Read(buffer, 0, (int)Math.Min(buffer.Length, left));
-
-                if (read == 0)
-                {
-                    return false;
-                }
-
-                left -= read;
+                return false;
             }
 
-            return true;
+            left -= skipped;
         }
-        catch (InvalidDataException)
-        {
-            return false;
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
+
+        return true;
     }
 
     /// <inheritdoc/>
@@ -110,21 +94,6 @@ internal sealed class PngRows : IDisposable
             ArrayPool<byte>.Shared.Return(_row);
             ArrayPool<byte>.Shared.Return(_above);
             (_row, _above) = ([], []);
-        }
-    }
-
-    private int Inflate(Span<byte> into)
-    {
-        try
-        {
-            var read = _inflater.Read(into);
-            _ended = read == 0;
-            return read;
-        }
-        catch (InvalidDataException)
-        {
-            _ended = true;
-            return 0;
         }
     }
 }

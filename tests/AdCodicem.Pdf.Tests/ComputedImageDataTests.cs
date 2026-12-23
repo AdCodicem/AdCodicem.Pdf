@@ -157,8 +157,8 @@ public class ComputedImageDataTests
                 predictor.Write(samples, at, Math.Min(7, samples.Length - at));
             }
 
-            var predicted = output.ToArray();
             predictor.Dispose();
+            var predicted = output.ToArray();
             var above = new byte[rows.Length];
 
             for (var row = 0; row < 5; row++)

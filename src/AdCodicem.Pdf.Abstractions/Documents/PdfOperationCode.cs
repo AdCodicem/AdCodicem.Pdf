@@ -518,8 +518,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A PNG file says what its colors are by a gamma, chromaticities or code points (<c>gAMA</c>, <c>cHRM</c>, <c>cICP</c>), which
-    /// were not carried: its samples were given the device color space of their components. A gamma or chromaticities beside an
-    /// ICC profile or an sRGB chunk, which stand in their place, are not reported.
+    /// were not carried: its samples have the color space of its ICC profile, or else the device color space of their components. A
+    /// gamma or chromaticities beside such a profile or an sRGB chunk, which stand in their place, are not reported.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ImageCalibrationIgnored = Known(PdfOperationCodes.ImageCalibrationIgnored);

@@ -24,6 +24,23 @@ internal sealed class ComputedReading(int segment, ImageComputedData data, PdfFi
     /// <exception cref="IOException">The image file cannot be read.</exception>
     public int Read(long offset, Span<byte> buffer)
     {
+        try
+        {
+            return ReadOpen(offset, buffer);
+        }
+        catch
+        {
+            // A stream a read failed in may be past what it did not give: the next read makes the data again.
+            Close();
+            throw;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose() => Close();
+
+    private int ReadOpen(long offset, Span<byte> buffer)
+    {
         if (offset < _kept)
         {
             var held = _start.AsSpan((int)offset, Math.Min(buffer.Length, _kept - (int)offset));
@@ -55,9 +72,6 @@ internal sealed class ComputedReading(int segment, ImageComputedData data, PdfFi
 
         return read;
     }
-
-    /// <inheritdoc/>
-    public void Dispose() => Close();
 
     private void Close()
     {

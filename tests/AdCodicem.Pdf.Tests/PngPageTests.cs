@@ -316,6 +316,14 @@ public class PngPageTests
         made.Codes.Should().Contain(PdfOperationCode.ImageMetadataStripped).And.NotContain(PdfOperationCode.ImageResolutionAssumed);
     }
 
+    [Fact]
+    public void An_exif_chunk_that_starts_as_a_jpeg_files_does_is_read()
+    {
+        using var made = ImagePage.Of(File(120, 80, 8, 2, PngFiles.Samples(120, 80, 8, 2), chunks: PngFiles.Chunk("eXIf", ImageFiles.Exif(6, (72, 1), (72, 1), 2)[4..])));
+
+        (made.Page.MediaBox.Width, made.Page.MediaBox.Height).Should().Be((80, 120));
+    }
+
     [Theory]
     [InlineData(PdfImageMetadataPolicy.Keep)]
     [InlineData(PdfImageMetadataPolicy.Strip)]
@@ -441,7 +449,8 @@ public class PngPageTests
         {
             using var made = ImagePage.Of(whole[..cut]);
 
-            made.Codes.Should().Contain(PdfOperationCode.ImageDataTruncated, $"cut at {cut}");
+            // Told by the data where it is read: the last three cuts leave all of it.
+            made.Codes.Contains(PdfOperationCode.ImageDataTruncated).Should().Be(!interlaced || cut == whole.Length / 2, $"cut at {cut}");
             made.Image.Dictionary.GetInteger(PdfName.Get("Height")).Should().Be(64);
         }
     }
@@ -463,6 +472,106 @@ public class PngPageTests
             made.Image.Decode().Span[(3 * 39)..].ToArray().Should().Equal(colors[(3 * 39)..]);
             made.Codes.Should().StartWith([PdfOperationCode.ImageRewritten, PdfOperationCode.ImageDataTruncated]);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_wrong_checksum_after_the_data_loses_nothing(bool interlaced)
+    {
+        var samples = PngFiles.Samples(64, 64, 8, 6);
+        var data = PngFiles.Compressed(PngFiles.Filtered(64, 64, 8, 6, samples, interlaced));
+        data[^1] ^= 1;
+
+        using var made = ImagePage.Of(PngFiles.Of(PngFiles.Header(64, 64, 8, 6, interlaced ? 1 : 0), PngFiles.Chunk("IDAT", data)));
+
+        Holds(made, 64, 64, 8, 6, samples);
+        made.Codes.Should().NotContain(PdfOperationCode.ImageDataTruncated);
+    }
+
+    [Theory]
+    [InlineData(0x78, 0xBB)]
+    [InlineData(0x79, 0x9C)]
+    [InlineData(0x78, 0x9D)]
+    [InlineData(0x88, 0x1C)]
+    public void Data_whose_header_png_does_not_allow_is_blank_and_reported(byte method, byte flags)
+    {
+        var data = PngFiles.Compressed(PngFiles.Filtered(13, 11, 8, 6, PngFiles.Samples(13, 11, 8, 6)));
+        (data[0], data[1]) = (method, flags);
+
+        using var made = ImagePage.Of(PngFiles.Of(PngFiles.Header(13, 11, 8, 6), PngFiles.Chunk("IDAT", data)));
+
+        made.Image.Decode().ToArray().Should().OnlyContain(value => value == 0);
+        made.Codes.Should().Contain(PdfOperationCode.ImageDataTruncated);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_decodes_before_damage_is_kept_however_the_file_is_read(bool interlaced)
+    {
+        // Rows of noise, so that the data is as long as they are, damaged at a place each.
+        var samples = PngFiles.Samples(100, 100, 8, 6);
+        var filtered = PngFiles.Filtered(100, 100, 8, 6, samples, interlaced);
+        var whole = PngFiles.Compressed(filtered);
+
+        for (var at = 100; at < whole.Length; at += 3001)
+        {
+            var data = whole.ToArray();
+            data.AsSpan(at, 8).Fill(0xFF);
+            var file = PngFiles.Of(PngFiles.Header(100, 100, 8, 6, interlaced ? 1 : 0), PngFiles.Chunk("IDAT", data));
+            using var made = ImagePage.Of(file);
+            using var trickled = ImagePage.Of([PdfAssemblyPart.FromImage(() => new UnsteadyStream(file, 1))]);
+
+            var bytes = made.Image.Decode().ToArray();
+            trickled.Bytes.Should().Equal(made.Bytes, $"damaged at {at}");
+
+            if (!interlaced)
+            {
+                // Rows the data held whole before the damage, one left out for what the inflater was ahead of.
+                var rows = Math.Max(0, (at / 401) - 1);
+                bytes[..(rows * 300)].Should().Equal(Colors(samples, 8, 6)[..(rows * 300)], $"damaged at {at}");
+            }
+        }
+    }
+
+    [Fact]
+    public void A_read_that_fails_leaves_nothing_of_it_in_the_next()
+    {
+        var samples = PngFiles.Samples(60, 60, 8, 6);
+        var file = File(60, 60, 8, 6, samples, interlaced: true);
+
+        for (var fails = 0; fails < 40; fails++)
+        {
+            UnsteadyStream? stream = null;
+            using var document = new PdfReader().Open(ImagePage.Of(ImageFiles.Jpeg(96, 48, 3)).Bytes);
+            document.Pages.InsertImage((PdfPageIndex)0, PdfImageSource.FromStream(() => stream = new UnsteadyStream(file, 400)));
+            stream!.FailAfter(fails);
+            var save = () => document.Save(new MemoryStream());
+
+            save.Should().Throw<IOException>($"read {fails} of the save fails");
+            stream.Failed.Should().BeTrue();
+
+            using var output = new MemoryStream();
+            _ = document.Save(output);
+            using var saved = new PdfReader().Open(output.ToArray());
+            ImagePage.ImageOf(saved.Pages[(PdfPageIndex)0]).Decode().ToArray().Should().Equal(Colors(samples, 8, 6), $"after failing at read {fails}");
+        }
+    }
+
+    [Theory]
+    [InlineData(6, 0)]
+    [InlineData(6, 1)]
+    public void Rows_too_long_to_hold_are_refused_by_the_guard(int type, int interlace)
+    {
+        // One row of 100,000 pixels: 400,000 bytes, under the bound alone and past it as many times as it is held.
+        var file = PngFiles.Of(PngFiles.Header(100_000, 1, 8, type, interlace), PngFiles.Chunk("IDAT", PngFiles.Compressed(new byte[400_007])));
+
+        var parts = new[] { PdfAssemblyPart.FromImage(() => new MemoryStream(file)) };
+        var refused = () => ImagePage.Of(parts, Bounded(7_999_999));
+
+        refused.Should().Throw<PdfLimitExceededException>().WithMessage("*MaxDecodedStreamLength*");
+        ImagePage.Of(parts, Bounded(8_000_000)).Dispose();
     }
 
     [Fact]
