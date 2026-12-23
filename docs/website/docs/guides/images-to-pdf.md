@@ -50,7 +50,7 @@ document.Pages.InsertImage((PdfPageIndex)2, PdfImageSource.FromFile("photograph.
 |---|---|---|
 | JPEG, baseline or progressive, 8 bits, 1, 3 or 4 components | The file's bytes; gray, RGB or CMYK, or the file's ICC profile. The inverted inks of Adobe's applications are shown as they are meant | Lossless, hierarchical and arithmetic-coded JPEG, JPEG-LS, 12 bits a component |
 | JPEG 2000, a JP2 file or a raw codestream | The file's bytes; the colors the file states, and its transparency | A file that states no colors and has neither 1, 3 nor 4 components of color |
-| PNG, of every color type and depth | The file's compressed data, its palette, its ICC profile and its transparency. An interlaced image, or one with a transparency of its own for each pixel, is [encoded otherwise](#allow-or-refuse-another-encoding), without loss | A damaged header, a palette or data missing or damaged at its start, first bytes a transfer changed, or a chunk PNG does not define and says must be understood |
+| PNG, of every color type and depth | The file's compressed data, its palette, its ICC profile and its transparency. An interlaced image, or one with a transparency of its own for each pixel, is [encoded otherwise](#allow-or-refuse-another-encoding), without loss | A damaged header, a missing or damaged palette, no data or far too little for a very large image, first bytes a transfer changed, or a chunk PNG does not define and says must be understood |
 
 A file that cannot become a page throws `PdfImageException`, from `Analyze` or `InsertImage`, before anything is written.
 Its `Fault` says whether the format is unknown, a feature of it is one PDF cannot hold, or the headers are damaged. An image
