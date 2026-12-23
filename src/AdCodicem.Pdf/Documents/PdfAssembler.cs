@@ -80,7 +80,7 @@ public sealed class PdfAssembler : IPdfAssembler
             throw new ArgumentException("No part is given: an assembly takes one part at least.", nameof(parts));
         }
 
-        if (Options.PageOrder.Kind == PdfPageOrderKind.Duplex && parts.Count != 2)
+        if (Options.PageOrder is PdfDuplexPageOrder && parts.Count != 2)
         {
             throw new ArgumentException(Text($"PdfAssemblyOptions.PageOrder is Duplex, and {parts.Count} {(parts.Count == 1 ? "part is" : "parts are")} given: it takes two, the fronts then the backs."), nameof(parts));
         }
@@ -120,10 +120,10 @@ public sealed class PdfAssembler : IPdfAssembler
                 }
 
                 var count = document.Pages.Count;
-                pages[p] = Select(part.Options.Pages, document, p, nameof(parts));
+                pages[p] = Select(part.Options, document, p, nameof(parts));
 
                 // The backs of a pile turned over: read from the last sheet to the first.
-                if (p == 1 && Options.PageOrder.ReverseBacks)
+                if (p == 1 && Options.PageOrder is PdfDuplexPageOrder { ReverseBacks: true })
                 {
                     Array.Reverse(pages[p]);
                 }
@@ -156,12 +156,17 @@ public sealed class PdfAssembler : IPdfAssembler
 
         monitor.End(total);
 
-        // One part in turn with itself is that part.
-        var collated = Options.PageOrder.Kind != PdfPageOrderKind.Sequential && parts.Count > 1;
+        // How many pages each part gives in turn; 0 for parts that follow one another. One part in turn with itself is that part.
+        var group = parts.Count == 1 ? 0 : Options.PageOrder switch
+        {
+            PdfSequentialPageOrder => 0,
+            PdfCollatedPageOrder collated => collated.GroupSize,
+            PdfDuplexPageOrder => 1,
+        };
         return new PdfAssemblyPlan(plans, pages, total, prelude, analyzed, Options.ReaderOptions)
         {
-            Places = collated ? PageOrdering.Collate(pages, total, Options.PageOrder.GroupSize) : null,
-            Uneven = collated ? PageOrdering.Uneven(pages) : null,
+            Places = group > 0 ? PageOrdering.Collate(pages, total, group) : [],
+            Uneven = group > 0 ? PageOrdering.Uneven(pages) : null,
         };
     }
 
@@ -499,10 +504,10 @@ public sealed class PdfAssembler : IPdfAssembler
     private PdfCertifiedPartPolicy CertifiedParts =>
         Options.SaveOptions.AllowInvalidatingSignatures ? PdfCertifiedPartPolicy.Insist : Options.CertifiedParts;
 
-    /// <summary>Gives the pages <paramref name="selection"/> names in <paramref name="document"/>, in order.</summary>
-    internal static int[] Select(PdfPageSelection? selection, PdfDocument document, int part, string parameter)
+    /// <summary>Gives the pages of <paramref name="document"/> a part of <paramref name="options"/> takes, in order.</summary>
+    internal static int[] Select(PdfAssemblyPartOptions options, PdfDocument document, int part, string parameter)
     {
-        if (selection is null)
+        if (options.Pages is not { } selection)
         {
             var all = new int[document.Pages.Count];
 

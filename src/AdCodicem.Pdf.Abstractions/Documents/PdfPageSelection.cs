@@ -62,25 +62,25 @@ public sealed class PdfPageSelection : IEquatable<PdfPageSelection>
     /// <returns>The selection, of one item at least.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     /// <exception cref="PdfPageSelectionException">The text is no selection: the exception says why, and where.</exception>
-    public static PdfPageSelection Parse(string text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        return TryParse(text, out var selection, out var error) ? selection : throw new PdfPageSelectionException(error);
-    }
+    public static PdfPageSelection Parse(string text) =>
+        TryParse(text, out var selection, out var error) ? selection : throw new PdfPageSelectionException(error);
 
     /// <summary>Reads the selection <paramref name="text"/> writes, where it is one.</summary>
     /// <param name="text">The text, such as <c>1-3,6,z</c>.</param>
     /// <param name="selection">The selection, of one item at least; null where the text is none.</param>
     /// <returns>Whether the text is a selection.</returns>
-    public static bool TryParse([NotNullWhen(true)] string? text, [NotNullWhen(true)] out PdfPageSelection? selection) => TryParse(text, out selection, out _);
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    public static bool TryParse(string text, [NotNullWhen(true)] out PdfPageSelection? selection) => TryParse(text, out selection, out _);
 
     /// <summary>Reads the selection <paramref name="text"/> writes, where it is one, or says why it is not.</summary>
     /// <param name="text">The text, such as <c>1-3,6,z</c>.</param>
     /// <param name="selection">The selection, of one item at least; null where the text is none.</param>
     /// <param name="error">Why the text is no selection, and where; null where it is one.</param>
     /// <returns>Whether the text is a selection.</returns>
-    public static bool TryParse([NotNullWhen(true)] string? text, [NotNullWhen(true)] out PdfPageSelection? selection, [NotNullWhen(false)] out PdfPageSelectionError? error)
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    public static bool TryParse(string text, [NotNullWhen(true)] out PdfPageSelection? selection, [NotNullWhen(false)] out PdfPageSelectionError? error)
     {
+        ArgumentNullException.ThrowIfNull(text);
         selection = PageSelectionParser.TryParse(text, out var items, out error) ? new PdfPageSelection(items) : null;
         return selection is not null;
     }

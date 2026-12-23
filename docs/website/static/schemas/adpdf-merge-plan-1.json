@@ -105,7 +105,7 @@
           ],
           "properties": {
             "kind": {
-              "description": "PdfPageOrder.Kind.",
+              "description": "Which PdfPageOrder it is.",
               "enum": [
                 "sequential",
                 "collate",
@@ -113,13 +113,13 @@
               ]
             },
             "groupSize": {
-              "description": "PdfPageOrder.GroupSize, for collate only: how many pages of a part come before the next part's turn; 1 when left out.",
+              "description": "PdfCollatedPageOrder.GroupSize, for collate only: how many pages of a part come before the next part's turn; 1 when left out.",
               "type": "integer",
               "minimum": 1,
               "maximum": 2147483647
             },
             "reverseBacks": {
-              "description": "PdfPageOrder.ReverseBacks, for duplex only: whether the backs go from the last to the first; true when left out.",
+              "description": "PdfDuplexPageOrder.ReverseBacks, for duplex only: whether the backs go from the last to the first; true when left out.",
               "type": "boolean"
             }
           }

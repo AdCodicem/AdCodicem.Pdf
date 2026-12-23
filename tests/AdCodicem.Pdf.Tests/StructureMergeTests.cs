@@ -1453,7 +1453,7 @@ public partial class StructureMergeTests
         var document = Open([.. bodies]);
         var output = new AsyncOnlyWriteStream(yields: true);
 
-        _ = await PageAssemblyWriter.WriteAsync([new PageAssemblyWriter.Part(document, [0])], output, null, default, new AssemblySettings(), null, null, TestContext.Current.CancellationToken);
+        _ = await PageAssemblyWriter.WriteAsync([new PageAssemblyWriter.Part(document, [0])], output, null, default, new AssemblySettings(), null, [], TestContext.Current.CancellationToken);
 
         output.Written.Should().Equal(Write(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, [0])), "both writes settle at the same steps");
         output.Written.Length.Should().BeGreaterThan(20 * PdfOutputBuffer.Capacity);
@@ -1495,7 +1495,7 @@ public partial class StructureMergeTests
         var output = new AsyncOnlyWriteStream(yields: true);
         int[] all = [.. Enumerable.Range(0, Pages)];
 
-        _ = await PageAssemblyWriter.WriteAsync([new PageAssemblyWriter.Part(document, all)], output, null, default, new AssemblySettings(), null, null, TestContext.Current.CancellationToken);
+        _ = await PageAssemblyWriter.WriteAsync([new PageAssemblyWriter.Part(document, all)], output, null, default, new AssemblySettings(), null, [], TestContext.Current.CancellationToken);
 
         output.Written.Should().Equal(Write(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, all)), "both writes take the same steps");
         output.LargestWrite.Should().BeLessThanOrEqualTo(3 * PdfOutputBuffer.Capacity, "the stream gets the catalog's trees as the buffer fills");
@@ -1533,7 +1533,7 @@ public partial class StructureMergeTests
         var document = Open([.. bodies]);
         var output = new AsyncOnlyWriteStream(yields: true);
 
-        _ = await PageAssemblyWriter.WriteAsync([new PageAssemblyWriter.Part(document, [0])], output, null, default, new AssemblySettings(), null, null, TestContext.Current.CancellationToken);
+        _ = await PageAssemblyWriter.WriteAsync([new PageAssemblyWriter.Part(document, [0])], output, null, default, new AssemblySettings(), null, [], TestContext.Current.CancellationToken);
 
         output.Written.Should().Equal(Write(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, [0])), "both writes take the same steps");
         output.Written.Length.Should().BeGreaterThan(3 * PdfOutputBuffer.Capacity);
@@ -1563,7 +1563,7 @@ public partial class StructureMergeTests
         var document = Open([.. bodies]);
         var output = new AsyncOnlyWriteStream(yields: true);
 
-        _ = await PageAssemblyWriter.WriteAsync([new PageAssemblyWriter.Part(document, [0])], output, null, default, new AssemblySettings(), null, null, TestContext.Current.CancellationToken);
+        _ = await PageAssemblyWriter.WriteAsync([new PageAssemblyWriter.Part(document, [0])], output, null, default, new AssemblySettings(), null, [], TestContext.Current.CancellationToken);
 
         output.Written.Should().Equal(Write(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, [0])), "both writes take the same steps");
         output.Written.Length.Should().BeGreaterThan(6 * PdfOutputBuffer.Capacity);
@@ -1611,7 +1611,7 @@ public partial class StructureMergeTests
         var output = new AsyncOnlyWriteStream(yields: true);
         int[] all = [.. Enumerable.Range(0, Pages)];
 
-        _ = await PageAssemblyWriter.WriteAsync([new PageAssemblyWriter.Part(document, all)], output, null, default, new AssemblySettings(), null, null, TestContext.Current.CancellationToken);
+        _ = await PageAssemblyWriter.WriteAsync([new PageAssemblyWriter.Part(document, all)], output, null, default, new AssemblySettings(), null, [], TestContext.Current.CancellationToken);
 
         output.Written.Should().Equal(Write(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, all)), "both writes take the same steps");
         output.LargestWrite.Should().BeLessThanOrEqualTo(3 * PdfOutputBuffer.Capacity, "the stream gets the parent tree and the identifier tree as the buffer fills");

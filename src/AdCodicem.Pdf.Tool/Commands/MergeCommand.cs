@@ -58,7 +58,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         }
 
         // So it does an order of fronts and backs, for any other number of parts than two.
-        if (plan?.Options.PageOrder.Kind == PdfPageOrderKind.Duplex && inputs.Count != 2)
+        if (plan?.Options.PageOrder is PdfDuplexPageOrder && inputs.Count != 2)
         {
             throw new ToolUsageException($"{plan.Path}: pageOrder is duplex, which takes two parts, the fronts then the backs, and {inputs.Count} {(inputs.Count == 1 ? "is" : "are")} merged.");
         }

@@ -263,9 +263,9 @@ public class PageSelectionTests
     }
 
     [Fact]
-    public void A_null_text_is_no_selection()
+    public void A_null_text_is_refused()
     {
-        PdfPageSelection.TryParse(null, out _).Should().BeFalse();
+        FluentActions.Invoking(() => PdfPageSelection.TryParse(null!, out _)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => PdfPageSelection.Parse(null!)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => new PdfPageSelectionException(null!)).Should().Throw<ArgumentNullException>();
     }

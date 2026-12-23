@@ -471,12 +471,12 @@ internal sealed partial class MergePlan
             throw reader.Invalid("pageOrder", "names no kind: give its kind.");
         }
 
-        if (groupSize is not null && order.Kind != PdfPageOrderKind.Collate)
+        if (groupSize is not null && order is not PdfCollatedPageOrder)
         {
             throw reader.Invalid("pageOrder.groupSize", "goes with the kind collate only.");
         }
 
-        if (reverseBacks is not null && order.Kind != PdfPageOrderKind.Duplex)
+        if (reverseBacks is not null && order is not PdfDuplexPageOrder)
         {
             throw reader.Invalid("pageOrder.reverseBacks", "goes with the kind duplex only.");
         }

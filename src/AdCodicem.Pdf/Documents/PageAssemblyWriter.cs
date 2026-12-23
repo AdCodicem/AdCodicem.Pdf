@@ -99,7 +99,7 @@ internal static class PageAssemblyWriter
     /// held, every part's.
     /// </param>
     /// <param name="places">
-    /// The place in the document written of each page, by its rank among the pages the parts give; null where they follow one
+    /// The place in the document written of each page, by its rank among the pages the parts give; null or empty where they follow one
     /// another.
     /// </param>
     public static PdfSaveResult Write(
@@ -112,7 +112,7 @@ internal static class PageAssemblyWriter
         Prelude? prelude = null,
         int[]? places = null)
     {
-        var task = Run(parts, output, options, monitor, settings, merges, prelude, places, async: false, default);
+        var task = Run(parts, output, options, monitor, settings, merges, prelude, places ?? [], async: false, default);
 
         // A synchronous write awaits nothing: its task is complete, its result or its exception there to take.
         Debug.Assert(task.IsCompleted, "A synchronous write awaits nothing.");
@@ -139,7 +139,7 @@ internal static class PageAssemblyWriter
         OperationMonitor monitor,
         AssemblySettings? settings,
         Prelude? prelude,
-        int[]? places,
+        int[] places,
         CancellationToken cancellationToken) =>
         Run(parts, output, options, monitor, settings, null, prelude, places, async: true, cancellationToken);
 
@@ -151,7 +151,7 @@ internal static class PageAssemblyWriter
         AssemblySettings? settings,
         CatalogMerge[]? merges,
         Prelude? prelude,
-        int[]? places,
+        int[] places,
         bool async,
         CancellationToken cancellationToken)
     {
@@ -582,7 +582,7 @@ internal static class PageAssemblyWriter
         CatalogMerge[] merges,
         PartSignaturePolicy signatures,
         Prelude prelude,
-        int[]? places,
+        int[] places,
         OperationMonitor monitor,
         bool async,
         CancellationToken cancellationToken)
@@ -670,7 +670,7 @@ internal static class PageAssemblyWriter
                 objectStreams: plan.ObjectStreams);
             catalogId = writer.Reserve();
             tree = BalancedPageTree.Reserve(writer, total, places);
-            built = new CatalogOutput(writer, plan.ObjectStreams, tree, entries, settings, number) { Layout = layout, Interleaved = places is not null, Diagnostics = diagnostics };
+            built = new CatalogOutput(writer, plan.ObjectStreams, tree, entries, settings, number) { Layout = layout, Interleaved = places.Length > 0, Diagnostics = diagnostics };
             built.Catalog.Set(PdfName.Type, PdfName.Catalog);
             built.Catalog.Set(PdfName.Pages, PdfObjectCopier.Own(tree.Root));
             catalog = new CatalogAssembly(built, merges);

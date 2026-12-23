@@ -68,9 +68,6 @@ internal static class PageOrdering
         var more = pages.Length > MaxListed ? ", …" : string.Empty;
         return new PdfOperationEntry(
             PdfOperationCode.PageCountsUneven,
-            $"The parts taken in turn do not give the same number of pages ({counts}{more}): the pages left once a part ran out follow without it.",
-            null,
-            null,
-            null);
+            $"The parts taken in turn do not give the same number of pages ({counts}{more}): the pages left once a part ran out follow without it.");
     }
 }

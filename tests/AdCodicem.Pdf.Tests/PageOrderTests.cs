@@ -41,7 +41,7 @@ public class PageOrderTests
         using var written = new PdfReader().Open(output.ToArray());
         string.Join(' ', Marks(written)).Should().Be(expected);
         asynchronous.ToArray().Should().Equal(output.ToArray());
-        var uneven = order.Kind != PdfPageOrderKind.Sequential && counts.Distinct().Count() > 1;
+        var uneven = order is not PdfSequentialPageOrder && counts.Distinct().Count() > 1;
         report.Count(PdfOperationCode.PageCountsUneven).Should().Be(uneven ? 1 : 0);
 
         if (uneven)

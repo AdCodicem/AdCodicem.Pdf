@@ -20,9 +20,9 @@ internal sealed class BalancedPageTree : IOutputPages
     private readonly PdfObjectId[][] _ids;
 
     /// <summary>The place of each page by its rank among the pages the parts give; null where the two are one.</summary>
-    private readonly int[]? _places;
+    private readonly int[] _places;
 
-    private BalancedPageTree(int[] levels, PdfObjectId[][] ids, int[]? places)
+    private BalancedPageTree(int[] levels, PdfObjectId[][] ids, int[] places)
     {
         _levels = levels;
         _ids = ids;
@@ -45,7 +45,7 @@ internal sealed class BalancedPageTree : IOutputPages
     public int Count => _ids[0].Length;
 
     /// <inheritdoc/>
-    public int Position(int written) => _places is null ? written : _places[written];
+    public int Position(int written) => _places.Length == 0 ? written : _places[written];
 
     /// <summary>Gets the node that holds the page the parts give <paramref name="written"/>th.</summary>
     public PdfObjectId ParentOf(int written) => _ids[1][Position(written) / FanOut];
@@ -54,7 +54,7 @@ internal sealed class BalancedPageTree : IOutputPages
     /// <param name="writer">The writer.</param>
     /// <param name="pages">The count of pages, 1 at least.</param>
     /// <param name="places">
-    /// The place of each page in the tree, by its rank among the pages the parts give: each from 0 to the count, once; null
+    /// The place of each page in the tree, by its rank among the pages the parts give: each from 0 to the count, once; null or empty
     /// where they are listed as they are given.
     /// </param>
     public static BalancedPageTree Reserve(PdfWriter writer, int pages, int[]? places = null)
@@ -82,7 +82,7 @@ internal sealed class BalancedPageTree : IOutputPages
             ids[level] = reserved;
         }
 
-        return new BalancedPageTree([.. levels], ids, places);
+        return new BalancedPageTree([.. levels], ids, places ?? []);
     }
 
     /// <summary>

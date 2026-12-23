@@ -30,9 +30,9 @@ internal sealed class PdfAssemblyPlan : IPdfAssemblyPlan
 
     /// <summary>
     /// Gets the place in the document written of each page, by its rank among <see cref="Pages"/> read one part after the
-    /// other; null where the parts follow one another.
+    /// other; empty where the parts follow one another.
     /// </summary>
-    public int[]? Places { get; init; }
+    public int[] Places { get; init; } = [];
 
     /// <summary>Gets the entry that says the parts collated do not give the same number of pages; null where they do.</summary>
     public PdfOperationEntry? Uneven { get; init; }
