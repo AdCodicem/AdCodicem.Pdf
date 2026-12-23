@@ -351,6 +351,25 @@ public sealed class PdfAssemblyOptionsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfAssemblyOptions.Outline"/>, in place of every part's.</summary>
+    /// <param name="outline">The outline, by the pages of the document written.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="outline"/> is null.</exception>
+    public PdfAssemblyOptionsBuilder ReplaceOutline(PdfOutline outline)
+    {
+        ArgumentNullException.ThrowIfNull(outline);
+        _options = _options with { Outline = outline };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfAssemblyOptions.Outline"/> back to null: each part's outline, where its <see cref="PdfAssemblyPartOptions.Outline"/> puts it.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfAssemblyOptionsBuilder CarryPartOutlines()
+    {
+        _options = _options with { Outline = null };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfAssemblyOptions.BasePart"/>.</summary>
     /// <param name="part">The part's index, counted from 0.</param>
     /// <returns>This builder, to chain another call.</returns>

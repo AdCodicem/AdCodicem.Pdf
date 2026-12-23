@@ -298,7 +298,9 @@ public sealed class PdfAssembler : IPdfAssembler
                 Text($"PdfAssemblyOptions.OpenAction opens at page {opened.Page}, counted from 0, and the plan writes {own.PageCount} pages: give a page the document written has."));
         }
 
-        return own;
+        return Options.Outline?.Fault(own.PageCount) is { } fault
+            ? throw new ArgumentOutOfRangeException(nameof(plan), Text($"PdfAssemblyOptions.Outline cannot be written with the plan. {fault}"))
+            : own;
     }
 
     /// <summary>Awaits the asynchronous write and gives its report, as <see cref="Write"/> does.</summary>
@@ -503,6 +505,7 @@ public sealed class PdfAssembler : IPdfAssembler
             PageMode = Options.PageMode,
             PageLayout = Options.PageLayout,
             OpenAction = Options.OpenAction,
+            Outline = Options.Outline,
             Information = Options.Information,
             Metadata = _metadata is null ? null : (_metadata, Options.Metadata),
             BasePart = Options.BasePart,

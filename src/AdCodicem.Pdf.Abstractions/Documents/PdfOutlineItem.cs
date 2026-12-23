@@ -77,11 +77,52 @@ public sealed record PdfOutlineItem
         }
     }
 
+    /// <summary>Gets where the item was read, kept by one made from it; null for one a caller made. It takes no part in equality.</summary>
+    internal PdfOutlineOrigin? Origin { get; init; }
+
     /// <summary>Gets how many items are below this one, at every level.</summary>
     internal int Count { get; private init; }
 
     /// <summary>Gets how many levels of items are below this one.</summary>
     internal int Depth { get; private init; }
+
+    /// <summary>Gives this item with <paramref name="item"/> after those right below it.</summary>
+    /// <param name="item">The item, with the items below it.</param>
+    /// <returns>The item.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="item"/> is null.</exception>
+    /// <exception cref="ArgumentException">The items would be more than <see cref="int.MaxValue"/>.</exception>
+    public PdfOutlineItem Add(PdfOutlineItem item) => Insert(_children.Count, item);
+
+    /// <summary>Gives this item with <paramref name="item"/> among those right below it, at <paramref name="index"/>.</summary>
+    /// <param name="index">The item's place, counted from 0; their count to put it after them all.</param>
+    /// <param name="item">The item, with the items below it.</param>
+    /// <returns>The item.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="item"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is negative or past their count.</exception>
+    /// <exception cref="ArgumentException">The items would be more than <see cref="int.MaxValue"/>.</exception>
+    public PdfOutlineItem Insert(int index, PdfOutlineItem item) => With(Inserted(_children, index, item));
+
+    /// <summary>Gives this item with <paramref name="item"/> in place of the one at <paramref name="index"/> of those right below it.</summary>
+    /// <param name="index">The place of the item replaced, counted from 0.</param>
+    /// <param name="item">The item, with the items below it: those below the one replaced go with it.</param>
+    /// <returns>The item.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="item"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is that of no item.</exception>
+    /// <exception cref="ArgumentException">The items would be more than <see cref="int.MaxValue"/>.</exception>
+    public PdfOutlineItem Replace(int index, PdfOutlineItem item) => With(Replaced(_children, index, item));
+
+    /// <summary>Gives this item with an item of those right below it moved, the items below it with it.</summary>
+    /// <param name="from">The item's place, counted from 0.</param>
+    /// <param name="to">The place it is at once moved.</param>
+    /// <returns>The item.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="from"/> or <paramref name="to"/> is the place of no item.</exception>
+    public PdfOutlineItem Move(int from, int to) => With(Moved(_children, from, to));
+
+    /// <summary>Gives this item without the item at <paramref name="index"/> of those right below it, nor those below it.</summary>
+    /// <param name="index">The item's place, counted from 0.</param>
+    /// <returns>The item.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is that of no item.</exception>
+    public PdfOutlineItem RemoveAt(int index) => With(Without(_children, index));
 
     /// <summary>Tells whether <paramref name="other"/> is an item like this one, and so is every item below it.</summary>
     /// <param name="other">The item to compare with.</param>
@@ -163,6 +204,55 @@ public sealed record PdfOutlineItem
             ? ((int)count, depth)
             : throw new ArgumentException("The items, with those below them, are more than an outline counts.", name);
     }
+
+    /// <summary>Gives <paramref name="items"/> with <paramref name="item"/> at <paramref name="index"/>.</summary>
+    internal static List<PdfOutlineItem> Inserted(ReadOnlyCollection<PdfOutlineItem> items, int index, PdfOutlineItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, items.Count);
+        List<PdfOutlineItem> edited = [.. items];
+        edited.Insert(index, item);
+        return edited;
+    }
+
+    /// <summary>Gives <paramref name="items"/> with <paramref name="item"/> in place of the one at <paramref name="index"/>.</summary>
+    internal static List<PdfOutlineItem> Replaced(ReadOnlyCollection<PdfOutlineItem> items, int index, PdfOutlineItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ThrowIfNone(items, index, nameof(index));
+        List<PdfOutlineItem> edited = [.. items];
+        edited[index] = item;
+        return edited;
+    }
+
+    /// <summary>Gives <paramref name="items"/> with the one at <paramref name="from"/> at <paramref name="to"/>.</summary>
+    internal static List<PdfOutlineItem> Moved(ReadOnlyCollection<PdfOutlineItem> items, int from, int to)
+    {
+        ThrowIfNone(items, from, nameof(from));
+        ThrowIfNone(items, to, nameof(to));
+        List<PdfOutlineItem> edited = [.. items];
+        edited.RemoveAt(from);
+        edited.Insert(to, items[from]);
+        return edited;
+    }
+
+    /// <summary>Gives <paramref name="items"/> without the one at <paramref name="index"/>.</summary>
+    internal static List<PdfOutlineItem> Without(ReadOnlyCollection<PdfOutlineItem> items, int index)
+    {
+        ThrowIfNone(items, index, nameof(index));
+        List<PdfOutlineItem> edited = [.. items];
+        edited.RemoveAt(index);
+        return edited;
+    }
+
+    private static void ThrowIfNone(ReadOnlyCollection<PdfOutlineItem> items, int index, string name)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index, name);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, items.Count, name);
+    }
+
+    private PdfOutlineItem With(List<PdfOutlineItem> children) => this with { Children = children };
 
     private static string Checked(string title, string name)
     {

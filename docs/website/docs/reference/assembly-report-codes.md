@@ -101,6 +101,20 @@ unsigned, and copies a certified document's only when
 | `assembly.signature-material-dropped` | The catalog's `/DSS` or `/Legal` belonged to signatures no longer carried, and was left out ([`SignatureMaterialDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SignatureMaterialDropped)) |
 | `assembly.portfolio-cover-only` | A part was a portfolio: its cover pages are carried, its members not unpacked ([`PortfolioCoverOnly`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioCoverOnly)) |
 
+## Codes an outline reports
+
+An outline put in a document ([`SetOutline`](api/AdCodicem.Pdf.Documents.IPdfDocument.md#AdCodicem_Pdf_Documents_IPdfDocument_SetOutline_AdCodicem_Pdf_Documents_PdfOutline_)),
+given to an assembly ([`PdfAssemblyOptions.Outline`](api/AdCodicem.Pdf.Documents.PdfAssemblyOptions.md#AdCodicem_Pdf_Documents_PdfAssemblyOptions_Outline))
+or read from JSON ([`PdfOutline.FromJson`](api/AdCodicem.Pdf.Documents.PdfOutline.md)) reports what of it could not be kept.
+An entry gives the object where the item was read from the document it is put back in. Each `SetOutline` adds its own entries.
+
+| Code | Raised when |
+|---|---|
+| `outline.action-dropped` | An item ran an action its new place cannot hold: the item stays, without a target; one entry per item ([`OutlineActionDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutlineActionDropped)) |
+| `outline.action-shortened` | An item's action held more than where it led, which went; one entry per item ([`OutlineActionShortened`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutlineActionShortened)) |
+| `outline.structure-dropped` | Items named an element of the logical structure of the document they came from, which their new place does not have, or no longer has; one entry per outline, counting them ([`OutlineStructureDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutlineStructureDropped)) |
+| `outline.cut` | The outline was made from one whose reading stopped at a limit of the reader, `MaxOutlineLength` or `MaxObjectStreamDecodePasses`: the items past it are not written ([`OutlineCut`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutlineCut)) |
+
 ## Codes a merge's logical structure reports
 
 A copy of pages, from one document or from several, carries the logical structure of each tagged part, as

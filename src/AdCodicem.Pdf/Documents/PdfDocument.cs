@@ -440,6 +440,36 @@ public sealed partial class PdfDocument : IPdfDocument
     internal void ForgetUnreached() => _changes?.ForgetUnreached();
 
     /// <summary>
+    /// Tells whether object <paramref name="id"/> was taken out by an edit: removed or made null, whoever added it, or added by an
+    /// edit and forgotten since. One the file names and lacks was not: a reference to it is null (ISO 32000-1, 7.3.10), and was
+    /// when it was read.
+    /// </summary>
+    internal bool IsTakenOut(PdfObjectId id)
+    {
+        if (_changes is not { } changes)
+        {
+            return false;
+        }
+
+        return changes.TryGet(id.Number, out var change)
+            ? change.Value is null or PdfNull
+            : changes.FirstCopied > 0 && id.Number >= changes.FirstCopied && GetNamedNumbers().Next(id.Number) == id.Number;
+    }
+
+    /// <summary>Records which objects an edit of the outline added, and forgets those an earlier one did that nothing reaches.</summary>
+    internal void ForgetItems(ReadOnlySpan<PdfObjectId> added)
+    {
+        var changes = StartEdit();
+
+        foreach (var id in added)
+        {
+            changes.AddedItem(id.Number);
+        }
+
+        changes.ForgetUnreached(itemsOnly: true);
+    }
+
+    /// <summary>
     /// Records that the change set holds stream data <paramref name="source"/> reads when this document is saved: the
     /// pages inserted from it (#1038). A save refuses once it is disposed.
     /// </summary>

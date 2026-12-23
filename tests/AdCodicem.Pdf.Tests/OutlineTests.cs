@@ -481,6 +481,7 @@ public class OutlineTests
         var outline = document.Outline;
 
         outline.Count.Should().BeLessThan(5);
+        outline.Add(new PdfOutlineItem("More")).IsCut.Should().BeTrue("what is written of it lacks the items the guard cut");
         document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCode.LimitObjectStreamDecodes);
         document.Outline.Should().BeSameAs(outline);
     }
@@ -556,7 +557,7 @@ public class OutlineTests
     }
 
     [Fact]
-    public void A_text_many_items_share_is_weighed_once()
+    public void The_object_of_a_text_many_items_share_is_weighed_once_and_the_text_at_each()
     {
         var objects = new string[51];
 
@@ -566,7 +567,7 @@ public class OutlineTests
         }
 
         objects[50] = $"({new string('t', 1000)})";
-        var limits = PdfReaderLimits.Default with { MaxOutlineLength = (50 * 210) + 5300 };
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = (50 * (210 + 2000)) + 5300 };
         using var document = Open(new PdfReaderOptions { Limits = limits }, "/Outlines << /First 6 0 R >>", objects);
 
         document.Outline.Count.Should().Be(50);
@@ -603,7 +604,7 @@ public class OutlineTests
         }
 
         objects[50] = $"<< /S /JavaScript /JS ({new string('a', 1000)}) >>";
-        var limits = PdfReaderLimits.Default with { MaxOutlineLength = (50 * 210) + 1200 };
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = (50 * (210 + "JavaScript".Length)) + 1200 };
         using var document = Open(new PdfReaderOptions { Limits = limits }, "/Outlines << /First 6 0 R >>", objects);
 
         document.Outline.Count.Should().Be(50);
@@ -756,6 +757,34 @@ public class OutlineTests
         _ = NameTreeReader.Read(document, document.Catalog.GetDictionary(PdfName.Names)!.GetRaw(PdfName.Dests), PdfName.Dests);
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.NameTreeEntriesIgnored)
             .Which.Message.Should().Contain("1 key(s) met again, 1 pair(s)");
+    }
+
+    [Theory]
+    [InlineData("/Title 6 0 R")]
+    [InlineData("/Title (T) /Dest 6 0 R")]
+    [InlineData("/Title (T) /A << /S /URI /URI 6 0 R >>")]
+    [InlineData("/Title (T) /A << /S /GoToR /F 6 0 R >>")]
+    [InlineData("/Title (T) /A << /S /GoToR /F (f) /D 6 0 R >>")]
+    [InlineData("/Title (T) /A << /S /GoToE /T << /R /C /N 6 0 R >> >>")]
+    [InlineData("/Title (T) /A << /S /GoToE /T << /R /C /N (n) >> /D 6 0 R >>")]
+    [InlineData("/Title (T) /A << /S 6 0 R >>", "/")]
+    public void A_text_items_share_weighs_at_each(string shares, string kind = "(")
+    {
+        // One text of a thousand characters, which whatever writes the outline writes at each item.
+        var text = kind + new string('k', 1000) + (kind == "(" ? ")" : string.Empty);
+        var objects = new string[51];
+        objects[0] = text;
+
+        for (var item = 1; item < objects.Length; item++)
+        {
+            objects[item] = $"<< {shares} {(item < 50 ? $"/Next {7 + item} 0 R" : string.Empty)} >>";
+        }
+
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 20_000 };
+        using var document = Open(new PdfReaderOptions { Limits = limits }, "/Outlines << /First 7 0 R >>", objects);
+
+        document.Outline.Count.Should().BeInRange(8, 16);
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitOutline);
     }
 
     [Fact]

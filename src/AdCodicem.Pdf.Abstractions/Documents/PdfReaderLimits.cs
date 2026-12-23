@@ -614,7 +614,7 @@ public sealed record PdfReaderLimits
     /// <remarks>
     /// Every item, and every object it leads to, counts, once for each use made of it however many items share it: 16 characters for each
     /// value it holds, and the length of its strings and names. Each item counts for 128 more, and each text decoded — a title, a destination's name,
-    /// a file's, a URI — for its length. Where an item names a destination, what the document names its destinations in counts
+    /// a file's, a URI — for its length, at each item that has it. Where an item names a destination, what the document names its destinations in counts
     /// too, three characters for each byte of its keys. At the default, some 300,000 items of short titles fit. Past the
     /// bound the outline is read up to the item that passes it, that item and the rest left out, and
     /// <see cref="Diagnostics.PdfDiagnosticCode.LimitOutline"/> is reported, once for each reading. A merge and a
