@@ -303,8 +303,6 @@ public sealed class PdfAssembler : IPdfAssembler
         var parts = new PageAssemblyWriter.Part[own.Parts.Count];
         var files = new Dictionary<string, int>(StringComparer.Ordinal);
         var streams = new Dictionary<Func<Stream>, int>(ReferenceEqualityComparer.Instance);
-        var imageFiles = new Dictionary<string, List<(PdfImagePageOptions Options, int Part)>>(StringComparer.Ordinal);
-        var imageStreams = new Dictionary<Func<Stream>, List<(PdfImagePageOptions Options, int Part)>>(ReferenceEqualityComparer.Instance);
 
         for (var p = 0; p < parts.Length; p++)
         {
@@ -331,19 +329,13 @@ public sealed class PdfAssembler : IPdfAssembler
             else
             {
                 // A file or a stream is opened again for each pass, and closed after it: one such part open at a time. The same
-                // file, or the same factory, given as several parts is one document, which the merges read once; an image made
-                // pages under other options is another.
+                // file, or the same factory, given as several parts is one document, which the merges read once. An image is
+                // its own: the document around it has nothing for them to share, and the copy writes its data once.
                 var origin = expected.Part.Source switch
                 {
                     PdfFilePath file => Origin(files, System.IO.Path.GetFullPath(file.Path), p),
                     PdfStreamFactory stream => Origin(streams, stream.Open, p),
-                    PdfImagePart image => image.Source switch
-                    {
-                        PdfFilePath file => Origin(imageFiles, System.IO.Path.GetFullPath(file.Path), image.Options, p),
-                        PdfStreamFactory stream => Origin(imageStreams, stream.Open, image.Options, p),
-                        null => throw Sourceless(),
-                    },
-                    IPdfDocument => p,
+                    PdfImagePart or IPdfDocument => p,
                     null => throw Sourceless(),
                 };
                 // Its readings raise what the first part's do: they are kept with them, and reported once, under that part.
@@ -355,27 +347,6 @@ public sealed class PdfAssembler : IPdfAssembler
         }
 
         return parts;
-    }
-
-    /// <summary>Gives the first image part made of <paramref name="source"/> under options equal to <paramref name="options"/>: part <paramref name="part"/> where none was.</summary>
-    private static int Origin<T>(Dictionary<T, List<(PdfImagePageOptions Options, int Part)>> seen, T source, PdfImagePageOptions options, int part)
-        where T : class
-    {
-        if (!seen.TryGetValue(source, out var parts))
-        {
-            seen.Add(source, parts = []);
-        }
-
-        foreach (var (other, first) in parts)
-        {
-            if (other.Equals(options))
-            {
-                return first;
-            }
-        }
-
-        parts.Add((options, part));
-        return part;
     }
 
     /// <summary>Gives the first part that named <paramref name="source"/>: <paramref name="part"/> where none did before it.</summary>

@@ -295,6 +295,14 @@ public class ImagePageTests
     }
 
     [Fact]
+    public void An_image_with_no_resolution_larger_than_a_sheet_reports_what_was_assumed_then_what_was_scaled()
+    {
+        using var made = ImagePage.Of(ImageFiles.Jpeg(2000, 3000, 1));
+
+        made.Codes.Should().Equal(PdfOperationCode.ImageResolutionAssumed, PdfOperationCode.ImageScaledDown);
+    }
+
+    [Fact]
     public void A_factory_that_gives_no_stream_or_one_that_does_not_seek_is_refused_its_stream_disposed()
     {
         var forward = new TrackedStream(ImageFiles.Jpeg(96, 48, 3)) { Seeks = false };
