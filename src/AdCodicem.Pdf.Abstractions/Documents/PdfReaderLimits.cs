@@ -28,7 +28,7 @@ public sealed record PdfReaderLimits
 
     /// <summary>
     /// Every guard at the most the implementation can hold: <see cref="Array.MaxLength"/> for a length,
-    /// <see cref="int.MaxValue"/> for a count, and for <see cref="MaxContentCheckLength"/> and <see cref="MaxProfileDecodeLength"/>,
+    /// <see cref="int.MaxValue"/> for a count, and for <see cref="MaxContentCheckLength"/>, <see cref="MaxProfileDecodeLength"/> and <see cref="MaxOutlineLength"/>,
     /// budgets across a document rather than the length of one read; <see cref="MaxPageLabelLength"/>, the length of a text the reader makes, is the most
     /// characters a string holds. For documents the application trusts.
     /// </summary>
@@ -50,6 +50,7 @@ public sealed record PdfReaderLimits
         MaxSignatureClassifications = int.MaxValue,
         MaxPageLabelLength = int.MaxValue,
         MaxProfileDecodeLength = int.MaxValue,
+        MaxOutlineLength = int.MaxValue,
     };
 
     /// <summary>
@@ -603,6 +604,30 @@ public sealed record PdfReaderLimits
             field = value;
         }
     } = 256 * 1024 * 1024;
+
+    /// <summary>
+    /// Gets how many characters a document's outline may hold when it is read as a value (<see cref="IPdfDocument.Outline"/>).
+    /// Defaults to 134,217,728, about 256 MB: the outline of a long book holds a few thousand titles of a few dozen characters,
+    /// while a file of a few kilobytes can hold gigabytes of them in compressed object streams. At
+    /// <see cref="int.MaxValue"/> it bounds nothing a file of less than gigabytes holds.
+    /// </summary>
+    /// <remarks>
+    /// Each item counts as 128 characters, about what its own values take, so that a million items without titles reach the
+    /// default; each text read — a title, a destination's name, a file's, a URI — for its length, and each action an item runs
+    /// for what it holds: one many items share counts once. Past the bound the outline is read up to the item that passes it,
+    /// that item and the rest left out, and <see cref="Diagnostics.PdfDiagnosticCode.LimitOutline"/> is reported, once for each
+    /// reading. A merge and a validation walk the outline without reading it as a value, which this bound does not weigh.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxOutlineLength
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxOutlineLength));
+            field = value;
+        }
+    } = 128 * 1024 * 1024;
 
     private static int Length(int value, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
     {

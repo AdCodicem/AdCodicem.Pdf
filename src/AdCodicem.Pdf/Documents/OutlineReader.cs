@@ -1,0 +1,434 @@
+using System.Globalization;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>Reads a document's outline into a value (<see cref="IPdfDocument.Outline"/>).</summary>
+/// <remarks>
+/// <para>
+/// <b>The walk</b> is a merge's (<see cref="OutlineAssembly"/>): from <c>/First</c> and <c>/Next</c> alone — never
+/// <c>/Parent</c>, <c>/Prev</c> or <c>/Last</c> —, with a stack of its own and a set of the items entered, an item kept where
+/// it is met first, so that a loop ends and an outline of any depth is read. What it leaves out is reported once a read
+/// (<see cref="PdfDiagnosticCode.OutlineItemsIgnored"/>).
+/// </para>
+/// <para>
+/// <b>What a file cannot make grow.</b> Every value many items can share as an object of its own — a title, an action, a
+/// destination, a file specification, a color, a name — is read once, and what it was read as is shared
+/// (<see cref="ReferenceChain"/>). What the outline holds — each item, each text decoded, each action kept — is weighed
+/// against <see cref="PdfReaderLimits.MaxOutlineLength"/>, since a few kilobytes of compressed object streams can hold
+/// gigabytes of titles; the walk stops at the item that passes it.
+/// </para>
+/// </remarks>
+internal sealed class OutlineReader
+{
+    /// <summary>What an item weighs beside its texts, in characters: about the memory its own values take.</summary>
+    internal const int ItemWeight = 128;
+
+    /// <summary>What a value an action holds weighs beside its bytes, in characters.</summary>
+    private const int ValueWeight = 16;
+
+    private static readonly PdfName A = PdfName.Get("A");
+    private static readonly PdfName C = PdfName.Get("C");
+    private static readonly PdfName D = PdfName.Get("D");
+    private static readonly PdfName Dest = PdfName.Get("Dest");
+    private static readonly PdfName Dos = PdfName.Get("DOS");
+    private static readonly PdfName F = PdfName.Get("F");
+    private static readonly PdfName Mac = PdfName.Get("Mac");
+    private static readonly PdfName N = PdfName.Get("N");
+    private static readonly PdfName Next = PdfName.Get("Next");
+    private static readonly PdfName R = PdfName.Get("R");
+    private static readonly PdfName S = PdfName.Get("S");
+    private static readonly PdfName T = PdfName.Get("T");
+    private static readonly PdfName Title = PdfName.Get("Title");
+    private static readonly PdfName UF = PdfName.Get("UF");
+    private static readonly PdfName Unix = PdfName.Get("Unix");
+    private static readonly PdfName Uri = PdfName.Get("URI");
+
+    private readonly PdfDocument _document;
+    private readonly DestinationReader _destinations;
+    private readonly ReferenceChain _chain = new();
+    private readonly ContainerWalk _walk = new();
+    private readonly int _bound;
+
+    // What each object of its own was read as, one memo for each way of reading it.
+    private readonly Dictionary<PdfObjectId, string?> _texts = [];
+    private readonly Dictionary<PdfObjectId, PdfObject?> _scalars = [];
+    private readonly Dictionary<PdfObjectId, PdfRgbColor?> _colors = [];
+    private readonly Dictionary<PdfObjectId, PdfOutlineTarget?> _destinationTargets = [];
+    private readonly Dictionary<PdfObjectId, PdfOutlineTarget?> _actionTargets = [];
+    private readonly Dictionary<PdfObjectId, (PdfDestination? Destination, string? Name)> _local = [];
+    private readonly Dictionary<PdfObjectId, (PdfDestination? Destination, string? Name)> _remote = [];
+    private readonly Dictionary<PdfObjectId, string?> _files = [];
+    private readonly Dictionary<PdfObjectId, string?> _attachments = [];
+
+    /// <summary>The items, each before the items below it, and these before the next at its level; the first is the root.</summary>
+    private readonly List<Item> _items = [new Item(-1)];
+
+    /// <summary>What the outline read so far holds, in characters.</summary>
+    private long _weight;
+    private int _repeated;
+    private int _notItems;
+    private int _direct;
+
+    private OutlineReader(PdfDocument document)
+    {
+        _document = document;
+        _destinations = new DestinationReader(document);
+        _bound = document.Reader.Guard.Bound(PdfLimit.OutlineLength);
+    }
+
+    /// <summary>Reads the outline of <paramref name="document"/>: <see cref="PdfOutline.Empty"/> where it has none.</summary>
+    /// <exception cref="PdfLimitExceededException">A guard was reached, and the document was opened to throw on one.</exception>
+    public static PdfOutline Read(PdfDocument document)
+    {
+        if (document.Catalog.GetDictionary(PdfName.Outlines)?.GetRaw(PdfName.First) is not { } first)
+        {
+            return PdfOutline.Empty;
+        }
+
+        var reader = new OutlineReader(document);
+        reader.Walk(first);
+        reader.Report();
+        return reader.Build();
+    }
+
+    private void Walk(PdfObject first)
+    {
+        var visited = new HashSet<PdfObjectId>();
+        var pending = new Stack<(PdfObjectId Id, int Parent)>();
+        Push(pending, first, 0);
+
+        while (pending.TryPop(out var next))
+        {
+            _document.Reader.Monitor.Check();
+
+            if (!visited.Add(next.Id))
+            {
+                _repeated++;
+                continue;
+            }
+
+            var read = _document.GetObject(next.Id);
+
+            if (read is not PdfDictionary source)
+            {
+                // An object the file lacks reads as null, and ends the list (ISO 32000-1, 7.3.10).
+                _notItems += read is PdfNull ? 0 : 1;
+                continue;
+            }
+
+            var item = Read(source, next.Parent);
+
+            if (_weight > _bound)
+            {
+                _document.Reader.Guard.Reach(
+                    PdfLimit.OutlineLength,
+                    null,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The outline holds more than {CountText.Of(_bound, "character", "characters")}, its items and their actions counted: the outline is read up to its first {CountText.Of(_items.Count - 1, "item", "items")}, the rest left out."),
+                    -1);
+                return;
+            }
+
+            _items.Add(item);
+
+            // The next item is pushed first, so that the items below this one come before it.
+            Push(pending, source.GetRaw(Next), next.Parent);
+            Push(pending, source.GetRaw(PdfName.First), _items.Count - 1);
+        }
+    }
+
+    /// <summary>
+    /// Pushes the item <paramref name="value"/> refers to, under <paramref name="parent"/>, keyed by the object holding it. One
+    /// written inside the item before it, which ISO 32000-1 (Table 153) does not allow, is counted and left out with what it
+    /// leads to, as viewers leave it.
+    /// </summary>
+    private void Push(Stack<(PdfObjectId Id, int Parent)> pending, PdfObject? value, int parent)
+    {
+        switch (value)
+        {
+            case PdfReference reference when _chain.Holder(reference) is { } holder:
+                pending.Push((holder, parent));
+                break;
+            case PdfReference cut:
+                // Read as null, which the document is told of.
+                _ = _chain.Value(cut, null);
+                break;
+            case PdfDictionary:
+                _direct++;
+                break;
+        }
+    }
+
+    private Item Read(PdfDictionary source, int parent)
+    {
+        _weight += ItemWeight;
+        var style = Integer(source.GetRaw(F));
+
+        return new Item(parent)
+        {
+            Title = Text(source.GetRaw(Title)) ?? string.Empty,
+            Target = Target(source),
+            IsOpen = Integer(source.GetRaw(PdfName.Count)) > 0,
+            Color = Memoized(source.GetRaw(C), _colors, static (reader, value) => reader.Color(value)),
+            IsItalic = (style & 1) != 0,
+            IsBold = (style & 2) != 0,
+        };
+    }
+
+    /// <summary>
+    /// Gives where an item leads: its <c>/Dest</c>, which a merge takes too, or its <c>/A</c>; null where it gives neither, or
+    /// an explicit destination that lands on no page.
+    /// </summary>
+    private PdfOutlineTarget? Target(PdfDictionary item) =>
+        PdfPage.Present(item.GetRaw(Dest)) is { } destination
+            ? Memoized(destination, _destinationTargets, static (reader, value) => reader.DestinationTarget(value))
+            : Memoized(item.GetRaw(A), _actionTargets, static (reader, value) => value is PdfDictionary action ? reader.ActionTarget(action) : null);
+
+    private PdfOutlineTarget? DestinationTarget(PdfObject value) => Local(value) switch
+    {
+        { Name: { } name, Destination: var destination } =>
+            PdfOutlineTarget.Read(PdfOutlineTargetKind.NamedDestination, destination: destination, destinationName: name),
+        { Destination: { } destination } => PdfOutlineTarget.Read(PdfOutlineTargetKind.Page, destination: destination),
+        _ => null,
+    };
+
+    private PdfOutlineTarget ActionTarget(PdfDictionary action)
+    {
+        Weigh(action);
+        var type = Scalar(action.GetRaw(S)) as PdfName;
+
+        switch (type?.Value)
+        {
+            case "GoTo":
+                var (destination, name) = Memoized(action.GetRaw(D), _local, static (reader, value) => reader.Local(value));
+
+                if (name is not null || destination is not null)
+                {
+                    return PdfOutlineTarget.Read(
+                        name is null ? PdfOutlineTargetKind.Page : PdfOutlineTargetKind.NamedDestination, action, type, destination, name);
+                }
+
+                break;
+            case "GoToR" when File(action) is { } file:
+                (destination, name) = Remote(action);
+                return PdfOutlineTarget.Read(PdfOutlineTargetKind.Remote, action, type, destination, name, file);
+            case "GoToE":
+                (destination, name) = Remote(action);
+                return PdfOutlineTarget.Read(
+                    PdfOutlineTargetKind.Embedded,
+                    action,
+                    type,
+                    destination,
+                    name,
+                    File(action),
+                    Memoized(action.GetRaw(T), _attachments, static (reader, value) => value is PdfDictionary target ? reader.Attachment(target) : null));
+            case "URI" when Text(action.GetRaw(Uri)) is { } uri:
+                return PdfOutlineTarget.Read(PdfOutlineTargetKind.Uri, action, type, uri: uri);
+        }
+
+        return PdfOutlineTarget.Read(PdfOutlineTargetKind.Action, action, type);
+    }
+
+    /// <summary>Gives where a destination of the document leads, and the name it gives where it is a named one.</summary>
+    private (PdfDestination? Destination, string? Name) Local(PdfObject value) =>
+        (_destinations.Read(value), value is PdfName or PdfString ? Name(value) : null);
+
+    /// <summary>Gives where an action's <c>/D</c> leads in another file: a page by its index, or a name.</summary>
+    private (PdfDestination? Destination, string? Name) Remote(PdfDictionary action) =>
+        Memoized<(PdfDestination?, string?)>(action.GetRaw(D), _remote, static (reader, value) => value switch
+        {
+            PdfArray array => (reader._destinations.Explicit(array, remote: true), null),
+            PdfName or PdfString => (null, reader.Name(value)),
+            _ => default,
+        });
+
+    /// <summary>Gives a destination's name, a name object or a string, as the text it reads as.</summary>
+    private string Name(PdfObject value) => Weighed(NameKeys.TextOf(DestinationReader.KeyOf(value)));
+
+    private string? File(PdfDictionary action) =>
+        Memoized(action.GetRaw(F), _files, static (reader, value) => reader.FileName(value));
+
+    /// <summary>
+    /// Gives the file a specification names, a string or a dictionary (ISO 32000-1, 7.11.2 and 7.11.3): <c>/UF</c>, then
+    /// <c>/F</c>, then the keys of single platforms ISO 32000 made obsolete.
+    /// </summary>
+    private string? FileName(PdfObject value)
+    {
+        if (value is PdfString text)
+        {
+            return Weighed(text.ToText());
+        }
+
+        if (value is PdfDictionary specification)
+        {
+            foreach (var key in (ReadOnlySpan<PdfName>)[UF, F, Dos, Mac, Unix])
+            {
+                if (Text(specification.GetRaw(key)) is { } name)
+                {
+                    return name;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Gives the name of the file the target dictionary <paramref name="target"/> (ISO 32000-1, 12.6.4.4) reaches where it is
+    /// one of the document's own embedded files, found by its name: a child, with no target of its own.
+    /// </summary>
+    private string? Attachment(PdfDictionary target) =>
+        Scalar(target.GetRaw(R)) is PdfName { Value: "C" } && PdfPage.Present(target.GetRaw(T)) is null ? Text(target.GetRaw(N)) : null;
+
+    /// <summary>Gives the three amounts of a <c>/C</c>, each brought into 0 to 1, as a viewer shows them; null for any other value.</summary>
+    private PdfRgbColor? Color(PdfObject value)
+    {
+        if (value is not PdfArray { Count: 3 } array)
+        {
+            return null;
+        }
+
+        return Amount(array[0]) is { } red && Amount(array[1]) is { } green && Amount(array[2]) is { } blue
+            ? new PdfRgbColor(red, green, blue)
+            : null;
+
+        double? Amount(PdfObject entry) => Scalar(entry).AsNumber() is { } amount && !double.IsNaN(amount) ? Math.Clamp(amount, 0, 1) : null;
+    }
+
+    private string? Text(PdfObject? value) =>
+        Memoized(value, _texts, static (reader, read) => read is PdfString text ? reader.Weighed(text.ToText()) : null);
+
+    private long Integer(PdfObject? value) => Scalar(value).AsInteger() ?? 0;
+
+    /// <summary>Gives a value that holds no other and no text: a name or a number; null for any other.</summary>
+    private PdfObject? Scalar(PdfObject? value) =>
+        Memoized(value, _scalars, static (_, read) => read is PdfName or PdfInteger or PdfReal ? read : null);
+
+    private string Weighed(string text)
+    {
+        _weight += text.Length;
+        return text;
+    }
+
+    /// <summary>
+    /// Weighs an action the outline keeps: each value it holds directly, and each string's bytes; a name's are held once for the
+    /// process. A stream or an object it refers to is not held.
+    /// </summary>
+    private void Weigh(PdfDictionary action)
+    {
+        _walk.Push(action);
+
+        while (_walk.TryPop(out var container))
+        {
+            if (container is PdfDictionary dictionary)
+            {
+                foreach (var (_, value) in dictionary)
+                {
+                    Weigh(value);
+                }
+            }
+            else
+            {
+                foreach (var value in (PdfArray)container)
+                {
+                    Weigh(value);
+                }
+            }
+        }
+
+        _walk.End();
+
+        void Weigh(PdfObject value)
+        {
+            _weight += ValueWeight + (value is PdfString text ? text.Bytes.Length : 0);
+            _walk.Push(value);
+        }
+    }
+
+    /// <summary>
+    /// Reads what <paramref name="value"/> is, resolved, with <paramref name="read"/>: once for one the file holds as an object
+    /// of its own, however many items refer to it. The default for none.
+    /// </summary>
+    private TRead? Memoized<TRead>(PdfObject? value, Dictionary<PdfObjectId, TRead?> memo, Func<OutlineReader, PdfObject, TRead?> read)
+    {
+        if (value is not PdfReference reference)
+        {
+            return value is null ? default : read(this, value);
+        }
+
+        if (!_chain.TryRecall(reference, memo, out var key, out var result))
+        {
+            result = read(this, _chain.Value(reference, key));
+            ReferenceChain.Remember(reference, memo, key, result);
+        }
+
+        return result;
+    }
+
+    private void Report()
+    {
+        if (_repeated + _notItems + _direct > 0)
+        {
+            _document.Diagnostics.RecordWarning(
+                PdfDiagnosticCode.OutlineItemsIgnored,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The outline holds {_repeated} item(s) met again, {_notItems} that are no dictionary and {_direct} written inside another item: each was left out, with what only it leads to."));
+        }
+    }
+
+    /// <summary>Makes the outline of the items read, from the last: the items below one come after it.</summary>
+    private PdfOutline Build()
+    {
+        for (var at = _items.Count - 1; at > 0; at--)
+        {
+            var item = _items[at];
+            (_items[item.Parent].Below ??= []).Add(new PdfOutlineItem(item.Title, item.Target, item.Children())
+            {
+                IsOpen = item.IsOpen,
+                Color = item.Color,
+                IsBold = item.IsBold,
+                IsItalic = item.IsItalic,
+            });
+        }
+
+        return new PdfOutline(_items[0].Children());
+    }
+
+    /// <summary>An item read, or the outline's root.</summary>
+    private sealed class Item(int parent)
+    {
+        public int Parent { get; } = parent;
+
+        public string Title { get; init; } = string.Empty;
+
+        public PdfOutlineTarget? Target { get; init; }
+
+        public bool IsOpen { get; init; }
+
+        public PdfRgbColor? Color { get; init; }
+
+        public bool IsBold { get; init; }
+
+        public bool IsItalic { get; init; }
+
+        /// <summary>Gets or sets the items below it, made last first.</summary>
+        public List<PdfOutlineItem>? Below { get; set; }
+
+        public PdfOutlineItem[] Children()
+        {
+            if (Below is not { } below)
+            {
+                return [];
+            }
+
+            below.Reverse();
+            Below = null;
+            return [.. below];
+        }
+    }
+}

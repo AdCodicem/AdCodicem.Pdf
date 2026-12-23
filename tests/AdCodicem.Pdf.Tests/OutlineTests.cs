@@ -1,0 +1,650 @@
+using System.Globalization;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// M07's outline as a value (#1115): read from a document (<see cref="PdfDocument.Outline"/>, <c>OutlineReader</c>), each
+/// item with where it leads and how it is shown, and made by a caller.
+/// </summary>
+public class OutlineTests
+{
+    // ---- Read: the tree ----
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/Outlines null")]
+    [InlineData("/Outlines 99 0 R")]
+    [InlineData("/Outlines [6 0 R]")]
+    [InlineData("/Outlines << /Type /Outlines /Count 0 >>")]
+    [InlineData("/Outlines << /First 99 0 R >>")]
+    [InlineData("/Outlines << /First 7 >>")]
+    public void A_document_without_a_bookmark_has_an_empty_outline(string entries)
+    {
+        using var document = Document(entries, "<< /Title (Not reached) >>");
+
+        document.Outline.Should().Be(PdfOutline.Empty);
+        document.Outline.Items.Should().BeEmpty();
+        (document.Outline.Count, document.Outline.Depth).Should().Be((0, 0));
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Items_are_read_in_order_with_those_below_each()
+    {
+        using var document = Document(
+            "/Outlines << /First 6 0 R /Last 9 0 R /Count 4 >>",
+            "<< /Title (One) /First 7 0 R /Last 8 0 R /Count 2 /Next 9 0 R /Dest [3 0 R /Fit] >>",
+            "<< /Title (One.One) /Parent 6 0 R /Next 8 0 R >>",
+            "<< /Title <FEFF00C900740065> /Parent 6 0 R /First 10 0 R /Count -1 >>",
+            "<< /Title (Two) >>",
+            "<< /Title (One.Two.One) >>");
+
+        var outline = document.Outline;
+
+        Shown(outline).Should().Equal("0 One", "1 One.One", "1 Éte", "2 One.Two.One", "0 Two");
+        (outline.Count, outline.Depth).Should().Be((5, 3));
+        outline.Items[0].IsOpen.Should().BeTrue("its count is positive");
+        outline.Items[0].Children[1].IsOpen.Should().BeFalse("its count is negative");
+        outline.Items[1].IsOpen.Should().BeFalse("it gives no count");
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void An_item_met_again_is_kept_where_it_is_met_first_and_reported()
+    {
+        using var document = Document(
+            "/Outlines << /First 6 0 R >>",
+            "<< /Title (One) /First 7 0 R /Next 8 0 R >>",
+            "<< /Title (Below) /First 6 0 R /Next 7 0 R >>",
+            "<< /Title (Two) /Next 6 0 R >>");
+
+        Shown(document.Outline).Should().Equal("0 One", "1 Below", "0 Two");
+        Reported(document).Should().Contain("3 item(s) met again, 0 that are no dictionary and 0 written inside another item");
+    }
+
+    [Fact]
+    public void What_is_no_item_is_left_out_with_what_only_it_leads_to_and_reported()
+    {
+        using var document = Document(
+            "/Outlines << /First 6 0 R >>",
+            "<< /Title (One) /First 7 0 R /Next 8 0 R >>",
+            "(No dictionary)",
+            "<< /Title (Two) /First << /Title (Written inside) >> /Next << /Title (Inside too) /Next 6 0 R >> >>");
+
+        Shown(document.Outline).Should().Equal("0 One", "0 Two");
+        Reported(document).Should().Contain("0 item(s) met again, 1 that are no dictionary and 2 written inside another item");
+    }
+
+    [Fact]
+    public void An_item_two_references_lead_to_is_one_item()
+    {
+        using var document = Document(
+            "/Outlines << /First 6 0 R >>",
+            "7 0 R",
+            "<< /Title (One) /Next 6 0 R >>");
+
+        Shown(document.Outline).Should().Equal("0 One");
+        Reported(document).Should().Contain("1 item(s) met again");
+    }
+
+    [Fact]
+    public void References_that_loop_end_the_list_and_are_reported()
+    {
+        using var document = Document("/Outlines << /First 6 0 R >>", "<< /Title (One) /Next 7 0 R >>", "8 0 R", "7 0 R");
+
+        Shown(document.Outline).Should().Equal("0 One");
+        document.Diagnostics.Should().NotBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("/Title /Name", "")]
+    [InlineData("/Title 9 0 R", "Apart")]
+    [InlineData("/Title ()", "")]
+    public void A_title_is_the_text_the_item_gives(string entry, string title)
+    {
+        using var document = Document("/Outlines << /First 6 0 R >>", $"<< {entry} >>", "null", "null", "(Apart)");
+
+        document.Outline.Items.Should().ContainSingle().Which.Title.Should().Be(title);
+    }
+
+    [Fact]
+    public void An_outline_a_hundred_thousand_levels_deep_is_read_compared_and_hashed()
+    {
+        const int levels = 100_000;
+        var objects = new string[levels];
+
+        for (var i = 0; i < levels; i++)
+        {
+            objects[i] = string.Create(CultureInfo.InvariantCulture, $"<< /Title (L) {(i + 1 < levels ? $"/First {7 + i} 0 R" : string.Empty)} >>");
+        }
+
+        using var document = Document("/Outlines << /First 6 0 R >>", objects);
+        using var again = Document("/Outlines << /First 6 0 R >>", objects);
+
+        var outline = document.Outline;
+
+        (outline.Count, outline.Depth).Should().Be((levels, levels));
+        outline.Equals(again.Outline).Should().BeTrue();
+        outline.GetHashCode().Should().Be(again.Outline.GetHashCode());
+        outline.ToString().Length.Should().BeLessThan(1000);
+    }
+
+    // ---- Read: how an item is shown ----
+
+    [Theory]
+    [InlineData("/F 0", false, false)]
+    [InlineData("/F 1", true, false)]
+    [InlineData("/F 2", false, true)]
+    [InlineData("/F 7", true, true)]
+    [InlineData("/F 9 0 R", true, true)]
+    [InlineData("/F (3)", false, false)]
+    public void The_style_is_the_two_low_bits_of_its_flags(string entry, bool italic, bool bold)
+    {
+        using var document = Document("/Outlines << /First 6 0 R >>", $"<< /Title (T) {entry} >>", "null", "null", "3");
+
+        var item = document.Outline.Items[0];
+
+        (item.IsItalic, item.IsBold).Should().Be((italic, bold));
+    }
+
+    [Theory]
+    [InlineData("[1 0 0.5]", 1d, 0d, 0.5d)]
+    [InlineData("[2 -1 0]", 1d, 0d, 0d)]
+    [InlineData("9 0 R", 0.25d, 1d, 0d)]
+    public void The_color_is_its_three_amounts_brought_into_zero_to_one(string color, double red, double green, double blue)
+    {
+        using var document = Document("/Outlines << /First 6 0 R >>", $"<< /Title (T) /C {color} >>", "null", "null", "[10 0 R 1 0]", "0.25");
+
+        document.Outline.Items[0].Color.Should().Be(new PdfRgbColor(red, green, blue));
+    }
+
+    [Theory]
+    [InlineData("[1 0]")]
+    [InlineData("[1 0 0 0]")]
+    [InlineData("[1 0 /Red]")]
+    [InlineData("[1 (0) 0]")]
+    [InlineData("[null 0 0]")]
+    [InlineData("0.5")]
+    public void A_color_that_is_not_three_numbers_is_none(string color)
+    {
+        using var document = Document("/Outlines << /First 6 0 R >>", $"<< /Title (T) /C {color} >>");
+
+        document.Outline.Items[0].Color.Should().BeNull();
+    }
+
+    // ---- Read: where an item leads ----
+
+    [Fact]
+    public void An_explicit_destination_is_a_page_of_the_document()
+    {
+        var target = TargetOf("/Dest [4 0 R /XYZ 10 700 1.5]");
+
+        target.Should().Be(PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.Create("XYZ"), Left = 10, Top = 700, Zoom = 1.5 }));
+        target!.Action.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_go_to_action_is_the_page_its_destination_opens_and_the_action()
+    {
+        var target = TargetOf("/A << /S /GoTo /D [5 0 R /Fit] >>");
+
+        (target!.Kind, target.Destination).Should().Be((PdfOutlineTargetKind.Page, new PdfDestination((PdfPageIndex)2)));
+        target.ActionType.Should().Be(PdfName.Get("GoTo"));
+        target.Action!.ContainsKey(PdfName.Get("D")).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("/Dest (chapter)")]
+    [InlineData("/Dest /chapter")]
+    [InlineData("/Dest <FEFF0063006800610070007400650072>")]
+    [InlineData("/Dest 9 0 R")]
+    [InlineData("/A << /S /GoTo /D (chapter) >>")]
+    public void A_named_destination_is_its_name_and_the_page_it_leads_to(string entry)
+    {
+        var target = TargetOf(entry, "/Names << /Dests << /Names [(chapter) [4 0 R /Fit]] >> >>");
+
+        (target!.Kind, target.DestinationName, target.Destination)
+            .Should().Be((PdfOutlineTargetKind.NamedDestination, "chapter", new PdfDestination((PdfPageIndex)1)));
+    }
+
+    [Theory]
+    [InlineData("/Dest (nowhere)")]
+    [InlineData("/A << /S /GoTo /D (nowhere) >>")]
+    public void A_named_destination_the_document_does_not_give_keeps_its_name(string entry)
+    {
+        var target = TargetOf(entry);
+
+        (target!.Kind, target.DestinationName, target.Destination).Should().Be((PdfOutlineTargetKind.NamedDestination, "nowhere", null));
+    }
+
+    [Theory]
+    [InlineData("", "it gives neither a destination nor an action")]
+    [InlineData("/Dest [99 0 R /Fit]", "its page is not of the document")]
+    [InlineData("/Dest [4 0 R /Zoomed]", "its fit is none ISO 32000 defines")]
+    [InlineData("/Dest 12", "its destination is no array and no name")]
+    [InlineData("/A (Run)", "its action is no dictionary")]
+    [InlineData("/Dest [99 0 R /Fit] /A << /S /GoTo /D [4 0 R /Fit] >>", "its destination, which leads nowhere, is taken before its action")]
+    public void An_item_that_leads_nowhere_has_no_target(string entry, string because) => TargetOf(entry).Should().BeNull(because);
+
+    [Fact]
+    public void A_destination_is_taken_before_an_action()
+    {
+        var target = TargetOf("/Dest [4 0 R /Fit] /A << /S /URI /URI (https://example.com/) >>");
+
+        target.Should().Be(PdfOutlineTarget.ToPage((PdfPageIndex)1));
+        TargetOf("/Dest null /A << /S /URI /URI (https://example.com/) >>")!.Uri.Should().Be("https://example.com/", "a null destination is none");
+    }
+
+    [Theory]
+    [InlineData("/F (other.pdf) /D [7 /Fit]", "other.pdf", 7, null)]
+    [InlineData("/F (other.pdf) /D (chapter)", "other.pdf", null, "chapter")]
+    [InlineData("/F (other.pdf) /D /chapter", "other.pdf", null, "chapter")]
+    [InlineData("/F (other.pdf)", "other.pdf", null, null)]
+    [InlineData("/F (other.pdf) /D [3 0 R /Fit]", "other.pdf", null, null)]
+    [InlineData("/F << /Type /Filespec /F (plain.pdf) /UF (unicode.pdf) >>", "unicode.pdf", null, null)]
+    [InlineData("/F << /Type /Filespec /F (plain.pdf) >>", "plain.pdf", null, null)]
+    [InlineData("/F << /Unix (unix.pdf) >>", "unix.pdf", null, null)]
+    [InlineData("/F << /Mac (mac.pdf) /Unix (unix.pdf) >>", "mac.pdf", null, null)]
+    [InlineData("/F << /DOS (dos.pdf) /Mac (mac.pdf) >>", "dos.pdf", null, null)]
+    public void A_go_to_remote_action_is_a_file_and_where_it_opens(string entries, string file, int? page, string? name)
+    {
+        var target = TargetOf($"/A << /S /GoToR {entries} >>");
+
+        (target!.Kind, target.File, target.DestinationName).Should().Be((PdfOutlineTargetKind.Remote, file, name));
+        target.Destination.Should().Be(page is { } index ? new PdfDestination((PdfPageIndex)index) : null);
+        target.ActionType.Should().Be(PdfName.Get("GoToR"));
+    }
+
+    [Theory]
+    [InlineData("/T << /R /C /N (exhibit.pdf) >> /D [0 /Fit]", "exhibit.pdf", null, 0, null)]
+    [InlineData("/T << /R /C /N (exhibit.pdf) >> /D (chapter)", "exhibit.pdf", null, null, "chapter")]
+    [InlineData("/F (other.pdf) /T << /R /C /N (exhibit.pdf) >>", "exhibit.pdf", "other.pdf", null, null)]
+    [InlineData("/T << /R /C /N (exhibit.pdf) /T << /R /C /N (inner.pdf) >> >>", null, null, null, null)]
+    [InlineData("/T << /R /P >>", null, null, null, null)]
+    [InlineData("/T << /R /C /P 0 /A 0 >>", null, null, null, null)]
+    [InlineData("/T (exhibit.pdf)", null, null, null, null)]
+    [InlineData("", null, null, null, null)]
+    public void A_go_to_embedded_action_is_an_attachment_and_where_it_opens(string entries, string? attachment, string? file, int? page, string? name)
+    {
+        var target = TargetOf($"/A << /S /GoToE {entries} >>");
+
+        (target!.Kind, target.Attachment, target.File, target.DestinationName).Should().Be((PdfOutlineTargetKind.Embedded, attachment, file, name));
+        target.Destination.Should().Be(page is { } index ? new PdfDestination((PdfPageIndex)index) : null);
+    }
+
+    [Fact]
+    public void A_URI_action_is_its_URI()
+    {
+        var target = TargetOf("/A << /S /URI /URI (https://example.com/a) >>");
+
+        (target!.Kind, target.Uri).Should().Be((PdfOutlineTargetKind.Uri, "https://example.com/a"));
+    }
+
+    [Theory]
+    [InlineData("<< /S /JavaScript /JS (app.alert\\(1\\)) >>", "JavaScript")]
+    [InlineData("<< /S /Launch /F (tool.exe) >>", "Launch")]
+    [InlineData("<< /S /URI >>", "URI")]
+    [InlineData("<< /S /GoToR /D [0 /Fit] >>", "GoToR")]
+    [InlineData("<< /S /GoToR /F 12 >>", "GoToR")]
+    [InlineData("<< /S /GoTo >>", "GoTo")]
+    [InlineData("<< /S /GoTo /D [99 0 R /Fit] >>", "GoTo")]
+    [InlineData("<< /D [3 0 R /Fit] >>", null)]
+    [InlineData("<< /S (GoTo) /D [3 0 R /Fit] >>", null)]
+    public void Any_other_action_is_given_as_the_document_holds_it(string action, string? type)
+    {
+        var target = TargetOf($"/A {action}");
+
+        target!.Kind.Should().Be(PdfOutlineTargetKind.Action);
+        (target.ActionType?.Value).Should().Be(type);
+        target.Action.Should().NotBeNull();
+        (target.Destination, target.DestinationName, target.File, target.Uri, target.Attachment).Should().Be((null, null, null, null, null));
+    }
+
+    [Fact]
+    public void Items_that_share_an_object_share_what_it_reads_as()
+    {
+        using var document = Document(
+            "/Outlines << /First 6 0 R >>",
+            "<< /Title 8 0 R /A 9 0 R /Next 7 0 R >>",
+            "<< /Title 8 0 R /A 9 0 R >>",
+            "(Shared)",
+            "<< /S /URI /URI 10 0 R >>",
+            "(https://example.com/)");
+
+        var items = document.Outline.Items;
+
+        items[1].Title.Should().BeSameAs(items[0].Title);
+        items[1].Target.Should().BeSameAs(items[0].Target);
+        items[0].Target!.Uri.Should().Be("https://example.com/");
+    }
+
+    // ---- Read: again, and when it cannot be ----
+
+    [Fact]
+    public void The_outline_is_read_once_until_the_document_changes()
+    {
+        using var document = Document("/Outlines << /First 6 0 R >>", "<< /Title (One) /Dest [5 0 R /Fit] /Next 6 0 R >>");
+
+        var read = document.Outline;
+
+        document.Outline.Should().BeSameAs(read);
+        _ = Reported(document);
+
+        document.Pages.RemoveAt((PdfPageIndex)0);
+
+        document.Outline.Should().NotBeSameAs(read);
+        document.Outline.Items[0].Target!.Destination!.Page.Should().Be((PdfPageIndex)1, "the page moved up by one");
+        read.Items[0].Target!.Destination!.Page.Should().Be((PdfPageIndex)2, "a value read does not change");
+    }
+
+    [Fact]
+    public void The_outline_of_a_disposed_document_is_refused()
+    {
+        var document = Document("/Outlines << /First 6 0 R >>", "<< /Title (One) >>");
+        document.Dispose();
+
+        var read = () => document.Outline;
+
+        read.Should().Throw<ObjectDisposedException>();
+    }
+
+    // ---- The guard ----
+
+    [Fact]
+    public void An_outline_past_the_guard_is_read_up_to_it_and_reported()
+    {
+        var objects = Titled(10, 1000);
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 3 * (OutlineReader.ItemWeight + 1000) };
+        using var document = Open(new PdfReaderOptions { Limits = limits }, "/Outlines << /First 6 0 R >>", objects);
+
+        document.Outline.Count.Should().Be(3, "the fourth item passes it");
+
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitOutline)
+            .Which.Message.Should().Contain("up to its first 3 items").And.Contain(nameof(PdfReaderLimits.MaxOutlineLength));
+    }
+
+    [Fact]
+    public void An_outline_past_the_guard_is_refused_when_the_caller_asks()
+    {
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 1000 };
+        using var document = Open(new PdfReaderOptions { Limits = limits, ThrowOnLimit = true }, "/Outlines << /First 6 0 R >>", Titled(2, 1000));
+
+        var read = () => document.Outline;
+
+        read.Should().Throw<PdfLimitExceededException>();
+        read.Should().Throw<PdfLimitExceededException>("a read that failed is not kept");
+    }
+
+    [Fact]
+    public void A_text_many_items_share_is_weighed_once()
+    {
+        var objects = new string[51];
+
+        for (var i = 0; i < 50; i++)
+        {
+            objects[i] = $"<< /Title 56 0 R /Dest 56 0 R {(i < 49 ? $"/Next {7 + i} 0 R" : string.Empty)} >>";
+        }
+
+        objects[50] = $"({new string('t', 1000)})";
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = (50 * OutlineReader.ItemWeight) + 2000 };
+        using var document = Open(new PdfReaderOptions { Limits = limits }, "/Outlines << /First 6 0 R >>", objects);
+
+        document.Outline.Count.Should().Be(50);
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("<< /S /JavaScript /JS (@) >>")]
+    [InlineData("<< /S /X /Deep [[<< /K (@) >>]] >>")]
+    [InlineData("<< /S /URI /URI (@) >>")]
+    [InlineData("<< /S /GoToR /F (@) >>")]
+    [InlineData("<< /S /GoToE /T << /R /C /N (@) >> >>")]
+    public void What_an_action_holds_is_weighed(string action)
+    {
+        var objects = new[]
+        {
+            $"<< /Title (T) /A {action.Replace("@", new string('a', 1000), StringComparison.Ordinal)} >>",
+        };
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 1000 };
+        using var document = Open(new PdfReaderOptions { Limits = limits }, "/Outlines << /First 6 0 R >>", objects);
+
+        document.Outline.Count.Should().Be(0);
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitOutline);
+    }
+
+    [Fact]
+    public void Many_values_an_action_holds_are_weighed_each()
+    {
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 10_000 };
+        using var document = Open(
+            new PdfReaderOptions { Limits = limits },
+            "/Outlines << /First 6 0 R >>",
+            $"<< /Title (T) /A << /S /X /Many [{string.Concat(Enumerable.Repeat("0 ", 1000))}] >> >>");
+
+        document.Outline.Count.Should().Be(0);
+    }
+
+    // ---- Made by a caller ----
+
+    [Fact]
+    public void An_outline_made_of_items_counts_them_at_every_level()
+    {
+        var outline = new PdfOutline([
+            new PdfOutlineItem("One") { Children = [new PdfOutlineItem("One.One") { Children = [new PdfOutlineItem("Deep")] }, new PdfOutlineItem("One.Two")] },
+            new PdfOutlineItem("Two", PdfOutlineTarget.ToPage((PdfPageIndex)0)),
+        ]);
+
+        (outline.Count, outline.Depth).Should().Be((5, 3));
+        Shown(outline).Should().Equal("0 One", "1 One.One", "2 Deep", "1 One.Two", "0 Two");
+    }
+
+    [Fact]
+    public void An_outline_and_an_item_copy_the_lists_they_are_given()
+    {
+        var items = new List<PdfOutlineItem> { new("One") };
+        var outline = new PdfOutline(items);
+        var parent = new PdfOutlineItem("Parent") { Children = items };
+
+        items.Add(new("Two"));
+
+        outline.Items.Should().ContainSingle();
+        parent.Children.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void An_item_changed_is_another_and_the_first_is_kept()
+    {
+        var item = new PdfOutlineItem("One") { Children = [new("Below")] };
+
+        var changed = item with { Title = "Two", IsBold = true };
+
+        (item.Title, item.IsBold).Should().Be(("One", false));
+        (changed.Title, changed.IsBold).Should().Be(("Two", true));
+        changed.Children.Should().Equal(item.Children);
+        new PdfOutline([item with { Children = [] }]).Depth.Should().Be(1, "the items below it are counted again");
+    }
+
+    [Fact]
+    public void Outlines_are_equal_where_every_item_is()
+    {
+        PdfOutline Made(Func<PdfOutlineItem, PdfOutlineItem>? change = null)
+        {
+            var deep = new PdfOutlineItem("Deep", PdfOutlineTarget.ToUri("https://example.com/"))
+            {
+                Color = new PdfRgbColor(1, 0, 0),
+                IsBold = true,
+                IsItalic = true,
+                IsOpen = true,
+                Children = [new("Below")],
+            };
+            return new([new PdfOutlineItem("One") { Children = [change is null ? deep : change(deep)] }]);
+        }
+
+        var outline = Made();
+
+        outline.Equals(Made()).Should().BeTrue();
+        outline.GetHashCode().Should().Be(Made().GetHashCode());
+        outline.Items[0].Should().Be(Made().Items[0]);
+
+        foreach (var change in (Func<PdfOutlineItem, PdfOutlineItem>[])
+        [
+            item => item with { Title = "Other" },
+            item => item with { Target = null },
+            item => item with { Color = null },
+            item => item with { IsBold = false },
+            item => item with { IsItalic = false },
+            item => item with { IsOpen = false },
+            item => item with { Children = [] },
+            item => item with { Children = [new("Other")] },
+            item => item with { Children = [new("Below"), new("Next")] },
+        ])
+        {
+            outline.Should().NotBe(Made(change));
+        }
+
+        outline.Should().NotBe(new PdfOutline([.. outline.Items, new("Two")]));
+        outline.Items[0].Equals(null).Should().BeFalse();
+        outline.Equals(null).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_target_gives_what_it_was_made_with()
+    {
+        var there = new PdfDestination((PdfPageIndex)3) { Top = 700, Fit = PdfDestinationFit.Create("FitH") };
+
+        PdfOutlineTarget.ToPage((PdfPageIndex)3).Should().Be(PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)3)));
+        Given(PdfOutlineTarget.ToPage(there)).Should().Be((PdfOutlineTargetKind.Page, there, null, null, null, null));
+        Given(PdfOutlineTarget.ToNamedDestination("chapter")).Should().Be((PdfOutlineTargetKind.NamedDestination, null, "chapter", null, null, null));
+        Given(PdfOutlineTarget.ToRemote("a.pdf", there)).Should().Be((PdfOutlineTargetKind.Remote, there, null, "a.pdf", null, null));
+        Given(PdfOutlineTarget.ToRemote("a.pdf", "chapter")).Should().Be((PdfOutlineTargetKind.Remote, null, "chapter", "a.pdf", null, null));
+        Given(PdfOutlineTarget.ToEmbedded("a.pdf", there)).Should().Be((PdfOutlineTargetKind.Embedded, there, null, null, "a.pdf", null));
+        Given(PdfOutlineTarget.ToEmbedded("a.pdf", "chapter")).Should().Be((PdfOutlineTargetKind.Embedded, null, "chapter", null, "a.pdf", null));
+        Given(PdfOutlineTarget.ToUri("https://example.com/")).Should().Be((PdfOutlineTargetKind.Uri, null, null, null, null, "https://example.com/"));
+
+        static (PdfOutlineTargetKind, PdfDestination?, string?, string?, string?, string?) Given(PdfOutlineTarget target) =>
+            (target.Kind, target.Destination, target.DestinationName, target.File, target.Attachment, target.Uri);
+    }
+
+    [Fact]
+    public void What_no_file_can_hold_is_refused()
+    {
+        Action[] refused =
+        [
+            () => _ = new PdfOutline(null!),
+            () => _ = new PdfOutline([null!]),
+            () => _ = new PdfOutlineItem(null!),
+            () => _ = new PdfOutlineItem("\ud800"),
+            () => _ = new PdfOutlineItem("T") with { Title = "a\udc00" },
+            () => _ = new PdfOutlineItem("T") { Children = null! },
+            () => _ = new PdfOutlineItem("T") { Children = [null!] },
+            () => _ = PdfOutlineTarget.ToPage((PdfDestination)null!),
+            () => _ = PdfOutlineTarget.ToNamedDestination(string.Empty),
+            () => _ = PdfOutlineTarget.ToNamedDestination("\ud800"),
+            () => _ = PdfOutlineTarget.ToRemote(string.Empty),
+            () => _ = PdfOutlineTarget.ToRemote("a.pdf", string.Empty),
+            () => _ = PdfOutlineTarget.ToEmbedded(string.Empty),
+            () => _ = PdfOutlineTarget.ToEmbedded("a.pdf", string.Empty),
+            () => _ = PdfOutlineTarget.ToUri(string.Empty),
+            () => _ = PdfOutlineTarget.ToUri("https://example.com/é"),
+            () => _ = new PdfRgbColor(-0.1, 0, 0),
+            () => _ = new PdfRgbColor(0, 1.1, 0),
+            () => _ = new PdfRgbColor(0, 0, double.NaN),
+        ];
+
+        foreach (var make in refused)
+        {
+            make.Should().Throw<ArgumentException>();
+        }
+    }
+
+    [Fact]
+    public void Items_past_what_an_outline_counts_are_refused()
+    {
+        // 2^30 items below each: one more level of two passes what an int counts.
+        IReadOnlyList<PdfOutlineItem> items = [new("T"), new("T")];
+
+        for (var level = 1; level < 30; level++)
+        {
+            var item = new PdfOutlineItem("T") { Children = items };
+            items = [item, item];
+        }
+
+        new PdfOutline(items).Count.Should().Be(int.MaxValue - 1);
+        var below = () => new PdfOutlineItem("T") { Children = [new("T") { Children = items }, new("T"), new("T")] };
+        var top = () => new PdfOutline([.. items, new("T"), new("T")]);
+
+        below.Should().Throw<ArgumentException>();
+        top.Should().Throw<ArgumentException>();
+    }
+
+    /// <summary>Gives each item, its level and its title, in the order a viewer lists them.</summary>
+    private static List<string> Shown(PdfOutline outline)
+    {
+        var shown = new List<string>();
+        var pending = new Stack<(PdfOutlineItem Item, int Level)>();
+        Push(outline.Items, 0);
+
+        while (pending.TryPop(out var next))
+        {
+            shown.Add(string.Create(CultureInfo.InvariantCulture, $"{next.Level} {next.Item.Title}"));
+            Push(next.Item.Children, next.Level + 1);
+        }
+
+        return shown;
+
+        void Push(IReadOnlyList<PdfOutlineItem> items, int level)
+        {
+            for (var at = items.Count - 1; at >= 0; at--)
+            {
+                pending.Push((items[at], level));
+            }
+        }
+    }
+
+    private static string Reported(PdfDocument document) =>
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.OutlineItemsIgnored).Which.Message;
+
+    /// <summary>The target of a document's only item, whose dictionary holds <paramref name="entry"/>; object 9 is a name's string.</summary>
+    private static PdfOutlineTarget? TargetOf(string entry, string catalog = "")
+    {
+        using var document = Document($"/Outlines << /First 6 0 R >> {catalog}", $"<< /Title (T) {entry} >>", "null", "null", "(chapter)");
+        return document.Outline.Items.Should().ContainSingle().Which.Target;
+    }
+
+    private static string[] Titled(int items, int length)
+    {
+        var objects = new string[items];
+
+        for (var i = 0; i < items; i++)
+        {
+            objects[i] = $"<< /Title ({new string('t', length)}) {(i + 1 < items ? $"/Next {7 + i} 0 R" : string.Empty)} >>";
+        }
+
+        return objects;
+    }
+
+    private static PdfDocument Document(string entries, params string[] objects) => Open(PdfReaderOptions.Default, entries, objects);
+
+    /// <summary>A document of three pages, objects 3 to 5, whose catalog holds <paramref name="entries"/>; its other objects from 6.</summary>
+    private static PdfDocument Open(PdfReaderOptions options, string entries, params string[] objects)
+    {
+        var builder = new TestPdfBuilder()
+            .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R {entries} >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(5, "<< /Type /Page /Parent 2 0 R >>");
+
+        for (var i = 0; i < objects.Length; i++)
+        {
+            builder.WithObject(6 + i, objects[i]);
+        }
+
+        return new PdfReader(options).Open(builder.BuildClassic(rootNumber: 1));
+    }
+}
