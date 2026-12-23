@@ -102,7 +102,8 @@ public class ComputedImageDataTests
             {
                 streams.Add(new Trickle(data));
                 return streams[^1];
-            })) with { Filter = "CCITTFaxDecode" };
+            })) with
+            { Filter = "CCITTFaxDecode" };
             builder.AddPage(frame, ImagePageGeometry.Of(frame, i, PdfImagePageOptions.Default, []));
         }
 
