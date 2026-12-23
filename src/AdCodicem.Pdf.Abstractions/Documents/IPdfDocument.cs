@@ -764,6 +764,39 @@ public interface IPdfDocument : IDisposable
     PdfOutline Outline { get; }
 
     /// <summary>
+    /// Puts <paramref name="outline"/> in the document in place of its own, in the change set: a save writes it, whole or as an
+    /// incremental update, and <see cref="Outline"/> reads it at once. An empty outline leaves the document with none.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// An item read from this document, or made from one, is written over the object it was read from, which keeps what an item
+    /// does not say: its structure element, the actions that follow its own, the form its texts are written in. An item that did
+    /// not change is not written again. What an edit makes the document lose is in the report of the save
+    /// (<see cref="PdfSaveResult.Report"/>): <see cref="PdfOperationCode.OutlineActionShortened"/>,
+    /// <see cref="PdfOperationCode.OutlineActionDropped"/> and <see cref="PdfOperationCode.OutlineCut"/>.
+    /// </para>
+    /// <para>
+    /// A page is one of the document as its pages stand now. A destination's name and an attachment's are written as given,
+    /// whether the document has one or not. An item's <see cref="PdfOutlineItem.IsOpen"/> is written where items are below it.
+    /// </para>
+    /// </remarks>
+    /// <param name="outline">The outline.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="outline"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// An item leads to a page the document does not have, or shows one in a <see cref="PdfDestinationFit.FitR"/> that lacks one
+    /// of its four numbers. Nothing is changed.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// As <see cref="SetObject"/> says; or the document has no catalog to hold an outline, or no object number is left.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Reading the items again reached one of the document's reader limits: the document was opened to throw on one, or
+    /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> cut an object the edit needs. Nothing is changed.
+    /// </exception>
+    void SetOutline(PdfOutline outline);
+
+    /// <summary>
     /// Gets the version of PDF the document declares, such as <c>1.7</c>: its header's, or its catalog's
     /// <c>/Version</c> when that is later, as ISO 32000-1 (7.5.2, 7.7.2) has it; null when its header names none.
     /// </summary>

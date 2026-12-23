@@ -11,6 +11,9 @@
 //   navigation        where the bookmarks and links lead: the outline depth first — title, depth, and the page its
 //                     destination opens through getDestination and getPageIndex —, each page's links (the page, or the
 //                     URL), and each page's rotation
+//   outline           doc.getOutline() depth first: title, depth, the page its destination opens, the destination's fit and
+//                     operands where it is explicit, its color as three bytes, bold, italic, whether items are below it
+//                     and shown at first, its URL as written, whether the URL opens a window, and its attachment's name
 //   openaction        doc.getOpenAction(): the page its explicit destination opens through getPageIndex, its fit's name and
 //                     the operands after it as written, or the named action it runs; null when pdf.js reads none
 import { readFile } from "node:fs/promises";
@@ -23,6 +26,7 @@ const commands = {
   "optional-content": optionalContent,
   pagelabels: pageLabels,
   navigation,
+  outline: outlineItems,
   openaction: openAction,
 };
 
@@ -110,6 +114,35 @@ async function openAction(document) {
     operands: destination.slice(2),
     action: null,
   };
+}
+
+async function outlineItems(document) {
+  const outline = [];
+  const stack = ((await document.getOutline()) ?? []).map((item) => [item, 0]).reverse();
+
+  while (stack.length > 0) {
+    const [item, depth] = stack.pop();
+    const explicit = Array.isArray(item.dest) ? item.dest : null;
+    outline.push({
+      title: item.title,
+      depth,
+      page: item.dest == null ? null : await pageOf(document, item.dest),
+      fit: explicit?.[1]?.name ?? null,
+      operands: explicit?.slice(2) ?? [],
+      color: [...item.color],
+      bold: item.bold,
+      italic: item.italic,
+      open: item.items.length > 0 && item.count > 0,
+      uri: item.unsafeUrl ?? item.url ?? null,
+      attachment: item.attachment?.filename ?? null,
+    });
+
+    for (let i = item.items.length - 1; i >= 0; i--) {
+      stack.push([item.items[i], depth + 1]);
+    }
+  }
+
+  return { outline };
 }
 
 async function navigation(document) {

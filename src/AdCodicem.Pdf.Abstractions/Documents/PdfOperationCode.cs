@@ -403,6 +403,29 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfOperationCode UriBaseChanged = Known(PdfOperationCodes.UriBaseChanged);
 
+    /// <summary>
+    /// An outline item ran an action (<see cref="PdfOtherTarget"/>) its new place cannot hold: one read from another document,
+    /// given to <see cref="IPdfDocument.SetOutline"/> or to an assembly (<see cref="PdfAssemblyOptions.Outline"/>), or one JSON
+    /// names without holding it (<see cref="PdfOutline.FromJson"/>). The item stays, without a target. One entry for each item.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode OutlineActionDropped = Known(PdfOperationCodes.OutlineActionDropped);
+
+    /// <summary>
+    /// The action of an outline item held more than where it led — the actions that ran after it (<c>/Next</c>), or whether it
+    /// opened a window of its own (<c>/NewWindow</c>) —, which went: the item was given another target, or was put in another
+    /// document, or came through JSON. One entry for each item.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode OutlineActionShortened = Known(PdfOperationCodes.OutlineActionShortened);
+
+    /// <summary>
+    /// The outline given to <see cref="IPdfDocument.SetOutline"/> or to an assembly was made from one whose reading stopped at
+    /// <see cref="PdfReaderLimits.MaxOutlineLength"/>: the items past it are not in the document written.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode OutlineCut = Known(PdfOperationCodes.OutlineCut);
+
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>
     /// <returns>Success, or an invalid-format failure.</returns>

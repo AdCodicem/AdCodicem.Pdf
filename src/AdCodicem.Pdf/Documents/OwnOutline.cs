@@ -1,0 +1,113 @@
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>The outline a caller gives a document made of parts (<see cref="PdfAssemblyOptions.Outline"/>), written in it.</summary>
+internal sealed class OwnOutline
+{
+    private readonly List<OutlineLayout.Node> _nodes;
+    private readonly bool _cut;
+
+    /// <summary>Lays <paramref name="outline"/> out and reserves its objects' numbers in <paramref name="output"/>.</summary>
+    public OwnOutline(PdfOutline outline, CatalogOutput output)
+    {
+        _nodes = OutlineLayout.Of(outline);
+        _cut = outline.IsCut;
+
+        if (_nodes.Count > 1)
+        {
+            foreach (var node in _nodes)
+            {
+                node.Id = output.Writer.Reserve();
+            }
+        }
+    }
+
+    /// <summary>Gets the outline's root; null for an empty one, which the document is written without.</summary>
+    public PdfObjectId? Root => _nodes.Count > 1 ? _nodes[0].Id : null;
+
+    /// <summary>Writes the outline, <paramref name="name"/> giving what names a destination of the output.</summary>
+    /// <returns>A step after every <see cref="OutlineAssembly.ItemsAStep"/> items, where the caller settles and flushes.</returns>
+    public IEnumerable<bool> Write(CatalogOutput output, Func<string, PdfObject> name)
+    {
+        if (_cut)
+        {
+            output.Report(PdfOperationCode.OutlineCut, OutlineEditor.Cut, null);
+        }
+
+        for (var at = 0; at < _nodes.Count && _nodes.Count > 1; at++)
+        {
+            var node = _nodes[at];
+            output.Writer.WriteObject(node.Id, node.Item is { } item ? Item(node, item, output, name) : RootOf(node), BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
+
+            if ((at + 1) % OutlineAssembly.ItemsAStep == 0)
+            {
+                yield return true;
+            }
+        }
+    }
+
+    private PdfDictionary RootOf(OutlineLayout.Node node)
+    {
+        var written = new PdfDictionary(4);
+        written.Set(PdfName.Type, PdfName.Outlines);
+        Link(written, node);
+        return written;
+    }
+
+    private PdfDictionary Item(OutlineLayout.Node node, PdfOutlineItem item, CatalogOutput output, Func<string, PdfObject> name)
+    {
+        var written = new PdfDictionary(10);
+        written.Set(OutlineLayout.Title, PdfString.FromText(item.Title));
+        written.Set(PdfName.Parent, PdfObjectCopier.Own(_nodes[node.Parent].Id));
+        Link(written, OutlineLayout.Prev, node.Prev);
+        Link(written, OutlineLayout.Next, node.Next);
+        Link(written, node);
+
+        if (item.Target is PdfOtherTarget)
+        {
+            output.Report(PdfOperationCode.OutlineActionDropped, OutlineEditor.Dropped, null);
+        }
+        else if (item.Target is { } target)
+        {
+            var (key, value) = OutlineLayout.Written(target, page => PdfObjectCopier.Own(output.Tree.Page(page.Value)), name);
+            written.Set(key, value);
+        }
+
+        if (item.Origin is { HoldsMore: true } && item.Target is not PdfOtherTarget)
+        {
+            output.Report(PdfOperationCode.OutlineActionShortened, OutlineEditor.Shortened, null);
+        }
+
+        if (item.Color is { } color)
+        {
+            written.Set(OutlineLayout.C, OutlineLayout.ColorOf(color));
+        }
+
+        if (item.IsBold || item.IsItalic)
+        {
+            written.Set(OutlineLayout.F, PdfInteger.Create(OutlineLayout.StyleOf(item)));
+        }
+
+        return written;
+    }
+
+    private void Link(PdfDictionary written, OutlineLayout.Node node)
+    {
+        Link(written, PdfName.First, node.First);
+        Link(written, OutlineLayout.Last, node.Last);
+
+        if (node.Count is { } count)
+        {
+            written.Set(PdfName.Count, PdfInteger.Create(count));
+        }
+    }
+
+    private void Link(PdfDictionary written, PdfName key, int node)
+    {
+        if (node != 0)
+        {
+            written.Set(key, PdfObjectCopier.Own(_nodes[node].Id));
+        }
+    }
+}

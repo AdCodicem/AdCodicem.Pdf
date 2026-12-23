@@ -16,4 +16,19 @@ public sealed record PdfOtherTarget : PdfOutlineTarget
     /// when read, so it is read while the document is open.
     /// </summary>
     public PdfDictionary Action { get; }
+
+    /// <summary>Gets what stands for the document the action was read from, the only one that can take it back.</summary>
+    internal object? Document { get; init; }
+
+    /// <summary>Gets the reference to the action where the document holds it as an object of its own; null for one an item holds.</summary>
+    internal PdfReference? Reference { get; init; }
+
+    /// <summary>Tells whether <paramref name="other"/> runs the same action, the same object.</summary>
+    /// <param name="other">The target to compare with.</param>
+    /// <returns>Whether the two are equal.</returns>
+    public bool Equals(PdfOtherTarget? other) => other is not null && ReferenceEquals(Action, other.Action);
+
+    /// <summary>Gives a hash of the action, as an object.</summary>
+    /// <returns>The hash.</returns>
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Action);
 }
