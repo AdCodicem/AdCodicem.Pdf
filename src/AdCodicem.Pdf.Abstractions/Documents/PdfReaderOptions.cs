@@ -73,4 +73,12 @@ public sealed record PdfReaderOptions
     /// resolving an object, decoding a stream.
     /// </remarks>
     public bool ThrowOnLimit { get; init; }
+
+    /// <summary>Gives a builder that starts from the defaults.</summary>
+    /// <returns>The builder.</returns>
+    public static PdfReaderOptionsBuilder CreateBuilder() => new(new PdfReaderOptions());
+
+    /// <summary>Gives a builder that starts from these options, which stay as they are.</summary>
+    /// <returns>The builder.</returns>
+    public PdfReaderOptionsBuilder ToBuilder() => new(this);
 }
