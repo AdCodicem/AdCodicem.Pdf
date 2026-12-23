@@ -3,21 +3,23 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// One part of a document made of parts (<see cref="IPdfAssembler"/>): where its pages come from — a file, a stream a factory
-/// gives, or a document the caller keeps open — and what is taken of it (<see cref="PdfAssemblyPartOptions"/>).
+/// gives, a document the caller keeps open, or an image file — and what is taken of it (<see cref="PdfAssemblyPartOptions"/>).
 /// </summary>
 /// <remarks>
-/// Immutable. A file or a stream is opened when the assembler reads the part, under <see cref="PdfAssemblyOptions.ReaderOptions"/>,
+/// Immutable. A file, a stream or an image is opened when the assembler reads the part, under <see cref="PdfAssemblyOptions.ReaderOptions"/>,
 /// and closed once the analysis, or the write, is done with it. A document the caller gives is read where it stands, and left
 /// open; it is the caller's to keep unchanged between the analysis and the write.
 /// </remarks>
 public sealed class PdfAssemblyPart
 {
-    private PdfAssemblyPart(PdfAssemblyPartSource source, string? path, Func<Stream>? openStream, IPdfDocument? document, PdfAssemblyPartOptions? options)
+    private PdfAssemblyPart(PdfAssemblyPartSource source, string? path, Func<Stream>? openStream, IPdfDocument? document, PdfAssemblyPartOptions? options, PdfImageSource? image = null, PdfImagePageOptions? imageOptions = null)
     {
         Source = source;
         Path = path;
         OpenStream = openStream;
         Document = document;
+        Image = image;
+        ImageOptions = imageOptions;
         Options = options ?? PdfAssemblyPartOptions.Default;
     }
 
@@ -39,6 +41,14 @@ public sealed class PdfAssemblyPart
     /// null.
     /// </summary>
     public IPdfDocument? Document { get; }
+
+    /// <summary>Gets the image file the part reads, where <see cref="Source"/> is <see cref="PdfAssemblyPartSource.Image"/>; otherwise null.</summary>
+    public PdfImageSource? Image { get; }
+
+    /// <summary>
+    /// Gets how the image becomes pages, where <see cref="Source"/> is <see cref="PdfAssemblyPartSource.Image"/>; otherwise null.
+    /// </summary>
+    public PdfImagePageOptions? ImageOptions { get; }
 
     /// <summary>Gets what is taken of the part.</summary>
     public PdfAssemblyPartOptions Options { get; }
@@ -83,4 +93,40 @@ public sealed class PdfAssemblyPart
         ArgumentNullException.ThrowIfNull(document);
         return new(PdfAssemblyPartSource.Document, null, null, document, options);
     }
+
+    /// <summary>
+    /// Gives a part made of the image file at <paramref name="path"/>: a page for each of its frames, the image's data the
+    /// file's own, never decoded.
+    /// </summary>
+    /// <remarks>
+    /// A JPEG file (baseline or progressive) and a JPEG 2000 file (JP2, or a raw codestream) are taken. What the page could not
+    /// take from the file, or took otherwise, is reported by the write under the <c>image.*</c> codes of
+    /// <see cref="PdfOperationCode"/>. The file is read a piece at a time: memory follows its headers, not its pixels.
+    /// </remarks>
+    /// <param name="path">The image file.</param>
+    /// <param name="imageOptions">How it becomes pages; <see cref="PdfImagePageOptions.Default"/> when null.</param>
+    /// <param name="options">What is taken of it, its frames counted as pages; every frame, in order, when null.</param>
+    /// <returns>The part.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is empty.</exception>
+    public static PdfAssemblyPart FromImage(string path, PdfImagePageOptions? imageOptions = null, PdfAssemblyPartOptions? options = null) =>
+        FromImage(PdfImageSource.FromFile(path), imageOptions, options);
+
+    /// <summary>
+    /// Gives a part made of the image file whose streams <paramref name="openStream"/> gives, as
+    /// <see cref="FromImage(string, PdfImagePageOptions?, PdfAssemblyPartOptions?)"/> does of a file.
+    /// </summary>
+    /// <param name="openStream">
+    /// Gives a readable, seekable stream of the image file each time it is called: once for the analysis, then twice in a
+    /// write, once more for a base other than the first part. Each is read where it is, and disposed once read.
+    /// </param>
+    /// <param name="imageOptions">How it becomes pages; <see cref="PdfImagePageOptions.Default"/> when null.</param>
+    /// <param name="options">What is taken of it, its frames counted as pages; every frame, in order, when null.</param>
+    /// <returns>The part.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="openStream"/> is null.</exception>
+    public static PdfAssemblyPart FromImage(Func<Stream> openStream, PdfImagePageOptions? imageOptions = null, PdfAssemblyPartOptions? options = null) =>
+        FromImage(PdfImageSource.FromStream(openStream), imageOptions, options);
+
+    private static PdfAssemblyPart FromImage(PdfImageSource image, PdfImagePageOptions? imageOptions, PdfAssemblyPartOptions? options) =>
+        new(PdfAssemblyPartSource.Image, null, null, null, options, image, imageOptions ?? PdfImagePageOptions.Default);
 }

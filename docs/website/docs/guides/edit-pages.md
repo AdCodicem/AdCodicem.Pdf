@@ -69,6 +69,11 @@ document.Pages.InsertBlank((PdfPageIndex)1, PdfRectangle.Letter);
 document.Pages.AddBlank(new PdfRectangle(0, 0, 595.28, 841.89));   // A4
 ```
 
+## Insert an image
+
+`InsertImage` puts the page made of an image file at an index: [Make pages of images](images-to-pdf.md) says which files it
+takes and how to size the page.
+
 ## Insert pages of another document
 
 `Insert` puts pages of another document at an index, from 0 to `Count`. `PdfAssemblyPartOptions` names which pages — all by

@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Images;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -49,7 +50,8 @@ internal sealed class PdfAssemblyPlan : IPdfAssemblyPlan
     /// <param name="ChangeVersion">The version of a document held's edits; 0 for a part opened again.</param>
     /// <param name="File">What identifies the bytes of a part opened again; null for a document held.</param>
     /// <param name="Raised">What the reading of a part opened again raised; empty for a document held.</param>
-    internal sealed record Analyzed(int From, int Suppressed, int ChangeVersion, Fingerprint? File, PdfDiagnostic[] Raised);
+    /// <param name="Findings">What the pages of an image could not take from its file, or took otherwise; empty for another part.</param>
+    internal sealed record Analyzed(int From, int Suppressed, int ChangeVersion, Fingerprint? File, PdfDiagnostic[] Raised, IReadOnlyList<ImageFinding> Findings);
 
     /// <summary>
     /// What identifies a file's bytes, cheaply: its length, the offset its last <c>startxref</c> gives, and a hash of its

@@ -54,6 +54,9 @@ internal enum PdfLimit
     /// <summary>How many bytes the color profiles of one document may decode to while an operation compares them.</summary>
     ProfileDecode,
 
+    /// <summary>How many pieces of an image file its pages may be put together from.</summary>
+    ImagePieces,
+
     /// <summary>
     /// How long a trailer, or a cross-reference stream's dictionary, may be: the last, which every switch over the guards
     /// takes as its default arm.

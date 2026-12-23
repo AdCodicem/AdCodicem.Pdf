@@ -1,5 +1,6 @@
 using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Images;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.Objects;
@@ -56,18 +57,23 @@ public sealed class PdfAssembler : IPdfAssembler
     /// tree lists twice; a part's document is not one <see cref="PdfReader"/> opened.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">A part names a page its document does not have.</exception>
-    /// <exception cref="InvalidOperationException">A part's stream factory gave no stream.</exception>
+    /// <exception cref="InvalidOperationException">A part's stream factory gave no stream, or, for an image, one that does not read and seek.</exception>
     /// <exception cref="OverflowException">The parts take more than <see cref="int.MaxValue"/> pages in all.</exception>
     /// <exception cref="ObjectDisposedException">A part's document was disposed.</exception>
     /// <exception cref="PdfFormatException">A part's file holds no object.</exception>
+    /// <exception cref="PdfImageException">
+    /// A part's image file is of no format the library makes a page of, uses a feature PDF cannot hold, or has damaged headers.
+    /// </exception>
     /// <exception cref="PdfEncryptedException">A part's document is encrypted.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
     /// A part is certified and <see cref="PdfAssemblyOptions.CertifiedParts"/> refuse it, unless the save options allow
     /// invalidating signatures; or a part is signed and <see cref="PdfAssemblyOptions.SignedParts"/> refuse it.
     /// </exception>
     /// <exception cref="PdfLimitExceededException">A read reached one of the reader's limits, which throw; or cut a read of a
-    /// part's signatures, which could then have been missed.</exception>
+    /// part's signatures, which could then have been missed; or an image takes more pieces of its file than
+    /// <see cref="PdfReaderLimits.MaxImagePieces"/>.</exception>
     /// <exception cref="IOException">A part's file cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">A part's path is a directory, or a file the caller may not read.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public IPdfAssemblyPlan Analyze(IReadOnlyList<PdfAssemblyPart> parts, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -92,7 +98,7 @@ public sealed class PdfAssembler : IPdfAssembler
         {
             var part = parts[p] ?? throw new ArgumentNullException(nameof(parts), Text($"Part {p} is null."));
             monitor.Check();
-            var opened = Open(part, Options.ReaderOptions, cancellationToken);
+            var opened = Open(part, Options.ReaderOptions, p, cancellationToken);
 
             try
             {
@@ -105,7 +111,7 @@ public sealed class PdfAssembler : IPdfAssembler
                 var suppressed = opened.Owned ? 0 : diagnostics.SuppressedCount;
 
                 // Taken before any read: a rebuild a read sets off can add trailer keys the opening's trailer lacked.
-                var file = opened.Owned ? PdfAssemblyPlan.Fingerprint.Of(document) : (PdfAssemblyPlan.Fingerprint?)null;
+                var file = opened.Owned ? opened.File() : (PdfAssemblyPlan.Fingerprint?)null;
 
                 if (document.IsEncrypted)
                 {
@@ -129,8 +135,8 @@ public sealed class PdfAssembler : IPdfAssembler
 
                 plans[p] = new PdfAssemblyPartPlan(part, count, pages[p].Length);
                 analyzed[p] = opened.Owned
-                    ? new PdfAssemblyPlan.Analyzed(0, diagnostics.SuppressedCount, 0, file, [.. diagnostics])
-                    : new PdfAssemblyPlan.Analyzed(from, suppressed, document.ChangeVersion, null, []);
+                    ? new PdfAssemblyPlan.Analyzed(0, diagnostics.SuppressedCount, 0, file, [.. diagnostics], opened.Image?.Findings ?? [])
+                    : new PdfAssemblyPlan.Analyzed(from, suppressed, document.ChangeVersion, null, [], []);
                 total = checked(total + pages[p].Length);
                 monitor.Advance(total);
             }
@@ -180,7 +186,7 @@ public sealed class PdfAssembler : IPdfAssembler
     /// <exception cref="ArgumentException">
     /// <paramref name="plan"/> is not one a <see cref="PdfAssembler"/> made; <paramref name="output"/> does not write; a part's
     /// document no longer has the pages the plan counted, or no longer gives them as the plan found them; a part's file is not
-    /// the one analyzed — its length, its last <c>startxref</c> or its trailer's <c>/ID</c> differ —; a document given as a part
+    /// the one analyzed — its length, its last <c>startxref</c> or its trailer's <c>/ID</c> differ, or an image's length or headers —; a document given as a part
     /// was edited since it was analyzed.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -189,10 +195,11 @@ public sealed class PdfAssembler : IPdfAssembler
     /// written.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// A part's stream factory gave no stream; or another operation runs on a part's document.
+    /// A part's stream factory gave no stream, or, for an image, one that does not read and seek; or another operation runs on a part's document.
     /// </exception>
     /// <exception cref="ObjectDisposedException">A part's document was disposed.</exception>
     /// <exception cref="PdfFormatException">A part's file holds no object.</exception>
+    /// <exception cref="PdfImageException">A part's image file changed since the analysis, and cannot become a page any more.</exception>
     /// <exception cref="PdfEncryptedException">A part's file is encrypted.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
     /// A part is certified, or signed, and this assembler's policy refuses it, though the one that analyzed it took it.
@@ -210,7 +217,7 @@ public sealed class PdfAssembler : IPdfAssembler
         try
         {
             var result = PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own), prelude: own.Prelude);
-            return Report(result, read);
+            return Report(result, read, own);
         }
         catch (ArgumentException exception) when (exception.ParamName == "indexes")
         {
@@ -231,7 +238,7 @@ public sealed class PdfAssembler : IPdfAssembler
         var own = Own(plan, output);
         var read = new Read[own.Parts.Count];
         var parts = Parts(own, read, cancellationToken);
-        return Written(PageAssemblyWriter.WriteAsync(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own), own.Prelude, cancellationToken), read);
+        return Written(PageAssemblyWriter.WriteAsync(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own), own.Prelude, cancellationToken), read, own);
     }
 
     /// <summary>
@@ -264,11 +271,11 @@ public sealed class PdfAssembler : IPdfAssembler
     }
 
     /// <summary>Awaits the asynchronous write and gives its report, as <see cref="Write"/> does.</summary>
-    private static async ValueTask<PdfOperationReport> Written(ValueTask<PdfSaveResult> writing, Read[] read)
+    private static async ValueTask<PdfOperationReport> Written(ValueTask<PdfSaveResult> writing, Read[] read, PdfAssemblyPlan plan)
     {
         try
         {
-            return Report(await writing.ConfigureAwait(false), read);
+            return Report(await writing.ConfigureAwait(false), read, plan);
         }
         catch (ArgumentException exception) when (exception.ParamName == "indexes")
         {
@@ -295,6 +302,8 @@ public sealed class PdfAssembler : IPdfAssembler
         var parts = new PageAssemblyWriter.Part[own.Parts.Count];
         var files = new Dictionary<string, int>(StringComparer.Ordinal);
         var streams = new Dictionary<Func<Stream>, int>(ReferenceEqualityComparer.Instance);
+        var imageFiles = new Dictionary<string, List<(PdfImagePageOptions Options, int Part)>>(StringComparer.Ordinal);
+        var imageStreams = new Dictionary<Func<Stream>, List<(PdfImagePageOptions Options, int Part)>>(ReferenceEqualityComparer.Instance);
 
         for (var p = 0; p < parts.Length; p++)
         {
@@ -321,10 +330,15 @@ public sealed class PdfAssembler : IPdfAssembler
             else
             {
                 // A file or a stream is opened again for each pass, and closed after it: one such part open at a time. The same
-                // file, or the same factory, given as several parts is one document, which the merges read once.
-                var origin = expected.Part.Source == PdfAssemblyPartSource.File
-                    ? Origin(files, System.IO.Path.GetFullPath(expected.Part.Path!), p)
-                    : Origin(streams, expected.Part.OpenStream!, p);
+                // file, or the same factory, given as several parts is one document, which the merges read once; an image made
+                // pages under other options is another.
+                var origin = expected.Part switch
+                {
+                    { Source: PdfAssemblyPartSource.File } part => Origin(files, System.IO.Path.GetFullPath(part.Path!), p),
+                    { Image.Path: { } path } part => Origin(imageFiles, System.IO.Path.GetFullPath(path), part.ImageOptions!, p),
+                    { Image.OpenStream: { } stream } part => Origin(imageStreams, stream, part.ImageOptions!, p),
+                    var part => Origin(streams, part.OpenStream!, p),
+                };
                 // Its readings raise what the first part's do: they are kept with them, and reported once, under that part.
                 var analyzed = own.Read[p];
                 read[p] = read[origin];
@@ -334,6 +348,27 @@ public sealed class PdfAssembler : IPdfAssembler
         }
 
         return parts;
+    }
+
+    /// <summary>Gives the first image part made of <paramref name="source"/> under options equal to <paramref name="options"/>: part <paramref name="part"/> where none was.</summary>
+    private static int Origin<T>(Dictionary<T, List<(PdfImagePageOptions Options, int Part)>> seen, T source, PdfImagePageOptions options, int part)
+        where T : class
+    {
+        if (!seen.TryGetValue(source, out var parts))
+        {
+            seen.Add(source, parts = []);
+        }
+
+        foreach (var (other, first) in parts)
+        {
+            if (other.Equals(options))
+            {
+                return first;
+            }
+        }
+
+        parts.Add((options, part));
+        return part;
     }
 
     /// <summary>Gives the first part that named <paramref name="source"/>: <paramref name="part"/> where none did before it.</summary>
@@ -348,11 +383,11 @@ public sealed class PdfAssembler : IPdfAssembler
     private static PageAssemblyWriter.PartLease Reopen(PdfAssemblyPartPlan expected, PdfAssemblyPlan.Analyzed analyzed, PdfReaderOptions options, int index, Read read, string parameter, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var opened = Open(expected.Part, options, cancellationToken);
+        var opened = Open(expected.Part, options, index, cancellationToken);
 
         try
         {
-            if (PdfAssemblyPlan.Fingerprint.Of(opened.Document) != analyzed.File)
+            if (opened.File() != analyzed.File)
             {
                 throw new ArgumentException(
                     Text($"Part {index}'s file is not the one analyzed: its length, its last startxref or its /ID differ. Analyze the parts again."),
@@ -391,10 +426,10 @@ public sealed class PdfAssembler : IPdfAssembler
     }
 
     /// <summary>
-    /// Gives the writer's report with the diagnostics the reading of each part raised during the write, under the part — the
+    /// Gives the writer's report, what the pages made of images report before it, with the diagnostics the reading of each part raised during the write, under the part — the
     /// first of those that give the same document —, then the writer's own, and what each did not keep.
     /// </summary>
-    private static PdfOperationReport Report(PdfSaveResult result, Read[] read)
+    private static PdfOperationReport Report(PdfSaveResult result, Read[] read, PdfAssemblyPlan plan)
     {
         var diagnostics = new List<PdfOperationDiagnostic>();
         var suppressed = result.Diagnostics.SuppressedCount;
@@ -434,7 +469,41 @@ public sealed class PdfAssembler : IPdfAssembler
             diagnostics.Add(new PdfOperationDiagnostic(diagnostic));
         }
 
-        return new PdfOperationReport(result.Report.Entries, diagnostics, suppressed);
+        return new PdfOperationReport([.. Images(plan), .. result.Report.Entries], diagnostics, suppressed);
+    }
+
+    /// <summary>Gives an entry for each finding on a frame <paramref name="plan"/> takes of an image, at its page in the document written.</summary>
+    private static List<PdfOperationEntry> Images(PdfAssemblyPlan plan)
+    {
+        var entries = new List<PdfOperationEntry>();
+        var start = 0;
+
+        for (var p = 0; p < plan.Pages.Length; p++)
+        {
+            var pages = plan.Pages[p];
+
+            if (plan.Read[p].Findings is { Count: > 0 } findings)
+            {
+                var written = new Dictionary<int, int>(pages.Length, SeededComparer.Instance);
+
+                for (var i = 0; i < pages.Length; i++)
+                {
+                    _ = written.TryAdd(pages[i], start + i);
+                }
+
+                foreach (var finding in findings)
+                {
+                    if (written.TryGetValue(finding.Frame, out var page))
+                    {
+                        entries.Add(new PdfOperationEntry(finding.Code, finding.Message, (PdfPageIndex)page, null, p));
+                    }
+                }
+            }
+
+            start += pages.Length;
+        }
+
+        return entries;
     }
 
     /// <summary>Gives where a part's outline goes: one with no title to nest under keeps its outline at the top level.</summary>
@@ -559,8 +628,8 @@ public sealed class PdfAssembler : IPdfAssembler
         }
     }
 
-    /// <summary>Gives the document <paramref name="part"/> reads, opening it where the part names a file or a stream.</summary>
-    private static Opened Open(PdfAssemblyPart part, PdfReaderOptions options, CancellationToken cancellationToken)
+    /// <summary>Gives the document part <paramref name="index"/> reads, opening it where the part names a file, a stream or an image.</summary>
+    private static Opened Open(PdfAssemblyPart part, PdfReaderOptions options, int index, CancellationToken cancellationToken)
     {
         switch (part.Source)
         {
@@ -580,6 +649,17 @@ public sealed class PdfAssembler : IPdfAssembler
                     throw;
                 }
 
+            case PdfAssemblyPartSource.Image:
+                try
+                {
+                    var image = ImageDocument.Open(part.Image!, part.ImageOptions!, options.Limits, cancellationToken);
+                    return new Opened(image.Document, null, true, image);
+                }
+                catch (PdfImageException exception)
+                {
+                    throw new PdfImageException(exception.Fault, Text($"Part {index} cannot become a page: {exception.Message}"), exception);
+                }
+
             default:
                 return new Opened(PdfDocument.Of(part.Document!, "parts"), null, false);
         }
@@ -594,8 +674,15 @@ public sealed class PdfAssembler : IPdfAssembler
     private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>A part's document, with what the assembler opened for it, which it disposes: the document, then its stream.</summary>
-    private readonly record struct Opened(PdfDocument Document, Stream? Stream, bool Owned) : IDisposable
+    private readonly record struct Opened(PdfDocument Document, Stream? Stream, bool Owned, ImageDocument? Image = null) : IDisposable
     {
+        /// <summary>Gives what identifies the bytes read: for an image, what was read of its headers, which the document around it has no <c>/ID</c> for.</summary>
+        public PdfAssemblyPlan.Fingerprint File()
+        {
+            var file = PdfAssemblyPlan.Fingerprint.Of(Document);
+            return Image is { } image ? file with { Id = image.Identity } : file;
+        }
+
         public void Dispose()
         {
             try

@@ -50,6 +50,7 @@ public sealed record PdfReaderLimits
         MaxSignatureClassifications = int.MaxValue,
         MaxPageLabelLength = int.MaxValue,
         MaxProfileDecodeLength = int.MaxValue,
+        MaxImagePieces = int.MaxValue,
     };
 
     /// <summary>
@@ -603,6 +604,28 @@ public sealed record PdfReaderLimits
             field = value;
         }
     } = 256 * 1024 * 1024;
+
+    /// <summary>
+    /// Gets how many pieces of one image file a page made of it may be put together from. Defaults to 262,144. An image's data
+    /// is read where it lies, and a piece is one stretch of the file it lies in: a JPEG or JPEG 2000 file is one, and a few
+    /// more once its metadata is stripped (<see cref="PdfImageMetadataPolicy.Strip"/>), while a file made to can cut itself into
+    /// a piece every few bytes, each held in memory.
+    /// </summary>
+    /// <remarks>
+    /// Reaching it refuses the image, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says, since half an image is none:
+    /// it throws <see cref="Diagnostics.PdfLimitExceededException"/> under
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitImagePieces"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxImagePieces
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxImagePieces));
+            field = value;
+        }
+    } = 262_144;
 
     private static int Length(int value, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
     {

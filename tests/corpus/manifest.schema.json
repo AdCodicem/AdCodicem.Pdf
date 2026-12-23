@@ -347,6 +347,7 @@
               "limit.nested-loads",
               "limit.page-label",
               "limit.profile-decode",
+              "limit.image-pieces",
               "limit.content-check",
               "limit.signature-classification",
               "write.catalog-version-dropped",
@@ -728,6 +729,12 @@
           "type": "integer",
           "description": "How many bytes the document's color profiles may decode to while an operation compares them.",
           "exclusiveMinimum": 268435456,
+          "maximum": 2147483647
+        },
+        "maxImagePieces": {
+          "type": "integer",
+          "description": "How many pieces of an image file one stream of the page made of it may be put together from.",
+          "exclusiveMinimum": 262144,
           "maximum": 2147483647
         }
       }

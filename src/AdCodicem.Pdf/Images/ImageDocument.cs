@@ -1,0 +1,110 @@
+using System.Globalization;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+
+namespace AdCodicem.Pdf.Images;
+
+/// <summary>
+/// An image file opened as a document of a page for each of its frames, which every operation on documents then reads as any
+/// other: its pages are copied, its image's data with them, from the file, never decoded and never held whole.
+/// </summary>
+/// <param name="Document">The document, which owns the image file.</param>
+/// <param name="Findings">What its pages could not take from the file, or took otherwise.</param>
+/// <param name="Identity">What tells the file as it was read from the file changed since.</param>
+internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFinding> Findings, UInt128 Identity)
+{
+    /// <summary>How the document written around an image is read: it is the library's own, and no guard cuts it.</summary>
+    private static readonly PdfReaderOptions Own = new() { Limits = PdfReaderLimits.Unbounded };
+
+    /// <summary>Opens the image file <paramref name="source"/> names.</summary>
+    /// <param name="source">The file.</param>
+    /// <param name="options">How it becomes pages.</param>
+    /// <param name="limits">The guards it is read under.</param>
+    /// <param name="cancellationToken">Cancels the walk of the file's headers.</param>
+    /// <returns>The document, to dispose of.</returns>
+    /// <exception cref="PdfImageException">The file cannot become a page.</exception>
+    /// <exception cref="PdfLimitExceededException">The image takes more pieces of its file than the guard lets it.</exception>
+    /// <exception cref="InvalidOperationException">The factory gave no stream, or one that does not read and seek.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
+    public static ImageDocument Open(PdfImageSource source, PdfImagePageOptions options, PdfReaderLimits limits, CancellationToken cancellationToken)
+    {
+        var file = OpenFile(source);
+        PdfFileSource owned = file;
+
+        try
+        {
+            var findings = new List<ImageFinding>();
+            var frame = Read(file, options, new PdfLimitGuard(limits, throwOnLimit: true), findings, cancellationToken);
+            var geometry = ImagePageGeometry.Of(frame, 0, options, findings);
+
+            // A page past the units one may have takes a user unit, which PDF 1.6 brought.
+            var builder = new ImageDocumentBuilder(Math.Max(Math.Max(frame.Version, frame.Profile?.Version ?? 0), geometry.UserUnit > 1 ? 16 : LeastVersion));
+            builder.AddPage(frame, geometry);
+            owned = builder.Build(file, out var identity);
+            return new ImageDocument(new PdfReader(Own).Open(owned, ownsSource: true, null, cancellationToken), findings, identity);
+        }
+        catch
+        {
+            owned.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>The version of the document written around an image that needs none later: PDF 1.4.</summary>
+    private const int LeastVersion = 14;
+
+    private static ImageFrame Read(PdfFileSource file, PdfImagePageOptions options, PdfLimitGuard guard, List<ImageFinding> findings, CancellationToken cancellationToken)
+    {
+        using var cursor = new ImageCursor(file, cancellationToken);
+        Span<byte> start = stackalloc byte[12];
+        start = start[..(int)Math.Min(start.Length, cursor.Length)];
+        var strip = options.Metadata == PdfImageMetadataPolicy.Strip;
+
+        if (!cursor.TryRead(start))
+        {
+            start = [];
+        }
+
+        var frame =
+            JpegContainer.Matches(start) ? JpegContainer.Read(cursor, guard, strip, findings)
+            : Jpeg2000Container.Matches(start) ? Jpeg2000Container.Read(cursor, guard, strip, findings)
+            : throw new PdfImageException(PdfImageFault.UnknownFormat, "The file is no image the library makes a page of: its first bytes are those of neither a JPEG nor a JPEG 2000 file.");
+
+        if (frame.Data.Length < cursor.Length)
+        {
+            findings.Add(new ImageFinding(
+                0,
+                PdfOperationCode.ImageMetadataStripped,
+                string.Create(CultureInfo.InvariantCulture, $"{CountText.Bytes(cursor.Length - frame.Data.Length)} of the image file that its pixels do not need, its metadata among them, were left out of the image's stream.")));
+        }
+
+        return frame;
+    }
+
+    private static PdfFileSource OpenFile(PdfImageSource source)
+    {
+        if (source.Path is { } path)
+        {
+            return PdfFileSource.FromFile(path);
+        }
+
+        var stream = source.OpenStream!() ?? throw new InvalidOperationException("An image's stream factory gave no stream.");
+
+        if (!stream.CanRead || !stream.CanSeek)
+        {
+            stream.Dispose();
+            throw new InvalidOperationException("An image's stream factory gave a stream that does not read and seek: the image is read where it is, never copied into memory. Write the image to a file first.");
+        }
+
+        try
+        {
+            return new StreamSource(stream);
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
+}

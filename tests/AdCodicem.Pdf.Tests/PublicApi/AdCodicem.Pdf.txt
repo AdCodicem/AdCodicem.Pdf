@@ -77,6 +77,7 @@ namespace AdCodicem.Pdf.Documents
         public System.Collections.Generic.IEnumerator<AdCodicem.Pdf.Documents.PdfPage> GetEnumerator() { }
         public void Insert(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.IPdfDocument source, AdCodicem.Pdf.Documents.PdfAssemblyPartOptions? part = null, AdCodicem.Pdf.Documents.PdfPageInsertOptions? options = null) { }
         public void InsertBlank(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.PdfRectangle size) { }
+        public void InsertImage(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.PdfImageSource source, AdCodicem.Pdf.Documents.PdfImagePageOptions? options = null) { }
         public void Move(AdCodicem.Pdf.Documents.PdfPageIndex from, AdCodicem.Pdf.Documents.PdfPageIndex to) { }
         public void RemoveAt([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Documents.PdfPageIndex> indexes) { }
         public void Rotate(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.PdfPageRotation turn) { }
