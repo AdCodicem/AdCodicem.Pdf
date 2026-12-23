@@ -141,6 +141,12 @@ var rebuilder = new PdfRepairer(new PdfRepairOptions { Mode = PdfRepairMode.Rebu
 var report = rebuilder.Apply(rebuilder.Analyze(document), "repaired.pdf");
 ```
 
+The same options, with a builder ([`PdfRepairOptionsBuilder`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairOptionsBuilder.md)):
+
+```csharp
+var rebuilder = new PdfRepairer(repairer => repairer.Rebuild());
+```
+
 A conservative repair leaves alone what needs bytes to move, and says so. Repair again as a rebuild when the report holds
 such a finding and the document is not signed:
 
