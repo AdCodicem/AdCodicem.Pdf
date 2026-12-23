@@ -35,53 +35,65 @@ public class ToolPagesTests
 
     public static TheoryData<string, int[]> Ranges => new()
     {
-        { "1-3,7,z", [0, 1, 2, 6, 9] },
+        { "1-3,4,z", [0, 1, 2, 3, 4] },
         { "5-3", [4, 3, 2] },
-        { "z-9", [9, 8] },
+        { "z-4", [4, 3] },
         { "2,2,1-3", [1, 0, 2] },
-        { "z", [9] },
+        { "z", [4] },
+        { "1-z:odd,!3", [0, 4] },
     };
 
     [Theory]
     [MemberData(nameof(Ranges))]
-    public void Page_ranges_name_pages_from_one_in_the_order_written_each_once(string text, int[] indexes)
+    public void Page_selections_name_pages_from_one_in_the_order_written_each_once(string text, int[] indexes)
     {
-        PageRanges.Parse(text).Resolve(10).Should().Equal(indexes);
+        using var document = PageLabelTests.Open(5, "<< /Type /Catalog /Pages 2 0 R >>");
+
+        PageSelections.Parse(text).ResolveIn(document).Select(page => (int)page).Should().Equal(indexes);
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("0")]
-    [InlineData("a")]
     [InlineData("1-")]
-    [InlineData("-1")]
-    [InlineData("1--2")]
     [InlineData("1,,2")]
-    [InlineData("+1")]
-    [InlineData("99999999999")]
     [InlineData("Z")]
-    public void Page_ranges_refuse_what_is_not_a_page_number(string text)
+    public void Page_selections_refuse_what_is_not_one(string text)
     {
-        FluentActions.Invoking(() => PageRanges.Parse(text)).Should().Throw<ToolUsageException>().WithMessage("Invalid pages*1-3,7,z.");
+        FluentActions.Invoking(() => PageSelections.Parse(text)).Should().Throw<ToolUsageException>().WithMessage($"Invalid pages '{text}', at character *: a page is expected*");
     }
 
     [Fact]
-    public void Page_ranges_stop_at_the_last_page_or_the_place_after_it()
+    public void Page_selections_stop_at_the_last_page_or_the_place_after_it()
     {
-        var ranges = PageRanges.Parse("11");
+        using var document = PageLabelTests.Open(5, "<< /Type /Catalog /Pages 2 0 R >>");
 
-        FluentActions.Invoking(() => ranges.Resolve(10)).Should().Throw<ToolUsageException>().WithMessage("*page 11 is past the last page, 10.");
-        ranges.Resolve(10, pastLast: true).Should().Equal(10);
-        FluentActions.Invoking(() => PageRanges.Parse("12").Resolve(10, pastLast: true)).Should().Throw<ToolUsageException>().WithMessage("*page 12 is past 11, the place after the last page.");
-        FluentActions.Invoking(() => PageRanges.Parse("z").Resolve(0, pastLast: true)).Should().Throw<ToolUsageException>().WithMessage("*the document has no page.");
-        PageRanges.Parse("1").Resolve(0, pastLast: true).Should().Equal(0);
+        FluentActions.Invoking(() => PageSelections.Parse("6").ResolveIn(document)).Should().Throw<ToolUsageException>()
+            .WithMessage("Invalid pages '6': The selection names page 6, past the last page, 5.");
+        Places("6").Should().Equal(5);
+        Places("6-6").Should().Equal(5);
+        Places("2,z,6").Should().BeEquivalentTo([1, 4, 5]);
+        Places("4-6").Should().BeEquivalentTo([3, 4, 5]);
+        Places("6-4").Should().BeEquivalentTo([3, 4, 5]);
+        Places("z-6").Should().BeEquivalentTo([4, 5]);
+        FluentActions.Invoking(() => Places("7")).Should().Throw<ToolUsageException>().WithMessage("*page 7, past the last page, 5.");
+        FluentActions.Invoking(() => Places("6:odd")).Should().Throw<ToolUsageException>("a place is not a page a selection keeps or excludes");
+
+        using var empty = PageLabelTests.Open(0, "<< /Type /Catalog /Pages 2 0 R >>");
+        PageSelections.Parse("1").PlacesIn(empty).Select(place => (int)place).Should().Equal(0);
+        FluentActions.Invoking(() => PageSelections.Parse("z").PlacesIn(empty)).Should().Throw<ToolUsageException>().WithMessage("*names a page, z, and the document has none.");
+
+        IEnumerable<int> Places(string text) => PageSelections.Parse(text).PlacesIn(document).Select(place => (int)place);
     }
 
     [Fact]
-    public void Page_ranges_refuse_a_repeat_where_its_place_would_be_ambiguous()
+    public void Page_selections_refuse_a_repeat_where_its_place_would_be_ambiguous_and_a_selection_of_no_page()
     {
-        FluentActions.Invoking(() => PageRanges.Parse("1-3,2").Resolve(5, refuseRepeats: true))
+        using var document = PageLabelTests.Open(5, "<< /Type /Catalog /Pages 2 0 R >>");
+
+        FluentActions.Invoking(() => PageSelections.Parse("1-3,2").ResolveIn(document, refuseRepeats: true))
             .Should().Throw<ToolUsageException>().WithMessage("Invalid pages '1-3,2': page 2 is named twice.");
+        FluentActions.Invoking(() => PageSelections.Parse("2,!2").ResolveIn(document)).Should().Throw<ToolUsageException>().WithMessage("Invalid pages '2,!2': no page is left.");
     }
 
     [Fact]
@@ -324,7 +336,7 @@ public class ToolPagesTests
     }
 
     [Theory]
-    [InlineData("4", "Invalid pages '4': page 4 is past the last page, 3.")]
+    [InlineData("4", "Invalid pages '4': The selection names page 4, past the last page, 3.")]
     [InlineData("1,1", "Invalid pages '1,1': page 1 is named twice.")]
     public void Insert_refuses_pages_the_other_file_does_not_have_and_names_that_file(string pages, string message)
     {

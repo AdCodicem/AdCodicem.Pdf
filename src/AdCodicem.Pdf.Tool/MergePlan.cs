@@ -241,6 +241,9 @@ internal sealed partial class MergePlan
                 case "structure":
                     options = options with { Structure = reader.Choice(value, member.Name, StructureChoices) };
                     break;
+                case "pageOrder":
+                    options = options with { PageOrder = Order(reader, value) };
+                    break;
                 case "pageLabels":
                     options = options with { PageLabels = Labels(reader, value) };
                     break;
@@ -378,7 +381,6 @@ internal sealed partial class MergePlan
     {
         reader.Expect(element, JsonValueKind.Object, where);
         string? file = null;
-        PageRanges? pages = null;
         var options = new PdfAssemblyPartOptions();
 
         foreach (var member in element.EnumerateObject())
@@ -398,7 +400,7 @@ internal sealed partial class MergePlan
 
                     break;
                 case "pages":
-                    pages = reader.Pages(value, name);
+                    options = options with { Pages = reader.Pages(value, name) };
                     break;
                 case "title":
                     options = options with { Title = reader.String(value, name) };
@@ -429,7 +431,59 @@ internal sealed partial class MergePlan
             throw reader.Invalid(where, "names no file: give its file.");
         }
 
-        return new MergePlanPart(folder is null ? file : System.IO.Path.Combine(folder, file), pages, options);
+        return new MergePlanPart(folder is null ? file : System.IO.Path.Combine(folder, file), options);
+    }
+
+    private static PdfPageOrder Order(Reader reader, JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            return reader.Choice(value, "pageOrder", OrderChoices);
+        }
+
+        reader.Expect(value, JsonValueKind.Object, "pageOrder", "one of sequential, collate, duplex, or an object giving its kind");
+        PdfPageOrder? order = null;
+        long? groupSize = null;
+        bool? reverseBacks = null;
+
+        foreach (var member in value.EnumerateObject())
+        {
+            var name = $"pageOrder.{member.Name}";
+
+            switch (member.Name)
+            {
+                case "kind":
+                    order = reader.Choice(member.Value, name, OrderChoices);
+                    break;
+                case "groupSize":
+                    groupSize = reader.Integer(member.Value, name, 1, int.MaxValue);
+                    break;
+                case "reverseBacks":
+                    reverseBacks = reader.Boolean(member.Value, name);
+                    break;
+                default:
+                    throw reader.Unknown(member.Name, "pageOrder");
+            }
+        }
+
+        if (order is null)
+        {
+            throw reader.Invalid("pageOrder", "names no kind: give its kind.");
+        }
+
+        if (groupSize is not null && order.Kind != PdfPageOrderKind.Collate)
+        {
+            throw reader.Invalid("pageOrder.groupSize", "goes with the kind collate only.");
+        }
+
+        if (reverseBacks is not null && order.Kind != PdfPageOrderKind.Duplex)
+        {
+            throw reader.Invalid("pageOrder.reverseBacks", "goes with the kind duplex only.");
+        }
+
+        return groupSize is { } size ? PdfPageOrder.Collate((int)size)
+            : reverseBacks is { } reversed ? PdfPageOrder.Duplex(reversed)
+            : order;
     }
 
     private static PdfPageLabelPlan Labels(Reader reader, JsonElement value)
@@ -703,6 +757,9 @@ internal sealed partial class MergePlan
     private static readonly (string Name, PdfOutlinePlacement Value)[] OutlineChoices =
         [("keep", PdfOutlinePlacement.Keep), ("nest", PdfOutlinePlacement.Nest), ("drop", PdfOutlinePlacement.Drop)];
 
+    private static readonly (string Name, PdfPageOrder Value)[] OrderChoices =
+        [("sequential", PdfPageOrder.Sequential), ("collate", PdfPageOrder.Collate()), ("duplex", PdfPageOrder.Duplex())];
+
     private static readonly (string Name, PdfPageLabelPlan Value)[] LabelChoices =
         [("keep", PdfPageLabelPlan.Keep), ("continuous", PdfPageLabelPlan.Continuous), ("perPart", PdfPageLabelPlan.PerPart)];
 
@@ -812,13 +869,13 @@ internal sealed partial class MergePlan
             return PdfName.Get(text);
         }
 
-        public PageRanges Pages(JsonElement value, string where)
+        public PdfPageSelection Pages(JsonElement value, string where)
         {
             var text = String(value, where);
 
             try
             {
-                return PageRanges.Parse(text);
+                return PageSelections.Parse(text);
             }
             catch (ToolUsageException exception)
             {

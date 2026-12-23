@@ -162,25 +162,25 @@ public partial class CorpusAssemblyTests
     }
 
     /// <summary>Every page, one range, or two ranges the second before the first, of a part of <paramref name="pages"/> pages.</summary>
-    private static Gen<IReadOnlyList<PdfPageRange>?> Ranges(int pages)
+    private static Gen<PdfPageSelection?> Ranges(int pages)
     {
         var one =
             from first in Gen.Choose(0, pages - 1)
             from last in Gen.Choose(first, pages - 1)
-            select (IReadOnlyList<PdfPageRange>?)[new PdfPageRange((PdfPageIndex)first, (PdfPageIndex)last)];
+            select (PdfPageSelection?)[new PdfPageRange((PdfPageIndex)first, (PdfPageIndex)last)];
 
         if (pages < 2)
         {
-            return Gen.OneOf(Gen.Constant<IReadOnlyList<PdfPageRange>?>(null), one);
+            return Gen.OneOf(Gen.Constant<PdfPageSelection?>(null), one);
         }
 
         var two =
             from split in Gen.Choose(1, pages - 1)
-            select (IReadOnlyList<PdfPageRange>?)[
+            select (PdfPageSelection?)[
                 new PdfPageRange((PdfPageIndex)split, (PdfPageIndex)(pages - 1)),
                 new PdfPageRange((PdfPageIndex)0, (PdfPageIndex)(split - 1))];
 
-        return Gen.OneOf(Gen.Constant<IReadOnlyList<PdfPageRange>?>(null), one, two);
+        return Gen.OneOf(Gen.Constant<PdfPageSelection?>(null), one, two);
     }
 
     /// <summary>What analyzing and writing <paramref name="parts"/> gives: the bytes written, or the refusal's type and message.</summary>

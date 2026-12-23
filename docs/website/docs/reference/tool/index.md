@@ -69,9 +69,9 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 
 ### Page actions and ranges
 
-`PAGES` names pages from 1: `7`, `z` for the last page, `a-b` for a range — backward when `b` comes before `a` —, the items
-separated by commas, as in `1-3,7,z`. A page named twice counts once; `select`, `move` and `insert`, where its place would
-be ambiguous, refuse it. M07 brings the full selection grammar.
+`PAGES` is a [page selection](../page-selection.md): pages from 1, `z` for the last, runs, labels, bookmarks, odd and even
+pages, exclusions, the items separated by commas, as in `1-3,7,z`. A page named twice counts once; `select`, `move` and `insert`, where its place would
+be ambiguous, refuse it.
 
 | Action | What it does |
 |---|---|
@@ -83,7 +83,8 @@ be ambiguous, refuse it. M07 brings the full selection grammar.
 | `insert-blank` | Inserts a blank page before each page named; the page count plus one adds one at the end. |
 
 In `merge`, `IN:PAGES` takes the pages of `IN` that `PAGES` names, in that order, each once; an argument that names an
-existing file as it stands is that whole file, so that a path holding a colon is read as a path. The assembly reports
+existing file as it stands is that whole file, so that a path holding a colon is read as a path; otherwise the longest path
+before a colon that names an existing file is the file, and what follows is `PAGES`. The assembly reports
 what it left out of each part — a catalog entry a copy of pages does not carry, a conformance claim that no longer
 holds —, and what reading each part and writing the file raised — an index rebuilt, a value repaired, the version
 raised —, each counted by code in the text and listed in the JSON, by part where it comes from one.
@@ -115,7 +116,8 @@ cannot hold refused with exit code 2;
 `metadata` names the file of an XMP packet, found as a relative `file` is, 16 MiB at most; `null` for either keeps the base
 part's. A packet file that cannot be read, that is empty, or that the library cannot edit, ends with exit code 3 naming
 it. A part's `pages` are written as
-after `IN:`; a relative `file` is found from the plan's folder, or from the working directory for a plan piped in or read from standard input. `pageLabels` is `keep`, `continuous`, `perPart`, or the
+after `IN:`. `pageOrder` is `sequential`, `collate`, `duplex`, or an object giving the `kind` with its `groupSize` or its
+`reverseBacks`; a relative `file` is found from the plan's folder, or from the working directory for a plan piped in or read from standard input. `pageLabels` is `keep`, `continuous`, `perPart`, or the
 ranges of an explicit plan, in the shape `adpdf info --json` gives a document's; a page mode, a layout and the viewer
 preferences' names are written as PDF writes them; `printPageRange` holds `[first, last]` pairs counted from 1. The reader
 and save options are the tool's, as without a plan, `allowInvalidatingSignatures` aside. A plan is UTF-8, a byte order

@@ -19,10 +19,14 @@ internal sealed class BalancedPageTree : IOutputPages
     /// <summary>The numbers of the nodes at each level from 1, the pages' at level 0.</summary>
     private readonly PdfObjectId[][] _ids;
 
-    private BalancedPageTree(int[] levels, PdfObjectId[][] ids)
+    /// <summary>The place of each page by its rank among the pages the parts give; null where the two are one.</summary>
+    private readonly int[]? _places;
+
+    private BalancedPageTree(int[] levels, PdfObjectId[][] ids, int[]? places)
     {
         _levels = levels;
         _ids = ids;
+        _places = places;
     }
 
     /// <summary>Gets the root node's number.</summary>
@@ -31,23 +35,29 @@ internal sealed class BalancedPageTree : IOutputPages
     /// <summary>Gets how many levels of nodes the tree has: 1 for a root that holds the pages.</summary>
     public int Depth => _levels.Length - 1;
 
-    /// <summary>Gets the number reserved for page <paramref name="index"/>.</summary>
-    public PdfObjectId Page(int index) => _ids[0][index];
+    /// <inheritdoc/>
+    public PdfObjectId Page(int written) => _ids[0][Position(written)];
+
+    /// <inheritdoc/>
+    public PdfObjectId PageAt(int position) => _ids[0][position];
 
     /// <summary>Gets how many pages the tree holds.</summary>
     public int Count => _ids[0].Length;
 
     /// <inheritdoc/>
-    /// <remarks>The pages are listed in the order the parts give them.</remarks>
-    public int Position(int written) => written;
+    public int Position(int written) => _places is null ? written : _places[written];
 
-    /// <summary>Gets the node that holds page <paramref name="index"/>.</summary>
-    public PdfObjectId ParentOf(int index) => _ids[1][index / FanOut];
+    /// <summary>Gets the node that holds the page the parts give <paramref name="written"/>th.</summary>
+    public PdfObjectId ParentOf(int written) => _ids[1][Position(written) / FanOut];
 
     /// <summary>Reserves in <paramref name="writer"/> the numbers of a tree over <paramref name="pages"/> pages.</summary>
     /// <param name="writer">The writer.</param>
     /// <param name="pages">The count of pages, 1 at least.</param>
-    public static BalancedPageTree Reserve(PdfWriter writer, int pages)
+    /// <param name="places">
+    /// The place of each page in the tree, by its rank among the pages the parts give: each from 0 to the count, once; null
+    /// where they are listed as they are given.
+    /// </param>
+    public static BalancedPageTree Reserve(PdfWriter writer, int pages, int[]? places = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pages, 1);
         var levels = new List<int> { pages };
@@ -72,7 +82,7 @@ internal sealed class BalancedPageTree : IOutputPages
             ids[level] = reserved;
         }
 
-        return new BalancedPageTree([.. levels], ids);
+        return new BalancedPageTree([.. levels], ids, places);
     }
 
     /// <summary>

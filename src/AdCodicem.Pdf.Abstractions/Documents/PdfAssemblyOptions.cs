@@ -105,6 +105,25 @@ public sealed record PdfAssemblyOptions
     } = PdfPageLabelPlan.Keep;
 
     /// <summary>
+    /// Gets the order the document lists the parts' pages in; <see cref="PdfPageOrder.Sequential"/> by default, one part after
+    /// the other.
+    /// </summary>
+    /// <remarks>
+    /// The order is the plan's, settled by <see cref="IPdfAssembler.Analyze"/>, which refuses <see cref="PdfPageOrder.Duplex"/>
+    /// for any other number of parts than two.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    public PdfPageOrder PageOrder
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value, nameof(PageOrder));
+            field = value;
+        }
+    } = PdfPageOrder.Sequential;
+
+    /// <summary>
     /// Gets the viewer preferences set on the document over the base part's (<see cref="BasePart"/>), each one given
     /// replacing its own, or null to keep the base part's as they are. By default the window shows the document's title, as
     /// PDF/UA-1 requires.
@@ -190,7 +209,7 @@ public sealed record PdfAssemblyOptions
     /// keep are the base's too.
     /// </summary>
     /// <remarks>
-    /// The pages stay in the order the parts give them: the base decides what the catalog carries, not where its pages go.
+    /// The pages stay where <see cref="PageOrder"/> puts them: the base decides what the catalog carries, not where its pages go.
     /// The index is checked against the plan given to <see cref="IPdfAssembler.Write"/> or
     /// <see cref="IPdfAssembler.WriteAsync"/>, which refuse one past the last part before anything is read or written. A
     /// base other than the first part is opened once more, as the write begins, for what its file decides.

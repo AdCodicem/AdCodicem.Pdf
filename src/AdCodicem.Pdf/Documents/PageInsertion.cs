@@ -191,6 +191,7 @@ internal static class PageInsertion
         {
             Layout = [new CatalogLayout(0, own, 0), new CatalogLayout(1, pages, count)],
             InPlace = true,
+            Interleaved = true,
         };
         var assembly = new CatalogAssembly(built, merges);
         CatalogSource[] sources =
@@ -390,5 +391,11 @@ internal static class PageInsertion
             written >= list.Count ? index + written - list.Count
             : written < index ? written
             : written + inserted.Length;
+
+        /// <inheritdoc/>
+        public PdfObjectId PageAt(int position) =>
+            position < index ? list[position].Id
+            : position < index + inserted.Length ? inserted[position - index]
+            : list[position - inserted.Length].Id;
     }
 }

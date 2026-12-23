@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -60,7 +61,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
 
         var input = arguments.Positionals[0];
         var action = ActionOf(arguments.Positionals[1]);
-        var ranges = PageRanges.Parse(arguments.Positionals[2]);
+        var selection = PageSelections.Parse(arguments.Positionals[2]);
         var output = arguments.Required(Output);
         RefuseStrayOptions(arguments, action);
         var degrees = action == PageAction.Rotate ? DegreesOf(arguments.Value(Degrees.Name)) : 0;
@@ -85,8 +86,8 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
             var pages = document.Pages;
             var before = pages.Count;
             var named = source is null
-                ? Edit(pages, action, ranges, arguments.Value(To.Name), degrees, size, input)
-                : Insert(pages, source, from!, ranges, arguments.Value(To.Name), allowInvalidating, unbounded, input);
+                ? Edit(document, action, selection, arguments.Value(To.Name), degrees, size, input)
+                : Insert(pages, source, from!, selection, arguments.Value(To.Name), allowInvalidating, unbounded, input);
             var saved = Save(document, file.WritePath, options, input, cancellationToken);
             result = new PagesResult(action, named, before, pages.Count, saved);
         }
@@ -105,22 +106,24 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         return ToolExitCode.Success;
     }
 
-    private static int Edit(IPdfPageCollection pages, PageAction action, PageRanges ranges, string? to, int degrees, PdfRectangle? size, string input)
+    private static int Edit(IPdfDocument document, PageAction action, PdfPageSelection selection, string? to, int degrees, PdfRectangle? size, string input)
     {
+        var pages = document.Pages;
+
         try
         {
             switch (action)
             {
                 case PageAction.Select:
-                    return Select(pages, ranges.Resolve(pages.Count, refuseRepeats: true));
+                    return Select(pages, selection.ResolveIn(document, refuseRepeats: true));
                 case PageAction.Remove:
-                    return Remove(pages, ranges.Resolve(pages.Count));
+                    return Remove(pages, selection.ResolveIn(document));
                 case PageAction.Rotate:
-                    return Rotate(pages, ranges.Resolve(pages.Count), degrees);
+                    return Rotate(pages, selection.ResolveIn(document), degrees);
                 case PageAction.Move:
-                    return Move(pages, ranges.Resolve(pages.Count, refuseRepeats: true), PlaceOf(to, pages.Count));
+                    return Move(pages, selection.ResolveIn(document, refuseRepeats: true), PlaceOf(to, pages.Count));
                 default:
-                    return InsertBlank(pages, ranges.Resolve(pages.Count, pastLast: true), size);
+                    return InsertBlank(pages, selection.PlacesIn(document), size);
             }
         }
         catch (InvalidOperationException exception)
@@ -134,7 +137,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
     /// page at <paramref name="to"/> — or last, when it is one past the last page —, as one part under the policies' defaults;
     /// a certified source is refused unless <paramref name="allowInvalidating"/>.
     /// </summary>
-    private static int Insert(IPdfPageCollection pages, IPdfDocument source, string from, PageRanges ranges, string? to, bool allowInvalidating, bool unbounded, string input)
+    private static int Insert(IPdfPageCollection pages, IPdfDocument source, string from, PdfPageSelection selection, string? to, bool allowInvalidating, bool unbounded, string input)
     {
         var count = source.Pages.Count;
 
@@ -143,11 +146,11 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
             throw new ToolInputException($"{from}: the document has no page to take.");
         }
 
-        IReadOnlyList<int> named;
+        IReadOnlyList<PdfPageIndex> named;
 
         try
         {
-            named = ranges.Resolve(count, refuseRepeats: true);
+            named = selection.ResolveIn(source, refuseRepeats: true);
         }
         catch (ToolUsageException exception)
         {
@@ -155,19 +158,12 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         }
 
         var place = PlaceOf(to, pages.Count);
-        var taken = new PdfPageRange[named.Count];
-
-        for (var at = 0; at < taken.Length; at++)
-        {
-            taken[at] = PdfPageRange.Of((PdfPageIndex)named[at]);
-        }
-
         try
         {
             pages.Insert(
                 (PdfPageIndex)place,
                 source,
-                new PdfAssemblyPartOptions { Pages = taken },
+                new PdfAssemblyPartOptions { Pages = selection },
                 new PdfPageInsertOptions { CertifiedParts = allowInvalidating ? PdfCertifiedPartPolicy.Insist : PdfCertifiedPartPolicy.Refuse });
         }
         // What the document holds that an insertion cannot change — its tree, its catalog —, as for the other edits, or no number
@@ -205,7 +201,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
             : "";
 
     /// <summary>Keeps the pages named, in the order named: the others are removed, then the kept ones put in order.</summary>
-    private static int Select(IPdfPageCollection pages, IReadOnlyList<int> named)
+    private static int Select(IPdfPageCollection pages, IReadOnlyList<PdfPageIndex> named)
     {
         var kept = new bool[pages.Count];
 
@@ -214,19 +210,19 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
             kept[index] = true;
         }
 
-        var removed = new List<int>(pages.Count - named.Count);
+        var removed = new List<PdfPageIndex>(pages.Count - named.Count);
 
         for (var index = 0; index < kept.Length; index++)
         {
             if (!kept[index])
             {
-                removed.Add(index);
+                removed.Add((PdfPageIndex)index);
             }
         }
 
         if (removed.Count > 0)
         {
-            pages.RemoveAt(Indexes(removed));
+            pages.RemoveAt(CollectionsMarshal.AsSpan(removed));
         }
 
         // What is left keeps its order in the file: each page named is brought to its place in turn.
@@ -255,31 +251,18 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         return named.Count;
     }
 
-    /// <summary>The page indexes of the pages <paramref name="named"/> names, as the collection's edits take them.</summary>
-    private static PdfPageIndex[] Indexes(IReadOnlyList<int> named)
-    {
-        var indexes = new PdfPageIndex[named.Count];
-
-        for (var at = 0; at < indexes.Length; at++)
-        {
-            indexes[at] = (PdfPageIndex)named[at];
-        }
-
-        return indexes;
-    }
-
-    private static int Remove(IPdfPageCollection pages, IReadOnlyList<int> named)
+    private static int Remove(IPdfPageCollection pages, IReadOnlyList<PdfPageIndex> named)
     {
         if (named.Count == pages.Count)
         {
             throw new ToolUsageException("Removing every page leaves no document: keep one at least.");
         }
 
-        pages.RemoveAt(Indexes(named));
+        pages.RemoveAt([.. named]);
         return named.Count;
     }
 
-    private static int Rotate(IPdfPageCollection pages, IReadOnlyList<int> named, int degrees)
+    private static int Rotate(IPdfPageCollection pages, IReadOnlyList<PdfPageIndex> named, int degrees)
     {
         var turn = PdfPageRotation.Create(degrees);
 
@@ -295,7 +278,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
     /// Moves the pages named, in the order named, before the page at <paramref name="place"/> as the document numbers it
     /// now — or last, when it is the page count —, the first page named there and each next one after the one before.
     /// </summary>
-    private static int Move(IPdfPageCollection pages, IReadOnlyList<int> named, int place)
+    private static int Move(IPdfPageCollection pages, IReadOnlyList<PdfPageIndex> named, int place)
     {
         var moving = new bool[pages.Count];
 
@@ -337,7 +320,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
     }
 
     /// <summary>Adds a blank page before each page named — after the last when it names the place past it —, the latest first, so that the places hold.</summary>
-    private static int InsertBlank(IPdfPageCollection pages, IReadOnlyList<int> named, PdfRectangle? size)
+    private static int InsertBlank(IPdfPageCollection pages, IReadOnlyList<PdfPageIndex> named, PdfRectangle? size)
     {
         var places = named.ToArray();
         Array.Sort(places);

@@ -310,7 +310,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         part ??= PdfAssemblyPartOptions.Default;
         options ??= PdfPageInsertOptions.Default;
-        var pages = PdfAssembler.Select(part.Pages, from.Pages.Count, 1, nameof(part));
+        var pages = PdfAssembler.Select(part.Pages, from, 1, nameof(part));
 
         // The pages listed from here on are the ones the insertion goes into: an edit made while it reads, from a callback,
         // refuses it (PageInsertion.Insert).

@@ -93,7 +93,8 @@ adpdf pages contract.pdf -o contract.pdf insert 1-2 --from annex.pdf --to 4
 ```
 
 Pages are numbered from 1, `z` is the last. `select` keeps the pages named in the order named, so `select z-1` reverses
-a document. `insert` takes the pages named of `--from` and puts them before page `--to`, with their bookmarks, fields and
+a document. Labels, bookmarks, odd and even pages and exclusions can name pages too: `select 'label:A-1..A-9,!z'`
+([Page selection](../reference/page-selection.md)). `insert` takes the pages named of `--from` and puts them before page `--to`, with their bookmarks, fields and
 structure, as a merge does. A removal reports what pointed at the pages removed — links, bookmarks, named destinations — counted by code;
 `--json` lists each. On a signed file, add `--incremental`: the edit is appended and the signed bytes stay as they are.
 [The adpdf command](../reference/tool/index.md) lists every action and option.
@@ -128,7 +129,8 @@ the page mode, the viewer preferences —, write them in a plan and give it with
 adpdf merge -o case-file.pdf --plan case-file.json
 ```
 
-A plan that names no parts takes them from the command line, after it. [The merge plan](../reference/tool/index.md#merge-plan)
+A plan that names no parts takes them from the command line, after it: with `{ "pageOrder": "duplex" }` in `duplex.json`,
+`adpdf merge -o scan.pdf --plan duplex.json fronts.pdf backs.pdf` puts together the two sides of a scan. [The merge plan](../reference/tool/index.md#merge-plan)
 lists every member.
 
 ## Take out or attach files

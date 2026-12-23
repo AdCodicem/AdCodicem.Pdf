@@ -574,7 +574,7 @@ public class ToolMergePlanTests
         var run = ToolRun.Of("merge", "-o", output, "--plan", plan);
 
         run.ExitCode.Should().Be(ToolExitCode.Usage, run.Error);
-        run.Error.Should().StartWith($"adpdf: {two}: Invalid pages '3': page 3 is past the last page, 2.");
+        run.Error.Should().StartWith($"adpdf: {two}: Invalid pages '3': The selection names page 3, past the last page, 2.");
     }
 
     [Fact]

@@ -84,6 +84,18 @@ public sealed class PdfPageLabels
     /// <returns>The label: empty before the first range, the page's number from 1 where there is no range.</returns>
     public string GetLabel(PdfPageIndex index) => Format(LabelAt(index), _maxLength);
 
+    /// <summary>
+    /// Gives whether page <paramref name="index"/> shows <paramref name="label"/>, a text made only where the lengths agree, so
+    /// that looking a label up makes no text for each page.
+    /// </summary>
+    internal bool Shows(int index, string label)
+    {
+        var own = LabelAt(index);
+
+        // A label cut within a surrogate pair is one character shorter than the bound (Format).
+        return Math.Min(Length(own), _maxLength) - label.Length is 0 or 1 && Format(own, _maxLength) == label;
+    }
+
     /// <summary>Gives the label of page <paramref name="index"/>, materialized.</summary>
     internal PageLabel LabelAt(int index)
     {
