@@ -319,6 +319,83 @@ public class OutlineJsonTests
     }
 
     [Fact]
+    public void A_structure_element_json_does_not_hold_is_marked_then_counted()
+    {
+        using var document = SetOutlineTests.Document(
+            "<< /Title (A) /Parent 6 0 R /Next 8 0 R /SE 3 0 R /Dest [4 0 R /Fit] >>", "<< /Title (B) /Parent 6 0 R /Prev 7 0 R /Next 9 0 R /SE null >>", "<< /Title (C) /Parent 6 0 R /Prev 8 0 R /SE 3 0 R >>");
+        var json = document.Outline.ToJson();
+
+        var read = PdfOutline.FromJson(Encoding.UTF8.GetBytes(json), out var report);
+
+        json.Split("\"structure\": true").Should().HaveCount(3);
+        Follows(json).Should().BeTrue();
+        read.Should().Be(document.Outline);
+        report.Entries.Should().ContainSingle().Which.Should().Match<PdfOperationEntry>(entry => entry.Code == PdfOperationCode.OutlineStructureDropped && entry.Message.StartsWith("The JSON marks 2 item(s)"));
+        _ = PdfOutline.FromJson("""{"version":1,"items":[{"title":"A","structure":false}]}"""u8, out report);
+        report.Entries.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(16, true)]
+    [InlineData(17, false)]
+    [InlineData(20_000, false)]
+    public void The_text_of_a_deep_outline_is_not_indented(int levels, bool indented)
+    {
+        var item = new PdfOutlineItem("T");
+
+        for (var level = 1; level < levels; level++)
+        {
+            item = new PdfOutlineItem("T") { Children = [item] };
+        }
+
+        var json = new PdfOutline([item]).ToJson();
+
+        json.Contains('\n', StringComparison.Ordinal).Should().Be(indented);
+        json.Length.Should().BeLessThan(10_000 + (levels * 40));
+    }
+
+    [Theory]
+    [InlineData(128, 128)]
+    [InlineData(129, 128)]
+    [InlineData(127, 127, "\U0001F600")]
+    [InlineData(126, 128, "\U0001F600")]
+    public void A_long_label_is_cut(int length, int written, string end = "")
+    {
+        var outline = new PdfOutline([new PdfOutlineItem("T", PdfOutlineTarget.ToPage((PdfPageIndex)0))]);
+        var labels = new PdfPageLabels([new PdfPageLabelRange((PdfPageIndex)0) { Prefix = new string('p', length) + end }]);
+
+        using var json = JsonDocument.Parse(outline.ToJson(labels));
+
+        json.RootElement.GetProperty("items")[0].GetProperty("label").GetString()!.Length.Should().Be(written);
+    }
+
+    [Fact]
+    public void A_whole_number_may_be_written_with_a_fraction_or_an_exponent()
+    {
+        const string Json = """{"version":1.0,"items":[{"title":"A","page":3.0},{"title":"B","page":1e1}]}""";
+
+        Follows(Json).Should().BeTrue();
+        Read(Json).Items.Select(item => ((PdfPageTarget)item.Target!).Destination.Page.Value).Should().Equal(2, 9);
+
+        foreach (var page in (string[])["1.5", "1e300", "2147483649.0", "0.0", "-1.0"])
+        {
+            _ = Refused(Encoding.UTF8.GetBytes($$"""{"version":1,"items":[{"title":"A","page":{{page}}}]}"""), PdfOutlineJsonOptions.Default);
+        }
+    }
+
+    [Fact]
+    public void A_title_far_past_the_bound_is_refused_before_it_is_decoded()
+    {
+        var json = Encoding.UTF8.GetBytes($$"""{"version":1,"items":[{"title":"{{new string('t', 4_000_000)}}"}]}""");
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+
+        Refused(json, PdfOutlineJsonOptions.Default).Should().Contain(nameof(PdfOutlineJsonOptions.MaxTitleLength));
+
+        (GC.GetAllocatedBytesForCurrentThread() - allocated).Should().BeLessThan(1_000_000);
+        Read($$"""{"version":1,"items":[{"title":"{{string.Concat(Enumerable.Repeat("\\u0074", 65_536))}}"}]}""").Items[0].Title.Length.Should().Be(65_536);
+    }
+
+    [Fact]
     public void An_action_s_type_is_quoted_short_and_in_ascii()
     {
         _ = PdfOutline.FromJson(Encoding.UTF8.GetBytes($$"""{"version":1,"items":[{"title":"A","action":"\n\u00E9{{new string('x', 100)}}"}]}"""), out var report);

@@ -17,13 +17,18 @@ internal static class OutlineJson
     /// <summary>The version of the form, which an import checks.</summary>
     private const int Version = 1;
 
+    /// <summary>
+    /// The longest label written, which a person reads: one of thousands of characters, which many items' page may have, is cut.
+    /// </summary>
+    private const int LabelLength = 128;
+
     private static readonly PdfName S = PdfName.Get("S");
 
     /// <summary>The members of an item an import knows, each a bit of the set of those met.</summary>
     private static readonly string[] Members =
     [
         "title", "page", "fit", "left", "top", "right", "bottom", "zoom", "destination", "file", "attachment", "uri", "action",
-        "partial", "open", "color", "bold", "italic", "children",
+        "partial", "structure", "open", "color", "bold", "italic", "children",
     ];
 
     /// <summary>Writes <paramref name="outline"/>, each page of its document with its label in <paramref name="labels"/>.</summary>
@@ -74,7 +79,7 @@ internal static class OutlineJson
 
                 if (labels.Ranges.Count > 0)
                 {
-                    writer.WriteString("label", labels.GetLabel(page.Destination.Page));
+                    writer.WriteString("label", Cut(labels.GetLabel(page.Destination.Page)));
                 }
 
                 break;
@@ -104,6 +109,11 @@ internal static class OutlineJson
             writer.WriteBoolean("partial", true);
         }
 
+        if (item.Origin is { HasStructure: true })
+        {
+            writer.WriteBoolean("structure", true);
+        }
+
         if (item.IsOpen)
         {
             writer.WriteBoolean("open", true);
@@ -128,6 +138,10 @@ internal static class OutlineJson
             writer.WriteBoolean("italic", true);
         }
     }
+
+    private static ReadOnlySpan<char> Cut(string label) => label.Length <= LabelLength
+        ? label
+        : label.AsSpan(0, char.IsHighSurrogate(label[LabelLength - 1]) ? LabelLength - 1 : LabelLength);
 
     private static void Write(PdfRemoteDestination destination, Utf8JsonWriter writer)
     {
@@ -201,6 +215,7 @@ internal static class OutlineJson
         private readonly Stack<Item> _open = new();
         private readonly List<PdfOperationEntry> _entries = [];
         private int _count;
+        private int _structured;
 
         public (PdfOutline Outline, PdfOperationReport Report) Read(ref Utf8JsonReader reader)
         {
@@ -215,7 +230,7 @@ internal static class OutlineJson
                 {
                     _ = reader.Read();
 
-                    if (versioned || reader.TokenType != JsonTokenType.Number || !reader.TryGetInt32(out var version) || version != Version)
+                    if (versioned || reader.TokenType != JsonTokenType.Number || Whole(ref reader) != Version)
                     {
                         throw Refused(ref reader, "the version is not 1, given once");
                     }
@@ -246,6 +261,14 @@ internal static class OutlineJson
 
             // What follows the outline is refused by the reader.
             _ = reader.Read();
+
+            if (_structured > 0)
+            {
+                _entries.Add(new PdfOperationEntry(
+                    PdfOperationCode.OutlineStructureDropped,
+                    string.Create(CultureInfo.InvariantCulture, $"The JSON marks {_structured} item(s) that named an element of their document's logical structure, which JSON does not hold: each was read without it.")));
+            }
+
             return (new PdfOutline(items), _entries.Count == 0 ? PdfOperationReport.Empty : new PdfOperationReport(_entries));
         }
 
@@ -343,16 +366,17 @@ internal static class OutlineJson
             switch (name)
             {
                 case "title":
-                    item.Title = Text(ref reader, name);
+                    // Refused before it is decoded where even the longest escapes leave it too long.
+                    item.Title = reader.ValueSpan.Length > 6L * options.MaxTitleLength ? null : Text(ref reader, name);
 
-                    if (item.Title.Length > options.MaxTitleLength)
+                    if (item.Title is null || item.Title.Length > options.MaxTitleLength)
                     {
                         throw Refused(ref reader, string.Create(CultureInfo.InvariantCulture, $"a title is longer than {options.MaxTitleLength} characters, PdfOutlineJsonOptions.MaxTitleLength"));
                     }
 
                     break;
                 case "page":
-                    item.Page = reader.TokenType == JsonTokenType.Number && reader.TryGetInt64(out var page) && page is >= 1 and <= 1L + int.MaxValue
+                    item.Page = reader.TokenType == JsonTokenType.Number && Whole(ref reader) is >= 1 and <= 1L + int.MaxValue and var page
                         ? (PdfPageIndex)(int)(page - 1)
                         : throw Refused(ref reader, "\"page\" is a page's number, counted from 1");
                     break;
@@ -395,6 +419,9 @@ internal static class OutlineJson
                     break;
                 case "partial":
                     item.IsPartial = Flag(ref reader, name);
+                    break;
+                case "structure":
+                    _structured += Flag(ref reader, name) ? 1 : 0;
                     break;
                 case "open":
                     item.IsOpen = Flag(ref reader, name);
@@ -513,6 +540,12 @@ internal static class OutlineJson
             Expect(ref reader, JsonTokenType.String, $"\"{name}\" is a text");
             return reader.GetString()!;
         }
+
+        /// <summary>Gives a whole number, one written with a fraction of zeros or an exponent included; 0 for any other.</summary>
+        private static long Whole(ref Utf8JsonReader reader) =>
+            reader.TryGetInt64(out var whole) ? whole
+            : reader.TryGetDouble(out var number) && double.IsInteger(number) && Math.Abs(number) <= 1L << 53 ? (long)number
+            : 0;
 
         private static bool Flag(ref Utf8JsonReader reader, string name) => reader.TokenType switch
         {

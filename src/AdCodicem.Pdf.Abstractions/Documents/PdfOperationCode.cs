@@ -404,7 +404,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode UriBaseChanged = Known(PdfOperationCodes.UriBaseChanged);
 
     /// <summary>
-    /// An outline item ran an action (<see cref="PdfOtherTarget"/>) its new place cannot hold: one read from another document,
+    /// An outline item ran an action (<see cref="PdfOtherTarget"/>) its new place cannot hold: one read from another document, or
+    /// that an edit took out since,
     /// given to <see cref="IPdfDocument.SetOutline"/> or to an assembly (<see cref="PdfAssemblyOptions.Outline"/>), or one JSON
     /// names without holding it (<see cref="PdfOutline.FromJson"/>). The item stays, without a target. One entry for each item.
     /// </summary>
@@ -420,8 +421,16 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode OutlineActionShortened = Known(PdfOperationCodes.OutlineActionShortened);
 
     /// <summary>
-    /// The outline given to <see cref="IPdfDocument.SetOutline"/> or to an assembly was made from one whose reading stopped at
-    /// <see cref="PdfReaderLimits.MaxOutlineLength"/>: the items past it are not in the document written.
+    /// Outline items named an element of their document's logical structure (<c>/SE</c>), which their new place does not have:
+    /// they were put in another document, or came through JSON. Each still leads where it did. One entry for an outline,
+    /// counting them.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode OutlineStructureDropped = Known(PdfOperationCodes.OutlineStructureDropped);
+
+    /// <summary>
+    /// The outline given to <see cref="IPdfDocument.SetOutline"/> or to an assembly was made from one whose reading a limit of the reader
+    /// stopped, <see cref="PdfReaderLimits.MaxOutlineLength"/> or <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>: the items past it are not in the document written.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode OutlineCut = Known(PdfOperationCodes.OutlineCut);

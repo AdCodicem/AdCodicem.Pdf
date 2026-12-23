@@ -439,6 +439,19 @@ public sealed partial class PdfDocument : IPdfDocument
     /// </summary>
     internal void ForgetUnreached() => _changes?.ForgetUnreached();
 
+    /// <summary>Records which objects an edit of the outline added, and forgets those an earlier one did that nothing reaches.</summary>
+    internal void ForgetItems(ReadOnlySpan<PdfObjectId> added)
+    {
+        var changes = StartEdit();
+
+        foreach (var id in added)
+        {
+            changes.AddedItem(id.Number);
+        }
+
+        changes.ForgetUnreached(itemsOnly: true);
+    }
+
     /// <summary>
     /// Records that the change set holds stream data <paramref name="source"/> reads when this document is saved: the
     /// pages inserted from it (#1038). A save refuses once it is disposed.

@@ -14,7 +14,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// Everything is read, and every number taken, before the first change, so that a refusal leaves the document as it was. The
-/// objects an earlier call added that nothing reaches any longer are let go (<see cref="PdfChangeSet.ForgetUnreached"/>).
+/// items an earlier call added that nothing reaches any longer are let go (<see cref="PdfDocument.ForgetItems"/>).
 /// </para>
 /// </remarks>
 internal sealed class OutlineEditor
@@ -25,6 +25,10 @@ internal sealed class OutlineEditor
     private readonly OutlineReader _reader;
     private readonly List<OutlineLayout.Node> _nodes;
     private readonly List<PdfOperationEntry> _entries = [];
+    private int _structured;
+
+    /// <summary>Whether each action the document held still refers to objects it has: read once however many items share it.</summary>
+    private readonly Dictionary<PdfDictionary, bool> _whole = new(ReferenceEqualityComparer.Instance);
 
     private OutlineEditor(PdfDocument document, PdfOutline outline)
     {
@@ -41,13 +45,17 @@ internal sealed class OutlineEditor
     }
 
     /// <summary>What the report says of an outline whose reading stopped.</summary>
-    public const string Cut = "The outline was made from one read in part, up to PdfReaderLimits.MaxOutlineLength: the items past it are not in the outline written.";
+    public const string Cut = "The outline was made from one read in part, up to a limit of the reader, PdfReaderLimits.MaxOutlineLength or MaxObjectStreamDecodePasses: the items past it are not in the outline written.";
 
     /// <summary>What the report says of an action another document holds.</summary>
-    public const string Dropped = "An outline item runs an action read from another document, which cannot be written here: the item was written without a target.";
+    public const string Dropped = "An outline item runs an action this document does not hold, read from another one or taken out since: the item was written without a target.";
 
     /// <summary>What the report says of an action cut to where it leads.</summary>
     public const string Shortened = "An outline item's action held more than where it led, the actions after it or its window: the item was written without the rest.";
+
+    /// <summary>What the report says of <paramref name="count"/> items that named a structure element of another document.</summary>
+    public static string Unstructured(int count) =>
+        $"The outline holds {CountText.Of(count, "item", "items")} that named an element of another document's logical structure: each was written without it.";
 
     /// <summary>Puts <paramref name="outline"/>, whose pages the caller checked, in <paramref name="document"/>.</summary>
     /// <exception cref="InvalidOperationException">The document has no catalog of its own, or no object number is left.</exception>
@@ -112,6 +120,11 @@ internal sealed class OutlineEditor
                 node.Edited.Set(PdfName.Type, PdfName.Outlines);
             }
         }
+
+        if (_structured > 0)
+        {
+            _entries.Add(new PdfOperationEntry(PdfOperationCode.OutlineStructureDropped, Unstructured(_structured)));
+        }
     }
 
     private static PdfObjectId? Over(OutlineLayout.Node node, (PdfObjectId Id, PdfDictionary Value)? source = null) => source is { } held
@@ -138,6 +151,7 @@ internal sealed class OutlineEditor
     {
         var (item, edited) = (node.Item!, node.Edited!);
         var read = source is null ? null : _reader.Read(source, item.Origin!.Id);
+        _structured += source is null && item.Origin is { HasStructure: true } ? 1 : 0;
 
         if (read?.Title != item.Title || !edited.Holds(OutlineLayout.Title))
         {
@@ -179,7 +193,7 @@ internal sealed class OutlineEditor
         edited.Remove(OutlineLayout.Dest);
         edited.Remove(OutlineLayout.A);
 
-        if (item.Target is PdfOtherTarget other && !ReferenceEquals(other.Document, _document.Identity))
+        if (item.Target is PdfOtherTarget other && !IsHeld(other))
         {
             Report(PdfOperationCode.OutlineActionDropped, Dropped);
         }
@@ -196,6 +210,32 @@ internal sealed class OutlineEditor
 
         void Report(PdfOperationCode code, string message) =>
             _entries.Add(new PdfOperationEntry(code, message, ObjectId: read is null ? null : item.Origin!.Id));
+    }
+
+    /// <summary>
+    /// Tells whether the document holds the action of <paramref name="target"/>, and what it refers to: an insertion of pages
+    /// forgets what an earlier one added and nothing reached, which an outline read before may still name.
+    /// </summary>
+    private bool IsHeld(PdfOtherTarget target)
+    {
+        if (!ReferenceEquals(target.Document, _document.Identity))
+        {
+            return false;
+        }
+
+        if (!_whole.TryGetValue(target.Action, out var whole))
+        {
+            whole = target.Reference is not { } reference || _document.GetObject(reference.Id) is not PdfNull;
+
+            foreach (var (_, entry) in target.Action)
+            {
+                whole = whole && (entry is not PdfReference held || _document.GetObject(held.Id) is not PdfNull);
+            }
+
+            _whole.Add(target.Action, whole);
+        }
+
+        return whole;
     }
 
     /// <summary>Tells whether an object that leads to <paramref name="read"/> leads where an item does, one action the document holds being itself.</summary>
@@ -261,7 +301,7 @@ internal sealed class OutlineEditor
             _document.Require(needs.Version, needs.Cause);
         }
 
-        _document.ForgetUnreached();
+        _document.ForgetItems(numbers);
 
         foreach (var entry in _entries)
         {

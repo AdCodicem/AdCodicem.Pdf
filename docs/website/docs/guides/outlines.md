@@ -118,7 +118,11 @@ The format is the one [`outline-1.json`](https://adcodicem.github.io/AdCodicem.P
 - **`page` counts from 1** in JSON, as a reader shows it. `label` is for a person to read: an import ignores it.
 - **An action JSON does not hold** — JavaScript, one that starts a program — is written as its type alone, `action`, and
   comes back as a bookmark that leads nowhere. `report` says so for each.
+- **A bookmark of a tagged document may name an element of its structure**, which JSON marks (`structure`) without holding
+  it. `report` counts them: edit the outline with `Add`, `Move` and the others where those must stay.
 - **Anything else is refused** with a `JsonException` that says where: a bookmark without a title, one that leads to two
   places, a member given twice.
 - **An import is bounded**, since the text may come from anywhere: 1,000 levels, a million bookmarks and 65,536 characters a
   title, which `PdfOutlineJsonOptions` raises.
+- **What the document must have is checked by `SetOutline`**: a page past its last, or a `FitR` without its four sides,
+  throws an `ArgumentException` and changes nothing.

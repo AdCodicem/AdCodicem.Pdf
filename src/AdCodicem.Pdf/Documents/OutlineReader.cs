@@ -47,6 +47,8 @@ internal sealed class OutlineReader
     private static readonly PdfName Next = PdfName.Get("Next");
     private static readonly PdfName NewWindow = PdfName.Get("NewWindow");
     private static readonly PdfName R = PdfName.Get("R");
+    private static readonly PdfName Fs = PdfName.Get("FS");
+    private static readonly PdfName Se = PdfName.Get("SE");
     private static readonly PdfName S = PdfName.Get("S");
     private static readonly PdfName T = PdfName.Get("T");
     private static readonly PdfName Title = PdfName.Get("Title");
@@ -81,21 +83,42 @@ internal sealed class OutlineReader
 
     /// <summary>What the outline read so far holds, in characters.</summary>
     private long _weight;
+
+    /// <summary>How many characters were decoded so far, those of a value many items share once.</summary>
+    private long _decoded;
+
+    /// <summary>What names the destinations holds, for an edit (<see cref="AdmitAgain"/>).</summary>
+    private long _named;
     private int _repeated;
     private int _notItems;
     private int _direct;
 
     private bool _cut;
 
-    private OutlineReader(PdfDocument document, long bound)
+    private OutlineReader(PdfDocument document, long bound, bool again = false)
     {
         _document = document;
         _bound = bound;
-        _destinations = new DestinationReader(document, value =>
+        _destinations = new DestinationReader(document, again ? AdmitAgain : value =>
         {
             Weigh(value, NameWeight);
             return _weight <= _bound;
         });
+    }
+
+    /// <summary>
+    /// Weighs what names the document's destinations, apart from the items read again: an item a caller adds may be the first to
+    /// name one, and a name is not written by a table read in part.
+    /// </summary>
+    private bool AdmitAgain(PdfObject value)
+    {
+        var before = _weight;
+        Weigh(value, NameWeight);
+        _named += _weight - before;
+        var guard = _document.Reader.Guard;
+        return _named <= guard.Bound(PdfLimit.OutlineLength)
+            ? true
+            : throw guard.Refusal(PdfLimit.OutlineLength, "What names the document's destinations, which the outline names one of, holds more characters than an outline may.");
     }
 
     /// <summary>Reads the outline of <paramref name="document"/>: <see cref="PdfOutline.Empty"/> where it has none.</summary>
@@ -108,16 +131,19 @@ internal sealed class OutlineReader
         }
 
         var reader = new OutlineReader(document, document.Reader.Guard.Bound(PdfLimit.OutlineLength));
+        var cuts = document.Reader.WalkCuts;
         reader.Walk(outlines);
+        reader._cut |= document.Reader.WalkCuts != cuts;
         reader.Report();
         return reader.Build();
     }
 
     /// <summary>
     /// Gives a reader of single items of <paramref name="document"/>, as they stand now, for an edit that puts items read
-    /// before back. It has no bound: the items were weighed when the outline they come from was read.
+    /// before back. The items have no bound, weighed when the outline they come from was read; what names the destinations keeps
+    /// its own, past which the edit is refused (<see cref="AdmitAgain"/>).
     /// </summary>
-    public static OutlineReader Again(PdfDocument document) => new(document, long.MaxValue);
+    public static OutlineReader Again(PdfDocument document) => new(document, long.MaxValue, again: true);
 
     /// <summary>Gives the item <paramref name="source"/>, object <paramref name="id"/>, without the items below it.</summary>
     public PdfOutlineItem Read(PdfDictionary source, PdfObjectId id) => Made(Read(source, id, 0));
@@ -204,14 +230,20 @@ internal sealed class OutlineReader
     private Item Read(PdfDictionary source, PdfObjectId id, int parent)
     {
         _weight += ItemWeight;
+        var decoded = _decoded;
         var style = Integer(source, F);
         var (target, holdsMore) = Target(source);
+        var title = Text(source, Title) ?? string.Empty;
+
+        // A text items share is held once, but whatever writes or compares the outline pays for it at each of them.
+        _weight += Math.Max(0, title.Length + TextLength(target) - (_decoded - decoded));
 
         return new Item(parent)
         {
             Id = id,
             HoldsMore = holdsMore,
-            Title = Text(source, Title) ?? string.Empty,
+            HasStructure = source.GetRaw(Se) is not (null or PdfNull),
+            Title = title,
             Target = target,
             IsOpen = Integer(source, PdfName.Count) > 0,
             Color = Memoized(source, C, _colors, static (reader, value) => reader.Color(value)),
@@ -237,6 +269,19 @@ internal sealed class OutlineReader
             ? (reader.ActionTarget(action), action.GetRaw(Next) is not (null or PdfNull) || action.GetRaw(NewWindow) is not (null or PdfNull))
             : default);
     }
+
+    /// <summary>Gives how many characters the texts of <paramref name="target"/> hold.</summary>
+    private long TextLength(PdfOutlineTarget? target = null) => target switch
+    {
+        PdfNamedDestinationTarget named => named.Name.Length,
+        PdfRemoteTarget remote => remote.File.Length + NameLength(remote.Destination),
+        PdfEmbeddedTarget embedded => embedded.Attachment.Length + NameLength(embedded.Destination),
+        PdfUriTarget link => link.Uri.Length,
+        PdfOtherTarget other => (Scalar(other.Action, S) as PdfName)?.Value.Length ?? 0,
+        PdfPageTarget or null => 0,
+    };
+
+    private static long NameLength(PdfRemoteDestination destination) => destination.Value is string name ? name.Length : 0;
 
     private PdfOutlineTarget? DestinationTarget(PdfObject value) => TargetOf(Local(value));
 
@@ -319,7 +364,8 @@ internal sealed class OutlineReader
             return Weighed(text.ToText());
         }
 
-        if (value is PdfDictionary specification)
+        // A specification of another file system, as a URL is, names no file: its action stays whole.
+        if (value is PdfDictionary specification && !IsPresent(specification, Fs))
         {
             foreach (var key in (ReadOnlySpan<PdfName>)[UF, F, Dos, Mac, Unix])
             {
@@ -373,6 +419,7 @@ internal sealed class OutlineReader
     private string Weighed(string text)
     {
         _weight += text.Length;
+        _decoded += text.Length;
         return text;
     }
 
@@ -482,7 +529,7 @@ internal sealed class OutlineReader
         Color = item.Color,
         IsBold = item.IsBold,
         IsItalic = item.IsItalic,
-        Origin = new PdfOutlineOrigin(_document.Identity, item.Id) { HoldsMore = item.HoldsMore },
+        Origin = new PdfOutlineOrigin(_document.Identity, item.Id) { HoldsMore = item.HoldsMore, HasStructure = item.HasStructure },
     };
 
     /// <summary>An item read, or the outline's root.</summary>
@@ -493,6 +540,8 @@ internal sealed class OutlineReader
         public PdfObjectId Id { get; init; }
 
         public bool HoldsMore { get; init; }
+
+        public bool HasStructure { get; init; }
 
         public string Title { get; init; } = string.Empty;
 

@@ -13,7 +13,7 @@
 //                     URL), and each page's rotation
 //   outline           doc.getOutline() depth first: title, depth, the page its destination opens, the destination's fit and
 //                     operands where it is explicit, its color as three bytes, bold, italic, whether items are below it
-//                     and shown at first, its URL as written, whether the URL opens a window, and its attachment's name
+//                     and shown at first, its URL as written, and its attachment's name
 //   openaction        doc.getOpenAction(): the page its explicit destination opens through getPageIndex, its fit's name and
 //                     the operands after it as written, or the named action it runs; null when pdf.js reads none
 import { readFile } from "node:fs/promises";

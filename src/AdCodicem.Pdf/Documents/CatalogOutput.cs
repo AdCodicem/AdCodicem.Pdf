@@ -92,6 +92,6 @@ internal sealed class CatalogOutput(
     }
 
     /// <summary>Adds an entry to the report.</summary>
-    public void Report(PdfOperationCode code, string message, int? part, PdfPageIndex? page = null, PdfObjectId? id = null) =>
+    public void Report(PdfOperationCode code, string message, int? part = null, PdfPageIndex? page = null, PdfObjectId? id = null) =>
         Entries.Add(new PdfOperationEntry(code, message, page, id, part));
 }

@@ -14,4 +14,7 @@ internal sealed record PdfOutlineOrigin(object Document, PdfObjectId Id)
     /// (<c>/Next</c>), or whether it opens a window of its own (<c>/NewWindow</c>).
     /// </summary>
     public bool HoldsMore { get; init; }
+
+    /// <summary>Gets a value indicating whether the item names an element of its document's logical structure (<c>/SE</c>).</summary>
+    public bool HasStructure { get; init; }
 }

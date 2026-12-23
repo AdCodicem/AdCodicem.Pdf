@@ -521,6 +521,95 @@ public class SetOutlineTests
         output.Length.Should().Be(0);
     }
 
+    // ---- What an edit may not lose in silence ----
+
+    [Fact]
+    public void Items_that_named_a_structure_element_are_counted_where_they_go()
+    {
+        const string One = "<< /Title (A) /Parent 6 0 R /Next 8 0 R /SE 3 0 R >>";
+        using var tagged = Document(One, "<< /Title (B) /Parent 6 0 R /Prev 7 0 R /SE 3 0 R >>");
+        using var other = Bare();
+
+        other.SetOutline(tagged.Outline);
+        var (report, merged) = Assemble(new PdfAssemblyOptions { Outline = tagged.Outline }, tagged);
+        tagged.SetOutline(tagged.Outline.Move(0, 1));
+
+        using (merged)
+        {
+            foreach (var entries in new[] { other.PendingReport.Entries, report.Entries })
+            {
+                entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.OutlineStructureDropped).Which.Message.Should().StartWith("The outline holds 2 items that");
+            }
+        }
+
+        tagged.PendingReport.Entries.Should().BeEmpty();
+        tagged.Outline.Items.Should().OnlyContain(item => item.Origin!.HasStructure);
+    }
+
+    [Theory]
+    [InlineData("/A << /S /JavaScript /JS 8 0 R >>", "(code)")]
+    [InlineData("/A 8 0 R", "<< /S /JavaScript /JS (code) >>")]
+    public void An_outline_put_back_after_pages_were_inserted_has_its_actions(string action, string held)
+    {
+        using var source = Document($"<< /Title (Script) /Parent 6 0 R {action} >>", held);
+        using var document = Document("<< /Title (One) /Parent 6 0 R >>");
+        document.Pages.Insert((PdfPageIndex)0, source);
+        var outline = document.Outline;
+
+        document.SetOutline(outline.RemoveAt(outline.Items.Count - 1));
+        document.SetOutline(outline);
+
+        document.PendingReport.Entries.Should().BeEmpty();
+        using var back = Reopen(document, PdfSaveMode.Incremental, out _);
+        back.Outline.Items[^1].Target.Should().BeOfType<PdfOtherTarget>().Which.Action.GetRaw(PdfName.Get("JS")).Resolve().Should().BeOfType<PdfString>();
+    }
+
+    [Theory]
+    [InlineData("/A << /S /JavaScript /JS 8 0 R >>", "(code)")]
+    [InlineData("/A 8 0 R", "<< /S /JavaScript /JS (code) >>")]
+    public void An_action_an_insertion_let_go_is_reported(string action, string held)
+    {
+        using var source = Document($"<< /Title (Script) /Parent 6 0 R {action} >>", held);
+        using var second = Bare();
+        using var document = Document("<< /Title (One) /Parent 6 0 R >>");
+        document.Pages.Insert((PdfPageIndex)0, source);
+        var outline = document.Outline;
+        document.SetOutline(PdfOutline.Empty);
+        document.Pages.Insert((PdfPageIndex)0, second);
+
+        document.SetOutline(outline);
+
+        document.Outline.Items[^1].Target.Should().BeNull();
+        document.PendingReport.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.OutlineActionDropped);
+    }
+
+    [Fact]
+    public void What_names_the_destinations_is_weighed_by_an_edit_that_names_one()
+    {
+        var names = string.Concat(Enumerable.Range(0, 20).Select(at => $"({at:D2}{new string('k', 1000)}) [3 0 R /Fit] "));
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 10_000 };
+        using var document = Open(new PdfReaderOptions { Limits = limits }, $"/Names << /Dests << /Names [{names}] >> >>", []);
+        var page = new PdfOutlineItem("Page", PdfOutlineTarget.ToPage((PdfPageIndex)0));
+
+        document.SetOutline(new PdfOutline([page]));
+        var named = new PdfOutline([new PdfOutlineItem("Named", PdfOutlineTarget.ToNamedDestination("q"))]);
+
+        ((Action)(() => document.SetOutline(named))).Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxOutlineLength));
+        document.Outline.Items.Should().Equal(page);
+    }
+
+    [Fact]
+    public void A_file_of_another_file_system_is_an_action_kept_whole()
+    {
+        using var document = Document("<< /Title (Url) /Parent 6 0 R /A << /S /GoToR /F << /FS /URL /F (http://example.org/a.pdf) >> /D [0 /Fit] >> >>");
+        using var other = Bare();
+
+        other.SetOutline(document.Outline);
+
+        document.Outline.Items[0].Target.Should().BeOfType<PdfOtherTarget>();
+        other.PendingReport.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.OutlineActionDropped);
+    }
+
     // ---- Helpers ----
 
     /// <summary>An outline with an item of every kind a caller makes.</summary>

@@ -39,6 +39,9 @@ public sealed record PdfOutline
         (Count, Depth) = PdfOutlineItem.Measure(_items, nameof(items));
     }
 
+    /// <summary>The deepest outline <see cref="ToJson"/> indents: a book's has some six levels.</summary>
+    private const int IndentedDepth = 16;
+
     /// <summary>Gets the outline that holds no item, a document without bookmarks'.</summary>
     public static PdfOutline Empty { get; } = new([]);
 
@@ -52,12 +55,13 @@ public sealed record PdfOutline
     public int Depth { get; }
 
     /// <summary>
-    /// Gets a value indicating whether the reading of the document stopped at <see cref="PdfReaderLimits.MaxOutlineLength"/>, the
+    /// Gets a value indicating whether a limit of the reader stopped the reading of the document (<see cref="PdfReaderLimits.MaxOutlineLength"/>), the
     /// items past it left out: kept by an outline made from it.
     /// </summary>
     internal bool IsCut { get; init; }
 
     /// <summary>Gives the outline with <paramref name="item"/> after the top level.</summary>
+    /// <remarks>Each edit copies the level: make an outline of many items from their list.</remarks>
     /// <param name="item">The item, with the items below it.</param>
     /// <returns>The outline.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="item"/> is null.</exception>
@@ -99,7 +103,8 @@ public sealed record PdfOutline
     /// Writes the outline as one JSON object, as <c>outline-1.json</c> describes it: a page counted from 1, with its label where
     /// <paramref name="labels"/> has one, a member only where it says something. An action no other target says
     /// (<see cref="PdfOtherTarget"/>) is written as its type alone, and an item whose action holds more than where it leads as
-    /// <c>partial</c>. The structure element an item of a tagged document names is not written.
+    /// <c>partial</c>. An item that names an element of its document's logical structure says <c>structure</c>, not which. A label is
+    /// cut to its first 128 characters.
     /// </summary>
     /// <param name="writer">Where to write; its options decide the layout, and how deep it lets the outline nest. It is flushed, not disposed.</param>
     /// <param name="labels">The labels of the document's pages (<see cref="IPdfPageCollection.Labels"/>), for a person to read: an import ignores them. None by default.</param>
@@ -118,12 +123,17 @@ public sealed record PdfOutline
     /// Gives the outline as JSON, as <see cref="WriteJson"/> writes it, indented by two spaces, each line ended by a line feed
     /// whatever the platform: the same outline gives the same text everywhere.
     /// </summary>
+    /// <remarks>
+    /// An outline of more than 16 levels is written on one line: what indents it would grow with the square of its depth. The text
+    /// is held whole; of an outline read under a raised <see cref="PdfReaderLimits.MaxOutlineLength"/>, which may hold more than a
+    /// string can, write the JSON with <see cref="WriteJson"/>.
+    /// </remarks>
     /// <param name="labels">The labels of the document's pages, as <see cref="WriteJson"/> takes them. None by default.</param>
     /// <returns>The JSON text.</returns>
     public string ToJson(PdfPageLabels? labels = null)
     {
         var buffer = new ArrayBufferWriter<byte>();
-        var options = Validation.ValidationReportJson.Options with { MaxDepth = int.MaxValue };
+        var options = Validation.ValidationReportJson.Options with { MaxDepth = int.MaxValue, Indented = Depth <= IndentedDepth };
 
         using (var writer = new Utf8JsonWriter(buffer, options))
         {
@@ -137,7 +147,8 @@ public sealed record PdfOutline
     /// Reads an outline from JSON, as <see cref="WriteJson"/> writes it and <c>outline-1.json</c> describes it. A member the
     /// schema does not know is passed over. An action JSON names without holding it is left out, its item read without a
     /// target, which <paramref name="report"/> says (<see cref="PdfOperationCode.OutlineActionDropped"/>), as it says which items
-    /// lost a part of their action (<see cref="PdfOperationCode.OutlineActionShortened"/>).
+    /// lost a part of their action (<see cref="PdfOperationCode.OutlineActionShortened"/>) and how many the structure element they
+    /// named (<see cref="PdfOperationCode.OutlineStructureDropped"/>).
     /// </summary>
     /// <param name="utf8Json">The JSON, in UTF-8, with or without a byte order mark.</param>
     /// <param name="report">What the outline does not hold of the JSON; empty where it holds all of it.</param>

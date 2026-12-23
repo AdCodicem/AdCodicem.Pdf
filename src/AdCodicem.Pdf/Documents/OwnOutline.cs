@@ -7,6 +7,7 @@ internal sealed class OwnOutline
 {
     private readonly List<OutlineLayout.Node> _nodes;
     private readonly bool _cut;
+    private int _structured;
 
     /// <summary>Lays <paramref name="outline"/> out and reserves its objects' numbers in <paramref name="output"/>.</summary>
     public OwnOutline(PdfOutline outline, CatalogOutput output)
@@ -32,7 +33,7 @@ internal sealed class OwnOutline
     {
         if (_cut)
         {
-            output.Report(PdfOperationCode.OutlineCut, OutlineEditor.Cut, null);
+            output.Report(PdfOperationCode.OutlineCut, OutlineEditor.Cut);
         }
 
         for (var at = 0; at < _nodes.Count && _nodes.Count > 1; at++)
@@ -44,6 +45,11 @@ internal sealed class OwnOutline
             {
                 yield return true;
             }
+        }
+
+        if (_structured > 0)
+        {
+            output.Report(PdfOperationCode.OutlineStructureDropped, OutlineEditor.Unstructured(_structured));
         }
     }
 
@@ -57,6 +63,7 @@ internal sealed class OwnOutline
 
     private PdfDictionary Item(OutlineLayout.Node node, PdfOutlineItem item, CatalogOutput output, Func<string, PdfObject> name)
     {
+        _structured += item.Origin is { HasStructure: true } ? 1 : 0;
         var written = new PdfDictionary(10);
         written.Set(OutlineLayout.Title, PdfString.FromText(item.Title));
         written.Set(PdfName.Parent, PdfObjectCopier.Own(_nodes[node.Parent].Id));
@@ -66,7 +73,7 @@ internal sealed class OwnOutline
 
         if (item.Target is PdfOtherTarget)
         {
-            output.Report(PdfOperationCode.OutlineActionDropped, OutlineEditor.Dropped, null);
+            output.Report(PdfOperationCode.OutlineActionDropped, OutlineEditor.Dropped);
         }
         else if (item.Target is { } target)
         {
@@ -76,7 +83,7 @@ internal sealed class OwnOutline
 
         if (item.Origin is { HoldsMore: true } && item.Target is not PdfOtherTarget)
         {
-            output.Report(PdfOperationCode.OutlineActionShortened, OutlineEditor.Shortened, null);
+            output.Report(PdfOperationCode.OutlineActionShortened, OutlineEditor.Shortened);
         }
 
         if (item.Color is { } color)

@@ -650,7 +650,7 @@ internal static class PageAssemblyWriter
         void Begin(PdfDocument document)
         {
             plan = CrossReferencePlan.For(document, document.Catalog ?? new PdfDictionary(0), options, diagnostics);
-            var number = Version(prelude.Versions, basePart, settings.Outline, options, plan, diagnostics);
+            var number = Version(prelude.Versions, basePart, options, plan, diagnostics, settings.Outline);
             version = PdfVersionRequirements.Format(number);
             writer = new PdfWriter(
                 output,
@@ -865,7 +865,7 @@ internal static class PageAssemblyWriter
     /// asks — or <paramref name="outline"/>, the caller's, does where that is later, and the raise reported, naming the part and
     /// what needs it.
     /// </summary>
-    private static int Version(VersionNeed[] needs, int basePart, PdfOutline? outline, PdfSaveOptions options, CrossReferencePlan plan, PdfDiagnostics diagnostics)
+    private static int Version(VersionNeed[] needs, int basePart, PdfSaveOptions options, CrossReferencePlan plan, PdfDiagnostics diagnostics, PdfOutline? outline = null)
     {
         var minimum = 10;
         var needing = 0;

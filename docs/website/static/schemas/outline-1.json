@@ -22,7 +22,7 @@
       "properties": {
         "title": { "description": "The title; 65,536 characters at most by default (PdfOutlineJsonOptions.MaxTitleLength).", "type": "string" },
         "page": { "description": "The page it opens, counted from 1: of the document, or of file or attachment where one is given.", "type": "integer", "minimum": 1, "maximum": 2147483648 },
-        "label": { "description": "The page's label, for a person to read: an import ignores it.", "type": "string" },
+        "label": { "description": "The page's label, for a person to read, cut to 128 characters: an import ignores it.", "type": "string" },
         "fit": { "description": "How the page is shown (ISO 32000-1, Table 151); Fit, the whole page, where absent.", "enum": ["XYZ", "Fit", "FitH", "FitV", "FitR", "FitB", "FitBH", "FitBV"] },
         "left": { "$ref": "#/$defs/coordinate" },
         "top": { "$ref": "#/$defs/coordinate" },
@@ -35,6 +35,7 @@
         "uri": { "description": "A URI, in ASCII.", "type": "string", "pattern": "^[\\u0000-\\u007F]*$" },
         "action": { "description": "The type of an action the format does not hold, such as JavaScript or Launch: an import reads the item without it, and reports it.", "type": "string" },
         "partial": { "description": "Whether the bookmark's action held more than where it leads, which the format does not hold: an import reports it. False where absent.", "type": "boolean" },
+        "structure": { "description": "Whether the bookmark names an element of its document's logical structure, which the format does not hold: an import reports how many do. False where absent.", "type": "boolean" },
         "open": { "description": "Whether the bookmarks below it are shown at first; false where absent.", "type": "boolean" },
         "color": { "description": "The title's color: red, green and blue.", "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
         "bold": { "description": "Whether the title is bold; false where absent.", "type": "boolean" },

@@ -773,7 +773,8 @@ public interface IPdfDocument : IDisposable
     /// does not say: its structure element, the actions that follow its own, the form its texts are written in. An item that did
     /// not change is not written again. What an edit makes the document lose is in the report of the save
     /// (<see cref="PdfSaveResult.Report"/>): <see cref="PdfOperationCode.OutlineActionShortened"/>,
-    /// <see cref="PdfOperationCode.OutlineActionDropped"/> and <see cref="PdfOperationCode.OutlineCut"/>.
+    /// <see cref="PdfOperationCode.OutlineActionDropped"/>, <see cref="PdfOperationCode.OutlineStructureDropped"/> and
+    /// <see cref="PdfOperationCode.OutlineCut"/>. Each call reports what it makes lose, an earlier one's entries kept.
     /// </para>
     /// <para>
     /// A page is one of the document as its pages stand now. A destination's name and an attachment's are written as given,
@@ -792,7 +793,8 @@ public interface IPdfDocument : IDisposable
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// Reading the items again reached one of the document's reader limits: the document was opened to throw on one, or
-    /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> cut an object the edit needs. Nothing is changed.
+    /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> cut an object the edit needs, or an item names a destination and
+    /// what names the document's passes <see cref="PdfReaderLimits.MaxOutlineLength"/>. Nothing is changed.
     /// </exception>
     void SetOutline(PdfOutline outline);
 
