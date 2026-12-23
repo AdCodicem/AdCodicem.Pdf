@@ -42,7 +42,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// <b>What it costs.</b> Everything done as often as the file says is weighed as it is done (<see cref="Weigh"/>): content read
-/// and decoded, a decoder set up, an entry listed, looked up or written again. What many holders share is listed and followed once.
+/// and decoded, an object parsed again, a decoder set up, an entry listed, looked up or written again. What many holders share is listed and followed once.
 /// </para>
 /// </remarks>
 internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, PdfLimitGuard guard, List<PdfOperationEntry> entries, int? part)
@@ -57,6 +57,14 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
 
     /// <summary>What a value listed, followed or written weighs against the bound, beside its length.</summary>
     private const int EntryCost = 16;
+
+    /// <summary>
+    /// What a holder weighs, and each category it gives, held until the page's holders are written: about the memory of its
+    /// records and of the dictionaries it is written with.
+    /// </summary>
+    private const int HolderCost = 1024;
+
+    private const int HeldCategoryCost = 512;
 
     /// <summary>What decoding a stream weighs beside its data, for it and for each of its filters: a decoder is set up for each.</summary>
     private const int DecodingCost = 1024;
@@ -213,6 +221,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
             // Following grows the names that reach further, never the holders while they are given them.
             foreach (var holder in _holders)
             {
+                Weigh(EntryCost);
                 more |= KeepSpread(holder);
 
                 if (_stopped)
@@ -432,6 +441,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     {
         var resources = Load(holder.GetRaw(PdfName.Resources), out _) as PdfDictionary;
         var categories = new List<Category>(CategoryNames.Length);
+        Weigh(HolderCost);
 
         if (resources is not null)
         {
@@ -445,7 +455,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
                 if (Array.IndexOf(CategoryNames, key) >= 0 && List(key, value) is { } category)
                 {
                     // A bit each, and what is written of it as it is kept.
-                    Weigh(EntryCost + category.Count);
+                    Weigh(HeldCategoryCost + category.Count);
                     categories.Add(category);
                 }
                 else
@@ -678,6 +688,13 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
 
     private void KeepAll(Holder holder)
     {
+        if (holder.Whole)
+        {
+            return;
+        }
+
+        holder.Whole = true;
+
         foreach (var category in holder.Categories)
         {
             for (var at = 0; at < category.Count && !_stopped; at++)
@@ -746,7 +763,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
         }
 
         _stopped = true;
-        Report($"The resources no content uses are left out no further: {why}. This page and the pages after it from the same document keep every resource they had, used or not.", id);
+        Report($"The resources no content uses are left out no further: {why}. This page and the pages after it from the same part keep every resource they had, used or not, but what an earlier page led to was already written without.", id);
     }
 
     /// <summary>
@@ -837,7 +854,10 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
             }
 
             id = reference.Id;
-            value = copier.Read(id);
+            value = copier.ReadWeighed(id, out var cost);
+
+            // One many pages share is parsed again wherever the cache let it go between them.
+            Weigh(EntryCost + cost);
         }
 
         return value ?? PdfNull.Instance;
@@ -853,6 +873,9 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
 
         /// <summary>Gets the categories of its resources that are dictionaries; none where it gives none.</summary>
         public Category[] Categories => categories;
+
+        /// <summary>Gets or sets a value indicating whether every resource was kept, which is done once however often it is asked.</summary>
+        public bool Whole { get; set; }
 
         /// <summary>Gets or sets how many of the names that reach further it was given.</summary>
         public int Spread { get; set; }

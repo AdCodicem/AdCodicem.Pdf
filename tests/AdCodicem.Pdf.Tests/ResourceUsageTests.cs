@@ -389,7 +389,7 @@ public class ResourceUsageTests
     [Fact]
     public void The_bound_spent_keeps_the_resources_of_the_pages_left_and_is_reported_as_a_guard()
     {
-        using var document = Three(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 4000 } });
+        using var document = Three(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 8000 } });
 
         using var extracted = Extract(document, out var report);
 
@@ -402,7 +402,7 @@ public class ResourceUsageTests
     [Fact]
     public void The_bound_spent_throws_where_the_caller_asked_for_it()
     {
-        using var document = Three(new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxContentCheckLength = 4000 } });
+        using var document = Three(new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxContentCheckLength = 8000 } });
 
         var extract = () => document.Pages.Extract(new MemoryStream(), All(document));
 
@@ -520,6 +520,11 @@ public class ResourceUsageTests
     [InlineData("a category shared by fonts", false)]
     [InlineData("an entry of no category shared by pages", true)]
     [InlineData("long numbers shared by pages", true)]
+    [InlineData("chains of references", true)]
+    [InlineData("content cut within a name, again and again", false)]
+    [InlineData("a group parsed again for each page", true)]
+    [InlineData("fonts of no content met one by one", true)]
+    [InlineData("fonts that each keep one entry", true)]
     public void Work_repeated_over_a_shared_object_is_bounded(string shape, bool stopped)
     {
         const int many = 2_000;
@@ -553,6 +558,51 @@ public class ResourceUsageTests
                 builder.WithObject(9, Stream("", Repeated(many, i => $"/F{i} ")));
                 Fonts("/Resources 3 0 R /CharProcs 5 0 R");
                 break;
+            case "chains of references":
+                builder.WithObject(3, $"[{Repeated(10 * many, _ => "20 0 R ")}]");
+                for (var i = 20; i < 50; i++)
+                {
+                    builder.WithObject(i, i == 49 ? "null" : $"{i + 1} 0 R");
+                }
+
+                (pages, page) = (200, "/Contents 3 0 R /Resources << /Font << /A 4 0 R >> >>");
+                break;
+            case "content cut within a name, again and again":
+                builder.WithObject(3, $"[{Repeated(10 * many, _ => "9 0 R ")}]").WithObject(9, Stream("", "a/a"));
+                page = $"/Contents 3 0 R /Resources << /ExtGState << {Repeated(10 * many, i => $"/N{i} 5 0 R ")}>> >>";
+                builder.WithObject(5, "<< >>");
+                break;
+            case "a group parsed again for each page":
+                // Between two pages, their hundred empty pieces put it out of a cache of sixty-four.
+                builder.WithObject(3, $"<< /S /Transparency /X [{Repeated(100_000, _ => "0 ")}] >>");
+                (pages, page) = (200, $"/Contents [{Repeated(100, i => $"{10 + i} 0 R ")}] /Group 3 0 R /Resources << /Font << /A 4 0 R >> >>");
+                for (var i = 0; i < 100; i++)
+                {
+                    builder.WithObject(10 + i, "null");
+                }
+
+                break;
+            case "fonts of no content met one by one":
+                builder.WithObject(9, Stream("", Repeated(many, i => $"/F{i} ")));
+                page = $"/Contents 9 0 R /Resources << /Font << /DefaultGray 5000 0 R {Repeated(many, i => $"/F{i} {10 + i} 0 R ")}>> >>";
+                Fonts("/CharProcs << >>");
+                for (var i = 0; i < many; i++)
+                {
+                    builder.WithObject(5000 + i, $"<< /Subtype /Type3 /CharProcs << >> /Resources << /Font << /DefaultGray {5001 + i} 0 R >> >> >>");
+                }
+
+                break;
+            case "fonts that each keep one entry":
+                builder.WithObject(3, $"<< {string.Concat("/ExtGState /ColorSpace /Pattern /Shading /XObject /Font /Properties".Split(' ').Select(name => $"{name} << /a 5 0 R /b 5 0 R >> "))} >>")
+                    .WithObject(5, "null").WithObject(6, Stream("", "/a"));
+                builder.WithObject(9, Stream("", Repeated(8 * many, i => $"/F{i} ")));
+                page = $"/Contents 9 0 R /Resources << /Font << {Repeated(8 * many, i => $"/F{i} {10_010 + i} 0 R ")}>> >>";
+                for (var i = 0; i < 8 * many; i++)
+                {
+                    builder.WithObject(10_010 + i, "<< /Subtype /Type3 /Resources 3 0 R /CharProcs << /g 6 0 R >> >>");
+                }
+
+                break;
             default:
                 var direct = shape.StartsWith("long", StringComparison.Ordinal)
                     ? $"/ExtGState << /A << /D [{Repeated(many, _ => $"1{new string('0', 300)}. ")}] >> /B << >> >>"
@@ -569,7 +619,7 @@ public class ResourceUsageTests
             builder.WithObject(10_000 + i, $"<< /Type /Page /Parent 2 0 R {page} >>");
         }
 
-        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 60_000_000 } }).Open(builder.BuildClassic(rootNumber: 1));
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = shape.StartsWith("a group", StringComparison.Ordinal) ? 64 : 8192, Limits = new PdfReaderLimits { MaxContentCheckLength = 60_000_000 } }).Open(builder.BuildClassic(rootNumber: 1));
         var output = new MemoryStream();
         var before = GC.GetAllocatedBytesForCurrentThread();
 

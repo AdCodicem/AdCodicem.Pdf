@@ -504,7 +504,7 @@ public sealed record PdfReaderLimits
     /// A copy of pages weighs against it, for each part it copies, what it reads and decodes to find the resources the pages use
     /// (<see cref="PdfSaveOptions.PruneResources"/>), a fixed cost for each stream, and the resources it lists and
     /// writes again: once it is spent, the pages left keep every resource they had,
-    /// reported as <see cref="PdfOperationCode.ResourcesKept"/>, and the guard once a part, at the content not read.
+    /// reported as <see cref="PdfOperationCode.ResourcesKept"/>, and the guard once a part, at the content last read.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>

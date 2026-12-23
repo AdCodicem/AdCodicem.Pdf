@@ -1725,6 +1725,15 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     internal (int Held, int Ordered) CacheCounts => (_cache.Count, _cacheOrder.Count);
 
     /// <summary>
+    /// Gets how much data the objects loaded so far were parsed from, but for that of streams: what a caller that reads the
+    /// same objects again and again weighs a read by, one the cache answers adding nothing.
+    /// </summary>
+    internal long ParsedLength { get; private set; }
+
+    /// <summary>Gets how much the object streams decoded so far to load objects held, one decoded again counted again.</summary>
+    internal long ObjectStreamsDecodedLength { get; private set; }
+
+    /// <summary>
     /// Gives what a decoding kept weighs against <see cref="ObjectStreamBudget"/>: its contents' weight, or, for one that gave
     /// none, <see cref="CutDecodingWeight"/> where a cut reached it, nothing otherwise.
     /// </summary>

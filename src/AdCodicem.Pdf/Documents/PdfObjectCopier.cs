@@ -82,6 +82,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     private static readonly PdfName V = PdfName.Get("V");
 
     private readonly PdfDocument _document;
+    /// <summary>What parsing a byte takes, in bytes decoded, about: it makes objects of them.</summary>
+    private const int ParsingCost = 4;
+
     private readonly PdfFileReader _reader;
     private readonly PdfFileReader _monitor;
     private readonly IObjectOutput _writer;
@@ -623,10 +626,17 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// null in place of an object is not what the file holds.
     /// </summary>
     /// <exception cref="PdfLimitExceededException">The guard cut a read.</exception>
-    public PdfObject Read(PdfObjectId id)
+    public PdfObject Read(PdfObjectId id) => ReadWeighed(id, out _);
+
+    /// <summary>Reads object <paramref name="id"/> as <see cref="Read"/> does, and tells what that took: the data
+    /// it decoded, and <see cref="ParsingCost"/> for each byte it parsed; nothing where the cache answers.</summary>
+    /// <exception cref="PdfLimitExceededException">The guard cut a read.</exception>
+    public PdfObject ReadWeighed(PdfObjectId id, out long cost)
     {
+        var (parsed, decoded) = (_reader.ParsedLength, _reader.ObjectStreamsDecodedLength);
         var value = _document.GetObject(id);
         DocumentRewriter.ThrowIfCut(_reader, _cuts);
+        cost = (ParsingCost * (_reader.ParsedLength - parsed)) + _reader.ObjectStreamsDecodedLength - decoded;
         return value;
     }
 

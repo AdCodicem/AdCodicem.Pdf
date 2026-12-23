@@ -44,7 +44,8 @@ into the document written. Four choices keep that copy faithful and small.
   the content writes, whatever it is written for, keeps the resource of that name, in the page and in the forms, patterns,
   glyphs, masks and annotation appearances it leads to. The content is decoded for this, which is what it adds to the cost of the copy, and still written as it was encoded.
   The rule errs on the side of keeping: a resource kept for nothing costs bytes, one lost would break the page. A page
-  whose content does not decode keeps them all; once a form, a pattern or a font does not, so do the pages after it.
+  whose content does not decode keeps them all; once a form, a pattern or a font does not, so do that page and
+  those after it.
 - **What leads out of a page is rewritten, not followed.** A page points at the node above it, an annotation at its page,
   a link at another page. A copy never follows those: they would drag a whole page tree, or another document's pages, in
   with it. Every page of the document written is numbered before any is copied, so that each reference to a page leads to

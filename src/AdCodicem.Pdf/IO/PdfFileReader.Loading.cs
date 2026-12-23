@@ -582,6 +582,7 @@ internal sealed partial class PdfFileReader
                     }
                 }
 
+                ParsedLength += Math.Max(0, parser.Position - (parsed is PdfStream read ? read.Data.Length : 0));
                 var lengthFault = parser.LengthFault;
 
                 // Each object the index places in a long run of comment lines would otherwise read every line after it for what
@@ -2349,6 +2350,7 @@ internal sealed partial class PdfFileReader
             var bound = _guard.Bound(PdfLimit.Object);
             var value = contents.Parse(
                 entry.IndexInObjectStream, id.Number, _referenceSource, _diagnostics, _pending, bound, MaxNestingDepth, _guard, out var cut, out var pastLength, out var streamAt, out var nesting);
+            ParsedLength += contents.LastParsedLength;
 
             // A member written as a stream reads as null, what parsing met of it dropped, and is reported once (#161).
             if (streamAt >= 0)
@@ -2503,6 +2505,7 @@ internal sealed partial class PdfFileReader
                 keeping = DecodingStep.Decoding;
                 contents = ObjectStreamContents.TryCreate(
                     this, number, stream, _diagnostics, _objectStreamReports, new TransientCutMark(before.NestingCuts, before.TransientCuts, holderNulls), out hidden);
+                ObjectStreamsDecodedLength += contents?.Data.Length ?? stream.Data.Length;
                 keeping = DecodingStep.None;
             }
             else
@@ -2916,6 +2919,9 @@ internal sealed partial class PdfFileReader
 
         public int Count => _numbers.Length;
 
+        /// <summary>Gets how much of the data the last object parsed was read over.</summary>
+        public int LastParsedLength { get; private set; }
+
         /// <summary>Gets the stream's decoded data, which the contents keep for as long as they are kept.</summary>
         public ReadOnlyMemory<byte> Data => _data;
 
@@ -3155,6 +3161,7 @@ internal sealed partial class PdfFileReader
                 _data[..window.End], _number, _position, expectedNumber, source, parsing, window.EndsData, window.EndsAtNextMember, this, maxDepth, guard);
             parser.Position = window.Start;
             var value = parser.ParseObject();
+            LastParsedLength = parser.Position - window.Start;
             nesting = NestingCut.Of(parser);
 
             // A member written as a stream is no value (#161).

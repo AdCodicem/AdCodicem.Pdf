@@ -6,7 +6,7 @@ using AdCodicem.Pdf.TestSupport;
 namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
-/// M07's pruning held to poppler's rendering: the first pages of each committed document, extracted alone, show the same
+/// M07's pruning held to poppler's rendering: the first pages of each committed document, each extracted alone and all of them together, show the same
 /// pixels with the resources they do not use left behind as with every one kept — an image, a shading or a color space lost
 /// changes them, where it changes no text.
 /// </summary>
@@ -31,18 +31,24 @@ public class ResourceUsageRenderingTests(RefereeContainer referee, RefereeOutput
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var token = TestContext.Current.CancellationToken;
         var list = new StringBuilder();
-        var pages = 0;
+        var compared = 0;
 
         foreach (var file in Corpus.PathsWhere(document =>
                      document.Origin != "remote" && document.Expect.Pages is > 0 && document.Expect.CatalogRecoverable && !document.Expect.Encrypted))
         {
             using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file), cancellationToken: token);
 
-            for (var page = 0; page < Math.Min(PagesPerDocument, document.Pages.Count); page++, pages++)
+            var first = Enumerable.Range(0, Math.Min(PagesPerDocument, document.Pages.Count)).ToArray();
+
+            // Together, the last first: what one page finds of what they share holds for the next.
+            int[][] extractions = first.Length > 1 ? [.. first.Select(page => new[] { page }), [.. first.Reverse()]] : [first];
+
+            foreach (var pages in extractions)
             {
-                list.Append(file).Append(", page ").Append(page)
-                    .Append('|').Append(referee.Map(Extract(document, page, prune: true, file)))
-                    .Append('|').Append(referee.Map(Extract(document, page, prune: false, file))).Append('\n');
+                list.Append(file).Append(", pages ").AppendJoin(' ', pages)
+                    .Append('|').Append(referee.Map(Extract(document, pages, prune: true, file)))
+                    .Append('|').Append(referee.Map(Extract(document, pages, prune: false, file))).Append('\n');
+                compared++;
             }
         }
 
@@ -52,16 +58,16 @@ public class ResourceUsageRenderingTests(RefereeContainer referee, RefereeOutput
         exitCode.Should().Be(0, stderr);
 
         var judged = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split('|')).ToList();
-        judged.Should().HaveCount(pages);
+        judged.Should().HaveCount(compared);
         judged.Where(line => line[1] != "1").Select(line => line[0]).Should().BeEmpty("a page shows what it showed");
-        judged.Count(line => line[2] == "1").Should().BeGreaterThan(pages * 9 / 10, "poppler draws the pages compared");
+        judged.Count(line => line[2] == "1").Should().BeGreaterThan(compared * 9 / 10, "poppler draws the pages compared");
     }
 
-    private string Extract(PdfDocument document, int page, bool prune, string file)
+    private string Extract(PdfDocument document, int[] pages, bool prune, string file)
     {
-        var path = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"rendering-{(prune ? "pruned" : "whole")}-{page}-{file.Replace('/', '_')}"));
+        var path = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"rendering-{(prune ? "pruned" : "whole")}-{string.Join('-', pages)}-{file.Replace('/', '_')}"));
         using var stream = File.Create(path);
-        _ = document.Pages.Extract(stream, [(PdfPageIndex)page], new PdfSaveOptions { PruneResources = prune, AllowInvalidatingSignatures = true });
+        _ = document.Pages.Extract(stream, [.. pages.Select(page => (PdfPageIndex)page)], new PdfSaveOptions { PruneResources = prune, AllowInvalidatingSignatures = true });
         return path;
     }
 }
