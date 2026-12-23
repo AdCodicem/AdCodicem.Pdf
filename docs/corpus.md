@@ -363,7 +363,7 @@ exports `sources/exhibits-fr.html` with its links to the exhibits written relati
 `build_corpus.py --links` rebuilds the two alone.
 
 `derivedFrom` names, for each variant `build_corpus.py` derives, the source document — an entry of the manifest — and
-the function of the script that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said
+the function of the script, or of `corpus_images.py`, that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said
 "derived from …"; `CorpusManifestSchemaTests` holds both to the manifest and to the script. The print driver's invoice,
 scrubbed of its author by `build_word.ps1` from an output the corpus does not hold, is derived without one.
 
@@ -391,7 +391,7 @@ rebuilds alone:
   `qpdf-linked-pleading-fr-page-destinations.pdf` is the same pleading with explicit page numbers there. The pleading's
   third piece, `constat-a-venir.pdf`, is in no set on purpose.
 - `qpdf-portfolio-fr-folders.pdf`, beside them, makes the exhibits list the cover of a portfolio: six members, two of
-  them no PDF, in nested folders, compressed and not, under a schema with a hidden field and a sort.
+  them no PDF, in folders nested and side by side, compressed and not, under a schema with a hidden field and a sort.
 - `documents/scan/qpdf-scan-batch-blank-separators.pdf` holds three scanned documents with a blank page after the first,
   without content, and after the second, whose content paints nothing.
 

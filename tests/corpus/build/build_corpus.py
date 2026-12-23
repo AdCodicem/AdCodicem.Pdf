@@ -2018,7 +2018,7 @@ def read_manifest() -> dict:
 
 
 def derivation(source: Path, transformation) -> dict:
-    """Where a derived variant comes from: its source document and the function of this script that makes it."""
+    """Where a derived variant comes from: its source document and the function of this script, or of corpus_images.py, that makes it."""
     return {"file": str(source.relative_to(ROOT)).replace(os.sep, "/"), "transformation": transformation.__name__}
 
 
@@ -2037,6 +2037,18 @@ def is_pdf(entry: dict) -> bool:
 
 def is_image(entry: dict) -> bool:
     return entry.get("format") in ("jpeg", "png", "tiff", "jp2")
+
+
+def stated_resolution(image) -> list[float]:
+    """The resolution the file states, in dots per inch: Pillow gives a JPEG or a TIFF that states none one of its own."""
+    if image.format == "TIFF":
+        stated = 0x011A in image.tag_v2 and 0x011B in image.tag_v2
+    elif image.format == "JPEG":
+        stated = image.info.get("jfif_unit") in (1, 2) or 0x011A in image.getexif()
+    else:
+        stated = True
+    resolution = [round(float(value), 4) for value in image.info.get("dpi", ())] if stated else []
+    return resolution if resolution and min(resolution) > 0 else []
 
 
 def record_image(entry: dict, path: Path) -> None:
@@ -2060,13 +2072,15 @@ def record_image(entry: dict, path: Path) -> None:
                     width, height, orientation = (image.tag_v2.get(tag) for tag in (0x0100, 0x0101, 0x0112))
                 image.load()
                 frame = {"width": width, "height": height, "mode": image.mode}
-                resolution = [round(float(value), 4) for value in image.info.get("dpi", ())]
-                if resolution and min(resolution) > 0:
+                if resolution := stated_resolution(image):
                     frame["resolution"] = resolution
                 if orientation is not None:
                     frame["orientation"] = orientation
                 frames.append(frame)
     except (OSError, SyntaxError, ValueError) as error:
+        if frames:
+            # Read in part: neither expectation says so, and whoever adds the file decides what to hold it to.
+            raise
         entry.setdefault("expect", {})["image"] = {"notRead": str(error).replace(str(path), path.name)}
         return
     entry.setdefault("expect", {})["image"] = {"frames": frames}
@@ -2287,7 +2301,7 @@ def derive_portfolio(source: Path, target: Path) -> None:
         (2, "Re\u00e7u num\u00e9ris\u00e9.pdf", "documents/scan/reportlab-scanned-receipt.pdf", "application/pdf", False, 4, 42.5,
          None),
         (2, "Photographie.jpg", "documents/scan/pillow-photo-exif-orientation-6.jpg", "image/jpeg", False, 5, None, None),
-        (0, "D\u00e9compte.csv", "Pi\u00e8ce;Montant\r\nFacture F-2026-0481;1000,00\r\nRe\u00e7u;42,50\r\n".encode("utf-8"),
+        (3, "D\u00e9compte.csv", "Pi\u00e8ce;Montant\r\nFacture F-2026-0481;1000,00\r\nRe\u00e7u;42,50\r\n".encode("utf-8"),
          "text/csv", True, 6, None, "\u00e0 v\u00e9rifier"),
     )
 
@@ -2316,10 +2330,12 @@ def derive_portfolio(source: Path, target: Path) -> None:
         pdf.Root.Names = Dictionary(EmbeddedFiles=Dictionary(Names=Array(
             [part for key, specification in names for part in (String(key), specification)])))
 
-        root, pieces, findings = (pdf.make_indirect(Dictionary(
+        root, pieces, findings, annexes = (pdf.make_indirect(Dictionary(
             Type=Name.Folder, ID=number, Name=String(name), CreationDate=String(PIECES_DAY), ModDate=String(PIECES_DAY)))
-            for number, name in enumerate(("Dossier 2026-0417", "Pi\u00e8ces", "Constat")))
+            for number, name in enumerate(("Dossier 2026-0417", "Pi\u00e8ces", "Constat", "Annexes")))
         root.Child, pieces.Parent, pieces.Child, findings.Parent = pieces, root, findings, pieces
+        # Beside the first folder, and before it by name.
+        pieces.Next, annexes.Parent = annexes, root
 
         def column(subtype: Name, name: str, order: int, visible: bool = True) -> Dictionary:
             return Dictionary(Type=Name.CollectionField, Subtype=subtype, N=String(name), O=order, V=visible)
@@ -2408,14 +2424,14 @@ def build_piece_documents(versions: dict[str, str]) -> list[dict]:
                    producer=versions["qpdf"], origin="derived", license=derived,
                    derivedFrom=derivation(pleading, derive_with_page_destinations), table=True,
                    features=["remote-goto-links", "linked-pieces"], expect=expect(paged, "Conclusions en demande", findings=whole)),
-        make_entry(portfolio, title="Portfolio of six files in nested folders, with a schema, a sort, a hidden field and "
+        make_entry(portfolio, title="Portfolio of six files in folders nested and side by side, with a schema, a sort, a hidden field and "
                    "members that are not PDFs", useCase="contract", producer=versions["qpdf"], origin="derived",
                    license=derived, derivedFrom=derivation(cover, derive_portfolio), table=True,
                    features=["portfolio", "portfolio-folders", "embedded-file", "relative-uri-links"],
                    # As pikepdf lists them, by key: the folder of each is the number before its name.
                    expect=expect(portfolio, attachments=[
                        "<1>Contrat de prestation.pdf", "<1>Facture F-2026-0481.pdf", "<2>Photographie.jpg",
-                       "<2>Re\u00e7u num\u00e9ris\u00e9.pdf", "Conclusions.pdf", "D\u00e9compte.csv"])),
+                       "<2>Re\u00e7u num\u00e9ris\u00e9.pdf", "<3>D\u00e9compte.csv", "Conclusions.pdf"])),
         make_entry(batch, title="Three scanned documents in one batch, a blank page after the first and the second",
                    useCase="scan", producer=versions["qpdf"], origin="derived",
                    license="Public domain and MIT (derived from documents of the Board of Governors of the Federal Reserve "
@@ -2548,6 +2564,9 @@ def main() -> int:
         return refresh_pieces()
     if "--images" in sys.argv[1:]:
         return refresh_images()
+
+    if not shutil.which("tiffcp"):
+        raise RuntimeError("libtiff's tiffcp is required to build the corpus")
 
     manifest = read_manifest()
     kept = [entry for entry in manifest["documents"] if not is_ours(entry)]

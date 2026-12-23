@@ -15,7 +15,7 @@ import sys
 
 from PIL import Image, ImageChops, ImageOps, ImageStat
 
-WIDTH, HEIGHT, ORIENTATION = 256, 257, 274
+WIDTH, HEIGHT, ORIENTATION, X_RESOLUTION, Y_RESOLUTION = 256, 257, 274, 282, 283
 
 
 def frames(path):
@@ -35,7 +35,14 @@ def frame(image, number):
     else:
         (width, height), orientation = image.size, image.getexif().get(ORIENTATION)
     image.load()
-    resolution = [float(value) for value in image.info.get("dpi", ())]
+    # Pillow gives a JPEG or a TIFF that states no resolution one of its own.
+    if image.format == "TIFF":
+        stated = X_RESOLUTION in image.tag_v2 and Y_RESOLUTION in image.tag_v2
+    elif image.format == "JPEG":
+        stated = image.info.get("jfif_unit") in (1, 2) or X_RESOLUTION in image.getexif()
+    else:
+        stated = True
+    resolution = [float(value) for value in image.info.get("dpi", ())] if stated else []
     return {
         "width": width, "height": height, "mode": image.mode, "orientation": orientation,
         "resolution": resolution if resolution and min(resolution) > 0 else None,

@@ -4060,7 +4060,7 @@
     {
       "file": "documents/contract/qpdf-portfolio-fr-folders.pdf",
       "builtBy": "build_corpus.py",
-      "title": "Portfolio of six files in nested folders, with a schema, a sort, a hidden field and members that are not PDFs",
+      "title": "Portfolio of six files in folders nested and side by side, with a schema, a sort, a hidden field and members that are not PDFs",
       "useCase": "contract",
       "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
       "origin": "derived",
@@ -4086,8 +4086,8 @@
           "<1>Facture F-2026-0481.pdf",
           "<2>Photographie.jpg",
           "<2>Reçu numérisé.pdf",
-          "Conclusions.pdf",
-          "Décompte.csv"
+          "<3>Décompte.csv",
+          "Conclusions.pdf"
         ],
         "refereeCheckSucceeds": true,
         "revisions": 1
@@ -10924,7 +10924,7 @@
     {
       "file": "vendor/pngsuite/bgai4a08.png",
       "format": "png",
-      "title": "PngSuite, background color: grayscale with alpha, 8 bits a sample, 32 by 32, interlaced",
+      "title": "PngSuite, background color, the reference without any: grayscale with alpha, 8 bits a sample, 32 by 32, interlaced",
       "useCase": "scan",
       "producer": "Willem van Schaik's own tools, pnmtopng among them",
       "origin": "contributed",
@@ -10959,7 +10959,7 @@
     {
       "file": "vendor/pngsuite/bgai4a16.png",
       "format": "png",
-      "title": "PngSuite, background color: grayscale with alpha, 16 bits a sample, 32 by 32, interlaced",
+      "title": "PngSuite, background color, the reference without any: grayscale with alpha, 16 bits a sample, 32 by 32, interlaced",
       "useCase": "scan",
       "producer": "Willem van Schaik's own tools, pnmtopng among them",
       "origin": "contributed",
@@ -10994,7 +10994,7 @@
     {
       "file": "vendor/pngsuite/bgan6a08.png",
       "format": "png",
-      "title": "PngSuite, background color: RGB with alpha, 8 bits a sample, 32 by 32",
+      "title": "PngSuite, background color, the reference without any: RGB with alpha, 8 bits a sample, 32 by 32",
       "useCase": "scan",
       "producer": "Willem van Schaik's own tools, pnmtopng among them",
       "origin": "contributed",
@@ -11028,7 +11028,7 @@
     {
       "file": "vendor/pngsuite/bgan6a16.png",
       "format": "png",
-      "title": "PngSuite, background color: RGB with alpha, 16 bits a sample, 32 by 32",
+      "title": "PngSuite, background color, the reference without any: RGB with alpha, 16 bits a sample, 32 by 32",
       "useCase": "scan",
       "producer": "Willem van Schaik's own tools, pnmtopng among them",
       "origin": "contributed",
@@ -14970,7 +14970,7 @@
     {
       "file": "vendor/pngsuite/tp0n0g08.png",
       "format": "png",
-      "title": "PngSuite, transparency: grayscale, 8 bits a sample, 32 by 32",
+      "title": "PngSuite, transparency, the reference without any: grayscale, 8 bits a sample, 32 by 32",
       "useCase": "scan",
       "producer": "Willem van Schaik's own tools, pnmtopng among them",
       "origin": "contributed",
@@ -15004,7 +15004,7 @@
     {
       "file": "vendor/pngsuite/tp0n2c08.png",
       "format": "png",
-      "title": "PngSuite, transparency: RGB, 8 bits a sample, 32 by 32",
+      "title": "PngSuite, transparency, the reference without any: RGB, 8 bits a sample, 32 by 32",
       "useCase": "scan",
       "producer": "Willem van Schaik's own tools, pnmtopng among them",
       "origin": "contributed",
@@ -15038,7 +15038,7 @@
     {
       "file": "vendor/pngsuite/tp0n3p08.png",
       "format": "png",
-      "title": "PngSuite, transparency: palette, 8 bits a sample, 32 by 32",
+      "title": "PngSuite, transparency, the reference without any: palette, 8 bits a sample, 32 by 32",
       "useCase": "scan",
       "producer": "Willem van Schaik's own tools, pnmtopng among them",
       "origin": "contributed",
@@ -15347,7 +15347,7 @@
     {
       "file": "vendor/pngsuite/xlfn0g04.png",
       "format": "png",
-      "title": "PngSuite, damaged on purpose, carriage returns removed",
+      "title": "PngSuite, damaged on purpose, carriage returns turned into line feeds",
       "useCase": "damaged",
       "producer": "Willem van Schaik's own tools, pnmtopng among them",
       "origin": "contributed",

@@ -33,7 +33,7 @@ and say in the commit message why the corpus changed.
 
 ```bash
 pip install -r tests/corpus/build/requirements.txt
-apt-get install -y --no-install-recommends qpdf   # the referee that authors part of the manifest
+apt-get install -y --no-install-recommends qpdf libtiff-tools   # a referee, and the writer of the TIFF files
 python3 tests/corpus/build/build_corpus.py
 ```
 
