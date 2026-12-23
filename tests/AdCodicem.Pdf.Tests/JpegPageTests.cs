@@ -261,6 +261,16 @@ public class JpegPageTests
     }
 
     [Fact]
+    public void An_orientation_exif_does_not_have_leaves_the_one_before_it()
+    {
+        byte[] directory = [.. "Exif\0\0MM"u8, 0, 42, 0, 0, 0, 8, 0, 2, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 3, 0, 0, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 0, 0, 0];
+
+        using var made = ImagePage.Of(ImageFiles.Jpeg(100, 50, 1, ImageFiles.Jfif(1, 72, 72), ImageFiles.Segment(0xE1, directory)));
+
+        made.Matrix.Should().Equal(-100, 0, 0, -50, 100, 50);
+    }
+
+    [Fact]
     public void The_first_exif_segment_speaks_and_an_app1_segment_of_another_kind_does_not()
     {
         using var made = ImagePage.Of(ImageFiles.Jpeg(100, 50, 1, ImageFiles.Jfif(1, 72, 72), ImageFiles.Segment(0xE1, [.. "http://ns.adobe.com/xap/1.0/\0"u8]), ImageFiles.Exif(3), ImageFiles.Exif(6)));
@@ -319,6 +329,7 @@ public class JpegPageTests
             { "piece of it is missing", [ImageFiles.IccSegment(1, 1, profile), ImageFiles.IccSegment(1, 1, profile)] },
             { "piece of it is missing", [ImageFiles.IccSegment(1, 2, profile[..100]), ImageFiles.IccSegment(2, 3, profile[100..])] },
             { "piece of it is missing", [ImageFiles.IccSegment(1, 1, profile), ImageFiles.IccSegment(2, 1, 1)] },
+            { "piece of it is missing", [ImageFiles.IccSegment(1, 1, profile), ImageFiles.IccSegment(0, 1, 1)] },
             { "piece of it is missing", [ImageFiles.IccSegment(1, 3, profile[..100]), ImageFiles.IccSegment(2, 2, profile[100..])] },
             { "it is damaged", [ImageFiles.IccSegment(1, 1, profile[..127])] },
             { "it is damaged", [ImageFiles.IccSegment(1, 1)] },

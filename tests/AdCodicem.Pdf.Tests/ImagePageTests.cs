@@ -268,6 +268,33 @@ public class ImagePageTests
     }
 
     [Fact]
+    public void An_analysis_asks_a_stream_for_nothing_past_its_length()
+    {
+        var file = ImageFiles.Jpeg(96, 48, 3);
+        var stream = new TrackedStream(file);
+
+        _ = new PdfAssembler().Analyze([PdfAssemblyPart.FromImage(() => stream, new PdfImagePageOptions { Metadata = PdfImageMetadataPolicy.Strip })]);
+
+        stream.Furthest.Should().Be(file.Length);
+    }
+
+    [Fact]
+    public void A_stream_that_gives_a_byte_less_than_its_length_ends_where_its_bytes_do()
+    {
+        // The last comment ends at the last byte given, a 255: the byte after it is none of the file's, whatever the buffer
+        // held before it.
+        byte[] start = [.. ImageFiles.Jpeg(96, 48, 3)[..^9]];
+        start = [.. start, .. Enumerable.Repeat((byte)0x55, (16 * 1024) - start.Length - 5)];
+        byte[] end = [0xFF, 0xD0, .. Enumerable.Repeat((byte)0x55, 1000), .. ImageFiles.Segment(0xFE, new byte[100]), 0xFF];
+        byte[] file = [.. start, .. ImageFiles.Segment(0xFE, new byte[10]), .. end];
+
+        using var made = ImagePage.Of([PdfAssemblyPart.FromImage(() => new TrackedStream(file) { Missing = 1 }, new PdfImagePageOptions { Metadata = PdfImageMetadataPolicy.Strip })]);
+
+        made.Image.GetRawBytes().ToArray().Should().Equal([.. start, .. end]);
+        made.Codes.Should().Contain(PdfOperationCode.ImageDataTruncated);
+    }
+
+    [Fact]
     public void A_factory_that_gives_no_stream_or_one_that_does_not_seek_is_refused_its_stream_disposed()
     {
         var forward = new TrackedStream(ImageFiles.Jpeg(96, 48, 3)) { Seeks = false };
@@ -646,6 +673,9 @@ public class ImagePageTests
 
         public bool DisposeFails { get; init; }
 
+        /// <summary>Gets how many bytes the length counts that no read gives.</summary>
+        public int Missing { get; init; }
+
         /// <summary>Called before each read with how many bytes those before asked for.</summary>
         public Action<long>? OnRead { get; init; }
 
@@ -654,7 +684,10 @@ public class ImagePageTests
 
         public override bool CanSeek => Seeks;
 
-        public override long Length => LengthFails ? throw new IOException("The length cannot be read.") : base.Length;
+        public override long Length => LengthFails ? throw new IOException("The length cannot be read.") : base.Length + Missing;
+
+        /// <summary>Gets the furthest a read asked for bytes.</summary>
+        public long Furthest { get; private set; }
 
         protected override void Dispose(bool disposing)
         {
@@ -689,6 +722,7 @@ public class ImagePageTests
         {
             OnRead?.Invoke(Total);
             Total += asked;
+            Furthest = Math.Max(Furthest, Position + asked);
         }
     }
 }
