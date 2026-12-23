@@ -33,6 +33,7 @@ internal static class CorpusOptions
                 MaxSignatureClassifications = raised.MaxSignatureClassifications ?? limits.MaxSignatureClassifications,
                 MaxPageLabelLength = raised.MaxPageLabelLength ?? limits.MaxPageLabelLength,
                 MaxProfileDecodeLength = raised.MaxProfileDecodeLength ?? limits.MaxProfileDecodeLength,
+                MaxOutlineLength = raised.MaxOutlineLength ?? limits.MaxOutlineLength,
             };
         }
 

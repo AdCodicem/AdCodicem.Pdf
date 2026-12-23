@@ -31,7 +31,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <b>Reported.</b> Every reader of a catalog's name tree reports what the walk left out the same way: a warning recorded on
 /// the document, once for the document and the tree however many times it is read (<see cref="Report"/>), which an assembly
 /// carries into its report under the part. The embedded files' tree is reported under its own code, by the attachments that
-/// list it; every other tree under <see cref="PdfDiagnosticCode.NameTreeEntriesIgnored"/> (<see cref="Read(PdfDocument, PdfObject?, PdfName)"/>).
+/// list it; every other tree under <see cref="PdfDiagnosticCode.NameTreeEntriesIgnored"/> (<see cref="Read(PdfDocument, PdfObject?, PdfName, Func{PdfObject, bool}?)"/>).
 /// </para>
 /// </remarks>
 internal static class NameTreeReader
@@ -43,11 +43,15 @@ internal static class NameTreeReader
     /// <param name="document">The document the tree is read from, whose operation's monitor is checked at each node.</param>
     /// <param name="root">The tree's root, as its holder holds it: a reference, a dictionary, or null for no tree.</param>
     /// <param name="tree">The key of <c>/Names</c> that holds the tree.</param>
+    /// <param name="admit">
+    /// Weighs each object the walk reads, given once, and tells whether to go on: false ends the walk there, with the pairs
+    /// taken so far. Null weighs nothing.
+    /// </param>
     /// <returns>The pairs, in the tree's order, each key once.</returns>
     /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
-    public static List<(PdfString Key, PdfObject Value)> Read(PdfDocument document, PdfObject? root, PdfName tree)
+    public static List<(PdfString Key, PdfObject Value)> Read(PdfDocument document, PdfObject? root, PdfName tree, Func<PdfObject, bool>? admit = null)
     {
-        var pairs = Read(document, root, out var faults);
+        var pairs = Read(document, root, out var faults, admit);
         Report(document, tree, faults, PdfDiagnosticCode.NameTreeEntriesIgnored, $"The name tree /Names {tree}", "what they hold is not read, and a merge carries none of it.");
         return pairs;
     }
@@ -83,9 +87,11 @@ internal static class NameTreeReader
     /// <param name="document">The document the tree is read from, whose operation's monitor is checked at each node.</param>
     /// <param name="root">The tree's root, as its holder holds it: a reference, a dictionary, or null for no tree.</param>
     /// <param name="faults">What the walk left out: nodes met again or no dictionary, pairs without a string key, keys met again.</param>
+    /// <param name="admit">Weighs each object the walk reads, and tells whether to go on; null weighs nothing.</param>
     /// <returns>The pairs, in the tree's order, each key once.</returns>
     /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
-    public static List<(PdfString Key, PdfObject Value)> Read(PdfDocument document, PdfObject? root, out NameTreeFaults faults)
+    public static List<(PdfString Key, PdfObject Value)> Read(
+        PdfDocument document, PdfObject? root, out NameTreeFaults faults, Func<PdfObject, bool>? admit = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         var pairs = new List<(PdfString Key, PdfObject Value)>();
@@ -98,12 +104,19 @@ internal static class NameTreeReader
         var skipped = 0;
         var repeated = 0;
 
+        var weigher = new Weigher(admit);
+
         if (root is not null)
         {
+            if (root is not PdfReference)
+            {
+                weigher.Weigh(root);
+            }
+
             pending.Push((root, null));
         }
 
-        while (pending.Count > 0)
+        while (pending.Count > 0 && !weigher.Ended)
         {
             document.Reader.Monitor.Check();
             var (raw, held) = pending.Pop();
@@ -111,12 +124,12 @@ internal static class NameTreeReader
             // The pairs of a node that has kids as well, taken once its kids are.
             if (held is not null)
             {
-                Take(held, pairs, keys, keyObjects, ends, ref skipped, ref repeated);
+                Take(held, pairs, keys, keyObjects, ends, weigher, ref skipped, ref repeated);
                 continue;
             }
 
             // A node met again — a kid that names an ancestor, one node listed twice — gives nothing more.
-            if (!Enter(document, raw!, numbers, out var resolved))
+            if (!Enter(document, raw!, numbers, weigher, out var resolved))
             {
                 nodes++;
                 continue;
@@ -129,12 +142,12 @@ internal static class NameTreeReader
                 continue;
             }
 
-            var names = Array(document, node.GetRaw(PdfName.Names), numbers, ref nodes);
+            var names = Array(document, node.GetRaw(PdfName.Names), numbers, weigher, ref nodes);
 
             // The kids, pushed last first, are walked in order, before the node's own pairs, which follow them on the stack.
             if (node.GetRaw(PdfName.Kids) is { } kidsRaw)
             {
-                if (Array(document, kidsRaw, numbers, ref nodes) is { } kids)
+                if (Array(document, kidsRaw, numbers, weigher, ref nodes) is { } kids)
                 {
                     if (names is { Count: > 0 })
                     {
@@ -152,11 +165,12 @@ internal static class NameTreeReader
 
             if (names is not null)
             {
-                Take(names, pairs, keys, keyObjects, ends, ref skipped, ref repeated);
+                Take(names, pairs, keys, keyObjects, ends, weigher, ref skipped, ref repeated);
             }
         }
 
-        faults = new NameTreeFaults(nodes, skipped, repeated);
+        // A walk ended early met only some of the faults: a later one, whole, reports them.
+        faults = weigher.Ended ? default : new NameTreeFaults(nodes, skipped, repeated);
         return pairs;
     }
 
@@ -167,11 +181,11 @@ internal static class NameTreeReader
     /// </summary>
     private static void Take(
         PdfArray names, List<(PdfString Key, PdfObject Value)> pairs, HashSet<string> keys, Dictionary<PdfObjectId, bool> keyObjects,
-        ChainEnds ends, ref int skipped, ref int repeated)
+        ChainEnds ends, Weigher weigher, ref int skipped, ref int repeated)
     {
         var at = 0;
 
-        for (; at + 1 < names.Count; at += 2)
+        for (; at + 1 < names.Count && !weigher.Ended; at += 2)
         {
             if (names[at] is PdfReference named && keyObjects.TryGetValue(ends.Of(named), out var wasString))
             {
@@ -187,11 +201,13 @@ internal static class NameTreeReader
                 continue;
             }
 
-            var key = names[at].Resolve() as PdfString;
+            var resolved = names[at].Resolve();
+            var key = resolved as PdfString;
 
             if (names[at] is PdfReference read)
             {
                 keyObjects.Add(ends.Of(read), key is not null);
+                weigher.Weigh(resolved);
             }
 
             if (key is null)
@@ -217,14 +233,14 @@ internal static class NameTreeReader
     /// The array <paramref name="raw"/> gives — written there, or an object of its own entered once —, null where it gives
     /// none; one met again is counted among the nodes, and gives nothing.
     /// </summary>
-    private static PdfArray? Array(PdfDocument document, PdfObject? raw, HashSet<PdfObjectId> numbers, ref int nodes)
+    private static PdfArray? Array(PdfDocument document, PdfObject? raw, HashSet<PdfObjectId> numbers, Weigher weigher, ref int nodes)
     {
         if (raw is null)
         {
             return null;
         }
 
-        if (!Enter(document, raw, numbers, out var resolved))
+        if (!Enter(document, raw, numbers, weigher, out var resolved))
         {
             nodes++;
             return null;
@@ -238,7 +254,7 @@ internal static class NameTreeReader
     /// <see cref="PdfReference.MaxChainLength"/> of them: false where one was entered already, null past the last, the chain
     /// cut reported (<see cref="Diagnostics.PdfDiagnosticCode.ObjectReferenceChainCut"/>).
     /// </summary>
-    private static bool Enter(PdfDocument document, PdfObject raw, HashSet<PdfObjectId> numbers, out PdfObject resolved)
+    private static bool Enter(PdfDocument document, PdfObject raw, HashSet<PdfObjectId> numbers, Weigher weigher, out PdfObject resolved)
     {
         resolved = raw;
 
@@ -257,7 +273,21 @@ internal static class NameTreeReader
             resolved = raw.Resolve();
         }
 
+        if (raw is PdfReference)
+        {
+            // What a node holds directly was weighed with the object that holds it.
+            weigher.Weigh(resolved);
+        }
+
         return true;
     }
 
+    /// <summary>Gives each object a walk reads to the caller's weighing, if there is one, until it ends the walk.</summary>
+    private sealed class Weigher(Func<PdfObject, bool>? admit = null)
+    {
+        /// <summary>Gets a value indicating whether the caller's weighing ended the walk.</summary>
+        public bool Ended { get; private set; }
+
+        public void Weigh(PdfObject value) => Ended |= admit is not null && !admit(value);
+    }
 }

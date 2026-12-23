@@ -59,6 +59,7 @@ internal static class PdfDiagnosticCodes
     internal const string LimitNestedLoads = "limit.nested-loads";
     internal const string LimitPageLabel = "limit.page-label";
     internal const string LimitProfileDecode = "limit.profile-decode";
+    internal const string LimitOutline = "limit.outline";
     internal const string WriteCatalogVersionDropped = "write.catalog-version-dropped";
     internal const string WriteVersionRaised = "write.version-raised";
     internal const string WriteVersionUnknown = "write.version-unknown";
@@ -79,4 +80,5 @@ internal static class PdfDiagnosticCodes
     internal const string AttachmentRelatedFilesIgnored = "attachment.related-files-ignored";
     internal const string AttachmentTreeEntriesIgnored = "attachment.tree-entries-ignored";
     internal const string NameTreeEntriesIgnored = "names.tree-entries-ignored";
+    internal const string OutlineItemsIgnored = "outline.items-ignored";
 }

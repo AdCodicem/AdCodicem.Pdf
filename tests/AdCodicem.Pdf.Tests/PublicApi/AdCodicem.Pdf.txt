@@ -48,6 +48,7 @@ namespace AdCodicem.Pdf.Documents
         public int ObjectCount { get; }
         public System.Collections.Generic.IEnumerable<int> ObjectNumbers { get; }
         public AdCodicem.Pdf.Documents.PdfOpenAction? OpenAction { get; }
+        public AdCodicem.Pdf.Documents.PdfOutline Outline { get; }
         public AdCodicem.Pdf.Documents.PdfPageLayout? PageLayout { get; }
         public AdCodicem.Pdf.Documents.PdfPageMode? PageMode { get; }
         public AdCodicem.Pdf.Documents.PdfPageCollection Pages { get; }
