@@ -124,12 +124,11 @@ public class PageLabelTests
     {
         var labels = new PdfPageLabels([new PdfPageLabelRange((PdfPageIndex)0, PdfPageLabelStyle.UpperRoman)]);
 
-        PdfPageLabelPlan.Keep.Kind.Should().Be(PdfPageLabelPlanKind.Keep);
-        PdfPageLabelPlan.Continuous.Kind.Should().Be(PdfPageLabelPlanKind.Continuous);
-        PdfPageLabelPlan.PerPart.Kind.Should().Be(PdfPageLabelPlanKind.PerPart);
-        PdfPageLabelPlan.Keep.Labels.Should().BeNull();
-        PdfPageLabelPlan.Explicit(labels).Kind.Should().Be(PdfPageLabelPlanKind.Explicit);
-        PdfPageLabelPlan.Explicit(labels).Labels.Should().BeSameAs(labels);
+        PdfPageLabelPlan.Keep.Should().BeOfType<PdfKeptPageLabels>();
+        PdfPageLabelPlan.Continuous.Should().BeOfType<PdfContinuousPageLabels>();
+        PdfPageLabelPlan.PerPart.Should().BeOfType<PdfPerPartPageLabels>();
+        PdfPageLabelPlan.Explicit(labels).Should().BeOfType<PdfExplicitPageLabels>().Which.Labels.Should().BeSameAs(labels);
+        PdfPageLabelPlan.Explicit(labels).Should().Be(PdfPageLabelPlan.Explicit(labels));
         FluentActions.Invoking(() => PdfPageLabelPlan.Explicit(null!)).Should().Throw<ArgumentNullException>();
     }
 
