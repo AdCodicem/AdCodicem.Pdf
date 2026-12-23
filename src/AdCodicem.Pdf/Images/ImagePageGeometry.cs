@@ -32,7 +32,17 @@ internal readonly record struct ImagePageGeometry(double Width, double Height, d
     public static ImagePageGeometry Of(ImageFrame frame, int index, PdfImagePageOptions options, List<ImageFinding> findings)
     {
         var size = options.PageSize;
-        var resolution = Resolution(frame, index, options, size.Kind == PdfImagePageSizeKind.Fit ? null : findings);
+        var resolution = Resolution(frame, options, out var assumed);
+
+        // A page that takes its size from a box takes nothing from the resolution but the pixels' shape.
+        if (assumed && size is not PdfFittedImagePageSize)
+        {
+            findings.Add(new ImageFinding(
+                index,
+                PdfOperationCode.ImageResolutionAssumed,
+                string.Create(CultureInfo.InvariantCulture, $"The image states {(frame.Resolution is null ? "no resolution" : "a resolution no image has")}: it was sized at {options.FallbackResolution:0.##} dots per inch.")));
+        }
+
         var orientation = options.Orientation == PdfImageOrientation.Exif ? frame.Orientation : 1;
         var width = frame.Width / resolution.X * 72;
         var height = frame.Height / resolution.Y * 72;
@@ -44,12 +54,18 @@ internal readonly record struct ImagePageGeometry(double Width, double Height, d
 
         var page = (Width: width, Height: height);
 
-        if (size is { Kind: PdfImagePageSizeKind.Fit, Box: { } box })
+        var scale = size switch
         {
-            var scale = Math.Min((box.Width - (2 * size.Margin)) / width, (box.Height - (2 * size.Margin)) / height);
+            PdfFittedImagePageSize fit => Math.Min((fit.Box.Width - (2 * fit.Margin)) / width, (fit.Box.Height - (2 * fit.Margin)) / height),
+            PdfA4LimitedImagePageSize => ToA4(width, height),
+            PdfTrueImagePageSize => 1,
+        };
+
+        if (size is PdfFittedImagePageSize { Box: var box })
+        {
             (width, height, page) = (width * scale, height * scale, (box.Width, box.Height));
         }
-        else if (size.Kind == PdfImagePageSizeKind.TrueSizeUpToA4 && ToA4(width, height) is var scale and < 1)
+        else if (scale < 1)
         {
             findings.Add(new ImageFinding(
                 index,
@@ -113,20 +129,18 @@ internal readonly record struct ImagePageGeometry(double Width, double Height, d
         return least <= narrow + Tolerance && most <= wide + Tolerance ? 1 : Math.Min(narrow / least, wide / most);
     }
 
-    private static ImageResolution Resolution(ImageFrame frame, int index, PdfImagePageOptions options, List<ImageFinding>? findings)
+    private static ImageResolution Resolution(ImageFrame frame, PdfImagePageOptions options, out bool assumed)
     {
         if (frame.Resolution is { IsPlausible: true } stated)
         {
+            assumed = false;
             return stated;
         }
 
         // The pixels' shape alone is kept where a pixel has one: a hundred to one is none.
         var fallback = options.FallbackResolution;
         var aspect = frame.PixelAspect is >= 0.01 and <= 100 ? frame.PixelAspect : 1;
-        findings?.Add(new ImageFinding(
-            index,
-            PdfOperationCode.ImageResolutionAssumed,
-            string.Create(CultureInfo.InvariantCulture, $"The image states {(frame.Resolution is null ? "no resolution" : "a resolution no image has")}: it was sized at {fallback:0.##} dots per inch.")));
+        assumed = true;
         return new ImageResolution(fallback, fallback / aspect);
     }
 }

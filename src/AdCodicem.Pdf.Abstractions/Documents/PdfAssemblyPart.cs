@@ -12,43 +12,14 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 public sealed class PdfAssemblyPart
 {
-    private PdfAssemblyPart(PdfAssemblyPartSource source, string? path, Func<Stream>? openStream, IPdfDocument? document, PdfAssemblyPartOptions? options, PdfImageSource? image = null, PdfImagePageOptions? imageOptions = null)
+    private PdfAssemblyPart(PdfAssemblyPartSource source, PdfAssemblyPartOptions? options = null)
     {
         Source = source;
-        Path = path;
-        OpenStream = openStream;
-        Document = document;
-        Image = image;
-        ImageOptions = imageOptions;
         Options = options ?? PdfAssemblyPartOptions.Default;
     }
 
     /// <summary>Gets where the part's pages come from.</summary>
     public PdfAssemblyPartSource Source { get; }
-
-    /// <summary>Gets the file the part reads, where <see cref="Source"/> is <see cref="PdfAssemblyPartSource.File"/>; otherwise null.</summary>
-    public string? Path { get; }
-
-    /// <summary>
-    /// Gets the factory of the stream the part reads, where <see cref="Source"/> is <see cref="PdfAssemblyPartSource.Stream"/>;
-    /// otherwise null. It is called each time the part is read — once by the analysis, once by the write —, and each stream
-    /// it gives is disposed once read.
-    /// </summary>
-    public Func<Stream>? OpenStream { get; }
-
-    /// <summary>
-    /// Gets the document the part reads, where <see cref="Source"/> is <see cref="PdfAssemblyPartSource.Document"/>; otherwise
-    /// null.
-    /// </summary>
-    public IPdfDocument? Document { get; }
-
-    /// <summary>Gets the image file the part reads, where <see cref="Source"/> is <see cref="PdfAssemblyPartSource.Image"/>; otherwise null.</summary>
-    public PdfImageSource? Image { get; }
-
-    /// <summary>
-    /// Gets how the image becomes pages, where <see cref="Source"/> is <see cref="PdfAssemblyPartSource.Image"/>; otherwise null.
-    /// </summary>
-    public PdfImagePageOptions? ImageOptions { get; }
 
     /// <summary>Gets what is taken of the part.</summary>
     public PdfAssemblyPartOptions Options { get; }
@@ -59,11 +30,7 @@ public sealed class PdfAssemblyPart
     /// <returns>The part.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="path"/> is empty.</exception>
-    public static PdfAssemblyPart FromFile(string path, PdfAssemblyPartOptions? options = null)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(path);
-        return new(PdfAssemblyPartSource.File, path, null, null, options);
-    }
+    public static PdfAssemblyPart FromFile(string path, PdfAssemblyPartOptions? options = null) => new(new PdfFilePath(path), options);
 
     /// <summary>Gives a part that reads the streams <paramref name="openStream"/> gives.</summary>
     /// <remarks>
@@ -80,7 +47,7 @@ public sealed class PdfAssemblyPart
     public static PdfAssemblyPart FromStream(Func<Stream> openStream, PdfAssemblyPartOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(openStream);
-        return new(PdfAssemblyPartSource.Stream, null, openStream, null, options);
+        return new(new PdfStreamFactory(openStream), options);
     }
 
     /// <summary>Gives a part that reads <paramref name="document"/>, which the caller keeps open.</summary>
@@ -91,7 +58,7 @@ public sealed class PdfAssemblyPart
     public static PdfAssemblyPart FromDocument(IPdfDocument document, PdfAssemblyPartOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return new(PdfAssemblyPartSource.Document, null, null, document, options);
+        return new(new PdfAssemblyPartSource(document), options);
     }
 
     /// <summary>
@@ -110,7 +77,7 @@ public sealed class PdfAssemblyPart
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="path"/> is empty.</exception>
     public static PdfAssemblyPart FromImage(string path, PdfImagePageOptions? imageOptions = null, PdfAssemblyPartOptions? options = null) =>
-        FromImage(PdfImageSource.FromFile(path), imageOptions, options);
+        new(new PdfImagePart(PdfImageSource.FromFile(path), imageOptions), options);
 
     /// <summary>
     /// Gives a part made of the image file whose streams <paramref name="openStream"/> gives, as
@@ -125,8 +92,5 @@ public sealed class PdfAssemblyPart
     /// <returns>The part.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="openStream"/> is null.</exception>
     public static PdfAssemblyPart FromImage(Func<Stream> openStream, PdfImagePageOptions? imageOptions = null, PdfAssemblyPartOptions? options = null) =>
-        FromImage(PdfImageSource.FromStream(openStream), imageOptions, options);
-
-    private static PdfAssemblyPart FromImage(PdfImageSource image, PdfImagePageOptions? imageOptions, PdfAssemblyPartOptions? options) =>
-        new(PdfAssemblyPartSource.Image, null, null, null, options, image, imageOptions ?? PdfImagePageOptions.Default);
+        new(new PdfImagePart(PdfImageSource.FromStream(openStream), imageOptions), options);
 }

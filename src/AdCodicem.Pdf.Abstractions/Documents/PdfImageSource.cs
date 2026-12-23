@@ -1,37 +1,22 @@
 namespace AdCodicem.Pdf.Documents;
 
-/// <summary>Where the bytes of an image file come from: a file, or the streams a factory gives.</summary>
+/// <summary>
+/// Where the bytes of an image file come from: a file (<see cref="PdfFilePath"/>), or the streams a factory gives
+/// (<see cref="PdfStreamFactory"/>).
+/// </summary>
 /// <remarks>
-/// Immutable. The image is read where it lies, its headers alone held in memory: its data is copied from the file or the
-/// stream to the document written, a piece at a time, and never decoded.
+/// The image is read where it lies, its headers alone held in memory: its data is copied from the file or the stream to the
+/// document written, a piece at a time, and never decoded. The default of the type names no file, and is refused wherever a
+/// source is taken.
 /// </remarks>
-public sealed class PdfImageSource
+public union PdfImageSource(PdfFilePath, PdfStreamFactory)
 {
-    private PdfImageSource(string? path, Func<Stream>? openStream)
-    {
-        Path = path;
-        OpenStream = openStream;
-    }
-
-    /// <summary>Gets the image file, or null for a source that reads streams.</summary>
-    public string? Path { get; }
-
-    /// <summary>
-    /// Gets the factory of the streams the image is read from, or null for a source that reads a file. Each stream it gives is
-    /// disposed once read; the one <see cref="IPdfPageCollection.InsertImage"/> takes, when the document is.
-    /// </summary>
-    public Func<Stream>? OpenStream { get; }
-
     /// <summary>Gives a source that reads the file at <paramref name="path"/>.</summary>
     /// <param name="path">The image file.</param>
     /// <returns>The source.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="path"/> is empty.</exception>
-    public static PdfImageSource FromFile(string path)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(path);
-        return new(path, null);
-    }
+    public static PdfImageSource FromFile(string path) => new PdfFilePath(path);
 
     /// <summary>Gives a source that reads the streams <paramref name="openStream"/> gives.</summary>
     /// <remarks>
@@ -44,6 +29,6 @@ public sealed class PdfImageSource
     public static PdfImageSource FromStream(Func<Stream> openStream)
     {
         ArgumentNullException.ThrowIfNull(openStream);
-        return new(null, openStream);
+        return new PdfStreamFactory(openStream);
     }
 }

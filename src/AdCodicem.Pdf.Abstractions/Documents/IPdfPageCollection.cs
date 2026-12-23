@@ -219,7 +219,7 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <param name="index">The index the first page inserted has: up to <see cref="IReadOnlyCollection{T}.Count"/>.</param>
     /// <param name="source">The image file.</param>
     /// <param name="options">How it becomes pages; <see cref="PdfImagePageOptions.Default"/> when null.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is its type's default, which names no file.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is past <see cref="IReadOnlyCollection{T}.Count"/>.</exception>
     /// <exception cref="Diagnostics.PdfImageException">
     /// The file is of no format the library makes a page of, uses a feature PDF cannot hold, or has damaged headers. Nothing has

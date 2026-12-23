@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Images;
@@ -136,7 +137,7 @@ public sealed class PdfAssembler : IPdfAssembler
                 plans[p] = new PdfAssemblyPartPlan(part, count, pages[p].Length);
                 analyzed[p] = opened.Owned
                     ? new PdfAssemblyPlan.Analyzed(0, diagnostics.SuppressedCount, 0, file, [.. diagnostics], opened.Image?.Findings ?? [])
-                    : new PdfAssemblyPlan.Analyzed(from, suppressed, document.ChangeVersion, null, [], []);
+                    : new PdfAssemblyPlan.Analyzed(from, suppressed, document.ChangeVersion, File: null, Raised: [], Findings: []);
                 total = checked(total + pages[p].Length);
                 monitor.Advance(total);
             }
@@ -312,10 +313,10 @@ public sealed class PdfAssembler : IPdfAssembler
             var index = p;
             read[p] = new Read();
 
-            if (expected.Part.Source == PdfAssemblyPartSource.Document)
+            if (expected.Part.Source is IPdfDocument given)
             {
                 // A document given is held throughout, read from where its diagnostics stand: given as several parts, once.
-                var document = PdfDocument.Of(expected.Part.Document!, "parts");
+                var document = PdfDocument.Of(given, "parts");
                 document.ThrowIfDisposed();
                 Count(document, expected, p, plan);
 
@@ -332,12 +333,18 @@ public sealed class PdfAssembler : IPdfAssembler
                 // A file or a stream is opened again for each pass, and closed after it: one such part open at a time. The same
                 // file, or the same factory, given as several parts is one document, which the merges read once; an image made
                 // pages under other options is another.
-                var origin = expected.Part switch
+                var origin = expected.Part.Source switch
                 {
-                    { Source: PdfAssemblyPartSource.File } part => Origin(files, System.IO.Path.GetFullPath(part.Path!), p),
-                    { Image.Path: { } path } part => Origin(imageFiles, System.IO.Path.GetFullPath(path), part.ImageOptions!, p),
-                    { Image.OpenStream: { } stream } part => Origin(imageStreams, stream, part.ImageOptions!, p),
-                    var part => Origin(streams, part.OpenStream!, p),
+                    PdfFilePath file => Origin(files, System.IO.Path.GetFullPath(file.Path), p),
+                    PdfStreamFactory stream => Origin(streams, stream.Open, p),
+                    PdfImagePart image => image.Source switch
+                    {
+                        PdfFilePath file => Origin(imageFiles, System.IO.Path.GetFullPath(file.Path), image.Options, p),
+                        PdfStreamFactory stream => Origin(imageStreams, stream.Open, image.Options, p),
+                        null => throw Sourceless(),
+                    },
+                    IPdfDocument => p,
+                    null => throw Sourceless(),
                 };
                 // Its readings raise what the first part's do: they are kept with them, and reported once, under that part.
                 var analyzed = own.Read[p];
@@ -495,7 +502,7 @@ public sealed class PdfAssembler : IPdfAssembler
                 {
                     if (written.TryGetValue(finding.Frame, out var page))
                     {
-                        entries.Add(new PdfOperationEntry(finding.Code, finding.Message, (PdfPageIndex)page, null, p));
+                        entries.Add(new PdfOperationEntry(finding.Code, finding.Message, (PdfPageIndex)page, Part: p));
                     }
                 }
             }
@@ -633,15 +640,15 @@ public sealed class PdfAssembler : IPdfAssembler
     {
         switch (part.Source)
         {
-            case PdfAssemblyPartSource.File:
-                return new Opened(new PdfReader(options).Open(part.Path!, null, cancellationToken), null, true);
+            case PdfFilePath file:
+                return new Opened(new PdfReader(options).Open(file.Path, cancellationToken: cancellationToken), true);
 
-            case PdfAssemblyPartSource.Stream:
-                var stream = part.OpenStream!() ?? throw new InvalidOperationException("A part's stream factory gave no stream.");
+            case PdfStreamFactory streams:
+                var stream = streams.Open() ?? throw new InvalidOperationException("A part's stream factory gave no stream.");
 
                 try
                 {
-                    return new Opened(new PdfReader(options).Open(stream, null, cancellationToken), stream, true);
+                    return new Opened(new PdfReader(options).Open(stream, cancellationToken: cancellationToken), true, stream);
                 }
                 catch
                 {
@@ -649,21 +656,26 @@ public sealed class PdfAssembler : IPdfAssembler
                     throw;
                 }
 
-            case PdfAssemblyPartSource.Image:
+            case PdfImagePart from:
                 try
                 {
-                    var image = ImageDocument.Open(part.Image!, part.ImageOptions!, options.Limits, cancellationToken);
-                    return new Opened(image.Document, null, true, image);
+                    var image = ImageDocument.Open(from.Source, from.Options, options.Limits, cancellationToken);
+                    return new Opened(image.Document, true, Image: image);
                 }
                 catch (PdfImageException exception)
                 {
                     throw new PdfImageException(exception.Fault, Text($"Part {index} cannot become a page: {exception.Message}"), exception);
                 }
 
-            default:
-                return new Opened(PdfDocument.Of(part.Document!, "parts"), null, false);
+            case IPdfDocument document:
+                return new Opened(PdfDocument.Of(document, "parts"), false);
+
+            case null:
+                throw Sourceless();
         }
     }
+
+    private static UnreachableException Sourceless() => new("A source that names nothing is refused where it is taken.");
 
     private static ArgumentException Twice(string parameter, int part, int? page = null) => new(
         page is { } index
@@ -674,7 +686,7 @@ public sealed class PdfAssembler : IPdfAssembler
     private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>A part's document, with what the assembler opened for it, which it disposes: the document, then its stream.</summary>
-    private readonly record struct Opened(PdfDocument Document, Stream? Stream, bool Owned, ImageDocument? Image = null) : IDisposable
+    private readonly record struct Opened(PdfDocument Document, bool Owned, Stream? Stream = null, ImageDocument? Image = null) : IDisposable
     {
         /// <summary>Gives what identifies the bytes read: for an image, what was read of its headers, which the document around it has no <c>/ID</c> for.</summary>
         public PdfAssemblyPlan.Fingerprint File()

@@ -347,7 +347,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// <inheritdoc/>
     public void InsertImage(PdfPageIndex index, PdfImageSource source, PdfImagePageOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(source.Value, nameof(source));
         _document.ThrowIfDisposed();
         ArgumentOutOfRangeException.ThrowIfGreaterThan((int)index, Count, nameof(index));
         var image = ImageDocument.Open(source, options ?? PdfImagePageOptions.Default, _document.Options.Limits, default);
@@ -367,7 +367,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         foreach (var finding in image.Findings)
         {
-            _document.Report(new PdfOperationEntry(finding.Code, finding.Message, (PdfPageIndex)(index + finding.Frame), null, 1));
+            _document.Report(new PdfOperationEntry(finding.Code, finding.Message, (PdfPageIndex)(index + finding.Frame), Part: 1));
         }
     }
 

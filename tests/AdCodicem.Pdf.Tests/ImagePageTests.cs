@@ -454,18 +454,26 @@ public class ImagePageTests
     {
         var options = new PdfImagePageOptions { FallbackResolution = 300 };
 
-        var file = PdfAssemblyPart.FromImage("scan.jpg");
-        var stream = PdfAssemblyPart.FromImage(() => Stream.Null, options);
+        Func<Stream> open = () => Stream.Null;
 
-        file.Source.Should().Be(PdfAssemblyPartSource.Image);
-        file.Image!.Path.Should().Be("scan.jpg");
-        file.Image.OpenStream.Should().BeNull();
-        file.ImageOptions.Should().BeSameAs(PdfImagePageOptions.Default);
-        (file.Path, file.OpenStream, file.Document).Should().Be((null, null, null));
-        stream.Image!.Path.Should().BeNull();
-        stream.Image.OpenStream.Should().NotBeNull();
-        stream.ImageOptions.Should().BeSameAs(options);
-        PdfAssemblyPart.FromFile("a.pdf").Image.Should().BeNull();
+        var file = PdfAssemblyPart.FromImage("scan.jpg");
+        var stream = PdfAssemblyPart.FromImage(open, options);
+
+        file.Source.Value.Should().Be(new PdfImagePart(PdfImageSource.FromFile("scan.jpg")));
+        var image = stream.Source.Value.Should().BeOfType<PdfImagePart>().Subject;
+        image.Source.Value.Should().Be(new PdfStreamFactory(open));
+        image.Options.Should().BeSameAs(options);
+    }
+
+    [Fact]
+    public void A_source_that_names_no_file_is_refused_where_it_is_taken()
+    {
+        using var document = new PdfReader().Open(File.ReadAllBytes(Corpus.PathOf("documents/invoice/chromium-invoice-fr.pdf")));
+
+        FluentActions.Invoking(() => new PdfImagePart(default)).Should().Throw<ArgumentNullException>().WithParameterName("source");
+        FluentActions.Invoking(() => document.Pages.InsertImage((PdfPageIndex)0, default)).Should().Throw<ArgumentNullException>().WithParameterName("source");
+        FluentActions.Invoking(() => PdfImageSource.FromStream(null!)).Should().Throw<ArgumentNullException>().WithParameterName("openStream");
+        FluentActions.Invoking(() => new PdfStreamFactory(null!)).Should().Throw<ArgumentNullException>().WithParameterName("open");
     }
 
     [Fact]
@@ -496,9 +504,11 @@ public class ImagePageTests
         FluentActions.Invoking(() => PdfImagePageSize.Fit(new PdfRectangle(0, 0, 100, 50), 24.6)).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("margin");
         FluentActions.Invoking(() => PdfImagePageSize.Fit(new PdfRectangle(0, 0, 100, 50), double.NaN)).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("margin");
 
-        var fit = PdfImagePageSize.Fit(new PdfRectangle(0, 0, 3, 3), 1);
+        var fit = PdfImagePageSize.Fit(new PdfRectangle(0, 0, 3, 3), 1).Should().BeOfType<PdfFittedImagePageSize>().Subject;
 
-        (fit.Kind, fit.Box, fit.Margin).Should().Be((PdfImagePageSizeKind.Fit, new PdfRectangle(0, 0, 3, 3), 1));
+        (fit.Box, fit.Margin).Should().Be((new PdfRectangle(0, 0, 3, 3), 1));
+        PdfImagePageSize.TrueSize.Should().BeOfType<PdfTrueImagePageSize>();
+        PdfImagePageSize.TrueSizeUpToA4.Should().BeOfType<PdfA4LimitedImagePageSize>();
     }
 
     [Theory]
@@ -587,7 +597,7 @@ public class ImagePageTests
         var unknown = new TrackedStream("GIF89a"u8.ToArray());
 
         FluentActions.Invoking(() => document.Pages.InsertImage((PdfPageIndex)0, PdfImageSource.FromStream(() => unknown))).Should().Throw<PdfImageException>();
-        FluentActions.Invoking(() => document.Pages.InsertImage((PdfPageIndex)0, null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => document.Pages.InsertImage((PdfPageIndex)0, default)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => document.Pages.InsertImage((PdfPageIndex)(count + 1), PdfImageSource.FromStream(() => throw new InvalidOperationException("not opened"))))
             .Should().Throw<ArgumentOutOfRangeException>();
 

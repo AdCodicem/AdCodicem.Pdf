@@ -281,9 +281,9 @@ public class PdfAssemblerTests
         var stream = PdfAssemblyPart.FromStream(open);
         var given = PdfAssemblyPart.FromDocument(document, PdfAssemblyPartOptions.Default);
 
-        (file.Source, file.Path, file.OpenStream, file.Document).Should().Be((PdfAssemblyPartSource.File, "a.pdf", null, null));
-        (stream.Source, stream.Path, stream.OpenStream, stream.Document).Should().Be((PdfAssemblyPartSource.Stream, null, open, null));
-        (given.Source, given.Path, given.OpenStream, given.Document).Should().Be((PdfAssemblyPartSource.Document, null, null, document));
+        file.Source.Value.Should().Be(new PdfFilePath("a.pdf"));
+        stream.Source.Value.Should().Be(new PdfStreamFactory(open));
+        given.Source.Value.Should().BeSameAs(document);
         file.Options.Should().BeSameAs(PdfAssemblyPartOptions.Default);
 
         FluentNull(() => PdfAssemblyPart.FromFile(null!), "path");
@@ -750,9 +750,9 @@ public class PdfAssemblerTests
     }
 
     [Theory]
-    [InlineData(PdfAssemblyPartSource.Document)]
-    [InlineData(PdfAssemblyPartSource.Stream)]
-    public void What_the_analysis_of_a_part_raised_is_reported_under_it(PdfAssemblyPartSource source)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_the_analysis_of_a_part_raised_is_reported_under_it(bool held)
     {
         // A page tree that names its page under a generation the file does not write, reported as the analysis lists the pages.
         var bytes = new TestPdfBuilder()
@@ -762,7 +762,7 @@ public class PdfAssemblerTests
             .BuildClassic(rootNumber: 1);
         using var document = new PdfReader().Open(bytes);
         var opened = document.Diagnostics.Count;
-        var part = source == PdfAssemblyPartSource.Document ? PdfAssemblyPart.FromDocument(document) : PdfAssemblyPart.FromStream(() => new MemoryStream(bytes));
+        var part = held ? PdfAssemblyPart.FromDocument(document) : PdfAssemblyPart.FromStream(() => new MemoryStream(bytes));
 
         var report = _assembler.Write(_assembler.Analyze([part]), new MemoryStream());
 
@@ -792,14 +792,14 @@ public class PdfAssemblerTests
     }
 
     [Theory]
-    [InlineData(PdfAssemblyPartSource.Document)]
-    [InlineData(PdfAssemblyPartSource.Stream)]
-    public void What_a_part_s_reading_counted_without_keeping_is_reported_as_suppressed(PdfAssemblyPartSource source)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_a_part_s_reading_counted_without_keeping_is_reported_as_suppressed(bool held)
     {
         var options = PdfReaderOptions.Default with { DiagnosticCapacity = 0 };
         var assembler = new PdfAssembler(new PdfAssemblyOptions { ReaderOptions = options });
         using var document = new PdfReader(options).Open(Damaged());
-        var part = source == PdfAssemblyPartSource.Document ? PdfAssemblyPart.FromDocument(document) : PdfAssemblyPart.FromStream(() => new MemoryStream(Damaged()));
+        var part = held ? PdfAssemblyPart.FromDocument(document) : PdfAssemblyPart.FromStream(() => new MemoryStream(Damaged()));
 
         var report = assembler.Write(assembler.Analyze([part]), new MemoryStream());
 

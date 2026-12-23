@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -42,7 +43,7 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
             var builder = new ImageDocumentBuilder(Math.Max(Math.Max(frame.Version, frame.Profile?.Version ?? 0), geometry.UserUnit > 1 ? 16 : LeastVersion));
             builder.AddPage(frame, geometry);
             owned = builder.Build(file, out var identity);
-            return new ImageDocument(new PdfReader(Own).Open(owned, ownsSource: true, null, cancellationToken), findings, identity);
+            return new ImageDocument(new PdfReader(Own).Open(owned, ownsSource: true, cancellationToken: cancellationToken), findings, identity);
         }
         catch
         {
@@ -82,14 +83,16 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
         return frame;
     }
 
-    private static PdfFileSource OpenFile(PdfImageSource source)
+    private static PdfFileSource OpenFile(PdfImageSource source) => source switch
     {
-        if (source.Path is { } path)
-        {
-            return PdfFileSource.FromFile(path);
-        }
+        PdfFilePath file => PdfFileSource.FromFile(file.Path),
+        PdfStreamFactory streams => OpenStream(streams.Open),
+        null => throw new UnreachableException("A source that names no file is refused where it is taken."),
+    };
 
-        var stream = source.OpenStream!() ?? throw new InvalidOperationException("An image's stream factory gave no stream.");
+    private static StreamSource OpenStream(Func<Stream> open)
+    {
+        var stream = open() ?? throw new InvalidOperationException("An image's stream factory gave no stream.");
 
         if (!stream.CanRead || !stream.CanSeek)
         {

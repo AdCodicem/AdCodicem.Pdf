@@ -146,11 +146,22 @@ public class PublicApiTests
             "// AdCodicem.Pdf.Objects.PdfObjectId.op_Equality(AdCodicem.Pdf.Objects.PdfObjectId left, AdCodicem.Pdf.Objects.PdfObjectId right) : System.Boolean\n");
     }
 
+    [Fact]
+    public void The_cases_of_a_union_are_in_the_baseline()
+    {
+        // A union's constructors, one per case, are the compiler's: the generator leaves them out, and a case added or
+        // removed, which breaks the switches of a caller, would change nothing else.
+        var generated = Generate("AdCodicem.Pdf.Abstractions");
+
+        generated.Should().Contain("// AdCodicem.Pdf.Documents.PdfImageSource(AdCodicem.Pdf.Documents.PdfFilePath value)\n");
+        generated.Should().Contain("// AdCodicem.Pdf.Documents.PdfImageSource(AdCodicem.Pdf.Documents.PdfStreamFactory value)\n");
+    }
+
     private static string BaselinePath(string package) => Path.Combine(BaselineDirectory, package + ".txt");
 
     /// <summary>
-    /// Writes the public API of <paramref name="package"/>: what PublicApiGenerator gives, then the public methods the
-    /// compiler generates, which it leaves out, one per line.
+    /// Writes the public API of <paramref name="package"/>: what PublicApiGenerator gives, then the public methods and
+    /// the constructors of unions the compiler generates, which it leaves out, one per line.
     /// </summary>
     private static string Generate(string package)
     {
@@ -170,12 +181,15 @@ public class PublicApiTests
                     && (!method.IsSpecialName || method.Name.StartsWith("op_", StringComparison.Ordinal))
                     && !method.Name.StartsWith('<'))
                 .Select(method => $"{Name(type)}.{method.Name}({string.Join(", ", method.GetParameters().Select(Parameter))}) : {Name(method.ReturnType)}"))
+            .Concat(assembly.GetExportedTypes()
+                .Where(type => type.IsDefined(typeof(UnionAttribute), inherit: false))
+                .SelectMany(type => type.GetConstructors().Select(constructor => $"{Name(type)}({string.Join(", ", constructor.GetParameters().Select(Parameter))})")))
             .Order(StringComparer.Ordinal)
             .ToArray();
 
         if (methods.Length > 0)
         {
-            text.Append("// The public methods the compiler generates, which the lines above leave out:\n");
+            text.Append("// The public methods, and the constructors of unions, the compiler generates, which the lines above leave out:\n");
 
             foreach (var method in methods)
             {

@@ -25,7 +25,10 @@ var plan = assembler.Analyze(
 Console.WriteLine();
 foreach (var part in plan.Parts)
 {
-    Console.WriteLine($"{part.Part.Path}: {part.PageCount} of its {part.SourcePageCount} pages");
+    if (part.Part.Source is PdfFilePath source)
+    {
+        Console.WriteLine($"{source.Path}: {part.PageCount} of its {part.SourcePageCount} pages");
+    }
 }
 
 Console.WriteLine($"Case file: {plan.PageCount} pages");

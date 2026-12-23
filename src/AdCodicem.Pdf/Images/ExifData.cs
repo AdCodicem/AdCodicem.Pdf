@@ -5,7 +5,7 @@ namespace AdCodicem.Pdf.Images;
 /// <summary>What an EXIF segment says of how its image is shown: the orientation and the resolution of its first directory.</summary>
 /// <param name="Orientation">The orientation, 1 to 8; 1 where the segment states none, or no such value.</param>
 /// <param name="Resolution">The resolution; null where the segment states none.</param>
-internal readonly record struct ExifData(int Orientation, ImageResolution? Resolution)
+internal readonly record struct ExifData(int Orientation, ImageResolution? Resolution = null)
 {
     private const int OrientationTag = 0x0112;
     private const int XResolutionTag = 0x011A;
@@ -20,7 +20,7 @@ internal readonly record struct ExifData(int Orientation, ImageResolution? Resol
     /// </summary>
     public static ExifData Read(ReadOnlySpan<byte> tiff)
     {
-        var none = new ExifData(1, null);
+        var none = new ExifData(1);
 
         if (tiff.Length < 8)
         {
