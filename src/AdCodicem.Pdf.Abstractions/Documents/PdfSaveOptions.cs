@@ -126,7 +126,9 @@ public sealed record PdfSaveOptions
     /// left behind is not reported. Content that cannot be read whole keeps the resources it may use, reported as
     /// <see cref="PdfOperationCode.ResourcesKept"/>; a page whose content is cut into streams within a name keeps every one.
     /// What is read, decoded and listed to find the names is bounded, for each part, by
-    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/>.
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/>. Finding them decodes the pages' content, which a copy that keeps every
+    /// resource never does: a small stream that decodes to hundreds of megabytes then takes that memory, up to
+    /// <see cref="PdfReaderLimits.MaxDecodedStreamLength"/>, held about twice.
     /// </remarks>
     public bool PruneResources { get; init; } = true;
 

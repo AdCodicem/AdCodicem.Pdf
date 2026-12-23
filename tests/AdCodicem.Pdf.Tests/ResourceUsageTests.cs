@@ -540,27 +540,52 @@ public class ResourceUsageTests
         Names(Resources(extracted, page: 1)).Should().Be(damaged ? "Font/F1 Font/F2" : "Font/F1");
     }
 
-    [Fact]
-    public void A_page_that_lists_more_resources_than_are_held_at_once_ends_the_pruning()
+    [Theory]
+    [InlineData("entries listed", 300, 1)]
+    [InlineData("values direct in an entry", 300, 1)]
+    [InlineData("values of no category", 300, 1)]
+    [InlineData("entries listed on the second page too", 300, 2)]
+    [InlineData("entries listed", 3, 0)]
+    [InlineData("values direct in an entry", 3, 0)]
+    [InlineData("values of no category", 3, 0)]
+    public void A_page_whose_fonts_give_more_than_is_held_at_once_ends_the_pruning(string shape, int fonts, int reports)
     {
-        // Three hundred fonts that each give two thousand entries of their own.
-        var builder = new TestPdfBuilder().WithObject(1, Catalog).WithObject(5, Font)
-            .WithObject(2, "<< /Type /Pages /Count 1 /MediaBox [0 0 9 9] /Kids [3 0 R] >>")
-            .WithObject(3, $"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /ExtGState << /unused 5 0 R >> /Font << {string.Concat(Enumerable.Range(0, 300).Select(i => $"/F{i} {100 + i} 0 R "))}>> >> >>")
-            .WithObject(4, Stream("", string.Concat(Enumerable.Range(0, 300).Select(i => $"/F{i} "))));
-        var entries = string.Concat(Enumerable.Range(0, 2_000).Select(i => $"/{i:x} 1 "));
-
-        for (var i = 0; i < 300; i++)
+        // Fonts that each give resources of their own: together some 70 MB as held, or a hundredth of it.
+        var given = shape switch
         {
-            builder.WithObject(100 + i, $"<< /Subtype /Type3 /CharProcs << >> /Resources << /ExtGState << {entries}>> >> >>");
+            "values direct in an entry" => $"/ExtGState << /a [{string.Concat(Enumerable.Repeat("1 ", 8_000))}] >>",
+            "values of no category" => $"/ExtGState << /a 1 >> /Vendor [{string.Concat(Enumerable.Repeat("1 ", 8_000))}]",
+            _ => $"/ExtGState << {string.Concat(Enumerable.Range(0, 2_000).Select(i => $"/{i:x} 1 "))}>>",
+        };
+        var builder = new TestPdfBuilder().WithObject(1, Catalog).WithObject(5, Font);
+        var pages = shape.EndsWith("second page too", StringComparison.Ordinal) ? 2 : 1;
+        builder.WithObject(2, $"<< /Type /Pages /Count {pages} /MediaBox [0 0 9 9] /Kids [{string.Concat(Enumerable.Range(0, pages).Select(i => $"{10 + i} 0 R "))}] >>");
+
+        for (var page = 0; page < pages; page++)
+        {
+            // Over two pages: what the first held, under the bound, is let go, and what the second shares with it is held again.
+            var own = Enumerable.Range(0, fonts).Where(i => pages == 1 || page == 1 || i < fonts / 2).Select(i => 100 + (page * 1_000) + i).ToList();
+            builder.WithObject(10 + page, $"<< /Type /Page /Parent 2 0 R /Contents {20 + page} 0 R /Resources << /ExtGState << /unused 5 0 R >> /Font << {string.Concat(own.Select(i => $"/F{i} {i} 0 R "))}>> >> >>")
+                .WithObject(20 + page, Stream("", string.Concat(own.Select(i => $"/F{i} "))));
+
+            foreach (var font in own)
+            {
+                builder.WithObject(font, $"<< /Subtype /Type3 /CharProcs << >> /Resources {(pages == 1 ? $"<< {given} >>" : $"<< /ExtGState {5_000 + (font % 1_000)} 0 R >>")} >>");
+            }
+        }
+
+        for (var i = 0; pages == 2 && i < fonts; i++)
+        {
+            builder.WithObject(5_100 + i, given["/ExtGState ".Length..]);
         }
 
         using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
 
         using var extracted = Extract(document, out var report);
 
-        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept);
-        Resources(extracted).ContainsKey(PdfName.Get("ExtGState")).Should().BeTrue();
+        report.Entries.Count(entry => entry.Code == PdfOperationCode.ResourcesKept).Should().Be(Math.Min(reports, 1));
+        report.Entries.Where(entry => entry.Code == PdfOperationCode.ResourcesKept).Select(entry => entry.PageIndex).Should().AllBeEquivalentTo((PdfPageIndex)(pages - 1));
+        Resources(extracted, page: pages - 1).ContainsKey(PdfName.Get("ExtGState")).Should().Be(reports > 0);
     }
 
     /// <summary>

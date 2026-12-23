@@ -76,6 +76,9 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     /// <summary>What an entry of a category listed takes, in bytes, about: its places here, and in the dictionary listed.</summary>
     private const int HeldEntryCost = 128;
 
+    /// <summary>How many times what they weigh the values written direct in a resource take in memory, about.</summary>
+    private const int HeldFactor = 2;
+
     /// <summary>What decoding a stream weighs beside its data, for it and for each of its filters: a decoder is set up for each.</summary>
     private const int DecodingCost = 1024;
 
@@ -489,7 +492,10 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
             }
             else
             {
-                Weigh(WeightOf(key, value));
+                // Written with the holder, which keeps it until then.
+                var weight = WeightOf(key, value);
+                Weigh(weight);
+                _held += HeldFactor * weight;
             }
         }
 
@@ -540,10 +546,10 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
             {
                 if (entry is PdfArray or PdfDictionary && !_stopped)
                 {
-                    // Written direct, it is held with the dictionary: its values take about twice what they weigh.
+                    // Written direct, it is held with the dictionary.
                     var weight = WeightOf(entryName, entry);
                     Weigh(weight);
-                    category.Held += 2 * weight;
+                    category.Held += HeldFactor * weight;
                 }
             }
         }
