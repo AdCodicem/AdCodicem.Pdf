@@ -35,15 +35,9 @@ internal sealed class PageLabelsMerge(PdfPageLabelPlan plan, IReadOnlyList<strin
     /// </exception>
     public override void Analyze(in CatalogSource part, CatalogOutput output)
     {
-        if (part.Index == 0 && plan.Labels is { Ranges.Count: > 0 } labels && (int)labels.Ranges[^1].StartIndex >= output.Tree.Count)
+        switch (plan)
         {
-            throw new ArgumentException(
-                $"The page-label plan gives a range at page {labels.Ranges[^1].StartIndex}, past the last page written, page {output.Tree.Count - 1}.");
-        }
-
-        switch (plan.Kind)
-        {
-            case PdfPageLabelPlanKind.Keep:
+            case PdfKeptPageLabels:
                 {
                     // Unweighed against the guard: the merge carries ranges, and makes no label's text.
                     var own = PageLabelReader.Read(part.Document, part.Document.Pages.Count, weigh: false);
@@ -71,7 +65,7 @@ internal sealed class PageLabelsMerge(PdfPageLabelPlan plan, IReadOnlyList<strin
                     break;
                 }
 
-            case PdfPageLabelPlanKind.PerPart:
+            case PdfPerPartPageLabels:
                 {
                     var prefix = part.Index < prefixes.Count ? prefixes[part.Index] : string.Empty;
 
@@ -82,6 +76,13 @@ internal sealed class PageLabelsMerge(PdfPageLabelPlan plan, IReadOnlyList<strin
 
                     break;
                 }
+
+            case PdfExplicitPageLabels { Labels.Ranges: [.., var last] } when part.Index == 0 && (int)last.StartIndex >= output.Tree.Count:
+                throw new ArgumentException(
+                    $"The page-label plan gives a range at page {last.StartIndex}, past the last page written, page {output.Tree.Count - 1}.");
+
+            case PdfExplicitPageLabels or PdfContinuousPageLabels:
+                break;
         }
     }
 
@@ -96,13 +97,12 @@ internal sealed class PageLabelsMerge(PdfPageLabelPlan plan, IReadOnlyList<strin
             }
         }
 
-        IReadOnlyList<PdfPageLabelRange> ranges = plan.Kind switch
+        IReadOnlyList<PdfPageLabelRange> ranges = plan switch
         {
-            PdfPageLabelPlanKind.Keep when _labeled => _labels.ToLabels().Ranges,
-            PdfPageLabelPlanKind.PerPart => _labels.ToLabels().Ranges,
-            PdfPageLabelPlanKind.Continuous => [new PdfPageLabelRange((PdfPageIndex)0, PdfPageLabelStyle.Decimal)],
-            PdfPageLabelPlanKind.Explicit => Explicit(plan.Labels!.Ranges),
-            _ => [],
+            PdfKeptPageLabels => _labeled ? _labels.ToLabels().Ranges : [],
+            PdfPerPartPageLabels => _labels.ToLabels().Ranges,
+            PdfContinuousPageLabels => [new PdfPageLabelRange((PdfPageIndex)0, PdfPageLabelStyle.Decimal)],
+            PdfExplicitPageLabels { Labels: var labels } => Explicit(labels.Ranges),
         };
 
         if (ranges.Count > 0)

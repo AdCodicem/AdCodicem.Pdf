@@ -239,6 +239,45 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    public void Related_files_of_a_specification_written_directly_are_reported_once_however_its_holder_is_edited()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AF [<< /Type /Filespec /F (a.txt) /RF << >> /EF << /F 4 0 R >> >> << /Type /Filespec /F (b.txt) /EF << /F 4 0 R >> >> "
+            + "<< /Type /Filespec /F (c.txt) /RF << >> /EF << /F 4 0 R >> >> << /Type /Filespec /RF << >> /EF << /F 5 0 R >> >>] >>",
+            Pages,
+            Page,
+            Data(string.Empty, "data"),
+            Data(string.Empty, "other"));
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => attachment.FileName == "b.txt"));
+        document.Attachments.Count.Should().Be(3);
+
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.AttachmentRelatedFilesIgnored)
+            .Select(diagnostic => diagnostic.Message.Split(" gives ")[0])
+            .Should().Equal(
+                ["The file specification of a.txt", "The file specification of c.txt", "The file specification of an attachment"],
+                "each file is told from the others by its name and its embedded file, and none is reported again");
+    }
+
+    [Fact]
+    public void Related_files_are_reported_for_each_specification_that_differs_in_its_object_its_holder_or_its_embedded_file()
+    {
+        const string Direct = "<< /Type /Filespec /F (a.txt) /RF << >> /EF << /F 4 0 R >> >>";
+        using var document = Open(
+            $"<< /Type /Catalog /Pages 2 0 R /AF [{Direct} << /Type /Filespec /F (a.txt) /RF << >> /EF << /F 5 0 R >> >> 6 0 R 7 0 R] >>",
+            Pages,
+            $"<< /Type /Page /Parent 2 0 R /AF [{Direct}] >>",
+            Data(string.Empty, "data"),
+            Data(string.Empty, "other"),
+            Direct,
+            Direct);
+
+        document.Attachments.Count.Should().Be(5);
+
+        document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.AttachmentRelatedFilesIgnored).Should().Be(5);
+    }
+
+    [Fact]
     public void A_name_tree_tens_of_thousands_of_nodes_deep_with_a_loop_is_listed_without_recursion()
     {
         // Objects 4 to 20,003 each name the next as their one kid, and the last names the first again; the leaf at the end
@@ -309,6 +348,154 @@ public sealed class AttachmentTests
         renamed.FileName.Should().Be("a.txt", "the file keeps its name");
         using var saved = Reopen(document, PdfSaveMode.FullRewrite);
         saved.Attachments.Select(attachment => attachment.Key).Should().Equal("a.txt", "a.txt~2", "a.txt~3");
+    }
+
+    [Theory]
+    [InlineData(PdfSaveMode.FullRewrite)]
+    [InlineData(PdfSaveMode.Incremental)]
+    public void Files_added_together_are_written_as_files_added_one_at_a_time_and_given_in_their_order(PdfSaveMode mode)
+    {
+        PdfAttachmentSpec[] specs =
+        [
+            .. Enumerable.Range(0, 99).Select(i => Spec(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"file{98 - i:D2}.txt"), $"{98 - i}")),
+            Spec("data.xml", "xml") with { Relationship = PdfAssociatedFileRelationship.Data },
+        ];
+        using var document = Open(Catalog, Pages, Page);
+        using var one = Open(Catalog, Pages, Page);
+        _ = document.Attachments.Add(Spec("held.txt", "held"));
+        _ = one.Attachments.Add(Spec("held.txt", "held"));
+
+        var added = document.Attachments.AddRange(specs);
+
+        foreach (var spec in specs)
+        {
+            _ = one.Attachments.Add(spec);
+        }
+
+        added.Select(attachment => attachment.Key).Should().Equal(specs.Select(spec => spec.FileName));
+        added.Should().OnlyContain(attachment => document.Attachments.Contains(attachment));
+        added.Select(attachment => attachment.IsAssociated).Should().Equal(specs.Select(spec => spec.Relationship is not null));
+        using var saved = Reopen(document, mode);
+        using var expected = Reopen(one, mode);
+        saved.Attachments.Select(attachment => (attachment.Key, attachment.IsAssociated, Text(attachment)))
+            .Should().Equal(expected.Attachments.Select(attachment => (attachment.Key, attachment.IsAssociated, Text(attachment)))).And.HaveCount(101);
+    }
+
+    [Fact]
+    public void Files_added_together_under_one_key_take_the_suffixes_files_added_one_at_a_time_take()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        _ = document.Attachments.Add(Spec("held.txt", "held") with { Key = "a.txt~3" });
+        var spec = Spec("a.txt", "x") with { Collision = PdfAttachmentCollision.Rename };
+
+        document.Attachments.AddRange([spec, spec, Spec("b.txt", "y"), spec, spec with { Key = "b.txt" }])
+            .Select(attachment => attachment.Key).Should().Equal("a.txt", "a.txt~2", "b.txt", "a.txt~4", "b.txt~2");
+        document.Attachments.Invoking(list => list.AddRange([spec, Spec("c.txt", "z") with { Key = "a.txt~5" }]))
+            .Should().Throw<ArgumentException>("the file before it took that suffix").WithMessage("*a.txt~5*");
+    }
+
+    [Fact]
+    public void Files_added_together_under_keys_that_read_alike_are_told_apart_as_files_added_one_at_a_time()
+    {
+        // A language escape is no text: the two keys read "a.txt".
+        using var document = Open(Catalog, Pages, Page);
+        var escaped = Spec("one", "1") with { Key = "\u001Bfr\u001Ba.txt", Collision = PdfAttachmentCollision.Rename };
+        var plain = Spec("two", "2") with { Key = "a.txt" };
+
+        document.Attachments.Invoking(list => list.AddRange([escaped, plain])).Should().Throw<ArgumentException>();
+        document.Attachments.AddRange([escaped, plain with { Collision = PdfAttachmentCollision.Rename }, escaped])
+            .Select(attachment => attachment.Key).Should().Equal("a.txt", "a.txt~2", "a.txt~3");
+    }
+
+    [Fact]
+    public void A_file_refused_among_files_added_together_leaves_the_document_as_it_was()
+    {
+        using var document = Claiming("pdfaid:part=\"3\" pdfaid:conformance=\"B\"");
+        var typed = Spec("a.xml", "a") with { MimeType = "text/xml", Relationship = PdfAssociatedFileRelationship.Data };
+        var attachments = document.Attachments;
+
+        attachments.Invoking(list => list.AddRange([typed, typed])).Should().Throw<ArgumentException>()
+            .WithMessage("*under the key a.xml already*").WithParameterName("specs");
+        attachments.Invoking(list => list.AddRange([typed, Spec("b.txt", "b")])).Should().Throw<PdfConformanceException>();
+        attachments.Invoking(list => list.AddRange([typed, null!])).Should().Throw<ArgumentException>().WithParameterName("specs");
+        attachments.Invoking(list => list.AddRange([typed, typed with { Key = "b", Description = "\uD800" }])).Should().Throw<ArgumentException>();
+        attachments.Invoking(list => list.AddRange(null!)).Should().Throw<ArgumentNullException>();
+
+        attachments.AddRange([]).Should().BeEmpty();
+        attachments.Should().BeEmpty();
+        (document.Changes?.IsEmpty ?? true).Should().BeTrue("nothing is recorded");
+    }
+
+    [Fact]
+    public void Files_added_together_are_refused_once_the_document_is_disposed_of()
+    {
+        var document = Open(Catalog, Pages, Page);
+        var attachments = document.Attachments;
+        document.Dispose();
+
+        attachments.Invoking(list => list.AddRange([])).Should().Throw<ObjectDisposedException>();
+    }
+
+    [Fact]
+    public void A_file_added_to_a_document_whose_page_lists_the_catalog_as_an_annotation_is_given_at_the_document_s_level()
+    {
+        using var document = Open(Catalog, Pages, "<< /Type /Page /Parent 2 0 R /Annots [1 0 R] >>");
+
+        var added = document.Attachments.AddRange([Spec("a.txt", "a") with { Relationship = PdfAssociatedFileRelationship.Data }])[0];
+
+        document.Attachments.Count.Should().Be(2, "the catalog is walked as the document and as an annotation");
+        added.Level.Should().Be(PdfAttachmentLevel.Document);
+        added.Key.Should().Be("a.txt");
+    }
+
+    [Fact]
+    public void A_file_added_where_the_caller_s_catalog_keeps_the_names_out_of_reach_is_refused_and_undone()
+    {
+        // A reference made from a number alone reads as null: the names are written, and no listing finds them.
+        using var document = Open(Catalog, Pages, Page);
+        var names = document.AddObject(new PdfDictionary(0));
+        var catalog = document.Catalog!.Clone();
+        catalog.Set(PdfName.Names, new PdfReference(names.Id));
+        document.SetObject(new PdfObjectId(1, 0), catalog);
+        var recorded = document.Changes!.Count;
+
+        document.Attachments.Invoking(list => list.AddRange([Spec("a.txt", "a")])).Should().Throw<InvalidOperationException>().WithMessage("*not listed*");
+
+        document.Changes!.Count.Should().Be(recorded);
+        ((PdfDictionary)document.GetObject(names.Id)).Count.Should().Be(0);
+    }
+
+    [Fact]
+    public void Files_added_together_that_no_relationship_associates_leave_the_associated_files_as_they_are()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AF 4 0 R >>", Pages, Page, "[5 0 R]", "<< /Type /Filespec /F (held.txt) /EF << /F 6 0 R >> >>", Data(string.Empty, "held"));
+
+        _ = document.Attachments.AddRange([Spec("a.txt", "a")]);
+
+        document.Changes!.TryGet(4, out _).Should().BeFalse("nothing was added to the array");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Files_added_together_cost_their_number_once(bool renamed)
+    {
+        // One edit whatever the number: added one at a time, a thousand files allocate over a gigabyte (#1005).
+        long Allocated(int count)
+        {
+            using var document = Open(Catalog, Pages, Page);
+            var specs = Enumerable.Range(0, count).Select(i => renamed
+                ? Spec("a.txt", "x") with { Collision = PdfAttachmentCollision.Rename }
+                : Spec(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{i:D5}.txt"), "x")).ToArray();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            _ = document.Attachments.AddRange(specs);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        _ = Allocated(10);
+
+        ((double)Allocated(4000) / Allocated(1000)).Should().BeLessThan(6, "four times the files allocate four times the memory, not sixteen");
     }
 
     [Fact]

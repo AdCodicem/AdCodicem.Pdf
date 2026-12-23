@@ -153,7 +153,6 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
     private static bool Same(object? left, object? right) => (left, right) switch
     {
         (ReadOnlyMemory<byte> first, ReadOnlyMemory<byte> second) => first.Span.SequenceEqual(second.Span),
-        (PdfPageLabelPlan first, PdfPageLabelPlan second) => first.Kind == second.Kind && Equals(first.Labels, second.Labels),
         (IEnumerable first and not string, IEnumerable second) => first.Cast<object>().SequenceEqual(second.Cast<object>()),
         _ => Equals(left, right),
     };

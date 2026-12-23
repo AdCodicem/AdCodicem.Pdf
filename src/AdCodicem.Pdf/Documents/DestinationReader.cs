@@ -1,0 +1,277 @@
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// Reads the destinations of a document as values a caller reads (<see cref="PdfDestination"/>): what it opens at
+/// (<see cref="OpenActionReader"/>) and what its outline leads to (<see cref="OutlineReader"/>).
+/// </summary>
+/// <remarks>
+/// <para>
+/// Every step is bounded: a named destination's value, and that value's <c>/D</c>, are read once each, never a chain of
+/// names; the <c>/Dests</c> name tree is walked as <see cref="NameTreeReader"/> walks every tree, once.
+/// </para>
+/// <para>
+/// One reader serves one read of a document, during which nothing changes it: it keeps the index of each page, the names the
+/// document gives, and where each name asked for leads, each worked out the first time it is needed, so that many
+/// destinations cost no more than what each says. A value many names lead to as an object of its own is read once
+/// (<see cref="ReferenceChain"/>).
+/// </para>
+/// </remarks>
+/// <param name="document">The document read.</param>
+/// <param name="admit">
+/// Weighs the catalog's <c>/Dests</c> and each object read of the <c>/Dests</c> name tree, whose keys are held for the read, and of its values, and tells
+/// whether the walk of the tree goes on (<see cref="NameTreeReader"/>); null weighs nothing.
+/// </param>
+internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bool>? admit = null)
+{
+    private static readonly PdfName D = PdfName.Get("D");
+
+    /// <summary>Where each name asked for leads, a name object's key apart from a string's.</summary>
+    private readonly Dictionary<(bool Name, string Key), PdfDestination?> _landed = [];
+
+    private readonly ReferenceChain _chain = new();
+
+    /// <summary>Where each object a name's value is leads, and each a value's <c>/D</c> is.</summary>
+    private readonly Dictionary<PdfObjectId, PdfDestination?> _values = [];
+
+    private readonly Dictionary<PdfObjectId, PdfDestination?> _explicit = [];
+
+    /// <summary>The index of each page object, the first where the page tree lists it twice.</summary>
+    private Dictionary<PdfObjectId, int>? _pages;
+
+    /// <summary>The names of the catalog's <c>/Dests</c>, by their bytes.</summary>
+    private Dictionary<string, PdfObject>? _names;
+
+    /// <summary>The keys of the <c>/Dests</c> name tree, by their bytes.</summary>
+    private Dictionary<string, PdfObject>? _strings;
+
+    /// <summary>The same two by the text each key reads as, the key whose bytes come first where several read as one text.</summary>
+    private Dictionary<string, (string Key, PdfObject Value)>? _namesByText;
+
+    private Dictionary<string, (string Key, PdfObject Value)>? _stringsByText;
+
+    /// <summary>
+    /// Gives where <paramref name="value"/>, a go-to action's <c>/D</c> or an item's <c>/Dest</c>, leads: an explicit
+    /// destination, or a named one looked up — its value an explicit destination, or a dictionary whose <c>/D</c> is one.
+    /// </summary>
+    public PdfDestination? Read(PdfObject value) => value.Resolve() switch
+    {
+        PdfArray array => Explicit(array),
+        PdfName name => Named(name),
+        PdfString name => Named(name),
+        _ => null,
+    };
+
+    /// <summary>
+    /// Gives the explicit destination <paramref name="array"/>: null where it is none ISO 32000 defines (<see cref="Fits"/>), or
+    /// where its page is none the page tree lists, a reference to a page object or an index within the document; or, for one
+    /// in another file (<paramref name="remote"/>), where its page is no index.
+    /// </summary>
+    public PdfDestination? Explicit(PdfArray array, bool remote = false)
+    {
+        if (array.Count < 2 || array[1] is not PdfName name || !PdfDestinationFit.TryCreate(name.Value, out var fit)
+            || !Fits(fit.Value, array) || (remote ? RemotePage(array[0]) : PageOf(array[0])) is not { } page)
+        {
+            return null;
+        }
+
+        var read = new PdfDestination(page) { Fit = fit };
+        return fit.Value switch
+        {
+            "XYZ" => read with { Left = Number(array, 2), Top = Number(array, 3), Zoom = Number(array, 4) is >= 0 and var zoom ? zoom : null },
+            "FitH" or "FitBH" => read with { Top = Number(array, 2) },
+            "FitV" or "FitBV" => read with { Left = Number(array, 2) },
+            "FitR" => read with { Left = Number(array, 2), Bottom = Number(array, 3), Right = Number(array, 4), Top = Number(array, 5) },
+            _ => read,
+        };
+    }
+
+    /// <summary>Gives the key a name or a string names a destination by: its bytes, a character each.</summary>
+    public static string KeyOf(PdfObject name) => name is PdfName named ? named.Value : DestinationMap.Key((PdfString)name);
+
+    /// <summary>
+    /// Gives where the named destination <paramref name="name"/>, a name or a string, leads; null for nowhere.
+    /// </summary>
+    private PdfDestination? Named(PdfObject name)
+    {
+        var key = (name is PdfName, KeyOf(name));
+
+        if (!_landed.TryGetValue(key, out var landed))
+        {
+            landed = Value(key.Item1, key.Item2) is { } named
+                ? Memoized(named, _values, static (reader, value) => value is PdfDictionary dictionary ? reader.OfDictionary(dictionary) : reader.ExplicitOf(value))
+                : null;
+            _landed.Add(key, landed);
+        }
+
+        return landed;
+    }
+
+    private PdfDestination? OfDictionary(PdfDictionary dictionary) =>
+        dictionary.GetRaw(D) is { } value ? Memoized(value, _explicit, static (reader, held) => reader.ExplicitOf(held)) : null;
+
+    private PdfDestination? ExplicitOf(PdfObject value) => value is PdfArray array ? Explicit(array) : null;
+
+    /// <summary>Reads where <paramref name="value"/>, resolved, leads: once for each object it is read from.</summary>
+    private PdfDestination? Memoized(
+        PdfObject value, Dictionary<PdfObjectId, PdfDestination?> memo, Func<DestinationReader, PdfObject, PdfDestination?> read)
+    {
+        if (value is not PdfReference reference)
+        {
+            return read(this, value);
+        }
+
+        if (!_chain.TryRecall(reference, memo, out var key, out var landed))
+        {
+            var held = _chain.Value(reference, key);
+            _ = admit?.Invoke(held);
+            landed = read(this, held);
+            ReferenceChain.Remember(reference, memo, key, landed);
+        }
+
+        return landed;
+    }
+
+    /// <summary>
+    /// Gives the value of the named destination whose bytes are <paramref name="key"/>, as an assembly lands it
+    /// (<see cref="DestinationMap"/>): by its bytes among the keys of its kind — the catalog's <c>/Dests</c> for a name, the
+    /// <c>/Dests</c> name tree for a string —, then of the other kind; then by the text it reads as, a string's key before a
+    /// name's, and among keys of one kind the one whose bytes come first. The tree is walked for a string, and for a name only
+    /// where <c>/Dests</c> lacks its bytes.
+    /// </summary>
+    private PdfObject? Value(bool isName, string key)
+    {
+        _names ??= Names();
+
+        if (isName && _names.TryGetValue(key, out var found))
+        {
+            return found;
+        }
+
+        _strings ??= Strings();
+
+        if (_strings.TryGetValue(key, out found) || (!isName && _names.TryGetValue(key, out found)))
+        {
+            return found;
+        }
+
+        var text = NameKeys.TextOf(key);
+        _stringsByText ??= ByText(_strings);
+        _namesByText ??= ByText(_names);
+        return _stringsByText.TryGetValue(text, out var read) || _namesByText.TryGetValue(text, out read) ? read.Value : null;
+    }
+
+    /// <summary>Gives the names of <c>/Dests</c>. A key looked for is never made a name: a name made is held for the process's life.</summary>
+    private Dictionary<string, PdfObject> Names()
+    {
+        var names = new Dictionary<string, PdfObject>(StringComparer.Ordinal);
+
+        if (document.Catalog.GetDictionary(PdfName.Dests) is { } held && admit?.Invoke(held) != false)
+        {
+            foreach (var (name, value) in held)
+            {
+                names[name.Value] = value;
+            }
+        }
+
+        return names;
+    }
+
+    private Dictionary<string, PdfObject> Strings()
+    {
+        var strings = new Dictionary<string, PdfObject>(StringComparer.Ordinal);
+
+        if (document.Catalog.GetDictionary(PdfName.Names)?.GetRaw(PdfName.Dests) is { } root)
+        {
+            foreach (var (key, value) in NameTreeReader.Read(document, root, PdfName.Dests, admit))
+            {
+                strings[DestinationMap.Key(key)] = value;
+            }
+        }
+
+        return strings;
+    }
+
+    private static Dictionary<string, (string Key, PdfObject Value)> ByText(Dictionary<string, PdfObject> keys)
+    {
+        var texts = new Dictionary<string, (string Key, PdfObject Value)>(StringComparer.Ordinal);
+
+        foreach (var (key, value) in keys)
+        {
+            var text = NameKeys.TextOf(key);
+
+            if (!texts.TryGetValue(text, out var first) || string.CompareOrdinal(key, first.Key) < 0)
+            {
+                texts[text] = (key, value);
+            }
+        }
+
+        return texts;
+    }
+
+    /// <summary>
+    /// Tells whether <paramref name="array"/> gives its fit the operands ISO 32000-1 has it take (Table 151), as pdf.js checks
+    /// a destination before it opens one: <c>/XYZ</c> two or three, <c>/FitH</c>, <c>/FitBH</c>, <c>/FitV</c> and
+    /// <c>/FitBV</c> one at most, <c>/FitR</c> four, <c>/Fit</c> and <c>/FitB</c> none; each a number, or null but for
+    /// <c>/FitR</c>'s, written in the array.
+    /// </summary>
+    private static bool Fits(string fit, PdfArray array)
+    {
+        var (fewest, most) = fit switch
+        {
+            "XYZ" => (2, 3),
+            "FitH" or "FitBH" or "FitV" or "FitBV" => (0, 1),
+            "FitR" => (4, 4),
+            _ => (0, 0),
+        };
+
+        if (array.Count - 2 < fewest || array.Count - 2 > most)
+        {
+            return false;
+        }
+
+        for (var index = 2; index < array.Count; index++)
+        {
+            if (array[index] is not (PdfInteger or PdfReal) && (fit == "FitR" || array[index] is not PdfNull))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Gives the index of the page <paramref name="value"/> names, by its object or by its index; null for none.</summary>
+    private PdfPageIndex? PageOf(PdfObject value)
+    {
+        var list = document.Pages.Listed();
+
+        if (value is not PdfReference reference)
+        {
+            return value is PdfInteger { Value: >= 0 } integer && integer.Value < list.Count ? PdfPageIndex.Create((int)integer.Value) : null;
+        }
+
+        if (_pages is null)
+        {
+            _pages = new Dictionary<PdfObjectId, int>(list.Count);
+
+            for (var index = 0; index < list.Count; index++)
+            {
+                if (list[index].Id is { Number: > 0 } id)
+                {
+                    _ = _pages.TryAdd(id, index);
+                }
+            }
+        }
+
+        return _pages.TryGetValue(reference.Id, out var page) ? PdfPageIndex.Create(page) : null;
+    }
+
+    private static PdfPageIndex? RemotePage(PdfObject value) =>
+        value is PdfInteger { Value: >= 0 and <= int.MaxValue } integer ? PdfPageIndex.Create((int)integer.Value) : null;
+
+    /// <summary>Gives the operand at <paramref name="index"/> where it is a finite number; null otherwise.</summary>
+    private static double? Number(PdfArray array, int index) =>
+        index < array.Count && array[index].AsNumber() is { } value && double.IsFinite(value) ? value : null;
+}

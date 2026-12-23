@@ -20,11 +20,12 @@ internal static class PdfContainerCopier
 
     /// <summary>
     /// The refusal a change to a document's trailer meets: no object holds it, and of its entries only <c>/Info</c> is the
-    /// caller's to change, through <see cref="Documents.IPdfDocument.SetInfo"/>; a save writes the others (#667).
+    /// caller's to change, through <see cref="Documents.IPdfDocument.SetInfo"/> and
+    /// <see cref="Documents.IPdfDocument.RemoveInfo"/>; a save writes the others (#667).
     /// </summary>
     public const string TrailerReadOnlyMessage =
         "This trailer was read from a document and is read-only, and no object holds it: change its /Info with "
-        + "PdfDocument.SetInfo; a save writes its other entries.";
+        + "PdfDocument.SetInfo or RemoveInfo; a save writes its other entries.";
 
     /// <summary>Copies <paramref name="root"/>, a dictionary or an array, and every container it holds directly.</summary>
     public static PdfObject Copy(PdfObject root)

@@ -47,6 +47,10 @@ public class ToolCommandTests
                 "creationDate": "D:20261212"
               },
               "pages": 1,
+              "outline": {
+                "count": 0,
+                "depth": 0
+              },
               "attachments": {
                 "count": 0,
                 "associated": 0
@@ -90,7 +94,7 @@ public class ToolCommandTests
         var json = ToolRun.Of("info", Encrypted, "--json");
 
         run.ExitCode.Should().Be(ToolExitCode.Success);
-        run.Output.Should().Contain("Encrypted:      yes\n").And.NotContain("Pages:", "the page tree may be encrypted").And.NotContain("Attachments:", "the files' names are encrypted");
+        run.Output.Should().Contain("Encrypted:      yes\n").And.NotContain("Pages:", "the page tree may be encrypted").And.NotContain("Bookmarks:", "their titles are encrypted").And.NotContain("Attachments:", "the files' names are encrypted");
         run.Output.Should().Contain("Objects:").And.NotContainAny(["Title:", "Creator:", "Producer:", "CreationDate:", "ModDate:"], "the document information's strings are encrypted");
         json.ExitCode.Should().Be(ToolExitCode.Success);
         using var written = JsonDocument.Parse(json.Output);
@@ -105,19 +109,22 @@ public class ToolCommandTests
     {
         using var directory = new TempDirectory();
         var input = ToolRun.WriteFile(directory, new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /PageMode /UseOutlines /PageLayout /TwoColumnLeft /AF [6 0 R] /PageLabels << /Nums [0 << /S /r >> 2 << /S /D /P (A-) /St 5 >>] >> /Names << /EmbeddedFiles << /Names [(a) 6 0 R (b) 7 0 R] >> >> >>")
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /PageMode /UseOutlines /PageLayout /TwoColumnLeft /Outlines << /First 8 0 R >> /AF [6 0 R] /PageLabels << /Nums [0 << /S /r >> 2 << /S /D /P (A-) /St 5 >>] >> /Names << /EmbeddedFiles << /Names [(a) 6 0 R (b) 7 0 R] >> >> >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
             .WithObject(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
             .WithObject(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
             .WithObject(6, "<< /Type /Filespec /F (a.xml) /AFRelationship /Alternative >>")
             .WithObject(7, "<< /Type /Filespec /F (b.txt) >>")
+            .WithObject(8, "<< /Title (One) /First 9 0 R /Next 10 0 R >>")
+            .WithObject(9, "<< /Title (Below) >>")
+            .WithObject(10, "<< /Title (Two) >>")
             .BuildClassic(rootNumber: 1));
 
         var text = ToolRun.Of("info", input);
         var json = ToolRun.Of("info", input, "--json");
 
-        text.Output.Should().Contain("Pages:          3, labeled in 2 ranges\nPage mode:      UseOutlines\nPage layout:    TwoColumnLeft\nAttachments:    2, 1 associated\n");
+        text.Output.Should().Contain("Pages:          3, labeled in 2 ranges\nPage mode:      UseOutlines\nPage layout:    TwoColumnLeft\nBookmarks:      3, 2 levels deep\nAttachments:    2, 1 associated\n");
         json.Output.Should().Contain(
             """
               "pages": 3,
@@ -136,6 +143,10 @@ public class ToolCommandTests
               ],
               "pageMode": "UseOutlines",
               "pageLayout": "TwoColumnLeft",
+              "outline": {
+                "count": 3,
+                "depth": 2
+              },
               "attachments": {
                 "count": 2,
                 "associated": 1
@@ -153,7 +164,7 @@ public class ToolCommandTests
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
             .BuildClassic(rootNumber: 1));
 
-        ToolRun.Of("info", input).Output.Should().Contain("Pages:          1, labeled in 1 range\nAttachments:    0\n");
+        ToolRun.Of("info", input).Output.Should().Contain("Pages:          1, labeled in 1 range\nBookmarks:      0\nAttachments:    0\n");
     }
 
     [Fact]
