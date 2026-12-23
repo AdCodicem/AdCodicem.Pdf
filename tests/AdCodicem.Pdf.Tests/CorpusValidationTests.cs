@@ -421,9 +421,8 @@ public class CorpusValidationTests
     /// <summary>Every entry of the committed manifest, including remote documents this machine did not fetch.</summary>
     private static List<CorpusDocument> ManifestEntries()
     {
-        using var manifest = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Corpus.Root, "manifest.json")));
-        return System.Text.Json.JsonSerializer.Deserialize<List<CorpusDocument>>(
-            manifest.RootElement.GetProperty("documents"), ManifestOptions)!;
+        using var manifest = File.OpenRead(Path.Combine(Corpus.Root, "manifest.json"));
+        return Corpus.Parse(manifest);
     }
 
     /// <summary>What validating the thousand-page journal may allocate, opening included.</summary>

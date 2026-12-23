@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "AdCodicem.Pdf corpus manifest",
-  "description": "Every document of the test corpus, what the tests must observe on it, and where it comes from (docs/corpus.md). Also the shape of tests/corpus/private.json. CorpusManifestSchemaTests holds the manifest to this schema, and this schema to the model in tests/AdCodicem.Pdf.TestSupport/Corpus.cs and to the library's codes. Patterns end with $(?!\\n), so that .NET, Python and an editor's ECMAScript engine agree that a value ending in a line feed does not match.",
+  "description": "Every document of the test corpus, whatever its format, what the tests must observe on it, and where it comes from (docs/corpus.md). Also the shape of tests/corpus/private.json. CorpusManifestSchemaTests holds the manifest to this schema, and this schema to the model in tests/AdCodicem.Pdf.TestSupport/Corpus.cs and to the library's codes. Patterns end with $(?!\\n), so that .NET, Python and an editor's ECMAScript engine agree that a value ending in a line feed does not match.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -46,18 +46,35 @@
       "properties": {
         "file": {
           "type": "string",
-          "description": "The document's path under tests/corpus: documents/ for our own, vendor/ for a committed third party's, remote/<source>/ for one fetched on demand (ADR 32), private/ in private.json. No '.', '..' or empty segment.",
+          "description": "The document's path under tests/corpus: documents/ for our own, vendor/ for a committed third party's, remote/<source>/ for one fetched on demand (ADR 32), private/ in private.json. Its extension is one of its format's. No '.', '..' or empty segment.",
           "anyOf": [
             {
-              "pattern": "^(documents|vendor|remote)/[a-z0-9._/-]+\\.pdf$(?!\\n)"
+              "pattern": "^(documents|vendor|remote)/[a-z0-9._/-]+$(?!\\n)"
             },
             {
-              "pattern": "^private/[^\\\\\\u0000-\\u001F\\u007F]+\\.pdf$(?!\\n)"
+              "pattern": "^private/[^\\\\\\u0000-\\u001F\\u007F]+$(?!\\n)"
             }
           ],
           "not": {
             "pattern": "(^|/)\\.{1,2}(/|$)|//"
           }
+        },
+        "format": {
+          "type": "string",
+          "description": "What the file is; pdf when absent. The file's extension and the expectations admitted follow it (docs/corpus.md, formats other than PDF).",
+          "enum": [
+            "pdf",
+            "jpeg",
+            "png",
+            "tiff",
+            "jp2",
+            "xml",
+            "fdf",
+            "xfdf",
+            "eml",
+            "msg",
+            "docx"
+          ]
         },
         "builtBy": {
           "type": "string",
@@ -133,6 +150,446 @@
         {
           "if": {
             "properties": {
+              "format": {
+                "const": "pdf"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "file": {
+                "pattern": "[^/]\\.pdf$(?!\\n)"
+              },
+              "expect": {
+                "required": [
+                  "clean",
+                  "indexRebuilt",
+                  "requiredDiagnostics"
+                ],
+                "propertyNames": {
+                  "not": {
+                    "enum": [
+                      "image",
+                      "invoice",
+                      "exchange",
+                      "message",
+                      "docx"
+                    ]
+                  }
+                }
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "file": {
+                      "pattern": "^private/"
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ]
+                },
+                "else": {
+                  "properties": {
+                    "expect": {
+                      "required": [
+                        "refereeCheckSucceeds"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "readerLimits"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "jpeg"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "file": {
+                "pattern": "[^/]\\.jpe?g$(?!\\n)"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "png"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "file": {
+                "pattern": "[^/]\\.png$(?!\\n)"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "tiff"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "file": {
+                "pattern": "[^/]\\.tiff?$(?!\\n)"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "jp2"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "file": {
+                "pattern": "[^/]\\.(jp2|j2k|jpx)$(?!\\n)"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "xml"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "file": {
+                "pattern": "[^/]\\.xml$(?!\\n)"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "fdf"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "file": {
+                "pattern": "[^/]\\.fdf$(?!\\n)"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "xfdf"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "file": {
+                "pattern": "[^/]\\.xfdf$(?!\\n)"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "eml"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "file": {
+                "pattern": "[^/]\\.eml$(?!\\n)"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "msg"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "file": {
+                "pattern": "[^/]\\.msg$(?!\\n)"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "docx"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "file": {
+                "pattern": "[^/]\\.docx$(?!\\n)"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "enum": [
+                  "jpeg",
+                  "png",
+                  "tiff",
+                  "jp2"
+                ]
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expect": {
+                "required": [
+                  "image"
+                ],
+                "propertyNames": {
+                  "enum": [
+                    "image",
+                    "unsupported",
+                    "unsupportedTests"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "enum": [
+                  "jpeg",
+                  "png",
+                  "jp2"
+                ]
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expect": {
+                "properties": {
+                  "image": {
+                    "properties": {
+                      "frames": {
+                        "maxItems": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "enum": [
+                  "xml"
+                ]
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expect": {
+                "required": [
+                  "invoice"
+                ],
+                "propertyNames": {
+                  "enum": [
+                    "invoice",
+                    "unsupported",
+                    "unsupportedTests"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "enum": [
+                  "fdf",
+                  "xfdf"
+                ]
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expect": {
+                "required": [
+                  "exchange"
+                ],
+                "propertyNames": {
+                  "enum": [
+                    "exchange",
+                    "unsupported",
+                    "unsupportedTests"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "enum": [
+                  "eml",
+                  "msg"
+                ]
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expect": {
+                "required": [
+                  "message"
+                ],
+                "propertyNames": {
+                  "enum": [
+                    "message",
+                    "unsupported",
+                    "unsupportedTests"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "enum": [
+                  "docx"
+                ]
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expect": {
+                "required": [
+                  "docx"
+                ],
+                "propertyNames": {
+                  "enum": [
+                    "docx",
+                    "unsupported",
+                    "unsupportedTests"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
               "origin": {
                 "const": "remote"
               }
@@ -147,7 +604,7 @@
             ],
             "properties": {
               "file": {
-                "pattern": "^remote/[a-z0-9-]+/[a-z0-9.-]+\\.pdf$(?!\\n)",
+                "pattern": "^remote/[a-z0-9-]+/[a-z0-9.-]+$(?!\\n)",
                 "not": {
                   "pattern": "\\.\\."
                 }
@@ -170,27 +627,6 @@
                 "not": {
                   "pattern": "^remote/"
                 }
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "file": {
-                "pattern": "^private/"
-              }
-            },
-            "required": [
-              "file"
-            ]
-          },
-          "else": {
-            "properties": {
-              "expect": {
-                "required": [
-                  "refereeCheckSucceeds"
-                ]
               }
             }
           }
@@ -259,13 +695,8 @@
     },
     "expectation": {
       "type": "object",
-      "description": "What the tests must observe on the document, each established by an independent tool or from the file itself, never by our own code.",
+      "description": "What the tests must observe on the document, each established by an independent tool or from the file itself, never by our own code. A PDF has the fields that follow but the last five blocks; a file of another format has its own block, and unsupported where the library cannot read it yet.",
       "additionalProperties": false,
-      "required": [
-        "clean",
-        "indexRebuilt",
-        "requiredDiagnostics"
-      ],
       "properties": {
         "pages": {
           "type": [
@@ -376,7 +807,7 @@
         },
         "findings": {
           "type": "array",
-          "description": "The validation rules that report on the document under the default profile (PdfValidationRuleIds) — exactly these; left out, none.",
+          "description": "The validation rules that report on the document under the default profile (PdfValidationRuleIds) \u2014 exactly these; left out, none.",
           "items": {
             "enum": [
               "file.header-missing",
@@ -491,7 +922,7 @@
         },
         "attachments": {
           "type": "array",
-          "description": "Embedded files the document carries, at every level, as pikepdf lists them: a file's key in the /EmbeddedFiles name tree, or its file name (/UF over /F) for a file held elsewhere — the catalog's or a page's /AF, a FileAttachment annotation, an annotation's /AF —, each name once (asserted from M06; extracted by M15).",
+          "description": "Embedded files the document carries, at every level, as pikepdf lists them: a file's key in the /EmbeddedFiles name tree, or its file name (/UF over /F) for a file held elsewhere \u2014 the catalog's or a page's /AF, a FileAttachment annotation, an annotation's /AF \u2014, each name once (asserted from M06; extracted by M15).",
           "items": {
             "type": "string",
             "minLength": 1
@@ -557,7 +988,7 @@
         "unsupported": {
           "type": "string",
           "pattern": "^(M[0-9]+|#[0-9]+): \\S",
-          "description": "Why the library cannot yet meet the expectations, starting with the milestone or the issue that will, such as 'M02: …' or '#47: …': the acceptance tests skip the document with this reason, every one of them unless unsupportedTests names those the reason concerns."
+          "description": "Why the library cannot yet meet the expectations, starting with the milestone or the issue that will, such as 'M02: \u2026' or '#47: \u2026': the acceptance tests skip the document with this reason, every one of them unless unsupportedTests names those the reason concerns."
         },
         "unsupportedTests": {
           "type": "array",
@@ -568,6 +999,21 @@
             "pattern": "^[A-Z][A-Za-z0-9_]*$(?!\\n)"
           },
           "uniqueItems": true
+        },
+        "image": {
+          "$ref": "#/$defs/imageExpectation"
+        },
+        "invoice": {
+          "$ref": "#/$defs/invoiceExpectation"
+        },
+        "exchange": {
+          "$ref": "#/$defs/exchangeExpectation"
+        },
+        "message": {
+          "$ref": "#/$defs/messageExpectation"
+        },
+        "docx": {
+          "$ref": "#/$defs/docxExpectation"
         }
       },
       "dependentRequired": {
@@ -752,7 +1198,7 @@
         "url": {
           "type": "string",
           "pattern": "^https?://[!-~]+( \\(member [^()]+\\))?$(?!\\n)",
-          "description": "Where the bytes are published — or the archive they are a member of (ADR 33). A committed file taken out of an archive may name its member after the URL, as '(member name.pdf)'; a remote one never, since fetch_remote.py downloads the URL as it stands."
+          "description": "Where the bytes are published \u2014 or the archive they are a member of (ADR 33). A committed file taken out of an archive may name its member after the URL, as '(member name.pdf)'; a remote one never, since fetch_remote.py downloads the URL as it stands."
         },
         "sha256": {
           "type": "string",
@@ -854,7 +1300,7 @@
     },
     "derivation": {
       "type": "object",
-      "description": "The document a variant build_corpus.py derives comes from, and the transformation it applies, named as the function that does it. Required of every derived entry build_corpus.py writes, and of no other: a variant whose source is not in the corpus — the print driver's invoice, scrubbed of its author by build_word.ps1 — leaves it out.",
+      "description": "The document a variant build_corpus.py derives comes from, and the transformation it applies, named as the function that does it. Required of every derived entry build_corpus.py writes, and of no other: a variant whose source is not in the corpus \u2014 the print driver's invoice, scrubbed of its author by build_word.ps1 \u2014 leaves it out.",
       "additionalProperties": false,
       "required": [
         "file",
@@ -864,7 +1310,7 @@
         "file": {
           "type": "string",
           "description": "The source document's path under tests/corpus, itself an entry of the manifest.",
-          "pattern": "^(documents|vendor)/[a-z0-9._/-]+\\.pdf$(?!\\n)",
+          "pattern": "^(documents|vendor)/[a-z0-9._/-]+\\.(pdf|jpe?g|png|tiff?|(jp2|j2k|jpx)|xml|fdf|xfdf|eml|msg|docx)$(?!\\n)",
           "not": {
             "pattern": "(^|/)\\.{1,2}(/|$)|//"
           }
@@ -941,7 +1387,7 @@
         "revision": {
           "type": "integer",
           "minimum": 0,
-          "description": "The revision it closes, counted from 0 as pyHanko counts them: signed_revision, the last revision that defines its value — for usage rights held directly, the revision whose startxref ends its byte range, the last one for a range over the whole file. Left out where neither tells."
+          "description": "The revision it closes, counted from 0 as pyHanko counts them: signed_revision, the last revision that defines its value \u2014 for usage rights held directly, the revision whose startxref ends its byte range, the last one for a range over the whole file. Left out where neither tells."
         },
         "byteRange": {
           "type": "array",
@@ -1291,6 +1737,305 @@
           }
         }
       ]
+    },
+    "imageExpectation": {
+      "type": "object",
+      "description": "What Pillow reads in an image file (formats jpeg, png, tiff and jp2, M07).",
+      "additionalProperties": false,
+      "properties": {
+        "frames": {
+          "type": "array",
+          "description": "Each frame of a TIFF, in the file's order; the one image of any other format.",
+          "items": {
+            "$ref": "#/$defs/imageFrame"
+          },
+          "minItems": 1
+        },
+        "notRead": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why Pillow reads no image in the file, damaged as it is: the error it gives."
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "frames"
+          ]
+        },
+        {
+          "required": [
+            "notRead"
+          ]
+        }
+      ]
+    },
+    "imageFrame": {
+      "type": "object",
+      "description": "One image, before any orientation is applied.",
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height",
+        "mode"
+      ],
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Its width in pixels, as stored."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Its height in pixels, as stored."
+        },
+        "mode": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Pillow's mode for it: 1, L, P, RGB, RGBA, CMYK, I;16 and so on."
+        },
+        "resolution": {
+          "type": "array",
+          "description": "Its horizontal and vertical resolution in dots per inch, rounded to four decimals; left out where the file states none.",
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "orientation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8,
+          "description": "The value of its EXIF or TIFF orientation tag, 0 included, which some writers give and no standard defines; left out where it has none."
+        }
+      }
+    },
+    "invoiceExpectation": {
+      "type": "object",
+      "description": "What an XML invoice is, and KoSIT's verdict on it (format xml, M14).",
+      "additionalProperties": false,
+      "required": [
+        "syntax",
+        "profile"
+      ],
+      "properties": {
+        "syntax": {
+          "type": "string",
+          "enum": [
+            "cii",
+            "ubl-invoice",
+            "ubl-credit-note"
+          ],
+          "description": "The syntax its root element belongs to."
+        },
+        "profile": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The specification identifier it states (BT-24), as written."
+        },
+        "accepted": {
+          "type": "boolean",
+          "description": "Whether the KoSIT validator accepts it."
+        },
+        "notJudged": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why the KoSIT validator gives no verdict: no scenario of its configuration matches the file."
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "accepted"
+          ]
+        },
+        {
+          "required": [
+            "notJudged"
+          ]
+        }
+      ]
+    },
+    "exchangeExpectation": {
+      "type": "object",
+      "description": "The form data an independent tool reads in an exchange file (formats fdf and xfdf, M16).",
+      "additionalProperties": false,
+      "required": [
+        "fields"
+      ],
+      "properties": {
+        "fields": {
+          "type": "array",
+          "description": "Each field, in the file's order.",
+          "items": {
+            "$ref": "#/$defs/exchangeField"
+          }
+        }
+      }
+    },
+    "exchangeField": {
+      "type": "object",
+      "description": "One field of an exchange file.",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "value"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Its fully qualified name."
+        },
+        "value": {
+          "type": [
+            "string",
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "Its value; a list where it has several, null where the file gives it none."
+        }
+      }
+    },
+    "messageExpectation": {
+      "type": "object",
+      "description": "What an independent tool reads in an e-mail (formats eml and msg, M18).",
+      "additionalProperties": false,
+      "required": [
+        "headers",
+        "attachments"
+      ],
+      "properties": {
+        "headers": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The decoded value of each header a test asks for, by name."
+        },
+        "bodyContains": {
+          "type": "array",
+          "description": "Text its body must hold.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "attachments": {
+          "type": "array",
+          "description": "Its attachments, in the message's order; empty where it has none.",
+          "items": {
+            "$ref": "#/$defs/messageAttachment"
+          }
+        }
+      }
+    },
+    "messageAttachment": {
+      "type": "object",
+      "description": "One file attached to a message.",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "sha256"
+      ],
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its file name, decoded; null where the message gives none."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$(?!\\n)",
+          "description": "The SHA-256 of its decoded bytes."
+        }
+      }
+    },
+    "docxExpectation": {
+      "type": "object",
+      "description": "What an independent tool reads in a Word document (format docx, M31).",
+      "additionalProperties": false,
+      "required": [
+        "headings",
+        "tables"
+      ],
+      "properties": {
+        "headings": {
+          "type": "array",
+          "description": "Its headings, in document order.",
+          "items": {
+            "$ref": "#/$defs/docxHeading"
+          }
+        },
+        "tables": {
+          "type": "array",
+          "description": "Its tables, in document order.",
+          "items": {
+            "$ref": "#/$defs/docxTable"
+          }
+        },
+        "wordPdf": {
+          "type": "string",
+          "pattern": "^(documents|vendor|remote|private)/[^\\\\\\u0000-\\u001F\\u007F]+\\.pdf$(?!\\n)",
+          "description": "The PDF Word made of this very version, itself an entry of the manifest, to compare a conversion with.",
+          "not": {
+            "pattern": "(^|/)\\.{1,2}(/|$)|//"
+          }
+        }
+      }
+    },
+    "docxHeading": {
+      "type": "object",
+      "description": "One heading.",
+      "additionalProperties": false,
+      "required": [
+        "level",
+        "text"
+      ],
+      "properties": {
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9,
+          "description": "Its outline level."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Its text."
+        }
+      }
+    },
+    "docxTable": {
+      "type": "object",
+      "description": "One table.",
+      "additionalProperties": false,
+      "required": [
+        "rows",
+        "columns"
+      ],
+      "properties": {
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Its rows."
+        },
+        "columns": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The columns of its grid."
+        }
+      }
     }
   }
 }

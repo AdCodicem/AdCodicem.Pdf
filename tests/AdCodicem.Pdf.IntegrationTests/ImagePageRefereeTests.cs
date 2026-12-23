@@ -26,7 +26,7 @@ public class ImagePageRefereeTests(RefereeContainer referee, RefereeOutput outpu
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
         var images = Corpus.PathsWhere(document => document.Origin != "remote" && !document.Expect.Encrypted)
-            .SelectMany(file => CorpusImages.Of(file, filter)).ToList();
+            .SelectMany(file => EmbeddedImages.Of(file, filter)).ToList();
         var name = $"images-{encoding}";
         var path = output.PathOf($"{name}.pdf");
 
@@ -70,7 +70,7 @@ public class ImagePageRefereeTests(RefereeContainer referee, RefereeOutput outpu
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
         // The photograph rendered at its own 72 dots an inch: a pixel of the page for a pixel of the image.
-        var photograph = CorpusImages.Of(Photograph, "DCTDecode").Single().Bytes;
+        var photograph = EmbeddedImages.Of(Photograph, "DCTDecode").Single().Bytes;
         var path = output.PathOf("images-orientations.pdf");
         _ = await WriteAsync(path, Enumerable.Range(1, 8)
             .Select(orientation => PdfAssemblyPart.FromImage(() => new MemoryStream(ImageFiles.WithSegments(photograph, ImageFiles.Exif(orientation))), TrueSize)));

@@ -29,7 +29,7 @@ public class CorpusImagePageTests
     {
         var (images, wrapped) = (0, 0);
 
-        foreach (var image in Committed.SelectMany(file => CorpusImages.Of(file, "DCTDecode")))
+        foreach (var image in Committed.SelectMany(file => EmbeddedImages.Of(file, "DCTDecode")))
         {
             images++;
             wrapped += image.Wrapped ? 1 : 0;
@@ -53,7 +53,7 @@ public class CorpusImagePageTests
         Assert.SkipUnless(Corpus.Paths.Contains(file), $"{file} is a remote document this machine did not fetch");
         var images = 0;
 
-        foreach (var image in CorpusImages.Of(file, "JPXDecode"))
+        foreach (var image in EmbeddedImages.Of(file, "JPXDecode"))
         {
             images++;
 
@@ -68,7 +68,7 @@ public class CorpusImagePageTests
     [Fact]
     public void Image_pages_are_deterministic()
     {
-        var files = Committed.SelectMany(file => (CorpusImage[])[.. CorpusImages.Of(file, "DCTDecode"), .. CorpusImages.Of(file, "JPXDecode")]).Select(image => image.Bytes).ToList();
+        var files = Committed.SelectMany(file => (EmbeddedImage[])[.. EmbeddedImages.Of(file, "DCTDecode"), .. EmbeddedImages.Of(file, "JPXDecode")]).Select(image => image.Bytes).ToList();
         var parts = files.Select(bytes => PdfAssemblyPart.FromImage(() => new MemoryStream(bytes))).ToList();
 
         using var one = ImagePage.Of(parts);
@@ -78,7 +78,7 @@ public class CorpusImagePageTests
         other.Bytes.Should().Equal(one.Bytes);
     }
 
-    private static void Holds(ImagePage made, CorpusImage image)
+    private static void Holds(ImagePage made, EmbeddedImage image)
     {
         made.Document.Pages.Count.Should().Be(1, image.Name);
         made.Image.GetRawBytes().Span.SequenceEqual(image.Bytes).Should().BeTrue($"{image.Name}: the stream is the file byte for byte");
@@ -126,7 +126,7 @@ public class CorpusImagePageTests
                 var parts = new List<PdfAssemblyPart>();
                 var length = 0L;
 
-                foreach (var image in CorpusImages.Of(PlatesFile, "JPXDecode"))
+                foreach (var image in EmbeddedImages.Of(PlatesFile, "JPXDecode"))
                 {
                     var path = Path.Combine(directory.FullName, $"{image.Name}.jp2");
                     File.WriteAllBytes(path, image.Bytes);

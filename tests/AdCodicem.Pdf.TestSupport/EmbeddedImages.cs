@@ -9,17 +9,17 @@ namespace AdCodicem.Pdf.TestSupport;
 /// <param name="Width">The width the document's image dictionary gives; null where it gives none.</param>
 /// <param name="Height">The height it gives.</param>
 /// <param name="Wrapped">Whether another filter, Flate for all of the corpus, stood over the image's own.</param>
-public sealed record CorpusImage(string Name, byte[] Bytes, int? Width, int? Height, bool Wrapped);
+public sealed record EmbeddedImage(string Name, byte[] Bytes, int? Width, int? Height, bool Wrapped);
 
 /// <summary>
 /// The JPEG and JPEG 2000 files the documents of the corpus hold in their image streams (<c>docs/milestones/M07.md</c>,
 /// acceptance): what M07's image pages are made of, by the unit suite's <c>CorpusImagePageTests</c> and by the integration
 /// suite's referees.
 /// </summary>
-public static class CorpusImages
+public static class EmbeddedImages
 {
     /// <summary>Gives the images of <paramref name="file"/> whose last filter is <paramref name="filter"/>, in the order of their numbers.</summary>
-    public static IEnumerable<CorpusImage> Of(string file, string filter)
+    public static IEnumerable<EmbeddedImage> Of(string file, string filter)
     {
         using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
 
@@ -30,7 +30,7 @@ public static class CorpusImages
                 continue;
             }
 
-            yield return new CorpusImage(
+            yield return new EmbeddedImage(
                 $"{Path.GetFileNameWithoutExtension(file)}-{number}",
                 stream.Decode().ToArray(),
                 (int?)stream.Dictionary.GetInteger(PdfName.Get("Width")),
