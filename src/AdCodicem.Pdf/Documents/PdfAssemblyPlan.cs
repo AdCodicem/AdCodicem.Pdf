@@ -28,6 +28,15 @@ internal sealed class PdfAssemblyPlan : IPdfAssemblyPlan
     /// <summary>Gets the pages each part gives, in order, counted from 0 in its document.</summary>
     public int[][] Pages { get; }
 
+    /// <summary>
+    /// Gets the place in the document written of each page, by its rank among <see cref="Pages"/> read one part after the
+    /// other; empty where the parts follow one another.
+    /// </summary>
+    public int[] Places { get; init; } = [];
+
+    /// <summary>Gets the entry that says the parts collated do not give the same number of pages; null where they do.</summary>
+    public PdfOperationEntry? Uneven { get; init; }
+
     /// <summary>Gets what the analysis found of each part that the writer needs before its first byte: signatures, versions.</summary>
     public PageAssemblyWriter.Prelude Prelude { get; }
 

@@ -21,8 +21,8 @@ internal sealed class PageLabelsMerge(PdfPageLabelPlan plan, IReadOnlyList<strin
     private bool _labeled;
 
     /// <summary>
-    /// The label of each page of a document pages are inserted into (<see cref="CatalogOutput.InPlace"/>), by its place in
-    /// it: the parts' pages land among one another, so their labels are added once all are known, in the document's order.
+    /// The label of each page of a document the parts' pages land among one another in (<see cref="CatalogOutput.Interleaved"/>),
+    /// by its place in it: the labels are added once all are known, in the document's order.
     /// </summary>
     private PageLabel[]? _placed;
 
@@ -44,7 +44,7 @@ internal sealed class PageLabelsMerge(PdfPageLabelPlan plan, IReadOnlyList<strin
                     var labeled = own.Ranges.Count > 0;
                     _labeled |= labeled;
 
-                    if (output.InPlace)
+                    if (output.Interleaved)
                     {
                         _placed ??= new PageLabel[output.Tree.Count];
 
@@ -68,10 +68,25 @@ internal sealed class PageLabelsMerge(PdfPageLabelPlan plan, IReadOnlyList<strin
             case PdfPerPartPageLabels:
                 {
                     var prefix = part.Index < prefixes.Count ? prefixes[part.Index] : string.Empty;
+                    _labeled = true;
+
+                    if (output.Interleaved)
+                    {
+                        _placed ??= new PageLabel[output.Tree.Count];
+                    }
 
                     for (var page = 0; page < part.Pages.Length; page++)
                     {
-                        _labels.Add(new PageLabel(PdfPageLabelStyle.Decimal, prefix, page + 1L));
+                        var label = new PageLabel(PdfPageLabelStyle.Decimal, prefix, page + 1L);
+
+                        if (_placed is not null)
+                        {
+                            _placed[output.Tree.Position(part.FirstPage + page)] = label;
+                        }
+                        else
+                        {
+                            _labels.Add(label);
+                        }
                     }
 
                     break;

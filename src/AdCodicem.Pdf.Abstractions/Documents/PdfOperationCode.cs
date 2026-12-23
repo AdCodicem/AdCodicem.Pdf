@@ -403,6 +403,14 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfOperationCode UriBaseChanged = Known(PdfOperationCodes.UriBaseChanged);
 
+    /// <summary>
+    /// The parts a collation takes in turn (<see cref="PdfPageOrder.Collate"/>, <see cref="PdfPageOrder.Duplex"/>) do not give
+    /// the same number of pages: those of the longer ones that had no counterpart follow, in turn, where the shorter ran out.
+    /// For a scan, a sheet was missed or fed twice. The message gives each part's count, the first few.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode PageCountsUneven = Known(PdfOperationCodes.PageCountsUneven);
+
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>
     /// <returns>Success, or an invalid-format failure.</returns>

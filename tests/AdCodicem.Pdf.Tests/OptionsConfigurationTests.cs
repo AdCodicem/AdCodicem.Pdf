@@ -134,6 +134,7 @@ public class OptionsConfigurationTests
             nameof(PdfAssemblyOptions.Structure),
             nameof(PdfAssemblyOptions.SaveOptions),
             nameof(PdfAssemblyOptions.PageLabels),
+            nameof(PdfAssemblyOptions.PageOrder),
             nameof(PdfAssemblyOptions.ViewerPreferences),
             nameof(PdfAssemblyOptions.PageMode),
             nameof(PdfAssemblyOptions.PageLayout),
