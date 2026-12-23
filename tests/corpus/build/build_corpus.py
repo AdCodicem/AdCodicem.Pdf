@@ -10,6 +10,7 @@ Producers used:
   * LibreOffice                  - classic cross-reference tables, a different font pipeline, PDF/A export
   * ReportLab                    - a third writer, plus AcroForms and image-only pages
   * qpdf via pikepdf             - encryption, linearization, object-stream rewrites, attachments
+  * Pillow, OpenJPEG and libtiff - image files: JPEG, PNG, TIFF and JPEG 2000 (M07, corpus_images.py)
   * pyHanko                      - signatures, certifications, a document time stamp and their attacks (M04)
 
 Damaged variants are derived by byte-level surgery on a valid document, so each one isolates exactly one
@@ -40,11 +41,15 @@ by git - and which the tests use when they are present.
                                                relative, and its variant given a base URI (M06): needs LibreOffice,
                                                qpdf and requirements.txt
 
+    python3 build_corpus.py --images           rebuild only the image files (M07, corpus_images.py), from our own
+                                               drawing and a committed scan, and record what Pillow reads in every
+                                               committed image: needs libtiff's tiffcp and requirements.txt
+
 The referees are qpdf, whose `qpdf --check` is the verdict the integration tests hold every document to and whose
 `--json` gives each page's label (M06, record_page_labels), and, from
 M04, pyHanko, pinned in requirements.txt: its count of revisions and, for each signature, the revision it closes, its
 coverage and the modification level of what follows (referee_signatures). From M06, qpdf through pikepdf names the
-form fields (record_form_fields). No expectation comes from our own reader.
+form fields (record_form_fields). From M07, Pillow reads the image files (record_image). No expectation comes from our own reader.
 """
 
 from __future__ import annotations
@@ -2021,15 +2026,55 @@ def is_pdf(entry: dict) -> bool:
     return entry.get("format", "pdf") == "pdf"
 
 
+def is_image(entry: dict) -> bool:
+    return entry.get("format") in ("jpeg", "png", "tiff", "jp2")
+
+
+def record_image(entry: dict, path: Path) -> None:
+    """
+    What Pillow reads in an image file (M07): each frame's size as stored, its mode, its resolution and its orientation,
+    or why it reads none. Every frame is decoded, so that a file Pillow only identifies is not said to be read.
+    """
+    from PIL import Image
+
+    frames = []
+    try:
+        with Image.open(path) as image:
+            # A PNG's or a JPEG's other frames are an animation's or a camera's, not pages (docs/corpus.md).
+            for number in range(getattr(image, "n_frames", 1) if entry["format"] == "tiff" else 1):
+                if number:
+                    image.seek(number)
+                width, height = image.size
+                orientation = image.getexif().get(0x0112)
+                if entry["format"] == "tiff":
+                    # Pillow turns a TIFF as its tag says, and forgets the tag, when it decodes it: the file's own values.
+                    width, height, orientation = (image.tag_v2.get(tag) for tag in (0x0100, 0x0101, 0x0112))
+                image.load()
+                frame = {"width": width, "height": height, "mode": image.mode}
+                resolution = [round(float(value), 4) for value in image.info.get("dpi", ())]
+                if resolution and min(resolution) > 0:
+                    frame["resolution"] = resolution
+                if orientation is not None:
+                    frame["orientation"] = orientation
+                frames.append(frame)
+    except (OSError, SyntaxError, ValueError) as error:
+        entry.setdefault("expect", {})["image"] = {"notRead": str(error).replace(str(path), path.name)}
+        return
+    entry.setdefault("expect", {})["image"] = {"frames": frames}
+
+
 def refresh_verdicts(entries: list[dict]) -> None:
     """
     Gives each document the referees' verdicts: qpdf's, recorded by the same command the integration tests run, and its
-    page labels, and pyHanko's revisions and signatures. A file of another format keeps its expectations as written.
+    page labels, and pyHanko's revisions and signatures; an image file, what Pillow reads in it. A file of any other
+    format keeps its expectations as written.
     """
     for entry in entries:
         path = ROOT / entry["file"]
         if not path.exists():
             raise FileNotFoundError(f"{entry['file']} is in the manifest, but not in tests/corpus")
+        if is_image(entry):
+            record_image(entry, path)
         if not is_pdf(entry):
             continue
         entry.setdefault("expect", {})["refereeCheckSucceeds"] = referee_check_succeeds(path)
@@ -2102,12 +2147,12 @@ MISSING_REMOTE = 3
 
 def refresh_remote() -> int:
     """
-    Records the referee's verdict on each remote PDF, from the file fetch_remote.py put in remote/. The
+    Records the referee's verdict on each remote PDF and image, from the file fetch_remote.py put in remote/. The
     verdict is written by this script, with the command the integration tests run, for the same reason as
     everywhere else in the corpus: an expectation nobody observed proves nothing.
     """
     manifest = read_manifest()
-    remote = [entry for entry in manifest["documents"] if is_remote(entry) and is_pdf(entry)]
+    remote = [entry for entry in manifest["documents"] if is_remote(entry) and (is_pdf(entry) or is_image(entry))]
     fetched = [entry for entry in remote if (ROOT / entry["file"]).exists()]
     refresh_verdicts(fetched)
     write_manifest(manifest.get("producers", {}), manifest["documents"])
@@ -2115,7 +2160,7 @@ def refresh_remote() -> int:
     for entry in remote:
         if entry not in fetched:
             print(f"not fetched, verdict left as it was: {entry['file']}")
-    print(f"{len(fetched)} of {len(remote)} remote PDF documents checked by the referee")
+    print(f"{len(fetched)} of {len(remote)} remote PDFs and images checked by the referees")
     return MISSING_REMOTE if len(fetched) < len(remote) else 0
 
 
@@ -2123,6 +2168,8 @@ def make_entry(path: Path, table: bool = False, **fields) -> dict:
     """The manifest entry of a document this script wrote, its referees' verdicts and its structure read from the file."""
     entry = {"file": str(path.relative_to(ROOT)).replace(os.sep, "/"), "builtBy": BUILT_BY}
     entry.update(fields)
+    if is_image(entry):
+        record_image(entry, path)
     if not is_pdf(entry):
         return entry
 
@@ -2197,6 +2244,56 @@ def refresh_links() -> int:
     return 0
 
 
+IMAGE_FOLDER = "documents/scan/"
+IMAGE_FORMATS = {".jpg": "jpeg", ".png": "png", ".tif": "tiff", ".jp2": "jp2", ".jpx": "jp2", ".j2k": "jp2"}
+
+
+def build_image_files(versions: dict[str, str]) -> list[dict]:
+    """The image files of corpus_images.py (M07), and the entry of each."""
+    import corpus_images
+    from PIL import __version__ as pillow, features
+
+    # libtiff's tool states its version on the first line of its usage, on its standard error.
+    usage = subprocess.run(["tiffcp", "-h"], capture_output=True, text=True, check=False)
+    tool = re.search(r"LIBTIFF, Version ([\d.]+)", usage.stdout + usage.stderr)
+    versions["pillow"] = f"Pillow {pillow} (libtiff {features.version('libtiff')})"
+    versions["openjpeg"] = f"OpenJPEG {features.version('jpg_2000')} via Pillow {pillow}"
+    versions["tiffcp"] = f"tiffcp, LibTIFF {tool.group(1) if tool else 'of an unknown version'}"
+
+    entries = []
+
+    def record(name: str, data: bytes, **fields) -> None:
+        path = ROOT / IMAGE_FOLDER / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        entries.append(make_entry(path, format=IMAGE_FORMATS[path.suffix], useCase="scan", **fields))
+
+    for name, title, producer, features_shown, data in corpus_images.generated_images():
+        record(name, data, title=title, producer=versions[producer], origin="generated", license="MIT (our own source)",
+               features=features_shown)
+
+    source = ROOT / corpus_images.EXAMINER_SCAN
+    for name, title, producer, features_shown, transformation, data in corpus_images.scanned_images(source):
+        record(name, data, title=title, producer=versions[producer], origin="derived",
+               license="Public domain (derived from a document of the Board of Governors of the Federal Reserve System)",
+               derivedFrom=derivation(source, transformation), features=features_shown)
+    return entries
+
+
+def refresh_images() -> int:
+    """
+    Rebuilds the image files alone (`--images`), and records what Pillow reads in every committed image, those of a third
+    party included: no other verdict is heard again, and nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    versions = dict(manifest.get("producers", {}))
+    built = build_image_files(versions)
+    documents = replace_entries(manifest["documents"], built, lambda entry: is_ours(entry) and is_image(entry))
+    refresh_verdicts([entry for entry in documents if is_image(entry) and not is_remote(entry)])
+    write_manifest(versions, documents)
+    return 0
+
+
 def refresh_damaged() -> int:
     """
     Rebuilds the damaged copies of other producers' documents and the damaged signed twin alone (`--damaged`), from
@@ -2240,6 +2337,8 @@ def main() -> int:
         return refresh_forms()
     if "--links" in sys.argv[1:]:
         return refresh_links()
+    if "--images" in sys.argv[1:]:
+        return refresh_images()
 
     manifest = read_manifest()
     kept = [entry for entry in manifest["documents"] if not is_ours(entry)]
@@ -2397,6 +2496,7 @@ def main() -> int:
     entries.extend(build_signed_documents(contract, versions))
     entries.extend(build_damaged_documents(entries + kept, versions))
     entries.extend(build_link_documents(versions))
+    entries.extend(build_image_files(versions))
 
     # Every other document comes last, untouched but for the referee's verdict: it cannot be regenerated,
     # only attributed.

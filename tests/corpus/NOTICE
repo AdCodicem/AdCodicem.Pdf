@@ -159,6 +159,12 @@ vendor/jasper-modular/
     From https://github.com/hhdevr/jasper-modular-library (commit 4f1cbdf), the author's own
     sample output, licensed under the Apache License 2.0 (LICENSES/Apache-2.0.txt).
 
+vendor/pngsuite/
+    PngSuite, the test set for PNG decoders (http://www.schaik.com/pngsuite/, PngSuite-2017jul19.zip),
+    but its logo and the seven files whose text names the author's e-mail address.
+    "Permission to use, copy, modify and distribute these images for any purpose and without fee is
+    hereby granted. (c) Willem van Schaik, 1996, 2011"
+
 vendor/bfo/
     From the BFO PDF/A-2 test suite (https://github.com/bfosupport/pdfa-testsuite, commit c22d802),
     licensed under the Creative Commons Attribution 3.0 licence
@@ -199,6 +205,11 @@ documents/damaged/
     - reader10-openoffice32-annotated-object-streams-shifted-offsets.pdf and
       calibre090-podofo-lorem-ipsum-ebook-lying-length.pdf, from the Open Preservation Foundation
       format-corpus files of the same names under vendor/opf-format-corpus/, CC0 1.0.
+
+documents/scan/*-examiner-guidance-*.tif
+    TIFF files build/corpus_images.py makes of the first pages of
+    vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf, in the public domain by the Board of
+    Governors of the Federal Reserve System's website notice.
 
 Everything else under tests/corpus is generated from our own sources, or produced from them on
 Windows by build/build_word.ps1, and is covered by the repository's MIT licence.
