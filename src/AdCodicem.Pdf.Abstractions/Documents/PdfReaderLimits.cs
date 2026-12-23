@@ -607,16 +607,18 @@ public sealed record PdfReaderLimits
 
     /// <summary>
     /// Gets how many characters a document's outline may hold when it is read as a value (<see cref="IPdfDocument.Outline"/>).
-    /// Defaults to 134,217,728, about 256 MB: the outline of a long book holds a few thousand titles of a few dozen characters,
-    /// while a file of a few kilobytes can hold gigabytes of them in compressed object streams. At
+    /// Defaults to 134,217,728, a few hundred megabytes of memory: the outline of a long book holds a few thousand titles of a
+    /// few dozen characters, while a file of a few kilobytes can hold gigabytes of them in compressed object streams. At
     /// <see cref="int.MaxValue"/> it bounds nothing a file of less than gigabytes holds.
     /// </summary>
     /// <remarks>
     /// Each item counts as 128 characters, about what its own values take, so that a million items without titles reach the
     /// default; each text read — a title, a destination's name, a file's, a URI — for its length, and each action an item runs
-    /// for what it holds: one many items share counts once. Past the bound the outline is read up to the item that passes it,
-    /// that item and the rest left out, and <see cref="Diagnostics.PdfDiagnosticCode.LimitOutline"/> is reported, once for each
-    /// reading. A merge and a validation walk the outline without reading it as a value, which this bound does not weigh.
+    /// for what it holds: one many items share counts once. Where an item names a destination, the document's name tree of
+    /// destinations, which the reading holds, counts too, three characters for each byte of its keys. Past the bound the
+    /// outline is read up to the item that passes it, that item and the rest left out, and
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitOutline"/> is reported, once for each reading. A merge and a
+    /// validation walk the outline without reading it as a value, which this bound does not weigh.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxOutlineLength

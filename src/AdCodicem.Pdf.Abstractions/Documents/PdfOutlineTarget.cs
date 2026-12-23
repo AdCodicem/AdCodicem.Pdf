@@ -31,7 +31,8 @@ public sealed record PdfOutlineTarget
     /// Gets the page the item opens and how it is shown: of the item's document for <see cref="PdfOutlineTargetKind.Page"/>,
     /// of the other file for <see cref="PdfOutlineTargetKind.Remote"/> and <see cref="PdfOutlineTargetKind.Embedded"/>, null
     /// where that action names none or gives a name. For a <see cref="PdfOutlineTargetKind.NamedDestination"/> read from a
-    /// document, where the document says the name leads; null where it leads to no page of it, and for one a caller makes.
+    /// document, where the document said the name led when the outline was read; null where it leads to no page of it, and for
+    /// one a caller makes.
     /// </summary>
     public PdfDestination? Destination { get; private init; }
 
@@ -43,7 +44,8 @@ public sealed record PdfOutlineTarget
     public string? DestinationName { get; private init; }
 
     /// <summary>
-    /// Gets the file the item opens, as its file specification names it, its separators <c>/</c> (ISO 32000-1, 7.11.2): for a
+    /// Gets the file the item opens, as its file specification writes it, its separators <c>/</c> under ISO 32000-1 (7.11.2):
+    /// for a
     /// <see cref="PdfOutlineTargetKind.Remote"/>, and for an <see cref="PdfOutlineTargetKind.Embedded"/> whose file is embedded
     /// in another document than the item's; null otherwise.
     /// </summary>
@@ -56,7 +58,10 @@ public sealed record PdfOutlineTarget
     /// </summary>
     public string? Attachment { get; private init; }
 
-    /// <summary>Gets the URI a <see cref="PdfOutlineTargetKind.Uri"/> follows, as the document writes it; null otherwise.</summary>
+    /// <summary>
+    /// Gets the URI a <see cref="PdfOutlineTargetKind.Uri"/> follows, in ASCII: each byte past it a document writes is
+    /// percent-encoded; null otherwise.
+    /// </summary>
     public string? Uri { get; private init; }
 
     /// <summary>

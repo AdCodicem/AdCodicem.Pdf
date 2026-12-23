@@ -201,6 +201,7 @@ public sealed class ReentryTests
         Catch(() => _ = document.Info).Should().BeOfType<InvalidOperationException>();
         Catch(() => _ = document.ObjectCount).Should().BeOfType<InvalidOperationException>();
         Catch(() => _ = document.ObjectNumbers).Should().BeOfType<InvalidOperationException>();
+        Catch(() => _ = document.Outline).Should().BeOfType<InvalidOperationException>();
         Catch(() => numbers.MoveNext()).Should().BeOfType<InvalidOperationException>();
         Catch(() => ((PdfArray)page!)[0].Resolve()).Should().BeOfType<InvalidOperationException>();
 

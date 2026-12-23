@@ -14,15 +14,28 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// One reader serves one read of a document, during which nothing changes it: it keeps the index of each page, the names the
 /// document gives, and where each name asked for leads, each worked out the first time it is needed, so that many
-/// destinations cost no more than what each says.
+/// destinations cost no more than what each says. A value many names lead to as an object of its own is read once
+/// (<see cref="ReferenceChain"/>).
 /// </para>
 /// </remarks>
-internal sealed class DestinationReader(PdfDocument document)
+/// <param name="document">The document read.</param>
+/// <param name="admit">
+/// Weighs each object read of the <c>/Dests</c> name tree, whose keys are held for the read, and tells whether to go on
+/// (<see cref="NameTreeReader"/>); null weighs nothing.
+/// </param>
+internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bool>? admit = null)
 {
     private static readonly PdfName D = PdfName.Get("D");
 
     /// <summary>Where each name asked for leads, a name object's key apart from a string's.</summary>
     private readonly Dictionary<(bool Name, string Key), PdfDestination?> _landed = [];
+
+    private readonly ReferenceChain _chain = new();
+
+    /// <summary>Where each object a name's value is leads, and each a value's <c>/D</c> is.</summary>
+    private readonly Dictionary<PdfObjectId, PdfDestination?> _values = [];
+
+    private readonly Dictionary<PdfObjectId, PdfDestination?> _explicit = [];
 
     /// <summary>The index of each page object, the first where the page tree lists it twice.</summary>
     private Dictionary<PdfObjectId, int>? _pages;
@@ -86,10 +99,33 @@ internal sealed class DestinationReader(PdfDocument document)
 
         if (!_landed.TryGetValue(key, out var landed))
         {
-            var value = Value(key.Item1, key.Item2)?.Resolve();
-            value = value is PdfDictionary dictionary ? dictionary.GetRaw(D)?.Resolve() : value;
-            landed = value is PdfArray array ? Explicit(array) : null;
+            landed = Memoized(
+                Value(key.Item1, key.Item2),
+                _values,
+                static (reader, value) => value is PdfDictionary dictionary
+                    ? reader.Memoized(dictionary.GetRaw(D), reader._explicit, static (inner, held) => inner.ExplicitOf(held))
+                    : reader.ExplicitOf(value));
             _landed.Add(key, landed);
+        }
+
+        return landed;
+    }
+
+    private PdfDestination? ExplicitOf(PdfObject value) => value is PdfArray array ? Explicit(array) : null;
+
+    /// <summary>Reads where <paramref name="value"/>, resolved, leads: once for each object it is read from.</summary>
+    private PdfDestination? Memoized(
+        PdfObject? value, Dictionary<PdfObjectId, PdfDestination?> memo, Func<DestinationReader, PdfObject, PdfDestination?> read)
+    {
+        if (value is not PdfReference reference)
+        {
+            return value is null ? null : read(this, value);
+        }
+
+        if (!_chain.TryRecall(reference, memo, out var key, out var landed))
+        {
+            landed = read(this, _chain.Value(reference, key));
+            ReferenceChain.Remember(reference, memo, key, landed);
         }
 
         return landed;
@@ -143,7 +179,7 @@ internal sealed class DestinationReader(PdfDocument document)
 
         if (document.Catalog.GetDictionary(PdfName.Names)?.GetRaw(PdfName.Dests) is { } root)
         {
-            foreach (var (key, value) in NameTreeReader.Read(document, root, PdfName.Dests))
+            foreach (var (key, value) in NameTreeReader.Read(document, root, PdfName.Dests, admit))
             {
                 strings[DestinationMap.Key(key)] = value;
             }

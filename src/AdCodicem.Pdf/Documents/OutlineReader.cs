@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -16,7 +17,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// <b>What a file cannot make grow.</b> Every value many items can share as an object of its own — a title, an action, a
 /// destination, a file specification, a color, a name — is read once, and what it was read as is shared
-/// (<see cref="ReferenceChain"/>). What the outline holds — each item, each text decoded, each action kept — is weighed
+/// (<see cref="ReferenceChain"/>). What the outline holds — each item, each text decoded, each action kept —, and the <c>/Dests</c> name tree where an item names a destination, is weighed
 /// against <see cref="PdfReaderLimits.MaxOutlineLength"/>, since a few kilobytes of compressed object streams can hold
 /// gigabytes of titles; the walk stops at the item that passes it.
 /// </para>
@@ -28,6 +29,12 @@ internal sealed class OutlineReader
 
     /// <summary>What a value an action holds weighs beside its bytes, in characters.</summary>
     private const int ValueWeight = 16;
+
+    /// <summary>
+    /// What a byte of a string the <c>/Dests</c> name tree holds weighs, in characters: a key is held as its bytes, a character
+    /// each, and as the text it reads as.
+    /// </summary>
+    private const int NameWeight = 3;
 
     private static readonly PdfName A = PdfName.Get("A");
     private static readonly PdfName C = PdfName.Get("C");
@@ -61,6 +68,7 @@ internal sealed class OutlineReader
     private readonly Dictionary<PdfObjectId, (PdfDestination? Destination, string? Name)> _local = [];
     private readonly Dictionary<PdfObjectId, (PdfDestination? Destination, string? Name)> _remote = [];
     private readonly Dictionary<PdfObjectId, string?> _files = [];
+    private readonly Dictionary<PdfObjectId, string?> _uris = [];
     private readonly Dictionary<PdfObjectId, string?> _attachments = [];
 
     /// <summary>The items, each before the items below it, and these before the next at its level; the first is the root.</summary>
@@ -75,8 +83,12 @@ internal sealed class OutlineReader
     private OutlineReader(PdfDocument document)
     {
         _document = document;
-        _destinations = new DestinationReader(document);
         _bound = document.Reader.Guard.Bound(PdfLimit.OutlineLength);
+        _destinations = new DestinationReader(document, value =>
+        {
+            Weigh(value, NameWeight);
+            return _weight <= _bound;
+        });
     }
 
     /// <summary>Reads the outline of <paramref name="document"/>: <see cref="PdfOutline.Empty"/> where it has none.</summary>
@@ -128,7 +140,7 @@ internal sealed class OutlineReader
                     null,
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"The outline holds more than {CountText.Of(_bound, "character", "characters")}, its items and their actions counted: the outline is read up to its first {CountText.Of(_items.Count - 1, "item", "items")}, the rest left out."),
+                        $"The outline holds more than {CountText.Of(_bound, "character", "characters")}, its items, their actions and the named destinations it is read with counted: the outline is read up to its first {CountText.Of(_items.Count - 1, "item", "items")}, the rest left out."),
                     -1);
                 return;
             }
@@ -198,7 +210,7 @@ internal sealed class OutlineReader
 
     private PdfOutlineTarget ActionTarget(PdfDictionary action)
     {
-        Weigh(action);
+        Weigh(action, 1);
         var type = Scalar(action.GetRaw(S)) as PdfName;
 
         switch (type?.Value)
@@ -226,7 +238,7 @@ internal sealed class OutlineReader
                     name,
                     File(action),
                     Memoized(action.GetRaw(T), _attachments, static (reader, value) => value is PdfDictionary target ? reader.Attachment(target) : null));
-            case "URI" when Text(action.GetRaw(Uri)) is { } uri:
+            case "URI" when Memoized(action.GetRaw(Uri), _uris, static (reader, value) => value is PdfString text ? reader.UriOf(text) : null) is { } uri:
                 return PdfOutlineTarget.Read(PdfOutlineTargetKind.Uri, action, type, uri: uri);
         }
 
@@ -253,8 +265,37 @@ internal sealed class OutlineReader
         Memoized(action.GetRaw(F), _files, static (reader, value) => reader.FileName(value));
 
     /// <summary>
+    /// Gives a URI as ASCII, which ISO 32000-1 (12.6.4.7) has it be: each byte past ASCII, which real producers write in UTF-8,
+    /// is percent-encoded, so that the URI names what its bytes do. One written as a text string with a byte order mark is
+    /// read as one first.
+    /// </summary>
+    private string UriOf(PdfString value)
+    {
+        var bytes = value.Bytes.Span;
+
+        if (bytes is [0xFE, 0xFF, ..] or [0xEF, 0xBB, 0xBF, ..])
+        {
+            bytes = Encoding.UTF8.GetBytes(value.ToText());
+        }
+
+        if (Ascii.IsValid(bytes))
+        {
+            return Weighed(Encoding.ASCII.GetString(bytes));
+        }
+
+        var uri = new StringBuilder(bytes.Length);
+
+        foreach (var octet in bytes)
+        {
+            _ = octet < 0x80 ? uri.Append((char)octet) : uri.Append(CultureInfo.InvariantCulture, $"%{octet:X2}");
+        }
+
+        return Weighed(uri.ToString());
+    }
+
+    /// <summary>
     /// Gives the file a specification names, a string or a dictionary (ISO 32000-1, 7.11.2 and 7.11.3): <c>/UF</c>, then
-    /// <c>/F</c>, then the keys of single platforms ISO 32000 made obsolete.
+    /// <c>/F</c>, then the keys of single platforms ISO 32000 made obsolete, an empty one passed over.
     /// </summary>
     private string? FileName(PdfObject value)
     {
@@ -267,7 +308,7 @@ internal sealed class OutlineReader
         {
             foreach (var key in (ReadOnlySpan<PdfName>)[UF, F, Dos, Mac, Unix])
             {
-                if (Text(specification.GetRaw(key)) is { } name)
+                if (Text(specification.GetRaw(key)) is { Length: > 0 } name)
                 {
                     return name;
                 }
@@ -315,37 +356,38 @@ internal sealed class OutlineReader
     }
 
     /// <summary>
-    /// Weighs an action the outline keeps: each value it holds directly, and each string's bytes; a name's are held once for the
-    /// process. A stream or an object it refers to is not held.
+    /// Weighs a value held while the outline is read or after — an action, an object of the <c>/Dests</c> name tree —: each
+    /// value it holds directly, and each byte of a string for <paramref name="stringWeight"/> characters; a name's are held
+    /// once for the process. A stream or an object it refers to is not held.
     /// </summary>
-    private void Weigh(PdfDictionary action)
+    private void Weigh(PdfObject value, int stringWeight)
     {
-        _walk.Push(action);
+        Add(value);
 
         while (_walk.TryPop(out var container))
         {
             if (container is PdfDictionary dictionary)
             {
-                foreach (var (_, value) in dictionary)
+                foreach (var (_, entry) in dictionary)
                 {
-                    Weigh(value);
+                    Add(entry);
                 }
             }
             else
             {
-                foreach (var value in (PdfArray)container)
+                foreach (var entry in (PdfArray)container)
                 {
-                    Weigh(value);
+                    Add(entry);
                 }
             }
         }
 
         _walk.End();
 
-        void Weigh(PdfObject value)
+        void Add(PdfObject entry)
         {
-            _weight += ValueWeight + (value is PdfString text ? text.Bytes.Length : 0);
-            _walk.Push(value);
+            _weight += ValueWeight + (entry is PdfString text ? (long)stringWeight * text.Bytes.Length : 0);
+            _walk.Push(entry);
         }
     }
 

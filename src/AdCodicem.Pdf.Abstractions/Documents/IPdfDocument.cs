@@ -743,11 +743,13 @@ public interface IPdfDocument : IDisposable
     /// are walked by <c>/First</c> and <c>/Next</c>, to any depth, each kept where it is met first: a loop ends, and what the
     /// walk leaves out is reported (<see cref="PdfDiagnosticCode.OutlineItemsIgnored"/>). An item leads where its <c>/Dest</c>
     /// says, or its <c>/A</c> where it has none (<see cref="PdfOutlineTarget"/>); a destination is read as
-    /// <see cref="OpenAction"/>'s is. A <c>/C</c> past 0 to 1 is brought into it, and one that is no color is none.
+    /// <see cref="OpenAction"/>'s is, its page an index as the outline is read, which a later edit of the pages does not
+    /// change. A <c>/C</c> past 0 to 1 is brought into it, and one that is no color is none. An item's structure element, its
+    /// <c>/SE</c>, is not given.
     /// </para>
     /// <para>
     /// An encrypted document's titles, names and URIs are given as the file holds them, encrypted, which the library cannot
-    /// decrypt yet.
+    /// decrypt yet, and items its encrypted object streams hold are not read.
     /// </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
