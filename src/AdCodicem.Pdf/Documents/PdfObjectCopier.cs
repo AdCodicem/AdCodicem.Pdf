@@ -82,9 +82,6 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     private static readonly PdfName V = PdfName.Get("V");
 
     private readonly PdfDocument _document;
-    /// <summary>What parsing a byte takes, in bytes decoded, about: it makes objects of them.</summary>
-    private const int ParsingCost = 8;
-
     private readonly PdfFileReader _reader;
     private readonly PdfFileReader _monitor;
     private readonly IObjectOutput _writer;
@@ -633,11 +630,11 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         return value;
     }
 
-    /// <summary>
-    /// Gets what loading objects of the document again took, whoever asked for them: the data decoded, and
-    /// <see cref="ParsingCost"/> for each byte parsed; nothing for one the cache answered.
-    /// </summary>
-    public long ReloadingCost => (ParsingCost * _reader.ReparsedLength) + _reader.RedecodedLength;
+    /// <summary>Gets what loading objects of the document again took, whoever asked for them (<see cref="PdfFileReader.ReloadingCost"/>).</summary>
+    public long ReloadingCost => _reader.ReloadingCost;
+
+    /// <summary>Has the document's reader tell what loading objects again takes no more: nothing weighs it any longer.</summary>
+    public void EndCountingReloads() => _reader.CountReloads(counting: false);
 
     /// <summary>
     /// Reads object <paramref name="id"/> of the source as the copy writes it: a holder of content with the resources
@@ -825,7 +822,11 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     }
 
     /// <inheritdoc/>
-    public void Dispose() => _keys.Dispose();
+    public void Dispose()
+    {
+        _keys.Dispose();
+        EndCountingReloads();
+    }
 
     /// <summary>
     /// Writes the streams the copy met and has not written, in the order they were met, and what their dictionaries lead to:

@@ -13,35 +13,44 @@ internal sealed partial class PdfFileReader
 
     private Dictionary<int, ulong>? _decodedOnce;
 
-    /// <summary>What was parsed so far, the data of streams aside.</summary>
-    private long _parsedLength;
+    /// <summary>What reading a byte into objects takes, in bytes decoded, about: it makes objects of them.</summary>
+    private const int ParsingCost = 8;
 
-    /// <summary>Gets how much data was parsed to load objects that had been loaded before, since counting began.</summary>
-    internal long ReparsedLength { get; private set; }
+    /// <summary>What loading objects took so far, first loads included.</summary>
+    private long _loadingCost;
 
-    /// <summary>Gets how much the object streams decoded again held, since counting began.</summary>
-    internal long RedecodedLength { get; private set; }
+    /// <summary>
+    /// Gets what loading again objects loaded before took, since counting began: what every filter of the object streams
+    /// decoded again took and gave, the data of a stream, whose end may be searched for, and <see cref="ParsingCost"/> for each
+    /// byte parsed.
+    /// </summary>
+    internal long ReloadingCost { get; private set; }
 
-    /// <summary>Starts to count, every object taken for one not loaded yet; what was counted before stays counted.</summary>
-    internal void CountReloads()
+    /// <summary>
+    /// Starts to count, every object taken for one not loaded yet, or, with <paramref name="counting"/> false, ends, and lets go
+    /// of what counting holds; what was counted before stays counted.
+    /// </summary>
+    internal void CountReloads(bool counting = true)
     {
-        _loadedOnce = new Dictionary<int, ulong>(SeededComparer.Instance);
-        _decodedOnce = new Dictionary<int, ulong>(SeededComparer.Instance);
+        _loadedOnce = counting ? new Dictionary<int, ulong>(SeededComparer.Instance) : null;
+        _decodedOnce = counting ? new Dictionary<int, ulong>(SeededComparer.Instance) : null;
     }
 
-    private void CountLoad(int number, long parsedBefore)
+    private void CountParsed(long parsed, long dataLength) => _loadingCost += (ParsingCost * parsed) + dataLength;
+
+    private void CountLoad(int number, long costBefore)
     {
         if (_loadedOnce is { } loaded && !IsFirst(loaded, number))
         {
-            ReparsedLength += _parsedLength - parsedBefore;
+            ReloadingCost += _loadingCost - costBefore;
         }
     }
 
-    private void CountObjectStream(int number, int length)
+    private void CountObjectStream(int number, long length)
     {
         if (_decodedOnce is { } decoded && !IsFirst(decoded, number))
         {
-            RedecodedLength += length;
+            ReloadingCost += length;
         }
     }
 

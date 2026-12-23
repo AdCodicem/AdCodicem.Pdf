@@ -508,6 +508,8 @@ internal sealed partial class PdfFileReader
                 }
                 else if (!parser.TryReadIndirectObject(out var found, out parsed))
                 {
+                    CountParsed(parser.Position, dataLength: 0);
+
                     // An object header the window's edge cut is read again in a larger one; anything else
                     // that is not an object header is not the object.
                     if (!parser.IsTruncated || !cut)
@@ -582,7 +584,16 @@ internal sealed partial class PdfFileReader
                     }
                 }
 
-                _parsedLength += parsed is PdfStream read ? Math.Clamp(read.Data.Position - offset, 0, parser.Position) : parser.Position;
+
+                if (parsed is PdfStream read)
+                {
+                    CountParsed(Math.Clamp(read.Data.Position - offset, 0, parser.Position), read.Data.Length);
+                }
+                else
+                {
+                    CountParsed(parser.Position, dataLength: 0);
+                }
+
                 var lengthFault = parser.LengthFault;
 
                 // Each object the index places in a long run of comment lines would otherwise read every line after it for what
@@ -2350,7 +2361,7 @@ internal sealed partial class PdfFileReader
             var bound = _guard.Bound(PdfLimit.Object);
             var value = contents.Parse(
                 entry.IndexInObjectStream, id.Number, _referenceSource, _diagnostics, _pending, bound, MaxNestingDepth, _guard, out var cut, out var pastLength, out var streamAt, out var nesting);
-            _parsedLength += contents.LastParsedLength;
+            CountParsed(contents.LastParsedLength, dataLength: 0);
 
             // A member written as a stream reads as null, what parsing met of it dropped, and is reported once (#161).
             if (streamAt >= 0)
@@ -2505,7 +2516,6 @@ internal sealed partial class PdfFileReader
                 keeping = DecodingStep.Decoding;
                 contents = ObjectStreamContents.TryCreate(
                     this, number, stream, _diagnostics, _objectStreamReports, new TransientCutMark(before.NestingCuts, before.TransientCuts, holderNulls), out hidden);
-                CountObjectStream(number, contents?.Data.Length ?? stream.Data.Length);
                 keeping = DecodingStep.None;
             }
             else
@@ -3015,7 +3025,9 @@ internal sealed partial class PdfFileReader
             }
 
             var data = Filters.PdfFilterPipeline.Decode(
-                stream, diagnostics, endHidden: false, reachedBefore: false, out var leftEncoded, out var cutByGuard, out var undecoded);
+                stream, diagnostics, stream.Data.LimitGuard, endHidden: false, reachedBefore: false, discard: false,
+                out var leftEncoded, out var cutByGuard, out var undecoded, out var produced);
+            reader.CountObjectStream(number, stream.Data.Length + produced);
 
             // Data the guard on filters left encoded holds none of the stream's objects, as data a guard cut before /First.
             if (leftEncoded)

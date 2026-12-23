@@ -230,7 +230,11 @@ internal static class PdfFilterPipeline
             out undecoded,
             out produced);
 
-    private static ReadOnlyMemory<byte> Decode(
+    /// <summary>
+    /// Decodes a stream's data as the overloads above do, and tells what every filter decoded, the last one's output or not:
+    /// what decoding it took.
+    /// </summary>
+    internal static ReadOnlyMemory<byte> Decode(
         PdfStream stream,
         PdfDiagnostics? diagnostics,
         PdfLimitGuard guard,

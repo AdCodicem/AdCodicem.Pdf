@@ -777,6 +777,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
         }
 
         _stopped = true;
+        copier.EndCountingReloads();
         Report($"The resources no content uses are left out no further: {why}. This page and the pages after it from the same part keep every resource they had, used or not, but what an earlier page led to was already written without.", id);
     }
 

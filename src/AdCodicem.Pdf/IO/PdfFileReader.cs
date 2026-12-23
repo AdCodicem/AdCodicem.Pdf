@@ -2091,9 +2091,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
             }
 
             var walkCuts = _walkCuts;
-            var parsedBefore = _parsedLength;
+            var costBefore = _loadingCost;
             value = LoadObject(id);
-            CountLoad(id.Number, parsedBefore);
+            CountLoad(id.Number, costBefore);
 
             // A null a guard against re-entry produced on the way is not the object's: it is read again when asked
             // again, rather than kept for good (#51). Nor is what was read through an index its own load had rebuilt — an
