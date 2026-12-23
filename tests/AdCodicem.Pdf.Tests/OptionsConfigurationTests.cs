@@ -138,6 +138,7 @@ public class OptionsConfigurationTests
             nameof(PdfAssemblyOptions.PageMode),
             nameof(PdfAssemblyOptions.PageLayout),
             nameof(PdfAssemblyOptions.OpenAction),
+            nameof(PdfAssemblyOptions.Outline),
             nameof(PdfAssemblyOptions.BasePart),
             nameof(PdfAssemblyOptions.Deduplicate),
             nameof(PdfAssemblyOptions.Information),

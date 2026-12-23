@@ -5,8 +5,8 @@ using AdCodicem.ValueObjects.Annotations;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// The code of a <see cref="PdfOperationReport"/>'s entry: <c>assembly.</c> and a kebab-case name, such as
-/// <c>assembly.link-removed</c>.
+/// The code of a <see cref="PdfOperationReport"/>'s entry: its operation's family — <c>assembly.</c>, <c>outline.</c> — and a
+/// kebab-case name, such as <c>assembly.link-removed</c>.
 /// </summary>
 /// <remarks>
 /// The codes the library reports are the named values below, public and stable from the first stable release, and
