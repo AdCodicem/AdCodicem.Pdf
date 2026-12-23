@@ -168,18 +168,18 @@ internal sealed class PartSignaturePolicy
 
         if (signatures.Certification is { } certification && settings.CertifiedParts == PdfCertifiedPartPolicy.Refuse)
         {
-            throw new PdfSignatureInvalidationException(
-                $"The pages of {part} are certified — {certification.Where} is the signature its /Perms /DocMDP names —, and a copy of them voids the certification: the policy for certified parts refuses it. PdfCertifiedPartPolicy.Insist copies it all the same, as PdfSaveOptions.AllowInvalidatingSignatures does for an extraction.",
-                certification.Name,
-                PdfSignaturePermissionKind.DocMdp);
+            var message =
+                $"The pages of {part} are certified — {certification.Where} is the signature its /Perms /DocMDP names —, and a copy of them voids the certification: the policy for certified parts refuses it. PdfCertifiedPartPolicy.Insist copies it all the same, as PdfSaveOptions.AllowInvalidatingSignatures does for an extraction.";
+            throw certification.Name is { } field
+                ? new PdfSignatureInvalidationException(message, field, PdfSignaturePermissionKind.DocMdp)
+                : new PdfSignatureInvalidationException(message, PdfSignaturePermissionKind.DocMdp);
         }
 
         if (settings.SignedParts == PdfSignedPartPolicy.Refuse && signatures.FirstSigned() is { } signed)
         {
-            throw new PdfSignatureInvalidationException(
-                $"The pages of {part} are signed — {signed.Where} holds a signature —, and a copy of them carries no signature: the policy for signed parts, PdfSignedPartPolicy.Refuse, refuses it.",
-                signed.Name,
-                null);
+            var message =
+                $"The pages of {part} are signed — {signed.Where} holds a signature —, and a copy of them carries no signature: the policy for signed parts, PdfSignedPartPolicy.Refuse, refuses it.";
+            throw signed.Name is { } field ? new PdfSignatureInvalidationException(message, field) : new PdfSignatureInvalidationException(message);
         }
     }
 

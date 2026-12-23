@@ -13,7 +13,7 @@ namespace AdCodicem.Pdf.Repair;
 /// A plan is immutable. <see cref="Without"/> narrows it into a new plan; nothing adds a remedy or changes one, so the plan
 /// is the whole of what applying it may change. A plan applies to the document it was made from, as it stood then: a change
 /// made to the document afterwards — <see cref="IPdfDocument.SetObject"/>, <see cref="IPdfDocument.AddObject"/>,
-/// <see cref="IPdfDocument.RemoveObject"/>, <see cref="IPdfDocument.SetInfo"/> — makes the plan stale.
+/// <see cref="IPdfDocument.RemoveObject"/>, <see cref="IPdfDocument.SetInfo"/>, <see cref="IPdfDocument.RemoveInfo"/> — makes the plan stale.
 /// </remarks>
 public interface IPdfRepairPlan
 {

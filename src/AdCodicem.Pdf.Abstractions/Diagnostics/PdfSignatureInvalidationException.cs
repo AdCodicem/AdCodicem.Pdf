@@ -22,14 +22,31 @@ public sealed class PdfSignatureInvalidationException : PdfException
     {
     }
 
-    /// <summary>Initializes a new instance naming the signature field and the permission the save would break.</summary>
+    /// <summary>Initializes a new instance naming the signature's field, and no permission.</summary>
     /// <param name="message">The message.</param>
-    /// <param name="fieldName">The fully qualified name of the signature's field, or null.</param>
-    /// <param name="permission">The permission the save would break, or null for a full rewrite.</param>
-    public PdfSignatureInvalidationException(string message, string? fieldName, PdfSignaturePermissionKind? permission)
+    /// <param name="fieldName">The fully qualified name of the signature's field.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="fieldName"/> is null.</exception>
+    public PdfSignatureInvalidationException(string message, string fieldName)
         : base(message)
     {
+        ArgumentNullException.ThrowIfNull(fieldName);
         FieldName = fieldName;
+    }
+
+    /// <summary>Initializes a new instance naming the permission the save would break, where the signature's field has no name to give.</summary>
+    /// <param name="message">The message.</param>
+    /// <param name="permission">The permission the save would break.</param>
+    public PdfSignatureInvalidationException(string message, PdfSignaturePermissionKind permission)
+        : base(message) => Permission = permission;
+
+    /// <summary>Initializes a new instance naming the signature's field and the permission the save would break.</summary>
+    /// <param name="message">The message.</param>
+    /// <param name="fieldName">The fully qualified name of the signature's field.</param>
+    /// <param name="permission">The permission the save would break.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="fieldName"/> is null.</exception>
+    public PdfSignatureInvalidationException(string message, string fieldName, PdfSignaturePermissionKind permission)
+        : this(message, fieldName)
+    {
         Permission = permission;
     }
 

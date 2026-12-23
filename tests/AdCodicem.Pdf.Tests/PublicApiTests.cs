@@ -153,6 +153,8 @@ public class PublicApiTests
         // removed, which breaks the switches of a caller, would change nothing else.
         var generated = Generate("AdCodicem.Pdf.Abstractions");
 
+        generated.Should().Contain("// AdCodicem.Pdf.Documents.PdfRemoteDestination(AdCodicem.Pdf.Documents.PdfDestination value)\n");
+        generated.Should().Contain("// AdCodicem.Pdf.Documents.PdfRemoteDestination(System.String value)\n");
         generated.Should().Contain("// AdCodicem.Pdf.Documents.PdfImageSource(AdCodicem.Pdf.Documents.PdfFilePath value)\n");
         generated.Should().Contain("// AdCodicem.Pdf.Documents.PdfImageSource(AdCodicem.Pdf.Documents.PdfStreamFactory value)\n");
     }

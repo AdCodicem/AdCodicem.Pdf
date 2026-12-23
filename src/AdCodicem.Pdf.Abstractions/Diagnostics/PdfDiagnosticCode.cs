@@ -824,6 +824,14 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitProfileDecode = Known(PdfDiagnosticCodes.LimitProfileDecode);
 
     /// <summary>
+    /// The outline holds more than <see cref="Documents.PdfReaderLimits.MaxOutlineLength"/> characters, every object it
+    /// is read from counted, when it is read as a value (<see cref="Documents.IPdfDocument.Outline"/>): it is read up to the item
+    /// that passes the bound, the rest left out. Warning, with no position, reported once each time the outline is read.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitOutline = Known(PdfDiagnosticCodes.LimitOutline);
+
+    /// <summary>
     /// The pages of an image file would be put together from more pieces of it than
     /// <see cref="Documents.PdfReaderLimits.MaxImagePieces"/>: the image is refused, by a
     /// <see cref="PdfLimitExceededException"/> under this code.
@@ -1061,6 +1069,15 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode NameTreeEntriesIgnored = Known(PdfDiagnosticCodes.NameTreeEntriesIgnored);
+
+    /// <summary>
+    /// The outline holds items its reading leaves out (<see cref="Documents.IPdfDocument.Outline"/>): one met again — a loop, or
+    /// an item two others lead to, kept where it is met first —, one that is no dictionary, or one written inside another item
+    /// rather than as an object of its own (ISO 32000-1, Table 153). What only such an item leads to is left out with it.
+    /// Warning, with no position, its message counting each kind, reported once each time the outline is read.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode OutlineItemsIgnored = Known(PdfDiagnosticCodes.OutlineItemsIgnored);
 
     /// <summary>Gets whether the code is one of the <c>limit.*</c> codes, under which a guard reached is reported.</summary>
     internal bool IsLimit => Value.StartsWith("limit.", StringComparison.Ordinal);

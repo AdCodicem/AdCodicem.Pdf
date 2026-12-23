@@ -1056,7 +1056,7 @@ public sealed class PdfRepairer : IPdfRepairer
                     // A finding on the trailer: its /Info, the one entry a document keeps without it, removed where it dangles.
                     if (document.Trailer.GetRaw(PdfName.Info) is PdfReference info && ReferenceNulling.Dangles(document, info))
                     {
-                        document.SetInfo(null);
+                        document.RemoveInfo();
                         nulled++;
                     }
                 }

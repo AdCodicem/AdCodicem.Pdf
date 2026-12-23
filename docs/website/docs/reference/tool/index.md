@@ -25,7 +25,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 
 | Verb | Synopsis | What it does |
 |---|---|---|
-| `info` | `adpdf info FILE [--no-limits] [--json]` | Describes the file: version, encryption, document information, pages and their labels, page mode and layout, the files it carries, revisions, signatures and their coverage, and what the reader met. An encrypted file is described as far as it can be without decrypting it: neither its document information, its pages nor its files. |
+| `info` | `adpdf info FILE [--no-limits] [--json]` | Describes the file: version, encryption, document information, pages and their labels, page mode and layout, how many bookmarks it has and how deep they nest, the files it carries, revisions, signatures and their coverage, and what the reader met. An encrypted file is described as far as it can be without decrypting it: neither its document information, its pages, its bookmarks nor its files. |
 | `validate` | `adpdf validate FILE [--profile NAME] [--no-content] [--no-limits] [--json]` | Validates the file and lists every finding, as [`PdfValidator`](../validation.md) reports it. |
 | `repair` | `adpdf repair IN -o OUT [--mode MODE] [--allow-invalidating-signatures] [--no-content] [--no-limits] [--json]` | Repairs the file as [`PdfRepairer`](../../guides/repairing-a-document.md) does and writes it to `OUT`, which may be `IN`. |
 | `pages` | `adpdf pages IN -o OUT ACTION PAGES [options] [--no-limits] [--json]` | Edits the pages as [`PdfDocument.Pages`](../../guides/edit-pages.md) does and writes the result to `OUT`, which may be `IN`. `ACTION` is one of the actions below. |
@@ -173,7 +173,7 @@ One table for every verb. A later verb uses it and never gives a code a second m
 ## JSON
 
 Every JSON document names its schema under `$schema`. Within a schema's version, members may be added — `info` gains the
-outline, the form fields and the conformance claims when the library reads them through a public API —, never removed or given another
+form fields and the conformance claims when the library reads them through a public API —, never removed or given another
 meaning: a reader ignores what it does not know. Each document ends with a line feed.
 
 | Verb | Schema |
@@ -204,6 +204,10 @@ An enumeration's member is written by its name in camel case: `PdfRepairRemedyKi
     "modDate": "D:20260302100000Z"
   },
   "pages": 2,
+  "outline": {
+    "count": 0,
+    "depth": 0
+  },
   "attachments": {
     "count": 0,
     "associated": 0

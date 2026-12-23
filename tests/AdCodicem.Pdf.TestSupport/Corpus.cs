@@ -208,6 +208,9 @@ public sealed record CorpusReaderLimits
     /// <summary>How many bytes the document's color profiles may decode to while an operation compares them.</summary>
     public int? MaxProfileDecodeLength { get; init; }
 
+    /// <summary>How many characters the document's outline may hold when it is read as a value.</summary>
+    public int? MaxOutlineLength { get; init; }
+
     /// <summary>How many pieces of an image file one stream of the page made of it may be put together from.</summary>
     public int? MaxImagePieces { get; init; }
 }

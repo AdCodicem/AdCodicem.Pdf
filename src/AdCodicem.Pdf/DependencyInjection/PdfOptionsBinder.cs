@@ -36,6 +36,7 @@ internal static class PdfOptionsBinder
         new(nameof(PdfReaderLimits.MaxSignatureClassifications), static (limits, section) => limits with { MaxSignatureClassifications = Int32(section) }),
         new(nameof(PdfReaderLimits.MaxPageLabelLength), static (limits, section) => limits with { MaxPageLabelLength = Int32(section) }),
         new(nameof(PdfReaderLimits.MaxProfileDecodeLength), static (limits, section) => limits with { MaxProfileDecodeLength = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxOutlineLength), static (limits, section) => limits with { MaxOutlineLength = Int32(section) }),
         new(nameof(PdfReaderLimits.MaxImagePieces), static (limits, section) => limits with { MaxImagePieces = Int32(section) }),
     ];
 

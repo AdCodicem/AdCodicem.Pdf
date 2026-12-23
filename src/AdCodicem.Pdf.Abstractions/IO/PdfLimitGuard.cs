@@ -62,6 +62,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.ContentCheck => limits.MaxContentCheckLength,
         PdfLimit.SignatureClassifications => limits.MaxSignatureClassifications,
         PdfLimit.PageLabelLength => limits.MaxPageLabelLength,
+        PdfLimit.OutlineLength => limits.MaxOutlineLength,
         PdfLimit.ProfileDecode => limits.MaxProfileDecodeLength,
         PdfLimit.ImagePieces => limits.MaxImagePieces,
         _ => limits.MaxTrailerLength,
@@ -89,7 +90,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         var name = Name(limit);
         var ceiling = limit is PdfLimit.XRefSectionCount or PdfLimit.IndexEntries or PdfLimit.FilterChain or PdfLimit.RebuildReads
             or PdfLimit.ObjectStreamDecodes or PdfLimit.NestingDepth or PdfLimit.NestedLoads or PdfLimit.ContentCheck
-            or PdfLimit.SignatureClassifications or PdfLimit.ProfileDecode or PdfLimit.ImagePieces
+            or PdfLimit.SignatureClassifications or PdfLimit.ProfileDecode or PdfLimit.OutlineLength or PdfLimit.ImagePieces
             ? int.MaxValue
             : limit == PdfLimit.PageLabelLength ? PdfPageLabels.MaxStringLength : Array.MaxLength;
         return Bound(limit) >= ceiling
@@ -174,6 +175,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.ContentCheck => PdfDiagnosticCode.LimitContentCheck,
         PdfLimit.SignatureClassifications => PdfDiagnosticCode.LimitSignatureClassification,
         PdfLimit.PageLabelLength => PdfDiagnosticCode.LimitPageLabel,
+        PdfLimit.OutlineLength => PdfDiagnosticCode.LimitOutline,
         PdfLimit.ProfileDecode => PdfDiagnosticCode.LimitProfileDecode,
         PdfLimit.ImagePieces => PdfDiagnosticCode.LimitImagePieces,
         _ => PdfDiagnosticCode.LimitTrailer,
@@ -195,6 +197,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.ContentCheck => nameof(PdfReaderLimits.MaxContentCheckLength),
         PdfLimit.SignatureClassifications => nameof(PdfReaderLimits.MaxSignatureClassifications),
         PdfLimit.PageLabelLength => nameof(PdfReaderLimits.MaxPageLabelLength),
+        PdfLimit.OutlineLength => nameof(PdfReaderLimits.MaxOutlineLength),
         PdfLimit.ProfileDecode => nameof(PdfReaderLimits.MaxProfileDecodeLength),
         PdfLimit.ImagePieces => nameof(PdfReaderLimits.MaxImagePieces),
         _ => nameof(PdfReaderLimits.MaxTrailerLength),

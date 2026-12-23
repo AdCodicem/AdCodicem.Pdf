@@ -118,6 +118,26 @@
       "description": "The catalog's /PageLayout, as written: SinglePage, OneColumn, TwoColumnLeft and the others.",
       "type": "string"
     },
+    "outline": {
+      "description": "The document's bookmarks (PdfDocument.Outline); absent where the document is encrypted.",
+      "type": "object",
+      "required": [
+        "count",
+        "depth"
+      ],
+      "properties": {
+        "count": {
+          "description": "How many bookmarks it has, at every level.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "depth": {
+          "description": "How many levels they fill: 0 for none, 1 where none has another below it.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "attachments": {
       "description": "The files the document carries at every level, as adpdf attachments list numbers them; absent where the document is encrypted.",
       "type": "object",

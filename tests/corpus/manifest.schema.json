@@ -778,6 +778,7 @@
               "limit.nested-loads",
               "limit.page-label",
               "limit.profile-decode",
+              "limit.outline",
               "limit.image-pieces",
               "limit.content-check",
               "limit.signature-classification",
@@ -800,7 +801,8 @@
               "pages.repeats-cut",
               "attachment.related-files-ignored",
               "attachment.tree-entries-ignored",
-              "names.tree-entries-ignored"
+              "names.tree-entries-ignored",
+              "outline.items-ignored"
             ]
           },
           "uniqueItems": true
@@ -1175,6 +1177,12 @@
           "type": "integer",
           "description": "How many bytes the document's color profiles may decode to while an operation compares them.",
           "exclusiveMinimum": 268435456,
+          "maximum": 2147483647
+        },
+        "maxOutlineLength": {
+          "type": "integer",
+          "description": "How many characters the document's outline may hold when it is read as a value.",
+          "exclusiveMinimum": 134217728,
           "maximum": 2147483647
         },
         "maxImagePieces": {

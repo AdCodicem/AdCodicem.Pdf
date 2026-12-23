@@ -37,7 +37,11 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     private readonly PdfDocument _document;
 
     /// <summary>The file specifications whose related files were reported, so that a listing made again reports none twice.</summary>
-    private readonly FileSet _reportedRelated = new();
+    /// <remarks>
+    /// One written directly is known by what an edit of its holder keeps — the holder's object, its embedded file and its
+    /// name —, its dictionary being copied by each (#1020).
+    /// </remarks>
+    private readonly HashSet<(PdfObjectId Specification, PdfObjectId? Embedded, string? Name)> _reportedRelated = [];
 
     /// <summary>The embedded files whose streamed decoding reported a fault, so that reading one again reports none twice.</summary>
     private readonly HashSet<PdfStreamData> _reportedFaults = new(ReferenceEqualityComparer.Instance);
@@ -141,26 +145,101 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     public PdfAttachment Add(PdfAttachmentSpec spec)
     {
         ArgumentNullException.ThrowIfNull(spec);
+        return Add([spec], nameof(spec))[0];
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<PdfAttachment> AddRange(IEnumerable<PdfAttachmentSpec> specs)
+    {
+        ArgumentNullException.ThrowIfNull(specs);
+
+        // Read whole first: what the sequence does as it is read, an edit of the document among it, comes before the edit.
+        PdfAttachmentSpec[] files = [.. specs];
+
+        foreach (var spec in files)
+        {
+            if (spec is null)
+            {
+                throw new ArgumentException("The files hold a null specification.", nameof(specs));
+            }
+        }
+
+        _document.ThrowIfDisposed();
+        return files.Length == 0 ? [] : Add(files, nameof(specs));
+    }
+
+    /// <summary>
+    /// Attaches <paramref name="specs"/>, one at least, to the document in one edit: the tree is written, the attachments listed
+    /// and the change set marked once, whatever their number (#1005).
+    /// </summary>
+    private PdfAttachment[] Add(PdfAttachmentSpec[] specs, string parameter)
+    {
         var catalogId = CatalogId();
         var catalog = Catalog();
-        ThrowIfClaimBroken(spec, spec.Relationship, associated: spec.Relationship is not null);
-        var pairs = Tree(catalog);
-        var key = Key(spec, pairs);
 
-        return Edit(() =>
+        foreach (var spec in specs)
         {
-            var file = WriteFile(spec, spec.Relationship);
-            pairs.Add((key, file));
+            ThrowIfClaimBroken(spec, spec.Relationship, associated: spec.Relationship is not null);
+        }
+
+        var pairs = Tree(catalog);
+        var keys = Keys(specs, pairs, parameter);
+        var added = new PdfAttachment[specs.Length];
+
+        _ = Edit(() =>
+        {
+            var files = new Dictionary<PdfObjectId, int>(specs.Length);
+            var associated = new List<PdfReference>();
+
+            for (var i = 0; i < specs.Length; i++)
+            {
+                var file = WriteFile(specs[i], specs[i].Relationship);
+                files.Add(file.Id, i);
+                pairs.Add((keys[i], file));
+
+                if (specs[i].Relationship is not null)
+                {
+                    associated.Add(file);
+                }
+            }
+
             WriteTree(catalogId, pairs);
 
-            if (spec.Relationship is not null)
+            if (associated.Count > 0)
             {
-                EditArray(new Place(catalogId), AF, array => array.Add(file));
+                EditArray(new Place(catalogId), AF, array =>
+                {
+                    foreach (var file in associated)
+                    {
+                        array.Add(file);
+                    }
+                });
             }
 
             Withdraw();
-            return Listed(file.Id, PdfAttachmentLevel.Document);
+
+            // The tree lists each file once at the document's level; a page that names the catalog as an annotation lists the
+            // catalog's /AF again, at another.
+            var listed = 0;
+
+            foreach (var attachment in List())
+            {
+                if (attachment.Level == PdfAttachmentLevel.Document && attachment.Id is { } id && files.TryGetValue(id, out var at))
+                {
+                    added[at] = attachment;
+                    listed++;
+                }
+            }
+
+            if (listed < added.Length)
+            {
+                throw Unlisted();
+            }
+
+            return added[0];
         });
+
+        return added;
     }
 
     /// <inheritdoc/>
@@ -758,9 +837,15 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             }
         }
 
-        // Only an edit the listing cannot see ends here: a catalog no edit reached, an array of files a page names as its annotations.
-        return elsewhere ?? throw new InvalidOperationException("The attachment written is not listed: the document's structure keeps it out of reach.");
+        return elsewhere ?? throw Unlisted();
     }
+
+    /// <summary>
+    /// What an edit the listing cannot see throws, undone: a catalog no edit reached, an array of files a page names as its
+    /// annotations.
+    /// </summary>
+    private static InvalidOperationException Unlisted() =>
+        new("The attachment written is not listed: the document's structure keeps it out of reach.");
 
     /// <summary>
     /// Says what a <c>FileAttachment</c> annotation over <paramref name="area"/>, without appearance, would break — the version
@@ -906,37 +991,54 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         return pairs;
     }
 
-    /// <summary>Gives the key <paramref name="spec"/> takes, renamed or refused as it asks when the tree holds it.</summary>
-    private static PdfString Key(PdfAttachmentSpec spec, List<(PdfString Key, PdfObject Value)> pairs)
+    /// <summary>
+    /// Gives the key each file of <paramref name="specs"/> takes, in order, renamed or refused as it asks when the tree, or a
+    /// file before it, holds it: two keys are one where they read alike, a language escape left out.
+    /// </summary>
+    private static PdfString[] Keys(PdfAttachmentSpec[] specs, List<(PdfString Key, PdfObject Value)> pairs, string parameter)
     {
-        var text = spec.Key ?? spec.FileName;
-        var held = new HashSet<string>(pairs.Count, StringComparer.Ordinal);
+        var held = new HashSet<string>(pairs.Count + specs.Length, StringComparer.Ordinal);
 
-        foreach (var (key, _) in pairs)
+        foreach (var (own, _) in pairs)
         {
-            _ = held.Add(key.ToText());
+            _ = held.Add(own.ToText());
         }
 
-        if (!held.Contains(text))
-        {
-            return PdfString.FromText(text);
-        }
+        var keys = new PdfString[specs.Length];
 
-        if (spec.Collision == PdfAttachmentCollision.Refuse)
-        {
-            throw new ArgumentException($"The document holds an attachment under the key {text} already.", nameof(spec));
-        }
+        // The suffix each text was last renamed with: those below it are held, so that many files of one name search once.
+        var suffixes = new Dictionary<string, int>(StringComparer.Ordinal);
 
-        // The tree's keys bound the search: past their count, one suffix at least names nothing.
-        for (var suffix = 2; ; suffix++)
+        for (var i = 0; i < specs.Length; i++)
         {
-            var renamed = string.Create(CultureInfo.InvariantCulture, $"{text}~{suffix}");
+            var text = specs[i].Key ?? specs[i].FileName;
+            var key = PdfString.FromText(text);
+            var read = key.ToText();
 
-            if (!held.Contains(renamed))
+            if (!held.Add(read))
             {
-                return PdfString.FromText(renamed);
+                if (specs[i].Collision == PdfAttachmentCollision.Refuse)
+                {
+                    throw new ArgumentException($"The document holds an attachment under the key {text} already.", parameter);
+                }
+
+                // The keys held bound the search: past their count, one suffix at least names nothing.
+                var suffix = suffixes.GetValueOrDefault(read, 1);
+
+                do
+                {
+                    suffix++;
+                    key = PdfString.FromText(string.Create(CultureInfo.InvariantCulture, $"{text}~{suffix}"));
+                }
+                while (!held.Add(key.ToText()));
+
+                suffixes[read] = suffix;
             }
+
+            keys[i] = key;
         }
+
+        return keys;
     }
 
     /// <summary>
@@ -1429,16 +1531,19 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             var stream = Content(specification);
             var parameters = stream?.Dictionary.GetDictionary(Params);
             var text = key?.ToText();
-            var relationship = specification.GetName(AFRelationship) is { } name && PdfAssociatedFileRelationship.TryCreate(name.Value, out var related)
+            var relationship = specification.GetName(AFRelationship) is { } relation && PdfAssociatedFileRelationship.TryCreate(relation.Value, out var related)
                 ? related
                 : (PdfAssociatedFileRelationship?)null;
 
-            if (specification.ContainsKey(RF) && collection._reportedRelated.Add(value, specification))
+            var name = Name(specification) ?? text;
+
+            if (specification.ContainsKey(RF)
+                && collection._reportedRelated.Add(value is PdfReference own ? (own.Id, null, null) : (place.Holder, EmbeddedId(specification), name ?? string.Empty)))
             {
                 _document.Diagnostics.Record(
                     PdfDiagnosticSeverity.Information,
                     PdfDiagnosticCode.AttachmentRelatedFilesIgnored,
-                    $"The file specification of {Name(specification) ?? text ?? "an attachment"} gives related files (/RF), which are read as absent.");
+                    $"The file specification of {name ?? "an attachment"} gives related files (/RF), which are read as absent.");
             }
 
             var attachment = new PdfAttachment(specification, () => AttachmentReading.Open(_document, stream!, collection._reportedFaults))
@@ -1450,7 +1555,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 TreeKey = key,
                 Id = value is PdfReference reference ? reference.Id : null,
                 IsAssociated = associated,
-                FileName = Name(specification) ?? text ?? string.Empty,
+                FileName = name ?? string.Empty,
                 Description = specification.GetRaw(Desc).AsString()?.ToText(),
                 MimeType = stream?.Dictionary.GetName(PdfName.Subtype)?.Value,
                 Size = parameters.GetRaw(PdfName.Size).AsInteger() is >= 0 and var size ? size : null,

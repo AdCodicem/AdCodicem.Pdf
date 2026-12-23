@@ -241,7 +241,7 @@ public sealed class UpdateMetadataTests
     {
         var input = WithInfo("/Title (T)", Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:title><rdf:Alt><rdf:li xml:lang="x-default">T</rdf:li></rdf:Alt></dc:title></rdf:Description>"""));
         using var document = new PdfReader().Open(input);
-        document.SetInfo(null);
+        document.RemoveInfo();
 
         var (_, output) = Save(document, Incremental);
 
