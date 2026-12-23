@@ -523,6 +523,9 @@ public class ResourceUsageTests
     [InlineData("chains of references", true)]
     [InlineData("content cut within a name, again and again", false)]
     [InlineData("a group parsed again for each page", true)]
+    [InlineData("a group that is a stream parsed again for each page", true)]
+    [InlineData("filter parameters parsed again for each page", true)]
+    [InlineData("a form's subtype parsed again for each page", true)]
     [InlineData("fonts of no content met one by one", true)]
     [InlineData("fonts that each keep one entry", true)]
     public void Work_repeated_over_a_shared_object_is_bounded(string shape, bool stopped)
@@ -572,13 +575,17 @@ public class ResourceUsageTests
                 page = $"/Contents 3 0 R /Resources << /ExtGState << {Repeated(10 * many, i => $"/N{i} 5 0 R ")}>> >>";
                 builder.WithObject(5, "<< >>");
                 break;
-            case "a group parsed again for each page":
+            case var again when again.EndsWith("parsed again for each page", StringComparison.Ordinal):
                 // Between two pages, their hundred empty pieces put it out of a cache of sixty-four.
-                builder.WithObject(3, $"<< /S /Transparency /X [{Repeated(100_000, _ => "0 ")}] >>");
-                (pages, page) = (200, $"/Contents [{Repeated(100, i => $"{10 + i} 0 R ")}] /Group 3 0 R /Resources << /Font << /A 4 0 R >> >>");
+                var large = $"/X [{Repeated(100_000, _ => "0 ")}]";
+                builder.WithObject(3, again.Contains("stream", StringComparison.Ordinal) ? Stream(large, new string(' ', 300_000)) : $"<< {large} >>")
+                    .WithObject(9, Stream(again.StartsWith("filter", StringComparison.Ordinal) ? "/Filter [/ASCIIHexDecode /FlateDecode] /DecodeParms [null 3 0 R]" : "", again.StartsWith("filter", StringComparison.Ordinal) ? "789C030000000001>" : "/A"));
+                pages = 200;
+                page = $"/Contents [{Repeated(100, i => $"{200 + i} 0 R ")} 9 0 R] {(again.StartsWith("a group", StringComparison.Ordinal) ? "/Group 3 0 R" : "")}";
+
                 for (var i = 0; i < 100; i++)
                 {
-                    builder.WithObject(10 + i, "null");
+                    builder.WithObject(200 + i, "null");
                 }
 
                 break;
@@ -616,10 +623,12 @@ public class ResourceUsageTests
 
         for (var i = 0; i < pages; i++)
         {
-            builder.WithObject(10_000 + i, $"<< /Type /Page /Parent 2 0 R {page} >>");
+            // Its own form, where each page's is followed.
+            var own = shape.StartsWith("a form", StringComparison.Ordinal) ? "/Resources << /XObject << /A << /Subtype 3 0 R >> >> >>" : "";
+            builder.WithObject(10_000 + i, $"<< /Type /Page /Parent 2 0 R {page} {own} >>");
         }
 
-        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = shape.StartsWith("a group", StringComparison.Ordinal) ? 64 : 8192, Limits = new PdfReaderLimits { MaxContentCheckLength = 60_000_000 } }).Open(builder.BuildClassic(rootNumber: 1));
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = shape.Contains("parsed again", StringComparison.Ordinal) ? 64 : 8192, Limits = new PdfReaderLimits { MaxContentCheckLength = 60_000_000 } }).Open(builder.BuildClassic(rootNumber: 1));
         var output = new MemoryStream();
         var before = GC.GetAllocatedBytesForCurrentThread();
 

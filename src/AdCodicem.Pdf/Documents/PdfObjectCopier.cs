@@ -626,19 +626,18 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// null in place of an object is not what the file holds.
     /// </summary>
     /// <exception cref="PdfLimitExceededException">The guard cut a read.</exception>
-    public PdfObject Read(PdfObjectId id) => ReadWeighed(id, out _);
-
-    /// <summary>Reads object <paramref name="id"/> as <see cref="Read"/> does, and tells what that took: the data
-    /// it decoded, and <see cref="ParsingCost"/> for each byte it parsed; nothing where the cache answers.</summary>
-    /// <exception cref="PdfLimitExceededException">The guard cut a read.</exception>
-    public PdfObject ReadWeighed(PdfObjectId id, out long cost)
+    public PdfObject Read(PdfObjectId id)
     {
-        var (parsed, decoded) = (_reader.ParsedLength, _reader.ObjectStreamsDecodedLength);
         var value = _document.GetObject(id);
         DocumentRewriter.ThrowIfCut(_reader, _cuts);
-        cost = (ParsingCost * (_reader.ParsedLength - parsed)) + _reader.ObjectStreamsDecodedLength - decoded;
         return value;
     }
+
+    /// <summary>
+    /// Gets what loading the document's objects took so far, whoever asked for them: the data decoded, and
+    /// <see cref="ParsingCost"/> for each byte parsed; nothing for one the cache answered.
+    /// </summary>
+    public long LoadingCost => (ParsingCost * _reader.ParsedLength) + _reader.ObjectStreamsDecodedLength;
 
     /// <summary>
     /// Reads object <paramref name="id"/> of the source as the copy writes it: a holder of content with the resources

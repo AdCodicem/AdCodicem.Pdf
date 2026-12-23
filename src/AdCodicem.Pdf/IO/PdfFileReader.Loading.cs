@@ -582,7 +582,7 @@ internal sealed partial class PdfFileReader
                     }
                 }
 
-                ParsedLength += Math.Max(0, parser.Position - (parsed is PdfStream read ? read.Data.Length : 0));
+                ParsedLength += parsed is PdfStream read ? Math.Clamp(read.Data.Position - offset, 0, parser.Position) : parser.Position;
                 var lengthFault = parser.LengthFault;
 
                 // Each object the index places in a long run of comment lines would otherwise read every line after it for what
@@ -3123,6 +3123,7 @@ internal sealed partial class PdfFileReader
             pastLength = -1;
             nesting = default;
             streamAt = -1;
+            LastParsedLength = 0;
 
             if (index < 0 || index >= _numbers.Length || _numbers[index] != expectedNumber)
             {

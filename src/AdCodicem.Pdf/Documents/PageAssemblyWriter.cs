@@ -748,7 +748,7 @@ internal static class PageAssemblyWriter
                     if (built.Settings.Pruning == ResourcePruning.Every ||
                         (built.Settings.Pruning == ResourcePruning.Partial && pages.Length < list.Count))
                     {
-                        copier.Resources = new PdfResourceUsage(copier, document.Catalog?.GetRaw(PdfName.Get("AcroForm")), document.Reader.Guard, entries, several ? p : null);
+                        copier.Resources = new PdfResourceUsage(copier, document.Catalog?.GetRaw(PdfName.Get("AcroForm")) ?? PdfNull.Instance, document.Reader.Guard, entries, several ? p : null);
                     }
 
                     var associated = signatures.Prepare(p, copier, writer);

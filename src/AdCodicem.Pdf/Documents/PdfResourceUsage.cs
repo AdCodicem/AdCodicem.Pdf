@@ -45,7 +45,7 @@ namespace AdCodicem.Pdf.Documents;
 /// and decoded, an object parsed again, a decoder set up, an entry listed, looked up or written again. What many holders share is listed and followed once.
 /// </para>
 /// </remarks>
-internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, PdfLimitGuard guard, List<PdfOperationEntry> entries, int? part)
+internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, PdfLimitGuard guard, List<PdfOperationEntry> entries, int? part = null)
 {
     /// <summary>
     /// The most <see cref="_spread"/> holds, a name counted as its length and <see cref="NameCost"/>. Real content holds a few
@@ -140,6 +140,9 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     /// <summary>What the scan read, decoded and listed, against <see cref="PdfReaderLimits.MaxContentCheckLength"/>.</summary>
     private long _weighed;
 
+    /// <summary>What loading objects had taken when it was last weighed: what the copy itself loads between two pages is not.</summary>
+    private long _loading;
+
     private readonly long _bound = guard.Bound(PdfLimit.ContentCheck) is var bound and < int.MaxValue ? bound : long.MaxValue;
 
     /// <summary>The direct values left to weigh of a resource.</summary>
@@ -149,6 +152,9 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     private long _position;
 
     private bool _stopped;
+
+    /// <summary>What a default appearance is read under: it gives no resource, so that every name it holds reaches further.</summary>
+    private readonly Holder _nowhere = new(default, new PdfDictionary(), []);
 
     /// <summary>Whether the content of the page being pruned was reported not read whole.</summary>
     private bool _reported;
@@ -173,15 +179,16 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
 
         _page = index;
         _reported = false;
+        _loading = copier.LoadingCost;
 
         (_listed, _listedBefore) = (_listedBefore, _listed);
         _listed.Clear();
         _holders.Clear();
         _queue.Clear();
         var root = Hold(default, page);
-        Contents(root, page.GetRaw(PdfName.Contents));
-        Space(Load(page.GetRaw(Group), out _) is PdfDictionary group ? group.GetRaw(CS) : null);
-        Annotations(page.GetRaw(PdfName.Annots));
+        Contents(root, Raw(page, PdfName.Contents));
+        Space(Load(Raw(page, Group), out _) is PdfDictionary group ? Raw(group, CS) : PdfNull.Instance);
+        Annotations(Raw(page, PdfName.Annots));
         Follow();
 
         if (_stopped)
@@ -286,27 +293,27 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
         }
         else if (category == Shading || (category == PdfName.XObject && dictionary.GetRaw(PdfName.Subtype)?.Resolve() is PdfName subtype && subtype == Image))
         {
-            Space(dictionary.GetRaw(ColorSpace));
+            Space(Raw(dictionary, ColorSpace));
         }
         else if (loaded is PdfStream content && (category == PdfName.XObject || category == Pattern))
         {
             if (Enter(id, dictionary) is { } holder)
             {
                 Scan(holder, content);
-                Space(Load(dictionary.GetRaw(Group), out _) is PdfDictionary group ? group.GetRaw(CS) : null);
+                Space(Load(Raw(dictionary, Group), out _) is PdfDictionary group ? Raw(group, CS) : PdfNull.Instance);
             }
         }
         else if (category == Pattern)
         {
-            Kept(ExtGState, dictionary.GetRaw(ExtGState));
-            Kept(Shading, dictionary.GetRaw(Shading));
+            Kept(ExtGState, Raw(dictionary, ExtGState));
+            Kept(Shading, Raw(dictionary, Shading));
         }
         else if (category == ExtGState)
         {
-            Kept(PdfName.XObject, Load(dictionary.GetRaw(SMask), out _) is PdfDictionary mask ? mask.GetRaw(G) : null);
-            Kept(PdfName.Font, Load(dictionary.GetRaw(PdfName.Font), out _) is PdfArray { Count: > 0 } font ? font[0] : null);
+            Kept(PdfName.XObject, Load(Raw(dictionary, SMask), out _) is PdfDictionary mask ? Raw(mask, G) : PdfNull.Instance);
+            Kept(PdfName.Font, Load(Raw(dictionary, PdfName.Font), out _) is PdfArray { Count: > 0 } font ? font[0] : PdfNull.Instance);
         }
-        else if (category == PdfName.Font && Load(dictionary.GetRaw(CharProcs), out _) is PdfDictionary glyphs && Enter(id, dictionary) is { } type3)
+        else if (category == PdfName.Font && Load(Raw(dictionary, CharProcs), out _) is PdfDictionary glyphs && Enter(id, dictionary) is { } type3)
         {
             Weigh(glyphs.Count * (long)EntryCost);
 
@@ -322,16 +329,16 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
         }
     }
 
-    private void Kept(PdfName category, PdfObject? value)
+    private void Kept(PdfName category, PdfObject value)
     {
-        if (value is not null)
+        if (value is not PdfNull)
         {
             _queue.Enqueue((category, value));
         }
     }
 
     /// <summary>Has the appearances of the annotations of a page followed: each a form, or a dictionary of them by state.</summary>
-    private void Annotations(PdfObject? value)
+    private void Annotations(PdfObject value)
     {
         if (Load(value, out _, once: PdfName.Annots) is not PdfArray annotations)
         {
@@ -342,7 +349,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
 
         for (var i = 0; i < annotations.Count && !_stopped; i++)
         {
-            if (Load(annotations[i], out _, once: AP) is not PdfDictionary annotation || annotation.GetRaw(AP) is not { } given)
+            if (Load(annotations[i], out _, once: AP) is not PdfDictionary annotation || Raw(annotation, AP) is var given && given is PdfNull)
             {
                 continue;
             }
@@ -386,16 +393,16 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     /// </summary>
     private void DefaultAppearance(PdfDictionary annotation)
     {
-        for (var field = annotation; field is not null; field = Load(field.GetRaw(PdfName.Parent), out _, once: DA) as PdfDictionary)
+        for (var field = annotation; field is not null; field = Load(Raw(field, PdfName.Parent), out _, once: DA) as PdfDictionary)
         {
-            if (Load(field.GetRaw(DA), out _) is PdfString own)
+            if (Load(Raw(field, DA), out _) is PdfString own)
             {
                 Appearance(own);
                 return;
             }
         }
 
-        if (Load(form, out _, once: DA) is PdfDictionary fields && Load(fields.GetRaw(DA), out _) is PdfString shared)
+        if (Load(form, out _, once: DA) is PdfDictionary fields && Load(Raw(fields, DA), out _) is PdfString shared)
         {
             Appearance(shared);
         }
@@ -404,13 +411,13 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     private void Appearance(PdfString value)
     {
         Weigh(value.Length);
-        _ = Names(null, value.Bytes.Span);
+        _ = Names(_nowhere, value.Bytes.Span);
     }
 
     /// <summary>Has the names a color space names another by kept wherever they are met: an image's, or one of the resources'.</summary>
-    private void Space(PdfObject? value)
+    private void Space(PdfObject value)
     {
-        for (var depth = 0; depth < MaxSpaceDepth && value is not null; depth++)
+        for (var depth = 0; depth < MaxSpaceDepth; depth++)
         {
             switch (Load(value, out _))
             {
@@ -420,8 +427,8 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
                 case PdfArray { Count: > 1 } array when Load(array[0], out _) is PdfName family:
                     value = family == Indexed || family == I || family == Pattern ? array[1]
                         : (family == Separation || family == DeviceN) && array.Count > 2 ? array[2]
-                        : family == IccBased && Load(array[1], out _) is PdfStream profile ? profile.Dictionary.GetRaw(Alternate)
-                        : null;
+                        : family == IccBased && Load(array[1], out _) is PdfStream profile ? Raw(profile.Dictionary, Alternate)
+                        : PdfNull.Instance;
                     break;
                 default:
                     return;
@@ -439,29 +446,26 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     /// </summary>
     private Holder Hold(PdfObjectId id, PdfDictionary holder)
     {
-        var resources = Load(holder.GetRaw(PdfName.Resources), out _) as PdfDictionary;
+        var resources = Load(Raw(holder, PdfName.Resources), out _) as PdfDictionary ?? new PdfDictionary();
         var categories = new List<Category>(CategoryNames.Length);
         Weigh(HolderCost);
 
-        if (resources is not null)
+        foreach (var (key, value) in resources)
         {
-            foreach (var (key, value) in resources)
+            if (_stopped)
             {
-                if (_stopped)
-                {
-                    break;
-                }
+                break;
+            }
 
-                if (Array.IndexOf(CategoryNames, key) >= 0 && List(key, value) is { } category)
-                {
-                    // A bit each, and what is written of it as it is kept.
-                    Weigh(HeldCategoryCost + category.Count);
-                    categories.Add(category);
-                }
-                else
-                {
-                    Weigh(WeightOf(key, value));
-                }
+            if (Array.IndexOf(CategoryNames, key) >= 0 && List(key, value) is { } category)
+            {
+                // A bit each, and what is written of it as it is kept.
+                Weigh(HeldCategoryCost + category.Count);
+                categories.Add(category);
+            }
+            else
+            {
+                Weigh(WeightOf(key, value));
             }
         }
 
@@ -509,7 +513,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     }
 
     /// <summary>Scans the content <paramref name="value"/> gives <paramref name="holder"/>: a stream, or an array of them read as one.</summary>
-    private void Contents(Holder holder, PdfObject? value)
+    private void Contents(Holder holder, PdfObject value)
     {
         switch (Load(value, out _))
         {
@@ -560,7 +564,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
 
         copier.Check();
         _position = stream.Data.Position;
-        Weigh(stream.Data.Length + (DecodingCost * (1L + (Load(stream.Dictionary.GetRaw(PdfName.Filter), out _) is PdfArray filters ? filters.Count : 1))));
+        Weigh(stream.Data.Length + (DecodingCost * (1L + (Load(Raw(stream.Dictionary, PdfName.Filter), out _) is PdfArray filters ? filters.Count : 1))));
 
         // Weighed before it is decoded: a stream begun within the bound is decoded whole.
         if (_stopped)
@@ -599,10 +603,10 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     }
 
     /// <summary>Keeps the resources of <paramref name="holder"/> whose name follows a solidus of <paramref name="data"/>.</summary>
-    /// <param name="holder">What the content is read under; null for names kept wherever they are met.</param>
+    /// <param name="holder">What the content is read under.</param>
     /// <param name="data">The content.</param>
     /// <returns>Whether the data ends in a name.</returns>
-    private bool Names(Holder? holder, ReadOnlySpan<byte> data)
+    private bool Names(Holder holder, ReadOnlySpan<byte> data)
     {
         // A name longer than any resource's selects none of them: only where it may reach further is it read whole.
         Span<byte> bytes = stackalloc byte[128];
@@ -652,13 +656,9 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     }
 
     /// <summary>Keeps the resources <paramref name="name"/> selects: a page's are its own; any other holder's may lie further.</summary>
-    private void Named(Holder? holder, ReadOnlySpan<char> name)
+    private void Named(Holder holder, ReadOnlySpan<char> name)
     {
-        if (holder is null)
-        {
-            Reaching(name);
-        }
-        else if (!Keep(holder, name) && !ReferenceEquals(holder, _holders[0]) && !holder.Holds(name))
+        if (!Keep(holder, name) && !ReferenceEquals(holder, _holders[0]) && !holder.Holds(name))
         {
             Reaching(name);
         }
@@ -779,13 +779,16 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     }
 
     /// <summary>
-    /// Counts <paramref name="weight"/> against the bound, and ends the pruning of the part where that spends it, the guard
+    /// Counts <paramref name="weight"/> against the bound, with what loading objects took since the last time — whatever asked
+    /// for them, a filter's parameters included: one many pages share is parsed again wherever the cache let it go —, and ends the pruning of the part where that spends it, the guard
     /// reported at the content last read.
     /// </summary>
     /// <exception cref="PdfLimitExceededException">The document asked to throw at a guard.</exception>
     private void Weigh(long weight)
     {
-        _weighed += weight;
+        var loading = copier.LoadingCost;
+        _weighed += weight + loading - _loading;
+        _loading = loading;
 
         if (_stopped || _weighed < _bound)
         {
@@ -853,7 +856,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
     /// What the value is followed as, where following it twice finds nothing more: null then for one that passes through an
     /// object followed so already, which is not read again.
     /// </param>
-    private PdfObject Load(PdfObject? value, out PdfObjectId id, PdfName? once = null)
+    private PdfObject Load(PdfObject value, out PdfObjectId id, PdfName? once = null)
     {
         id = default;
 
@@ -866,17 +869,18 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
             }
 
             id = reference.Id;
-            value = copier.ReadWeighed(id, out var cost);
-
-            // One many pages share is parsed again wherever the cache let it go between them.
-            Weigh(EntryCost + cost);
+            value = copier.Read(id);
+            Weigh(EntryCost);
         }
 
-        return value ?? PdfNull.Instance;
+        return value;
     }
 
+    /// <summary>Gives an entry as it is written, a missing one as the null it reads as.</summary>
+    private static PdfObject Raw(PdfDictionary dictionary, PdfName key) => dictionary.GetRaw(key) ?? PdfNull.Instance;
+
     /// <summary>What content is read under, and which of its resources it keeps.</summary>
-    private sealed class Holder(PdfObjectId id, PdfDictionary? resources, Category[] categories)
+    private sealed class Holder(PdfObjectId id, PdfDictionary resources, Category[] categories)
     {
         private readonly BitArray[] _kept = [.. categories.Select(category => new BitArray(category.Count))];
         private readonly int[] _counts = new int[categories.Length];
@@ -926,7 +930,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject? form, 
         /// </summary>
         public PdfDictionary? Pruned()
         {
-            if (resources is null || !Lacks())
+            if (!Lacks())
             {
                 return null;
             }
