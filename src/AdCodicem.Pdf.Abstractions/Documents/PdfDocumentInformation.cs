@@ -75,6 +75,14 @@ public sealed record PdfDocumentInformation
     /// <summary>Gets when the document was last modified (<c>/ModDate</c>, <c>xmp:ModifyDate</c>), or null for none.</summary>
     public DateTimeOffset? ModificationDate { get; init; }
 
+    /// <summary>Gives a builder that starts with nothing given.</summary>
+    /// <returns>The builder.</returns>
+    public static PdfDocumentInformationBuilder CreateBuilder() => new(new PdfDocumentInformation());
+
+    /// <summary>Gives a builder that starts from this information, which stays as it is.</summary>
+    /// <returns>The builder.</returns>
+    public PdfDocumentInformationBuilder ToBuilder() => new(this);
+
     /// <summary>Refuses a text that holds a lone surrogate, or a character XML cannot hold, naming it and where it is.</summary>
     private static string? Text(string? value, string name)
     {

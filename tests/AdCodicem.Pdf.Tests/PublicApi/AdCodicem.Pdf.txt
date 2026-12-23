@@ -6,17 +6,19 @@ namespace AdCodicem.Pdf.DependencyInjection
     public sealed class PdfServicesBuilder
     {
         public Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
-        public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureAssembler(System.Func<AdCodicem.Pdf.Documents.PdfAssemblyOptions, AdCodicem.Pdf.Documents.PdfAssemblyOptions> configure) { }
-        public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureReader(System.Func<AdCodicem.Pdf.Documents.PdfReaderOptions, AdCodicem.Pdf.Documents.PdfReaderOptions> configure) { }
-        public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureRepairer(System.Func<AdCodicem.Pdf.Repair.PdfRepairOptions, AdCodicem.Pdf.Repair.PdfRepairOptions> configure) { }
-        public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureValidator(System.Func<AdCodicem.Pdf.Validation.PdfValidatorOptions, AdCodicem.Pdf.Validation.PdfValidatorOptions> configure) { }
+        public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureAssembler(System.Action<AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder> configure) { }
+        public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureReader(System.Action<AdCodicem.Pdf.Documents.PdfReaderOptionsBuilder> configure) { }
+        public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureRepairer(System.Action<AdCodicem.Pdf.Repair.PdfRepairOptionsBuilder> configure) { }
+        public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureValidator(System.Action<AdCodicem.Pdf.Validation.PdfValidatorOptionsBuilder> configure) { }
     }
 }
 namespace AdCodicem.Pdf.Documents
 {
     public sealed class PdfAssembler : AdCodicem.Pdf.Documents.IPdfAssembler
     {
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public PdfAssembler(AdCodicem.Pdf.Documents.PdfAssemblyOptions? options = null) { }
+        public PdfAssembler(System.Action<AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder> configure) { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptions Options { get; }
         public AdCodicem.Pdf.Documents.IPdfAssemblyPlan Analyze(System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfAssemblyPart> parts, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
         public AdCodicem.Pdf.Documents.PdfOperationReport Write(AdCodicem.Pdf.Documents.IPdfAssemblyPlan plan, System.IO.Stream output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
@@ -83,7 +85,9 @@ namespace AdCodicem.Pdf.Documents
     }
     public sealed class PdfReader : AdCodicem.Pdf.Documents.IPdfReader
     {
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public PdfReader(AdCodicem.Pdf.Documents.PdfReaderOptions? options = null) { }
+        public PdfReader(System.Action<AdCodicem.Pdf.Documents.PdfReaderOptionsBuilder> configure) { }
         public AdCodicem.Pdf.Documents.PdfReaderOptions Options { get; }
         public AdCodicem.Pdf.Documents.PdfDocument Open(System.IO.Stream stream, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
         public AdCodicem.Pdf.Documents.PdfDocument Open(System.ReadOnlyMemory<byte> bytes, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
@@ -129,7 +133,9 @@ namespace AdCodicem.Pdf.Repair
     }
     public sealed class PdfRepairer : AdCodicem.Pdf.Repair.IPdfRepairer
     {
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public PdfRepairer(AdCodicem.Pdf.Repair.PdfRepairOptions? options = null) { }
+        public PdfRepairer(System.Action<AdCodicem.Pdf.Repair.PdfRepairOptionsBuilder> configure) { }
         public AdCodicem.Pdf.Repair.PdfRepairOptions Options { get; }
         public AdCodicem.Pdf.Repair.PdfRepairPlan Analyze(AdCodicem.Pdf.Documents.IPdfDocument document, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
         public AdCodicem.Pdf.Repair.PdfRepairReport Apply(AdCodicem.Pdf.Repair.IPdfRepairPlan plan, System.IO.Stream output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
@@ -140,7 +146,9 @@ namespace AdCodicem.Pdf.Validation
 {
     public sealed class PdfValidator : AdCodicem.Pdf.Validation.IPdfValidator
     {
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public PdfValidator(AdCodicem.Pdf.Validation.PdfValidatorOptions? options = null) { }
+        public PdfValidator(System.Action<AdCodicem.Pdf.Validation.PdfValidatorOptionsBuilder> configure) { }
         public AdCodicem.Pdf.Validation.PdfValidatorOptions Options { get; }
         public AdCodicem.Pdf.Validation.PdfValidationReport Validate(AdCodicem.Pdf.Documents.IPdfDocument document, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
     }
@@ -153,11 +161,15 @@ namespace Microsoft.Extensions.DependencyInjection
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddAdCodicemPdf(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration, System.Action<AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder>? configure = null) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfAssembler(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Documents.PdfAssemblyOptions? options = null) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfAssembler(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfAssembler(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder> configure) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfReader(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Documents.PdfReaderOptions? options = null) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfReader(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfReader(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Documents.PdfReaderOptionsBuilder> configure) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfRepairer(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Repair.PdfRepairOptions? options = null) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfRepairer(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfRepairer(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Repair.PdfRepairOptionsBuilder> configure) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfValidator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Validation.PdfValidatorOptions? options = null) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfValidator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfValidator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Validation.PdfValidatorOptionsBuilder> configure) { }
     }
 }

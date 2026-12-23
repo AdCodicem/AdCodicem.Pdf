@@ -192,6 +192,14 @@ public sealed record PdfSaveOptions
         }
     }
 
+    /// <summary>Gives a builder that starts from the defaults.</summary>
+    /// <returns>The builder.</returns>
+    public static PdfSaveOptionsBuilder CreateBuilder() => new(new PdfSaveOptions());
+
+    /// <summary>Gives a builder that starts from these options, which stay as they are.</summary>
+    /// <returns>The builder.</returns>
+    public PdfSaveOptionsBuilder ToBuilder() => new(this);
+
     /// <summary>
     /// Whether an incremental update writes the index again, as a repair's index remedies ask (ADR 62): a revision is
     /// appended even with no edit, and its section lists every object where the reader found it, so that the file written

@@ -39,6 +39,8 @@ by git - and which the tests use when they are present.
     python3 build_corpus.py --links            rebuild only the exhibits list, whose links LibreOffice writes
                                                relative, and its variant given a base URI (M06): needs LibreOffice,
                                                qpdf and requirements.txt
+    python3 build_corpus.py --metadata         rebuild only the archival report whose metadata pikepdf rewrote (M07),
+                                               from the committed one: needs qpdf and requirements.txt
 
 The referees are qpdf, whose `qpdf --check` is the verdict the integration tests hold every document to and whose
 `--json` gives each page's label (M06, record_page_labels), and, from
@@ -348,6 +350,27 @@ def derive_with_uri_base(source: Path, target: Path) -> None:
     with pikepdf.open(source) as pdf:
         pdf.Root.URI = pikepdf.Dictionary(Base=pikepdf.String(EXHIBITS_BASE))
         pdf.save(target)
+
+
+def derive_with_pikepdf_metadata(source: Path, target: Path) -> None:
+    """
+    Writes the document's metadata anew through pikepdf, its PDF/A-2b claim made again, as a script around pikepdf does:
+    each property element pikepdf adds declares its own namespace. No date nor tool name of pikepdf's is added.
+    """
+    import pikepdf
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    with pikepdf.open(source) as pdf:
+        info = pdf.docinfo
+        info["/Title"] = "Rapport d'audit"
+        info["/Author"] = "AdCodicem"
+        del pdf.Root.Metadata
+        with pdf.open_metadata(set_pikepdf_as_editor=False) as metadata:
+            metadata.load_from_docinfo(info)
+            metadata["pdfaid:part"] = "2"
+            metadata["pdfaid:conformance"] = "B"
+        pdf.save(target, deterministic_id=True)
 
 
 # ------------------------------------------------------------------------------------------ damage
@@ -1170,6 +1193,9 @@ def signed_then_update_size_wrong(source: Path, pki: dict) -> bytes:
 
 
 SIGNED_PREFIX = "documents/signed/"
+
+# The archival report whose metadata pikepdf wrote anew (M07, #1056).
+PIKEPDF_METADATA = "documents/archival/pikepdf-metadata-report-pdfa2b.pdf"
 
 # Where the exhibits list's relative links lead once a base is given: a host reserved for examples (RFC 2606).
 EXHIBITS_BASE = "https://dossiers.example.org/2026-0417/bordereau/"
@@ -2016,15 +2042,22 @@ def is_remote(entry: dict) -> bool:
     return entry.get("origin") == "remote"
 
 
+def is_pdf(entry: dict) -> bool:
+    """Whether the entry describes a PDF, the format of an entry that names none: qpdf and pyHanko judge no other."""
+    return entry.get("format", "pdf") == "pdf"
+
+
 def refresh_verdicts(entries: list[dict]) -> None:
     """
     Gives each document the referees' verdicts: qpdf's, recorded by the same command the integration tests run, and its
-    page labels, and pyHanko's revisions and signatures.
+    page labels, and pyHanko's revisions and signatures. A file of another format keeps its expectations as written.
     """
     for entry in entries:
         path = ROOT / entry["file"]
         if not path.exists():
             raise FileNotFoundError(f"{entry['file']} is in the manifest, but not in tests/corpus")
+        if not is_pdf(entry):
+            continue
         entry.setdefault("expect", {})["refereeCheckSucceeds"] = referee_check_succeeds(path)
         record_page_labels(entry, path)
         record_signatures(entry, path)
@@ -2052,9 +2085,8 @@ def write_manifest(versions: dict[str, str], entries: list[dict]) -> None:
 
     ours = sum(1 for entry in entries if is_ours(entry))
     remote = sum(1 for entry in entries if is_remote(entry))
-    committed = [path for path in ROOT.rglob("*.pdf")
-                 if not {"private", "remote"} & set(path.relative_to(ROOT).parts)]
-    total = sum(path.stat().st_size for path in committed)
+    total = sum((ROOT / entry["file"]).stat().st_size for entry in entries
+                if not is_remote(entry) and (ROOT / entry["file"]).exists())
     print(f"{len(entries)} documents: {ours} built here, {len(entries) - ours - remote} committed from elsewhere, "
           f"{remote} remote; {total / 1024 / 1024:.1f} MB committed")
     for name, version in versions.items():
@@ -2083,7 +2115,7 @@ def refresh_forms() -> int:
     filled = build_filled_forms(DOCUMENTS / "form" / "reportlab-subscription-form.pdf", versions)
     documents = replace_entries(documents, filled, lambda entry: is_ours(entry) and entry["file"].startswith(FILLED_PREFIX))
     for entry in documents:
-        if not is_remote(entry):
+        if not is_remote(entry) and is_pdf(entry):
             record_form_fields(entry, ROOT / entry["file"])
     write_manifest(versions, documents)
     return 0
@@ -2096,12 +2128,12 @@ MISSING_REMOTE = 3
 
 def refresh_remote() -> int:
     """
-    Records the referee's verdict on each remote document, from the file fetch_remote.py put in remote/. The
+    Records the referee's verdict on each remote PDF, from the file fetch_remote.py put in remote/. The
     verdict is written by this script, with the command the integration tests run, for the same reason as
     everywhere else in the corpus: an expectation nobody observed proves nothing.
     """
     manifest = read_manifest()
-    remote = [entry for entry in manifest["documents"] if is_remote(entry)]
+    remote = [entry for entry in manifest["documents"] if is_remote(entry) and is_pdf(entry)]
     fetched = [entry for entry in remote if (ROOT / entry["file"]).exists()]
     refresh_verdicts(fetched)
     write_manifest(manifest.get("producers", {}), manifest["documents"])
@@ -2109,7 +2141,7 @@ def refresh_remote() -> int:
     for entry in remote:
         if entry not in fetched:
             print(f"not fetched, verdict left as it was: {entry['file']}")
-    print(f"{len(fetched)} of {len(remote)} remote documents checked by the referee")
+    print(f"{len(fetched)} of {len(remote)} remote PDF documents checked by the referee")
     return MISSING_REMOTE if len(fetched) < len(remote) else 0
 
 
@@ -2117,6 +2149,8 @@ def make_entry(path: Path, table: bool = False, **fields) -> dict:
     """The manifest entry of a document this script wrote, its referees' verdicts and its structure read from the file."""
     entry = {"file": str(path.relative_to(ROOT)).replace(os.sep, "/"), "builtBy": BUILT_BY}
     entry.update(fields)
+    if not is_pdf(entry):
+        return entry
 
     # The cross-reference structure is read from the file written, never written by hand: the classic table named
     # where `table` asks for it, as the entries that name it always have.
@@ -2189,6 +2223,33 @@ def refresh_links() -> int:
     return 0
 
 
+def build_metadata_document(versions: dict[str, str]) -> dict:
+    """Writes the archival report whose metadata pikepdf rewrote, from the committed one, and returns its manifest entry."""
+    source = DOCUMENTS / "archival" / "libreoffice-report-pdfa2b.pdf"
+    target = ROOT / PIKEPDF_METADATA
+    derive_with_pikepdf_metadata(source, target)
+    return make_entry(target, title="Archival report whose metadata pikepdf wrote anew, each property declaring its namespace",
+                      useCase="archival", producer=versions["qpdf"], origin="derived",
+                      license="MIT (derived from our own document)",
+                      derivedFrom=derivation(source, derive_with_pikepdf_metadata),
+                      features=["pdf-a-2b", "xmp-metadata", "output-intent"],
+                      expect={"pages": page_count(target), "clean": True, "indexRebuilt": False,
+                              "requiredDiagnostics": [], "claimsConformance": "PDF/A-2b"})
+
+
+def refresh_metadata() -> int:
+    """
+    Rebuilds the archival report whose metadata pikepdf rewrote alone (`--metadata`), and replaces its entry where the
+    manifest holds it: nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    versions = dict(manifest.get("producers", {}))
+    write_manifest(versions, replace_entries(
+        manifest["documents"], [build_metadata_document(versions)],
+        lambda entry: is_ours(entry) and entry["file"] == PIKEPDF_METADATA))
+    return 0
+
+
 def refresh_damaged() -> int:
     """
     Rebuilds the damaged copies of other producers' documents and the damaged signed twin alone (`--damaged`), from
@@ -2232,6 +2293,8 @@ def main() -> int:
         return refresh_forms()
     if "--links" in sys.argv[1:]:
         return refresh_links()
+    if "--metadata" in sys.argv[1:]:
+        return refresh_metadata()
 
     manifest = read_manifest()
     kept = [entry for entry in manifest["documents"] if not is_ours(entry)]
@@ -2389,6 +2452,7 @@ def main() -> int:
     entries.extend(build_signed_documents(contract, versions))
     entries.extend(build_damaged_documents(entries + kept, versions))
     entries.extend(build_link_documents(versions))
+    entries.append(build_metadata_document(versions))
 
     # Every other document comes last, untouched but for the referee's verdict: it cannot be regenerated,
     # only attributed.

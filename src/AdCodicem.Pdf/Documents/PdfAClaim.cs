@@ -15,13 +15,15 @@ namespace AdCodicem.Pdf.Documents;
 /// claim is ASCII, so it is found by a scan of the packet's bytes rather than by an XML parser, in two passes each linear
 /// whatever the packet holds: the prefixes bound to the PDF/A identification namespace
 /// (<c>xmlns:p="http://www.aiim.org/pdfa/ns/id/"</c>), then each <c>:part</c> under one of them, as an attribute
-/// (<c>p:part="1"</c>) or an element (<c>&lt;p:part&gt;1&lt;</c>), the two forms producers write, the first giving a number
-/// counting. Other forms RDF allows read as no claim: a default namespace, an element with attributes, character
+/// (<c>p:part="1"</c>) or an element (<c>&lt;p:part&gt;1&lt;</c>), whose start tag may declare namespaces, as pikepdf
+/// declares the property's own, the forms producers write, the first giving a number
+/// counting. Other forms RDF allows read as no claim: a default namespace, an element with other attributes, character
 /// references, CDATA, UTF-32, and UTF-16 without a byte order mark that begins with white space. A claim missed so
 /// misses <see cref="PdfDiagnosticCode.WriteConformanceLost"/> when the caller asks for streams: left to
 /// <see cref="PdfCrossReferenceFormat.Auto"/>, a PDF/A-1 file, which has no cross-reference stream, gets a table all the same. Nothing is expanded or fetched, and nothing is allocated past the decoded packet but for a UTF-16 one, read
-/// through the low byte of each code unit. A claim in a comment or out of its binding's scope counts all the same: it keeps
-/// a document on a classic table, which every reader reads.
+/// through the low byte of each code unit. A claim in a comment, out of its binding's scope, or under a prefix its element
+/// binds again to another namespace, counts all the same: it keeps a document on a classic table, which every reader reads,
+/// and reports <see cref="PdfDiagnosticCode.WriteConformanceLost"/> where the caller asks for streams.
 /// A claim missed also lets a file be pinned on a page, or attached, where it would be refused (<see cref="PdfAttachmentCollection"/>).
 /// </para>
 /// <para>
@@ -41,6 +43,14 @@ internal static class PdfAClaim
     /// <summary>The longest prefix the scan follows: 64 bytes.</summary>
     /// <remarks>An internal bound: producers write <c>pdfaid</c>, or a few letters; a longer prefix is read as no binding.</remarks>
     private const int MaxPrefixLength = 64;
+
+    /// <summary>The longest run of namespace declarations read past in a <c>part</c> element's start tag: 1,024 bytes.</summary>
+    /// <remarks>
+    /// An internal bound: it keeps what a match reads bounded whatever quotes the packet nests, a declaration's value being
+    /// able to hold other <c>:part</c>s. A producer declares the property's own namespace there, in some fifty bytes; a longer
+    /// run is read as no claim.
+    /// </remarks>
+    private const int MaxDeclarationsLength = 1024;
 
     /// <summary>Gets the PDF/A identification namespace.</summary>
     internal static ReadOnlySpan<byte> PdfANamespace => "http://www.aiim.org/pdfa/ns/id/"u8;
@@ -243,11 +253,55 @@ internal static class PdfAClaim
         return after is [(byte)'"' or (byte)'\'', ..] ? Number(after[1..], after[0]) : 0;
     }
 
-    /// <summary>The number an element's text gives, after its start tag's <c>&gt;</c> and up to a <c>&lt;</c>, or 0.</summary>
+    /// <summary>
+    /// The number an element's text gives, after its start tag's <c>&gt;</c> and up to a <c>&lt;</c>, or 0: the start tag
+    /// holding nothing after the name but namespace declarations.
+    /// </summary>
     private static int ElementValue(ReadOnlySpan<byte> after)
     {
-        after = after.TrimStart(Spaces);
+        after = after[DeclarationsLength(after)..].TrimStart(Spaces);
         return after is [(byte)'>', ..] ? Number(after[1..], (byte)'<') : 0;
+    }
+
+    /// <summary>
+    /// The length of the namespace declarations — white space, <c>xmlns</c> or <c>xmlns:prefix</c>, <c>=</c>, a quoted
+    /// value — <paramref name="tag"/> begins with, those that end within <see cref="MaxDeclarationsLength"/> bytes.
+    /// </summary>
+    private static int DeclarationsLength(ReadOnlySpan<byte> tag)
+    {
+        tag = tag[..Math.Min(tag.Length, MaxDeclarationsLength)];
+        var length = 0;
+
+        while (true)
+        {
+            var rest = tag[length..];
+            var name = rest.TrimStart(Spaces);
+
+            if (name.Length == rest.Length || !name.StartsWith(Xmlns[..^1]))
+            {
+                return length;
+            }
+
+            var end = Xmlns.Length - 1;
+
+            if (end < name.Length && name[end] == ':')
+            {
+                while (end < name.Length && IsNameByte(name[end]))
+                {
+                    end++;
+                }
+            }
+
+            var value = name[end..].TrimStart(Spaces);
+
+            if (value is not [(byte)'=', ..] || value[1..].TrimStart(Spaces) is not [(byte)'"' or (byte)'\'', ..] quoted
+                || quoted[1..].IndexOf(quoted[0]) is not (var close and >= 0))
+            {
+                return length;
+            }
+
+            length = tag.Length - quoted.Length + close + 2;
+        }
     }
 
     /// <summary>

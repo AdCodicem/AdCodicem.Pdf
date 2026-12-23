@@ -50,7 +50,7 @@ internal sealed class PdfOptionsFactory<[DynamicallyAccessedMembers(DynamicallyA
     /// <inheritdoc/>
     /// <exception cref="InvalidOperationException">
     /// A <see cref="IConfigureOptions{TOptions}"/> or a <see cref="IPostConfigureOptions{TOptions}"/> is registered for the
-    /// options, or a step gave null.
+    /// options.
     /// </exception>
     /// <exception cref="OptionsValidationException">The options fail one of the validations.</exception>
     public TOptions Create(string name)

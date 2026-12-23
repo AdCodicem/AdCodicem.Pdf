@@ -158,6 +158,52 @@ class FetchRemoteTests(unittest.TestCase):
     def files_written(self) -> list[str]:
         return sorted(path.relative_to(self.root).as_posix() for path in self.root.rglob("*") if path.is_file())
 
+    # --- files of other formats ---------------------------------------------------------------------------
+
+    def image(self, data: bytes) -> dict:
+        entry = self.entry("photo", self.server.base + "/photo.jpg", data)
+        return {**entry, "file": "remote/test/photo.jpg", "format": "jpeg"}
+
+    def test_a_file_of_another_format_is_fetched_verified_and_refused_as_a_pdf_is(self) -> None:
+        data = b"\xff\xd8\xff\xd9"
+        target = self.root / "remote" / "test" / "photo.jpg"
+        for served, state in ((data + b"\0", "refused"), (b"\xff\xd8\xff\xda", "refused"), (data, "fetched")):
+            with self.subTest(served=served):
+                self.server.routes["/photo.jpg"] = (200, served)
+
+                code, output = self.run_fetch([self.image(data)])
+
+                self.assertEqual(code, 0 if state == "fetched" else 1)
+                self.assertRegex(output, rf"{state}\s+remote/test/photo\.jpg")
+                self.assertEqual(target.exists(), state == "fetched")
+        self.assertEqual(target.read_bytes(), data)
+
+    def test_a_file_s_extension_is_one_of_its_format_s(self) -> None:
+        for file, form in (("remote/test/photo.pdf", "jpeg"), ("remote/test/photo.jpg", None),
+                           ("remote/test/photo.jpg", "png"), ("remote/test/photo.gif", "gif"),
+                           ("remote/test/photo.jpg", ["jpeg"]), ("remote/test/photoxjpg", "jpeg")):
+            with self.subTest(file=file, form=form):
+                entry = {**self.image(b"x"), "file": file, "format": form}
+                if form is None:
+                    del entry["format"]
+                self.assertEqual(self.run_fetch([entry])[0], 2)
+
+    def test_the_formats_and_their_extensions_are_the_schema_s(self) -> None:
+        schema = Path(__file__).resolve().parents[1] / "manifest.schema.json"
+        document = json.loads(schema.read_text(encoding="utf-8"))["$defs"]["document"]
+        patterns = {}
+        for rule in document["allOf"]:
+            form = rule["if"].get("properties", {}).get("format", {}).get("const")
+            if form is not None:
+                patterns[form] = rule["then"]["properties"]["file"]["pattern"]
+
+        self.assertEqual(document["properties"]["format"]["enum"], list(fetch_remote.EXTENSIONS))
+        self.assertEqual(patterns.keys(), fetch_remote.EXTENSIONS.keys())
+        every = [extension for extensions in fetch_remote.EXTENSIONS.values() for extension in extensions]
+        for form, pattern in patterns.items():
+            admitted = {extension for extension in every if re.search(pattern, f"documents/scan/a.{extension}")}
+            self.assertEqual(admitted, set(fetch_remote.EXTENSIONS[form]), form)
+
     # --- a document fetched on its own ---------------------------------------------------------------------
 
     def test_a_document_is_fetched_once_and_then_found_present(self) -> None:

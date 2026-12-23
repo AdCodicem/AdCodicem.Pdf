@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
@@ -27,7 +28,17 @@ public sealed class PdfRepairer : IPdfRepairer
 
     /// <summary>Initializes a repairer.</summary>
     /// <param name="options">How to apply a plan; <see cref="PdfRepairOptions.Default"/> when null.</param>
+    // A null or a new() converts to a callback too: the options come first, so that a call that gives either stays one.
+    [OverloadResolutionPriority(1)]
     public PdfRepairer(PdfRepairOptions? options = null) => Options = options ?? PdfRepairOptions.Default;
+
+    /// <summary>Initializes a repairer with the options <paramref name="configure"/> builds.</summary>
+    /// <param name="configure">Sets how to apply a plan, from <see cref="PdfRepairOptions.Default"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
+    public PdfRepairer(Action<PdfRepairOptionsBuilder> configure)
+        : this(PdfRepairOptionsBuilder.Apply(PdfRepairOptions.Default, configure))
+    {
+    }
 
     /// <inheritdoc/>
     public PdfRepairOptions Options { get; }

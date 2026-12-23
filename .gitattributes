@@ -25,3 +25,7 @@ package-lock.json linguist-generated
 # The vendored Arlington PDF Model stays byte for byte what upstream publishes: its lock
 # (tools/AdCodicem.Pdf.Arlington/model/model.lock) holds each file's SHA-256, so no line ending is converted.
 tools/AdCodicem.Pdf.Arlington/model/** -text
+
+# The corpus's documents keep the bytes their manifest entry pins, an XML invoice's or an e-mail's line endings included.
+tests/corpus/documents/** -text
+tests/corpus/vendor/** -text

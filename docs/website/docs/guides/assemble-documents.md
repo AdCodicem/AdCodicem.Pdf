@@ -61,6 +61,12 @@ field its form goes under when the fields of two parts collide under `PdfFieldCo
 PdfAssemblyPart.FromFile("contract.pdf", new PdfAssemblyPartOptions { Title = "Contract", LabelPrefix = "C-" });
 ```
 
+The same, with a builder ([`PdfAssemblyPartOptionsBuilder`](../reference/api/AdCodicem.Pdf.Documents.PdfAssemblyPartOptionsBuilder.md)):
+
+```csharp
+PdfAssemblyPart.FromFile("contract.pdf", part => part.Titled("Contract").PrefixLabels("C-"));
+```
+
 ## Choose the policies
 
 `PdfAssemblyOptions` holds what the assembly does with what the parts disagree on, each checked as it is set:
@@ -130,6 +136,21 @@ var options = new PdfAssemblyOptions
         ModificationDate = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.FromHours(1)),
     },
 };
+```
+
+A builder ([`PdfAssemblyOptionsBuilder`](../reference/api/AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder.md)) sets what nests in the options through a callback of its own — the
+document information, the viewer preferences, the reader's and the save's options:
+
+```csharp
+var date = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.FromHours(1));
+var assembler = new PdfAssembler(options => options
+    .DescribedBy(information => information
+        .Titled("Dossier de plaidoirie")
+        .WrittenBy("Cabinet Martin")
+        .CreatedOn(date)
+        .ModifiedOn(date))
+    .ViewedWith(viewer => viewer.PrintDuplexLongEdge())
+    .SaveWith(save => save.WritePdf20()));
 ```
 
 To write a packet of your own — your own schemas, an identifier your system assigns —, give its bytes as `Metadata`: it
