@@ -104,12 +104,17 @@ internal static class NameTreeReader
         var skipped = 0;
         var repeated = 0;
 
+        var weigher = new Weigher(admit);
+
         if (root is not null)
         {
+            if (root is not PdfReference)
+            {
+                weigher.Weigh(root);
+            }
+
             pending.Push((root, null));
         }
-
-        var weigher = new Weigher(admit);
 
         while (pending.Count > 0 && !weigher.Ended)
         {

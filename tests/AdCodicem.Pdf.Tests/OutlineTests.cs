@@ -577,7 +577,7 @@ public class OutlineTests
         }
 
         objects[50] = $"({new string('t', 1000)})";
-        var limits = PdfReaderLimits.Default with { MaxOutlineLength = (50 * 210) + 4200 };
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = (50 * 210) + 5300 };
         using var document = Open(new PdfReaderOptions { Limits = limits }, "/Outlines << /First 6 0 R >>", objects);
 
         document.Outline.Count.Should().Be(50);
@@ -627,6 +627,8 @@ public class OutlineTests
     [InlineData("/C 7 0 R", "<< /K (@) >>")]
     [InlineData("/X (@)", "null")]
     [InlineData("/@ 0", "null")]
+    [InlineData("/Dest 7 0 R", "[(@)]")]
+    [InlineData("/A << /S /GoToE /T << /R /C /N (n) /T 7 0 R >> >>", "[(@)]")]
     [InlineData("/Dest (named)", "[3 0 R /Fit (@)]")]
     [InlineData("/Dest (named)", "<< /D 8 0 R /K (@) >>")]
     public void What_an_item_is_read_from_is_weighed_whatever_it_is(string entry, string own)
@@ -669,6 +671,34 @@ public class OutlineTests
             "<< /Title (T) /Dest /named >>");
 
         document.Outline.Count.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_name_tree_written_in_the_catalog_is_weighed()
+    {
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 1000 };
+        using var document = Open(
+            new PdfReaderOptions { Limits = limits },
+            $"/Outlines << /First 6 0 R >> /Names << /Dests << /Names [({new string('k', 1000)}) [3 0 R /Fit]] >> >>",
+            "<< /Title (T) /Dest (x) >>");
+
+        document.Outline.Count.Should().Be(0);
+    }
+
+    [Fact]
+    public void An_item_is_read_only_when_its_turn_comes()
+    {
+        // The first item weighs all the guard allows: the next, whose references loop, is not followed, nor reported.
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 1500 };
+        using var document = Open(
+            new PdfReaderOptions { Limits = limits },
+            "/Outlines << /First 6 0 R >>",
+            "<< /Title (T) /First 7 0 R /Next 8 0 R >>",
+            $"<< /Title ({new string('w', 1000)}) >>",
+            "8 0 R");
+
+        Shown(document.Outline).Should().Equal("0 T");
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitOutline);
     }
 
     [Fact]
@@ -741,7 +771,13 @@ public class OutlineTests
         Array.Fill(objects, "null");
         objects[0] = "<< /Title (Kept) /Next 7 0 R >>";
         objects[1] = "<< /Title (Cut) /Dest (absent) >>";
-        objects[3] = "9 0 R";
+
+        // The node after it, never reached, would report that its chain of references is cut.
+        for (var link = 0; link < 40; link++)
+        {
+            objects[3 + link] = $"{10 + link} 0 R";
+        }
+
         objects[2] = $"<< /Names [{key.Replace("@", text, StringComparison.Ordinal)} {value.Replace("@", text, StringComparison.Ordinal)}] >>";
         objects[44] = own.Replace("@", text, StringComparison.Ordinal);
         var limits = PdfReaderLimits.Default with { MaxOutlineLength = 1500 };

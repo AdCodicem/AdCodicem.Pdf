@@ -62,6 +62,7 @@ internal sealed class OutlineReader
     // What each object of its own was read as, one memo for each way of reading it.
     private readonly Dictionary<PdfObjectId, string?> _texts = [];
     private readonly Dictionary<PdfObjectId, PdfObject?> _scalars = [];
+    private readonly Dictionary<PdfObjectId, bool> _present = [];
     private readonly Dictionary<PdfObjectId, PdfRgbColor?> _colors = [];
     private readonly Dictionary<PdfObjectId, PdfOutlineTarget?> _destinationTargets = [];
     private readonly Dictionary<PdfObjectId, PdfOutlineTarget?> _actionTargets = [];
@@ -109,21 +110,29 @@ internal sealed class OutlineReader
     private void Walk(PdfObject first)
     {
         var visited = new HashSet<PdfObjectId>();
-        var pending = new Stack<(PdfObjectId Id, int Parent)>();
+        var pending = new Stack<(PdfReference Reference, int Parent)>();
         Push(pending, first, 0);
 
         while (pending.TryPop(out var next))
         {
             _document.Reader.Monitor.Check();
 
-            if (!visited.Add(next.Id))
+            // Followed here rather than as it is pushed: what it leads to is read, and weighed, one item at a time.
+            if (_chain.Holder(next.Reference) is not { } id)
+            {
+                // Read as null, which the document is told of.
+                _ = _chain.Value(next.Reference, null);
+                continue;
+            }
+
+            if (!visited.Add(id))
             {
                 _repeated++;
                 continue;
             }
 
             // Weighed whatever it is, before anything is made of it.
-            var read = _document.GetObject(next.Id);
+            var read = _document.GetObject(id);
             Weigh(read, 1);
             var source = read as PdfDictionary;
             var item = source is null ? null : Read(source, next.Parent);
@@ -156,20 +165,16 @@ internal sealed class OutlineReader
     }
 
     /// <summary>
-    /// Pushes the item <paramref name="value"/> refers to, under <paramref name="parent"/>, keyed by the object holding it. One
+    /// Pushes the item <paramref name="value"/> refers to, under <paramref name="parent"/>, not read yet. One
     /// written inside the item before it, which ISO 32000-1 (Table 153) does not allow, is counted and left out with what it
     /// leads to, as viewers leave it.
     /// </summary>
-    private void Push(Stack<(PdfObjectId Id, int Parent)> pending, PdfObject? value, int parent)
+    private void Push(Stack<(PdfReference Reference, int Parent)> pending, PdfObject? value, int parent)
     {
         switch (value)
         {
-            case PdfReference reference when _chain.Holder(reference) is { } holder:
-                pending.Push((holder, parent));
-                break;
-            case PdfReference cut:
-                // Read as null, which the document is told of.
-                _ = _chain.Value(cut, null);
+            case PdfReference reference:
+                pending.Push((reference, parent));
                 break;
             case PdfDictionary:
                 _direct++;
@@ -198,8 +203,8 @@ internal sealed class OutlineReader
     /// an explicit destination that lands on no page.
     /// </summary>
     private PdfOutlineTarget? Target(PdfDictionary item) =>
-        PdfPage.Present(item.GetRaw(Dest)) is { } destination
-            ? Memoized(destination, _destinationTargets, static (reader, value) => reader.DestinationTarget(value))
+        IsPresent(item.GetRaw(Dest))
+            ? Memoized(item.GetRaw(Dest), _destinationTargets, static (reader, value) => reader.DestinationTarget(value))
             : Memoized(item.GetRaw(A), _actionTargets, static (reader, value) => value is PdfDictionary action ? reader.ActionTarget(action) : null);
 
     private PdfOutlineTarget? DestinationTarget(PdfObject value) => Local(value) switch
@@ -324,7 +329,7 @@ internal sealed class OutlineReader
     /// one of the document's own embedded files, found by its name: a child, with no target of its own.
     /// </summary>
     private string? Attachment(PdfDictionary target) =>
-        Scalar(target.GetRaw(R)) is PdfName { Value: "C" } && PdfPage.Present(target.GetRaw(T)) is null ? Text(target.GetRaw(N)) : null;
+        Scalar(target.GetRaw(R)) is PdfName { Value: "C" } && !IsPresent(target.GetRaw(T)) ? Text(target.GetRaw(N)) : null;
 
     /// <summary>Gives the three amounts of a <c>/C</c>, each brought into 0 to 1, as a viewer shows them; null for any other value.</summary>
     private PdfRgbColor? Color(PdfObject value)
@@ -343,6 +348,9 @@ internal sealed class OutlineReader
 
     private string? Text(PdfObject? value) =>
         Memoized(value, _texts, static (reader, read) => read is PdfString text ? reader.Weighed(text.ToText()) : null);
+
+    /// <summary>Tells whether <paramref name="value"/> is given: neither lacking nor null (ISO 32000-1, 7.3.9).</summary>
+    private bool IsPresent(PdfObject? value) => Memoized(value, _present, static (_, read) => read is not PdfNull);
 
     private long Integer(PdfObject? value) => Scalar(value).AsInteger() ?? 0;
 
