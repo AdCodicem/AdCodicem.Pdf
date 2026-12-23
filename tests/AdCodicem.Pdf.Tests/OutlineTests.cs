@@ -686,16 +686,38 @@ public class OutlineTests
     }
 
     [Fact]
+    public void A_destination_that_refers_to_null_leaves_the_item_to_its_action()
+    {
+        using var document = Document("/Outlines << /First 6 0 R >>", "<< /Title (T) /Dest 7 0 R /A << /S /URI /URI (a:b) >> >>", "null");
+
+        document.Outline.Items[0].Target!.Uri.Should().Be("a:b");
+    }
+
+    [Fact]
+    public void A_destination_of_its_own_is_weighed_for_each_use_made_of_it()
+    {
+        // 1,000 characters to tell that it is given, as many to read it, and as many for its text.
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 2800 };
+        using var document = Open(
+            new PdfReaderOptions { Limits = limits },
+            "/Outlines << /First 6 0 R >>",
+            "<< /Title (T) /Dest 7 0 R >>",
+            $"({new string('d', 1000)})");
+
+        document.Outline.Count.Should().Be(0);
+    }
+
+    [Fact]
     public void An_item_is_read_only_when_its_turn_comes()
     {
-        // The first item weighs all the guard allows: the next, whose references loop, is not followed, nor reported.
+        // The item below the first passes the guard: the next, which cannot be read, is not, nor reported.
         var limits = PdfReaderLimits.Default with { MaxOutlineLength = 1500 };
         using var document = Open(
             new PdfReaderOptions { Limits = limits },
             "/Outlines << /First 6 0 R >>",
             "<< /Title (T) /First 7 0 R /Next 8 0 R >>",
             $"<< /Title ({new string('w', 1000)}) >>",
-            "8 0 R");
+            "<< /Title >> ]");
 
         Shown(document.Outline).Should().Equal("0 T");
         document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitOutline);
