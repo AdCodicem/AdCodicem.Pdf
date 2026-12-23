@@ -21,7 +21,7 @@ public readonly record struct PdfPageSelectionItem
     /// </summary>
     internal Index Last { get; init; }
 
-    /// <summary>Gets the label, the first label of a run, or the path of titles the item names, its escapes kept; null for the others.</summary>
+    /// <summary>Gets the label, or the first label of a run, the item names, its escapes kept; null for the others.</summary>
     internal string? Name { get; init; }
 
     /// <summary>Gets the last label of a run, its escapes kept; null for a label alone and for the others.</summary>
@@ -59,7 +59,8 @@ public readonly record struct PdfPageSelectionItem
 
     /// <summary>
     /// Gives the item as a selection's text writes it, pages counted from 1; a C# range, which the text has no form for where
-    /// it is empty, as C# writes it.
+    /// it is empty, as C# writes it. An index no document has a page at, <c>^0</c> or <see cref="int.MaxValue"/>, gives a text
+    /// no selection reads.
     /// </summary>
     /// <returns>The text.</returns>
     public override string ToString()
@@ -72,7 +73,6 @@ public readonly record struct PdfPageSelectionItem
         var target = Target switch
         {
             PageSelectionTarget.Label => PageSelectionParser.Label + (LastName is null ? Name : $"{Name}..{LastName}"),
-            PageSelectionTarget.Outline => PageSelectionParser.Outline + Name,
             _ => First.Equals(Last) ? Page(First) : $"{Page(First)}-{Page(Last)}",
         };
         var parity = Parity switch

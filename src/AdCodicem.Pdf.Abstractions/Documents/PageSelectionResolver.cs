@@ -4,7 +4,7 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// Finds the pages a <see cref="PdfPageSelection"/> names in a document. Memory follows the document's page count, whatever the
-/// items repeat; time, the items times the pages.
+/// items repeat; time, the pages the items name, each label looked for once.
 /// </summary>
 internal static class PageSelectionResolver
 {
@@ -19,19 +19,17 @@ internal static class PageSelectionResolver
     public static int[] Resolve(PdfPageSelectionItem[] items, IPdfDocument document, string who, string parameter, out int? repeated)
     {
         var count = document.Pages.Count;
+        var labeled = Labeled(items, document);
+
+        // The pages in the order they are named, and where each stands among them, from 1; 0 for a page not named, or taken out:
+        // what is left of it before is passed over, and dropped once such leftovers are as many as the pages.
         var pages = new List<int>();
-        var named = new bool[count];
+        var places = new int[count];
         var again = new bool[count];
-        PdfPageLabels? labels = null;
 
         foreach (var item in items)
         {
-            if (item.Target == PageSelectionTarget.Label)
-            {
-                labels ??= document.Pages.Labels;
-            }
-
-            if (Bounds(item, count, labels, who, parameter) is not var (first, last))
+            if (Bounds(item, count, labeled, who, parameter) is not var (first, last))
             {
                 continue;
             }
@@ -48,38 +46,92 @@ internal static class PageSelectionResolver
 
                 if (item.Excluded)
                 {
-                    named[page] = again[page] = false;
+                    places[page] = 0;
+                    again[page] = false;
                 }
-                else if (named[page])
+                else if (places[page] != 0)
                 {
                     again[page] = true;
                 }
                 else
                 {
-                    named[page] = true;
-                    pages.Add(page);
-                }
-            }
+                    if (pages.Count >= 2L * count)
+                    {
+                        Compact(pages, places);
+                    }
 
-            if (item.Excluded)
-            {
-                _ = pages.RemoveAll(page => !named[page]);
+                    pages.Add(page);
+                    places[page] = pages.Count;
+                }
             }
         }
 
+        Compact(pages, places);
         var at = pages.FindIndex(page => again[page]);
         repeated = at < 0 ? null : pages[at];
         return [.. pages];
     }
 
+    /// <summary>Drops from <paramref name="pages"/> what does not stand where <paramref name="places"/> says.</summary>
+    private static void Compact(List<int> pages, int[] places)
+    {
+        var kept = 0;
+
+        for (var at = 0; at < pages.Count; at++)
+        {
+            var page = pages[at];
+
+            if (places[page] == at + 1)
+            {
+                pages[kept++] = page;
+                places[page] = kept;
+            }
+        }
+
+        pages.RemoveRange(kept, pages.Count - kept);
+    }
+
+    /// <summary>Gives the pages that show each label <paramref name="items"/> name, in order, found in one pass; null where they name none.</summary>
+    private static Dictionary<string, List<int>>? Labeled(PdfPageSelectionItem[] items, IPdfDocument document)
+    {
+        Dictionary<string, List<int>>? labeled = null;
+
+        foreach (var item in items)
+        {
+            if (item.Target == PageSelectionTarget.Label)
+            {
+                labeled ??= new(StringComparer.Ordinal);
+                _ = labeled.TryAdd(PageSelectionParser.Unescape(item.Name), []);
+                _ = item.LastName is { } last && labeled.TryAdd(PageSelectionParser.Unescape(last), []);
+            }
+        }
+
+        if (labeled is not null)
+        {
+            document.Pages.Labels.Find(labeled, document.Pages.Count);
+        }
+
+        return labeled;
+    }
+
     /// <summary>Gives the first and the last page <paramref name="item"/> names, before its parity; null for an empty range.</summary>
-    private static (int First, int Last)? Bounds(PdfPageSelectionItem item, int count, PdfPageLabels? labels, string who, string parameter)
+    private static (int First, int Last)? Bounds(PdfPageSelectionItem item, int count, Dictionary<string, List<int>>? labeled, string who, string parameter)
     {
         switch (item.Target)
         {
             case PageSelectionTarget.Label:
-                var first = Labeled(item.Name!, 0) ?? throw Unlabeled(item.Name!);
-                return (first, item.LastName is { } name ? Labeled(name, first) ?? Labeled(name, 0) ?? throw Unlabeled(name) : first);
+                var first = Shown(item.Name!)[0];
+
+                if (item.LastName is null)
+                {
+                    return (first, first);
+                }
+
+                // The next page that shows it from the first one, or the first page that does.
+                var ends = Shown(item.LastName);
+                var next = ends.BinarySearch(first);
+                next = next < 0 ? ~next : next;
+                return (first, ends[next < ends.Count ? next : 0]);
 
             case PageSelectionTarget.Range:
                 var (start, end) = (Offset(item.First, count), Offset(item.Last, count));
@@ -109,23 +161,14 @@ internal static class PageSelectionResolver
                     : Text($"{who} names page {index.Value + 1L}, past the last page, {count}."));
         }
 
-        int? Labeled(string escaped, int from)
+        List<int> Shown(string escaped)
         {
             var label = PageSelectionParser.Unescape(escaped);
-
-            for (var page = from; page < count; page++)
-            {
-                if (labels!.Shows(page, label))
-                {
-                    return page;
-                }
-            }
-
-            return null;
+            var pages = labeled![label];
+            return pages.Count > 0
+                ? pages
+                : throw new ArgumentException(Text($"{who} names the label '{label}', which no page of the document shows."), parameter);
         }
-
-        ArgumentException Unlabeled(string escaped) =>
-            new(Text($"{who} names the label '{PageSelectionParser.Unescape(escaped)}', which no page of the document shows."), parameter);
     }
 
     // Index.GetOffset wraps where an index from the end is past the start.

@@ -69,7 +69,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 
 ### Page actions and ranges
 
-`PAGES` is a [page selection](../page-selection.md): pages from 1, `z` for the last, runs, labels, bookmarks, odd and even
+`PAGES` is a [page selection](../page-selection.md): pages from 1, `z` for the last, runs, labels, odd and even
 pages, exclusions, the items separated by commas, as in `1-3,7,z`. A page named twice counts once; `select`, `move` and `insert`, where its place would
 be ambiguous, refuse it.
 

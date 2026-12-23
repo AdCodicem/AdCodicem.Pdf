@@ -143,6 +143,34 @@ public class PageSelectionTests
         FluentActions.Invoking(() => PdfPageSelection.Parse("1").Resolve(null!)).Should().Throw<ArgumentNullException>();
     }
 
+    [Fact]
+    public void A_page_taken_out_and_named_again_many_times_keeps_its_last_place()
+    {
+        using var document = PageLabelTests.Open(3, Plain);
+        var text = "1-3" + string.Concat(Enumerable.Repeat(",!1,1,!3-2,2-3", 50));
+
+        var pages = PdfPageSelection.Parse(text).Resolve(document, out var repeated);
+
+        pages.Select(page => (int)page).Should().Equal(0, 1, 2);
+        repeated.Should().BeNull();
+    }
+
+    [Fact]
+    public void Labels_named_again_and_again_are_looked_for_once()
+    {
+        // Each of the labels named is the last page's: looked for by each item, they would cost the pages times the items.
+        using var document = PageLabelTests.Open(20_000, Labeled, "<< /Nums [0 << /P (b) >> 19999 << /P (a) >>] >>");
+        var selection = PdfPageSelection.Parse(string.Join(',', Enumerable.Repeat("label:a", 8_000)));
+        _ = document.Pages.Labels;
+        _ = selection.Resolve(document);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        _ = selection.Resolve(document, out var repeated);
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(5_000_000);
+        repeated.Should().Be((PdfPageIndex)19_999);
+    }
+
     [Theory]
     [InlineData("1-3,2", 1)]
     [InlineData("3,2,1,2,3", 2)]
@@ -171,6 +199,7 @@ public class PageSelectionTests
     [InlineData("1-", 2, "a page is expected*")]
     [InlineData("-1", 0, "a page is expected*")]
     [InlineData("Z", 0, "a page is expected*")]
+    [InlineData("1,title:Annexes", 2, "a page is expected*")]
     [InlineData("1,!", 3, "a page is expected*")]
     [InlineData("1,!!2", 3, "a page is expected*")]
     [InlineData("1,2147483648", 2, "a page number is at most 2147483647.")]

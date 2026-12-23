@@ -85,15 +85,29 @@ public sealed class PdfPageLabels
     public string GetLabel(PdfPageIndex index) => Format(LabelAt(index), _maxLength);
 
     /// <summary>
-    /// Gives whether page <paramref name="index"/> shows <paramref name="label"/>, a text made only where the lengths agree, so
-    /// that looking a label up makes no text for each page.
+    /// Adds to each label of <paramref name="labels"/> the pages that show it, in order, in one pass over
+    /// <paramref name="count"/> pages; a page's label is made only where its length is one of theirs.
     /// </summary>
-    internal bool Shows(int index, string label)
+    internal void Find(Dictionary<string, List<int>> labels, int count)
     {
-        var own = LabelAt(index);
+        var lengths = new HashSet<long>();
 
-        // A label cut within a surrogate pair is one character shorter than the bound (Format).
-        return Math.Min(Length(own), _maxLength) - label.Length is 0 or 1 && Format(own, _maxLength) == label;
+        foreach (var label in labels.Keys)
+        {
+            // A label cut within a surrogate pair is one character shorter than the bound (Format).
+            _ = lengths.Add(label.Length);
+            _ = label.Length == _maxLength - 1 && lengths.Add(_maxLength);
+        }
+
+        for (var page = 0; page < count; page++)
+        {
+            var own = LabelAt(page);
+
+            if (lengths.Contains(Math.Min(Length(own), _maxLength)) && labels.TryGetValue(Format(own, _maxLength), out var pages))
+            {
+                pages.Add(page);
+            }
+        }
     }
 
     /// <summary>Gives the label of page <paramref name="index"/>, materialized.</summary>

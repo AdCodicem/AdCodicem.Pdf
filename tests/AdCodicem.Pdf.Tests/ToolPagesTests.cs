@@ -336,6 +336,43 @@ public class ToolPagesTests
     }
 
     [Theory]
+    [InlineData("label:A-6", 4)]
+    [InlineData("label:A-3..A-6", 1, 2, 3, 4)]
+    [InlineData("1-6", 1, 2, 3, 4, 5, 6)]
+    [InlineData("6-r2", 4, 5, 6)]
+    [InlineData("1-z,!3-5,6", 1, 2, 6)]
+    [InlineData("2,!2,6", 6)]
+    public void A_blank_page_goes_before_each_page_named_or_after_the_last(string pages, params int[] before)
+    {
+        using var directory = new TempDirectory();
+        var (_, output) = Files(directory);
+        var input = Write(directory, "labeled.pdf", ["<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /D /P (A-) /St 3 >>] >> >>", .. FivePages[1..]]);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "insert-blank", pages, "--size", "20x20");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var document = new PdfReader().Open(output);
+        var expected = Enumerable.Range(1, 6).SelectMany(page => before.Contains(page) ? (bool[])[true, false] : [false]).SkipLast(1);
+        document.Pages.Select(page => page.MediaBox.Width == 20).Should().Equal(expected);
+    }
+
+    [Theory]
+    [InlineData("6-7", "The selection names page 6, past the last page, 5.")]
+    [InlineData("1-z,!3-6", "The selection names page 6, past the last page, 5.")]
+    [InlineData("1,!1", "no page is left.")]
+    [InlineData("label:A-6", "The selection names the label 'A-6', which no page of the document shows.")]
+    public void A_blank_page_s_place_the_document_lacks_is_refused_as_it_was_written(string pages, string message)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "insert-blank", pages);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().Contain($"Invalid pages '{pages}': {message}\n");
+    }
+
+    [Theory]
     [InlineData("4", "Invalid pages '4': The selection names page 4, past the last page, 3.")]
     [InlineData("1,1", "Invalid pages '1,1': page 1 is named twice.")]
     public void Insert_refuses_pages_the_other_file_does_not_have_and_names_that_file(string pages, string message)

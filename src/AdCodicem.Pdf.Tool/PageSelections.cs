@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using AdCodicem.Pdf.Documents;
 
@@ -9,6 +10,11 @@ namespace AdCodicem.Pdf.Cli;
 /// </summary>
 internal static class PageSelections
 {
+    private const string NoPage = "no page is left.";
+
+    /// <summary>What pages by number are written with.</summary>
+    private static readonly SearchValues<char> Numbered = SearchValues.Create("0123456789zr-");
+
     /// <summary>Reads <paramref name="text"/>.</summary>
     /// <exception cref="ToolUsageException">The text is no selection.</exception>
     public static PdfPageSelection Parse(string text) =>
@@ -27,24 +33,14 @@ internal static class PageSelections
     /// </exception>
     public static IReadOnlyList<PdfPageIndex> ResolveIn(this PdfPageSelection selection, IPdfDocument document, bool refuseRepeats = false)
     {
-        IReadOnlyList<PdfPageIndex> pages;
-        PdfPageIndex? repeated;
-
-        try
-        {
-            pages = selection.Resolve(document, out repeated);
-        }
-        catch (ArgumentException exception)
-        {
-            throw Invalid(selection, exception.WithoutParameter());
-        }
+        var pages = selection.ResolveIn(document, selection, out var repeated);
 
         if (refuseRepeats && repeated is { } page)
         {
             throw Invalid(selection, string.Create(CultureInfo.InvariantCulture, $"page {(int)page + 1} is named twice."));
         }
 
-        return pages.Count > 0 ? pages : throw Invalid(selection, "no page is left.");
+        return pages.Count > 0 ? pages : throw Invalid(selection, NoPage);
     }
 
     /// <summary>
@@ -63,12 +59,12 @@ internal static class PageSelections
 
         foreach (var item in selection)
         {
-            // Only a plain item is written with digits and a hyphen alone: what follows a label or a title is no page number.
+            // Only pages by number: a label may well hold a hyphen and a number.
             var text = item.ToString();
-            var dash = text.IndexOf('-', StringComparison.Ordinal);
-            var (from, to) = dash < 0 ? (text, text) : (text[..dash], text[(dash + 1)..]);
+            var ends = text.AsSpan().IndexOfAnyExcept(Numbered) < 0 ? text.Split('-') : [];
 
-            if (from != after && to != after)
+            // A run that goes further names a page past that place, which the document refuses.
+            if (!ends.Contains(after) || Array.Exists(ends, end => long.TryParse(end, NumberStyles.None, CultureInfo.InvariantCulture, out var page) && page > count + 1L))
             {
                 kept.Add(item);
                 continue;
@@ -77,20 +73,33 @@ internal static class PageSelections
             past = true;
 
             // The run without the place past the last page, where it holds a page: a document with none has only the place.
-            if (from != to && count > 0)
+            if (count > 0 && Array.Exists(ends, end => end != after))
             {
-                kept.AddRange(Parse(from == after ? $"{last}-{to}" : $"{from}-{last}").Items);
+                kept.AddRange(Parse(string.Join('-', ends.Select(end => end == after ? last : end))).Items);
             }
         }
 
-        IReadOnlyList<PdfPageIndex> places = kept.Count > 0 ? PdfPageSelection.Create([.. kept]).ResolveIn(document) : [];
-        return past ? [.. places, (PdfPageIndex)count] : places;
+        var places = kept.Count > 0 ? PdfPageSelection.Create([.. kept]).ResolveIn(document, selection, out _) : [];
+        return past ? [.. places, (PdfPageIndex)count] : places.Count > 0 ? places : throw Invalid(selection, NoPage);
     }
 
     /// <summary>The message of <paramref name="exception"/> without the parameter's name the runtime ends it with, which no command line gives.</summary>
     public static string WithoutParameter(this ArgumentException exception) =>
         // The tool runs with invariant globalization: the runtime words it so.
         exception.Message.Replace($" (Parameter '{exception.ParamName}')", string.Empty, StringComparison.Ordinal);
+
+    /// <summary>Resolves <paramref name="selection"/>, a refusal quoting <paramref name="written"/>, what the command line wrote.</summary>
+    private static IReadOnlyList<PdfPageIndex> ResolveIn(this PdfPageSelection selection, IPdfDocument document, PdfPageSelection written, out PdfPageIndex? repeated)
+    {
+        try
+        {
+            return selection.Resolve(document, out repeated);
+        }
+        catch (ArgumentException exception)
+        {
+            throw Invalid(written, exception.WithoutParameter());
+        }
+    }
 
     private static ToolUsageException Invalid(PdfPageSelection selection, string message) =>
         new($"Invalid pages '{selection.ToString().Printable()}': {message}");
