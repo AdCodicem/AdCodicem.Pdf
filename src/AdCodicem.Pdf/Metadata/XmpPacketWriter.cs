@@ -42,7 +42,7 @@ internal static class XmpPacketWriter
     }
 
     /// <summary>Writes a new packet holding <paramref name="values"/>.</summary>
-    public static byte[] Create(IReadOnlyList<KeyValuePair<XmpPropertyInfo, string>> values)
+    public static byte[] Create(IReadOnlyList<XmpEdit> values)
     {
         var text = new StringBuilder();
         _ = text.Append("<?xpacket begin=\"﻿\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n")
@@ -68,7 +68,8 @@ internal static class XmpPacketWriter
     /// <remarks>
     /// A value replaces only what <paramref name="packet"/> read of its property: a language alternative keeps the items in
     /// other languages than <c>x-default</c> the packet held it with, the value written as its <c>x-default</c> item — an item
-    /// that held the value replaced, a language's copy of it or the item read as it, taking the new one —, and an ordered
+    /// that held the value replaced, a language's copy of it or the item read as it, taking the new one —, unless the value
+    /// stands for the whole property (<see cref="XmpEdit.Whole"/>), and an ordered
     /// array the packet held as more than one item is written item by item, the value split at each <c>"; "</c>, as the
     /// reader joins them — an item that held <c>"; "</c> itself is split there too, which the joined value cannot tell —; one
     /// the packet held as one item, or did not hold as an array, is written as one.
@@ -76,7 +77,7 @@ internal static class XmpPacketWriter
     /// <param name="packet">The packet read from the file.</param>
     /// <param name="removed">Places in its text, none overlapping another, each before <see cref="XmpPacket.InsertAt"/>.</param>
     /// <param name="values">The properties of the description inserted; none inserts none.</param>
-    public static byte[] Edit(XmpPacket packet, IReadOnlyList<XmpSpan> removed, IReadOnlyList<KeyValuePair<XmpPropertyInfo, string>> values)
+    public static byte[] Edit(XmpPacket packet, IReadOnlyList<XmpSpan> removed, IReadOnlyList<XmpEdit> values)
     {
         var spans = new List<XmpSpan>(removed);
         spans.Sort(static (left, right) => left.Start.CompareTo(right.Start));
@@ -132,7 +133,7 @@ internal static class XmpPacketWriter
     private static void AppendDescription(
         StringBuilder text,
         string about,
-        IReadOnlyList<KeyValuePair<XmpPropertyInfo, string>> values,
+        IReadOnlyList<XmpEdit> values,
         XmpPacket? source,
         string open,
         string indent,
@@ -150,7 +151,7 @@ internal static class XmpPacketWriter
 
         foreach (var (prefix, ns) in (ReadOnlySpan<(string, string)>)[("dc", XmpPropertyInfo.DublinCore), ("pdf", XmpPropertyInfo.AdobePdf), ("xmp", XmpPropertyInfo.XmpBasic)])
         {
-            foreach (var (info, _) in values)
+            foreach (var (info, _, _) in values)
             {
                 if (info.Prefix == prefix)
                 {
@@ -162,7 +163,7 @@ internal static class XmpPacketWriter
 
         _ = text.Append(">\n");
 
-        foreach (var (info, value) in values)
+        foreach (var (info, value, whole) in values)
         {
             _ = text.Append(indent).Append("  <").Append(info.QualifiedName).Append('>');
 
@@ -177,7 +178,7 @@ internal static class XmpPacketWriter
                     // the value where there is no x-default item — takes the new one, as XMPCore's SetLocalizedText does.
                     var replaced = source?.ValueOf(info.Property);
 
-                    foreach (var (language, item) in source?.OtherLanguagesOf(info.Property) ?? [])
+                    foreach (var (language, item) in (whole ? null : source?.OtherLanguagesOf(info.Property)) ?? [])
                     {
                         _ = text.Append("<rdf:li");
 

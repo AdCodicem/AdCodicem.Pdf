@@ -224,13 +224,13 @@ public sealed record PdfAssemblyOptions
     /// The document's metadata — <see cref="Metadata"/>, or else the base part's packet — is brought in step with it as a save
     /// brings the two forms in step where the caller changed the dictionary
     /// (<see cref="Diagnostics.PdfDiagnosticCode.WriteMetadataSynchronized"/>), what the base part's packet holds counting as
-    /// the base part's: the packet takes each entry the value gives, whatever the base part held, and loses each one it leaves
-    /// out that the base part held, in either form and in any language. Where <see cref="Metadata"/> changed the same
+    /// the base part's: the packet takes each entry the value gives, whatever the base part held, its translations of it left
+    /// out, and loses each one it leaves out that the base part held, in either form and in any language. Where <see cref="Metadata"/> changed the same
     /// property — any text of it, in any language —, its value is kept, reported as
     /// <see cref="Diagnostics.PdfDiagnosticCode.WriteMetadataConflict"/> but for an entry left out that PDF 2.0 takes out of
     /// the dictionary anyway; one only <see cref="Metadata"/> holds is kept, and given to the dictionary in PDF 1.7 where
-    /// it can hold it. An empty default value leads nothing: the dictionary's value takes its place, the packet's other
-    /// languages kept. PDF 2.0 and a
+    /// it can hold it. An empty default value <see cref="Metadata"/> gives leads nothing: the dictionary's value takes its place,
+    /// the other languages <see cref="Metadata"/> gives kept. PDF 2.0 and a
     /// PDF/A-4 claim keep fewer entries in the dictionary
     /// (<see cref="Diagnostics.PdfDiagnosticCode.WriteMetadataMovedToXmp"/>). What the document written does with the two
     /// forms is reported among the report's diagnostics. No date is the clock's: a document written with no value given for

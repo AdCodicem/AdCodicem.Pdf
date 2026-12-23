@@ -365,7 +365,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
         }
 
         var removed = new List<XmpSpan>();
-        IReadOnlyList<KeyValuePair<XmpPropertyInfo, string>> added = [];
+        IReadOnlyList<XmpEdit> added = [];
 
         if (_settled is { } settled)
         {
@@ -422,7 +422,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
     /// output intents, its layers, its structure, the version it is written in; for PDF/UA, the packet's title the settling
     /// of the two forms takes out (ISO 14289-1, 7.1), <paramref name="removed"/> and <paramref name="added"/> its edits.
     /// </summary>
-    private void Settle(CatalogOutput output, XmpPacket packet, List<XmpSpan> removed, IReadOnlyList<KeyValuePair<XmpPropertyInfo, string>> added)
+    private void Settle(CatalogOutput output, XmpPacket packet, List<XmpSpan> removed, IReadOnlyList<XmpEdit> added)
     {
         // The output's structure tree is a reference to what a merge wrote, which only the output's numbers name.
         var tagged = output.Catalog.ContainsKey(PdfName.StructTreeRoot) && IsMarked(output.Catalog);
@@ -452,11 +452,11 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
     /// it among <paramref name="removed"/>, and none given in <paramref name="added"/>. A packet whose title the settling
     /// leaves, empty or none, is the input's, whose claim M06 does not repair.
     /// </summary>
-    private static bool TitleTakenOut(XmpPacket packet, List<XmpSpan> removed, IReadOnlyList<KeyValuePair<XmpPropertyInfo, string>> added)
+    private static bool TitleTakenOut(XmpPacket packet, List<XmpSpan> removed, IReadOnlyList<XmpEdit> added)
     {
-        foreach (var (property, _) in added)
+        foreach (var edit in added)
         {
-            if (property.Property == XmpProperty.Title)
+            if (edit.Property.Property == XmpProperty.Title)
             {
                 return false;
             }
