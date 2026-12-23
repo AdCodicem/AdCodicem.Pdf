@@ -7,6 +7,16 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-23 — An invalid state is not written (ADR 70, [#1139], [#1140])
+
+- **Asked by the maintainer**: no bare null in a parameter unless it is optional, and an evaluation of C# 15's unions over the
+  solution. The two meet: a kind beside nullable properties is where most of the public nulls came from.
+- **Evaluated with the pinned SDK**: a union takes an interface as a case, but its default holds null and passes a switch without
+  a warning; a closed record has no such hole. Hence a union for cases without a common parent, a closed record for ours.
+- **Six types take one form or the other during M07**, four of them before they reach `main`; `PdfPageLabelPlan` is [#1139].
+- **ADR 69 amended**: a verb goes back to a default, where null did. The names are the maintainer's.
+- **Left**: about 230 lines of internal code that pass a null, once the open pull requests have merged ([#1140]).
+
 ## 2026-12-23 — Every options type has a fluent builder (ADR 69, [#1126])
 
 - **Asked by the maintainer** once M07 was open: options are built with fluent builders, those that exist included. ADR 69
@@ -6922,3 +6932,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1122]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1122
 [#1123]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1123
 [#1126]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1126
+[#1139]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1139
+[#1140]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1140
