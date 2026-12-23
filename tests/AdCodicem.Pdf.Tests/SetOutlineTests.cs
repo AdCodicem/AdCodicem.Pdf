@@ -594,10 +594,54 @@ public class SetOutlineTests
         tagged.Outline.Items.Should().HaveCount(2).And.OnlyContain(item => item.Origin!.Structure == new PdfObjectId(3, 0));
     }
 
-    [Fact]
-    public void An_action_that_names_an_object_the_file_lacks_is_kept()
+    [Theory]
+    [InlineData("/A 8 0 R", false)]
+    [InlineData("/A 8 0 R", true)]
+    [InlineData("/A << /S /JavaScript /JS 8 0 R >>", false)]
+    [InlineData("/A << /S /Named /N /Print /Next [8 0 R] >>", true)]
+    [InlineData("/SE 8 0 R", false)]
+    [InlineData("/SE 8 0 R", true)]
+    public void What_a_caller_took_out_is_reported_when_an_item_that_names_it_is_put_back(string names, bool madeNull)
     {
-        using var document = Document("<< /Title (S) /Parent 6 0 R /A << /S /JavaScript /JS (code) /Win 99 0 R >> >>");
+        using var document = Document($"<< /Title (S) /Parent 6 0 R {names} >>", "<< /S /JavaScript /JS (code) >>");
+        var outline = document.Outline;
+
+        foreach (var number in (int[])[7, 8])
+        {
+            if (madeNull)
+            {
+                document.SetObject(new PdfObjectId(number, 0), PdfNull.Instance);
+            }
+            else
+            {
+                document.RemoveObject(new PdfObjectId(number, 0));
+            }
+        }
+
+        document.SetOutline(outline);
+
+        document.PendingReport.Entries.Should().ContainSingle().Which.Code
+            .Should().Be(names[1] == 'A' ? PdfOperationCode.OutlineActionDropped : PdfOperationCode.OutlineStructureDropped);
+        document.Outline.Items.Should().ContainSingle().Which.Should().Match<PdfOutlineItem>(item => item.Target == null && !item.Origin!.HasStructure);
+    }
+
+    [Theory]
+    [InlineData(1, 7, false)]
+    [InlineData(1, 8, true)]
+    [InlineData(0, 3, false)]
+    [InlineData(0, 4, true)]
+    public void A_key_is_padded_past_what_any_encoding_of_its_text_takes(int text, int key, bool padded)
+    {
+        OutlineLayout.IsPadded(new PdfString(new byte[key]), new string('x', text)).Should().Be(padded);
+        OutlineLayout.IsPadded(PdfName.Get(new string('x', key)), new string('x', text)).Should().Be(padded);
+    }
+
+    [Theory]
+    [InlineData(99)]
+    [InlineData(2_000_000_000)]
+    public void An_action_that_names_an_object_the_file_lacks_is_kept(int number)
+    {
+        using var document = Document($"<< /Title (S) /Parent 6 0 R /A << /S /JavaScript /JS (code) /Win {number} 0 R >> >>");
         document.SetOutline(document.Outline.Add(new PdfOutlineItem("First")));
 
         document.SetOutline(new PdfOutline([new PdfOutlineItem("New", document.Outline.Items[0].Target)]));

@@ -163,7 +163,7 @@ internal sealed class OutlineEditor
         if (source is null && item.Origin is { HasStructure: true } origin)
         {
             // The item's own object may be gone, let go by a later edit, and the element it named still there.
-            if (origin.Structure is { } element && ReferenceEquals(origin.Document, _document.Identity) && !_document.IsForgotten(element))
+            if (origin.Structure is { } element && ReferenceEquals(origin.Document, _document.Identity) && !_document.IsTakenOut(element))
             {
                 edited.Set(OutlineReader.Se, _document.ReferenceTo(element));
             }
@@ -255,7 +255,7 @@ internal sealed class OutlineEditor
 
         if (!_whole.TryGetValue(target.Action, out var whole))
         {
-            whole = (target.Reference is not { } reference || !_document.IsForgotten(reference.Id)) && IsWhole(target.Action);
+            whole = (target.Reference is not { } reference || !_document.IsTakenOut(reference.Id)) && IsWhole(target.Action);
             _whole.Add(target.Action, whole);
         }
 
@@ -292,7 +292,7 @@ internal sealed class OutlineEditor
         bool Follow(PdfObject entry)
         {
             _walk.Push(entry);
-            return entry is not PdfReference held || !_document.IsForgotten(held.Id);
+            return entry is not PdfReference held || !_document.IsTakenOut(held.Id);
         }
     }
 
