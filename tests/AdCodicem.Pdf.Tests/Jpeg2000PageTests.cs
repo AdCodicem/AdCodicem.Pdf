@@ -245,6 +245,24 @@ public class Jpeg2000PageTests
         boxed.Codes.Should().Equal(PdfOperationCode.ImageMetadataStripped);
     }
 
+    [Theory]
+    [InlineData(new byte[] { 0xFF, 0x52 }, true)] // Cut before the segment's length.
+    [InlineData(new byte[] { 0xFF, 0x52, 0 }, true)] // Within it.
+    [InlineData(new byte[] { 0xFF, 0x52, 0, 12, 0, 0 }, true)] // Past it.
+    [InlineData(new byte[] { 0xFF, 0x64, 0, 12, 0, 0 }, true)] // In a comment.
+    [InlineData(new byte[] { 0xFF, 0x52, 0, 5, 0, 0 }, true)] // By one byte.
+    [InlineData(new byte[] { 0xFF, 0x52, 0, 1, 0, 0 }, false)] // A length no segment has is damage, not a cut.
+    [InlineData(new byte[] { 0x12, 0x34, 0, 12, 0, 0 }, false)] // So is what is no marker.
+    public void Stripping_a_codestream_cut_in_its_main_header_keeps_it_whole_and_says_so(byte[] last, bool reported)
+    {
+        byte[] cut = [.. ImageFiles.Codestream(144, 72, 3)[..^18], .. last];
+
+        using var made = ImagePage.Of(cut, Stripped);
+
+        made.Image.GetRawBytes().ToArray().Should().Equal(cut);
+        made.Codes.Contains(PdfOperationCode.ImageDataTruncated).Should().Be(reported);
+    }
+
     [Fact]
     public void Stripping_a_codestream_cut_after_a_comment_leaves_the_comment_out()
     {

@@ -381,12 +381,23 @@ internal sealed class Jpeg2000Container
         var at = start + 2;
 
         // The markers of the main header, up to the first tile's: each segment moves the walk by its length, two bytes at least.
-        while (end - at >= 4)
+        while (end - at >= 2)
         {
             _cursor.Position = at;
 
-            if (!_cursor.TryReadUInt16(out var marker) || !_cursor.TryReadUInt16(out var length)
-                || marker is StartOfTile or < 0xFF00 || length < 2 || length + 2 > end - at)
+            if (!_cursor.TryReadUInt16(out var marker) || marker is StartOfTile or EndOfCodestream or < 0xFF00)
+            {
+                break;
+            }
+
+            // A segment cut in its length, or past it, is all that is left of the header: no tile follows.
+            if (end - at < 4 || !_cursor.TryReadUInt16(out var length) || length + 2 > end - at)
+            {
+                _truncated = true;
+                break;
+            }
+
+            if (length < 2)
             {
                 break;
             }
