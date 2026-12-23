@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,7 +16,7 @@ namespace AdCodicem.Pdf.Images;
 internal sealed class ImageDocumentBuilder
 {
     private readonly StringBuilder _text = new();
-    private readonly List<(long Start, long Offset)> _segments = [];
+    private readonly List<ImageDocumentSegment> _segments = [];
     private readonly List<long> _objects = [];
     private readonly List<int> _pages = [];
 
@@ -41,6 +43,7 @@ internal sealed class ImageDocumentBuilder
     {
         var page = _objects.Count + 1;
         var (content, image, profile) = (page + 1, page + 2, page + 3);
+        var mask = frame.Profile is null ? profile : profile + 1;
         var (a, b, c, d, e, f) = geometry.Matrix();
         var unit = geometry.UserUnit > 1 ? string.Create(CultureInfo.InvariantCulture, $"/UserUnit {geometry.UserUnit}") : string.Empty;
         _pages.Add(page);
@@ -57,13 +60,17 @@ internal sealed class ImageDocumentBuilder
         Begin();
         Write($"<</Type/XObject/Subtype/Image/Width {frame.Width}/Height {frame.Height}");
 
-        if (frame.Profile is { } colors)
+        var space = frame.Profile is not null
+            ? string.Create(CultureInfo.InvariantCulture, $"[/ICCBased {profile} 0 R]")
+            : frame.ColorSpace is { } device ? $"/{device}" : null;
+
+        if (frame.Palette is { } palette)
         {
-            Write($"/ColorSpace[/ICCBased {profile} 0 R]");
+            Write($"/ColorSpace[/Indexed{space} {(palette.Length / 3) - 1}<{Convert.ToHexString(palette)}>]");
         }
-        else if (frame.ColorSpace is { } space)
+        else if (space is not null)
         {
-            Write($"/ColorSpace/{space}");
+            Write($"/ColorSpace{space}");
         }
 
         if (frame.BitsPerComponent is { } bits)
@@ -81,7 +88,20 @@ internal sealed class ImageDocumentBuilder
             Write($"/SMaskInData {frame.SoftMaskInData}");
         }
 
-        Write($"/Filter/{frame.Filter}");
+        if (frame.ColorKey is { } key)
+        {
+            Write($"/Mask{key}");
+        }
+
+        if (frame.SoftMask is not null)
+        {
+            Write($"/SMask {mask} 0 R");
+        }
+
+        if (frame.Filter is { } filter)
+        {
+            Write($"/Filter/{filter}");
+        }
 
         if (frame.DecodeParms is { } parameters)
         {
@@ -95,14 +115,31 @@ internal sealed class ImageDocumentBuilder
         {
             Begin();
             Write($"<</N {icc.Components}/Alternate/{frame.ColorSpace}");
+
+            if (icc.Filter is { } encoding)
+            {
+                Write($"/Filter/{encoding}");
+            }
+
             WriteData(icc.Data);
+            End();
+        }
+
+        if (frame.SoftMask is { } opacity)
+        {
+            Begin();
+            Write($"<</Type/XObject/Subtype/Image/Width {frame.Width}/Height {frame.Height}/ColorSpace/DeviceGray/BitsPerComponent {opacity.BitsPerComponent}");
+            WriteData(opacity.Data);
             End();
         }
     }
 
     /// <summary>Ends the file, and gives its bytes over those of <paramref name="file"/>, which the source given owns.</summary>
     /// <param name="file">The image file.</param>
-    /// <param name="identity">A hash of what was written around the image, which tells one reading of a file from another.</param>
+    /// <param name="identity">
+    /// A hash of what was written around the image and of its file's length, which tells one reading of a file from another: what
+    /// is made of the file as it is read says nothing of that length itself.
+    /// </param>
     public ImageDocumentSource Build(PdfFileSource file, out UInt128 identity)
     {
         _objects[0] = Position;
@@ -119,6 +156,13 @@ internal sealed class ImageDocumentBuilder
         Write($"]>>");
         End();
 
+        // The end of the file is searched for its trailer: blanks keep that search off data that is made to be read.
+        if (_segments.Exists(segment => segment.Origin == ImageSegmentOrigin.Computed))
+        {
+            _ = _text.Append(' ', PdfFileReader.TailSearchLength);
+            Write($"\n");
+        }
+
         var table = Position;
         Write($"xref\n0 {_objects.Count + 1}\n0000000000 65535 f \n");
 
@@ -132,8 +176,12 @@ internal sealed class ImageDocumentBuilder
 
         var text = Encoding.Latin1.GetBytes(_text.ToString());
         Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
-        _ = SHA256.HashData(text, digest);
-        identity = System.Buffers.Binary.BinaryPrimitives.ReadUInt128LittleEndian(digest);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        BinaryPrimitives.WriteInt64LittleEndian(digest, file.Length);
+        hash.AppendData(digest[..sizeof(long)]);
+        hash.AppendData(text);
+        _ = hash.GetHashAndReset(digest);
+        identity = BinaryPrimitives.ReadUInt128LittleEndian(digest);
         return new ImageDocumentSource(file, text, [.. _segments], _length);
     }
 
@@ -147,18 +195,41 @@ internal sealed class ImageDocumentBuilder
 
     /// <summary>Ends the dictionary of a stream whose data is <paramref name="data"/>, and writes it.</summary>
     /// <exception cref="PdfImageException">The data is longer than a stream the library writes.</exception>
-    private void WriteData(ImagePieces data)
+    private void WriteData(ImageData data)
     {
-        if (data.Length > int.MaxValue)
+        var length = data switch
+        {
+            ImagePieces pieces => pieces.Length,
+            ImageComputedData computed => computed.Length,
+            null => throw new UnreachableException("A frame has data."),
+        };
+
+        if (length > int.MaxValue)
         {
             throw new PdfImageException(PdfImageFault.Unsupported, "The image's data is 2 GiB long or more, past what one stream of a document the library writes holds.");
         }
 
-        Write($"/Length {data.Length}>>\nstream\n");
+        Write($"/Length {length}>>\nstream\n");
 
-        for (var i = 0; i < data.Count; i++)
+        if (data is ImageComputedData made)
         {
-            var (offset, length, written) = data[i];
+            Flush();
+            _segments.Add(new ImageDocumentSegment(_length, ImageSegmentOrigin.Computed, 0, made));
+            _length += length;
+        }
+        else if (data is ImagePieces stretches)
+        {
+            WritePieces(stretches);
+        }
+
+        Write($"\nendstream");
+    }
+
+    private void WritePieces(ImagePieces pieces)
+    {
+        for (var i = 0; i < pieces.Count; i++)
+        {
+            var (offset, length, written) = pieces[i];
 
             if (written is not null)
             {
@@ -167,11 +238,9 @@ internal sealed class ImageDocumentBuilder
             }
 
             Flush();
-            _segments.Add((_length, offset));
+            _segments.Add(new ImageDocumentSegment(_length, ImageSegmentOrigin.File, offset));
             _length += length;
         }
-
-        Write($"\nendstream");
     }
 
     private void Write(FormattableString text) => _ = _text.Append(text.ToString(CultureInfo.InvariantCulture));
@@ -181,7 +250,7 @@ internal sealed class ImageDocumentBuilder
     {
         if (_text.Length > _textStart)
         {
-            _segments.Add((_length, ~(long)_textStart));
+            _segments.Add(new ImageDocumentSegment(_length, ImageSegmentOrigin.Text, _textStart));
             _length = Position;
             _textStart = _text.Length;
         }

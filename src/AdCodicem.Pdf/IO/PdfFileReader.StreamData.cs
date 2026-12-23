@@ -1742,6 +1742,8 @@ internal sealed partial class PdfFileReader
 
         internal override bool ReadFromSource => true;
 
+        internal override SampleRows? Samples => reader._source.SamplesAt(offset);
+
         /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
         internal override ReadOnlyMemory<byte> ReadPiece(long start, byte[] buffer, ref ReadOnlyMemory<byte> whole)
         {

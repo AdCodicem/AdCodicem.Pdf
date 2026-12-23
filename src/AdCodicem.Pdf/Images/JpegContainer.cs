@@ -488,7 +488,7 @@ internal sealed class JpegContainer
             if (whole)
             {
                 Span<byte> header = stackalloc byte[IccProfile.HeaderLength];
-                profile = IccProfile.Read(header[..Start(data, header)], data, _components, out why);
+                profile = IccProfile.Read(header[..Start(data, header)], data, data.Length, _components, out why);
             }
         }
 

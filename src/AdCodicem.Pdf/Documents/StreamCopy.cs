@@ -9,7 +9,8 @@ namespace AdCodicem.Pdf.Documents;
 internal static class StreamCopy
 {
     /// <summary>
-    /// Writes stream <paramref name="id"/>, its data copied a piece of <see cref="DocumentRewriter.CopyBufferLength"/> bytes at a
+    /// Writes stream <paramref name="id"/>, an image's samples made as they are read compressed on the way
+    /// (<see cref="PdfStreamData.Samples"/>), any other data copied a piece of <see cref="DocumentRewriter.CopyBufferLength"/> bytes at a
     /// time under the length its data has: the token checked before each piece past the first, and the copy of data longer than
     /// one piece reported as a stage of its own, <see cref="PdfProgressStage.Copying"/>, one unit a byte, within the object's
     /// <see cref="PdfProgressStage.Writing"/>.
@@ -40,7 +41,9 @@ internal static class StreamCopy
         }
 
         var length = data.Length;
-        var body = writer.BeginStream(id, stream.Dictionary, length, compress: false, map);
+        var body = data.Samples is { } samples
+            ? writer.BeginSamples(id, stream.Dictionary, samples, map)
+            : writer.BeginStream(id, stream.Dictionary, length, compress: false, map);
         var pieces = length > DocumentRewriter.CopyBufferLength;
         var writing = pieces ? reader.Monitor.Suspend() : default;
 

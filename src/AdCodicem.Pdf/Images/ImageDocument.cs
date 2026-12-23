@@ -72,12 +72,12 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
             : Jpeg2000Container.Matches(start) ? Jpeg2000Container.Read(cursor, guard, strip, findings)
             : throw new PdfImageException(PdfImageFault.UnknownFormat, "The file is no image the library makes a page of: its first bytes are those of neither a JPEG nor a JPEG 2000 file.");
 
-        if (frame.Data.Length < cursor.Length)
+        if (frame.Data is ImagePieces data && data.Length < cursor.Length)
         {
             findings.Add(new ImageFinding(
                 0,
                 PdfOperationCode.ImageMetadataStripped,
-                string.Create(CultureInfo.InvariantCulture, $"{CountText.Bytes(cursor.Length - frame.Data.Length)} of the image file that its pixels do not need, its metadata among them, were left out of the image's stream.")));
+                string.Create(CultureInfo.InvariantCulture, $"{CountText.Bytes(cursor.Length - data.Length)} of the image file that its pixels do not need, its metadata among them, were left out of the image's stream.")));
         }
 
         return frame;
