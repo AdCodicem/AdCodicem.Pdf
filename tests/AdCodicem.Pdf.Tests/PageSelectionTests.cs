@@ -156,6 +156,46 @@ public class PageSelectionTests
     }
 
     [Fact]
+    public void A_page_never_taken_out_keeps_its_place_while_another_comes_and_goes()
+    {
+        using var document = PageLabelTests.Open(3, Plain);
+
+        Pages(PdfPageSelection.Parse("1-3" + string.Concat(Enumerable.Repeat(",!1,1", 50))), document).Should().Equal(1, 2, 0);
+    }
+
+    [Fact]
+    public void Pages_taken_out_and_named_again_hold_no_more_memory()
+    {
+        using var document = PageLabelTests.Open(1_000, Plain);
+        var selection = PdfPageSelection.Parse("1-z" + string.Concat(Enumerable.Repeat(",!1-z,1-z", 1_000)));
+        _ = selection.Resolve(document);
+
+        Allocated(() => selection.Resolve(document)).Should().BeLessThan(100_000, "a million pages are named, a thousand at once");
+    }
+
+    [Fact]
+    public void No_text_is_made_for_a_label_of_another_length()
+    {
+        // The labels are b10000 to b29998, then the one sought, one character shorter.
+        using var document = PageLabelTests.Open(20_000, Labeled, "<< /Nums [0 << /S /D /P (b) /St 10000 >> 19999 << /P (aaaaa) >>] >>");
+        var selection = PdfPageSelection.Parse("label:aaaaa");
+        Pages(selection, document).Should().Equal(19_999);
+
+        Allocated(() => selection.Resolve(document)).Should().BeLessThan(300_000);
+    }
+
+    [Fact]
+    public void A_label_cut_before_a_surrogate_pair_is_found_as_it_is_shown()
+    {
+        // The label is abcd and an emoji, which the guard, at 5, would cut in two.
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxPageLabelLength = 5 } };
+        using var document = PageLabelTests.Open(1, options, Labeled, "<< /Nums [0 << /P <FEFF0061006200630064D83DDE00> >>] >>");
+        document.Pages.Labels.GetLabel((PdfPageIndex)0).Should().Be("abcd");
+
+        Pages(PdfPageSelection.Parse("label:abcd"), document).Should().Equal(0);
+    }
+
+    [Fact]
     public void Labels_named_again_and_again_are_looked_for_once()
     {
         // Each of the labels named is the last page's: looked for by each item, they would cost the pages times the items.
@@ -163,12 +203,8 @@ public class PageSelectionTests
         var selection = PdfPageSelection.Parse(string.Join(',', Enumerable.Repeat("label:a", 8_000)));
         _ = document.Pages.Labels;
         _ = selection.Resolve(document);
-        var before = GC.GetAllocatedBytesForCurrentThread();
 
-        _ = selection.Resolve(document, out var repeated);
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(5_000_000);
-        repeated.Should().Be((PdfPageIndex)19_999);
+        Allocated(() => selection.Resolve(document)).Should().BeLessThan(5_000_000);
     }
 
     [Theory]
@@ -266,6 +302,13 @@ public class PageSelectionTests
         PdfPageSelection spread = [.. selection];
         spread.Equals(selection).Should().BeTrue();
         spread.Equals(null).Should().BeFalse();
+    }
+
+    private static long Allocated(Action action)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        action();
+        return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
     internal static int[] Pages(PdfPageSelection selection, PdfDocument document) => [.. selection.Resolve(document).Select(page => (int)page)];

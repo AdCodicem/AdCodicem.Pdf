@@ -143,7 +143,7 @@ internal static class PageSelectionResolver
                         Text($"{who} names the pages {item}, counted from 0, and the document has {count} {(count == 1 ? "page" : "pages")}."));
                 }
 
-                return start == end ? null : ((int)start, (int)end - 1);
+                return start == end ? null : (start, end - 1);
 
             default:
                 return (Page(item.First), Page(item.Last));
@@ -153,7 +153,7 @@ internal static class PageSelectionResolver
         {
             var page = Offset(index, count);
             return page >= 0 && page < count
-                ? (int)page
+                ? page
                 : throw new ArgumentOutOfRangeException(
                     parameter,
                     count == 0 ? Text($"{who} names a page, {(PdfPageSelectionItem)index}, and the document has none.")
@@ -171,8 +171,8 @@ internal static class PageSelectionResolver
         }
     }
 
-    // Index.GetOffset wraps where an index from the end is past the start.
-    private static long Offset(Index index, int count) => index.IsFromEnd ? count - (long)index.Value : index.Value;
+    // Not Index.GetOffset, which leaves what is out of bounds unspecified: a count is never negative, so that this never wraps.
+    private static int Offset(Index index, int count) => index.IsFromEnd ? count - index.Value : index.Value;
 
     private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 }

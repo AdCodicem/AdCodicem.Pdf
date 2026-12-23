@@ -229,7 +229,6 @@ internal ref struct PageSelectionParser
             _at++;
         }
 
-        var digits = _at;
         var number = 0L;
 
         for (; _at < _text.Length && char.IsAsciiDigit(_text[_at]); _at++)
@@ -238,7 +237,7 @@ internal ref struct PageSelectionParser
             number = Math.Min((number * 10) + (_text[_at] - '0'), int.MaxValue + 1L);
         }
 
-        if (_at == digits || number is 0 or > int.MaxValue)
+        if (number is 0 or > int.MaxValue)
         {
             _ = Fail(start, number > int.MaxValue
                 ? string.Create(CultureInfo.InvariantCulture, $"a page number is at most {int.MaxValue}.")

@@ -40,7 +40,7 @@ A document without labels shows its page numbers, so `label:3` is its page 3. La
 character, case included.
 
 A backslash in a label gives the character after it as it is. It is needed before a comma, before a `..`, before a final
-`:odd` or `:even` that belongs to the label, and before a backslash: `label:Annex A\, 1`.
+`:odd` or `:even` that belongs to the label, before a period that ends the first label of a run, and before a backslash: `label:Annex A\, 1`.
 
 ## The collection expression
 
