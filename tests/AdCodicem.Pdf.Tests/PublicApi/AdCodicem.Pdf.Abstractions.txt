@@ -272,7 +272,9 @@ namespace AdCodicem.Pdf.Diagnostics
     public sealed class PdfSignatureInvalidationException : AdCodicem.Pdf.Diagnostics.PdfException
     {
         public PdfSignatureInvalidationException(string message) { }
-        public PdfSignatureInvalidationException(string message, string? fieldName, AdCodicem.Pdf.Documents.PdfSignaturePermissionKind? permission) { }
+        public PdfSignatureInvalidationException(string message, AdCodicem.Pdf.Documents.PdfSignaturePermissionKind permission) { }
+        public PdfSignatureInvalidationException(string message, string fieldName) { }
+        public PdfSignatureInvalidationException(string message, string fieldName, AdCodicem.Pdf.Documents.PdfSignaturePermissionKind permission) { }
         public string? FieldName { get; }
         public AdCodicem.Pdf.Documents.PdfSignaturePermissionKind? Permission { get; }
     }
@@ -330,12 +332,13 @@ namespace AdCodicem.Pdf.Documents
         AdCodicem.Pdf.Objects.PdfObject GetObject(int number);
         AdCodicem.Pdf.Documents.IPdfRevisionHistory GetRevisions(System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
         System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfSignatureInfo> GetSignatures(System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
+        void RemoveInfo();
         void RemoveObject(AdCodicem.Pdf.Objects.PdfObjectId id);
         AdCodicem.Pdf.Documents.PdfSaveResult Save(System.IO.Stream output, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
         AdCodicem.Pdf.Documents.PdfSaveResult Save(string path, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
         System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.PdfSaveResult> SaveAsync(System.IO.Stream output, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
         System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.PdfSaveResult> SaveAsync(string path, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
-        void SetInfo(AdCodicem.Pdf.Objects.PdfDictionary? info);
+        void SetInfo(AdCodicem.Pdf.Objects.PdfDictionary info);
         void SetObject(AdCodicem.Pdf.Objects.PdfObjectId id, AdCodicem.Pdf.Objects.PdfObject value);
     }
     public interface IPdfPageCollection : System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.Generic.IReadOnlyCollection<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.IEnumerable

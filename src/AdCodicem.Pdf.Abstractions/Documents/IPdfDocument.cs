@@ -67,7 +67,7 @@ namespace AdCodicem.Pdf.Documents;
 /// What the document reads from its file is read-only (ADR 59): a dictionary or an array it hands out, the trailer and a
 /// stream's dictionary among them, refuses a change, since the reader's cache may let it go and read it again. An edit is
 /// recorded instead in the document's change set, through <see cref="SetObject"/>, <see cref="AddObject"/>,
-/// <see cref="RemoveObject"/> and <see cref="SetInfo"/>, from a writable copy a read object gives with
+/// <see cref="RemoveObject"/>, <see cref="SetInfo"/> and <see cref="RemoveInfo"/>, from a writable copy a read object gives with
 /// <see cref="PdfDictionary.Clone"/> or <see cref="PdfArray.Clone"/>, or from an object the caller builds. The change set
 /// holds what it is given and nothing else: its memory follows the edits, not the document, and what it holds stays
 /// whatever the cache lets go. <see cref="GetObject(PdfObjectId)"/>, every reference read from the document,
@@ -169,7 +169,7 @@ public interface IPdfDocument : IDisposable
 
     /// <summary>
     /// Gets a value indicating whether the document is a revision's read-only view (<see cref="IPdfRevision.Open"/>):
-    /// <see cref="SetObject"/>, <see cref="AddObject"/>, <see cref="RemoveObject"/> and <see cref="SetInfo"/> then throw
+    /// <see cref="SetObject"/>, <see cref="AddObject"/>, <see cref="RemoveObject"/>, <see cref="SetInfo"/> and <see cref="RemoveInfo"/> then throw
     /// <see cref="InvalidOperationException"/>, since an update of an old revision would fork the history.
     /// </summary>
     bool IsReadOnly { get; }
@@ -619,7 +619,7 @@ public interface IPdfDocument : IDisposable
     /// not set. The rebuild run again merges and sets into a new dictionary, leaving that one as it was.
     /// </para>
     /// <para>
-    /// It is read-only (<see cref="PdfDictionary.IsReadOnly"/>). Once <see cref="SetInfo"/> has set or removed
+    /// It is read-only (<see cref="PdfDictionary.IsReadOnly"/>). Once <see cref="SetInfo"/> has set or <see cref="RemoveInfo"/> removed
     /// <c>/Info</c>, it is a copy of the file's trailer holding the change set's <c>/Info</c>, in the place the file's held, or
     /// last, or none; a reference it holds reads the change set's version of its object, as every reference read from the
     /// document does.
@@ -661,7 +661,7 @@ public interface IPdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// It is read through the <see cref="Trailer"/> given now: the change set's version once <see cref="SetInfo"/> set it,
-    /// or <see cref="SetObject"/> changed the object it refers to; null once <see cref="SetInfo"/> removed it.
+    /// or <see cref="SetObject"/> changed the object it refers to; null once <see cref="RemoveInfo"/> removed it.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="InvalidOperationException">
@@ -870,7 +870,7 @@ public interface IPdfDocument : IDisposable
     /// a number again replaces what was recorded, a removal included.
     /// </para>
     /// <para>
-    /// The first edit of any kind — this, <see cref="AddObject"/>, <see cref="RemoveObject"/> or <see cref="SetInfo"/> —
+    /// The first edit of any kind — this, <see cref="AddObject"/>, <see cref="RemoveObject"/>, <see cref="SetInfo"/> or <see cref="RemoveInfo"/> —
     /// brings the index to where no later read rebuilds it, reading the file alone, as a validation does before its first
     /// rule (<see cref="Validation.IPdfValidator.Validate"/>): a rebuild never reads an edit, and so never takes the change
     /// set's version of the catalog or of <c>/Encrypt</c> for the file's. That first edit may rebuild the index.
@@ -977,8 +977,8 @@ public interface IPdfDocument : IDisposable
     void RemoveObject(PdfObjectId id);
 
     /// <summary>
-    /// Sets the document information dictionary, the trailer's <c>/Info</c>, in the document's change set (ADR 59), or
-    /// removes it for null.
+    /// Sets the document information dictionary, the trailer's <c>/Info</c>, in the document's change set (ADR 59);
+    /// <see cref="RemoveInfo"/> removes it.
     /// </summary>
     /// <remarks>
     /// When the trailer <see cref="Trailer"/> gives refers to a dictionary through its <c>/Info</c> that is not the catalog
@@ -989,11 +989,9 @@ public interface IPdfDocument : IDisposable
     /// trailer is left as it is; otherwise — no <c>/Info</c>, a direct one, or one that refers to no dictionary, or to the
     /// catalog or another object's shape, as only a damaged file does — <paramref name="info"/> is added as
     /// <see cref="AddObject"/> adds one, the trailer refers to it, and the object the trailer named is left as it is (#667).
-    /// Null
-    /// removes <c>/Info</c> from the trailer, and leaves the object it referred to, which a full rewrite then drops, nothing
-    /// reachable referring to it.
     /// </remarks>
-    /// <param name="info">The new information dictionary, kept as given; null to remove it.</param>
+    /// <param name="info">The new information dictionary, kept as given.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="info"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="InvalidOperationException">
     /// The document is read-only (<see cref="IsReadOnly"/>), a revision <see cref="IPdfRevision.Open"/> opened. Or a save or a
@@ -1008,7 +1006,24 @@ public interface IPdfDocument : IDisposable
     /// or, under <see cref="PdfReaderOptions.ThrowOnLimit"/>, reading the object <c>/Info</c> refers to, or the <c>/Type</c>,
     /// <c>/Parent</c> or <c>/Kids</c> it gives, reached one of the limits.
     /// </exception>
-    void SetInfo(PdfDictionary? info);
+    void SetInfo(PdfDictionary info);
+
+    /// <summary>
+    /// Removes <c>/Info</c> from the trailer, in the document's change set (ADR 59). The object it referred to is left as it is:
+    /// a full rewrite then drops it, where nothing else reachable refers to it.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document is read-only (<see cref="IsReadOnly"/>), a revision <see cref="IPdfRevision.Open"/> opened. Or a save or a
+    /// validation runs on the document, or it is reading an object or rebuilding its index: the change was made while a
+    /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
+    /// stream data.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again.
+    /// </exception>
+    void RemoveInfo();
 
     /// <summary>
     /// Gets the object numbers of the entries <see cref="ObjectCount"/> counts, those the file's sections mark free, or

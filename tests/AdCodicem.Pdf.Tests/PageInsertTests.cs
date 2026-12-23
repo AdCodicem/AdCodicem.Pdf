@@ -869,7 +869,7 @@ public class PageInsertTests
         info.Set(PdfName.Get("Title"), PdfString.FromText("Case file"));
         document.SetInfo(info);
         using var titled = Reopen(document, PdfSaveMode.FullRewrite);
-        titled.SetInfo(null);
+        titled.RemoveInfo();
 
         titled.Pages.Insert((PdfPageIndex)1, source);
 

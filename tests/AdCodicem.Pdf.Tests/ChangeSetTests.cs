@@ -150,7 +150,7 @@ public class ChangeSetTests
         {
             var refusal = FluentActions.Invoking(change).Should().Throw<InvalidOperationException>().Which;
             refusal.Message.Should().Be(
-                "This trailer was read from a document and is read-only, and no object holds it: change its /Info with PdfDocument.SetInfo; a save writes its other entries.");
+                "This trailer was read from a document and is read-only, and no object holds it: change its /Info with PdfDocument.SetInfo or RemoveInfo; a save writes its other entries.");
         }
 
         trailer.ContainsKey(Edited).Should().BeFalse();
@@ -575,12 +575,23 @@ public class ChangeSetTests
     }
 
     [Fact]
+    public void Setting_no_info_is_refused_and_records_nothing()
+    {
+        using var document = new PdfReader().Open(SmallDocument(withInfo: true));
+
+        FluentActions.Invoking(() => document.SetInfo(null!)).Should().Throw<ArgumentNullException>().WithParameterName("info");
+
+        document.Changes.Should().BeNull("RemoveInfo is what removes it");
+        document.Info.Should().NotBeNull();
+    }
+
+    [Fact]
     public void Removing_the_info_removes_it_from_the_trailer_in_place_and_keeps_the_other_keys_in_order()
     {
         using var document = new PdfReader().Open(SmallDocument(withInfo: true));
         var keys = document.Trailer.Keys.Where(key => !key.Equals(PdfName.Info)).ToList();
 
-        document.SetInfo(null);
+        document.RemoveInfo();
 
         document.Trailer.ContainsKey(PdfName.Info).Should().BeFalse();
         document.Trailer.Keys.Should().Equal(keys);
@@ -619,7 +630,7 @@ public class ChangeSetTests
     {
         using var document = new PdfReader().Open(SmallDocument(withInfo: true));
 
-        document.SetInfo(null);
+        document.RemoveInfo();
 
         document.Changes!.IsEmpty.Should().BeFalse();
         document.Changes.Count.Should().Be(0);
@@ -658,7 +669,7 @@ public class ChangeSetTests
         FluentActions.Invoking(() => document.SetObject(new PdfObjectId(1), PdfNull.Instance)).Should().Throw<ObjectDisposedException>();
         FluentActions.Invoking(() => document.AddObject(PdfNull.Instance)).Should().Throw<ObjectDisposedException>();
         FluentActions.Invoking(() => document.RemoveObject(new PdfObjectId(1))).Should().Throw<ObjectDisposedException>();
-        FluentActions.Invoking(() => document.SetInfo(null)).Should().Throw<ObjectDisposedException>();
+        FluentActions.Invoking(() => document.RemoveInfo()).Should().Throw<ObjectDisposedException>();
         FluentActions.Invoking(() => document.Info).Should().Throw<ObjectDisposedException>();
     }
 
@@ -771,7 +782,7 @@ public class ChangeSetTests
         var validator = new PdfValidator();
         validator.Validate(document).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.ObjectValueTypeWrong);
 
-        document.SetInfo(null);
+        document.RemoveInfo();
 
         validator.Validate(document).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.ObjectValueTypeWrong);
         document.Info.Should().BeNull();
@@ -812,7 +823,7 @@ public class ChangeSetTests
         catalog.Set(Loop, loop);
         catalog.Set(PdfName.Pages, PdfInteger.Create(7));
         document.SetObject(catalogId, catalog);
-        document.SetInfo(null);
+        document.RemoveInfo();
 
         var clock = Stopwatch.StartNew();
         var after = validator.Validate(document);
