@@ -4,7 +4,7 @@ Date: 2026-09-12
 
 ## Status
 
-Accepted
+Accepted. Complemented by [ADR 69](0069-every-options-type-has-a-fluent-builder.md), which layers a fluent builder on the options.
 
 ## Context
 
