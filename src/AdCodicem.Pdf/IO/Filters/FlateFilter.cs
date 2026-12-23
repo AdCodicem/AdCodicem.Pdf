@@ -88,7 +88,8 @@ internal static class FlateFilter
     /// then empty, and <paramref name="length"/> says how long it would be — the validator's check of a stream's data, which
     /// reads nothing of what it decodes to (ADR 57). <paramref name="edit"/> says which end-of-line edit repaired data whose
     /// ending is <see cref="FlateEnding.LineEndingRepaired"/>, and is <see cref="LineEndingEdit.None"/> otherwise, and
-    /// <paramref name="searched"/> what looking for one spent, in bytes read and decoded.
+    /// <paramref name="repeated"/> what decoding took beyond what it gives, in bytes: what every reading of the data again decoded,
+    /// kept or let go, and what looking for that edit spent.
     /// </summary>
     public static bool TryDecode(
         ReadOnlyMemory<byte> data,
@@ -100,7 +101,26 @@ internal static class FlateFilter
         out int faultAt,
         out LineEndingEdit edit,
         out bool limited,
-        out long searched,
+        out long repeated,
+        int maxLength)
+    {
+        long worked = 0;
+        var read = TryRead(data, discard, out decoded, out length, out repaired, out ending, out faultAt, out edit, out limited, ref worked, maxLength);
+        repeated = worked - length;
+        return read;
+    }
+
+    private static bool TryRead(
+        ReadOnlyMemory<byte> data,
+        bool discard,
+        out byte[] decoded,
+        out int length,
+        out bool repaired,
+        out FlateEnding ending,
+        out int faultAt,
+        out LineEndingEdit edit,
+        out bool limited,
+        ref long worked,
         int maxLength)
     {
         length = 0;
@@ -109,7 +129,6 @@ internal static class FlateFilter
         faultAt = 0;
         edit = LineEndingEdit.None;
         limited = false;
-        searched = 0;
 
         if (data.IsEmpty)
         {
@@ -117,13 +136,13 @@ internal static class FlateFilter
             return true;
         }
 
-        if (TryInflate(data, zlibHeader: true, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited, ref searched))
+        if (TryInflate(data, zlibHeader: true, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited, ref worked))
         {
             return true;
         }
 
         // A raw deflate stream, or a zlib header that was mangled.
-        var raw = TryInflate(data, zlibHeader: false, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited, ref searched);
+        var raw = TryInflate(data, zlibHeader: false, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited, ref worked);
         var skipped = SkipLeadingWhitespace(data);
         repaired = raw;
 
@@ -141,7 +160,7 @@ internal static class FlateFilter
             decoded = [];
             length = 0;
 
-            if (TryInflate(data[skipped..], zlibHeader: true, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited, ref searched) &&
+            if (TryInflate(data[skipped..], zlibHeader: true, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited, ref worked) &&
                 (!raw || ending != FlateEnding.Corrupt || skipped + faultAt >= rawFault))
             {
                 faultAt = ending == FlateEnding.Corrupt ? skipped + faultAt : 0;
@@ -151,7 +170,7 @@ internal static class FlateFilter
 
             if (raw)
             {
-                _ = TryInflate(data, zlibHeader: false, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited, ref searched);
+                _ = TryInflate(data, zlibHeader: false, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited, ref worked);
             }
         }
 
@@ -192,7 +211,7 @@ internal static class FlateFilter
         out int faultAt,
         out LineEndingEdit edit,
         out bool limited,
-        ref long searched)
+        ref long worked)
     {
         ending = FlateEnding.Whole;
         faultAt = 0;
@@ -205,7 +224,7 @@ internal static class FlateFilter
         try
         {
             // Data that stops at the bound neither runs out nor faults: its end was never seen.
-            var faulted = !Inflate(input, zlibHeader, output, buffer, out limited);
+            var faulted = !Inflate(input, zlibHeader, output, buffer, out limited, ref worked);
 
             // The inflater returns the end of its input as the end of the data. Having asked for more, it had
             // not reached the end of its last block — or, for zlib, of the checksum after it, which is compared as far as
@@ -219,16 +238,19 @@ internal static class FlateFilter
                     ? CompareChecksumPart(data.Span[(data.Length - present)..], adler)
                     : FlateEnding.TailLost;
 
+                // Read once more to learn where the deflate data ends.
+                worked += zlibHeader ? output.Count : 0;
+
                 // Three bytes that disagree may be what an end-of-line conversion that dropped a byte left of a whole
                 // checksum: an edit that inserts one makes it whole again. Fewer, no single edit completes.
                 if (ending == FlateEnding.ChecksumMismatch && present == ChecksumLength - 1)
                 {
-                    ending = RepairLineEnding(data, data.Length, output, maxLength, buffer, out faultAt, out edit, ref searched);
+                    ending = RepairLineEnding(data, data.Length, output, maxLength, buffer, out faultAt, out edit, ref worked);
                 }
             }
             else if (faulted)
             {
-                ending = Recover(data, zlibHeader, input.LastReadStart, output, maxLength, buffer, out faultAt, out edit, out limited, ref searched);
+                ending = Recover(data, zlibHeader, input.LastReadStart, output, maxLength, buffer, out faultAt, out edit, out limited, ref worked);
             }
 
             result = output.ToArray();
@@ -260,7 +282,7 @@ internal static class FlateFilter
     /// </param>
     /// <param name="edit">The end-of-line edit that repaired the data, or <see cref="LineEndingEdit.None"/>.</param>
     /// <param name="limited">Whether reading again reached the bound.</param>
-    /// <param name="searched">What looking for an end-of-line edit spent, added to.</param>
+    /// <param name="worked">What every reading of the data decoded, and what looking for an end-of-line edit spent, added to.</param>
     private static FlateEnding Recover(
         ReadOnlyMemory<byte> data,
         bool zlibHeader,
@@ -271,7 +293,7 @@ internal static class FlateFilter
         out int faultAt,
         out LineEndingEdit edit,
         out bool limited,
-        ref long searched)
+        ref long worked)
     {
         faultAt = 0;
         edit = LineEndingEdit.None;
@@ -292,11 +314,11 @@ internal static class FlateFilter
             start = ZlibHeaderLength;
             using var body = new FlateInput(data[start..]);
 
-            if (Inflate(body, zlibHeader: false, output, buffer, out limited))
+            if (Inflate(body, zlibHeader: false, output, buffer, out limited, ref worked))
             {
                 return limited
                     ? FlateEnding.Whole
-                    : RepairLineEnding(data, start + body.BytesRead, output, maxLength, buffer, out faultAt, out edit, ref searched);
+                    : RepairLineEnding(data, start + body.BytesRead, output, maxLength, buffer, out faultAt, out edit, ref worked);
             }
 
             faultedRead = body.LastReadStart;
@@ -305,7 +327,7 @@ internal static class FlateFilter
         // Once more, one byte at a time through the input the fault was met in: it faults at the same byte
         // again, unless it reaches the bound first, and loses no more than what that byte decoded before it.
         using var input = new FlateInput(data[start..], slowFrom: faultedRead);
-        _ = Inflate(input, zlibHeader: false, output, buffer, out limited);
+        _ = Inflate(input, zlibHeader: false, output, buffer, out limited, ref worked);
 
         if (limited)
         {
@@ -328,15 +350,15 @@ internal static class FlateFilter
     /// <param name="buffer">A buffer to decode into.</param>
     /// <param name="editAt">Where in <paramref name="data"/>, counted from 1, the byte the edit was made at lies; 0 without one.</param>
     /// <param name="edit">The edit, or <see cref="LineEndingEdit.None"/>.</param>
-    /// <param name="searched">What looking for it spent, added to.</param>
+    /// <param name="worked">As for the readings of the data: what looking for the edit spent, and reading the data with it, are added.</param>
     private static FlateEnding RepairLineEnding(
-        ReadOnlyMemory<byte> data, int bodyRead, PdfBoundedOutput output, int maxLength, byte[] buffer, out int editAt, out LineEndingEdit edit, ref long searched)
+        ReadOnlyMemory<byte> data, int bodyRead, PdfBoundedOutput output, int maxLength, byte[] buffer, out int editAt, out LineEndingEdit edit, ref long worked)
     {
         // The checksum lies in the four bytes past the deflate data, which ends within what the body's reading was handed.
         var budget = LineEndingRepair.SearchFactor * ((long)data.Length + output.Count);
 
         var found = LineEndingRepair.TryFind(data, bodyRead + ChecksumLength, budget, maxLength, buffer, out var index, out edit, out var spent);
-        searched += spent;
+        worked += spent;
 
         if (!found)
         {
@@ -347,7 +369,7 @@ internal static class FlateFilter
         // The edit decoded to its end within the bound, its checksum agreeing: it decodes so again.
         output.Clear();
         using var input = new EditedFlateInput(data, index, edit);
-        _ = Inflate(input, zlibHeader: true, output, buffer, out _);
+        _ = Inflate(input, zlibHeader: true, output, buffer, out _, ref worked);
         editAt = index + 1;
         return FlateEnding.LineEndingRepaired;
     }
@@ -384,7 +406,7 @@ internal static class FlateFilter
     /// False when the inflater met a fault; true when it stopped at the end of the data, at the end of its input,
     /// or, <paramref name="limited"/>, at the bound.
     /// </returns>
-    private static bool Inflate(Stream input, bool zlibHeader, PdfBoundedOutput output, byte[] buffer, out bool limited)
+    private static bool Inflate(Stream input, bool zlibHeader, PdfBoundedOutput output, byte[] buffer, out bool limited, ref long worked)
     {
         using Stream decompressor = zlibHeader
             ? new ZLibStream(input, CompressionMode.Decompress, leaveOpen: true)
@@ -413,6 +435,7 @@ internal static class FlateFilter
 
             var skip = (int)Math.Clamp(kept - decoded, 0, read);
             decoded += read;
+            worked += read;
 
             if (!output.TryWrite(buffer.AsSpan(skip, read - skip)))
             {

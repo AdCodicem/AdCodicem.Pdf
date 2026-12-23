@@ -457,6 +457,72 @@ public class FlateChecksumRepairTests
     }
 
     [Fact]
+    public void What_the_damaged_data_decoded_to_is_told_beside_its_repair()
+    {
+        // As written, a first block of five stored bytes, and a run of 16 MB among those after it. With the carriage return the
+        // line feed lost, the fifth byte starts a block, and every block after it is read one further: the run is stored bytes.
+        byte[] run;
+
+        using (var encoded = new MemoryStream())
+        using (var deflate = new DeflateStream(encoded, CompressionLevel.Optimal))
+        {
+            deflate.Write(new byte[16 * 1024 * 1024]);
+            deflate.Flush();
+            run = encoded.ToArray();
+        }
+
+        byte[] body =
+        [
+            .. Stored([.. "\n   \0"u8]),
+            .. Stored([.. Lengths(0xFF01), .. new byte[0xFF00 - 4]]),
+            .. Stored([0, .. Lengths(run.Length + 5)]),
+            .. run,
+            .. Stored([1, .. Lengths(0)], final: true),
+        ];
+        var repaired = Inflated([.. body.AsSpan(0, 5), (byte)'\r', .. body.AsSpan(5)]);
+        var checksum = Adler32.Update(Adler32.Initial, repaired);
+        byte[] damaged = [0x78, 0x01, .. body, (byte)(checksum >> 24), (byte)(checksum >> 16), (byte)(checksum >> 8), (byte)checksum];
+
+        FlateFilter.TryDecode(damaged, discard: false, out var decoded, out _, out _, out var ending, out _, out _, out _, out var repeated, int.MaxValue).Should().BeTrue();
+
+        ending.Should().Be(FlateEnding.LineEndingRepaired);
+        decoded.Should().Equal(repaired);
+        repeated.Should().BeGreaterThan(2 * 16 * 1024 * 1024, "the run is read as zlib, then as deflate");
+
+        static byte[] Lengths(int length) => [(byte)length, (byte)(length >> 8), (byte)~length, (byte)(~length >> 8)];
+
+        static byte[] Stored(byte[] data, bool final = false) => [(byte)(final ? 1 : 0), .. Lengths(data.Length), .. data];
+
+        static byte[] Inflated(byte[] data)
+        {
+            using var deflate = new DeflateStream(new MemoryStream(data), CompressionMode.Decompress);
+            using var output = new MemoryStream();
+            deflate.CopyTo(output);
+            return output.ToArray();
+        }
+    }
+
+    [Fact]
+    public void Data_read_once_is_told_to_repeat_nothing()
+    {
+        FlateFilter.TryDecode(Compress(new byte[100_000], CompressionLevel.Optimal), discard: false, out _, out _, out _, out _, out _, out _, out _, out var repeated, int.MaxValue).Should().BeTrue();
+
+        repeated.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_search_the_budget_ends_tells_what_its_last_candidate_spent()
+    {
+        // One candidate decodes a megabyte, of which the budget lets half.
+        var data = Compress([(byte)'\n', .. new byte[1 << 20]], CompressionLevel.NoCompression);
+        data[^1] ^= 1;
+
+        LineEndingRepair.TryFind(data, 20, 1 << 20, int.MaxValue, new byte[1024], out _, out _, out var spent).Should().BeFalse();
+
+        spent.Should().BeGreaterThan(1 << 20);
+    }
+
+    [Fact]
     public void A_candidate_that_verifies_is_no_repair_once_what_it_decodes_passes_the_budget()
     {
         // Stored text whose one CR LF lost its carriage return: the first candidate, at the line feed, verifies. It is charged

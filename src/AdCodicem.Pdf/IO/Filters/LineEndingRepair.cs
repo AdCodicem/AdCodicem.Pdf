@@ -148,6 +148,7 @@ internal static class LineEndingRepair
 
                 if (spent + input.BytesRead + decoded > budget)
                 {
+                    spent += input.BytesRead + decoded;
                     return Outcome.Exhausted;
                 }
             }

@@ -540,6 +540,29 @@ public class ResourceUsageTests
         Names(Resources(extracted, page: 1)).Should().Be(damaged ? "Font/F1 Font/F2" : "Font/F1");
     }
 
+    [Fact]
+    public void A_page_that_lists_more_resources_than_are_held_at_once_ends_the_pruning()
+    {
+        // Three hundred fonts that each give two thousand entries of their own.
+        var builder = new TestPdfBuilder().WithObject(1, Catalog).WithObject(5, Font)
+            .WithObject(2, "<< /Type /Pages /Count 1 /MediaBox [0 0 9 9] /Kids [3 0 R] >>")
+            .WithObject(3, $"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /ExtGState << /unused 5 0 R >> /Font << {string.Concat(Enumerable.Range(0, 300).Select(i => $"/F{i} {100 + i} 0 R "))}>> >> >>")
+            .WithObject(4, Stream("", string.Concat(Enumerable.Range(0, 300).Select(i => $"/F{i} "))));
+        var entries = string.Concat(Enumerable.Range(0, 2_000).Select(i => $"/{i:x} 1 "));
+
+        for (var i = 0; i < 300; i++)
+        {
+            builder.WithObject(100 + i, $"<< /Subtype /Type3 /CharProcs << >> /Resources << /ExtGState << {entries}>> >> >>");
+        }
+
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        using var extracted = Extract(document, out var report);
+
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept);
+        Resources(extracted).ContainsKey(PdfName.Get("ExtGState")).Should().BeTrue();
+    }
+
     /// <summary>
     /// Work many holders, annotations or pages repeat over one shared object: weighed as it is done, so that the bound ends it, or
     /// done once. Each shape would otherwise list, queue, decode or write some hundred million things from a small file.

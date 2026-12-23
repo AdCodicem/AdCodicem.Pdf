@@ -54,8 +54,9 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     internal const int MaxSpread = 64 * 1024;
 
     /// <summary>
-    /// The most a page's holders take at once, by what <see cref="HolderCost"/> and <see cref="HeldCategoryCost"/> say: some
-    /// thirty thousand forms one page leads to. It bounds no reading either: past it, the part's resources are kept, and reported.
+    /// The most a page's holders take at once, the categories they list among them, by what <see cref="HolderCost"/>,
+    /// <see cref="HeldCategoryCost"/> and <see cref="HeldEntryCost"/> say: some thirty thousand forms one page leads to, or half
+    /// a million resources. It bounds no reading either: past it, the part's resources are kept, and reported.
     /// </summary>
     internal const int MaxHeld = 64 * 1024 * 1024;
 
@@ -71,6 +72,9 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     private const int HolderCost = 1024;
 
     private const int HeldCategoryCost = 512;
+
+    /// <summary>What an entry of a category listed takes, in bytes, about: its places here, and in the dictionary listed.</summary>
+    private const int HeldEntryCost = 128;
 
     /// <summary>What decoding a stream weighs beside its data, for it and for each of its filters: a decoder is set up for each.</summary>
     private const int DecodingCost = 1024;
@@ -476,6 +480,12 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
                 Weigh(HeldCategoryCost + category.Count);
                 _held += HeldCategoryCost + (category.Count / 8);
                 categories.Add(category);
+
+                if (category.Page != _page)
+                {
+                    category.Page = _page;
+                    _held += category.Held;
+                }
             }
             else
             {
@@ -524,7 +534,18 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
             }
 
             Weigh(entries.Count * (long)EntryCost);
-            category = new Category(name, entries);
+            category = new Category(name, entries) { Held = entries.Count * (long)HeldEntryCost };
+
+            foreach (var (entryName, entry) in entries)
+            {
+                if (entry is PdfArray or PdfDictionary && !_stopped)
+                {
+                    // Written direct, it is held with the dictionary: its values take about twice what they weigh.
+                    var weight = WeightOf(entryName, entry);
+                    Weigh(weight);
+                    category.Held += 2 * weight;
+                }
+            }
         }
 
         _listed.Add(key, category);
@@ -1026,6 +1047,12 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
         }
 
         public PdfName Name { get; }
+
+        /// <summary>Gets or sets what it takes in memory, in bytes, about.</summary>
+        public long Held { get; set; }
+
+        /// <summary>Gets or sets the last page whose holders it was counted among.</summary>
+        public int Page { get; set; } = -1;
 
         public int Count => _entries.Length;
 
