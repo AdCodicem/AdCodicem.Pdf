@@ -105,7 +105,6 @@ internal sealed class OutlineEditor
 
         foreach (var node in _nodes)
         {
-            _document.Reader.Monitor.Check();
             var source = node.Item is { } item ? SourceOf(item) : RootOf(catalogId);
             var over = Over(node, source) is { } id && id != catalogId && taken.Add(id);
             node.Id = over ? source!.Value.Id : default;

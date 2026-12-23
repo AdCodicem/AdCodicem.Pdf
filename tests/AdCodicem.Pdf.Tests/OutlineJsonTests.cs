@@ -215,6 +215,16 @@ public class OutlineJsonTests
 
         PdfOutline.FromJson("""{"version":1,"items":[{"title":"A"}]}"""u8, out _, new PdfOutlineJsonOptions { MaxDepth = int.MaxValue, MaxItems = int.MaxValue, MaxTitleLength = int.MaxValue })
             .Count.Should().Be(1, "each bound is raised as far as it goes");
+
+        var item = new PdfOutlineItem("Deepest");
+
+        for (var level = 1; level < 100; level++)
+        {
+            item = new PdfOutlineItem("Level") { Children = [item] };
+        }
+
+        PdfOutline.FromJson(Encoding.UTF8.GetBytes(new PdfOutline([item]).ToJson()), out _, new PdfOutlineJsonOptions { MaxDepth = int.MaxValue })
+            .Count.Should().Be(100);
     }
 
     [Theory]
@@ -235,7 +245,8 @@ public class OutlineJsonTests
     [InlineData("""{"version":1,"items":[{"title":"A" """)]
     [InlineData("""{"version":1,"items":[1]}""")]
     [InlineData("""{"version":1,"items":[[]]}""")]
-    public void What_is_no_outline_is_refused(string json) => Refused(Encoding.UTF8.GetBytes(json), PdfOutlineJsonOptions.Default).Should().NotBeEmpty();
+    public void What_is_no_outline_is_refused(string json) =>
+        Refused(Encoding.UTF8.GetBytes(json), PdfOutlineJsonOptions.Default).Should().NotBeEmpty().And.NotContain("not valid Unicode", "the refusal says what is wrong");
 
     [Theory]
     [InlineData("")]
@@ -275,7 +286,7 @@ public class OutlineJsonTests
     {
         var json = $$"""{"version":1,"items":[{{{members}}}]}""";
 
-        Refused(Encoding.UTF8.GetBytes(json), PdfOutlineJsonOptions.Default).Should().Contain("at byte");
+        Refused(Encoding.UTF8.GetBytes(json), PdfOutlineJsonOptions.Default).Should().Contain("at byte").And.NotContain("not valid Unicode", "the refusal says what is wrong");
 
         // A member given twice is what the schema cannot say: the parser it reads through keeps one.
         (members.Contains("\"title\":\"A\",\"title\"", StringComparison.Ordinal) || members.Contains("1e999", StringComparison.Ordinal) || !Follows(json)).Should().BeTrue();

@@ -626,6 +626,212 @@ public class SetOutlineTests
     }
 
     [Theory]
+    [InlineData("<< /Title (T) /Next 8 0 R >>")]
+    [InlineData("<< /Parent 6 0 R /Next 8 0 R >>")]
+    [InlineData("<< /Type /Annot /Title (T) /Parent 6 0 R /Next 8 0 R >>")]
+    public void An_object_that_does_not_read_as_an_item_is_not_written_over(string item)
+    {
+        using var document = Document(item, "<< /Title (B) /Parent 6 0 R >>");
+
+        document.SetOutline(document.Outline.Move(0, 1));
+
+        var held = (PdfDictionary)document.GetObject(7);
+        held.GetRaw(PdfName.Get("Prev")).Should().BeNull();
+        held.GetRaw(Next).Should().BeOfType<PdfReference>("the object is left as it was").Which.Id.Number.Should().Be(8);
+        document.Outline.Items.Should().HaveCount(2).And.NotContain(kept => kept.Origin!.Id.Number == 7);
+    }
+
+    [Fact]
+    public void The_catalog_an_item_was_read_from_is_not_written_over()
+    {
+        using var document = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Pages 2 0 R /Outlines << /First 1 0 R >> /Title (T) /Parent 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(1));
+
+        document.SetOutline(document.Outline.Add(new PdfOutlineItem("Second")));
+
+        document.Outline.Items.Should().HaveCount(2).And.NotContain(kept => kept.Origin!.Id.Number == 1);
+        document.Pages.Count.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("<< /Type /Annot /First 7 0 R >>")]
+    [InlineData("<< /Title (T) /First 7 0 R >>")]
+    public void A_root_that_is_another_object_is_not_written_over(string root)
+    {
+        using var document = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(6, root)
+            .WithObject(7, "<< /Title (A) /Parent 6 0 R >>")
+            .BuildClassic(1));
+
+        document.SetOutline(document.Outline.Add(new PdfOutlineItem("Second")));
+
+        ((PdfDictionary)document.GetObject(6)).ContainsKey(PdfName.Count).Should().BeFalse();
+        ((PdfReference)document.Catalog.GetRaw(PdfName.Outlines)!).Id.Number.Should().NotBe(6);
+        document.Outline.Count.Should().Be(2);
+    }
+
+    [Fact]
+    public void A_page_that_is_no_object_is_named_by_its_index()
+    {
+        using var document = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [<< /Type /Page >>] /Count 1 /MediaBox [0 0 10 10] >>")
+            .BuildClassic(1));
+
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("T", PdfOutlineTarget.ToPage((PdfPageIndex)0))]));
+
+        ((PdfArray)((PdfDictionary)document.GetObject(document.Outline.Items[0].Origin!.Id)).GetRaw(Dest)!)[0].Should().BeOfType<PdfInteger>().Which.Value.Should().Be(0);
+    }
+
+    [Fact]
+    public void An_action_found_wanting_says_nothing_of_the_next()
+    {
+        using var document = Document(
+            "<< /Title (A) /Parent 6 0 R /Next 8 0 R /A << /S /JavaScript /JS 9 0 R /Next << /S /JavaScript /JS 9 0 R >> >> >>",
+            "<< /Title (B) /Parent 6 0 R /Prev 7 0 R /A << /S /Named /N /Print >> >>",
+            "(code)");
+        var targets = document.Outline.Items.Select(item => item.Target).ToArray();
+        document.RemoveObject(new PdfObjectId(9, 0));
+
+        document.SetOutline(new PdfOutline(targets.Select(target => new PdfOutlineItem("New", target))));
+
+        document.Outline.Items.Select(item => item.Target is null).Should().Equal(true, false);
+        document.PendingReport.Entries.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void The_first_object_an_edit_added_is_known_as_taken_out_once_it_is_forgotten()
+    {
+        using var document = Bare();
+        var ids = document.NumberObjects(2);
+
+        foreach (var id in ids)
+        {
+            document.RecordWritten(id, new PdfDictionary(), added: true);
+        }
+
+        document.IsTakenOut(ids[0]).Should().BeFalse();
+        document.ForgetItems(ids);
+
+        ids.Should().OnlyContain(id => document.IsTakenOut(id));
+        document.IsTakenOut(new PdfObjectId(ids[0].Number - 1, 0)).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(107, false)]
+    [InlineData(106, true)]
+    public void What_names_the_destinations_is_let_through_at_the_guard_s_very_length(int bound, bool refused)
+    {
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = bound };
+        using var document = Open(new PdfReaderOptions { Limits = limits }, "/Names << /Dests << /Names [(d) [3 0 R /Fit]] >> >>");
+
+        var set = () => document.SetOutline(new PdfOutline([new PdfOutlineItem("T", new PdfNamedDestinationTarget("d"))]));
+
+        if (refused)
+        {
+            set.Should().Throw<PdfLimitExceededException>();
+        }
+        else
+        {
+            set.Should().NotThrow();
+        }
+
+        document.Reader.WalkDepth.Should().Be(0, "the edit ends the walk it began");
+    }
+
+    [Fact]
+    public void An_edit_a_guard_cut_a_read_of_is_refused_and_leaves_the_document_as_it_was()
+    {
+        // The items take turns between two object streams the reader cannot keep together.
+        const int Decoded = 17 * 1024 * 1024;
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>");
+        var pages = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>");
+        var page = file.Object(3, "<< /Type /Page /Parent 2 0 R >>");
+        var root = file.Object(4, "<< /Type /Outlines /First 21 0 R >>");
+        var fillers = Enumerable.Range(30, 70).ToDictionary(number => number, number => file.Object(number, "(f)"));
+        var ten = file.PaddedObjectStream(10, [(23, "<< /Title (2) /Parent 4 0 R /Next 22 0 R >>"), (25, "<< /Title (4) /Parent 4 0 R /Next 24 0 R >>")], Decoded);
+        var eleven = file.PaddedObjectStream(11, [(21, "<< /Title (1) /Parent 4 0 R /Next 23 0 R >>"), (22, "<< /Title (3) /Parent 4 0 R /Next 25 0 R >>"), (24, "<< /Title (5) /Parent 4 0 R >>")], Decoded);
+        file.CompressedCrossReferenceStream(
+            12,
+            100,
+            number => number switch
+            {
+                1 => (1, catalog, 0),
+                2 => (1, pages, 0),
+                3 => (1, page, 0),
+                4 => (1, root, 0),
+                >= 30 => (1, fillers[number], 0),
+                10 => (1, ten, 0),
+                11 => (1, eleven, 0),
+                21 or 22 or 24 => (2, 11, number == 21 ? 0 : number / 2 - 10),
+                23 or 25 => (2, 10, (number - 23) / 2),
+                _ => (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        var limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 };
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 1, Limits = limits }).Open(file.Bytes, cancellationToken: TestContext.Current.CancellationToken);
+        var items = ((int[])[21, 23, 22, 25, 24]).Select(number => new PdfOutlineItem("T") { Origin = new PdfOutlineOrigin(document.Identity, new PdfObjectId(number, 0)) });
+
+        var version = document.ChangeVersion;
+
+        var set = () => document.SetOutline(new PdfOutline(items));
+
+        set.Should().Throw<PdfLimitExceededException>();
+        document.ChangeVersion.Should().Be(version);
+        document.Reader.WalkDepth.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task An_assembly_writes_a_large_outline_of_the_caller_s_a_few_items_at_a_time()
+    {
+        using var document = Bare();
+        var assembler = new PdfAssembler(new PdfAssemblyOptions { Outline = new PdfOutline(Enumerable.Repeat(new PdfOutlineItem(new string('t', 1000)), 5_000)) });
+        await using var output = new LargestWrite();
+
+        _ = await assembler.WriteAsync(assembler.Analyze([PdfAssemblyPart.FromDocument(document)]), output, cancellationToken: TestContext.Current.CancellationToken);
+
+        output.Length.Should().BeGreaterThan(5_000_000);
+        output.Largest.Should().BeLessThan(1_000_000, "what waits for the output is a few items, not the outline");
+    }
+
+    /// <summary>Keeps the length of the largest write asked of it.</summary>
+    private sealed class LargestWrite : MemoryStream
+    {
+        public int Largest { get; private set; }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Largest = Math.Max(Largest, buffer.Length);
+            return base.WriteAsync(buffer, cancellationToken);
+        }
+    }
+
+    /// <summary>A share of actions, in the timing collection: a test beside it would count in its time.</summary>
+    [Collection(TimingCollection.Name)]
+    public sealed class SharedActions
+    {
+        [Fact]
+        public void An_action_many_items_share_is_looked_through_once()
+        {
+            var references = string.Join(' ', Enumerable.Repeat("3 0 R", 200_000));
+            using var document = Document("<< /Title (A) /Parent 6 0 R /A 8 0 R >>", $"<< /S /JavaScript /JS (code) /Held [{references}] >>");
+            var item = new PdfOutlineItem("New", document.Outline.Items[0].Target);
+            var started = ThreadCpuTime.Used;
+
+            document.SetOutline(new PdfOutline(Enumerable.Repeat(item, 5_000)));
+
+            (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(1), "looked through at each item, it would take a billion steps");
+        }
+    }
+
+    [Theory]
     [InlineData(1, 7, false)]
     [InlineData(1, 8, true)]
     [InlineData(0, 3, false)]
