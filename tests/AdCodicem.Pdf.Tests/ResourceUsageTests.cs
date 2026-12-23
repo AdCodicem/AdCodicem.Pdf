@@ -526,6 +526,7 @@ public class ResourceUsageTests
     [InlineData("a group that is a stream parsed again for each page", true)]
     [InlineData("filter parameters parsed again for each page", true)]
     [InlineData("a form's subtype parsed again for each page", true)]
+    [InlineData("a rotation parsed again for each page", true)]
     [InlineData("fonts of no content met one by one", true)]
     [InlineData("fonts that each keep one entry", true)]
     public void Work_repeated_over_a_shared_object_is_bounded(string shape, bool stopped)
@@ -581,7 +582,7 @@ public class ResourceUsageTests
                 builder.WithObject(3, again.Contains("stream", StringComparison.Ordinal) ? Stream(large, new string(' ', 300_000)) : $"<< {large} >>")
                     .WithObject(9, Stream(again.StartsWith("filter", StringComparison.Ordinal) ? "/Filter [/ASCIIHexDecode /FlateDecode] /DecodeParms [null 3 0 R]" : "", again.StartsWith("filter", StringComparison.Ordinal) ? "789C030000000001>" : "/A"));
                 pages = 200;
-                page = $"/Contents [{Repeated(100, i => $"{200 + i} 0 R ")} 9 0 R] {(again.StartsWith("a group", StringComparison.Ordinal) ? "/Group 3 0 R" : "")}";
+                page = $"/Contents [{Repeated(100, i => $"{200 + i} 0 R ")} 9 0 R] {(again.StartsWith("a group", StringComparison.Ordinal) ? "/Group 3 0 R" : "")} {(again.StartsWith("a rotation", StringComparison.Ordinal) ? "/Rotate 3 0 R" : "")}";
 
                 for (var i = 0; i < 100; i++)
                 {
@@ -646,6 +647,28 @@ public class ResourceUsageTests
                 builder.WithObject(10 + i, $"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] {entries} >>");
             }
         }
+    }
+
+    [Fact]
+    public void What_each_object_takes_the_first_time_is_not_weighed()
+    {
+        const int pages = 100;
+        var large = $"/X [{string.Concat(Enumerable.Repeat("0 ", 5_000))}]";
+        var builder = new TestPdfBuilder().WithObject(1, Catalog).WithObject(3, Stream("", "/A 1 Tf"))
+            .WithObject(2, $"<< /Type /Pages /Count {pages} /MediaBox [0 0 9 9] /Kids [{string.Concat(Enumerable.Range(0, pages).Select(i => $"{100 + i} 0 R "))}] >>");
+
+        for (var i = 0; i < pages; i++)
+        {
+            builder.WithObject(100 + i, $"<< /Type /Page /Parent 2 0 R /Contents 3 0 R /Resources << /Font << /A {1000 + i} 0 R /B {1000 + i} 0 R >> >> >>")
+                .WithObject(1000 + i, $"<< /Type /Font {large} >>");
+        }
+
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 1_000_000 } }).Open(builder.BuildClassic(rootNumber: 1));
+
+        using var extracted = Extract(document, out var report);
+
+        report.Entries.Should().BeEmpty();
+        Names(Resources(extracted, pages - 1)).Should().Be("Font/A");
     }
 
     [Fact]

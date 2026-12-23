@@ -83,7 +83,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
     private readonly PdfDocument _document;
     /// <summary>What parsing a byte takes, in bytes decoded, about: it makes objects of them.</summary>
-    private const int ParsingCost = 4;
+    private const int ParsingCost = 8;
 
     private readonly PdfFileReader _reader;
     private readonly PdfFileReader _monitor;
@@ -634,10 +634,10 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     }
 
     /// <summary>
-    /// Gets what loading the document's objects took so far, whoever asked for them: the data decoded, and
+    /// Gets what loading objects of the document again took, whoever asked for them: the data decoded, and
     /// <see cref="ParsingCost"/> for each byte parsed; nothing for one the cache answered.
     /// </summary>
-    public long LoadingCost => (ParsingCost * _reader.ParsedLength) + _reader.ObjectStreamsDecodedLength;
+    public long ReloadingCost => (ParsingCost * _reader.ReparsedLength) + _reader.RedecodedLength;
 
     /// <summary>
     /// Reads object <paramref name="id"/> of the source as the copy writes it: a holder of content with the resources

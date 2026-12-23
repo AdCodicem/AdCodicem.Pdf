@@ -140,8 +140,11 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     /// <summary>What the scan read, decoded and listed, against <see cref="PdfReaderLimits.MaxContentCheckLength"/>.</summary>
     private long _weighed;
 
-    /// <summary>What loading objects had taken when it was last weighed: what the copy itself loads between two pages is not.</summary>
-    private long _loading;
+    /// <summary>
+    /// What loading objects again had taken when it was last weighed. What the copy itself loads between two pages counts too:
+    /// the scan may have put it out of the cache.
+    /// </summary>
+    private long _reloading = copier.ReloadingCost;
 
     private readonly long _bound = guard.Bound(PdfLimit.ContentCheck) is var bound and < int.MaxValue ? bound : long.MaxValue;
 
@@ -179,7 +182,6 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
 
         _page = index;
         _reported = false;
-        _loading = copier.LoadingCost;
 
         (_listed, _listedBefore) = (_listedBefore, _listed);
         _listed.Clear();
@@ -779,16 +781,16 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     }
 
     /// <summary>
-    /// Counts <paramref name="weight"/> against the bound, with what loading objects took since the last time — whatever asked
+    /// Counts <paramref name="weight"/> against the bound, with what loading objects again took since the last time — whatever asked
     /// for them, a filter's parameters included: one many pages share is parsed again wherever the cache let it go —, and ends the pruning of the part where that spends it, the guard
     /// reported at the content last read.
     /// </summary>
     /// <exception cref="PdfLimitExceededException">The document asked to throw at a guard.</exception>
     private void Weigh(long weight)
     {
-        var loading = copier.LoadingCost;
-        _weighed += weight + loading - _loading;
-        _loading = loading;
+        var reloading = copier.ReloadingCost;
+        _weighed += weight + reloading - _reloading;
+        _reloading = reloading;
 
         if (_stopped || _weighed < _bound)
         {

@@ -582,7 +582,7 @@ internal sealed partial class PdfFileReader
                     }
                 }
 
-                ParsedLength += parsed is PdfStream read ? Math.Clamp(read.Data.Position - offset, 0, parser.Position) : parser.Position;
+                _parsedLength += parsed is PdfStream read ? Math.Clamp(read.Data.Position - offset, 0, parser.Position) : parser.Position;
                 var lengthFault = parser.LengthFault;
 
                 // Each object the index places in a long run of comment lines would otherwise read every line after it for what
@@ -2350,7 +2350,7 @@ internal sealed partial class PdfFileReader
             var bound = _guard.Bound(PdfLimit.Object);
             var value = contents.Parse(
                 entry.IndexInObjectStream, id.Number, _referenceSource, _diagnostics, _pending, bound, MaxNestingDepth, _guard, out var cut, out var pastLength, out var streamAt, out var nesting);
-            ParsedLength += contents.LastParsedLength;
+            _parsedLength += contents.LastParsedLength;
 
             // A member written as a stream reads as null, what parsing met of it dropped, and is reported once (#161).
             if (streamAt >= 0)
@@ -2505,7 +2505,7 @@ internal sealed partial class PdfFileReader
                 keeping = DecodingStep.Decoding;
                 contents = ObjectStreamContents.TryCreate(
                     this, number, stream, _diagnostics, _objectStreamReports, new TransientCutMark(before.NestingCuts, before.TransientCuts, holderNulls), out hidden);
-                ObjectStreamsDecodedLength += contents?.Data.Length ?? stream.Data.Length;
+                CountObjectStream(number, contents?.Data.Length ?? stream.Data.Length);
                 keeping = DecodingStep.None;
             }
             else
