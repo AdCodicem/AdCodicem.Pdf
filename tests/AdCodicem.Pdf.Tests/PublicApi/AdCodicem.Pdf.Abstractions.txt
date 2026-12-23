@@ -1731,9 +1731,11 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder ChooseObjectPacking() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder HoldInMemory() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder KeepDocumentId() { }
+        public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder KeepUnusedResources() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder KeepVersion() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder PackObjects() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder ProtectSignatures() { }
+        public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder PruneResources() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder RewriteFully() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder SetDocumentId(AdCodicem.Pdf.Documents.PdfDocumentId documentId) { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder SpillBesideTarget() { }

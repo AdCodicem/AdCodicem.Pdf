@@ -177,6 +177,22 @@ public sealed class PdfSaveOptionsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfSaveOptions.PruneResources"/> to true.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfSaveOptionsBuilder PruneResources()
+    {
+        _options = _options with { PruneResources = true };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfSaveOptions.PruneResources"/> to false.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfSaveOptionsBuilder KeepUnusedResources()
+    {
+        _options = _options with { PruneResources = false };
+        return this;
+    }
+
     /// <summary>Gives the options as this builder holds them; a later call on the builder changes nothing in them.</summary>
     /// <returns>The immutable record.</returns>
     public PdfSaveOptions Build() => _options;

@@ -21,7 +21,9 @@ public sealed class PdfSaveOptionsBuilderTests() : OptionsBuilderTests<PdfSaveOp
     new("SpillToDiskAfter", builder => builder.SpillToDiskAfter(64), options => options with { IncrementalMemoryLimit = 64 }),
     new("HoldInMemory", builder => builder.HoldInMemory(), options => options with { IncrementalMemoryLimit = null }),
     new("SpillInto", builder => builder.SpillInto("spill"), options => options with { TemporaryDirectory = "spill" }),
-    new("SpillBesideTarget", builder => builder.SpillBesideTarget(), options => options with { TemporaryDirectory = null }))
+    new("SpillBesideTarget", builder => builder.SpillBesideTarget(), options => options with { TemporaryDirectory = null }),
+    new("PruneResources", builder => builder.PruneResources(), options => options with { PruneResources = true }),
+    new("KeepUnusedResources", builder => builder.KeepUnusedResources(), options => options with { PruneResources = false }))
 {
     [Fact]
     public void What_a_repair_sets_in_the_options_goes_through_the_builder()

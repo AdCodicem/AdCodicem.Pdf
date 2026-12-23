@@ -407,8 +407,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// Resources a page copied may not use were kept (<see cref="PdfSaveOptions.PruneResources"/>), because what its content
     /// names is not known whole: its content is no stream or does not decode whole, and it keeps every resource it was given.
     /// Where the content of a form, a pattern or a Type 3 font the page leads to does not, where finding the names reached
-    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/>, or where forms name more resources they do not give than are
-    /// followed, the page and those after it from the same part keep every resource they had, in one entry, but for what
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/>, or where forms name more resources they do not give, or a page
+    /// leads to more forms, patterns and fonts, than are followed, the page and those after it from the same part keep every resource they had, in one entry, but for what
     /// an earlier page led to, written already without those left out. The entry names the page, in the document written, and
     /// the object whose content is not known whole, but for a page's.
     /// </summary>

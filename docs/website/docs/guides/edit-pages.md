@@ -194,7 +194,7 @@ change, and the report does not list what was left. Content that cannot be decod
 add content that uses them:
 
 ```csharp
-var result = document.Pages.Extract(output, [(PdfPageIndex)4], new PdfSaveOptions { PruneResources = false });
+var result = document.Pages.Extract(output, [(PdfPageIndex)4], save => save.KeepUnusedResources());
 ```
 
 Pages extracted from a signed document are new bytes, which no signature covers: each signature field is carried without
