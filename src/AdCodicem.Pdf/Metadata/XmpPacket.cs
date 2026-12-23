@@ -9,7 +9,7 @@ namespace AdCodicem.Pdf.Metadata;
 internal sealed class XmpPacket
 {
     private readonly string?[] _values = new string?[XmpPropertyInfo.All.Count];
-    private readonly bool[] _present = new bool[XmpPropertyInfo.All.Count];
+    private readonly int[] _readAt = new int[XmpPropertyInfo.All.Count];
     private readonly List<XmpSpan>[] _spans = new List<XmpSpan>[XmpPropertyInfo.All.Count];
     private readonly IReadOnlyList<XmpLanguageItem>?[] _languages = new IReadOnlyList<XmpLanguageItem>?[XmpPropertyInfo.All.Count];
     private readonly int[] _itemCounts = new int[XmpPropertyInfo.All.Count];
@@ -43,24 +43,33 @@ internal sealed class XmpPacket
     public string About { get; internal set; } = string.Empty;
 
     /// <summary>Determines whether the packet holds <paramref name="property"/>, readable or not.</summary>
-    public bool Has(XmpProperty property) => _present[(int)property];
+    public bool Has(XmpProperty property) => _spans[(int)property].Count > 0;
 
     /// <summary>
-    /// Gets the value of <paramref name="property"/> where it was first met, or null when the packet does not hold it or
-    /// holds it in a form the library does not read — a structure, a resource, an item that holds markup.
+    /// Gets the value of <paramref name="property"/>, or null when the packet does not hold it or holds it in a form the
+    /// library does not read — a structure, a resource, an item that holds markup.
     /// </summary>
+    /// <remarks>
+    /// XMP admits a property once. In a packet that holds it at several places the value is the last one's that gives one —
+    /// more than white space, and a date where the property is one —, or the first one's where none does: a tool that does not find the property under the description it looks for — pikepdf,
+    /// before one whose <c>rdf:about</c> an old Adobe tool filled — writes it again after the stale one, and ExifTool reads
+    /// the last (#1125).
+    /// </remarks>
     public string? ValueOf(XmpProperty property) => _values[(int)property];
+
+    /// <summary>Gets the index, among <see cref="SpansOf"/>, of the place <see cref="ValueOf"/> reads.</summary>
+    public int ReadAt(XmpProperty property) => _readAt[(int)property];
 
     /// <summary>Gets every place <paramref name="property"/> stands, in the order of the text.</summary>
     public IReadOnlyList<XmpSpan> SpansOf(XmpProperty property) => _spans[(int)property];
 
     /// <summary>
-    /// Gets the items of <paramref name="property"/>'s <c>rdf:Alt</c> where it was first met in languages other than
-    /// <c>x-default</c>, in their order: none where it was not read as an <c>rdf:Alt</c>.
+    /// Gets the items of <paramref name="property"/>'s <c>rdf:Alt</c>, at the place <see cref="ValueOf"/> reads, in languages other
+    /// than <c>x-default</c>, in their order: none where it was not read as an <c>rdf:Alt</c>.
     /// </summary>
     public IReadOnlyList<XmpLanguageItem> OtherLanguagesOf(XmpProperty property) => _languages[(int)property] ?? [];
 
-    /// <summary>Gets the count of items of <paramref name="property"/>'s array where it was first met: zero where it was not read as an array.</summary>
+    /// <summary>Gets the count of items of <paramref name="property"/>'s array at the place <see cref="ValueOf"/> reads: zero where it was not read as an array.</summary>
     public int ItemCountOf(XmpProperty property) => _itemCounts[(int)property];
 
     /// <summary>
@@ -72,33 +81,28 @@ internal sealed class XmpPacket
     /// <summary>Records a property of an identification schema, met where <see cref="XmpClaim.Span"/> says.</summary>
     internal void RecordClaim(XmpClaim claim) => _claims.Add(claim);
 
-    /// <summary>Records <paramref name="property"/> met at <paramref name="span"/>, its value <paramref name="value"/> or null for one not read.</summary>
-    internal void Record(XmpProperty property, string? value, XmpSpan span)
+    /// <summary>
+    /// Records <paramref name="property"/> met at <paramref name="span"/>: its value, or null for one not read, and, for one read as an
+    /// array, its items in other languages than <c>x-default</c> and its count of items. The property's value is the last
+    /// place's that gives one (<see cref="ValueOf"/>).
+    /// </summary>
+    internal void Record(XmpProperty property, string? value, XmpSpan span, IReadOnlyList<XmpLanguageItem>? languages = null, int itemCount = 0)
     {
         var index = (int)property;
 
-        if (!_present[index])
+        if (_spans[index].Count == 0 || GivesValue(property, value))
         {
-            _present[index] = true;
+            _readAt[index] = _spans[index].Count;
             _values[index] = value;
+            _languages[index] = languages;
+            _itemCounts[index] = itemCount;
         }
 
         _spans[index].Add(span);
     }
 
-    /// <summary>
-    /// Records the items of <paramref name="property"/>'s array where it was first met — the property recorded just before,
-    /// read: <paramref name="languages"/>, an <c>rdf:Alt</c>'s items in other languages than <c>x-default</c>, and
-    /// <paramref name="count"/>, its count of items. A later place of the property records nothing.
-    /// </summary>
-    internal void RecordItems(XmpProperty property, IReadOnlyList<XmpLanguageItem>? languages, int count)
-    {
-        var index = (int)property;
-
-        if (_spans[index].Count == 1)
-        {
-            _languages[index] = languages;
-            _itemCounts[index] = count;
-        }
-    }
+    /// <summary>Whether <paramref name="value"/>, a later place's, holds more than white space and, for a date, reads as one.</summary>
+    private static bool GivesValue(XmpProperty property, string? value) =>
+        !string.IsNullOrWhiteSpace(value)
+        && (XmpPropertyInfo.All[(int)property].Form != XmpValueForm.Date || MetadataDate.TryParseXmp(value.Trim(), out _));
 }
