@@ -51,7 +51,7 @@ public sealed record PdfImagePageOptions
     /// Gets a value indicating whether an image PDF cannot hold as its file encodes it may be encoded otherwise, without loss,
     /// each rewrite reported; true by default. When false, such an image is refused
     /// (<see cref="Diagnostics.PdfImageFault.Unsupported"/>). A JPEG or JPEG 2000 file never needs it: its data is always the
-    /// file's.
+    /// file's. A PNG file does where it is interlaced, or has more transparency than one color's.
     /// </summary>
     public bool AllowLosslessRewrites { get; init; } = true;
 

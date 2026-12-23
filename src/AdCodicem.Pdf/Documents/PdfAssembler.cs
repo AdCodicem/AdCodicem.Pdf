@@ -401,7 +401,7 @@ public sealed class PdfAssembler : IPdfAssembler
     private static PageAssemblyWriter.PartLease Reopen(PdfAssemblyPartPlan expected, PdfAssemblyPlan.Analyzed analyzed, PdfReaderOptions options, int index, Read read, string parameter, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var opened = Open(expected.Part, options, index, cancellationToken);
+        var opened = Open(expected.Part, options, index, cancellationToken, again: true);
 
         try
         {
@@ -615,7 +615,7 @@ public sealed class PdfAssembler : IPdfAssembler
     }
 
     /// <summary>Gives the document part <paramref name="index"/> reads, opening it where the part names a file, a stream or an image.</summary>
-    private static Opened Open(PdfAssemblyPart part, PdfReaderOptions options, int index, CancellationToken cancellationToken)
+    private static Opened Open(PdfAssemblyPart part, PdfReaderOptions options, int index, CancellationToken cancellationToken, bool again = false)
     {
         switch (part.Source)
         {
@@ -638,7 +638,7 @@ public sealed class PdfAssembler : IPdfAssembler
             case PdfImagePart from:
                 try
                 {
-                    var image = ImageDocument.Open(from.Source, from.Options, options.Limits, cancellationToken);
+                    var image = ImageDocument.Open(from.Source, from.Options, options.Limits, cancellationToken, check: !again);
                     return new Opened(image.Document, true, Image: image);
                 }
                 catch (PdfImageException exception)

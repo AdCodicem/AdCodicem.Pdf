@@ -59,4 +59,7 @@ internal static class PdfOperationCodes
     internal const string ImageExtensionsCarried = "image.extensions-carried";
     internal const string ImageDataTruncated = "image.data-truncated";
     internal const string ImageMetadataStripped = "image.metadata-stripped";
+    internal const string ImageRewritten = "image.rewritten";
+    internal const string ImageFramesSkipped = "image.frames-skipped";
+    internal const string ImageCalibrationIgnored = "image.calibration-ignored";
 }

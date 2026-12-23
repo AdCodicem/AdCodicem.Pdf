@@ -490,7 +490,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <summary>
     /// An image file ends before its image does: what it holds was carried, and a reader shows what it can of it. A JPEG 2000
     /// file is told by the length of its codestream's box; a JPEG file or a raw codestream only where its metadata is stripped
-    /// (<see cref="PdfImageMetadataPolicy.Strip"/>), its data not being read otherwise.
+    /// (<see cref="PdfImageMetadataPolicy.Strip"/>), its data not being read otherwise; a PNG file by its chunks, and, where its
+    /// samples were encoded otherwise, by its data, damaged or cut, what it lacks left blank.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ImageDataTruncated = Known(PdfOperationCodes.ImageDataTruncated);
@@ -498,10 +499,30 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <summary>
     /// The metadata of an image file was left out of the image's stream, as <see cref="PdfImageMetadataPolicy.Strip"/> asks: the
     /// stream is no longer the file byte for byte, its pixels are the same. The message counts the bytes left out. An image
-    /// that held none is not reported.
+    /// that held none is not reported. A PNG file's metadata is left out and reported whatever the policy: a stream holds its
+    /// samples alone.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ImageMetadataStripped = Known(PdfOperationCodes.ImageMetadataStripped);
+
+    /// <summary>
+    /// An image PDF cannot hold as its file encodes it was encoded otherwise, without loss, as
+    /// <see cref="PdfImagePageOptions.AllowLosslessRewrites"/> lets it: every pixel is the file's. The message says why.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImageRewritten = Known(PdfOperationCodes.ImageRewritten);
+
+    /// <summary>Frames of an image file are on no page, such as those of an animated PNG file, whose default image is its page.</summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImageFramesSkipped = Known(PdfOperationCodes.ImageFramesSkipped);
+
+    /// <summary>
+    /// A PNG file says what its colors are by a gamma, chromaticities or code points (<c>gAMA</c>, <c>cHRM</c>, <c>cICP</c>), which
+    /// were not carried: its samples were given the device color space of their components. A gamma or chromaticities beside an
+    /// ICC profile or an sRGB chunk, which stand in their place, are not reported.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImageCalibrationIgnored = Known(PdfOperationCodes.ImageCalibrationIgnored);
 
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>
