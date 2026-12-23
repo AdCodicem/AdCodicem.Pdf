@@ -118,9 +118,6 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// <summary>The entries replaced in dictionaries of the source when they are written (<see cref="Replace"/>).</summary>
     private readonly Dictionary<PdfObjectId, Dictionary<PdfName, PdfObject?>> _replaced = [];
 
-    /// <summary>The resources the holders of content not yet written are written with (<see cref="Prune"/>).</summary>
-    private readonly Dictionary<PdfObjectId, PdfDictionary> _pruned = [];
-
     private readonly Queue<Item> _queue = new();
 
     /// <summary>The streams met and not yet written: their data goes where the writer settles the copy (<see cref="Settle"/>).</summary>
@@ -237,12 +234,6 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// does not name (<see cref="PdfResourceUsage"/>); null to copy every one.
     /// </summary>
     public PdfResourceUsage? Resources { get; set; }
-
-    /// <summary>
-    /// Has object <paramref name="source"/> of the source, a form, a pattern or a font, written with
-    /// <paramref name="resources"/> in place of its own; one written already stays as it was, its resources whole.
-    /// </summary>
-    public void Prune(PdfObjectId source, PdfDictionary resources) => _pruned[source] = resources;
 
     /// <summary>Gives a reference to object <paramref name="target"/> of the output, which the copier writes as it is.</summary>
     public static PdfReference Own(PdfObjectId target) => new(target, Written.Instance);
@@ -633,19 +624,22 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// <summary>Gets what loading objects of the document again took, whoever asked for them (<see cref="PdfFileReader.ReloadingCost"/>).</summary>
     public long ReloadingCost => _reader.ReloadingCost;
 
+    /// <summary>Gets how many entries the tables that tell an object loaded again hold (<see cref="PdfFileReader.ReloadTables"/>).</summary>
+    public int ReloadTables => _reader.ReloadTables;
+
     /// <summary>Has the document's reader tell what loading objects again takes no more: nothing weighs it any longer.</summary>
     public void EndCountingReloads() => _reader.CountReloads(counting: false);
 
     /// <summary>
     /// Reads object <paramref name="id"/> of the source as the copy writes it: a holder of content with the resources
-    /// <see cref="Prune"/> gave it, so that its key names what is written and nothing it leaves out is read.
+    /// <see cref="Resources"/> gives it, so that its key names what is written and nothing it leaves out is read.
     /// </summary>
     /// <exception cref="PdfLimitExceededException">The guard cut a read.</exception>
     internal PdfObject ReadPruned(PdfObjectId id)
     {
         var value = Read(id);
 
-        if (!_pruned.TryGetValue(id, out var resources))
+        if (Resources?.PrunedOf(id) is not { } resources)
         {
             return value;
         }
@@ -782,7 +776,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         {
             if (_index.TryGetValue(key, out mapped))
             {
-                _ = _pruned.Remove(id);
+                Resources?.Written(id);
                 _targets.Add(id, mapped);
                 return true;
             }
@@ -872,7 +866,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
             if (item.Direct is null)
             {
-                _ = _pruned.Remove(item.Source);
+                Resources?.Written(item.Source);
             }
 
             switch (value)

@@ -377,7 +377,7 @@ public class ResourceUsageTests
     [Fact]
     public void More_names_that_reach_further_than_are_followed_end_the_pruning()
     {
-        var names = string.Concat(Enumerable.Range(0, (PdfResourceUsage.MaxSpread / 20) + 1).Select(i => $"/n{i:d5} "));
+        var names = string.Concat(Enumerable.Range(0, (ResourceHoldings.MaxSpread / 20) + 1).Select(i => $"/n{i:d5} "));
         using var document = Page("/F Do", "/Font << /A 5 0 R >> /XObject << /F 6 0 R >>", Font, Form(names, resources: null));
 
         using var extracted = Extract(document, out var report);
@@ -564,7 +564,7 @@ public class ResourceUsageTests
         for (var page = 0; page < pages; page++)
         {
             // Over two pages: what the first held, under the bound, is let go, and what the second shares with it is held again.
-            var own = Enumerable.Range(0, fonts).Where(i => pages == 1 || page == 1 || i < fonts / 2).Select(i => 100 + (page * 1_000) + i).ToList();
+            var own = Enumerable.Range(0, fonts).Where(i => pages == 1 || page == 1 || i < fonts / 3).Select(i => 100 + (page * 1_000) + i).ToList();
             builder.WithObject(10 + page, $"<< /Type /Page /Parent 2 0 R /Contents {20 + page} 0 R /Resources << /ExtGState << /unused 5 0 R >> /Font << {string.Concat(own.Select(i => $"/F{i} {i} 0 R "))}>> >> >>")
                 .WithObject(20 + page, Stream("", string.Concat(own.Select(i => $"/F{i} "))));
 
@@ -586,6 +586,68 @@ public class ResourceUsageTests
         report.Entries.Count(entry => entry.Code == PdfOperationCode.ResourcesKept).Should().Be(Math.Min(reports, 1));
         report.Entries.Where(entry => entry.Code == PdfOperationCode.ResourcesKept).Select(entry => entry.PageIndex).Should().AllBeEquivalentTo((PdfPageIndex)(pages - 1));
         Resources(extracted, page: pages - 1).ContainsKey(PdfName.Get("ExtGState")).Should().Be(reports > 0);
+    }
+
+    /// <summary>Values written direct that wait to be followed, or objects numbered far apart: kept, and so counted.</summary>
+    [Theory]
+    [InlineData("soft masks", 200, true)]
+    [InlineData("soft masks", 2, false)]
+    [InlineData("appearances", 200, true)]
+    [InlineData("appearances", 2, false)]
+    [InlineData("far numbers", 900, true)]
+    [InlineData("far numbers", 9, false)]
+    public void What_waits_to_be_followed_and_what_was_met_is_held_to_the_bounds(string shape, int many, bool stopped)
+    {
+        var values = string.Concat(Enumerable.Repeat("[] ", 6_000));
+        var numbers = Enumerable.Range(10, many).ToList();
+        var references = string.Concat(numbers.Select(number => $"{number} 0 R "));
+        var (page, given) = shape == "soft masks"
+            ? ($"/ExtGState << {string.Concat(numbers.Select(number => $"/G{number} {number} 0 R "))}>>", "")
+            : ("", $"/Annots [{references}]");
+        var builder = new TestPdfBuilder().WithObject(1, Catalog).WithObject(5, Font)
+            .WithObject(2, "<< /Type /Pages /Count 1 /MediaBox [0 0 9 9] /Kids [3 0 R] >>")
+            .WithObject(3, $"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /unused 5 0 R >> {page} >> {given} >>")
+            .WithObject(4, Stream("", string.Concat(numbers.Select(number => $"/G{number} gs "))));
+
+        foreach (var number in numbers)
+        {
+            builder.WithObject(number, shape switch
+            {
+                "soft masks" => $"<< /SMask << /G [{values}] >> >>",
+                "appearances" => $"<< /Subtype /Stamp /Rect [0 0 1 1] /AP << /N << /a [{values}] >> >> >>",
+                _ => $"<< /Subtype /Stamp /Rect [0 0 1 1] /AP << /N << {string.Concat(Enumerable.Range(0, 1_000).Select(i => $"/{i:x} {1_000_000 + (64 * ((number * 1_000) + i))} 0 R "))}>> >> >>",
+            });
+        }
+
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        using var extracted = Extract(document, out var report);
+
+        report.Entries.Count(entry => entry.Code == PdfOperationCode.ResourcesKept).Should().Be(stopped ? 1 : 0);
+        Resources(extracted).ContainsKey(PdfName.Font).Should().Be(stopped);
+    }
+
+    [Fact]
+    public void A_form_pruned_for_an_annotation_left_out_is_let_go_and_a_later_page_that_draws_it_has_it_whole()
+    {
+        // The first page's link goes to the third, not extracted, so that the link and its appearance are not written.
+        var builder = new TestPdfBuilder().WithObject(1, Catalog).WithObject(5, Font)
+            .WithObject(2, "<< /Type /Pages /Count 3 /MediaBox [0 0 9 9] /Kids [10 0 R 11 0 R 12 0 R] >>")
+            .WithObject(6, Form("/A 1 Tf", "/Font << /A 5 0 R /B 5 0 R >>"))
+            .WithObject(7, "<< /Subtype /Link /Rect [0 0 1 1] /Dest [12 0 R /Fit] /AP << /N 6 0 R >> >>")
+            .WithObject(8, Stream("", "/F Do"))
+            .WithObject(10, "<< /Type /Page /Parent 2 0 R /Annots [7 0 R] /Resources << /Font << /A 5 0 R >> >> >>")
+            .WithObject(11, "<< /Type /Page /Parent 2 0 R /Contents 8 0 R /Resources << /XObject << /F 6 0 R >> /Font << /A 5 0 R >> >> >>")
+            .WithObject(12, "<< /Type /Page /Parent 2 0 R >>");
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        var output = new MemoryStream();
+
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0, (PdfPageIndex)1]);
+
+        using var extracted = new PdfReader().Open(output.ToArray());
+        Names(Resources(extracted, 1)).Should().Be("XObject/F");
+        var form = (PdfStream)((PdfDictionary)Resources(extracted, 1).Get(PdfName.XObject)!).Get(PdfName.Get("F"))!;
+        Names((PdfDictionary)form.Dictionary.Get(PdfName.Resources)!).Should().Be("Font/A Font/B");
     }
 
     /// <summary>
@@ -736,7 +798,7 @@ public class ResourceUsageTests
     public void A_page_that_leads_to_more_holders_than_are_held_at_once_ends_the_pruning(int pages, bool stopped)
     {
         // As many as the bound holds and some more, on one page or over two.
-        const int fonts = (PdfResourceUsage.MaxHeld / 1024) + 100;
+        const int fonts = (ResourceHoldings.MaxHeld / 1024) + 100;
         var builder = new TestPdfBuilder().WithObject(1, Catalog).WithObject(5, Font)
             .WithObject(2, $"<< /Type /Pages /Count {pages} /MediaBox [0 0 9 9] /Kids [{string.Concat(Enumerable.Range(0, pages).Select(i => $"{10 + i} 0 R "))}] >>");
 
