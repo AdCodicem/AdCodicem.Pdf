@@ -407,7 +407,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// An outline item ran an action (<see cref="PdfOtherTarget"/>) its new place cannot hold: one read from another document, or
     /// that an edit took out since,
     /// given to <see cref="IPdfDocument.SetOutline"/> or to an assembly (<see cref="PdfAssemblyOptions.Outline"/>), or one JSON
-    /// names without holding it (<see cref="PdfOutline.FromJson"/>). The item stays, without a target. One entry for each item.
+    /// names without holding it (<see cref="PdfOutline.FromJson(ReadOnlySpan{byte}, out PdfOperationReport, PdfOutlineJsonOptions?)"/>). The item stays, without a target. One entry for each item.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode OutlineActionDropped = Known(PdfOperationCodes.OutlineActionDropped);

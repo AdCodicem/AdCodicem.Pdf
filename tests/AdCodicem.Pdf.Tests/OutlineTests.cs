@@ -557,7 +557,7 @@ public class OutlineTests
     }
 
     [Fact]
-    public void A_text_many_items_share_is_weighed_once()
+    public void The_object_of_a_text_many_items_share_is_weighed_once_and_the_text_at_each()
     {
         var objects = new string[51];
 
@@ -567,7 +567,7 @@ public class OutlineTests
         }
 
         objects[50] = $"({new string('t', 1000)})";
-        var limits = PdfReaderLimits.Default with { MaxOutlineLength = (50 * 210) + 5300 };
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = (50 * (210 + 2000)) + 5300 };
         using var document = Open(new PdfReaderOptions { Limits = limits }, "/Outlines << /First 6 0 R >>", objects);
 
         document.Outline.Count.Should().Be(50);
@@ -604,7 +604,7 @@ public class OutlineTests
         }
 
         objects[50] = $"<< /S /JavaScript /JS ({new string('a', 1000)}) >>";
-        var limits = PdfReaderLimits.Default with { MaxOutlineLength = (50 * 210) + 1200 };
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = (50 * (210 + "JavaScript".Length)) + 1200 };
         using var document = Open(new PdfReaderOptions { Limits = limits }, "/Outlines << /First 6 0 R >>", objects);
 
         document.Outline.Count.Should().Be(50);

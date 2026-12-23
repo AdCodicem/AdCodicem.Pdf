@@ -421,6 +421,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder KeepDuplicates() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder KeepInformation() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder KeepOpenAction() { }
+        public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder KeepOutlines() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder KeepPageLabels() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder KeepPageLayout() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder KeepPageMode() { }
@@ -444,6 +445,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder RefuseCollidingFields() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder RefuseSignedParts() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder RenameCollidingFields() { }
+        public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder ReplaceOutline(AdCodicem.Pdf.Documents.PdfOutline outline) { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder SaveWith(System.Action<AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder> configure) { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder ShareDuplicates() { }
         public AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder ShowOneColumn() { }
@@ -1026,6 +1028,8 @@ namespace AdCodicem.Pdf.Documents
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode OutlineItemDropped;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode OutlineStructureDropped;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode OutputIntentConflict;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode PageReferenceDropped;
@@ -1163,7 +1167,9 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfOutline Replace(int index, AdCodicem.Pdf.Documents.PdfOutlineItem item) { }
         public string ToJson(AdCodicem.Pdf.Documents.PdfPageLabels? labels = null) { }
         public void WriteJson(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Documents.PdfPageLabels? labels = null) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public static AdCodicem.Pdf.Documents.PdfOutline FromJson(System.ReadOnlySpan<byte> utf8Json, out AdCodicem.Pdf.Documents.PdfOperationReport report, AdCodicem.Pdf.Documents.PdfOutlineJsonOptions? options = null) { }
+        public static AdCodicem.Pdf.Documents.PdfOutline FromJson(System.ReadOnlySpan<byte> utf8Json, out AdCodicem.Pdf.Documents.PdfOperationReport report, System.Action<AdCodicem.Pdf.Documents.PdfOutlineJsonOptionsBuilder> configure) { }
     }
     public sealed record PdfOutlineItem : System.IEquatable<AdCodicem.Pdf.Documents.PdfOutlineItem>
     {
@@ -1190,6 +1196,15 @@ namespace AdCodicem.Pdf.Documents
         public int MaxItems { get; init; }
         public int MaxTitleLength { get; init; }
         public static AdCodicem.Pdf.Documents.PdfOutlineJsonOptions Default { get; }
+        public AdCodicem.Pdf.Documents.PdfOutlineJsonOptionsBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Documents.PdfOutlineJsonOptionsBuilder CreateBuilder() { }
+    }
+    public sealed class PdfOutlineJsonOptionsBuilder
+    {
+        public AdCodicem.Pdf.Documents.PdfOutlineJsonOptions Build() { }
+        public AdCodicem.Pdf.Documents.PdfOutlineJsonOptionsBuilder CapDepth(int limit) { }
+        public AdCodicem.Pdf.Documents.PdfOutlineJsonOptionsBuilder CapItems(int limit) { }
+        public AdCodicem.Pdf.Documents.PdfOutlineJsonOptionsBuilder CapTitleLength(int limit) { }
     }
     public enum PdfOutlinePlacement
     {

@@ -158,11 +158,22 @@ public sealed record PdfOutline
     /// The text is not JSON, or not an outline's — another version, an item without a title, a member of another type or given
     /// twice, an item that leads to two places —, or passes one of <paramref name="options"/>' bounds.
     /// </exception>
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
     public static PdfOutline FromJson(ReadOnlySpan<byte> utf8Json, out PdfOperationReport report, PdfOutlineJsonOptions? options = null)
     {
         (var outline, report) = OutlineJson.Read(utf8Json, options ?? PdfOutlineJsonOptions.Default);
         return outline;
     }
+
+    /// <summary>Reads an outline from JSON, within the bounds <paramref name="configure"/> sets.</summary>
+    /// <param name="utf8Json">The JSON, in UTF-8, with or without a byte order mark.</param>
+    /// <param name="report">What the outline does not hold of the JSON; empty where it holds all of it.</param>
+    /// <param name="configure">Sets the bounds to change, from <see cref="PdfOutlineJsonOptions.Default"/>.</param>
+    /// <returns>The outline.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
+    /// <exception cref="JsonException">As the overload that takes the options says.</exception>
+    public static PdfOutline FromJson(ReadOnlySpan<byte> utf8Json, out PdfOperationReport report, Action<PdfOutlineJsonOptionsBuilder> configure) =>
+        FromJson(utf8Json, out report, PdfOutlineJsonOptionsBuilder.Apply(PdfOutlineJsonOptions.Default, configure));
 
     /// <summary>Tells whether <paramref name="other"/> holds the same items, at every level.</summary>
     /// <param name="other">The outline to compare with.</param>

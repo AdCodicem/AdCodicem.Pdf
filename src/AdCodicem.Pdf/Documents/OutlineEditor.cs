@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;

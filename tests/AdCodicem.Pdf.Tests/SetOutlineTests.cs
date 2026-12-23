@@ -561,7 +561,7 @@ public class SetOutlineTests
 
         document.PendingReport.Entries.Should().BeEmpty();
         using var back = Reopen(document, PdfSaveMode.Incremental, out _);
-        back.Outline.Items[^1].Target.Should().BeOfType<PdfOtherTarget>().Which.Action.GetRaw(PdfName.Get("JS")).Resolve().Should().BeOfType<PdfString>();
+        back.Outline.Items[^1].Target.Should().BeOfType<PdfOtherTarget>().Which.Action.GetRaw(PdfName.Get("JS"))!.Resolve().Should().BeOfType<PdfString>();
     }
 
     [Theory]

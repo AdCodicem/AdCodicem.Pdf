@@ -19,7 +19,8 @@ namespace AdCodicem.Pdf.Documents;
 /// destination, a file specification, a color, a name — is read once, and what it was read as is shared
 /// (<see cref="ReferenceChain"/>). What the outline holds or is read from — each object read, whatever it is, the <c>/Dests</c> name tree's included, and each text decoded — is weighed
 /// against <see cref="PdfReaderLimits.MaxOutlineLength"/>, since a few kilobytes of compressed object streams can hold
-/// gigabytes of titles; the walk stops at the item that passes it.
+/// gigabytes of titles; the walk stops at the item that passes it. A text items share is weighed at each of them, which is what
+/// writing the outline elsewhere, or comparing it, costs.
 /// </para>
 /// </remarks>
 internal sealed class OutlineReader

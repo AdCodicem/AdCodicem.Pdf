@@ -37,6 +37,8 @@ public sealed class PdfAssemblyOptionsBuilderTests() : OptionsBuilderTests<PdfAs
     new("KeepPageLayout", builder => builder.KeepPageLayout(), options => options with { PageLayout = null }),
     new("OpenAt", builder => builder.OpenAt(new PdfDestination((PdfPageIndex)2)), options => options with { OpenAction = new PdfOpenAction(new PdfDestination((PdfPageIndex)2)) }),
     new("KeepOpenAction", builder => builder.KeepOpenAction(), options => options with { OpenAction = null }),
+    new("ReplaceOutline", builder => builder.ReplaceOutline(PdfOutline.Empty), options => options with { Outline = PdfOutline.Empty }),
+    new("KeepOutlines", builder => builder.ReplaceOutline(PdfOutline.Empty).KeepOutlines(), options => options with { Outline = null }),
     new("BaseOn", builder => builder.BaseOn(1), options => options with { BasePart = 1 }),
     new("ShareDuplicates", builder => builder.ShareDuplicates(), options => options with { Deduplicate = true }),
     new("KeepDuplicates", builder => builder.KeepDuplicates(), options => options with { Deduplicate = false }),

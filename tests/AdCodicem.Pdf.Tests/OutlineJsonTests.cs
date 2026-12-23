@@ -362,7 +362,7 @@ public class OutlineJsonTests
     public void A_long_label_is_cut(int length, int written, string end = "")
     {
         var outline = new PdfOutline([new PdfOutlineItem("T", PdfOutlineTarget.ToPage((PdfPageIndex)0))]);
-        var labels = new PdfPageLabels([new PdfPageLabelRange((PdfPageIndex)0) { Prefix = new string('p', length) + end }]);
+        var labels = new PdfPageLabels([new PdfPageLabelRange((PdfPageIndex)0, PdfPageLabelStyle.None, new string('p', length) + end)]);
 
         using var json = JsonDocument.Parse(outline.ToJson(labels));
 
