@@ -7,8 +7,14 @@ namespace AdCodicem.Pdf.TestSupport;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CorpusImage
 {
-    /// <summary>Each frame of a TIFF, in the file's order; the one image of any other format.</summary>
-    public required CorpusImageFrame[] Frames { get; init; }
+    /// <summary>
+    /// Each frame of a TIFF, in the file's order; the one image of any other format; null where <see cref="NotRead"/> says why
+    /// there is none.
+    /// </summary>
+    public CorpusImageFrame[]? Frames { get; init; }
+
+    /// <summary>Why Pillow reads no image in a damaged file: the error it gives.</summary>
+    public string? NotRead { get; init; }
 }
 
 /// <summary>One image of an image file, before any orientation is applied.</summary>
@@ -27,7 +33,7 @@ public sealed record CorpusImageFrame
     /// <summary>The horizontal and vertical resolution in dots per inch, to four decimals; null where the file states none.</summary>
     public double[]? Resolution { get; init; }
 
-    /// <summary>The value of the EXIF or TIFF orientation tag, 1 to 8; null where there is none.</summary>
+    /// <summary>The value of the EXIF or TIFF orientation tag, 1 to 8, or an invalid 0; null where there is none.</summary>
     public int? Orientation { get; init; }
 }
 

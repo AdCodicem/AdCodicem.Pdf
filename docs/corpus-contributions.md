@@ -168,7 +168,7 @@ Names are lower case with hyphens, and name the producer first: `word-print-driv
 `acrobat-contract-signed.pdf`.
 
 Then describe it in `tests/corpus/manifest.json` — by hand: the build script replaces only the entries it
-writes itself, marked `builtBy` — and run `build_corpus.py --committed-only` to record the referee's
+writes itself, marked `builtBy` — and, for a PDF, run `build_corpus.py --committed-only` to record the referee's
 verdict (`tests/corpus/README.md` has the container command). Or tell me the two lines about the file and
 I will write the entry, establish the expectations with an independent tool, and add it to the acceptance
 tests.
@@ -201,7 +201,7 @@ and it lists only files anyone can already download.
 ### Private — the file cannot be published
 
 ```
-tests/corpus/private/<anything>.pdf     described by tests/corpus/private.json
+tests/corpus/private/<anything>     described by tests/corpus/private.json
 ```
 
 Both are ignored by git. The test suite merges them when they are present and runs on the public corpus
@@ -241,7 +241,7 @@ type, its allowed values and a description, and an editor that reads JSON Schema
 }
 ```
 
-Rules about `expect`:
+Rules about a PDF's `expect` — a file of another format has its own block, from the tool `docs/corpus.md` names for it:
 
 - **`refereeCheckSucceeds` is filled in by the build script**, which runs the very command the integration
   tests run — `qpdf --check` — rather than guessing what it ought to say. Damage and rejection differ:
@@ -284,8 +284,8 @@ milestone, not a record of work done. "Generate here" means one of the producers
 LibreOffice, ReportLab, qpdf and the Python producers); "Generate on Windows" means `build/build_word.ps1`;
 "Public source" means a document found under an attribution-only license (ADR 23); "Remote corpus" means a
 document that may be used but not redistributed (ADR 32); "Contribution" means one only an inbox holds. The one
-maintainer decision these gaps asked for — formats other than PDF in the manifest — was taken on 2026-09-27 and is
-M07's to deliver. A gap another milestone fills first names it, as "(M16's gap)". Priority follows the scale above.
+maintainer decision these gaps asked for — formats other than PDF in the manifest — was taken on 2026-09-27 and
+delivered by M07. A gap another milestone fills first names it, as "(M16's gap)". Priority follows the scale above.
 What only a contribution or a public source can bring is gathered once, across milestones, in rows W13 onwards of
 *What is wanted*.
 
@@ -348,7 +348,7 @@ The milestone is closed, so nothing here blocks: these widen what the reader is 
 
 | Need | Why | Nearest in the corpus today | Source | Priority |
 |---|---|---|---|---|
-| Image files (not PDFs) as corpus documents, and a manifest and schema that can describe them | The roadmap acceptance 'every image file in the corpus becomes a page' has no image file to run on; manifest.schema.json admits only .pdf paths until M07's format field, decided on 2026-09-27 for every format | none as files; 56 JPEG, 70 CCITT and one JP2 stream inside committed PDFs | Generate here | 1 |
+| Image files (not PDFs) as corpus documents | The roadmap acceptance 'every image file in the corpus becomes a page' has no image file to run on | none as files; 56 JPEG, 70 CCITT and one JP2 stream inside committed PDFs | Generate here | 1 |
 | JPEGs in all eight EXIF orientations, with and without JFIF density | Orientation by matrix (mirrored values included) has no input; the corpus's only orientation tag says upright | the EXIF-tagged JPEG in vendor/fr-licence-ouverte/fop-dictao-dila-signed-joafe-notice.pdf (orientation 1) | Public source | 1 |
 | PNGs of every color type, bit depth, interlacing and transparency (PngSuite) | PNG IDAT pass-through and its lossless paths have no input at all | none | Public source | 1 |
 | Multi-frame TIFFs: CCITT G3 1-D/2-D, G4, Modified Huffman, LZW, Deflate with predictor, PackBits, several strips, FillOrder 2, MinIsBlack, JPEG in TIFF | TIFF is what copiers deliver; only CCITT strips taken out of PDFs exist | CCITT streams of finereader8-frb-sr0115-examiner-guidance.pdf, acrobat3-import-irs-1040-1988-scan.pdf, pikepdf/scanner-ccitt-endofline.pdf | Generate here | 1 |
@@ -729,7 +729,7 @@ The milestone is closed, so nothing here blocks: these widen what the reader is 
 
 | Need | Why | Nearest in the corpus today | Source | Priority |
 |---|---|---|---|---|
-| A way for non-PDF inputs to enter the corpus: the manifest's file pattern, a format field, per-format expectations (the Word PDF a DOCX is compared with, its headings and tables), the layout, docs/corpus.md and CorpusManifestSchemaTests | Decided on 2026-09-27: one manifest, a format field and a block per format, delivered by M07 for images, XML invoices, FDF and XFDF, messages and DOCX; M10's payload set stays test data | none: the schema's file pattern ends in .pdf | Generate here (M07's slice 8) | 1 |
+| A way for non-PDF inputs to enter the corpus: the manifest's file pattern, a format field, per-format expectations (the Word PDF a DOCX is compared with, its headings and tables), the layout, docs/corpus.md and CorpusManifestSchemaTests | Decided on 2026-09-27: one manifest, a format field and a block per format, delivered by M07 for images, XML invoices, FDF and XFDF, messages and DOCX; M10's payload set stays test data | Done by M07's slice 8: `format: docx` and its block | Generate here (M07's slice 8) | 1 |
 | The invoice DOCX that build_word.ps1 writes and deletes, kept beside Word's three PDFs of it, with the personal-data check extended to every DOCX part (cp:lastModifiedBy, docProps/app.xml's company and template, w:docVars) | The one input whose Word renderings the corpus already holds; M31's slice 1 | documents/invoice/word-invoice-fr.pdf, word-print-driver-invoice-fr.pdf, pdf24-invoice-fr.pdf | Generate on Windows | 1 |
 | Word-authored fixtures on our own content, each with Word's Save as PDF: a contract with numbered clauses and cross-references; a letter with a letterhead (anchored logo, text box, tab stops); a report with a table of contents, sections, a landscape annex, footnotes and merged-cell tables; tracked-changes and comments fixtures; an equations fixture | The roadmap's acceptance needs Word documents with Word's own rendering, and only Word makes both | documents/invoice/word-invoice-fr.pdf; tests/corpus/sources/report-fr.html and contract-fr.html as content | Generate on Windows | 1 |
 | Third-party DOCX under attribution-only licenses, each with the publisher's PDF of that very version: GOV.UK under the Open Government Licence (the Crown Commercial Service's schedules first), data.gouv.fr under the Licence Ouverte | Every milestone accepts on documents it did not write (ADR 19) | vendor/uk-ogl/word2019-ccs-contract-schedule.pdf, vendor/uk-ogl/print-to-pdf-word-cspl-agenda.pdf, vendor/fr-licence-ouverte/word2010-meae-paris-call-survey.pdf (PDFs only) | Public source | 1 |

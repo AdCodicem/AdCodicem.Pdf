@@ -2102,12 +2102,12 @@ MISSING_REMOTE = 3
 
 def refresh_remote() -> int:
     """
-    Records the referee's verdict on each remote document, from the file fetch_remote.py put in remote/. The
+    Records the referee's verdict on each remote PDF, from the file fetch_remote.py put in remote/. The
     verdict is written by this script, with the command the integration tests run, for the same reason as
     everywhere else in the corpus: an expectation nobody observed proves nothing.
     """
     manifest = read_manifest()
-    remote = [entry for entry in manifest["documents"] if is_remote(entry)]
+    remote = [entry for entry in manifest["documents"] if is_remote(entry) and is_pdf(entry)]
     fetched = [entry for entry in remote if (ROOT / entry["file"]).exists()]
     refresh_verdicts(fetched)
     write_manifest(manifest.get("producers", {}), manifest["documents"])
@@ -2115,7 +2115,7 @@ def refresh_remote() -> int:
     for entry in remote:
         if entry not in fetched:
             print(f"not fetched, verdict left as it was: {entry['file']}")
-    print(f"{len(fetched)} of {len(remote)} remote documents checked by the referee")
+    print(f"{len(fetched)} of {len(remote)} remote PDF documents checked by the referee")
     return MISSING_REMOTE if len(fetched) < len(remote) else 0
 
 
@@ -2123,6 +2123,8 @@ def make_entry(path: Path, table: bool = False, **fields) -> dict:
     """The manifest entry of a document this script wrote, its referees' verdicts and its structure read from the file."""
     entry = {"file": str(path.relative_to(ROOT)).replace(os.sep, "/"), "builtBy": BUILT_BY}
     entry.update(fields)
+    if not is_pdf(entry):
+        return entry
 
     # The cross-reference structure is read from the file written, never written by hand: the classic table named
     # where `table` asks for it, as the entries that name it always have.

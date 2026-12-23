@@ -122,12 +122,12 @@ in CI: every key at every level must be one the schema knows; a use case, an ori
 rule identifier must be one that exists; a remote document must carry its pinned source and live under
 `remote/<source>/`, as `fetch_remote.py` requires; no path has a `.`, `..` or empty segment; a raised reader
 limit must raise its default, and replaces a skip rather than sitting beside one; every committed and remote
-entry carries the referee's verdict, which only a private entry — no script writes one for it — may leave out.
+PDF carries the referee's verdict, which only a private entry — no script writes one for it — may leave out.
 The patterns end with `$(?!\n)` and name their characters, so that the editor, .NET and Python agree. The same tests hold the schema to what reads the manifest — the model in
 `tests/AdCodicem.Pdf.TestSupport/Corpus.cs`, `PdfDiagnosticCode`, `PdfValidationRuleId` and
 `PdfReaderLimits.Default` —, so the three cannot drift apart. What a schema cannot see across entries — a
 file listed twice, an archive pinned two ways — stays with `fetch_remote.py` and `CorpusReadingTests`.
-What a file's bytes tell is held to them: `CorpusFeatureTests` checks, for every committed document, that it declares
+What a file's bytes tell is held to them: `CorpusFeatureTests` checks, for every committed PDF, that it declares
 a cross-reference stream (`xref-stream`, or `xref-streams`, `hybrid-xref`, `xref-stream-in-every-revision`) and
 `object-streams` exactly where the file holds one, and `build_corpus.py` writes those two features, and the
 `xref-table` of the entries that name their table, from the file it wrote rather than by hand.
@@ -194,11 +194,11 @@ read it yet.
 
 | `format` | Extensions | Block in `expect` | Independent tool | From |
 |---|---|---|---|---|
-| `jpeg` | `.jpg`, `.jpeg` | `image`: each frame's size in pixels, mode, resolution and orientation | Pillow | M07 |
+| `jpeg` | `.jpg`, `.jpeg` | `image`: each frame's size in pixels, mode, resolution and orientation, or the reason Pillow reads none | Pillow | M07 |
 | `png` | `.png` | `image` | Pillow | M07 |
 | `tiff` | `.tif`, `.tiff` | `image` | Pillow | M07 |
 | `jp2` | `.jp2`, `.j2k` (a raw codestream), `.jpx` | `image` | Pillow | M07 |
-| `xml` | `.xml` | `invoice`: its syntax, its profile and whether it is accepted | KoSIT's validator | M14 |
+| `xml` | `.xml` | `invoice`: its syntax, its profile and whether it is accepted, or why no validator judges it | KoSIT's validator | M14 |
 | `fdf`, `xfdf` | `.fdf`, `.xfdf` | `exchange`: its fields and their values | Chosen by M16 | M16 |
 | `eml`, `msg` | `.eml`, `.msg` | `message`: headers, body strings, attachments with their SHA-256 | Python's `email`, `olefile` | M18 |
 | `docx` | `.docx` | `docx`: headings, tables, and the PDF Word made of the same version | Chosen by M31 | M31 |

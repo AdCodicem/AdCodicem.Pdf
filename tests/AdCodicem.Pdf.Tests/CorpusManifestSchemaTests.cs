@@ -244,7 +244,7 @@ public partial class CorpusManifestSchemaTests
         files.Select(file => file.Format).Should().Equal(Corpus.Extensions.Keys, "an entry that names no format is a PDF");
         Corpus.PdfAmong(files).Should().ContainSingle().Which.File.Should().Be("documents/invoice/an-invoice.pdf");
         var expect = files.ToDictionary(file => file.Format, file => file.Expect);
-        expect["tiff"].Image!.Frames.Should().ContainSingle().Which.Orientation.Should().Be(6);
+        expect["tiff"].Image!.Frames!.Should().ContainSingle().Which.Orientation.Should().Be(6);
         expect["xml"].Invoice!.Accepted.Should().BeTrue();
         expect["xfdf"].Exchange!.Fields.Select(field => field.Value?.ValueKind).Should().Equal(JsonValueKind.String, JsonValueKind.Array, null);
         expect["msg"].Message!.Attachments.Select(attachment => attachment.Name).Should().Equal("piece-1.pdf", null);
@@ -320,6 +320,18 @@ public partial class CorpusManifestSchemaTests
             derivation.File.Should().NotBe(document.File, $"{document.File} is derived from another document");
             script.Should().Contain($"\ndef {derivation.Transformation}(", $"{document.File} names a function of build_corpus.py");
         }
+    }
+
+    [Fact]
+    public void Every_pdf_a_word_document_names_is_an_entry_of_the_manifest()
+    {
+        // Read whole, so that a remote PDF this machine did not fetch is found.
+        using var manifest = File.OpenRead(Path.Combine(Corpus.Root, "manifest.json"));
+        var files = Corpus.Parse(manifest);
+        var pdfs = Corpus.PdfAmong(files).Select(document => document.File).ToHashSet(StringComparer.Ordinal);
+
+        files.Where(document => document.Expect.Docx?.WordPdf is { } pdf && !pdfs.Contains(pdf)).Select(document => document.File)
+            .Should().BeEmpty("the PDF Word made of a DOCX is an entry of its own");
     }
 
     [Fact]
@@ -461,6 +473,10 @@ public partial class CorpusManifestSchemaTests
             Frame(entry).Remove("resolution");
             Frame(entry).Remove("orientation");
         }),
+        ["an image Pillow cannot read, and why"] = () => Sample("png").With(entry =>
+            entry["expect"]!["image"] = new JsonObject { ["notRead"] = "UnidentifiedImageError: cannot identify image file" }),
+        ["an orientation of 0, which some writers give"] = () => Sample("jpeg").With(entry => Frame(entry)["orientation"] = 0),
+        ["a TIFF of two frames"] = () => Sample("tiff").With(AddFrame),
         ["an invoice KoSIT has no scenario for"] = () => Sample("xml").With(entry =>
         {
             entry["expect"]!["invoice"]!.AsObject().Remove("accepted");
@@ -744,6 +760,11 @@ public partial class CorpusManifestSchemaTests
         ["a reader limit on a file that is not a PDF"] = (() => Sample("png").With(entry =>
             entry["readerLimits"] = new JsonObject { ["maxDecodedStreamLength"] = 536870912 }), "not"),
         ["an image of no frame"] = (() => Sample("tiff").With(entry => entry["expect"]!["image"]!["frames"] = new JsonArray()), "minItems"),
+        ["a second image in a format that holds one"] = (() => Sample("jpeg").With(AddFrame), "maxItems"),
+        ["an image neither read nor said unreadable"] = (() => Sample("png").With(entry => entry["expect"]!["image"] = new JsonObject()), "oneOf"),
+        ["an image read and said unreadable"] = (() => Sample("png").With(entry => entry["expect"]!["image"]!["notRead"] = "An error."), "oneOf"),
+        ["a file that is an extension alone"] = (() => Sample("png").With(entry => entry["file"] = "documents/scan/.png"), "pattern"),
+        ["a remote PDF that is an extension alone"] = (() => Remote().With(entry => entry["file"] = "remote/somewhere/.pdf"), "pattern"),
         ["an image without its height"] = (() => Sample("png").With(entry => Frame(entry).Remove("height")), "required"),
         ["an image of no width"] = (() => Sample("png").With(entry => Frame(entry)["width"] = 0), "minimum"),
         ["an orientation of 9"] = (() => Sample("jpeg").With(entry => Frame(entry)["orientation"] = 9), "maximum"),
@@ -764,6 +785,8 @@ public partial class CorpusManifestSchemaTests
         ["a heading at level 0"] = (() => Sample("docx").With(entry => entry["expect"]!["docx"]!["headings"]![0]!["level"] = 0), "minimum"),
         ["a Word PDF that is not a PDF"] = (() => Sample("docx").With(entry =>
             entry["expect"]!["docx"]!["wordPdf"] = "documents/report/a-report.docx"), "pattern"),
+        ["a Word PDF through a dot segment"] = (() => Sample("docx").With(entry =>
+            entry["expect"]!["docx"]!["wordPdf"] = "documents/../a-report.pdf"), "not"),
 
         // Remote documents.
         ["a remote document without a source"] = (() => Remote().With(entry => entry.Remove("source")), "required"),
@@ -883,6 +906,8 @@ public partial class CorpusManifestSchemaTests
             entry["expect"] = new JsonObject { [block] = JsonNode.Parse(value) };
         });
     }
+
+    private static void AddFrame(JsonObject entry) => entry["expect"]!["image"]!["frames"]!.AsArray().Add(Frame(entry).DeepClone());
 
     private static JsonObject Frame(JsonObject entry) => entry["expect"]!["image"]!["frames"]![0]!.AsObject();
 

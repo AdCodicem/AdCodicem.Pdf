@@ -69,18 +69,27 @@ public class CorpusReadingTests
     [Fact]
     public void The_corpus_manifest_describes_every_file_of_another_format_present()
     {
-        // In the folders documents live in alone: sources/ holds images and XML of its own, which are inputs.
+        // In the folders documents live in alone: sources/ holds images and XML of its own, which are inputs. A file there is
+        // a document whatever its extension, but for the licenses' texts; and, in the two folders git ignores, for what else
+        // the owner of private/ keeps in it and what an interrupted fetch leaves in remote/.
         var onDisk = DocumentFolders
             .Select(folder => Path.Combine(Corpus.Root, folder))
             .Where(Directory.Exists)
             .SelectMany(folder => Directory.EnumerateFiles(folder, "*", EveryFile))
-            .Where(path => Corpus.Extensions.Any(format =>
-                format.Key != Corpus.Pdf && format.Value.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)))
             .Select(path => Path.GetRelativePath(Corpus.Root, path).Replace(Path.DirectorySeparatorChar, '/'))
+            .Where(file => !file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
+                && !file.StartsWith("vendor/LICENSES/", StringComparison.Ordinal)
+                && (!IsIgnoredByGit(file) || HasAKnownExtension(file)))
             .Order()
             .ToList();
 
         Corpus.Files.Where(file => file.Format != Corpus.Pdf).Select(file => file.File).Order().Should().Equal(onDisk);
+
+        static bool IsIgnoredByGit(string file) =>
+            file.StartsWith("private/", StringComparison.Ordinal) || file.StartsWith("remote/", StringComparison.Ordinal);
+
+        static bool HasAKnownExtension(string file) =>
+            Corpus.Extensions.Values.Any(extensions => extensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase));
     }
 
     [Fact]
