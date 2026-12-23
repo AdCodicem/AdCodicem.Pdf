@@ -17,7 +17,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// <b>What a file cannot make grow.</b> Every value many items can share as an object of its own — a title, an action, a
 /// destination, a file specification, a color, a name — is read once, and what it was read as is shared
-/// (<see cref="ReferenceChain"/>). What the outline holds — each item, each text decoded, each action kept —, and the <c>/Dests</c> name tree where an item names a destination, is weighed
+/// (<see cref="ReferenceChain"/>). What the outline holds or is read from — each object read, whatever it is, the <c>/Dests</c> name tree's included, and each text decoded — is weighed
 /// against <see cref="PdfReaderLimits.MaxOutlineLength"/>, since a few kilobytes of compressed object streams can hold
 /// gigabytes of titles; the walk stops at the item that passes it.
 /// </para>
@@ -27,7 +27,7 @@ internal sealed class OutlineReader
     /// <summary>What an item weighs beside its texts, in characters: about the memory its own values take.</summary>
     internal const int ItemWeight = 128;
 
-    /// <summary>What a value an action holds weighs beside its bytes, in characters.</summary>
+    /// <summary>What a value an object read holds weighs beside its bytes, in characters.</summary>
     private const int ValueWeight = 16;
 
     /// <summary>
@@ -140,7 +140,7 @@ internal sealed class OutlineReader
                     null,
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"The outline holds more than {CountText.Of(_bound, "character", "characters")}, its items, their actions and the named destinations it is read with counted: the outline is read up to its first {CountText.Of(_items.Count - 1, "item", "items")}, the rest left out."),
+                        $"The outline holds more than {CountText.Of(_bound, "character", "characters")}, every object it is read from counted: the outline is read up to its first {CountText.Of(_items.Count - 1, "item", "items")}, the rest left out."),
                     -1);
                 return;
             }
@@ -178,6 +178,7 @@ internal sealed class OutlineReader
     private Item Read(PdfDictionary source, int parent)
     {
         _weight += ItemWeight;
+        Weigh(source, 1);
         var style = Integer(source.GetRaw(F));
 
         return new Item(parent)
@@ -210,7 +211,6 @@ internal sealed class OutlineReader
 
     private PdfOutlineTarget ActionTarget(PdfDictionary action)
     {
-        Weigh(action, 1);
         var type = Scalar(action.GetRaw(S)) as PdfName;
 
         switch (type?.Value)
@@ -273,7 +273,7 @@ internal sealed class OutlineReader
     {
         var bytes = value.Bytes.Span;
 
-        if (bytes is [0xFE, 0xFF, ..] or [0xEF, 0xBB, 0xBF, ..])
+        if (bytes is [0xFE, 0xFF, ..] or [0xFF, 0xFE, ..] or [0xEF, 0xBB, 0xBF, ..])
         {
             bytes = Encoding.UTF8.GetBytes(value.ToText());
         }
@@ -356,9 +356,9 @@ internal sealed class OutlineReader
     }
 
     /// <summary>
-    /// Weighs a value held while the outline is read or after — an action, an object of the <c>/Dests</c> name tree —: each
-    /// value it holds directly, and each byte of a string for <paramref name="stringWeight"/> characters; a name's are held
-    /// once for the process. A stream or an object it refers to is not held.
+    /// Weighs an object as it is read, whatever it turns out to be — an item, a value of its own, an object of the
+    /// <c>/Dests</c> name tree —: each value it holds directly, each character of a name, and each byte of a string for
+    /// <paramref name="stringWeight"/> characters. What it refers to is weighed when read.
     /// </summary>
     private void Weigh(PdfObject value, int stringWeight)
     {
@@ -368,8 +368,9 @@ internal sealed class OutlineReader
         {
             if (container is PdfDictionary dictionary)
             {
-                foreach (var (_, entry) in dictionary)
+                foreach (var (key, entry) in dictionary)
                 {
+                    _weight += key.Value.Length;
                     Add(entry);
                 }
             }
@@ -386,7 +387,12 @@ internal sealed class OutlineReader
 
         void Add(PdfObject entry)
         {
-            _weight += ValueWeight + (entry is PdfString text ? (long)stringWeight * text.Bytes.Length : 0);
+            _weight += ValueWeight + entry switch
+            {
+                PdfString text => (long)stringWeight * text.Bytes.Length,
+                PdfName name => name.Value.Length,
+                _ => 0,
+            };
             _walk.Push(entry);
         }
     }
@@ -404,7 +410,9 @@ internal sealed class OutlineReader
 
         if (!_chain.TryRecall(reference, memo, out var key, out var result))
         {
-            result = read(this, _chain.Value(reference, key));
+            var held = _chain.Value(reference, key);
+            Weigh(held, 1);
+            result = read(this, held);
             ReferenceChain.Remember(reference, memo, key, result);
         }
 

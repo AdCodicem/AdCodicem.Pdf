@@ -164,7 +164,8 @@ internal static class NameTreeReader
             }
         }
 
-        faults = new NameTreeFaults(nodes, skipped, repeated);
+        // A walk ended early met only some of the faults: a later one, whole, reports them.
+        faults = weigher.Ended ? default : new NameTreeFaults(nodes, skipped, repeated);
         return pairs;
     }
 
@@ -195,16 +196,13 @@ internal static class NameTreeReader
                 continue;
             }
 
-            var key = names[at].Resolve() as PdfString;
+            var resolved = names[at].Resolve();
+            var key = resolved as PdfString;
 
             if (names[at] is PdfReference read)
             {
                 keyObjects.Add(ends.Of(read), key is not null);
-
-                if (key is not null)
-                {
-                    weigher.Weigh(key);
-                }
+                weigher.Weigh(resolved);
             }
 
             if (key is null)

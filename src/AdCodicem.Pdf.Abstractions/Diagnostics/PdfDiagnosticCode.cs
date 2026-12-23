@@ -824,8 +824,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitProfileDecode = Known(PdfDiagnosticCodes.LimitProfileDecode);
 
     /// <summary>
-    /// The outline holds more than <see cref="Documents.PdfReaderLimits.MaxOutlineLength"/> characters, its items, their
-    /// actions and the named destinations it is read with counted, when it is read as a value (<see cref="Documents.IPdfDocument.Outline"/>): it is read up to the item
+    /// The outline holds more than <see cref="Documents.PdfReaderLimits.MaxOutlineLength"/> characters, every object it
+    /// is read from counted, when it is read as a value (<see cref="Documents.IPdfDocument.Outline"/>): it is read up to the item
     /// that passes the bound, the rest left out. Warning, with no position, reported once each time the outline is read.
     /// </summary>
     [KnownValue]

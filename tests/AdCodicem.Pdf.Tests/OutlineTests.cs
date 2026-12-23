@@ -306,6 +306,7 @@ public class OutlineTests
     [InlineData("<782E66722FE9>", "x.fr/%E9")]
     [InlineData("<FEFF0061003A00E9>", "a:%C3%A9")]
     [InlineData("<EFBBBF613AC3A9>", "a:%C3%A9")]
+    [InlineData("<FFFE61003A00E900>", "a:%C3%A9")]
     [InlineData("9 0 R", "chapter")]
     public void A_URI_past_ASCII_is_percent_encoded(string uri, string read)
     {
@@ -453,10 +454,10 @@ public class OutlineTests
     public void An_outline_past_the_guard_is_read_up_to_it_and_reported()
     {
         var objects = Titled(10, 1000);
-        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 3 * (OutlineReader.ItemWeight + 1000) };
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 6600 };
         using var document = Open(new PdfReaderOptions { Limits = limits }, "/Outlines << /First 6 0 R >>", objects);
 
-        document.Outline.Count.Should().Be(3, "the fourth item passes it");
+        document.Outline.Count.Should().Be(3, "an item weighs about 2,185, its title read and decoded: the fourth passes it");
 
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitOutline)
             .Which.Message.Should().Contain("up to its first 3 items").And.Contain(nameof(PdfReaderLimits.MaxOutlineLength));
@@ -485,7 +486,7 @@ public class OutlineTests
         }
 
         objects[50] = $"({new string('t', 1000)})";
-        var limits = PdfReaderLimits.Default with { MaxOutlineLength = (50 * OutlineReader.ItemWeight) + 2000 };
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = (50 * 210) + 4200 };
         using var document = Open(new PdfReaderOptions { Limits = limits }, "/Outlines << /First 6 0 R >>", objects);
 
         document.Outline.Count.Should().Be(50);
@@ -522,10 +523,63 @@ public class OutlineTests
         }
 
         objects[50] = $"<< /S /JavaScript /JS ({new string('a', 1000)}) >>";
-        var limits = PdfReaderLimits.Default with { MaxOutlineLength = (50 * (OutlineReader.ItemWeight + 1)) + 1100 };
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = (50 * 210) + 1200 };
         using var document = Open(new PdfReaderOptions { Limits = limits }, "/Outlines << /First 6 0 R >>", objects);
 
         document.Outline.Count.Should().Be(50);
+    }
+
+    [Theory]
+    [InlineData("/Title 7 0 R", "[(@)]")]
+    [InlineData("/Title 7 0 R", "/@")]
+    [InlineData("/F 7 0 R", "(@)")]
+    [InlineData("/C 7 0 R", "<< /K (@) >>")]
+    [InlineData("/X (@)", "null")]
+    [InlineData("/@ 0", "null")]
+    [InlineData("/Dest (named)", "[3 0 R /Fit (@)]")]
+    [InlineData("/Dest (named)", "<< /D 8 0 R /K (@) >>")]
+    public void What_an_item_is_read_from_is_weighed_whatever_it_is(string entry, string own)
+    {
+        var text = new string('w', 1000);
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 1000 };
+        using var document = Open(
+            new PdfReaderOptions { Limits = limits },
+            "/Outlines << /First 6 0 R >> /Names << /Dests << /Names [(named) 7 0 R] >> >>",
+            $"<< {entry.Replace("@", text, StringComparison.Ordinal)} >>",
+            own.Replace("@", text, StringComparison.Ordinal));
+
+        document.Outline.Count.Should().Be(0);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitOutline);
+    }
+
+    [Fact]
+    public void A_destination_s_name_is_weighed_by_its_bytes_not_by_the_text_they_read_as()
+    {
+        // A language escape, which the text leaves out: a name of 8,002 bytes that reads as nothing.
+        var name = "FEFF" + string.Concat(Enumerable.Repeat("001B0065006E001B", 1000));
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 8000 };
+        using var document = Open(new PdfReaderOptions { Limits = limits }, "/Outlines << /First 6 0 R >>", $"<< /Title (T) /Dest <{name}> >>");
+
+        document.Outline.Count.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_name_tree_the_guard_cut_short_leaves_its_faults_to_a_whole_read()
+    {
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 1500 };
+        using var document = Open(
+            new PdfReaderOptions { Limits = limits },
+            "/Outlines << /First 6 0 R >> /Names << /Dests << /Kids [7 0 R 8 0 R] >> >>",
+            "<< /Title (T) /Dest (x) >>",
+            "<< /Names [(a) [3 0 R /Fit] (a) [3 0 R /Fit]] >>",
+            $"<< /Names [({new string('k', 1000)}) [3 0 R /Fit] 12 [3 0 R /Fit]] >>");
+
+        _ = document.Outline;
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitOutline);
+
+        _ = NameTreeReader.Read(document, document.Catalog.GetDictionary(PdfName.Names)!.GetRaw(PdfName.Dests), PdfName.Dests);
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.NameTreeEntriesIgnored)
+            .Which.Message.Should().Contain("1 key(s) met again, 1 pair(s)");
     }
 
     [Fact]
@@ -543,8 +597,9 @@ public class OutlineTests
     [Theory]
     [InlineData("(@)", "[3 0 R /Fit]")]
     [InlineData("50 0 R", "[3 0 R /Fit]")]
+    [InlineData("50 0 R", "null", "[(@)]")]
     [InlineData("(short)", "[3 0 R /Fit (@)]")]
-    public void The_name_tree_an_item_s_destination_is_looked_up_in_is_weighed(string key, string value)
+    public void The_name_tree_an_item_s_destination_is_looked_up_in_is_weighed(string key, string value, string own = "(@)")
     {
         var text = new string('k', 1000);
         var objects = new string[45];
@@ -552,7 +607,7 @@ public class OutlineTests
         objects[0] = "<< /Title (Kept) /Next 7 0 R >>";
         objects[1] = "<< /Title (Cut) /Dest (absent) >>";
         objects[2] = $"<< /Names [{key.Replace("@", text, StringComparison.Ordinal)} {value.Replace("@", text, StringComparison.Ordinal)}] >>";
-        objects[44] = $"({text})";
+        objects[44] = own.Replace("@", text, StringComparison.Ordinal);
         var limits = PdfReaderLimits.Default with { MaxOutlineLength = 1500 };
         using var document = Open(
             new PdfReaderOptions { Limits = limits }, "/Outlines << /First 6 0 R >> /Names << /Dests << /Kids [8 0 R 9 0 R] >> >>", objects);

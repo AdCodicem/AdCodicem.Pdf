@@ -20,8 +20,8 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 /// <param name="document">The document read.</param>
 /// <param name="admit">
-/// Weighs each object read of the <c>/Dests</c> name tree, whose keys are held for the read, and tells whether to go on
-/// (<see cref="NameTreeReader"/>); null weighs nothing.
+/// Weighs each object read of the <c>/Dests</c> name tree, whose keys are held for the read, and of its values, and tells
+/// whether the walk of the tree goes on (<see cref="NameTreeReader"/>); null weighs nothing.
 /// </param>
 internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bool>? admit = null)
 {
@@ -124,7 +124,9 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
 
         if (!_chain.TryRecall(reference, memo, out var key, out var landed))
         {
-            landed = read(this, _chain.Value(reference, key));
+            var held = _chain.Value(reference, key);
+            _ = admit?.Invoke(held);
+            landed = read(this, held);
             ReferenceChain.Remember(reference, memo, key, landed);
         }
 

@@ -612,11 +612,11 @@ public sealed record PdfReaderLimits
     /// <see cref="int.MaxValue"/> it bounds nothing a file of less than gigabytes holds.
     /// </summary>
     /// <remarks>
-    /// Each item counts as 128 characters, about what its own values take, so that a million items without titles reach the
-    /// default; each text read — a title, a destination's name, a file's, a URI — for its length, and each action an item runs
-    /// for what it holds: one many items share counts once. Where an item names a destination, the document's name tree of
-    /// destinations, which the reading holds, counts too, three characters for each byte of its keys. Past the bound the
-    /// outline is read up to the item that passes it, that item and the rest left out, and
+    /// Every object the reading reads counts, once however many items share it: 16 characters for each value it holds, and the
+    /// length of its strings and names. Each item counts for 128 more, and each text decoded — a title, a destination's name,
+    /// a file's, a URI — for its length. Where an item names a destination, the document's name tree of destinations counts
+    /// too, three characters for each byte of its keys. At the default, some 400,000 items of short titles fit. Past the
+    /// bound the outline is read up to the item that passes it, that item and the rest left out, and
     /// <see cref="Diagnostics.PdfDiagnosticCode.LimitOutline"/> is reported, once for each reading. A merge and a
     /// validation walk the outline without reading it as a value, which this bound does not weigh.
     /// </remarks>
