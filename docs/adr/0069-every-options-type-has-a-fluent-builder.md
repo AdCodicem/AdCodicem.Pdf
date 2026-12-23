@@ -8,7 +8,8 @@ Accepted on 2026-12-23 by the maintainer, who asked for it and settled each poin
 Complements [ADR 8](0008-facade-immutable-options-dependency-injection.md) (D07), which refused a fluent builder as the primary
 API and left it to be layered on top, and [ADR 64](0064-every-service-is-an-interface-and-an-implementation.md). To be
 implemented under M07, for the types that exist and for those M07 adds. Completed the same day with the names an ellipsis
-stood for and with the insertion's overloads, which the maintainer settled too.
+stood for and with the insertion's overloads, which the maintainer settled too. Amended the same day by
+[ADR 70](0070-an-invalid-state-is-not-written.md): no method takes null, and a verb goes back to a default.
 
 ## Context
 
@@ -40,8 +41,9 @@ Policies are enumerations, whose values say what they do only beside the propert
 - **Methods are chosen verbs**, not `With` and the property's name:
   - an enumeration has **a verb per value**, and a value held in a variable goes through the record;
   - a boolean has **a verb each way**, so that a setting made earlier can be undone;
-  - an option that may be null takes null to go back to its default, or has a verb that says so; the viewer preferences, whose
-    verbs take no argument, have one for all of them, `WithoutPreferences`, and one alone is undone through the record;
+  - **no method takes null** (ADR 70): an option that may be absent has a verb that says what its absence means, `TakeEveryPage`,
+    `KeepDocumentId`, `WithoutTitle`; the viewer preferences have one for all of them, `WithoutPreferences`, and one alone is
+    undone through the record;
   - a limit is `Cap` and the property's name without `Max`, so that a diagnostic that names the property names the method.
 
 The names the maintainer settled:
@@ -50,15 +52,20 @@ The names the maintainer settled:
 |---|---|
 | Reader | `CacheObjects`, `KeepDiagnostics`, `AcceptEncrypted` / `RefuseEncrypted`, `ThrowOnLimit` / `ReportLimits`, `Limit(l => …)`, `WithoutLimits` |
 | Reader limits | `Cap` and the property's name without `Max`, one per limit: `CapNestingDepth`, `CapStreamLength`, `CapDecodedStreamLength`, `CapXRefSectionCount`, … |
-| Save | `WriteIncrementally` / `RewriteFully`, `WritePdf17` / `WritePdf20` / `KeepVersion`, `WriteCrossReferenceTable` / `WriteCrossReferenceStream` / `ChooseCrossReference`, `PackObjects` / `UnpackObjects` / `ChooseObjectPacking`, `SetDocumentId`, `AllowInvalidatingSignatures` / `ProtectSignatures`, `SpillToDiskAfter`, `SpillInto` |
+| Save | `WriteIncrementally` / `RewriteFully`, `WritePdf17` / `WritePdf20` / `KeepVersion`, `WriteCrossReferenceTable` / `WriteCrossReferenceStream` / `ChooseCrossReference`, `PackObjects` / `UnpackObjects` / `ChooseObjectPacking`, `SetDocumentId` / `KeepDocumentId`, `AllowInvalidatingSignatures` / `ProtectSignatures`, `SpillToDiskAfter` / `HoldInMemory`, `SpillInto` / `SpillBesideTarget`, `PruneResources` / `KeepUnusedResources` (M07) |
 | Validator | `ValidateAgainst`, `KeepFindings`, `CheckContent` / `SkipContent` |
-| Repair | `RepairConservatively` / `Rebuild`, and `AllowInvalidatingSignatures`, `ProtectSignatures`, `SetDocumentId`, `CheckContent`, `SkipContent` as above |
-| Assembly | `ReadWith(r => …)`, `SaveWith(s => …)`, `CarryPartsUnsigned` / `AttachSignedOriginals` / `RefuseSignedParts`, `RefuseCertifiedParts` / `TakeCertifiedParts`, `RenameCollidingFields` / `JoinCollidingFields` / `RefuseCollidingFields` / `NestFields`, `NestStructure` / `KeepStructure` / `DropStructure`, `KeepPageLabels` / `NumberContinuously` / `NumberEachPart` / `LabelPages`, `OpenWithOutlines` / `OpenWithThumbnails` / `OpenWithLayers` / `OpenWithAttachments` / `OpenWithoutPanel` / `OpenFullScreen` / `KeepPageMode`, `ShowSinglePage` / `ShowOneColumn` / `ShowTwoColumnLeft` / `ShowTwoColumnRight` / `ShowTwoPageLeft` / `ShowTwoPageRight` / `KeepPageLayout`, `OpenAt`, `BaseOn`, `ShareDuplicates` / `KeepDuplicates`, `DescribedBy(i => …)` / `KeepInformation`, `CarryXmp`, `ViewedWith(v => …)` / `KeepViewerPreferences` |
-| Assembly part | `Take`, `Titled`, `NestOutline` / `KeepOutline` / `DropOutline`, `PrefixLabels`, `GroupFieldsUnder` |
-| Page insertion | the assembly's verbs for the same options, without `NumberEachPart`, which its options refuse |
+| Repair | `RepairConservatively` / `Rebuild`, and `AllowInvalidatingSignatures`, `ProtectSignatures`, `SetDocumentId`, `KeepDocumentId`, `CheckContent`, `SkipContent` as above |
+| Assembly | `ReadWith(r => …)`, `SaveWith(s => …)`, `CarryPartsUnsigned` / `AttachSignedOriginals` / `RefuseSignedParts`, `RefuseCertifiedParts` / `TakeCertifiedParts`, `RenameCollidingFields` / `JoinCollidingFields` / `RefuseCollidingFields` / `NestFields`, `NestStructure` / `KeepStructure` / `DropStructure`, `KeepPageLabels` / `NumberContinuously` / `NumberEachPart` / `LabelPages`, `OpenWithOutlines` / `OpenWithThumbnails` / `OpenWithLayers` / `OpenWithAttachments` / `OpenWithoutPanel` / `OpenFullScreen` / `KeepPageMode`, `ShowSinglePage` / `ShowOneColumn` / `ShowTwoColumnLeft` / `ShowTwoColumnRight` / `ShowTwoPageLeft` / `ShowTwoPageRight` / `KeepPageLayout`, `OpenAt` / `KeepOpenAction`, `BaseOn`, `ShareDuplicates` / `KeepDuplicates`, `DescribedBy(i => …)` / `KeepInformation`, `CarryXmp` / `KeepXmp`, `ViewedWith(v => …)` / `KeepViewerPreferences`, `ReplaceOutline` / `CarryPartOutlines` (M07) |
+| Outline JSON (M07) | `CapDepth`, `CapItems`, `CapTitleLength` |
+| Split (M07) | `SplitByRanges` / `SplitByPageCount` / `SplitByLabels` / `SplitByOutline` / `SplitBySize` / `SplitBySeparator`, `NameFiles`, `AttachFilesToFirstPart` / `AttachFilesToEveryPart` / `LeaveFilesOut`, `LinkAcrossParts` / `DropCrossPartLinks`, `KeepFrontMatterApart` / `JoinFrontMatter`, `DropSeparators` / `KeepSeparators`, and the assembly's and the save's verbs for the same options |
+| Unpacking (M07) | `TitleFromDescription` / `TitleFrom`, `AttachSignedOriginals` / `RefuseSignedMembers`, `KeepImagesAttached` / `MakeImagePages`, `DropCoverPages` / `KeepCoverPages`, `CapNestingDepth`, `CapMembers`, `CapScratchLength`, `SpillIntoTemporaryFiles` / `SpillInto`, `AssembleWith(a => …)` |
+| Assembly's page order (M07) | `FollowParts` / `CollateParts` / `InterleaveBacks` |
+| Assembly part | `Take` / `TakeEveryPage`, `Titled` / `WithoutTitle`, `NestOutline` / `KeepOutline` / `DropOutline`, `PrefixLabels` / `WithoutLabelPrefix`, `GroupFieldsUnder` / `WithoutFieldGroupName` |
+| Image page (M07) | `LimitToA4` / `KeepTrueSize` / `FitTo`, `FollowExif` / `IgnoreExif`, `AssumeResolution`, `AllowLosslessRewrites` / `RefuseRewrites`, `KeepMetadata` / `StripMetadata` |
+| Page insertion | the assembly's verbs for the same options, without `NumberEachPart`, which its options refuse, and `PruneResources` / `KeepUnusedResources` (M07) |
 | Viewer preferences | `HideToolbar` / `ShowToolbar`, `HideMenubar` / `ShowMenubar`, `HideWindowUI` / `ShowWindowUI`, `FitWindow` / `KeepWindowSize`, `CenterWindow` / `KeepWindowPlace`, `ShowDocumentTitle` / `ShowFileName`, `ReadLeftToRight` / `ReadRightToLeft`, `PrintUnscaled` / `PrintScaled`, `PrintSimplex` / `PrintDuplexShortEdge` / `PrintDuplexLongEdge`, `PickTrayByPdfSize` / `KeepTray`, `PrintPages`, `PrintCopies`, `LeaveFullScreenWithOutlines` / `LeaveFullScreenWithThumbnails` / `LeaveFullScreenWithLayers` / `LeaveFullScreenWithoutPanel`, `Enforce`, `WithoutPreferences` |
-| Document information | `Titled`, `WrittenBy`, `About`, `IndexedUnder`, `CreatedWith`, `ProducedBy`, `CreatedOn`, `ModifiedOn` |
-| Attachment | `OfType`, `DescribedAs`, `FiledUnder`, `AsSource` / `AsData` / `AsAlternative` / `AsSupplement` / `AsEncryptedPayload` / `AsFormData` / `AsSchema` / `AsUnspecified` / `WithoutRelationship`, `CreatedOn`, `ModifiedOn`, `AsPdfA` / `NotPdfA`, `RenameOnCollision` / `RefuseCollision`, `Compress` / `StoreUncompressed` |
+| Document information | `Titled` / `WithoutTitle`, `WrittenBy` / `WithoutAuthor`, `About` / `WithoutSubject`, `IndexedUnder` / `WithoutKeywords`, `CreatedWith` / `WithoutCreator`, `ProducedBy` / `WithoutProducer`, `CreatedOn` / `WithoutCreationDate`, `ModifiedOn` / `WithoutModificationDate` |
+| Attachment | `OfType` / `WithoutType`, `DescribedAs` / `WithoutDescription`, `FiledUnder` / `FiledUnderFileName`, `AsSource` / `AsData` / `AsAlternative` / `AsSupplement` / `AsEncryptedPayload` / `AsFormData` / `AsSchema` / `AsUnspecified` / `WithoutRelationship`, `CreatedOn` / `WithoutCreationDate`, `ModifiedOn` / `WithoutModificationDate`, `AsPdfA` / `NotPdfA`, `RenameOnCollision` / `RefuseCollision`, `Compress` / `StoreUncompressed` |
 
 ## Rejected alternatives
 
@@ -79,7 +86,7 @@ The names the maintainer settled:
 - Eleven builders join the public API, and one with each options type to come: a new option needs a name, which the
   maintainer settles.
 - `ConfigureReader(o => o with { … })` no longer compiles; `ConfigureReader(o => o.CacheObjects(2048))` takes its place.
-- `new PdfReader(null)` and `PdfAssemblyPart.FromFile(path, null)`, and their siblings, become ambiguous; leaving the argument out
-  says the same.
+- `new PdfReader(null)` and `PdfAssemblyPart.FromFile(path, null)` keep compiling, and mean the options: the members that take
+  options have priority over those that take a lambda (`OverloadResolutionPriority`).
 - What a full-screen window shows once left has a verb for the four values ISO 32000 allows there; the record takes the others.
 - The documentation shows the builder beside the initializer, once per options type, and does not repeat what each option does.

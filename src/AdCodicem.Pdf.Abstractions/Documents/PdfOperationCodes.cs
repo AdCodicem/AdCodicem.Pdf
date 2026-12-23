@@ -50,4 +50,5 @@ internal static class PdfOperationCodes
     internal const string OutlineStructureDropped = "outline.structure-dropped";
     internal const string OutlineCut = "outline.cut";
     internal const string UriBaseChanged = "assembly.uri-base-changed";
+    internal const string PageCountsUneven = "assembly.page-counts-uneven";
 }

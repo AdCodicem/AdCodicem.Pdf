@@ -79,7 +79,7 @@ public sealed record PdfPageInsertOptions
         {
             ArgumentNullException.ThrowIfNull(value, nameof(PageLabels));
 
-            if (value.Kind == PdfPageLabelPlanKind.PerPart)
+            if (value is PdfPerPartPageLabels)
             {
                 throw new ArgumentException(
                     "PdfPageLabelPlan.PerPart numbers each part apart: the pages of the document an insertion goes into are no part of their own. Keep the labels, number the pages continuously, or give them explicitly.",

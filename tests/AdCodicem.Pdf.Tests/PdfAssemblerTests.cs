@@ -29,7 +29,7 @@ public class PdfAssemblerTests
             {
                 PdfAssemblyPart.FromFile(path),
                 PdfAssemblyPart.FromStream(() => Track(streams, Bytes(2, 'b')), new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)1)] }),
-                PdfAssemblyPart.FromDocument(open, new PdfAssemblyPartOptions { Pages = [new((PdfPageIndex)2, (PdfPageIndex)3), new((PdfPageIndex)0, (PdfPageIndex)0)] }),
+                PdfAssemblyPart.FromDocument(open, new PdfAssemblyPartOptions { Pages = [2..4, 0] }),
             };
 
             var plan = _assembler.Analyze(parts);
@@ -200,15 +200,15 @@ public class PdfAssemblerTests
         using var document = new PdfReader().Open(Bytes(3, 'a'));
 
         Analyzing(document, new PdfPageRange((PdfPageIndex)1, (PdfPageIndex)3)).Should().Throw<ArgumentOutOfRangeException>()
-            .WithMessage("Part 1 names page 3, and its document has 3 pages, counted from 0*").WithParameterName("parts");
+            .WithMessage("Part 1 names page 4, past the last page, 3.*").WithParameterName("parts");
         Analyzing(document, new PdfPageRange((PdfPageIndex)0, (PdfPageIndex)1), PdfPageRange.Of((PdfPageIndex)1)).Should().Throw<ArgumentException>()
-            .WithMessage("Part 1 names page 1 twice*").WithParameterName("parts");
+            .WithMessage("Part 1 names page 2 twice*").WithParameterName("parts");
         Analyzing(document, new PdfPageRange((PdfPageIndex)0, (PdfPageIndex)2), new((PdfPageIndex)0, (PdfPageIndex)2)).Should().Throw<ArgumentException>()
-            .WithMessage("Part 1 names a page twice*", "more pages than the document has are refused before an array is sized by them");
+            .WithMessage("Part 1 names page 1 twice*");
 
         using var one = new PdfReader().Open(Bytes(1, 'b'));
         var single = () => _assembler.Analyze([PdfAssemblyPart.FromDocument(one, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)1)] })]);
-        single.Should().Throw<ArgumentOutOfRangeException>().WithMessage("Part 0 names page 1, and its document has 1 page,*");
+        single.Should().Throw<ArgumentOutOfRangeException>().WithMessage("Part 0 names page 2, past the last page, 1.*");
     }
 
     [Fact]
@@ -256,19 +256,18 @@ public class PdfAssemblerTests
     }
 
     [Fact]
-    public void A_part_keeps_a_copy_of_the_ranges_it_was_given()
+    public void A_part_takes_every_page_or_a_selection_that_names_one()
     {
-        var ranges = new List<PdfPageRange> { PdfPageRange.Of((PdfPageIndex)2) };
-        var options = new PdfAssemblyPartOptions { Pages = ranges };
-        ranges.Add(PdfPageRange.Of((PdfPageIndex)3));
-
-        options.Pages.Should().Equal(PdfPageRange.Of((PdfPageIndex)2));
-        options.Pages.Should().NotBeAssignableTo<PdfPageRange[]>("a caller cannot change the ranges through a cast");
         PdfAssemblyPartOptions.Default.Pages.Should().BeNull();
         new PdfAssemblyPartOptions { Pages = null }.Pages.Should().BeNull();
+        new PdfAssemblyPartOptions { Pages = [1] }.Should().Be(new PdfAssemblyPartOptions { Pages = PdfPageSelection.Parse("2") }, "a selection is compared by its items");
 
         var empty = () => new PdfAssemblyPartOptions { Pages = [] };
         empty.Should().Throw<ArgumentException>().WithParameterName("Pages");
+
+        using var document = new PdfReader().Open(Bytes(3, 'a'));
+        var none = () => _assembler.Analyze([PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { Pages = PdfPageSelection.Parse("1-2,!z-1") })]);
+        none.Should().Throw<ArgumentException>().WithParameterName("parts").WithMessage("Part 0 takes no page: its selection, 1-2,!z-1, names none of its document's.*");
     }
 
     [Fact]
@@ -1037,7 +1036,7 @@ public class PdfAssemblerTests
     private static void Out(Func<object> act, string parameter) => act.Should().Throw<ArgumentOutOfRangeException>().WithParameterName(parameter);
 
     private Func<IPdfAssemblyPlan> Analyzing(PdfDocument document, params PdfPageRange[] ranges) =>
-        () => _assembler.Analyze([PdfAssemblyPart.FromDocument(document), PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { Pages = ranges })]);
+        () => _assembler.Analyze([PdfAssemblyPart.FromDocument(document), PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { Pages = [.. ranges] })]);
 
     private PdfDocument Write(IPdfAssemblyPlan plan)
     {

@@ -53,6 +53,12 @@ internal sealed class CatalogOutput(
     public bool InPlace { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the parts' pages land among one another in the document written: inserted into it
+    /// (<see cref="InPlace"/>), or collated (<see cref="PdfPageOrder"/>).
+    /// </summary>
+    public bool Interleaved { get; init; }
+
+    /// <summary>
     /// Gets the write's own record, where what concerns the document written rather than a part goes: the settling of its
     /// two forms of metadata (<see cref="MetadataMerge"/>).
     /// </summary>

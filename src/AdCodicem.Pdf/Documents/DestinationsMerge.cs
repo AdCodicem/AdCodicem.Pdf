@@ -371,7 +371,7 @@ internal sealed class DestinationsMerge : CatalogMerge
         {
             // The assembler refused a page past the last before the write began (PdfAssembler.Own).
             Debug.Assert((int)given.Page < output.Tree.Count, "The caller's open action names a page written.");
-            output.Catalog.Set(OpenAction, OpenActionReader.Written(given, PdfObjectCopier.Own(output.Tree.Page(given.Page))));
+            output.Catalog.Set(OpenAction, OpenActionReader.Written(given, PdfObjectCopier.Own(output.Tree.PageAt(given.Page))));
         }
         else if (_openAction is { } openAction and not PdfNull)
         {
