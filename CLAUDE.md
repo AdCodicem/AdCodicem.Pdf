@@ -157,6 +157,9 @@ over 2 MB, described in `tests/corpus/manifest.json` with origin `remote`, fetch
 - **Every public operation is a service** (ADR 64): an interface `IPdf…` and a sealed implementation built with its
   immutable options, never a static method. Values and their factories, constants, extension methods, a document's
   operations on itself and internal helpers are not services.
+- **Every options type has a fluent builder** (ADR 69): `CreateBuilder()`, `ToBuilder()` and `Build()`, chosen verbs rather than
+  `With…`, a verb per enumeration value and one each way for a boolean, and a lambda wherever the options are taken. The names
+  are public API: the maintainer settles them.
 - **Unsafe code only where a measurement asks for it** (ADR 35): the benchmark or measurement ships with it,
   it stays in a few named types behind a safe API, `AllowUnsafeBlocks` is enabled per project on first use,
   and every unsafe block says in a comment what keeps it in bounds.

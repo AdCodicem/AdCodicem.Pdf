@@ -1532,7 +1532,8 @@ M07 — case-file completion (`docs/milestones/M07.md`), in this order:
 
 1. In parallel: page selection and collation [#1110], pruning [#1111] with [#925] and [#1014], outlines and their JSON
    [#1115] with [#1001], the corpus's formats beyond PDF [#1117], JPEG and JPEG 2000 pages [#1118], and the debts [#1005],
-   [#1020], [#1056], [#1058] and [#1059].
+   [#1020], [#1056], [#1058] and [#1059]; and, asked by the maintainer that day, a fluent builder for every options type
+   (ADR 69, [#1126]).
 2. Then the splits [#1112], [#1113] and [#1114], the links between pieces [#1116], TIFF [#1119] and PNG [#1120], and
    portfolios [#1121].
 3. Then the tool's verbs [#1122] and what is left of [#39], and the review [#1123].
@@ -2788,3 +2789,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1121]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1121
 [#1122]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1122
 [#1123]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1123
+[#1126]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1126
