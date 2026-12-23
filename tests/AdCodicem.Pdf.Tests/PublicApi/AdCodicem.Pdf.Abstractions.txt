@@ -2415,7 +2415,7 @@ namespace AdCodicem.Pdf.Validation
         public override string ToString() { }
     }
 }
-// The public methods the compiler generates, which the lines above leave out:
+// The public methods, and the constructors of unions, the compiler generates, which the lines above leave out:
 // AdCodicem.Pdf.Diagnostics.PdfDiagnostic.Deconstruct(out AdCodicem.Pdf.Diagnostics.PdfDiagnosticSeverity Severity, out AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode Code, out System.String Message, out System.Int64 Position) : System.Void
 // AdCodicem.Pdf.Diagnostics.PdfDiagnostic.Equals(AdCodicem.Pdf.Diagnostics.PdfDiagnostic other) : System.Boolean
 // AdCodicem.Pdf.Diagnostics.PdfDiagnostic.Equals(System.Object obj) : System.Boolean
@@ -2564,6 +2564,8 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfReaderOptions.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfReaderOptions.op_Equality(AdCodicem.Pdf.Documents.PdfReaderOptions left, AdCodicem.Pdf.Documents.PdfReaderOptions right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfReaderOptions.op_Inequality(AdCodicem.Pdf.Documents.PdfReaderOptions left, AdCodicem.Pdf.Documents.PdfReaderOptions right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfRemoteDestination(AdCodicem.Pdf.Documents.PdfDestination value)
+// AdCodicem.Pdf.Documents.PdfRemoteDestination(System.String value)
 // AdCodicem.Pdf.Documents.PdfRemoteTarget.Equals(AdCodicem.Pdf.Documents.PdfOutlineTarget other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfRemoteTarget.Equals(AdCodicem.Pdf.Documents.PdfRemoteTarget other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfRemoteTarget.Equals(System.Object obj) : System.Boolean
