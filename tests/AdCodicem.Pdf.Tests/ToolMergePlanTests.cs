@@ -257,6 +257,13 @@ public class ToolMergePlanTests
     [InlineData("""{ "parts": [{ "file": "five.pdf", "pages": "1--2" }] }""", "parts[0].pages: Invalid pages '1--2'")]
     [InlineData("""{ "parts": [{ "file": "five.pdf", "fieldGroupName": "a.b" }] }""", "parts[0].fieldGroupName is a partial field name")]
     [InlineData("""{ "parts": [{ "file": "five.pdf", "outline": "nested" }] }""", "parts[0].outline is 'nested', none of keep, nest, drop.")]
+    [InlineData("""{ "pageOrder": "shuffled" }""", "pageOrder is 'shuffled', none of sequential, collate, duplex.")]
+    [InlineData("""{ "pageOrder": 2 }""", "pageOrder is not one of sequential, collate, duplex, or an object giving its kind.")]
+    [InlineData("""{ "pageOrder": { "groupSize": 2 } }""", "pageOrder names no kind: give its kind.")]
+    [InlineData("""{ "pageOrder": { "kind": "collate", "groupSize": 0 } }""", "pageOrder.groupSize is not a whole number from 1 to 2147483647.")]
+    [InlineData("""{ "pageOrder": { "kind": "duplex", "groupSize": 2 } }""", "pageOrder.groupSize goes with the kind collate only.")]
+    [InlineData("""{ "pageOrder": { "kind": "collate", "reverseBacks": true } }""", "pageOrder.reverseBacks goes with the kind duplex only.")]
+    [InlineData("""{ "pageOrder": { "kind": "duplex", "turned": true } }""", "pageOrder has a member 'turned'")]
     [InlineData("""{ "pageLabels": "roman" }""", "pageLabels is 'roman', none of keep, continuous, perPart.")]
     [InlineData("""{ "pageLabels": {} }""", "pageLabels is not one of keep, continuous, perPart, or an array of ranges.")]
     [InlineData("""{ "pageLabels": [{ "startIndex": 0 }] }""", "pageLabels[0] needs its startIndex and its style.")]
@@ -358,6 +365,22 @@ public class ToolMergePlanTests
         {
             Read(directory, $$"""{ "parts": [{ "file": "a.pdf", "outline": "{{name}}" }] }""").Parts![0].Options.Outline.Should().Be(Enum.Parse<PdfOutlinePlacement>(name, ignoreCase: true));
         }
+
+        foreach (var name in SchemaNames("pageOrder", "oneOf", "0"))
+        {
+            var order = name switch
+            {
+                "sequential" => (PdfPageOrder)PdfPageOrder.Sequential,
+                "collate" => PdfPageOrder.Collate(),
+                _ => PdfPageOrder.Duplex(),
+            };
+            Read(directory, $$"""{ "pageOrder": "{{name}}" }""").Options.PageOrder.Should().Be(order);
+            Read(directory, $$"""{ "pageOrder": { "kind": "{{name}}" } }""").Options.PageOrder.Should().Be(order);
+        }
+
+        SchemaNames("pageOrder", "oneOf", "1", "properties", "kind").Should().Equal(SchemaNames("pageOrder", "oneOf", "0"));
+        Read(directory, """{ "pageOrder": { "groupSize": 3, "kind": "collate" } }""").Options.PageOrder.Should().Be(PdfPageOrder.Collate(3));
+        Read(directory, """{ "pageOrder": { "kind": "duplex", "reverseBacks": false } }""").Options.PageOrder.Should().Be(PdfPageOrder.Duplex(reverseBacks: false));
 
         foreach (var name in SchemaNames("pageLabels", "oneOf", "0"))
         {
@@ -701,6 +724,24 @@ public class ToolMergePlanTests
         new FileInfo(longest).Length.Should().Be(MergePlan.MaxLength);
     }
 
+    [Fact]
+    public void A_plan_s_page_order_puts_the_backs_behind_their_fronts_and_takes_two_parts()
+    {
+        using var directory = new TempDirectory();
+        var (five, two, output) = Files(directory);
+        var plan = WritePlan(directory, """{ "pageOrder": "duplex" }""");
+
+        var merged = ToolRun.Of("merge", "-o", output, "--plan", plan, $"{five}:1,2", two);
+        var refused = ToolRun.Of("merge", "-o", Path.Combine(directory.Path, "none.pdf"), "--plan", plan, five);
+
+        merged.ExitCode.Should().Be(ToolExitCode.Success, merged.Error);
+        using var written = new PdfReader().Open(output);
+        written.Pages.Count.Should().Be(4);
+        refused.ExitCode.Should().Be(ToolExitCode.Usage);
+        refused.Error.Should().StartWith($"adpdf: {plan}: pageOrder is duplex, which takes two parts, the fronts then the backs, and 1 is merged.");
+        File.Exists(Path.Combine(directory.Path, "none.pdf")).Should().BeFalse();
+    }
+
     private static void Evaluate(string plan)
     {
         using var json = JsonDocument.Parse(File.ReadAllText(plan));
@@ -710,12 +751,14 @@ public class ToolMergePlanTests
 
     private static readonly string[] RectangleNumbers = ["left", "top", "right", "bottom"];
 
-    /// <summary>The refusals no schema tells: text that is not JSON, a member given twice, an order, a string that is no text, a number past what a double holds.</summary>
+    /// <summary>The refusals no schema tells: text that is not JSON, a member given twice, an order, a member that goes with another's value, a string that is no text, a number past what a double holds.</summary>
     private static readonly HashSet<string> BeyondTheSchema =
     [
         "{",
         """{ "structure": "drop", "structure": "keep" }""",
         """{ "pageLabels": [{ "startIndex": 2, "style": "decimal" }, { "startIndex": 1, "style": "decimal" }] }""",
+        """{ "pageOrder": { "kind": "duplex", "groupSize": 2 } }""",
+        """{ "pageOrder": { "kind": "collate", "reverseBacks": true } }""",
         """{ "pageLabels": [{ "startIndex": 0, "style": "decimal", "prefix": "\ud800" }] }""",
         """{ "\udc00": 1 }""",
         """{ "viewerPreferences": { "printPageRange": [[3, 1]] } }""",

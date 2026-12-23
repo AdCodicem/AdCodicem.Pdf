@@ -31,7 +31,7 @@ Pages count from 1, and no space is allowed around an item.
 | `3-1`, `z-1` | A run backward: `z-1` is the whole document, reversed |
 | `label:iv` | The first page whose [label](../concepts/pages.md) is `iv` |
 | `label:iv..xii` | From the first page labeled `iv` to the next one labeled `xii`; where none follows, back to the first page labeled `xii` |
-| `1-z:odd`, `1-z:even` | The pages of the item whose number in the document is odd, or even |
+| `1-z:odd`, `1-z:even` | The pages of the item whose number in the document is odd, or even: `6-9:odd` is pages 7 and 9, where qpdf counts places in the range and takes 6 and 8 |
 | `!4`, `!label:iv` | None: takes these pages out of what the items before it named |
 
 Items apply from left to right, so `1-9,!4,4` names page 4 last. An exclusion cannot come first.

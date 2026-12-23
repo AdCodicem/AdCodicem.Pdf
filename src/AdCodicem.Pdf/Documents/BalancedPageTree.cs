@@ -19,7 +19,7 @@ internal sealed class BalancedPageTree : IOutputPages
     /// <summary>The numbers of the nodes at each level from 1, the pages' at level 0.</summary>
     private readonly PdfObjectId[][] _ids;
 
-    /// <summary>The place of each page by its rank among the pages the parts give; null where the two are one.</summary>
+    /// <summary>The place of each page by its rank among the pages the parts give; empty where the two are one.</summary>
     private readonly int[] _places;
 
     private BalancedPageTree(int[] levels, PdfObjectId[][] ids, int[] places)
