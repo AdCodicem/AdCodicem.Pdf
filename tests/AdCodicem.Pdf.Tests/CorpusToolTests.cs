@@ -63,6 +63,15 @@ public class CorpusToolTests
         }
 
         root.TryGetProperty("attachments", out _).Should().Be(!entry.Expect.Encrypted, entry.Name);
+        root.TryGetProperty("outline", out var outline).Should().Be(!entry.Expect.Encrypted, entry.Name);
+
+        if (!entry.Expect.Encrypted)
+        {
+            using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+            (outline.GetProperty("count").GetInt32(), outline.GetProperty("depth").GetInt32())
+                .Should().Be((document.Outline.Count, document.Outline.Depth), entry.Name);
+        }
+
         root.TryGetProperty("pages", out _).Should().Be(!entry.Expect.Encrypted, entry.Name);
 
         if (entry.Expect.ExpectedRevisions is { } revisions)

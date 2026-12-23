@@ -734,6 +734,36 @@ public interface IPdfDocument : IDisposable
     PdfOpenAction? OpenAction { get; }
 
     /// <summary>
+    /// Gets the document's outline, the bookmarks a viewer lists: a tree of its items, each with its title, where it leads and
+    /// how it is shown; <see cref="PdfOutline.Empty"/> where the document has none.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Read from the catalog's <c>/Outlines</c> when first asked for, whole, and again after the document changes. The items
+    /// are walked by <c>/First</c> and <c>/Next</c>, to any depth, each kept where it is met first: a loop ends, and what the
+    /// walk leaves out is reported (<see cref="PdfDiagnosticCode.OutlineItemsIgnored"/>). An item leads where its <c>/Dest</c>
+    /// says, or its <c>/A</c> where it has none (<see cref="PdfOutlineTarget"/>); a destination is read as
+    /// <see cref="OpenAction"/>'s is, its page an index as the outline is read, which a later edit of the pages does not
+    /// change. A <c>/C</c> past 0 to 1 is brought into it, and one that is no color is none. An item's structure element, its
+    /// <c>/SE</c>, is not given, nor, but for a <see cref="PdfOtherTarget"/>, what its action holds beside where it leads: the
+    /// actions after it, a window of its own.
+    /// </para>
+    /// <para>
+    /// An encrypted document's titles, names and URIs are given as the file holds them, encrypted, which the library cannot
+    /// decrypt yet, and items its encrypted object streams hold are not read.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save is under way, and the read came before its <c>SaveAsync</c>'s task completed (<see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Reading the outline reached one of the document's reader limits, <see cref="PdfReaderLimits.MaxOutlineLength"/> among
+    /// them, and the document was opened to throw on one.
+    /// </exception>
+    PdfOutline Outline { get; }
+
+    /// <summary>
     /// Gets the version of PDF the document declares, such as <c>1.7</c>: its header's, or its catalog's
     /// <c>/Version</c> when that is later, as ISO 32000-1 (7.5.2, 7.7.2) has it; null when its header names none.
     /// </summary>
