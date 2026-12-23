@@ -489,16 +489,13 @@ public sealed partial class PdfDocument : IPdfDocument
     }
 
     /// <inheritdoc/>
-    public void SetInfo(PdfDictionary? info)
+    public void SetInfo(PdfDictionary info)
     {
+        ArgumentNullException.ThrowIfNull(info);
         _ = StartEdit();
         var trailer = Trailer;
 
-        if (info is null)
-        {
-            SetTrailerInfo(null);
-        }
-        else if (trailer[PdfName.Info] is PdfReference reference
+        if (trailer[PdfName.Info] is PdfReference reference
             && GetObject(reference.Id) is PdfDictionary named
             && !(trailer[PdfName.Root] is PdfReference root && root.Id.Number == reference.Id.Number)
             && !IsOtherObject(named))
@@ -509,6 +506,13 @@ public sealed partial class PdfDocument : IPdfDocument
         {
             SetTrailerInfo(AddObject(info));
         }
+    }
+
+    /// <inheritdoc/>
+    public void RemoveInfo()
+    {
+        _ = StartEdit();
+        SetTrailerInfo(null);
     }
 
     /// <summary>
@@ -585,7 +589,7 @@ public sealed partial class PdfDocument : IPdfDocument
 
     /// <summary>
     /// The count of edits recorded in the change set: moved by every <see cref="SetObject"/>, <see cref="AddObject"/>,
-    /// <see cref="RemoveObject"/> and <see cref="SetInfo"/>, and put back with the change set by
+    /// <see cref="RemoveObject"/>, <see cref="SetInfo"/> and <see cref="RemoveInfo"/>, and put back with the change set by
     /// <see cref="RestoreChanges"/>. A repair plan keeps it to tell a document changed since it was made (ADR 62); a cache
     /// keeps <see cref="ChangeState"/> instead.
     /// </summary>

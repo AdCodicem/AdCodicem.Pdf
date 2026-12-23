@@ -8,7 +8,7 @@ namespace AdCodicem.Pdf.Cli;
 /// <summary>
 /// <c>adpdf info FILE</c>: what a file says about itself — its version, its encryption, its document information, its
 /// revisions and its signatures' coverage (M04), its pages, their labels, its page mode and layout and the files it carries
-/// (M06), and what the reader met opening it. The outline, the form fields and the conformance claims join when the
+/// (M06), its bookmarks (M07), and what the reader met opening it. The form fields and the conformance claims join when the
 /// library reads them through a public API.
 /// </summary>
 internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
@@ -32,7 +32,7 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
     public string Name => "info";
 
     /// <inheritdoc/>
-    public string Summary => "Describe a file: version, encryption, metadata, pages, attachments, revisions, signatures.";
+    public string Summary => "Describe a file: version, encryption, metadata, pages, bookmarks, attachments, revisions, signatures.";
 
     /// <inheritdoc/>
     public string Synopsis => "info FILE";
@@ -81,7 +81,7 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
         var history = document.GetRevisions(cancellationToken: cancellationToken);
         var signatures = document.GetSignatures(cancellationToken: cancellationToken);
 
-        // An encrypted document's page tree may sit in object streams, and its labels and files are strings and streams,
+        // An encrypted document's page tree may sit in object streams, and its labels, bookmarks and files are strings and streams,
         // which the library cannot decrypt yet (M16): none is described.
         var encrypted = document.IsEncrypted;
         var labels = encrypted ? null : document.Pages.Labels;
@@ -93,11 +93,14 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
             associated += attachment.IsAssociated ? 1 : 0;
         }
 
+        var outline = encrypted ? null : document.Outline;
+
         var contents = new DocumentContents(
             encrypted ? null : document.Pages.Count,
             labels,
             document.PageMode?.Value,
             document.PageLayout?.Value,
+            outline is null ? null : (outline.Count, outline.Depth),
             attachments is null ? null : (attachments.Length, associated));
 
         // Read last: what the reader met reading all the above is reported too.
@@ -130,6 +133,11 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
         if (contents.PageLayout is { } layout)
         {
             writer.WriteLine($"{"Page layout:",-16}{layout.Printable()}");
+        }
+
+        if (contents.Outline is var (bookmarks, depth))
+        {
+            writer.WriteLine($"{"Bookmarks:",-16}{bookmarks}{(depth > 1 ? $", {depth} levels deep" : "")}");
         }
 
         if (contents.Attachments is var (count, associated))
@@ -217,6 +225,14 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
             writer.WriteString("pageLayout", layout);
         }
 
+        if (contents.Outline is var (bookmarks, depth))
+        {
+            writer.WriteStartObject("outline");
+            writer.WriteNumber("count", bookmarks);
+            writer.WriteNumber("depth", depth);
+            writer.WriteEndObject();
+        }
+
         if (contents.Attachments is var (count, associated))
         {
             writer.WriteStartObject("attachments");
@@ -294,6 +310,6 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
         bool Repaired,
         PdfDiagnostics Diagnostics);
 
-    /// <summary>What M06 reads of the document: its pages, their labels, how it opens, and the files it carries.</summary>
-    private sealed record DocumentContents(int? Pages, PdfPageLabels? Labels, string? PageMode, string? PageLayout, (int Count, int Associated)? Attachments);
+    /// <summary>What the document holds: its pages, their labels, how it opens, its bookmarks, and the files it carries.</summary>
+    private sealed record DocumentContents(int? Pages, PdfPageLabels? Labels, string? PageMode, string? PageLayout, (int Count, int Depth)? Outline, (int Count, int Associated)? Attachments);
 }

@@ -250,7 +250,7 @@ internal static class MetadataPlanner
     /// <summary>
     /// Whether <paramref name="packet"/> holds <paramref name="property"/> with any text: in a form the library does not read,
     /// in its value, or in an item of another language — an empty value alone carrying nothing. A property that stands at
-    /// more than one place counts as held, as the reader reads no value past the first.
+    /// more than one place counts as held, as the reader reads the value of one alone.
     /// </summary>
     private static bool HoldsText(XmpPacket packet, XmpProperty property)
     {
@@ -278,7 +278,7 @@ internal static class MetadataPlanner
     /// <summary>
     /// Whether <paramref name="filePacket"/> holds <paramref name="property"/> as <paramref name="packet"/>, which holds it,
     /// holds it: as many places; where both read it, the same value and the same items in other languages
-    /// (<see cref="SameLanguages"/>), the places after the first written alike, character for character; where either does
+    /// (<see cref="SameLanguages"/>), their other places written alike, character for character; where either does
     /// not, every place written alike.
     /// </summary>
     private static bool HeldAlike(XmpPacket? filePacket, XmpPacket packet, XmpProperty property)
@@ -304,8 +304,14 @@ internal static class MetadataPlanner
             return false;
         }
 
-        for (var i = read ? 1 : 0; i < places.Count; i++)
+        for (var i = 0; i < places.Count; i++)
         {
+            // The place both values come from, compared above.
+            if (read && i == filePacket.ReadAt(property) && i == packet.ReadAt(property))
+            {
+                continue;
+            }
+
             if (!filePacket.Text.AsSpan(places[i].Start, places[i].End - places[i].Start)
                 .SequenceEqual(packet.Text.AsSpan(others[i].Start, others[i].End - others[i].Start)))
             {
@@ -577,7 +583,7 @@ internal static class MetadataPlanner
 
         /// <summary>
         /// Gets, for a document made of parts, whether the caller's packet changed each property, told from the whole
-        /// property (<see cref="HeldAlike"/>); null for a document's save, which compares the first value of each.
+        /// property (<see cref="HeldAlike"/>); null for a document's save, which compares the value of each.
         /// </summary>
         public bool[]? PacketChanged { get; init; }
 
@@ -627,9 +633,9 @@ internal static class MetadataPlanner
             // gives the packet again.
             var xmpChanged = xmpTouched && (PacketChanged?[(int)property.Property] ?? (inXmp && filePacketValues[(int)property.Property] != xmpText));
 
-            // An empty first value leads nothing, changed or not: /Info's value takes its place below, the packet's other
+            // An empty value leads nothing, changed or not: /Info's value takes its place below, the packet's other
             // languages kept, unless an assembly's information replaces a property the caller's packet left alone, and its
-            // places after the first, which XMP does not admit, taken out with it.
+            // other places, which XMP does not admit, taken out with it.
             if (inInfo && xmpChanged && inXmp)
             {
                 // The caller changed this property of the packet: the dictionary takes its value — XMP leading where the caller
@@ -664,7 +670,7 @@ internal static class MetadataPlanner
                 var cleared = empty && changed;
                 var spans = !empty || cleared ? packet?.SpansOf(property.Property) ?? [] : [];
 
-                // Text the packet holds past an empty first value is cleared with it. Where the caller's packet is what gave
+                // Text the packet holds past an empty value is cleared with it. Where the caller's packet is what gave
                 // that text, the two edits disagree, and the packet leads, as over an entry left out.
                 var clearsText = cleared && packet is not null && HoldsText(packet, property.Property);
 

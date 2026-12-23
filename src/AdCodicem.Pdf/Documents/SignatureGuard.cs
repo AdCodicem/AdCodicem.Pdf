@@ -162,12 +162,13 @@ internal static class SignatureGuard
         {
             var signature = broken[0].Signature;
             var change = broken[0].Changes[0];
-            throw new PdfSignatureInvalidationException(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The update breaks {Describe(signature, change)} (signatures whose permissions it breaks: {broken.Count}): leave the change out, or set PdfSaveOptions.AllowInvalidatingSignatures to write it all the same.{(Noted(broken) ? BoundNote : string.Empty)}"),
-                signature.FieldName,
-                change.BrokenPermission);
+            var permission = change.BrokenPermission!.Value;
+            var message = string.Create(
+                CultureInfo.InvariantCulture,
+                $"The update breaks {Describe(signature, change)} (signatures whose permissions it breaks: {broken.Count}): leave the change out, or set PdfSaveOptions.AllowInvalidatingSignatures to write it all the same.{(Noted(broken) ? BoundNote : string.Empty)}");
+            throw signature.FieldName is { } field
+                ? new PdfSignatureInvalidationException(message, field, permission)
+                : new PdfSignatureInvalidationException(message, permission);
         }
 
         foreach (var judged in broken)

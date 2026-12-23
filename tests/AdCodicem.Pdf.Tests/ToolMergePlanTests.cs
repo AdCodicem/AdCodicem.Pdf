@@ -384,12 +384,18 @@ public class ToolMergePlanTests
 
         foreach (var name in SchemaNames("pageLabels", "oneOf", "0"))
         {
-            Read(directory, $$"""{ "pageLabels": "{{name}}" }""").Options.PageLabels.Kind.Should().Be(Enum.Parse<PdfPageLabelPlanKind>(name, ignoreCase: true));
+            Read(directory, $$"""{ "pageLabels": "{{name}}" }""").Options.PageLabels.Should().Be(name switch
+            {
+                "keep" => PdfPageLabelPlan.Keep,
+                "continuous" => PdfPageLabelPlan.Continuous,
+                "perPart" => PdfPageLabelPlan.PerPart,
+                _ => throw new InvalidOperationException($"The schema names a plan this test does not know: {name}."),
+            });
         }
 
         foreach (var name in SchemaNames("pageLabels", "oneOf", "1", "items", "properties", "style"))
         {
-            Read(directory, $$"""{ "pageLabels": [{ "startIndex": 0, "style": "{{name}}" }] }""").Options.PageLabels.Labels!.Ranges[0].Style.Should().Be(Enum.Parse<PdfPageLabelStyle>(name, ignoreCase: true));
+            Read(directory, $$"""{ "pageLabels": [{ "startIndex": 0, "style": "{{name}}" }] }""").Options.PageLabels.Should().BeOfType<PdfExplicitPageLabels>().Which.Labels.Ranges[0].Style.Should().Be(Enum.Parse<PdfPageLabelStyle>(name, ignoreCase: true));
         }
 
         foreach (var name in SchemaNames("openAction", "oneOf", "0", "properties", "fit"))
@@ -414,7 +420,7 @@ public class ToolMergePlanTests
         bounds.Options.ViewerPreferences.Enforce.Should().ContainSingle().Which.Value.Should().HaveLength(127);
         plan.Options.ViewerPreferences!.NumCopies.Should().Be(2);
         plan.Options.ViewerPreferences.PrintPageRange.Should().Equal(new PdfPageRange((PdfPageIndex)0, (PdfPageIndex)2));
-        plan.Options.PageLabels.Labels!.Ranges[0].FirstNumber.Should().Be(3_000_000_000);
+        plan.Options.PageLabels.Should().BeOfType<PdfExplicitPageLabels>().Which.Labels.Ranges[0].FirstNumber.Should().Be(3_000_000_000);
     }
 
     [Theory]

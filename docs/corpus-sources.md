@@ -286,6 +286,20 @@ on the files; the reader was then run against them.
   only.
 - **One not a PDF**: a 213-byte macOS AppleDouble resource fork saved under a `.pdf` name.
 
+### Image files, for M07
+
+On 2026-12-23, two public sets M07 named were read for their terms and their content.
+
+- **PngSuite** (Willem van Schaik, <http://www.schaik.com/pngsuite/>, `PngSuite-2017jul19.zip`, SHA-256
+  `f9b919cbc2dbca6284941c50adbe23294e3d6fb1d005a06ef5686835c7d2de60`): "Permission to use, copy, modify and distribute
+  these images for any purpose and without fee is hereby granted." 168 of its 176 files are in `vendor/pngsuite/`. The
+  logo is left out, and so are the seven whose text chunks give the author's e-mail address: `ct1n0g04`, `cten0g04`,
+  `ctfn0g04`, `ctgn0g04`, `cthn0g04`, `ctjn0g04` and `ctzn0g04`.
+- **exif-orientation-examples** (<https://github.com/recurser/exif-orientation-examples>, version 2.0.0): the repository
+  is under the MIT license, but its photographs were downloaded from unsplash.com, and nothing shows the grant covers
+  them. The nine landscape ones are in the remote corpus; their EXIF holds the orientation and the resolution, and
+  nothing personal. The committed files in the eight orientations are our own.
+
 ### Our own, from Windows
 
 Our own additions for W01 are in `documents/invoice/`: the same fictitious invoice through Word's Save as

@@ -160,6 +160,26 @@ public partial class SignedPartTests
         output.Length.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(true, PdfSignaturePermissionKind.DocMdp)]
+    [InlineData(false, null)]
+    public void A_refused_signature_whose_field_has_no_name_is_refused_without_one(bool certified, PdfSignaturePermissionKind? permission)
+    {
+        using var document = Open(
+            $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> {(certified ? "/Perms << /DocMDP 5 0 R >>" : string.Empty)} >>",
+            Pages,
+            Page,
+            Widget.Replace("/T (Signature1)", string.Empty, StringComparison.Ordinal),
+            Signature);
+
+        var refusal = FluentActions.Invoking(() => PageAssemblyWriter.Write([new(document, [0])], new MemoryStream(), null, default, Settings(PdfSignedPartPolicy.Refuse)))
+            .Should().Throw<PdfSignatureInvalidationException>().Which;
+
+        refusal.FieldName.Should().BeNull();
+        refusal.Permission.Should().Be(permission);
+        refusal.Message.Should().StartWith($"The pages of the document are {(certified ? "certified" : "signed")} — the signature field 4 0 R");
+    }
+
     [Fact]
     public void A_certified_document_insisted_on_is_copied_and_its_certification_reported_voided()
     {

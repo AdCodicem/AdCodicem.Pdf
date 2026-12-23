@@ -125,9 +125,9 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
             given.Should().NotBeEmpty($"a verb of {typeof(TBuilder).Name} sets {property.Name} (ADR 69)");
 
             var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
-            var left = LeftToTheRecord.Where(value => value.Property == property.Name).Select(value => value.Value);
+            var left = LeftToTheRecord.Where(value => value.Property == property.Name).Select(value => value.Value).ToList();
             Values(type).Except(left).Except(given).Should().BeEmpty($"{typeof(TBuilder).Name} has a verb for each value of {property.Name} (ADR 69)");
-            Cases(type).Except(given.OfType<object>().Select(value => value.GetType())).Should().BeEmpty($"{typeof(TBuilder).Name} has a verb for each case of {property.Name} (ADR 69)");
+            Cases(type).Except(given.Concat(left).OfType<object>().Select(value => value.GetType())).Should().BeEmpty($"{typeof(TBuilder).Name} has a verb for each case of {property.Name} (ADR 69)");
         }
     }
 
@@ -160,7 +160,6 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
     private static bool Same(object? left, object? right) => (left, right) switch
     {
         (ReadOnlyMemory<byte> first, ReadOnlyMemory<byte> second) => first.Span.SequenceEqual(second.Span),
-        (PdfPageLabelPlan first, PdfPageLabelPlan second) => first.Kind == second.Kind && Equals(first.Labels, second.Labels),
         (IEnumerable first and not string, IEnumerable second) => first.Cast<object>().SequenceEqual(second.Cast<object>()),
         _ => Equals(left, right),
     };

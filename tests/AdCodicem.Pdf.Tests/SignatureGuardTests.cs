@@ -13,6 +13,21 @@ namespace AdCodicem.Pdf.Tests;
 /// </summary>
 public sealed class SignatureGuardTests
 {
+    [Fact]
+    public void A_refusal_names_the_field_and_the_permission_it_was_given()
+    {
+        var whole = new PdfSignatureInvalidationException("m", "Signature1", PdfSignaturePermissionKind.FieldLock);
+        var field = new PdfSignatureInvalidationException("m", "Signature1");
+        var permission = new PdfSignatureInvalidationException("m", PdfSignaturePermissionKind.DocMdp);
+        var none = new PdfSignatureInvalidationException("m");
+
+        (whole.Message, whole.FieldName, whole.Permission).Should().Be(("m", "Signature1", PdfSignaturePermissionKind.FieldLock));
+        (field.Message, field.FieldName, field.Permission).Should().Be(("m", "Signature1", null));
+        (permission.Message, permission.FieldName, permission.Permission).Should().Be(("m", null, PdfSignaturePermissionKind.DocMdp));
+        (none.Message, none.FieldName, none.Permission).Should().Be(("m", null, null));
+        FluentActions.Invoking(() => new PdfSignatureInvalidationException("m", (string)null!)).Should().Throw<ArgumentNullException>();
+    }
+
     private static readonly PdfName SecurityStore = PdfName.Get("DSS");
     private static readonly PdfSaveOptions Update = new() { Mode = PdfSaveMode.Incremental };
     private static readonly PdfSaveOptions Insisting = new() { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true };
@@ -186,7 +201,7 @@ public sealed class SignatureGuardTests
         else
         {
             // /Info taken out of the trailer frees the dictionary the signed revision named: a change of the metadata alone.
-            document.SetInfo(null);
+            document.RemoveInfo();
         }
 
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().Throw<PdfSignatureInvalidationException>()

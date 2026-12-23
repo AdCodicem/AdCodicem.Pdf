@@ -5,12 +5,15 @@ namespace AdCodicem.Pdf.Documents;
 /// document, a run for each part, or ranges the caller gives. Whichever it is, the labels are written as the fewest ranges
 /// that give them, with a range at page 0.
 /// </summary>
-public sealed class PdfPageLabelPlan
+/// <remarks>
+/// The record is <c>closed</c> (ADR 70): <see cref="PdfKeptPageLabels"/>, <see cref="PdfContinuousPageLabels"/>,
+/// <see cref="PdfPerPartPageLabels"/> and <see cref="PdfExplicitPageLabels"/> are every plan there is, so a <c>switch</c> that
+/// names each is exhaustive.
+/// </remarks>
+public closed record PdfPageLabelPlan
 {
-    private PdfPageLabelPlan(PdfPageLabelPlanKind kind, PdfPageLabels? labels)
+    private protected PdfPageLabelPlan()
     {
-        Kind = kind;
-        Labels = labels;
     }
 
     /// <summary>
@@ -18,22 +21,16 @@ public sealed class PdfPageLabelPlan
     /// its number in the document written, from 1 — what a viewer shows it without labels. Where no part has labels, none
     /// are written. The default.
     /// </summary>
-    public static PdfPageLabelPlan Keep { get; } = new(PdfPageLabelPlanKind.Keep, null);
+    public static PdfPageLabelPlan Keep { get; } = new PdfKeptPageLabels();
 
     /// <summary>Gets the plan that numbers the document's pages in one decimal run, from 1, whatever their parts' labels.</summary>
-    public static PdfPageLabelPlan Continuous { get; } = new(PdfPageLabelPlanKind.Continuous, null);
+    public static PdfPageLabelPlan Continuous { get; } = new PdfContinuousPageLabels();
 
     /// <summary>
     /// Gets the plan that numbers each part's pages in decimal from 1, behind the part's prefix — none where the part gives
     /// none —, whatever their documents' labels.
     /// </summary>
-    public static PdfPageLabelPlan PerPart { get; } = new(PdfPageLabelPlanKind.PerPart, null);
-
-    /// <summary>Gets which plan this is.</summary>
-    public PdfPageLabelPlanKind Kind { get; }
-
-    /// <summary>Gets the ranges of an <see cref="Explicit"/> plan, by the pages of the document written; null for the others.</summary>
-    public PdfPageLabels? Labels { get; }
+    public static PdfPageLabelPlan PerPart { get; } = new PdfPerPartPageLabels();
 
     /// <summary>
     /// Gives the plan that labels the document written with <paramref name="labels"/>, whose ranges count pages from the
@@ -47,6 +44,6 @@ public sealed class PdfPageLabelPlan
     public static PdfPageLabelPlan Explicit(PdfPageLabels labels)
     {
         ArgumentNullException.ThrowIfNull(labels);
-        return new PdfPageLabelPlan(PdfPageLabelPlanKind.Explicit, labels);
+        return new PdfExplicitPageLabels(labels);
     }
 }
