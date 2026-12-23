@@ -21,7 +21,7 @@ public readonly record struct PdfPageSelectionItem
     /// </summary>
     internal Index Last { get; init; }
 
-    /// <summary>Gets the label, or the first label of a run, the item names, its escapes kept; null for the others.</summary>
+    /// <summary>Gets the label, the first label of a run, or the titles that lead to the bookmark the item names, its escapes kept; null for the others.</summary>
     internal string? Name { get; init; }
 
     /// <summary>Gets the last label of a run, its escapes kept; null for a label alone and for the others.</summary>
@@ -73,6 +73,7 @@ public readonly record struct PdfPageSelectionItem
         var target = Target switch
         {
             PageSelectionTarget.Label => PageSelectionParser.Label + (LastName is null ? Name : $"{Name}..{LastName}"),
+            PageSelectionTarget.Outline => PageSelectionParser.Outline + Name,
             _ => First.Equals(Last) ? Page(First) : $"{Page(First)}-{Page(Last)}",
         };
         var parity = Parity switch

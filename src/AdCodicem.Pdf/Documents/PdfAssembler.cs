@@ -67,7 +67,7 @@ public sealed class PdfAssembler : IPdfAssembler
     /// <exception cref="ArgumentNullException"><paramref name="parts"/> is null, or holds a null part.</exception>
     /// <exception cref="ArgumentException">
     /// No part is given; a part takes no page — its document has none, or its selection names none —, names one page twice, or
-    /// takes a page object its page tree lists twice; its selection names a label its document lacks; a part's document is not
+    /// takes a page object its page tree lists twice; its selection names a label or a bookmark its document lacks; a part's document is not
     /// one <see cref="PdfReader"/> opened; <see cref="PdfAssemblyOptions.PageOrder"/> is <see cref="PdfPageOrder.Duplex"/>, and
     /// the parts are not two.
     /// </exception>
