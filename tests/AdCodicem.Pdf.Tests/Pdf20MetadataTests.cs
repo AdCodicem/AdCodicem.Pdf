@@ -756,6 +756,53 @@ public sealed class Pdf20MetadataTests
         PacketOf(rewritten).Has(XmpProperty.Title).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(PdfOutputVersion.Pdf20)]
+    public void An_entry_the_caller_cleared_clears_the_packet_s_translations_beside_an_empty_default(PdfOutputVersion? version)
+    {
+        var packet = Packet("""<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default"></rdf:li><rdf:li xml:lang="fr">Rapport</rdf:li></rdf:Alt></dc:title></rdf:Description>""");
+        using var document = new PdfReader().Open(WithInfo("/Title (Old)", packet));
+        var info = new PdfDictionary();
+        info.Set(PdfName.Get("Title"), PdfString.FromText(string.Empty));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        var result = document.Save(output, new PdfSaveOptions { Version = version });
+
+        result.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataSynchronized && diagnostic.Message.Contains("dc:title cleared as /Title is", StringComparison.Ordinal));
+        using var rewritten = new PdfReader().Open(output.ToArray());
+        PacketOf(rewritten).Has(XmpProperty.Title).Should().BeFalse("a reader that picks the title by locale would show the translation");
+    }
+
+    [Fact]
+    public void An_entry_the_caller_changed_keeps_the_packet_s_translations()
+    {
+        var packet = Packet("""<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Contract</rdf:li><rdf:li xml:lang="fr">Contrat</rdf:li></rdf:Alt></dc:title></rdf:Description>""");
+        using var document = new PdfReader().Open(WithInfo("/Title (Contract)", packet));
+        var info = new PdfDictionary();
+        info.Set(PdfName.Get("Title"), PdfString.FromText("Agreement"));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        _ = document.Save(output);
+
+        using var rewritten = new PdfReader().Open(output.ToArray());
+        PacketOf(rewritten).ValueOf(XmpProperty.Title).Should().Be("Agreement");
+        PacketOf(rewritten).OtherLanguagesOf(XmpProperty.Title).Should().Equal([new XmpLanguageItem("fr", "Contrat")], "a save edits the document's own title, an assembly's information replaces the base part's");
+    }
+
+    [Fact]
+    public void An_entry_that_agrees_with_a_property_that_declares_its_namespace_is_no_conflict()
+    {
+        var packet = Packet("""<rdf:Description rdf:about=""><dc:title xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Alt><rdf:li xml:lang="x-default">Rapport</rdf:li></rdf:Alt></dc:title><xmp:CreateDate xmlns:xmp="http://ns.adobe.com/xap/1.0/">2026-09-13T12:52:15+00:00</xmp:CreateDate></rdf:Description>""");
+        using var document = new PdfReader().Open(WithInfo("/Title (Rapport) /CreationDate (D:20260913125215Z)", packet));
+
+        var result = document.Save(new MemoryStream(), Pdf20);
+
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict).Should().BeFalse();
+    }
+
     [Fact]
     public void An_empty_entry_removed_in_2_0_is_reported_as_removed_not_carried()
     {

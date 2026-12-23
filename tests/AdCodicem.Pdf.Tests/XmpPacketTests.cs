@@ -66,6 +66,58 @@ public sealed class XmpPacketTests
         edited.Should().Be("""<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdf:Keywords>k</pdf:Keywords></rdf:Description></rdf:RDF>""");
     }
 
+    [Fact]
+    public void An_empty_item_with_a_language_is_read_as_empty_and_the_items_after_it_as_theirs()
+    {
+        const string Text = """<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default"/><rdf:li xml:lang="fr">Rapport</rdf:li></rdf:Alt></dc:title></rdf:Description></rdf:RDF>""";
+
+        var packet = XmpPacketReader.Read(Encoding.UTF8.GetBytes(Text), out _)!;
+
+        packet.ValueOf(XmpProperty.Title).Should().BeEmpty();
+        packet.ItemCountOf(XmpProperty.Title).Should().Be(2);
+        packet.OtherLanguagesOf(XmpProperty.Title).Should().Equal([new XmpLanguageItem("fr", "Rapport")]);
+    }
+
+    [Fact]
+    public void A_property_that_declares_its_own_namespace_reads_as_one_that_does_not()
+    {
+        // pikepdf declares a property's namespace on each element it adds; the rdf ones are legal wherever they stand.
+        const string Rdf = "xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"";
+        const string Dc = "xmlns:dc=\"http://purl.org/dc/elements/1.1/\"";
+        var text = $"""
+            <rdf:RDF {Rdf}><rdf:Description rdf:about=""><pdfaid:part xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">2</pdfaid:part>
+            <conformance xmlns="http://www.aiim.org/pdfa/ns/id/">B</conformance>
+            <dc:title {Dc}><rdf:Alt {Rdf}><rdf:li {Rdf} xml:lang="x-default">Rapport</rdf:li><rdf:li xml:lang="en">Report</rdf:li></rdf:Alt></dc:title>
+            <dc:creator {Dc}><rdf:Seq><rdf:li>Jean</rdf:li></rdf:Seq></dc:creator><dc:description {Dc}/>
+            <xmp:CreateDate xmlns:xmp="http://ns.adobe.com/xap/1.0/">2026-09-13T12:52:15+00:00</xmp:CreateDate></rdf:Description></rdf:RDF>
+            """;
+
+        var packet = XmpPacketReader.Read(Encoding.UTF8.GetBytes(text), out _)!;
+
+        ConformanceClaims.Of(packet).PdfA.Should().Be("PDF/A-2b");
+        packet.ValueOf(XmpProperty.Title).Should().Be("Rapport");
+        packet.OtherLanguagesOf(XmpProperty.Title).Should().Equal([new XmpLanguageItem("en", "Report")]);
+        packet.ValueOf(XmpProperty.Author).Should().Be("Jean");
+        packet.ValueOf(XmpProperty.Subject).Should().BeEmpty();
+        packet.ValueOf(XmpProperty.CreationDate).Should().Be("2026-09-13T12:52:15+00:00");
+    }
+
+    [Theory]
+    [InlineData("<dc:title rdf:ID=\"a\"><rdf:Alt><rdf:li xml:lang=\"x-default\">T</rdf:li></rdf:Alt></dc:title>")]
+    [InlineData("<dc:title rdf:resource=\"urn:t\"/>")]
+    [InlineData("<dc:title><rdf:Alt rdf:ID=\"a\"><rdf:li xml:lang=\"x-default\">T</rdf:li></rdf:Alt></dc:title>")]
+    [InlineData("<dc:title><rdf:Alt xml:lang=\"fr\"><rdf:li xml:lang=\"x-default\">T</rdf:li></rdf:Alt></dc:title>")]
+    [InlineData("<dc:title><rdf:Alt><rdf:li rdf:ID=\"a\" xml:lang=\"x-default\">T</rdf:li></rdf:Alt></dc:title>")]
+    public void An_attribute_that_is_no_namespace_declaration_leaves_the_property_unread(string title)
+    {
+        var text = $"""<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">{title}</rdf:Description></rdf:RDF>""";
+
+        var packet = XmpPacketReader.Read(Encoding.UTF8.GetBytes(text), out _)!;
+
+        packet.Has(XmpProperty.Title).Should().BeTrue();
+        packet.ValueOf(XmpProperty.Title).Should().BeNull();
+    }
+
     [Theory]
     [InlineData("aé\U0001F600b", true)]
     [InlineData("tab\tline\ncr\r", true)]

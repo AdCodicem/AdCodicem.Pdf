@@ -238,6 +238,7 @@ public sealed class CrossReferenceOutputTests
     [Theory]
     [InlineData(" {0}:part = \"0000\"", "{0}:part=\"3\"")]
     [InlineData(" <{0}:part> 0000 <", "<{0}:part>3<")]
+    [InlineData(" <{0}:part xmlns:a=\"\"> 0000 <", "<{0}:part xmlns:a=\"\">3<")]
     public void A_packet_whose_every_match_reaches_the_value_is_scanned_in_linear_time(string record, string claim)
     {
         // Sixteen prefixes of the longest length followed, alike but for their last letter, then 64 MB of properties under
@@ -293,6 +294,50 @@ public sealed class CrossReferenceOutputTests
     public void A_claimed_part_is_read_between_any_white_space(string packet, int part)
     {
         PdfAClaim.Part(Encoding.ASCII.GetBytes(packet)).Should().Be(part);
+    }
+
+    [Theory]
+    [InlineData("<p:part xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\">1</p:part>", 1)]
+    [InlineData("<p:part\n xmlns:p = 'http://www.aiim.org/pdfa/ns/id/' xmlns=\"urn:d\" xmlns:q=\"a>b\" > 2 </p:part>", 2)]
+    [InlineData("<p:part xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\"xmlns:q=\"q\">1</p:part>", 0)]
+    [InlineData("<p:part xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\" rdf:ID=\"a\">1</p:part>", 0)]
+    [InlineData("<p:part xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\" xmlnsq=\"q\">1</p:part>", 0)]
+    [InlineData("<p:part xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:q>1</p:part>", 0)]
+    [InlineData("<p:part xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:q=q>1</p:part>", 0)]
+    [InlineData("<p:part xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:q=\"q>1</p:part>", 0)]
+    [InlineData("<p:part xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\" xmlns", 0)]
+    [InlineData("<p:part xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:q", 0)]
+    [InlineData("<p:part xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:q=", 0)]
+    [InlineData("<p:part xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\"/>1<", 0)]
+    [InlineData("<p:part xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\" about=\"a\">1</p:part>", 0)]
+    [InlineData("<p:part xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:q/\"q\">1</p:part>", 0)]
+    [InlineData("<p:part xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:q=aqa>1</p:part>", 0)]
+    [InlineData("<p:part xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:q=\">1</p:part>", 0)]
+    public void A_part_element_that_declares_namespaces_gives_its_claim(string packet, int part)
+    {
+        PdfAClaim.Part(Encoding.ASCII.GetBytes(packet)).Should().Be(part);
+    }
+
+    [Theory]
+    [InlineData(1024, 1)]
+    [InlineData(1025, 0)]
+    public void Declarations_longer_than_1024_bytes_are_not_read_past(int length, int part)
+    {
+        const string Binding = " xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\"";
+        const string Empty = " xmlns:q=\"\"";
+        var declarations = Binding + " xmlns:q=\"" + new string('q', length - Binding.Length - Empty.Length) + "\"";
+        declarations.Length.Should().Be(length);
+
+        PdfAClaim.Part(Encoding.ASCII.GetBytes($"<p:part{declarations}>1</p:part>")).Should().Be(part);
+    }
+
+    [Fact]
+    public void A_PDF_A_1_claim_whose_element_declares_its_namespace_keeps_a_save_on_a_table()
+    {
+        var packet = PdfAPrefix + """<rdf:Description rdf:about=""><pdfaid:part xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">1</pdfaid:part></rdf:Description>""" + PdfASuffix;
+        var bytes = Minimal("/Metadata 4 0 R").Stream(4, "/Type /Metadata /Subtype /XML", packet).BuildWithXRefStream(1, compressedObjects: [2, 3]);
+
+        Rewrite(bytes).Sections.Should().Be(XRefSectionKind.Table, "PDF/A-1 admits no cross-reference stream");
     }
 
     [Fact]

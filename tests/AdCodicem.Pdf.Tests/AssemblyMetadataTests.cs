@@ -538,6 +538,7 @@ public class AssemblyMetadataTests
 
     [Theory]
     [InlineData("<dc:title xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><rdf:Alt><rdf:li xml:lang=\"x-default\">Rapport</rdf:li></rdf:Alt></dc:title>", null, true)]
+    [InlineData("<dc:title><rdf:Alt><rdf:li><rdf:value>Rapport</rdf:value></rdf:li></rdf:Alt></dc:title>", null, true)]
     [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li><rdf:li xml:lang=\"fr\">Rapport</rdf:li></rdf:Alt></dc:title>", null, true)]
     [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li><rdf:li xml:lang=\"fr\">R</rdf:li></rdf:Alt></dc:title>", null, true)]
     [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li></rdf:Alt></dc:title><dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Rapport</rdf:li></rdf:Alt></dc:title>", null, true)]
@@ -566,7 +567,7 @@ public class AssemblyMetadataTests
     [Fact]
     public void An_entry_the_base_s_packet_holds_in_a_form_the_library_does_not_read_is_taken_out_with_the_information_given()
     {
-        var unread = Packet("<dc:creator xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><rdf:Seq><rdf:li>Bob</rdf:li></rdf:Seq></dc:creator>");
+        var unread = Packet("<dc:creator><rdf:Seq><rdf:li><rdf:value>Bob</rdf:value></rdf:li></rdf:Seq></dc:creator>");
 
         var (_, merged) = Assemble(Kept with { Information = new PdfDocumentInformation { Title = "Dossier" } }, Document(null, unread), Document(null, null));
 
@@ -586,7 +587,7 @@ public class AssemblyMetadataTests
     [InlineData("<< /Author (Bob) >>", "", "Alice", "/Author removed, dc:creator changed")]
     public void A_property_of_the_packet_given_in_a_form_the_library_does_not_read_is_a_change_unless_written_as_the_base_s(string? info, string? basePacket, string author, string? conflict)
     {
-        static string Creator(string name) => Packet($"<dc:creator xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><rdf:Seq><rdf:li>{name}</rdf:li></rdf:Seq></dc:creator>");
+        static string Creator(string name) => Packet($"<dc:creator><rdf:Seq><rdf:li><rdf:value>{name}</rdf:value></rdf:li></rdf:Seq></dc:creator>");
         var options = Kept with { Information = new PdfDocumentInformation { Title = "Dossier" }, Metadata = Encoding.UTF8.GetBytes(Creator(author)) };
         var held = basePacket switch
         {
@@ -683,6 +684,186 @@ public class AssemblyMetadataTests
         {
             PacketOf(merged)!.Has(XmpProperty.Title).Should().BeFalse("the base held the title, which the information leaves out and the packet does not change");
             report.Diagnostics.Should().NotContain(diagnostic => diagnostic.Diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict);
+        }
+    }
+
+    [Theory]
+    [InlineData("Contract", "Dossier", "fr")]
+    [InlineData("Dossier", "Dossier", "fr")]
+    [InlineData("Dossier", "Dossier", "x-default")]
+    [InlineData("", "Dossier", "fr")]
+    public void An_entry_the_information_gives_replaces_the_base_s_property_in_every_language(string held, string given, string other)
+    {
+        string Translated(string name, string value) => $"<dc:{name}><rdf:Alt><rdf:li xml:lang=\"x-default\">{value}</rdf:li><rdf:li xml:lang=\"{other}\">Contrat</rdf:li></rdf:Alt></dc:{name}>";
+        var options = Kept with { Information = new PdfDocumentInformation { Title = given, Subject = given } };
+
+        var (report, merged) = Assemble(options, Document(null, Packet(Translated("title", held) + Translated("description", held))), Document(null, null));
+
+        using (merged)
+        {
+            var packet = PacketOf(merged)!;
+            packet.Text.Should().NotContain("Contrat", "a reader that picks the title by locale would show the base's");
+            packet.ValueOf(XmpProperty.Title).Should().Be(given);
+            packet.ValueOf(XmpProperty.Subject).Should().Be(given);
+            report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Diagnostic.Code == PdfDiagnosticCode.WriteMetadataSynchronized)
+                .Which.Diagnostic.Message.Should().Contain("/Title to dc:title");
+        }
+    }
+
+    [Fact]
+    public void An_entry_given_as_the_base_s_packet_held_it_at_two_places_is_written_once()
+    {
+        var options = Kept with { Information = new PdfDocumentInformation { Title = "Dossier" } };
+
+        var (_, merged) = Assemble(options, Document(null, Packet(TitleOf("Dossier") + TitleOf("Contrat"))), Document(null, null));
+
+        using (merged)
+        {
+            PacketOf(merged)!.SpansOf(XmpProperty.Title).Should().ContainSingle();
+            PacketOf(merged)!.ValueOf(XmpProperty.Title).Should().Be("Dossier");
+        }
+    }
+
+    [Fact]
+    public void A_title_the_base_s_packet_holds_in_one_language_alone_is_given_as_the_default()
+    {
+        var packet = Packet("<dc:title><rdf:Alt><rdf:li xml:lang=\"fr\">Dossier</rdf:li></rdf:Alt></dc:title>");
+
+        var (_, merged) = Assemble(Kept with { Information = new PdfDocumentInformation { Title = "Dossier" } }, Document(null, packet), Document(null, null));
+
+        using (merged)
+        {
+            PacketOf(merged)!.ValueOf(XmpProperty.Title).Should().Be("Dossier");
+            PacketOf(merged)!.OtherLanguagesOf(XmpProperty.Title).Should().BeEmpty();
+        }
+    }
+
+    [Fact]
+    public void Values_the_base_s_packet_holds_already_are_left_as_they_stand()
+    {
+        // Several authors are no translations, and empty titles hold nothing to clear.
+        var packet = Packet(
+            "<dc:creator><rdf:Seq><rdf:li>Jean</rdf:li><rdf:li>Bob</rdf:li></rdf:Seq></dc:creator>"
+            + "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li><rdf:li xml:lang=\"fr\"></rdf:li></rdf:Alt></dc:title>");
+        var options = Kept with { Information = new PdfDocumentInformation { Author = "Jean; Bob", Title = string.Empty } };
+
+        var (report, merged) = Assemble(options, Document("<< /Title (Contrat) >>", packet), Document(null, null));
+
+        using (merged)
+        {
+            report.Diagnostics.Should().NotContain(diagnostic => diagnostic.Diagnostic.Code == PdfDiagnosticCode.WriteMetadataSynchronized);
+            PacketOf(merged)!.ItemCountOf(XmpProperty.Title).Should().Be(2);
+        }
+    }
+
+    [Fact]
+    public void A_save_leaves_the_languages_of_a_title_its_caller_sets_as_the_packet_holds_it()
+    {
+        var packet = Packet("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Dossier</rdf:li><rdf:li xml:lang=\"fr\">Affaire</rdf:li></rdf:Alt></dc:title>");
+        using var document = Document("<< /Title (Contrat) >>", packet);
+        var info = document.Info!.Clone();
+        info.Set(Title, PdfString.FromText("Dossier"));
+        document.SetInfo(info);
+        using var output = new MemoryStream();
+
+        var result = document.Save(output, cancellationToken: TestContext.Current.CancellationToken);
+
+        result.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataSynchronized);
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        PacketOf(saved)!.OtherLanguagesOf(XmpProperty.Title).Should().Equal([new XmpLanguageItem("fr", "Affaire")]);
+    }
+
+    [Fact]
+    public void Several_authors_of_the_base_s_packet_are_replaced_item_by_item()
+    {
+        var options = Kept with { Information = new PdfDocumentInformation { Author = "Cabinet; Martin" } };
+        var packet = Packet("<dc:creator><rdf:Seq><rdf:li>Jean</rdf:li><rdf:li>Bob</rdf:li></rdf:Seq></dc:creator>");
+
+        var (_, merged) = Assemble(options, Document(null, packet), Document(null, null));
+
+        using (merged)
+        {
+            PacketOf(merged)!.ValueOf(XmpProperty.Author).Should().Be("Cabinet; Martin");
+            PacketOf(merged)!.ItemCountOf(XmpProperty.Author).Should().Be(2);
+        }
+    }
+
+    [Theory]
+    [InlineData("1.7", "fr")]
+    [InlineData("2.0", "fr")]
+    [InlineData("1.7", null)]
+    public void An_empty_title_given_clears_the_base_s_in_every_language(string version, string? language)
+    {
+        var translation = language is null ? string.Empty : $"<rdf:li xml:lang=\"{language}\">Rapport</rdf:li>";
+        var packet = Packet($"<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li>{translation}</rdf:Alt></dc:title>");
+
+        var (report, merged) = Assemble(Kept with { Information = new PdfDocumentInformation { Title = string.Empty } }, Document(null, packet, version), Document(null, null, version));
+
+        using (merged)
+        {
+            PacketOf(merged)!.Has(XmpProperty.Title).Should().Be(language is null, "an empty title with no other text is what the caller asks for already");
+            report.Diagnostics.Select(diagnostic => diagnostic.Diagnostic.Message).Any(message => message.Contains("dc:title cleared as /Title is", StringComparison.Ordinal))
+                .Should().Be(language is not null);
+        }
+    }
+
+    [Fact]
+    public void A_translation_the_packet_given_changes_is_kept_beside_an_empty_title_given_reported()
+    {
+        var options = Kept with
+        {
+            Information = new PdfDocumentInformation { Title = string.Empty },
+            Metadata = Encoding.UTF8.GetBytes(Packet("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li><rdf:li xml:lang=\"fr\">Nouveau rapport</rdf:li></rdf:Alt></dc:title>")),
+        };
+
+        var (report, merged) = Assemble(options, Document(null, Packet(TitleOf("Contrat"))), Document(null, null));
+
+        using (merged)
+        {
+            PacketOf(merged)!.OtherLanguagesOf(XmpProperty.Title).Should().Equal([new XmpLanguageItem("fr", "Nouveau rapport")]);
+            report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict)
+                .Which.Diagnostic.Message.Should().StartWith("/Title cleared, dc:title changed");
+        }
+    }
+
+    [Fact]
+    public void A_packet_given_as_another_library_writes_the_base_s_changes_nothing_the_information_leads()
+    {
+        // The base's title and author as pikepdf writes them, each declaring its namespace: the same values, no change of the caller's.
+        const string Dc = "xmlns:dc=\"http://purl.org/dc/elements/1.1/\"";
+        var given = Packet($"""
+            <dc:title {Dc}>
+              <rdf:Alt><rdf:li xml:lang="x-default">Contrat</rdf:li></rdf:Alt>
+            </dc:title><dc:creator {Dc}><rdf:Seq><rdf:li>Jean</rdf:li></rdf:Seq></dc:creator>
+            """);
+        var options = Kept with { Information = new PdfDocumentInformation { Title = "Dossier" }, Metadata = Encoding.UTF8.GetBytes(given) };
+
+        var (report, merged) = Assemble(options, Document(BaseInfo, BasePacket), Document(null, null));
+
+        using (merged)
+        {
+            merged.Info!.GetText(Title).Should().Be("Dossier");
+            PacketOf(merged)!.ValueOf(XmpProperty.Title).Should().Be("Dossier");
+            PacketOf(merged)!.Has(XmpProperty.Author).Should().BeFalse("the information leaves the base's author out, which the packet does not change");
+            report.Diagnostics.Should().NotContain(diagnostic => diagnostic.Diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_claim_whose_properties_declare_their_namespace_is_checked_as_any_other(bool holds)
+    {
+        var claiming = Packet("<pdfaid:part xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\">2</pdfaid:part><pdfaid:conformance xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\">B</pdfaid:conformance>");
+
+        var (report, merged) = Assemble(Kept, Document(null, claiming), Document(null, holds ? claiming : null));
+
+        using (merged)
+        {
+            ConformanceClaims.Of(PacketOf(merged)!).PdfA.Should().Be(holds ? "PDF/A-2b" : null);
+            PacketOf(merged)!.Text.Contains("pdfaid:", StringComparison.Ordinal).Should().Be(holds, "a claim that no longer holds is taken out whole");
+            report.Entries.Where(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Select(entry => entry.Message)
+                .Should().Equal(holds ? [] : ["The PDF/A-2b claim was removed: part 1 claims none."]);
         }
     }
 

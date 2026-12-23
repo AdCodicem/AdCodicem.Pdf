@@ -25,6 +25,9 @@ namespace AdCodicem.Pdf.Metadata;
 /// </remarks>
 internal static class XmpPacketReader
 {
+    /// <summary>The namespace <see cref="XmlReader"/> gives <c>xmlns</c> and every <c>xmlns:</c> attribute.</summary>
+    private const string NamespaceDeclarations = "http://www.w3.org/2000/xmlns/";
+
     /// <summary>Reads <paramref name="bytes"/>; null with <paramref name="reason"/> when it is no packet the library can add to.</summary>
     public static XmpPacket? Read(ReadOnlySpan<byte> bytes, out string reason)
     {
@@ -357,12 +360,12 @@ internal static class XmpPacketReader
 
         if (reader.IsEmptyElement)
         {
-            var attributes = reader.HasAttributes && !OnlyLanguage(reader);
+            var attributes = Qualified(reader, languageAllowed: true);
             value = attributes ? null : string.Empty;
             return attributes ? ReadForm.Unread : ReadForm.Text;
         }
 
-        var unread = reader.HasAttributes && !OnlyLanguage(reader);
+        var unread = Qualified(reader, languageAllowed: true);
         var text = new StringBuilder();
         var textHasContent = false;
         var item = new StringBuilder();
@@ -380,11 +383,11 @@ internal static class XmpPacketReader
                 case XmlNodeType.Element when level == 1 && container is null && !textHasContent
                     && reader.NamespaceURI == XmpPropertyInfo.Rdf && reader.LocalName is "Alt" or "Seq" or "Bag":
                     container = reader.LocalName;
-                    unread |= reader.HasAttributes;
+                    unread |= Qualified(reader, languageAllowed: false);
                     break;
                 case XmlNodeType.Element when level == 2 && container is not null && reader.NamespaceURI == XmpPropertyInfo.Rdf && reader.LocalName == "li":
                     itemLanguage = reader.XmlLang;
-                    unread |= reader.HasAttributes && !OnlyLanguage(reader);
+                    unread |= Qualified(reader, languageAllowed: true);
                     _ = item.Clear();
 
                     if (reader.IsEmptyElement)
@@ -447,17 +450,21 @@ internal static class XmpPacketReader
         }
     }
 
-    /// <summary>Whether the element's only attributes are <c>xml:lang</c>.</summary>
-    private static bool OnlyLanguage(XmlReader reader)
+    /// <summary>
+    /// Whether the element has an attribute that makes its value more than its content: any but a namespace declaration,
+    /// which is no attribute of the element (Namespaces in XML 1.0, 6.1) — pikepdf declares a property's namespace on the
+    /// property —, and <c>xml:lang</c> where <paramref name="languageAllowed"/>.
+    /// </summary>
+    private static bool Qualified(XmlReader reader, bool languageAllowed)
     {
-        var only = true;
+        var qualified = false;
 
         while (reader.MoveToNextAttribute())
         {
-            only &= reader.Name == "xml:lang";
+            qualified |= reader.NamespaceURI != NamespaceDeclarations && !(languageAllowed && reader.Name == "xml:lang");
         }
 
         _ = reader.MoveToElement();
-        return only;
+        return qualified;
     }
 }

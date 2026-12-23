@@ -866,7 +866,8 @@ the packet edit found only `XmlException` ([#642]). A save as a target is [M23]'
   namespace — or the PDF/UA one, for a merge's base whose packet does not parse — and the `part` property under them, so
   that nothing is expanded or fetched and nothing is allocated past the packet but a UTF-16 one's low bytes. Two passes, each linear whatever the packet holds: the bindings — at most 16
   distinct prefixes of at most 64 bytes (`PdfAClaim.MaxBindings`, `MaxPrefixLength`, internal bounds) —, then each
-  `:part`, whose prefix is read back over those 64 bytes at most and compared with the 16. A save asked for a classic table reads no claim. `CrossReferenceOutputTests` holds the
+  `:part`, whose prefix is read back over those 64 bytes at most and compared with the 16, and whose element's namespace
+  declarations are read past over 1,024 bytes at most (`PdfAClaim.MaxDeclarationsLength`, internal). A save asked for a classic table reads no claim. `CrossReferenceOutputTests` holds the
   hostile and malformed packets; not fuzzed.
 - **The version written is read before the first byte, and from what the parser already bounded**
   (`PdfVersionRequirements`, `PdfDeveloperExtensions`): the version the document declares, one digit, a period and one

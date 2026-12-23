@@ -80,7 +80,27 @@ public partial class CorpusAssemblyTests
         }
     }
 
+    [Fact]
+    public void A_claim_pikepdf_wrote_falls_with_a_part_that_makes_none()
+    {
+        const string Claiming = "documents/archival/pikepdf-metadata-report-pdfa2b.pdf";
+
+        using (var original = new PdfReader().Open(Corpus.PathOf(Claiming)))
+        {
+            ClaimsOf(original).PdfA.Should().Be("PDF/A-2b");
+        }
+
+        var (report, merged) = Assemble(new PdfAssemblyOptions(), Claiming, "documents/contract/chromium-contract-fr.pdf");
+
+        using (merged)
+        {
+            ClaimsOf(merged).Should().Be(ConformanceClaims.None);
+            report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved);
+        }
+    }
+
     [Theory]
+    [InlineData("documents/archival/pikepdf-metadata-report-pdfa2b.pdf", false)]
     [InlineData("vendor/verapdf/pdfa2b-content-pass.pdf", false)]
     [InlineData("vendor/verapdf/pdfa4-metadata-pass.pdf", true)]
     public void A_case_file_given_the_caller_s_information_keeps_its_claim_its_two_forms_agreeing(string file, bool pdf20)
