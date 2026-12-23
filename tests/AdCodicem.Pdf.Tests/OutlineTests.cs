@@ -177,6 +177,15 @@ public class OutlineTests
         document.Outline.Items[0].Color.Should().BeNull();
     }
 
+    [Fact]
+    public void A_color_a_caller_wrote_with_no_number_is_none()
+    {
+        using var document = Document("/Outlines << /First 6 0 R >>", "<< /Title (T) /C 7 0 R >>", "[0 0 0]");
+        document.SetObject(new PdfObjectId(7, 0), new PdfArray(3) { new PdfReal(double.NaN), PdfInteger.Create(0), PdfInteger.Create(0) });
+
+        document.Outline.Items[0].Color.Should().BeNull();
+    }
+
     // ---- Read: where an item leads ----
 
     [Fact]
@@ -304,6 +313,7 @@ public class OutlineTests
     [Theory]
     [InlineData("<68747470733A2F2F782E66722FC3A02F41>", "https://x.fr/%C3%A0/A")]
     [InlineData("<782E66722FE9>", "x.fr/%E9")]
+    [InlineData("<613A7F80>", "a:\u007F%80")]
     [InlineData("<FEFF0061003A00E9>", "a:%C3%A9")]
     [InlineData("<EFBBBF613AC3A9>", "a:%C3%A9")]
     [InlineData("<FFFE61003A00E900>", "a:%C3%A9")]
@@ -377,6 +387,7 @@ public class OutlineTests
     public void The_outline_of_a_disposed_document_is_refused()
     {
         var document = Document("/Outlines << /First 6 0 R >>", "<< /Title (One) >>");
+        _ = document.Outline;
         document.Dispose();
 
         var read = () => document.Outline;
@@ -448,6 +459,45 @@ public class OutlineTests
         document.Outline.Items.Should().ContainSingle().Which.Title.Should().Be("Kept");
     }
 
+    [Fact]
+    public void The_object_streams_an_outline_goes_back_to_are_decoded_again_within_the_walks_guard()
+    {
+        // The items take turns between two object streams the reader cannot keep together: past one more decoding of each, the
+        // next item reads as null, the guard's cut, which ends the list, and the outline is kept as it was read.
+        const int Decoded = 17 * 1024 * 1024;
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /Outlines << /First 21 0 R >> >>");
+        var pages = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>");
+        var page = file.Object(3, "<< /Type /Page /Parent 2 0 R >>");
+        var fillers = Enumerable.Range(30, 70).ToDictionary(number => number, number => file.Object(number, "(f)"));
+        var ten = file.PaddedObjectStream(10, [(23, "<< /Title (2) /Next 22 0 R >>"), (25, "<< /Title (4) /Next 24 0 R >>")], Decoded);
+        var eleven = file.PaddedObjectStream(11, [(21, "<< /Title (1) /Next 23 0 R >>"), (22, "<< /Title (3) /Next 25 0 R >>"), (24, "<< /Title (5) >>")], Decoded);
+        file.CompressedCrossReferenceStream(
+            12,
+            100,
+            number => number switch
+            {
+                1 => (1, catalog, 0),
+                2 => (1, pages, 0),
+                3 => (1, page, 0),
+                >= 30 => (1, fillers[number], 0),
+                10 => (1, ten, 0),
+                11 => (1, eleven, 0),
+                21 or 22 or 24 => (2, 11, number == 21 ? 0 : number / 2 - 10),
+                23 or 25 => (2, 10, (number - 23) / 2),
+                _ => (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        var options = new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
+        using var document = new PdfReader(options).Open(file.Bytes, cancellationToken: TestContext.Current.CancellationToken);
+
+        var outline = document.Outline;
+
+        outline.Count.Should().BeLessThan(5);
+        document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCode.LimitObjectStreamDecodes);
+        document.Outline.Should().BeSameAs(outline);
+    }
+
     // ---- The guard ----
 
     [Fact]
@@ -473,6 +523,47 @@ public class OutlineTests
 
         read.Should().Throw<PdfLimitExceededException>();
         read.Should().Throw<PdfLimitExceededException>("a read that failed is not kept");
+    }
+
+    [Theory]
+    [InlineData(329, 1)]
+    [InlineData(328, 0)]
+    public void An_outline_of_the_guard_s_very_length_is_read_whole(int bound, int count)
+    {
+        // The item: 128, its dictionary 16, its keys 7, its values 48, its title's byte and its text's character 2; and the
+        // array of three numbers, 64, for each of the two keys that read it.
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = bound };
+        using var document = Open(new PdfReaderOptions { Limits = limits }, "/Outlines << /First 6 0 R >>", "<< /Title (T) /C 7 0 R /F 7 0 R >>", "[1 0 0]");
+
+        document.Outline.Count.Should().Be(count);
+        document.Diagnostics.Count(entry => entry.Code == PdfDiagnosticCode.LimitOutline).Should().Be(1 - count);
+    }
+
+    [Fact]
+    public void A_name_tree_that_fills_the_guard_exactly_is_read_whole()
+    {
+        // The item weighs 164, and the tree's only node, whose key is empty, 104.
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 268 };
+        using var document = Open(
+            new PdfReaderOptions { Limits = limits },
+            "/Outlines << /First 6 0 R >> /Names << /Dests 7 0 R >>",
+            "<< /Dest () >>",
+            "<< /Names [() [3 0 R /Fit]] >>");
+
+        document.Outline.Items.Should().ContainSingle().Which.Target!.Destination.Should().Be(new PdfDestination((PdfPageIndex)0));
+    }
+
+    [Fact]
+    public void A_name_many_items_give_leads_them_to_one_destination()
+    {
+        using var document = Document(
+            "/Outlines << /First 6 0 R >> /Names << /Dests << /Names [(x) [3 0 R /Fit]] >> >>",
+            "<< /Dest (x) /Next 7 0 R >>",
+            "<< /Dest (x) >>");
+
+        var items = document.Outline.Items;
+
+        items[1].Target!.Destination.Should().NotBeNull().And.BeSameAs(items[0].Target!.Destination);
     }
 
     [Fact]
@@ -552,6 +643,50 @@ public class OutlineTests
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitOutline);
     }
 
+    [Theory]
+    [InlineData("/First 7 0 R", "(@)")]
+    [InlineData("/Next 7 0 R", "[(@)]")]
+    public void What_an_item_leads_to_is_weighed_though_it_is_no_item(string entry, string own)
+    {
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 1000 };
+        using var document = Open(
+            new PdfReaderOptions { Limits = limits },
+            "/Outlines << /First 6 0 R >>",
+            $"<< /Title (T) {entry} >>",
+            own.Replace("@", new string('w', 1000), StringComparison.Ordinal));
+
+        Shown(document.Outline).Should().Equal("0 T");
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitOutline);
+    }
+
+    [Fact]
+    public void The_names_the_catalog_gives_are_weighed()
+    {
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 1000 };
+        using var document = Open(
+            new PdfReaderOptions { Limits = limits },
+            $"/Outlines << /First 6 0 R >> /Dests << /{new string('n', 1000)} [3 0 R /Fit] /named [3 0 R /Fit] >>",
+            "<< /Title (T) /Dest /named >>");
+
+        document.Outline.Count.Should().Be(0);
+    }
+
+    [Fact]
+    public void An_item_past_the_guard_reads_nothing_more()
+    {
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 1000 };
+        using var document = Open(
+            new PdfReaderOptions { Limits = limits },
+            "/Outlines << /First 6 0 R >>",
+            "<< /Title 7 0 R /C 8 0 R >>",
+            $"({new string('w', 1000)})",
+            "8 0 R");
+
+        document.Outline.Count.Should().Be(0);
+        document.Diagnostics.Should().ContainSingle("the color's reference, which loops, is not followed")
+            .Which.Code.Should().Be(PdfDiagnosticCode.LimitOutline);
+    }
+
     [Fact]
     public void A_destination_s_name_is_weighed_by_its_bytes_not_by_the_text_they_read_as()
     {
@@ -606,6 +741,7 @@ public class OutlineTests
         Array.Fill(objects, "null");
         objects[0] = "<< /Title (Kept) /Next 7 0 R >>";
         objects[1] = "<< /Title (Cut) /Dest (absent) >>";
+        objects[3] = "9 0 R";
         objects[2] = $"<< /Names [{key.Replace("@", text, StringComparison.Ordinal)} {value.Replace("@", text, StringComparison.Ordinal)}] >>";
         objects[44] = own.Replace("@", text, StringComparison.Ordinal);
         var limits = PdfReaderLimits.Default with { MaxOutlineLength = 1500 };
@@ -831,6 +967,8 @@ public class OutlineTests
         }
 
         new PdfOutline(items).Count.Should().Be(int.MaxValue - 1);
+        new PdfOutline([.. items, new("T")]).Count.Should().Be(int.MaxValue);
+        new PdfOutline(items).Equals(new PdfOutline(items)).Should().BeTrue("a list both hold is not compared with itself");
         var below = () => new PdfOutlineItem("T") { Children = [new("T") { Children = items }, new("T"), new("T")] };
         var top = () => new PdfOutline([.. items, new("T"), new("T")]);
 

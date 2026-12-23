@@ -182,6 +182,7 @@ public sealed class ReentryTests
     public async Task A_document_whose_asynchronous_save_has_not_completed_refuses_a_read_and_its_save_reads_on()
     {
         using var document = new PdfReader().Open(ManyPages());
+        _ = document.Outline;
         var before = Saved(document);
         var page = document.GetObject(1).Should().BeOfType<PdfDictionary>().Subject.GetDictionary(PdfName.Pages)!.GetRaw(PdfName.Get("Kids"));
         using var numbers = document.ObjectNumbers.GetEnumerator();

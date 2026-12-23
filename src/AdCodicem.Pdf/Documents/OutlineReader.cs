@@ -122,16 +122,11 @@ internal sealed class OutlineReader
                 continue;
             }
 
+            // Weighed whatever it is, before anything is made of it.
             var read = _document.GetObject(next.Id);
-
-            if (read is not PdfDictionary source)
-            {
-                // An object the file lacks reads as null, and ends the list (ISO 32000-1, 7.3.10).
-                _notItems += read is PdfNull ? 0 : 1;
-                continue;
-            }
-
-            var item = Read(source, next.Parent);
+            Weigh(read, 1);
+            var source = read as PdfDictionary;
+            var item = source is null ? null : Read(source, next.Parent);
 
             if (_weight > _bound)
             {
@@ -143,6 +138,13 @@ internal sealed class OutlineReader
                         $"The outline holds more than {CountText.Of(_bound, "character", "characters")}, every object it is read from counted: the outline is read up to its first {CountText.Of(_items.Count - 1, "item", "items")}, the rest left out."),
                     -1);
                 return;
+            }
+
+            if (source is null || item is null)
+            {
+                // An object the file lacks reads as null, and ends the list (ISO 32000-1, 7.3.10).
+                _notItems += read is PdfNull ? 0 : 1;
+                continue;
             }
 
             _items.Add(item);
@@ -178,7 +180,6 @@ internal sealed class OutlineReader
     private Item Read(PdfDictionary source, int parent)
     {
         _weight += ItemWeight;
-        Weigh(source, 1);
         var style = Integer(source.GetRaw(F));
 
         return new Item(parent)
@@ -406,6 +407,12 @@ internal sealed class OutlineReader
         if (value is not PdfReference reference)
         {
             return value is null ? default : read(this, value);
+        }
+
+        // Past the bound the item is left out, whatever else it holds: nothing more is read for it.
+        if (_weight > _bound)
+        {
+            return default;
         }
 
         if (!_chain.TryRecall(reference, memo, out var key, out var result))

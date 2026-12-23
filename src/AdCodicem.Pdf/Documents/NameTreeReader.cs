@@ -221,7 +221,7 @@ internal static class NameTreeReader
             pairs.Add((key, names[at + 1]));
         }
 
-        skipped += weigher.Ended ? 0 : names.Count - at;
+        skipped += names.Count - at;
     }
 
     /// <summary>

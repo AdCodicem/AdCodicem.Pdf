@@ -20,7 +20,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 /// <param name="document">The document read.</param>
 /// <param name="admit">
-/// Weighs each object read of the <c>/Dests</c> name tree, whose keys are held for the read, and of its values, and tells
+/// Weighs the catalog's <c>/Dests</c> and each object read of the <c>/Dests</c> name tree, whose keys are held for the read, and of its values, and tells
 /// whether the walk of the tree goes on (<see cref="NameTreeReader"/>); null weighs nothing.
 /// </param>
 internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bool>? admit = null)
@@ -167,9 +167,12 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
     {
         var names = new Dictionary<string, PdfObject>(StringComparer.Ordinal);
 
-        foreach (var (name, value) in document.Catalog.GetDictionary(PdfName.Dests) ?? [])
+        if (document.Catalog.GetDictionary(PdfName.Dests) is { } held && admit?.Invoke(held) != false)
         {
-            names[name.Value] = value;
+            foreach (var (name, value) in held)
+            {
+                names[name.Value] = value;
+            }
         }
 
         return names;
