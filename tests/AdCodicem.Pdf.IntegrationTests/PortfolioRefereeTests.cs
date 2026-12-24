@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.IntegrationTests;
@@ -8,7 +9,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// pages of its PDF members, and holds its other members byte for byte as poppler takes them out of the portfolio.
 /// </summary>
 [Collection(RefereeCollection.Name)]
-public class PortfolioRefereeTests(RefereeContainer referee, RefereeOutput output)
+public partial class PortfolioRefereeTests(RefereeContainer referee, RefereeOutput output)
 {
     [Fact]
     public async Task Qpdf_finds_the_volume_of_a_portfolio_sound_and_counts_its_pages()
@@ -30,7 +31,7 @@ public class PortfolioRefereeTests(RefereeContainer referee, RefereeOutput outpu
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var volume = referee.Map(UnpackedVolume.Write(output, "portfolio-volume-detached.pdf").Path);
-        var portfolio = RefereeContainer.PathInContainer(UnpackedVolume.Portfolio);
+        var portfolio = referee.Map(UnpackedVolume.Portfolio);
         var kept = await ListAsync(volume);
         var members = await ListAsync(portfolio);
 
@@ -53,7 +54,7 @@ public class PortfolioRefereeTests(RefereeContainer referee, RefereeOutput outpu
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var (path, pages) = UnpackedVolume.Write(output, "portfolio-volume-images.pdf", PdfUnpackOptions.CreateBuilder().MakeImagePages().Build());
         var volume = referee.Map(path);
-        var portfolio = RefereeContainer.PathInContainer(UnpackedVolume.Portfolio);
+        var portfolio = referee.Map(UnpackedVolume.Portfolio);
 
         var (exitCode, stdout, stderr) = await referee.RunAsync("qpdf", "--check", volume);
         exitCode.Should().Be(0, $"{stdout}{stderr}");
@@ -72,11 +73,15 @@ public class PortfolioRefereeTests(RefereeContainer referee, RefereeOutput outpu
             .Should().BeTrue($"{photograph} is carried as it is");
     }
 
+    /// <summary>The folder's number a portfolio puts before a member's name in the keys of its files, which a listing can give.</summary>
+    [GeneratedRegex(@"^<\d+>")]
+    private static partial Regex FolderPrefix();
+
     private async Task<List<string>> ListAsync(string file)
     {
         var (exitCode, stdout, stderr) = await referee.RunAsync("pdfdetach", "-list", "-enc", "UTF-8", file);
         exitCode.Should().Be(0, stderr);
-        return [.. stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(line => line[(line.IndexOf(": ", StringComparison.Ordinal) + 2)..])];
+        return [.. stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(line => FolderPrefix().Replace(line[(line.IndexOf(": ", StringComparison.Ordinal) + 2)..].Trim(), string.Empty))];
     }
 
     private async Task<string> SaveAsync(string file, int index, string name)
