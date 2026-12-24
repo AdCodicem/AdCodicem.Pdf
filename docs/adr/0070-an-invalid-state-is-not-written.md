@@ -57,6 +57,8 @@ In both, a switch that leaves out a case raises a warning, which this build make
 | `PdfPortfolioValue` | closed record | `PdfPortfolioText`, `PdfPortfolioNumber`, `PdfPortfolioDate` |
 | `PdfScratchStorage` | closed record | `PdfTemporaryFileScratchStorage`, `PdfDirectoryScratchStorage`, `PdfStreamScratchStorage` |
 | `PdfPageLabelPlan` | closed record | `PdfKeptPageLabels`, `PdfContinuousPageLabels`, `PdfPerPartPageLabels`, `PdfExplicitPageLabels` |
+| `PdfPieceLinks` | closed record | `PdfInternalPieceLinks`, `PdfUntouchedPieceLinks` |
+| `PdfOpenView` | closed record | `PdfZoomView`, `PdfFitView`, `PdfRectangleView` |
 
 **No parameter takes null, unless it is optional.** An optional parameter has a default value, and leaving it out says the same.
 
