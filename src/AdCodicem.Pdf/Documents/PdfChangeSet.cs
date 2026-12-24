@@ -39,6 +39,12 @@ internal sealed class PdfChangeSet
     /// <summary>Those of <see cref="_copied"/> that an edit of the outline added, an item each.</summary>
     private HashSet<int>? _items;
 
+    /// <summary>The numbers an edit gave a value and a later one took it from (<see cref="Emptied"/>); null for none.</summary>
+    private HashSet<int>? _emptied;
+
+    /// <summary>The numbers of the outline's items recorded with the action their object held (<see cref="KeepAction"/>); null for none.</summary>
+    private HashSet<int>? _keptActions;
+
     /// <summary>
     /// Gets the lowest number <see cref="Copied"/> was given; 0 for none. Numbers are given upwards and never twice, so that one
     /// above it that the change set lacks and the file does not name was forgotten.
@@ -99,6 +105,18 @@ internal sealed class PdfChangeSet
     /// </summary>
     public bool TryGet(int number, out PdfChange change) => _changes.TryGetValue(number, out change);
 
+    /// <summary>Tells whether an edit gave object <paramref name="number"/> a value that a later one took from it.</summary>
+    public bool Emptied(int number) => _emptied?.Contains(number) == true;
+
+    /// <summary>Notes that an edit gave object <paramref name="number"/> a value that a later one takes from it.</summary>
+    internal void Empty(int number) => _ = (_emptied ??= new HashSet<int>(SeededComparer.Instance)).Add(number);
+
+    /// <summary>Tells whether the change recorded for <paramref name="number"/>, an outline item, keeps the action its object held.</summary>
+    public bool KeepsAction(int number) => _keptActions?.Contains(number) == true;
+
+    /// <summary>Notes that the change recorded for <paramref name="number"/>, an outline item, keeps the action its object held.</summary>
+    internal void KeepAction(int number) => _ = (_keptActions ??= new HashSet<int>(SeededComparer.Instance)).Add(number);
+
     /// <summary>Gets every change, in no order: what a walk of the values reads, where the order is not written.</summary>
     public Dictionary<int, PdfChange>.ValueCollection Recorded => _changes.Values;
 
@@ -121,7 +139,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), Required = Required };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), Required = Required };
 
         foreach (var (number, change) in _changes)
         {
@@ -251,6 +269,12 @@ internal sealed class PdfChangeSet
     /// <summary>Records <paramref name="change"/> in place of what its number held.</summary>
     internal void Record(PdfChange change)
     {
+        if (change.Value is null or PdfNull && _changes.TryGetValue(change.Id.Number, out var before) && before.Value is not (null or PdfNull))
+        {
+            Empty(change.Id.Number);
+        }
+
+        _ = _keptActions?.Remove(change.Id.Number);
         _changes[change.Id.Number] = change;
         HighestNumber = Math.Max(HighestNumber, change.Id.Number);
     }

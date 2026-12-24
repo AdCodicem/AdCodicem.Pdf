@@ -323,6 +323,7 @@ public sealed partial class PdfDocument : IPdfDocument
         ThrowIfInvalidId(id);
         var changes = StartEdit();
         var added = changes.TryGet(id.Number, out var held) && held.Kind == PdfChangeKind.Added && held.Id == id;
+        NoteLetGo(changes, id);
         Record(changes, new PdfChange(id, added ? PdfChangeKind.Added : PdfChangeKind.Changed, value));
     }
 
@@ -442,8 +443,8 @@ public sealed partial class PdfDocument : IPdfDocument
 
     /// <summary>
     /// Tells whether object <paramref name="id"/> was taken out by an edit: removed or made null, whoever added it, or added by an
-    /// edit and forgotten since. One the file names and lacks was not: a reference to it is null (ISO 32000-1, 7.3.10), and was
-    /// when it was read.
+    /// edit and forgotten since. One the file names and lacks, or holds as null, and that no edit gave a value, was not, though
+    /// an edit removed it: a reference to it was null always (ISO 32000-1, 7.3.10).
     /// </summary>
     internal bool IsTakenOut(PdfObjectId id)
     {
@@ -452,10 +453,17 @@ public sealed partial class PdfDocument : IPdfDocument
             return false;
         }
 
+        // The numbers the file names, which a copy numbered its objects above, were scanned for it and are kept.
         return changes.TryGet(id.Number, out var change)
-            ? change.Value is null or PdfNull
+            ? change.Value is null or PdfNull && (changes.Emptied(id.Number) || _reader.GetObject(id) is not PdfNull)
             : changes.FirstCopied > 0 && id.Number >= changes.FirstCopied && GetNamedNumbers().Next(id.Number) == id.Number;
     }
+
+    /// <summary>Tells whether outline item <paramref name="id"/> holds the action it was given first, by the file or by the edit of the outline that wrote it as a copy of another: no edit recorded it since, or the last that did is one of the outline that found the action there and kept it. One whose action an edit took off and put back does not.</summary>
+    internal bool HoldsItsAction(PdfObjectId id) => _changes is not { } changes || !changes.TryGet(id.Number, out _) || changes.KeepsAction(id.Number);
+
+    /// <summary>Notes that the edit that recorded outline item <paramref name="id"/> kept its action (<see cref="HoldsItsAction"/>).</summary>
+    internal void KeepAction(PdfObjectId id) => StartEdit().KeepAction(id.Number);
 
     /// <summary>Records which objects an edit of the outline added, and forgets those an earlier one did that nothing reaches.</summary>
     internal void ForgetItems(ReadOnlySpan<PdfObjectId> added)
@@ -542,7 +550,22 @@ public sealed partial class PdfDocument : IPdfDocument
     public void RemoveObject(PdfObjectId id)
     {
         ThrowIfInvalidId(id);
-        Record(StartEdit(), new PdfChange(id, PdfChangeKind.Removed, null));
+        var changes = StartEdit();
+        NoteLetGo(changes, id);
+        Record(changes, new PdfChange(id, PdfChangeKind.Removed, null));
+    }
+
+    /// <summary>
+    /// Notes object <paramref name="id"/>, about to be recorded by the caller, as one an edit gave a value where an insertion of
+    /// pages added it and a later one let go of it: once it is recorded, it reads as a number no edit gave. One recorded
+    /// already is told by its record, and is not looked for in the file.
+    /// </summary>
+    private void NoteLetGo(PdfChangeSet changes, PdfObjectId id)
+    {
+        if (!changes.TryGet(id.Number, out _) && IsTakenOut(id))
+        {
+            changes.Empty(id.Number);
+        }
     }
 
     /// <inheritdoc/>
