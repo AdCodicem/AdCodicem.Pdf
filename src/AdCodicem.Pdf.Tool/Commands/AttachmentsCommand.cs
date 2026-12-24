@@ -359,11 +359,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
                 throw new ToolUsageException($"{output}: is a file to attach, which the document would replace.");
             }
 
-            // A shell that expands '-o *.txt' names the first file as the output, and not among those to attach.
-            if (OutputFile.IsAnotherFile(output))
-            {
-                throw new ToolUsageException($"{output}: exists and does not read as a PDF file, which the document would replace. Name the PDF file to write after -o.");
-            }
+            OutputFile.RefuseAnotherFile(output);
         }
 
         var specs = action == AttachmentAction.Add ? Specs(rest, arguments) : [];

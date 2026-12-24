@@ -99,9 +99,10 @@ same collate -o @.pdf "${contract[0]}" "${contract[3]}" --by duplex --json
 "$aot" outline "$corpus/documents/report/libreoffice-report-fr.pdf" export -o "$work/outline.json" >/dev/null
 same outline "$corpus/documents/report/libreoffice-report-fr.pdf" import "$work/outline.json" -o @.pdf --json
 # An archive for each strategy, as split replaces none; the guide has bookmarks, and links from one part to another.
-for by in count=20 labels outline 'ranges=1;z'; do
+for by in count=20 outline 'ranges=1;z'; do
   same split "$corpus/vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf" --by "$by" -o "@-${by%%=*}.zip" --json
 done
+same split "$corpus/vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf" --by labels -o @-labels.zip --json
 same unpack "$corpus/documents/contract/qpdf-portfolio-fr-folders.pdf" -o @.pdf --json
 
 echo "The AOT binary and the dotnet tool agree on $compared runs."

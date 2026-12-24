@@ -47,9 +47,14 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
         var output = dryRun ? null : arguments.Required(Output);
 
         // The received portfolio is evidence, and the volume does not hold it whole.
-        if (output is not null && OutputFile.SameFile(input, output))
+        if (output is not null)
         {
-            throw new ToolUsageException($"{output}: is the portfolio itself, which the volume would replace.");
+            if (OutputFile.SameFile(input, output))
+            {
+                throw new ToolUsageException($"{output}: is the portfolio itself, which the volume would replace.");
+            }
+
+            OutputFile.RefuseAnotherFile(output);
         }
 
         var unbounded = arguments.Has(NoLimits.Name);

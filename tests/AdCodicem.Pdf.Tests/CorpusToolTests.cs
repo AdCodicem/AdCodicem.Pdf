@@ -383,7 +383,7 @@ public class CorpusToolTests
 
     [Theory]
     [InlineData("vendor/us-federal/distiller6-cdc-west-nile-chinese-traditional.pdf", "count=3")]
-    [InlineData("vendor/us-federal/distiller6-cdc-west-nile-chinese-traditional.pdf", "labels")]
+    [InlineData("vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf", "labels")]
     [InlineData("vendor/us-federal/distiller6-cdc-west-nile-chinese-traditional.pdf", "ranges=1-2;z")]
     [InlineData("documents/signed/pyhanko-contract-fr-signed.pdf", "ranges=1-2;z")]
     [InlineData("vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf", "outline")]
