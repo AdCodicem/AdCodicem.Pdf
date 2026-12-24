@@ -23,10 +23,10 @@ public class StructureVeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutpu
 
         foreach (var file in TaggedVolume.Files)
         {
-            before.UnionWith((await _veraPdf.FailedUa1RulesAsync(file)).Keys);
+            before.UnionWith((await _veraPdf.FailedUaRulesAsync(file)).Keys);
         }
 
-        var after = await _veraPdf.FailedUa1RulesAsync(volume);
+        var after = await _veraPdf.FailedUaRulesAsync(volume);
 
         after.Keys.Where(rule => !before.Contains(rule)).Should().BeEmpty(
             $"the volume fails only what a part failed; it fails {string.Join("; ", after.Select(rule => $"{rule.Key}, {rule.Value}"))}");
@@ -46,8 +46,8 @@ public class StructureVeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutpu
                 stream, [.. Enumerable.Range(0, document.Pages.Count).Select(page => (PdfPageIndex)page)], cancellationToken: TestContext.Current.CancellationToken);
         }
 
-        var before = await _veraPdf.FailedUa1RulesAsync(Form);
-        var after = await _veraPdf.FailedUa1RulesAsync(copy);
+        var before = await _veraPdf.FailedUaRulesAsync(Form);
+        var after = await _veraPdf.FailedUaRulesAsync(copy);
 
         // 7.18.4-1 above all: each widget stays nested in its Form element, which the parent tree alone names.
         after.Keys.Where(rule => !before.ContainsKey(rule)).Should().BeEmpty(

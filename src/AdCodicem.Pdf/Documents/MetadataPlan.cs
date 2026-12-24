@@ -13,11 +13,17 @@ internal sealed class MetadataPlan
 
     private MetadataPlan() => Unwritten = new HashSet<int>(IO.SeededComparer.Instance);
 
-    public MetadataPlan(bool infoReplaced, PdfDictionary? info, PdfStream? packet, PdfObjectId packetTarget, IReadOnlySet<int> unwritten)
+    public MetadataPlan(bool infoReplaced, PdfDictionary? info, IReadOnlySet<int> unwritten)
     {
         Unwritten = unwritten;
         InfoReplaced = infoReplaced;
         Info = info;
+    }
+
+    /// <summary>Initializes a plan that writes <paramref name="packet"/> too, in place of <paramref name="packetTarget"/> (<see cref="PacketTarget"/>).</summary>
+    public MetadataPlan(bool infoReplaced, PdfDictionary? info, IReadOnlySet<int> unwritten, PdfStream packet, PdfObjectId packetTarget)
+        : this(infoReplaced, info, unwritten)
+    {
         Packet = packet;
         PacketTarget = packetTarget;
     }

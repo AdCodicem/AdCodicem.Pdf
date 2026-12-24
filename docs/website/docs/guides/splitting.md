@@ -80,11 +80,11 @@ A file already there stops the write before anything is written; pass `overwrite
 fails or is canceled keeps the parts written before, each whole; an archive is there only once it is whole. Check that your
 own code does the same with your streams: the one being written when a split fails is closed like the others.
 
-Each part reads the document's bookmarks, names, form and structure whole, so splitting a long tagged document a page at a
-time costs a lot. Past `PdfReaderLimits.MaxSplitCatalogEntries`, which a dense tagged document reaches from about 500 pages
-split so, `Analyze` or `Write` throws
-`PdfLimitExceededException`, and the parts written before stay as for any other failure; make larger parts, or, for a
-document you trust, raise the limit where you open it ([Reader limits](../reference/reader-limits.md)).
+The document's bookmarks, names, form and structure are read once for all the parts, but each part still goes over a form's
+fields, so splitting a long form a page at a time costs its pages times its fields. Past
+`PdfReaderLimits.MaxSplitCatalogEntries`, which a form of 20 fields a page reaches at about 3,500 pages split so, `Analyze` or
+`Write` throws `PdfLimitExceededException`, and the parts written before stay as for any other failure; make larger parts, or,
+for a document you trust, raise the limit where you open it ([Reader limits](../reference/reader-limits.md)).
 
 `WriteAsync` writes the same bytes through asynchronous writes.
 

@@ -97,15 +97,15 @@ internal sealed partial class PdfFileReader
         {
             if (_indexFull)
             {
-                _guard.Reach(PdfLimit.IndexEntries, null, IndexFullMessage(), _indexFullAt);
+                _guard.Reach(PdfLimit.IndexEntries, IndexFullMessage(), _indexFullAt);
             }
             else if (_rebuildReadsBoundedAt >= 0)
             {
-                _guard.Reach(PdfLimit.RebuildReads, null, RebuildReadsMessage(), _rebuildReadsReportedAt);
+                _guard.Reach(PdfLimit.RebuildReads, RebuildReadsMessage(), _rebuildReadsReportedAt);
             }
             else if (_headerLeftOutAt >= 0)
             {
-                _guard.Reach(PdfLimit.Object, null, HeaderLeftOutMessage(), _headerLeftOutAt);
+                _guard.Reach(PdfLimit.Object, HeaderLeftOutMessage(), _headerLeftOutAt);
             }
         }
         catch (PdfLimitExceededException exception)

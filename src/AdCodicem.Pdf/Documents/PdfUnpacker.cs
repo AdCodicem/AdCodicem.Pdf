@@ -66,7 +66,7 @@ public sealed class PdfUnpacker : IPdfUnpacker
     public PdfOperationReport Write(IPdfUnpackPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         var own = Own(plan, output);
-        return own.Report(own.Assembler.Write(own.Assembly, output, own.Settings, progress, cancellationToken));
+        return own.Report(own.Assembler.WriteUnder(own.Assembly, output, progress, cancellationToken, own.Settings));
     }
 
     /// <inheritdoc/>
@@ -74,7 +74,7 @@ public sealed class PdfUnpacker : IPdfUnpacker
     {
         // Refused at the call, not when the task is awaited.
         var own = Own(plan, output);
-        return Reported(own, own.Assembler.WriteAsync(own.Assembly, output, own.Settings, progress, cancellationToken));
+        return Reported(own, own.Assembler.WriteUnderAsync(own.Assembly, output, progress, cancellationToken, own.Settings));
     }
 
     private static PdfUnpackPlan Own(IPdfUnpackPlan plan, Stream output)

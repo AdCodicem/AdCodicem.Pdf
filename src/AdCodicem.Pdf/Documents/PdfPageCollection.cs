@@ -560,13 +560,13 @@ public sealed class PdfPageCollection : IPdfPageCollection
         var node = slot.Node >= 0 ? list.NodeAt(slot.Node) : PageList.Node.None;
         return new PdfPage(
             index,
-            slot.Id.Number > 0 ? slot.Id : null,
             page,
             new PdfPage.Inherited(
                 Value(list, page, PageList.InheritableKey.MediaBox, PdfName.MediaBox, node.MediaBox),
                 Value(list, page, PageList.InheritableKey.CropBox, PdfName.CropBox, node.CropBox),
                 Value(list, page, PageList.InheritableKey.Rotate, PdfName.Rotate, node.Rotate),
-                Value(list, page, PageList.InheritableKey.Resources, PdfName.Resources, node.Resources)));
+                Value(list, page, PageList.InheritableKey.Resources, PdfName.Resources, node.Resources)),
+            slot.Id.Number > 0 ? slot.Id : null);
     }
 
     /// <summary>

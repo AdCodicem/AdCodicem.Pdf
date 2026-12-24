@@ -77,11 +77,11 @@ public class WriterRefereeTests(RefereeContainer referee, RefereeOutput output)
 
                 writer.WriteStream(known, new PdfDictionary(), "0 0 m 100 100 l S\n"u8);
 
-                var data = writer.BeginStream(made, new PdfDictionary(), length: null, compress: false);
+                var data = writer.BeginStream(made, new PdfDictionary(), compress: false);
                 data.Write("1 0 0 1 10 10 cm\n"u8);
                 writer.EndStream();
 
-                data = writer.BeginStream(squeezed, new PdfDictionary(), length: null, compress);
+                data = writer.BeginStream(squeezed, new PdfDictionary(), compress);
 
                 for (var line = 0; line < 100; line++)
                 {

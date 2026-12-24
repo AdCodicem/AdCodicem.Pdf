@@ -620,7 +620,7 @@ public class ChangeSetTests
         changes.Count.Should().Be(3);
         changes.HighestNumber.Should().Be(4);
         changes.Changes().Should().Equal(
-            new PdfChange(new PdfObjectId(2), PdfChangeKind.Removed, null),
+            new PdfChange(new PdfObjectId(2), PdfChangeKind.Removed),
             new PdfChange(new PdfObjectId(3), PdfChangeKind.Changed, PdfInteger.Create(3)),
             new PdfChange(added.Id, PdfChangeKind.Added, PdfInteger.Create(40)));
     }

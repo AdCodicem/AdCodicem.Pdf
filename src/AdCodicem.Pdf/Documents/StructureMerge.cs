@@ -19,7 +19,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// <b>A document given as several parts.</b> What a document's structure holds is worked out once
 /// (<see cref="StructureIndex"/>), by the first of its parts copied, and shared by the others, each deriving from it what its
-/// own pages keep; it is let go once the document's last part is copied (#944).
+/// own pages keep; it is let go once the document's last part is copied (#944). The parts of a split, each a write of its
+/// own, share it too (<see cref="DocumentReads.Structure"/>).
 /// </para>
 /// <para>
 /// <b>What the parts share.</b> The parent tree's keys are given in the order the copy meets them, one run across the
@@ -257,8 +258,10 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
         if (!_indexes.TryGetValue(origin, out var index))
         {
-            index = StructureIndex.Build(part.Copier, part.Source.Catalog);
+            // The parts of a split are each a write of its own, of the one document: the first builds what they share.
+            index = output.Settings.Reads?.Structure ?? StructureIndex.Build(part.Copier, part.Source.Catalog);
             _indexes.Add(origin, index);
+            output.Settings.Reads?.Structure = index;
         }
 
         _current = new StructurePart(this, part, output, index);

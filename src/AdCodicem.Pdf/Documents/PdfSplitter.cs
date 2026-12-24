@@ -16,9 +16,6 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 public sealed class PdfSplitter : IPdfSplitter
 {
-    /// <summary>The most entries of each of <see cref="CatalogCodes"/> a part's report lists.</summary>
-    private const int MaxListed = 10;
-
     /// <summary>
     /// The most entries the parts' reports list in all of <see cref="CatalogCodes"/>, and the most they list of the others: past
     /// it, an entry counts those of a code, so that a small file of many pages, whose every part meets the same faults, does not
@@ -127,7 +124,7 @@ public sealed class PdfSplitter : IPdfSplitter
 
             try
             {
-                (signatures, version) = PageAssemblyWriter.Inspect(source, pages, form, reads, p, found.Count > 1, needed, settings, monitor);
+                (signatures, version) = PageAssemblyWriter.Inspect(source, pages, reads, p, found.Count > 1, settings, monitor, form, needed);
                 Collect(source, links, p, found[p], monitor);
             }
             finally
@@ -322,7 +319,7 @@ public sealed class PdfSplitter : IPdfSplitter
                 }
 
                 await target.CompleteAsync(part, stream, async).ConfigureAwait(false);
-                results[part.Index] = new PdfSplitPartResult(part, written.BytesWritten, Report(written, plan.Document, from, carries ? 0 : attached, ref room));
+                results[part.Index] = new PdfSplitPartResult(part, written.BytesWritten, Report(written, plan.Document, from, carries ? 0 : attached, reads.Unlisted, ref room));
                 from = (plan.Document.Diagnostics.Count, plan.Document.Diagnostics.SuppressedCount);
 
                 if (share is not null)
@@ -526,7 +523,7 @@ public sealed class PdfSplitter : IPdfSplitter
         document.Attachments.Count(static attachment => attachment.Level == PdfAttachmentLevel.Document);
 
     /// <summary>Gives a part's report: what the write reports, the diagnostics raised since <paramref name="from"/>, the writer's.</summary>
-    private static PdfOperationReport Report(PdfSaveResult written, PdfDocument document, (int Count, int Suppressed) from, int leftOut, ref (int Catalog, int Own) room)
+    private static PdfOperationReport Report(PdfSaveResult written, PdfDocument document, (int Count, int Suppressed) from, int leftOut, Dictionary<PdfOperationCode, int> unlisted, ref (int Catalog, int Own) room)
     {
         var raised = document.Diagnostics;
         var diagnostics = new List<PdfOperationDiagnostic>();
@@ -541,7 +538,7 @@ public sealed class PdfSplitter : IPdfSplitter
             diagnostics.Add(new PdfOperationDiagnostic(diagnostic));
         }
 
-        var entries = Shortened(written.Report.Entries, ref room);
+        var entries = Shortened(written.Report.Entries, unlisted, ref room);
 
         if (leftOut > 0)
         {
@@ -555,11 +552,11 @@ public sealed class PdfSplitter : IPdfSplitter
 
     /// <summary>
     /// Gives <paramref name="entries"/> with the first of those that say what of the whole document's catalog the part does not
-    /// hold, and one counting the others: each part leaves out what every other holds, so that a volume of ten thousand pages
+    /// hold, and one counting the others, <paramref name="unlisted"/> among them: each part leaves out what every other holds, so that a volume of ten thousand pages
     /// and as many bookmarks, split by page, would keep a hundred million entries. All are listed as far as
     /// <paramref name="room"/>, what is left of <see cref="MaxReported"/>, allows.
     /// </summary>
-    private static List<PdfOperationEntry> Shortened(IReadOnlyList<PdfOperationEntry> entries, ref (int Catalog, int Own) room)
+    private static List<PdfOperationEntry> Shortened(IReadOnlyList<PdfOperationEntry> entries, Dictionary<PdfOperationCode, int> unlisted, ref (int Catalog, int Own) room)
     {
         var kept = new List<PdfOperationEntry>();
         var codes = new Dictionary<PdfOperationCode, (int Listed, int Left)>();
@@ -570,7 +567,7 @@ public sealed class PdfSplitter : IPdfSplitter
             var catalog = CatalogCodes.Contains(entry.Code);
             ref var rest = ref catalog ? ref room.Catalog : ref room.Own;
 
-            if (rest > 0 && (listed < MaxListed || !catalog))
+            if (rest > 0 && (listed < DocumentReads.MaxListed || !catalog))
             {
                 kept.Add(entry);
                 rest--;
@@ -582,6 +579,12 @@ public sealed class PdfSplitter : IPdfSplitter
             }
 
             codes[entry.Code] = (listed, left);
+        }
+
+        // A code counted without its entries has the first of them in the list already.
+        foreach (var (code, more) in unlisted)
+        {
+            codes[code] = codes[code] with { Left = codes[code].Left + more };
         }
 
         foreach (var (code, (listed, left)) in codes)

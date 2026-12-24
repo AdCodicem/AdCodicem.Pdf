@@ -155,10 +155,10 @@ internal sealed class AttachmentsMerge(bool documentFiles) : CatalogMerge
     /// writes, as the parts are copied: the signed-part policy lists so each original it attaches.
     /// </summary>
     /// <param name="part">The part the file belongs to, counted from 0.</param>
-    /// <param name="reported">The part a report entry names: null where the document has one.</param>
     /// <param name="key">The key the file is to be held under.</param>
     /// <param name="fileSpecification">The file specification, an object of the output.</param>
-    public void Add(int part, int? reported, PdfString key, PdfObjectId fileSpecification)
+    /// <param name="reported">The part a report entry names: none where the document has one.</param>
+    public void Add(int part, PdfString key, PdfObjectId fileSpecification, int? reported = null)
     {
         ArgumentNullException.ThrowIfNull(key);
         _ = _held.Add(key.ToText());
@@ -171,7 +171,7 @@ internal sealed class AttachmentsMerge(bool documentFiles) : CatalogMerge
     /// </summary>
     public void Associate(PdfString key, PdfObjectId fileSpecification)
     {
-        Add(int.MaxValue, null, key, fileSpecification);
+        Add(int.MaxValue, key, fileSpecification);
         _associated.Add(PdfObjectCopier.Own(fileSpecification));
     }
 

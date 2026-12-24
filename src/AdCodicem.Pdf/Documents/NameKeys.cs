@@ -31,7 +31,8 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// </remarks>
 /// <param name="held">The text of every key any part holds, the keys of entries left out included.</param>
-internal sealed class NameKeys(HashSet<string> held)
+/// <param name="reads">What counts each suffix tried, where a split's parts share <paramref name="held"/>; null for another merge.</param>
+internal sealed class NameKeys(HashSet<string> held, DocumentReads? reads = null)
 {
     /// <summary>
     /// The characters, each a byte, PDFDocEncoding reads as themselves: every code from 00 to FF but its eight accents
@@ -80,6 +81,7 @@ internal sealed class NameKeys(HashSet<string> held)
             var candidate = Suffixed(key, text, suffix);
             suffix++;
             var written = candidate.ToText();
+            reads?.CountDestination(written.Length);
 
             if (!held.Contains(written) && _given.Add(written))
             {

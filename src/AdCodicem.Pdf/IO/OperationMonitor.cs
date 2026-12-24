@@ -34,6 +34,13 @@ internal struct OperationMonitor
     public OperationMonitor(IProgress<PdfProgress>? progress, CancellationToken cancellationToken, long cancelAtCheck = 0)
         : this(cancelAtCheck, cancellationToken) => _progress = progress;
 
+    /// <summary>Initializes a monitor over a caller's token, which reports no progress.</summary>
+    /// <param name="cancellationToken">The token checked once a unit of work.</param>
+    public OperationMonitor(CancellationToken cancellationToken)
+        : this(0, cancellationToken)
+    {
+    }
+
     /// <summary>Initializes a monitor that reports no progress.</summary>
     private OperationMonitor(long cancelAtCheck, CancellationToken cancellationToken)
     {

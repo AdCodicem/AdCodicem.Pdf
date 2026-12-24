@@ -199,7 +199,6 @@ internal sealed class StreamDataCheck
         _budget.Reported = true;
         guard.Reach(
             PdfLimit.ContentCheck,
-            diagnostics: null,
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"The validation's content rules read and decoded {CountText.Bytes(Weighed)} of the document's streams; the {CountText.Of(left, "stream", "streams")} from object {id.Number} on {(left == 1 ? "was" : "were")} not checked."),

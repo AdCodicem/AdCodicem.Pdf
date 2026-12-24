@@ -14,7 +14,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// <para>
 /// <b>Analysis.</b> Each part's named destinations are read — the name tree's strings, then <c>/Dests</c>'s names, a key met
-/// twice kept at its first —, and each lands through the part's page map (<see cref="DestinationMap"/>): one whose page is not
+/// twice kept at its first; once for all the parts of a split (<see cref="DestinationIndex"/>) —, and each lands through the part's page map (<see cref="DestinationMap"/>): one whose page is not
 /// copied is left out and reported. Once every part is analyzed, every key kept is given the key it is written under
 /// (<see cref="NameKeys"/>): the first part in plan order keeps its own, whatever the base, a later key whose text collides
 /// with one given is renamed in its own
@@ -47,10 +47,16 @@ internal sealed class DestinationsMerge : CatalogMerge
     private readonly List<(int Start, int End)> _parts = [];
 
     /// <summary>The text of every named destination any part holds, those left out included, until the keys are given.</summary>
-    private readonly HashSet<string> _held = new(StringComparer.Ordinal);
+    private HashSet<string> _held = new(StringComparer.Ordinal);
     private readonly List<(PdfString Key, PdfObject Value)> _tree = [];
     private readonly OutlineAssembly _outlines = new();
     private bool _given;
+
+    /// <summary>Whether the part of a split claims PDF/UA-2, which <see cref="Structural"/> writes for; null until it is asked.</summary>
+    private bool? _claimsPdfUA2;
+
+    /// <summary>The structure element a destination to each page names, by the page, once looked for; null for none.</summary>
+    private readonly Dictionary<int, PdfObjectId?> _elements = new(SeededComparer.Instance);
 
     /// <summary>The caller's outline, which the document is written with in place of the parts'; null for theirs.</summary>
     private OwnOutline? _own;
@@ -70,6 +76,12 @@ internal sealed class DestinationsMerge : CatalogMerge
 
     /// <summary>The text of each key of <see cref="_keptDests"/>, which no destination of the pages inserted is given.</summary>
     private readonly List<string> _keptKeys = [];
+
+    /// <summary>
+    /// Gets why the output does not keep a PDF/UA-2 claim: a destination made for another part's links names no structure
+    /// element; null where none does. Known once every part is collected.
+    /// </summary>
+    public string? PdfUA2Break { get; private set; }
 
     /// <inheritdoc/>
     public override bool Owns(PdfName key) => key == PdfName.Dests || key == PdfName.Outlines || key == OpenAction;
@@ -94,15 +106,21 @@ internal sealed class DestinationsMerge : CatalogMerge
             _baseOrigin = part.Origin;
         }
 
+        var reads = output.Settings.Reads;
+        var index = reads is null ? null : reads.Destinations ??= DestinationIndex.Read(document, part.Catalog, list, reads.Indexes);
         var map = part.IsOrigin
-            ? new DestinationMap(document.Reader, list, new DestinationMap.Document(list, Pages(part, list, output), output.Settings.Reads?.Indexes), output.Entries, part.Reported) { CrossPart = output.Settings.CrossPart }
+            ? new DestinationMap(document.Reader, list, new DestinationMap.Document(list, Pages(part, list, output), index?.Whole.Indexes) { Whole = index?.Whole }, output.Entries, part.Reported) { CrossPart = output.Settings.CrossPart }
             : new DestinationMap(document.Reader, list, _maps[part.Origin].Shared, output.Entries, part.Reported);
         _maps.Add(map);
-        output.Settings.Reads?.Indexes = map.Shared.Indexes;
+        reads?.Indexes = map.Shared.Indexes;
         var start = _candidates.Count;
         var considered = new Dictionary<PdfObjectId, (bool Explicitly, Landing Landing)>();
 
-        if (part.IsOrigin && part.Catalog.GetDictionary(PdfName.Names) is { } names && names.GetRaw(PdfName.Dests) is { } tree)
+        if (index is not null)
+        {
+            Take(part, map, index, considered, output);
+        }
+        else if (part.IsOrigin && part.Catalog.GetDictionary(PdfName.Names) is { } names && names.GetRaw(PdfName.Dests) is { } tree)
         {
             foreach (var (key, value) in NameTreeReader.Read(document, tree, PdfName.Dests))
             {
@@ -111,7 +129,7 @@ internal sealed class DestinationsMerge : CatalogMerge
             }
         }
 
-        if (part.IsOrigin && part.Catalog.GetDictionary(PdfName.Dests) is { } dests)
+        if (index is null && part.IsOrigin && part.Catalog.GetDictionary(PdfName.Dests) is { } dests)
         {
             // The document pages are inserted into keeps its /Dests as it is, which its links name as they did: its keys are
             // taken, so that a destination of the pages inserted is renamed rather than shadow one, and written nowhere else.
@@ -130,8 +148,10 @@ internal sealed class DestinationsMerge : CatalogMerge
         // What the links of a split's other parts lead to in this one, under names the document does not give.
         foreach (var (name, destination) in output.Settings.CrossPart?.Created ?? [])
         {
+            // Recorded under no name of the document's: a link of this part that names one the document lacks goes nowhere.
             var value = OpenActionReader.Written(destination, PdfInteger.Create(destination.Page.Value));
-            Consider(part, map, name, DestinationMap.Key(name), value, considered, output);
+            var key = DestinationMap.Key(name);
+            _candidates.Add(new Candidate(part.Index, part.Reported, name, key, key, name, value) { Created = destination });
         }
 
         _parts.Add((start, _candidates.Count));
@@ -234,7 +254,7 @@ internal sealed class DestinationsMerge : CatalogMerge
     /// <remarks>The part's outline is written a few items a step: a large one would otherwise sit whole in a deferred writer.</remarks>
     public override IEnumerable<bool> Collecting(CatalogPart part, CatalogOutput output)
     {
-        var map = CollectNames(part);
+        var map = CollectNames(part, output);
 
         // The caller's outline is written once, with the first part.
         var items = _own is null ? _outlines.Write(part, output) : part.Source.Index == 0 ? _own.Write(output, KeyFor) : [];
@@ -256,7 +276,7 @@ internal sealed class DestinationsMerge : CatalogMerge
     }
 
     /// <summary>Adds the named destinations <paramref name="part"/> keeps to the output's tree, and gives its map.</summary>
-    private DestinationMap CollectNames(in CatalogPart part)
+    private DestinationMap CollectNames(in CatalogPart part, CatalogOutput output)
     {
         var source = part.Source;
         var map = _maps[source.Index];
@@ -268,7 +288,8 @@ internal sealed class DestinationsMerge : CatalogMerge
         {
             source.Document.Reader.Monitor.Check();
             var candidate = _candidates[i];
-            var value = candidate.Value ?? Again(reread!, candidate);
+            var value = candidate.Created is { } created ? Structural(part, map, created, candidate.Value!, output)
+                : candidate.Value ?? Again(reread!, candidate);
             _tree.Add((candidate.WrittenKey ?? candidate.Key, Value(value, map, part, values)));
         }
 
@@ -281,6 +302,80 @@ internal sealed class DestinationsMerge : CatalogMerge
     /// included: it lets go of what it read the part through only once the copier wrote its last object.
     /// </remarks>
     public override void Release(in CatalogPart part) => _maps[part.Source.Index].Detach();
+
+    /// <summary>
+    /// Gives <paramref name="value"/>, that of a destination made for the links of a split's other parts, as a part that claims
+    /// PDF/UA-2 is to hold it: with a structure destination (<c>/SD</c>) to an element that has content on its page. Where
+    /// there is none it can name, the claim does not hold (<see cref="PdfUA2Break"/>).
+    /// </summary>
+    /// <remarks>
+    /// ISO 14289-2, 8.8, as veraPDF's PDF/UA-2 profile states it — the standard itself was not at hand —: "All destinations whose
+    /// target lies within the current document shall be structure destinations". The profile's tests follow links, bookmarks and the open action, not a name that nothing in
+    /// its own file uses, so that veraPDF passes a part without this. A link that opens another file is not one.
+    /// </remarks>
+    private PdfObject Structural(in CatalogPart part, DestinationMap map, PdfDestination created, PdfObject value, CatalogOutput output)
+    {
+        var reads = output.Settings.Reads;
+        _claimsPdfUA2 ??= reads?.Metadata?.Packet is { } packet && ConformanceClaims.Of(packet).PdfUAPart == 2;
+
+        if (_claimsPdfUA2 == false)
+        {
+            return value;
+        }
+
+        if (!_elements.TryGetValue(created.Page.Value, out var element))
+        {
+            element = reads?.Structure is { } structure ? ElementOn(part, structure, map.Shared.Pages, created.Page) : null;
+            _elements.Add(created.Page.Value, element);
+        }
+
+        if (element is { } id)
+        {
+            var entry = new PdfDictionary(2);
+            entry.Set(D, value);
+            entry.Set(Sd, OpenActionReader.Written(created, new PdfReference(id, part.Source.Document.ObjectSource)));
+            return entry;
+        }
+
+        PdfUA2Break ??= string.Create(CultureInfo.InvariantCulture, $"a link of another part leads to page {created.Page.Value} of the document, on which no structure element a destination can name has content (ISO 14289-2, 8.8)");
+        return value;
+    }
+
+    /// <summary>
+    /// Gives the element a destination to page <paramref name="page"/> names: the first that has content there and none on the page
+    /// before, where the part holds that one (<paramref name="held"/>) and a viewer may take the element to begin; or else the
+    /// first that has some; null for none.
+    /// </summary>
+    private static PdfObjectId? ElementOn(
+        in CatalogPart part, StructureIndex structure, IReadOnlyDictionary<PdfObjectId, PdfObjectId> held, PdfPageIndex page)
+    {
+        var pages = part.Source.Document.Pages.Listed();
+        var items = structure.ContentOn(pages[page.Value].Id);
+        var before = page.Value > 0 && held.ContainsKey(pages[page.Value - 1].Id) ? structure.ContentOn(pages[page.Value - 1].Id) : [];
+        var begun = new HashSet<int>(SeededComparer.Instance);
+        PdfObjectId? first = null;
+
+        foreach (var item in before)
+        {
+            _ = begun.Add(item.Node);
+        }
+
+        foreach (var item in items)
+        {
+            if (part.Copier.WritesElement(structure.IdOf(item.Node)) && !begun.Contains(item.Node))
+            {
+                return structure.IdOf(item.Node);
+            }
+
+            // An element written in its parent has no number a destination could name: the parent stands for it.
+            for (var node = item.Node; first is null && node >= 0; node = structure.ParentOf(node))
+            {
+                first = part.Copier.WritesElement(structure.IdOf(node)) ? structure.IdOf(node) : null;
+            }
+        }
+
+        return first;
+    }
 
     /// <summary>The value <paramref name="candidate"/> had when analyzed, as read again: refused when the part changed since.</summary>
     private static PdfObject Again(Dictionary<(bool Name, string Text), PdfObject> reread, Candidate candidate) =>
@@ -393,6 +488,54 @@ internal sealed class DestinationsMerge : CatalogMerge
     }
 
     /// <summary>
+    /// Takes in the named destinations a part of a split keeps, those of <paramref name="index"/> that lead to its pages, and
+    /// reports the others: the first, and how many more.
+    /// </summary>
+    private void Take(
+        in CatalogSource part,
+        DestinationMap map,
+        DestinationIndex index,
+        Dictionary<PdfObjectId, (bool Explicitly, Landing Landing)> considered,
+        CatalogOutput output)
+    {
+        var reads = output.Settings.Reads!;
+        var kept = index.Pages.Of(map.Shared.Pages.Keys);
+        kept.Sort();
+        _held = index.Texts;
+
+        foreach (var at in kept)
+        {
+            part.Document.Reader.Monitor.Check();
+            Taken(part, index.Entries[at]);
+        }
+
+        var left = index.Entries.Count - kept.Count;
+        var next = 0;
+        var listed = 0;
+
+        for (var at = 0; left > 0 && listed < DocumentReads.MaxListed; at++)
+        {
+            if (next < kept.Count && kept[next] == at)
+            {
+                next++;
+                continue;
+            }
+
+            Taken(part, index.Entries[at]);
+            left--;
+            listed++;
+        }
+
+        reads.CountUnlisted(PdfOperationCode.NamedDestinationRemoved, left);
+
+        void Taken(in CatalogSource source, DestinationIndex.Entry entry)
+        {
+            reads.CountDestination(entry.Key.Length + entry.Text);
+            Consider(source, map, entry.Name, entry.Key, entry.Value, considered, output);
+        }
+    }
+
+    /// <summary>
     /// Takes in a named destination of a part, <paramref name="name"/> its key as the source holds it and
     /// <paramref name="key"/> its bytes: kept where it lands, left out and reported where it does not. A value the source
     /// holds as an object of its own, which many keys may name, is looked at once (<paramref name="considered"/>). An entry
@@ -415,23 +558,7 @@ internal sealed class DestinationsMerge : CatalogMerge
         var written = name as PdfString ?? new PdfString(Encoding.Latin1.GetBytes(key));
         var text = NameKeys.TextOf(key);
         _ = _held.Add(text);
-        PdfObjectId? shared = null;
-
-        if (value is not PdfReference reference || !map.TryRecall(reference, considered, out shared, out var looked))
-        {
-            // The destination a value names by /D is looked at through the map, once however many values name it.
-            var read = value is PdfReference held ? map.Chain.Value(held, shared) : value;
-            var destination = read is PdfDictionary dictionary ? dictionary.GetRaw(D) : read;
-            var isExplicit = map.IsExplicit(destination);
-            looked = (isExplicit, isExplicit ? map.Resolve(destination) : new Landing(DestinationFate.Missing));
-
-            if (value is PdfReference kept)
-            {
-                ReferenceChain.Remember(kept, considered, shared, looked);
-            }
-        }
-
-        var (explicitly, landing) = looked;
+        var (explicitly, landing) = map.Look(value, considered);
 
         if (keptAsIs)
         {
@@ -469,7 +596,7 @@ internal sealed class DestinationsMerge : CatalogMerge
     /// <summary>Gives every named destination kept the key it is written under, once every part is analyzed.</summary>
     private void Give(CatalogOutput output)
     {
-        var keys = new NameKeys(_held);
+        var keys = new NameKeys(_held, output.Settings.Reads);
 
         // The keys of the document pages are inserted into stay its own: what it holds names them as they are.
         foreach (var text in _keptKeys)
@@ -499,8 +626,7 @@ internal sealed class DestinationsMerge : CatalogMerge
         }
 
         // The texts were needed only to give the keys: the write holds none of them from here on.
-        _held.Clear();
-        _held.TrimExcess();
+        _held = [];
     }
 
     /// <summary>Gives what names the destination whose name in the output reads as <paramref name="text"/>: its key, or the text for none.</summary>
@@ -577,5 +703,8 @@ internal sealed class DestinationsMerge : CatalogMerge
     {
         /// <summary>Gets or sets the key the destination is renamed to, where it collides; null where it keeps its own.</summary>
         public PdfString? WrittenKey { get; set; }
+
+        /// <summary>Gets where it leads, for one made for the links of a split's other parts; null for one of the document's.</summary>
+        public PdfDestination? Created { get; init; }
     }
 }

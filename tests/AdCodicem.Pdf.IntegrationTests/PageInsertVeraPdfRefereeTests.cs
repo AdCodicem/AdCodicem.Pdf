@@ -24,10 +24,10 @@ public class PageInsertVeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutp
 
         foreach (var file in TaggedVolume.Files)
         {
-            before.UnionWith((await _veraPdf.FailedUa1RulesAsync(file)).Keys);
+            before.UnionWith((await _veraPdf.FailedUaRulesAsync(file)).Keys);
         }
 
-        var after = await _veraPdf.FailedUa1RulesAsync(edited);
+        var after = await _veraPdf.FailedUaRulesAsync(edited);
 
         after.Keys.Where(rule => !before.Contains(rule)).Should().BeEmpty(
             $"the document fails only what one of the three failed; it fails {string.Join("; ", after.Select(rule => $"{rule.Key}, {rule.Value}"))}");

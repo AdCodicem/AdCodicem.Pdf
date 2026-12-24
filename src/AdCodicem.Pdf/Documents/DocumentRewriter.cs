@@ -806,7 +806,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         }
         else if (dropVersion)
         {
-            _writer.WriteDictionary(id, catalog, [new(PdfName.Version, null)], this, _objectStreams);
+            _writer.WriteDictionary(id, catalog, [PdfWriter.Without(PdfName.Version)], this, _objectStreams);
         }
         else
         {

@@ -200,7 +200,7 @@ public sealed class PdfAssembler : IPdfAssembler
             // parts has its form searched once, and what the search of its pages reads shared by its parts; the plan
             // keeps the signatures found, not what was read.
             var (form, reads) = !owned && _searches.TryGetValue(document, out var search) ? search : (null, new PartSignatures.Reads());
-            var (signatures, version) = PageAssemblyWriter.Inspect(document, pages, form, reads, p, _several, version: null, _signing, _monitor);
+            var (signatures, version) = PageAssemblyWriter.Inspect(document, pages, reads, p, _several, _signing, _monitor, form);
 
             if (!owned)
             {
@@ -213,8 +213,8 @@ public sealed class PdfAssembler : IPdfAssembler
             _signatures.Add(signatures);
             _versions.Add(version);
             _analyzed.Add(owned
-                ? new PdfAssemblyPlan.Analyzed(0, diagnostics.SuppressedCount, 0, file, [.. diagnostics], image?.Findings ?? [])
-                : new PdfAssemblyPlan.Analyzed(from, suppressed, document.ChangeVersion, File: null, Raised: [], Findings: []));
+                ? new PdfAssemblyPlan.Analyzed(0, diagnostics.SuppressedCount, 0, [.. diagnostics], image?.Findings ?? [], file)
+                : new PdfAssemblyPlan.Analyzed(from, suppressed, document.ChangeVersion, Raised: [], Findings: []));
             _monitor.Advance(PageCount);
         }
 
@@ -301,10 +301,10 @@ public sealed class PdfAssembler : IPdfAssembler
     /// <exception cref="IOException">A part's file cannot be read, or ended before a stream's data: it changed since.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public PdfOperationReport Write(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
-        Write(plan, output, null, progress, cancellationToken);
+        WriteUnder(plan, output, progress, cancellationToken);
 
     /// <summary>Writes the document <paramref name="plan"/> makes, that of a portfolio where <paramref name="unpacking"/> says what it asks.</summary>
-    internal PdfOperationReport Write(IPdfAssemblyPlan plan, Stream output, UnpackSettings? unpacking, IProgress<PdfProgress>? progress, CancellationToken cancellationToken)
+    internal PdfOperationReport WriteUnder(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress, CancellationToken cancellationToken, UnpackSettings? unpacking = null)
     {
         var own = Own(plan, output);
         var read = new Read[own.Parts.Count];
@@ -329,10 +329,10 @@ public sealed class PdfAssembler : IPdfAssembler
     /// </summary>
     /// <returns>The task of the write, whose result is <see cref="Write(IPdfAssemblyPlan, Stream, IProgress{PdfProgress}?, CancellationToken)"/>'s report; it fails as <see cref="Write(IPdfAssemblyPlan, Stream, IProgress{PdfProgress}?, CancellationToken)"/> throws.</returns>
     public ValueTask<PdfOperationReport> WriteAsync(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
-        WriteAsync(plan, output, null, progress, cancellationToken);
+        WriteUnderAsync(plan, output, progress, cancellationToken);
 
-    /// <summary>Writes the document <paramref name="plan"/> makes as <see cref="Write(IPdfAssemblyPlan, Stream, UnpackSettings?, IProgress{PdfProgress}?, CancellationToken)"/> does, asynchronously.</summary>
-    internal ValueTask<PdfOperationReport> WriteAsync(IPdfAssemblyPlan plan, Stream output, UnpackSettings? unpacking, IProgress<PdfProgress>? progress, CancellationToken cancellationToken)
+    /// <summary>Writes the document <paramref name="plan"/> makes as <see cref="WriteUnder"/> does, asynchronously.</summary>
+    internal ValueTask<PdfOperationReport> WriteUnderAsync(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress, CancellationToken cancellationToken, UnpackSettings? unpacking = null)
     {
         // Refused at the call, not when the task is awaited.
         var own = Own(plan, output);
@@ -443,7 +443,7 @@ public sealed class PdfAssembler : IPdfAssembler
                 var analyzed = own.Read[p];
                 read[p] = read[origin];
                 read[p].Keep(analyzed.Raised, analyzed.Suppressed);
-                parts[p] = new PageAssemblyWriter.Part(null, own.Pages[p], options.Title, Placement(options), () => Reopen(expected, analyzed, own.ReaderOptions, index, read[index], plan, cancellationToken), origin);
+                parts[p] = PageAssemblyWriter.Part.Reopened(() => Reopen(expected, analyzed, own.ReaderOptions, index, read[index], plan, cancellationToken), own.Pages[p], options.Title, Placement(options), origin);
             }
         }
 
@@ -692,7 +692,7 @@ public sealed class PdfAssembler : IPdfAssembler
                 return new Opened(new PdfReader(options).Open(file.Path, cancellationToken: cancellationToken), true);
 
             case PdfStreamFactory { OpenSource: { } source }:
-                return new Opened(new PdfReader(options).Open(source(), ownsSource: true, null, cancellationToken), true);
+                return new Opened(new PdfReader(options).Open(source(), ownsSource: true, cancellationToken: cancellationToken), true);
 
             case PdfStreamFactory streams:
                 var stream = streams.Open() ?? throw new InvalidOperationException("A part's stream factory gave no stream.");

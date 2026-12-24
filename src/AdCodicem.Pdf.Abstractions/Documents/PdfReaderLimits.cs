@@ -699,12 +699,13 @@ public sealed record PdfReaderLimits
     /// <summary>
     /// Gets the most entries of a document the parts of a split read, all parts together, as they are analyzed and again as they
     /// are written. Defaults to 100 million:
-    /// each part reads the catalog whole, so that a document of 100,000 pages and as many bookmarks, split a page at a time,
-    /// would be read for hours. At <see cref="int.MaxValue"/> it bounds nothing.
+    /// each part goes over every field of the form and reads some of the catalog's lists whole, so that a document of 100,000
+    /// pages and as many fields, split a page at a time, would be read for hours. At <see cref="int.MaxValue"/> it bounds nothing.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The work is counted in entries: a bookmark, a named destination, a form field or a structure element takes one or two;
+    /// The work is counted in entries: a bookmark, a named destination, a form field or a structure element takes one or two
+    /// where it is read, once for all the parts, and a field a quarter each time a part goes over it;
     /// 256 bytes of objects parsed again take one, and so do 64 bytes of metadata and a kilobyte of data decoded, hashed or
     /// copied, or 64 bytes of compressed data each time they are inflated. A document of 10,000 pages split a page at a time is so allowed about 10,000 a part.
     /// </para>

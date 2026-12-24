@@ -233,7 +233,7 @@ of section 3.2 is its only output:
   version it needs — and returns an immutable plan bound to the bytes it read; `Write` opens each part for the catalog
   merges' analysis, then again, in plan order, and hands it to `PageAssemblyWriter`, one part open at a time. Memory follows the heaviest page's closure, plus a number
   per object copied and a key per object shared, never the parts' sizes.
-- **Image files** become pages through `Images/`: a container parser a format (`JpegContainer`, `Jpeg2000Container`, `PngContainer`) reads the
+- **Image files** become pages through `Images/`: a container parser a format (`JpegContainer`, `Jpeg2000Container`, `TiffContainer`, `PngContainer`) reads the
   headers, `ImagePageGeometry` lays the page out, and `ImageDocumentBuilder` writes the text of a small PDF file around the
   image, whose data stays in the image file (`ImageDocumentSource`). The reader opens it as any document, so an image part
   takes the assembler's one path: copied a piece at a time, deduplicated, reported. No image is decoded, but one no stream holds as its
@@ -243,8 +243,10 @@ of section 3.2 is its only output:
   give each part's pages, names the parts and reads what each loses; `Write` hands each to `PageAssemblyWriter` as an
   assembly of one part, in turn, into the stream a `SplitTarget` opens. What a copy reads of every page of the document is
   read once and kept from a part to the next (`DocumentReads`); where each part's links lead in the others is found before any
-  is written (`CrossPartTargets`), for a part may be written before one that links to it; the catalog — the outline, the names, the form, the
-  structure — is read whole for each part, what the parts read of it all together under `MaxSplitCatalogEntries`.
+  is written (`CrossPartTargets`), for a part may be written before one that links to it; the
+  outline, the names, the form's fields and the structure are read once, each part taking what leads to its pages
+  (`OutlineIndex`, `DestinationIndex`, `StructureIndex`), what the parts read of the catalog all together under
+  `MaxSplitCatalogEntries`.
 - **`PageAssemblyWriter`** reserves every number the catalog and the page tree need before a page is copied — the
   catalog, then a fresh `BalancedPageTree` of at most 32 kids a node, then the pages in order —: that reservation is the
   **page map**, source page to target page, so that a reference to a later page needs no second pass, and a reference to

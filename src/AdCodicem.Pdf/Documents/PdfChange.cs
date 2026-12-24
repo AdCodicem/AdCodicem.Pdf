@@ -9,4 +9,4 @@ namespace AdCodicem.Pdf.Documents;
 /// </param>
 /// <param name="Kind">What the change does.</param>
 /// <param name="Value">The object's new value; null for <see cref="PdfChangeKind.Removed"/>.</param>
-internal readonly record struct PdfChange(PdfObjectId Id, PdfChangeKind Kind, PdfObject? Value);
+internal readonly record struct PdfChange(PdfObjectId Id, PdfChangeKind Kind, PdfObject? Value = null);

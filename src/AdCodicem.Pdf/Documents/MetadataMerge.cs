@@ -21,8 +21,9 @@ namespace AdCodicem.Pdf.Documents;
 /// for PDF/UA and PDF/A's level <c>a</c>, when every part is tagged — a
 /// structure tree and <c>/MarkInfo /Marked true</c> — and the output carries a structure too, pages inserted in place
 /// whose structure the policy leaves out counting as untagged, as the document keeps its own; when the version written is
-/// one the standard's part admits: PDF 1.7 at most for PDF/A-1 to PDF/A-3 and for PDF/UA-1; and for PDF/UA, when the
-/// settling of the two forms leaves the packet the title it held. A claim removed takes all the properties of its schema
+/// one the standard's part admits: PDF 1.7 at most for PDF/A-1 to PDF/A-3 and for PDF/UA-1; for PDF/UA, when the
+/// settling of the two forms leaves the packet the title it held; and for PDF/UA-2, when every destination a split made for
+/// another part's links names an element (<see cref="DestinationsMerge.PdfUA2Break"/>). A claim removed takes all the properties of its schema
 /// with it. M06 never repairs conformance: a claim the input already broke is kept while the merge breaks nothing more. A
 /// standard the base claims and the caller's packet claims none of is not carried, reported alike — a claim a scan finds in
 /// a base's packet that does not parse included.
@@ -52,7 +53,7 @@ namespace AdCodicem.Pdf.Documents;
 /// its save does.
 /// </para>
 /// </remarks>
-internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentMerge layers, AttachmentsMerge attachments, PdfStructurePolicy structure) : CatalogMerge
+internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentMerge layers, AttachmentsMerge attachments, DestinationsMerge destinations, PdfStructurePolicy structure) : CatalogMerge
 {
     private static readonly PdfName Marked = PdfName.Get("Marked");
     private static readonly PdfName Xml = PdfName.Get("XML");
@@ -153,11 +154,19 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
 
         if (catalog.Get(PdfName.Metadata) is PdfStream stream)
         {
-            var bytes = ConformanceClaims.Decode(stream, out var whole);
-            part.Document.SplitReads?.CountMetadata(bytes.Length);
-            var reason = "its data does not decode whole";
+            // The parts of a split are each a write of its own, of the one document: the first reads the packet for them all.
+            var reads = output.Settings.Reads;
 
-            if ((whole ? XmpPacketReader.Read(bytes.Span, out reason) : null) is { } packet)
+            if (reads?.Metadata is { } shared)
+            {
+                // Read once, and gone over again: a part settles the packet, and may write it anew.
+                reads.CountData(shared.Bytes.Length);
+            }
+
+            var read = reads?.Metadata ?? Read.Of(part.Document, stream);
+            reads?.Metadata = read;
+
+            if (read.Packet is { } packet)
             {
                 _baseClaims = ConformanceClaims.Of(packet);
 
@@ -167,14 +176,14 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
                 }
                 else if (_baseClaims != ConformanceClaims.None || Settles(output))
                 {
-                    (_packet, _bytes, _claims) = (packet, bytes, _baseClaims);
+                    (_packet, _bytes, _claims) = (packet, read.Bytes, _baseClaims);
                 }
             }
             else
             {
-                _unparsed = reason;
+                _unparsed = read.Reason;
                 _baseClaims = null;
-                var scanned = new ConformanceClaims(PdfAClaim.Part(bytes.Span), PdfUAPart: PdfAClaim.Part(bytes.Span, PdfAClaim.PdfUANamespace));
+                var scanned = read.Scanned;
 
                 if (given is null)
                 {
@@ -424,7 +433,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
 
     /// <summary>
     /// Records the first reason the packet's claims no longer hold for the output, where the parts left them standing: its
-    /// output intents, its layers, its structure, its embedded files, the version it is written in; for PDF/UA, the packet's title the settling
+    /// output intents, its layers, its structure, its embedded files, a destination a split made, the version it is written in; for PDF/UA, the packet's title the settling
     /// of the two forms takes out (ISO 14289-1, 7.1), <paramref name="removed"/> and <paramref name="added"/> its edits.
     /// </summary>
     private void Settle(CatalogOutput output, XmpPacket packet, List<XmpSpan> removed, IReadOnlyList<XmpEdit> added)
@@ -447,6 +456,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
         {
             _pdfUA = !tagged ? ("the output carries no logical structure", null)
                 : layers.PdfUABreak is { } unnamed ? (unnamed, null)
+                : destinations.PdfUA2Break is { } unstructured ? (unstructured, null)
                 : output.Version >= 20 && _claims.PdfUAPart < 2 ? ("the output is written in PDF 2.0, which PDF/UA-1 does not admit", null)
                 : _settled is not null && TitleTakenOut(packet, removed, added) ? ("the document information given takes out the title (dc:title), which PDF/UA asks for", null)
                 : null;
@@ -579,6 +589,26 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
             {
                 removed.Add(property.Span);
             }
+        }
+    }
+
+    /// <summary>A document's metadata as it reads: what no write changes.</summary>
+    /// <param name="Bytes">The packet's bytes, as they decoded.</param>
+    /// <param name="Packet">The packet; null where its bytes do not parse, or did not decode whole.</param>
+    /// <param name="Reason">Why there is no packet; null where there is one.</param>
+    /// <param name="Scanned">What a scan of the bytes finds they claim, where there is no packet.</param>
+    internal sealed record Read(ReadOnlyMemory<byte> Bytes, XmpPacket? Packet, string? Reason, ConformanceClaims Scanned)
+    {
+        /// <summary>Reads the metadata <paramref name="stream"/> holds, of <paramref name="document"/>'s catalog.</summary>
+        public static Read Of(PdfDocument document, PdfStream stream)
+        {
+            var bytes = ConformanceClaims.Decode(stream, out var whole);
+            document.SplitReads?.CountMetadata(bytes.Length);
+            var reason = "its data does not decode whole";
+
+            return (whole ? XmpPacketReader.Read(bytes.Span, out reason) : null) is { } packet
+                ? new Read(bytes, packet, null, ConformanceClaims.None)
+                : new Read(bytes, null, reason, new ConformanceClaims(PdfAClaim.Part(bytes.Span), PdfUAPart: PdfAClaim.Part(bytes.Span, PdfAClaim.PdfUANamespace)));
         }
     }
 }
