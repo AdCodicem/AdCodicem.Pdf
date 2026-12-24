@@ -12,14 +12,16 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 public sealed class PdfSignatureChanges
 {
-    internal PdfSignatureChanges(
-        PdfSignatureInfo signature, PdfChangeVerdict verdict, PdfNotAnalyzedReason? notAnalyzedReason, IReadOnlyList<PdfObjectChange> changes)
+    internal PdfSignatureChanges(PdfSignatureInfo signature, PdfChangeVerdict verdict, IReadOnlyList<PdfObjectChange> changes)
     {
         Signature = signature;
         Verdict = verdict;
-        NotAnalyzedReason = notAnalyzedReason;
         Changes = changes;
     }
+
+    /// <summary>Initializes the changes of a signature that were not classified, for <paramref name="reason"/>.</summary>
+    internal PdfSignatureChanges(PdfSignatureInfo signature, PdfNotAnalyzedReason reason)
+        : this(signature, PdfChangeVerdict.NotAnalyzed, []) => NotAnalyzedReason = reason;
 
     /// <summary>Gets the signature whose later changes these are.</summary>
     public PdfSignatureInfo Signature { get; }

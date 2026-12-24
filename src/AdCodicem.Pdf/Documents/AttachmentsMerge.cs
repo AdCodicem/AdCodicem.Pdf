@@ -34,7 +34,11 @@ namespace AdCodicem.Pdf.Documents;
 /// its portfolio, members included.
 /// </para>
 /// </remarks>
-internal sealed class AttachmentsMerge : CatalogMerge
+/// <param name="documentFiles">
+/// Whether the files attached to the parts as a whole are carried; false leaves them out, but for one a page copied holds too,
+/// which stays associated, and those <see cref="Add"/> gives.
+/// </param>
+internal sealed class AttachmentsMerge(bool documentFiles) : CatalogMerge
 {
     private static readonly PdfName AF = PdfName.Get("AF");
     private static readonly PdfName Collection = PdfName.Get("Collection");
@@ -55,8 +59,14 @@ internal sealed class AttachmentsMerge : CatalogMerge
     private readonly HashSet<PdfObjectId> _associatedIds = [];
     private int _associatedParts;
 
+    /// <summary>Gets a value indicating whether the output's tree of embedded files has an entry, once every part is collected.</summary>
+    public bool HoldsFiles => _entries.Count > 0;
+
     /// <inheritdoc/>
     public override bool Owns(PdfName key) => key == AF;
+
+    /// <inheritdoc/>
+    public override bool Repeats(in CatalogSource part) => !part.IsOrigin;
 
     /// <inheritdoc/>
     public override bool OwnsName(PdfName key) => key == EmbeddedFiles;
@@ -64,7 +74,12 @@ internal sealed class AttachmentsMerge : CatalogMerge
     /// <inheritdoc/>
     public override void Analyze(in CatalogSource part, CatalogOutput output)
     {
-        if (part.Catalog.GetArray(AF) is { Count: > 0 })
+        if (!documentFiles)
+        {
+            return;
+        }
+
+        if (part.Catalog.GetArray(AF) is { Count: > 0 } && !IsCover(part, output))
         {
             _associatedParts++;
         }
@@ -105,14 +120,22 @@ internal sealed class AttachmentsMerge : CatalogMerge
             }
         }
 
-        if (source.Catalog.GetArray(AF) is not { } associated)
+        if (source.Catalog.GetArray(AF) is not { } associated || IsCover(source, output))
         {
             return;
         }
 
         for (var i = 0; i < associated.Count; i++)
         {
+            part.Copier.Check();
+
             if (associated.Resolved(i) is not PdfDictionary)
+            {
+                continue;
+            }
+
+            // A file a page holds, as a FileAttachment annotation does, is copied with its page: PDF/A asks that it stay associated.
+            if (!documentFiles && !(associated[i] is PdfReference held && part.Copier.Copied(held.Id)))
             {
                 continue;
             }
@@ -132,15 +155,28 @@ internal sealed class AttachmentsMerge : CatalogMerge
     /// writes, as the parts are copied: the signed-part policy lists so each original it attaches.
     /// </summary>
     /// <param name="part">The part the file belongs to, counted from 0.</param>
-    /// <param name="reported">The part a report entry names: null where the document has one.</param>
     /// <param name="key">The key the file is to be held under.</param>
     /// <param name="fileSpecification">The file specification, an object of the output.</param>
-    public void Add(int part, int? reported, PdfString key, PdfObjectId fileSpecification)
+    /// <param name="reported">The part a report entry names: none where the document has one.</param>
+    public void Add(int part, PdfString key, PdfObjectId fileSpecification, int? reported = null)
     {
         ArgumentNullException.ThrowIfNull(key);
         _ = _held.Add(key.ToText());
         _entries.Add((part, reported, true, key, PdfObjectCopier.Own(fileSpecification)));
     }
+
+    /// <summary>
+    /// Adds a file specification the output holds already, a file of the document itself, to the tree under
+    /// <paramref name="key"/>, ranked after every part's, and to the catalog's <c>/AF</c>.
+    /// </summary>
+    public void Associate(PdfString key, PdfObjectId fileSpecification)
+    {
+        Add(int.MaxValue, key, fileSpecification);
+        _associated.Add(PdfObjectCopier.Own(fileSpecification));
+    }
+
+    /// <summary>Whether <paramref name="part"/> is the pages of a portfolio unpacked, whose files are attached one by one.</summary>
+    private static bool IsCover(in CatalogSource part, CatalogOutput output) => output.Settings.Unpacking?.Covers.Contains(part.Index) == true;
 
     /// <inheritdoc/>
     public override void Write(CatalogOutput output)

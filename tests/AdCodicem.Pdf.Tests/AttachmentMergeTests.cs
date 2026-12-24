@@ -215,7 +215,7 @@ public sealed class AttachmentMergeTests
     public void A_file_another_merge_adds_ranks_after_its_part_s_tree()
     {
         using var first = Part(associated: false, ("a", "base.txt", "base"));
-        var attachments = new AttachmentsMerge();
+        var attachments = new AttachmentsMerge(documentFiles: true);
         var adding = new AddingMerge(attachments);
 
         var output = new MemoryStream();
@@ -227,7 +227,7 @@ public sealed class AttachmentMergeTests
         }
 
         result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.AttachmentKeyRenamed);
-        FluentActions.Invoking(() => attachments.Add(0, null, null!, default)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => attachments.Add(0, null!, default)).Should().Throw<ArgumentNullException>();
     }
 
     private static (PdfSaveResult Result, PdfDocument Written) Merge(params PdfDocument[] documents)
@@ -304,7 +304,7 @@ public sealed class AttachmentMergeTests
             specification.Set(PdfName.Type, PdfName.Get("Filespec"));
             specification.Set(PdfName.Get("F"), PdfString.FromText("original.pdf"));
             output.Writer.WriteObject(id, specification, BalancedPageTree.OwnNumbers.Instance);
-            attachments.Add(part.Source.Index, part.Source.Reported, PdfString.FromText("a"), id);
+            attachments.Add(part.Source.Index, PdfString.FromText("a"), id, part.Source.Reported);
         }
     }
 }

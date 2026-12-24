@@ -46,6 +46,15 @@ internal sealed class ImageDocumentBuilder
     /// <summary>Where the text not yet in a segment starts in <see cref="_text"/>, a byte a character.</summary>
     private int _textStart;
 
+    /// <summary>Gets how many bytes of the images written are decoded each time the document is read.</summary>
+    public long Decoded { get; private set; }
+
+    /// <summary>Gets how many bytes are written around the image's data.</summary>
+    public long Around => _text.WrittenCount;
+
+    /// <summary>Gets how many bytes of the images are written again, for an image whose dictionary says otherwise.</summary>
+    public long Again { get; private set; }
+
     private long Position => _length + _text.WrittenCount - _textStart;
 
     /// <summary>Starts a file of <paramref name="version"/>, ten times its value, whose images are counted against <paramref name="budget"/>.</summary>
@@ -213,9 +222,12 @@ internal sealed class ImageDocumentBuilder
             case ImagePieces pieces when !_written.Add(pieces):
                 _budget.Repeat(tile.Data.Length);
                 _budget.Take(pieces.Count);
+                Again += tile.Data.Length;
                 break;
             case ImageComputedData computed when !_computed.Add(computed):
                 _budget.Repeat(tile.Data.Length);
+                Again += tile.Data.Length;
+                _budget.Take(computed.Source.Count); // Each is read again, and hashed again.
                 break;
         }
 
@@ -230,8 +242,8 @@ internal sealed class ImageDocumentBuilder
     /// <summary>Ends the file, and gives its bytes over those of <paramref name="file"/>, which the source given owns.</summary>
     /// <param name="file">The image file.</param>
     /// <param name="identity">
-    /// A hash of what was written around the image and of its file's length, which tells one reading of a file from another: what
-    /// is made of the file as it is read says nothing of that length itself.
+    /// A hash of what was written around the image, of where in its file the data lies and of that file's length, which tells one
+    /// reading of a file from another: the text alone says how long the data of each image is, and not which data it is.
     /// </param>
     public ImageDocumentSource Build(PdfFileSource file, out UInt128 identity)
     {
@@ -274,9 +286,38 @@ internal sealed class ImageDocumentBuilder
         BinaryPrimitives.WriteInt64LittleEndian(digest, file.Length);
         hash.AppendData(digest[..sizeof(long)]);
         hash.AppendData(text.Span);
+
+        foreach (var segment in _segments)
+        {
+            AppendPlace(hash, segment.Start, segment.Offset);
+
+            if (segment.Data is { } made)
+            {
+                AppendSource(hash, made.Source);
+            }
+        }
+
         _ = hash.GetHashAndReset(digest);
         identity = BinaryPrimitives.ReadUInt128LittleEndian(digest);
         return new ImageDocumentSource(file, text, [.. _segments], _length);
+    }
+
+    private static void AppendSource(IncrementalHash hash, ImagePieces source)
+    {
+        for (var i = 0; i < source.Count; i++)
+        {
+            var (offset, length, written) = source[i];
+            AppendPlace(hash, length, offset);
+            hash.AppendData((written ?? []).AsSpan());
+        }
+    }
+
+    private static void AppendPlace(IncrementalHash hash, long first, long second)
+    {
+        Span<byte> place = stackalloc byte[2 * sizeof(long)];
+        BinaryPrimitives.WriteInt64LittleEndian(place, first);
+        BinaryPrimitives.WriteInt64LittleEndian(place[sizeof(long)..], second);
+        hash.AppendData(place);
     }
 
     private void Begin()
@@ -305,6 +346,9 @@ internal sealed class ImageDocumentBuilder
             Flush();
             _segments.Add(new ImageDocumentSegment(_length, ImageSegmentOrigin.Computed, 0, made));
             _length += length;
+
+            // Encoded, it is written as it is, as what is copied is.
+            Decoded += made.Samples is null ? 0 : length;
         }
         else if (data is ImagePieces stretches)
         {

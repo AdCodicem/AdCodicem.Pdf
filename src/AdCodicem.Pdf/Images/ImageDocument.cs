@@ -14,7 +14,10 @@ namespace AdCodicem.Pdf.Images;
 /// <param name="Document">The document, which owns the image file.</param>
 /// <param name="Findings">What its pages could not take from the file, or took otherwise.</param>
 /// <param name="Identity">What tells the file as it was read from the file changed since.</param>
-internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFinding> Findings, UInt128 Identity)
+/// <param name="Decoded">How many bytes each opening of the file and each writing of its pages decode of it: 0 for data copied as it is.</param>
+/// <param name="Around">How many bytes are written around the image's data: what says and draws each of its pages.</param>
+/// <param name="Again">How many bytes of the file its pages take past its length, whatever their data becomes, one image of it written twice included.</param>
+internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFinding> Findings, UInt128 Identity, long Decoded, long Around, long Again)
 {
     /// <summary>How the document written around an image is read: it is the library's own, and no guard cuts it.</summary>
     private static readonly PdfReaderOptions Own = new() { Limits = PdfReaderLimits.Unbounded };
@@ -28,13 +31,15 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
     /// Whether data whose samples are made anew is read to its end first, so that what it lacks is among the findings: false for a
     /// file opened again, whose findings are known.
     /// </param>
+    /// <param name="cost">Takes what the opening costs; null where nothing counts it.</param>
     /// <returns>The document, to dispose of.</returns>
     /// <exception cref="PdfImageException">The file cannot become a page.</exception>
     /// <exception cref="PdfLimitExceededException">The image takes more pieces of its file than the guard lets it, or samples made anew pass what a stream may decode to.</exception>
     /// <exception cref="InvalidOperationException">The factory gave no stream, or one that does not read and seek.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
-    public static ImageDocument Open(PdfImageSource source, PdfImagePageOptions options, PdfReaderLimits limits, CancellationToken cancellationToken, bool check = true)
+    public static ImageDocument Open(PdfImageSource source, PdfImagePageOptions options, PdfReaderLimits limits, CancellationToken cancellationToken, bool check = true, ImageCost? cost = null)
     {
+        cost ??= new ImageCost();
         var file = OpenFile(source);
         PdfFileSource owned = file;
 
@@ -42,7 +47,7 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
         {
             var findings = new List<ImageFinding>();
             var budget = new ImagePieceBudget(new PdfLimitGuard(limits, throwOnLimit: true));
-            var frames = Read(file, options, budget, check, findings, cancellationToken);
+            var frames = Read(file, options, budget, check, findings, cost, cancellationToken);
             var pages = new ImagePageGeometry[frames.Count];
             var version = LeastVersion;
 
@@ -63,7 +68,7 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
             }
 
             owned = builder.Build(file, out var identity);
-            return new ImageDocument(new PdfReader(Own).Open(owned, ownsSource: true, cancellationToken: cancellationToken), findings, identity);
+            return new ImageDocument(new PdfReader(Own).Open(owned, ownsSource: true, cancellationToken: cancellationToken), findings, identity, builder.Decoded + frames.Sum(frame => frame.ProfileLength), builder.Around, cost.Again + builder.Again);
         }
         catch
         {
@@ -75,7 +80,11 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
     /// <summary>The version of the document written around an image that needs none later: PDF 1.4.</summary>
     private const int LeastVersion = 14;
 
-    private static IReadOnlyList<ImageFrame> Read(PdfFileSource file, PdfImagePageOptions options, ImagePieceBudget budget, bool check, List<ImageFinding> findings, CancellationToken cancellationToken)
+    /// <summary>Tells an image of a format the library makes a page of by its first bytes, twelve of them where the file has as many.</summary>
+    public static bool Matches(ReadOnlySpan<byte> start) =>
+        TiffContainer.Matches(start) || PngContainer.Matches(start) || JpegContainer.Matches(start) || Jpeg2000Container.Matches(start);
+
+    private static IReadOnlyList<ImageFrame> Read(PdfFileSource file, PdfImagePageOptions options, ImagePieceBudget budget, bool check, List<ImageFinding> findings, ImageCost cost, CancellationToken cancellationToken)
     {
         using var cursor = new ImageCursor(file, cancellationToken);
         Span<byte> start = stackalloc byte[12];
@@ -90,13 +99,13 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
         if (TiffContainer.Matches(start))
         {
             // Its tags stay behind whatever becomes of the metadata: a page holds what its frame's strips do.
-            return TiffContainer.Read(file, cursor, budget, options, check, findings, cancellationToken);
+            return TiffContainer.Read(file, cursor, budget, options, check, findings, cost, cancellationToken);
         }
 
         // Its chunks are no part of its data: what of them is lost is its container's to say.
         if (PngContainer.Matches(start))
         {
-            return [PngContainer.Read(file, cursor, budget, options.AllowLosslessRewrites, check, findings, cancellationToken)];
+            return [PngContainer.Read(file, cursor, budget, options.AllowLosslessRewrites, check, findings, cost, cancellationToken)];
         }
 
         var frame =

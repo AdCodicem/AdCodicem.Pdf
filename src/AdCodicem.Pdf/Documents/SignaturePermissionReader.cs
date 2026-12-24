@@ -228,7 +228,6 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
             {
                 guard.Reach(
                     PdfLimit.Object,
-                    null,
                     string.Create(CultureInfo.InvariantCulture, $"The field locks the listing unites, reaching {signature.Describe()}, name more fields in all, at {NameWeight} bytes a name, than the {guard.Bound(PdfLimit.Object)} bytes one object may take: every pair of locks united from here on is taken as locking every field."),
                     position);
             }

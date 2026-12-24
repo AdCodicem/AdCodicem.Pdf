@@ -38,6 +38,18 @@ internal static class PdfServiceRegistration
         services.TryAddSingleton<IPdfAssembler>(static provider => new PdfAssembler(provider.GetRequiredService<IOptions<PdfAssemblyOptions>>().Value));
     }
 
+    public static void AddSplitter(IServiceCollection services)
+    {
+        AddFactory(services, PdfSplitOptions.Default, static (validation, name, options) => validation.Validate(name, options));
+        services.TryAddSingleton<IPdfSplitter>(static provider => new PdfSplitter(provider.GetRequiredService<IOptions<PdfSplitOptions>>().Value));
+    }
+
+    public static void AddUnpacker(IServiceCollection services)
+    {
+        AddFactory(services, PdfUnpackOptions.Default, static (validation, name, options) => validation.Validate(name, options));
+        services.TryAddSingleton<IPdfUnpacker>(static provider => new PdfUnpacker(provider.GetRequiredService<IOptions<PdfUnpackOptions>>().Value));
+    }
+
     /// <summary>Registers a change to the options, applied after those registered before it.</summary>
     public static void AddStep<TOptions>(IServiceCollection services, Func<TOptions, TOptions> apply)
         where TOptions : class

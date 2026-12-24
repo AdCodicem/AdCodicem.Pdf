@@ -93,7 +93,7 @@ internal sealed class Jpeg2000Container
         }
         else
         {
-            container.ReadCodestream(0, cursor.Length, header: null);
+            container.ReadCodestream(0, cursor.Length);
         }
 
         return container.Frame();
@@ -335,7 +335,7 @@ internal sealed class Jpeg2000Container
     /// Reads the main header of the codestream from <paramref name="start"/> to <paramref name="end"/>, and adds its bytes to
     /// the data where its metadata is stripped or it is the whole file: the box that holds it, <paramref name="header"/>, with it.
     /// </summary>
-    private void ReadCodestream(long start, long end, Box? header)
+    private void ReadCodestream(long start, long end, Box? header = null)
     {
         Span<byte> size = stackalloc byte[42];
         _cursor.Position = start;

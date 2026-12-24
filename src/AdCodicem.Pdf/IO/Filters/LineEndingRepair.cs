@@ -60,9 +60,11 @@ internal static class LineEndingRepair
     /// <param name="buffer">A buffer to decode into, whose contents are discarded.</param>
     /// <param name="index">Where in <paramref name="data"/> the byte the edit is made at lies; -1 when none was found.</param>
     /// <param name="edit">The edit found, or <see cref="LineEndingEdit.None"/>.</param>
+    /// <param name="count">What counts the work of the search, or null.</param>
     /// <returns>Whether an edit was found within the budget.</returns>
     public static bool TryFind(
-        ReadOnlyMemory<byte> data, int searchEnd, long budget, int maxLength, byte[] buffer, out int index, out LineEndingEdit edit)
+        ReadOnlyMemory<byte> data, int searchEnd, long budget, int maxLength, byte[] buffer, out int index, out LineEndingEdit edit,
+        PdfLimitGuard.DecodingCount? count = null)
     {
         var end = Math.Min(searchEnd, data.Length);
         long spent = 0;
@@ -70,11 +72,11 @@ internal static class LineEndingRepair
 
         for (var i = ZlibHeaderLength; i < end; i++)
         {
-            var count = Candidates(data.Span, i, edits);
+            var candidates = Candidates(data.Span, i, edits);
 
-            for (var k = 0; k < count; k++)
+            for (var k = 0; k < candidates; k++)
             {
-                switch (Try(data, i, edits[k], budget, maxLength, buffer, ref spent))
+                switch (Try(data, i, edits[k], budget, maxLength, buffer, ref spent, count))
                 {
                     case Outcome.Verified:
                         index = i;
@@ -123,7 +125,7 @@ internal static class LineEndingRepair
     /// of what it decodes to, and says whether its checksum agrees, adding what it cost to <paramref name="spent"/>.
     /// </summary>
     private static Outcome Try(
-        ReadOnlyMemory<byte> data, int index, LineEndingEdit edit, long budget, int maxLength, byte[] buffer, ref long spent)
+        ReadOnlyMemory<byte> data, int index, LineEndingEdit edit, long budget, int maxLength, byte[] buffer, ref long spent, PdfLimitGuard.DecodingCount? count)
     {
         using var input = new EditedFlateInput(data, index, edit);
         using var zlib = new ZLibStream(input, CompressionMode.Decompress, leaveOpen: true);
@@ -156,6 +158,10 @@ internal static class LineEndingRepair
             // A checksum that still disagrees, or data the edit turned corrupt.
             spent += input.BytesRead + decoded;
             return spent > budget ? Outcome.Exhausted : Outcome.Disagrees;
+        }
+        finally
+        {
+            count?.AddInflated(input.BytesRead, decoded);
         }
 
         spent += input.BytesRead + decoded;

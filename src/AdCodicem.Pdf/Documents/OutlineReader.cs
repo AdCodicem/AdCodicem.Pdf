@@ -190,7 +190,6 @@ internal sealed class OutlineReader
                 _cut = true;
                 _document.Reader.Guard.Reach(
                     PdfLimit.OutlineLength,
-                    null,
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"The outline holds more than {CountText.Of((int)_bound, "character", "characters")}, every object it is read from counted: the outline is read up to its first {CountText.Of(_items.Count - 1, "item", "items")}, the rest left out."),

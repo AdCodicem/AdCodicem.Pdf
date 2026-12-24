@@ -212,7 +212,7 @@ internal sealed class PartSignaturePolicy
             copier.Replace(widget, V, null);
         }
 
-        if (_settings.SignedParts != PdfSignedPartPolicy.AttachOriginal || !signatures.IsSigned)
+        if (_settings.SignedPart(index) != PdfSignedPartPolicy.AttachOriginal || !signatures.IsSigned)
         {
             return default;
         }
@@ -259,7 +259,7 @@ internal sealed class PartSignaturePolicy
         {
             var name = await WriteOriginal(document, index, reported, original.FileSpecification, output, buffer, flush, cancellationToken).ConfigureAwait(false);
             _originals[first] = original with { Written = true };
-            attachments?.Add(index, reported, PdfString.FromText(KeyOf(name)), original.FileSpecification);
+            attachments?.Add(index, PdfString.FromText(KeyOf(name)), original.FileSpecification, reported);
         }
 
         if (signatures.Certification is { } certification)
@@ -356,12 +356,12 @@ internal sealed class PartSignaturePolicy
                     $"The original file of the pages inserted holds {length} bytes: pages inserted into a document carry a stream of at most 2147483647 bytes. Assemble the documents instead (IPdfAssembler), whose output writes the original as it goes."));
             }
 
-            changes.WriteStream(file, stream, ((IPdfStreamDataProvider)reader).Create(0, (int)length, cutByGuard: false, endHidden: false, afterKeywordWhiteSpace: false), null);
+            changes.WriteStream(file, stream, ((IPdfStreamDataProvider)reader).Create(0, (int)length, cutByGuard: false, endHidden: false, afterKeywordWhiteSpace: false));
         }
         else
         {
             var bytes = (PdfWriter)writer;
-            var data = bytes.BeginStream(file, stream, length, compress: false);
+            var data = bytes.BeginStream(file, stream, length);
 
             for (var copied = 0L; copied < length;)
             {
@@ -395,7 +395,7 @@ internal sealed class PartSignaturePolicy
             bytes.EndStream();
         }
 
-        var name = NameOf(source, index);
+        var name = output.Settings.Unpacking?.Names[index] ?? NameOf(source, index);
         var files = new PdfDictionary(2);
         files.Set(F, PdfObjectCopier.Own(file));
         files.Set(UF, PdfObjectCopier.Own(file));

@@ -49,7 +49,8 @@ internal sealed class SignatureMaterialMerge : CatalogMerge
             }
         }
 
-        if (catalog.ContainsKey(Collection))
+        // An unpacking makes parts and files of its members, and reports what it made of each.
+        if (catalog.ContainsKey(Collection) && output.Settings.Unpacking is null)
         {
             var members = Members(source.Document, catalog);
             output.Report(

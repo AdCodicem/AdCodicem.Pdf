@@ -60,7 +60,9 @@ internal static class PdfDiagnosticCodes
     internal const string LimitPageLabel = "limit.page-label";
     internal const string LimitProfileDecode = "limit.profile-decode";
     internal const string LimitOutline = "limit.outline";
+    internal const string LimitPortfolio = "limit.portfolio";
     internal const string LimitImagePieces = "limit.image-pieces";
+    internal const string LimitSplitCatalog = "limit.split-catalog";
     internal const string WriteCatalogVersionDropped = "write.catalog-version-dropped";
     internal const string WriteVersionRaised = "write.version-raised";
     internal const string WriteVersionUnknown = "write.version-unknown";

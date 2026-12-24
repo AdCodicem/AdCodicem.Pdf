@@ -211,8 +211,14 @@ public sealed record CorpusReaderLimits
     /// <summary>How many characters the document's outline may hold when it is read as a value.</summary>
     public int? MaxOutlineLength { get; init; }
 
+    /// <summary>How many characters the portfolio's fields, folders and values may hold when they are read.</summary>
+    public int? MaxPortfolioLength { get; init; }
+
     /// <summary>How many pieces of an image file one stream of the page made of it may be put together from.</summary>
     public int? MaxImagePieces { get; init; }
+
+    /// <summary>How many entries of the document's catalog the parts of a split may read, all together.</summary>
+    public int? MaxSplitCatalogEntries { get; init; }
 }
 
 /// <summary>One entry of the corpus manifest.</summary>

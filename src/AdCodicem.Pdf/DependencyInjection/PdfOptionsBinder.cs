@@ -37,7 +37,9 @@ internal static class PdfOptionsBinder
         new(nameof(PdfReaderLimits.MaxPageLabelLength), static (limits, section) => limits with { MaxPageLabelLength = Int32(section) }),
         new(nameof(PdfReaderLimits.MaxProfileDecodeLength), static (limits, section) => limits with { MaxProfileDecodeLength = Int32(section) }),
         new(nameof(PdfReaderLimits.MaxOutlineLength), static (limits, section) => limits with { MaxOutlineLength = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxPortfolioLength), static (limits, section) => limits with { MaxPortfolioLength = Int32(section) }),
         new(nameof(PdfReaderLimits.MaxImagePieces), static (limits, section) => limits with { MaxImagePieces = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxSplitCatalogEntries), static (limits, section) => limits with { MaxSplitCatalogEntries = Int32(section) }),
     ];
 
     private static readonly OptionBinding<PdfReaderOptions>[] ReaderBindings =
@@ -80,6 +82,41 @@ internal static class PdfOptionsBinder
         new(nameof(PdfAssemblyOptions.Structure), static (options, section) => options with { Structure = Named<PdfStructurePolicy>(section) }),
     ];
 
+    /// <summary>
+    /// The unpacker's options configuration sets. <see cref="PdfUnpackOptions.ScratchStorage"/> is set by the path of a
+    /// directory: a stream is opened by code alone, and the system's temporary file is the default.
+    /// </summary>
+    private static readonly OptionBinding<PdfUnpackOptions>[] UnpackerBindings =
+    [
+        new(nameof(PdfUnpackOptions.TitleField), static (options, section) => options with { TitleField = Value(section) }),
+        new(nameof(PdfUnpackOptions.SignedMembers), static (options, section) => options with { SignedMembers = Named<PdfSignedMemberPolicy>(section) }),
+        new(nameof(PdfUnpackOptions.ImageMembers), static (options, section) => options with { ImageMembers = Named<PdfImageMemberPolicy>(section) }),
+        new(nameof(PdfUnpackOptions.CoverPages), static (options, section) => options with { CoverPages = Named<PdfCoverPagePolicy>(section) }),
+        new(nameof(PdfUnpackOptions.MaxNestingDepth), static (options, section) => options with { MaxNestingDepth = Int32(section) }),
+        new(nameof(PdfUnpackOptions.MaxMembers), static (options, section) => options with { MaxMembers = Int32(section) }),
+        new(nameof(PdfUnpackOptions.MaxScratchLength), static (options, section) => options with { MaxScratchLength = Int64(section) }),
+        new(nameof(PdfUnpackOptions.ScratchStorage), static (options, section) => options with { ScratchStorage = PdfScratchStorage.In(Value(section)) }),
+        new(nameof(PdfUnpackOptions.AssemblyOptions), static (options, section) => options with { AssemblyOptions = Bind(section, options.AssemblyOptions, AssemblerBindings) }),
+    ];
+
+    /// <summary>What a value of a <see cref="long"/> option is, a number past its range included.</summary>
+    private static readonly string LongWholeNumber = string.Create(CultureInfo.InvariantCulture, $"a whole number from {long.MinValue} to {long.MaxValue}");
+
+    /// <summary>
+    /// The splitter's options configuration sets: the names, the attached files and the policies. The strategy, the page labels
+    /// and the save options describe the documents an application makes, which code sets.
+    /// </summary>
+    private static readonly OptionBinding<PdfSplitOptions>[] SplitterBindings =
+    [
+        new(nameof(PdfSplitOptions.FileNames), static (options, section) => options with { FileNames = section.Value! }),
+        new(nameof(PdfSplitOptions.FrontMatter), static (options, section) => options with { FrontMatter = Named<PdfSplitFrontMatter>(section) }),
+        new(nameof(PdfSplitOptions.CrossPartLinks), static (options, section) => options with { CrossPartLinks = Named<PdfCrossPartLinks>(section) }),
+        new(nameof(PdfSplitOptions.Attachments), static (options, section) => options with { Attachments = Named<PdfSplitAttachments>(section) }),
+        new(nameof(PdfSplitOptions.SignedParts), static (options, section) => options with { SignedParts = Named<PdfSignedPartPolicy>(section) }),
+        new(nameof(PdfSplitOptions.CertifiedParts), static (options, section) => options with { CertifiedParts = Named<PdfCertifiedPartPolicy>(section) }),
+        new(nameof(PdfSplitOptions.Structure), static (options, section) => options with { Structure = Named<PdfStructurePolicy>(section) }),
+    ];
+
     /// <summary>What a value of an <see cref="int"/> option is, a number past its range included.</summary>
     private static readonly string WholeNumber = string.Create(CultureInfo.InvariantCulture, $"a whole number from {int.MinValue} to {int.MaxValue}");
 
@@ -113,6 +150,20 @@ internal static class PdfOptionsBinder
     /// <returns>The options with the section's values.</returns>
     /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
     public static PdfAssemblyOptions Bind(IConfiguration configuration, PdfAssemblyOptions options) => Bind(configuration, options, AssemblerBindings);
+
+    /// <summary>Sets unpacker options from a configuration section.</summary>
+    /// <param name="configuration">The section whose keys name the options.</param>
+    /// <param name="options">The options so far.</param>
+    /// <returns>The options with the section's values.</returns>
+    /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
+    public static PdfUnpackOptions Bind(IConfiguration configuration, PdfUnpackOptions options) => Bind(configuration, options, UnpackerBindings);
+
+    /// <summary>Sets splitter options from a configuration section.</summary>
+    /// <param name="configuration">The section whose keys name the options.</param>
+    /// <param name="options">The options so far.</param>
+    /// <returns>The options with the section's values.</returns>
+    /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
+    public static PdfSplitOptions Bind(IConfiguration configuration, PdfSplitOptions options) => Bind(configuration, options, SplitterBindings);
 
     private static TOptions Bind<TOptions>(IConfiguration configuration, TOptions options, OptionBinding<TOptions>[] bindings)
     {
@@ -163,6 +214,9 @@ internal static class PdfOptionsBinder
 
     private static int Int32(IConfigurationSection section) =>
         int.TryParse(Value(section), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : throw Refused(section, WholeNumber);
+
+    private static long Int64(IConfigurationSection section) =>
+        long.TryParse(Value(section), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : throw Refused(section, LongWholeNumber);
 
     private static bool Boolean(IConfigurationSection section) =>
         bool.TryParse(Value(section), out var value) ? value : throw Refused(section, "true or false");

@@ -288,7 +288,6 @@ internal sealed class ValidationContext
         {
             Document.Reader.Guard.Reach(
                 PdfLimit.SignatureClassifications,
-                diagnostics: null,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"The validation classifies the changes after {classified} signed {(classified == 1 ? "revision" : "revisions")}, the oldest it must compare; the change rules do not judge {CountText.Of(unjudged, "signature", "signatures")} closing later ones, from this one on in the field tree's order."),
@@ -318,7 +317,6 @@ internal sealed class ValidationContext
             budget.Reported = true;
             budget.Guard.Reach(
                 PdfLimit.ContentCheck,
-                diagnostics: null,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"The validation's content rules read and decoded {CountText.Bytes(budget.Weighed)} of the document's streams; the change rules did not decode a stream the revisions after a signature rewrite, and judged none of the signatures whose changes they would tell."),

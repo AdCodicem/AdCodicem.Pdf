@@ -54,7 +54,9 @@ public class ReaderLimitsTests
         limits.MaxPageLabelLength.Should().Be(4096);
         limits.MaxProfileDecodeLength.Should().Be(256 * 1024 * 1024);
         limits.MaxOutlineLength.Should().Be(128 * 1024 * 1024);
+        limits.MaxPortfolioLength.Should().Be(128 * 1024 * 1024);
         limits.MaxImagePieces.Should().Be(262_144);
+        limits.MaxSplitCatalogEntries.Should().Be(100_000_000);
         PdfReaderOptions.Default.Limits.Should().Be(limits);
         PdfReaderOptions.Default.ThrowOnLimit.Should().BeFalse();
     }
@@ -78,7 +80,9 @@ public class ReaderLimitsTests
         limits.MaxNestedLoads.Should().Be(int.MaxValue);
         limits.MaxProfileDecodeLength.Should().Be(int.MaxValue);
         limits.MaxOutlineLength.Should().Be(int.MaxValue);
+        limits.MaxPortfolioLength.Should().Be(int.MaxValue);
         limits.MaxImagePieces.Should().Be(int.MaxValue);
+        limits.MaxSplitCatalogEntries.Should().Be(int.MaxValue);
     }
 
     [Fact]
@@ -112,7 +116,9 @@ public class ReaderLimitsTests
     [InlineData(nameof(PdfReaderLimits.MaxPageLabelLength), 0)]
     [InlineData(nameof(PdfReaderLimits.MaxProfileDecodeLength), -1)]
     [InlineData(nameof(PdfReaderLimits.MaxOutlineLength), -1)]
+    [InlineData(nameof(PdfReaderLimits.MaxPortfolioLength), -1)]
     [InlineData(nameof(PdfReaderLimits.MaxImagePieces), 0)]
+    [InlineData(nameof(PdfReaderLimits.MaxSplitCatalogEntries), -1)]
     public void A_limit_of_zero_or_less_is_refused_and_named(string limit, int value)
     {
         var setting = () => With(PdfReaderLimits.Default, limit, value);
@@ -142,7 +148,9 @@ public class ReaderLimitsTests
             MaxPageLabelLength = int.MaxValue,
             MaxProfileDecodeLength = int.MaxValue,
             MaxOutlineLength = int.MaxValue,
+            MaxPortfolioLength = int.MaxValue,
             MaxImagePieces = int.MaxValue,
+            MaxSplitCatalogEntries = int.MaxValue,
         };
 
         limits.Should().Be(PdfReaderLimits.Unbounded);
@@ -203,7 +211,9 @@ public class ReaderLimitsTests
                 MaxPageLabelLength = PdfPageLabels.MaxStringLength - 1,
                 MaxProfileDecodeLength = int.MaxValue - 1,
                 MaxOutlineLength = int.MaxValue - 1,
+                MaxPortfolioLength = int.MaxValue - 1,
                 MaxImagePieces = int.MaxValue - 1,
+                MaxSplitCatalogEntries = int.MaxValue - 1,
             },
             throwOnLimit: false);
 
@@ -229,8 +239,12 @@ public class ReaderLimitsTests
         justBelow.Reach(PdfLimit.ProfileDecode, diagnostics, "Cut.", 25);
         unbounded.Reach(PdfLimit.OutlineLength, diagnostics, "Cut.", 26);
         justBelow.Reach(PdfLimit.OutlineLength, diagnostics, "Cut.", 27);
+        unbounded.Reach(PdfLimit.PortfolioLength, diagnostics, "Cut.", 28);
+        justBelow.Reach(PdfLimit.PortfolioLength, diagnostics, "Cut.", 29);
         unbounded.Reach(PdfLimit.ImagePieces, diagnostics, "Cut.", 28);
         justBelow.Reach(PdfLimit.ImagePieces, diagnostics, "Cut.", 29);
+        unbounded.Reach(PdfLimit.SplitCatalog, diagnostics, "Cut.", 30);
+        justBelow.Reach(PdfLimit.SplitCatalog, diagnostics, "Cut.", 31);
 
         diagnostics.Select(entry => entry.Message).Should().Equal(
             "Cut. PdfReaderLimits.MaxDecodedStreamLength is already at the most the reader can hold.",
@@ -255,8 +269,12 @@ public class ReaderLimitsTests
             "Cut. Raise PdfReaderLimits.MaxProfileDecodeLength to read past it.",
             "Cut. PdfReaderLimits.MaxOutlineLength is already at the most the reader can hold.",
             "Cut. Raise PdfReaderLimits.MaxOutlineLength to read past it.",
+            "Cut. PdfReaderLimits.MaxPortfolioLength is already at the most the reader can hold.",
+            "Cut. Raise PdfReaderLimits.MaxPortfolioLength to read past it.",
             "Cut. PdfReaderLimits.MaxImagePieces is already at the most the reader can hold.",
-            "Cut. Raise PdfReaderLimits.MaxImagePieces to read past it.");
+            "Cut. Raise PdfReaderLimits.MaxImagePieces to read past it.",
+            "Cut. PdfReaderLimits.MaxSplitCatalogEntries is already at the most the reader can hold.",
+            "Cut. Raise PdfReaderLimits.MaxSplitCatalogEntries to read past it.");
     }
 
     [Theory]
@@ -9696,7 +9714,9 @@ public class ReaderLimitsTests
         nameof(PdfReaderLimits.MaxPageLabelLength) => limits with { MaxPageLabelLength = value },
         nameof(PdfReaderLimits.MaxProfileDecodeLength) => limits with { MaxProfileDecodeLength = value },
         nameof(PdfReaderLimits.MaxOutlineLength) => limits with { MaxOutlineLength = value },
+        nameof(PdfReaderLimits.MaxPortfolioLength) => limits with { MaxPortfolioLength = value },
         nameof(PdfReaderLimits.MaxImagePieces) => limits with { MaxImagePieces = value },
+        nameof(PdfReaderLimits.MaxSplitCatalogEntries) => limits with { MaxSplitCatalogEntries = value },
         _ => throw new ArgumentOutOfRangeException(nameof(limit), limit, "Not a reader limit."),
     };
 
@@ -9717,7 +9737,9 @@ public class ReaderLimitsTests
         nameof(PdfReaderLimits.MaxPageLabelLength) => limits.MaxPageLabelLength,
         nameof(PdfReaderLimits.MaxProfileDecodeLength) => limits.MaxProfileDecodeLength,
         nameof(PdfReaderLimits.MaxOutlineLength) => limits.MaxOutlineLength,
+        nameof(PdfReaderLimits.MaxPortfolioLength) => limits.MaxPortfolioLength,
         nameof(PdfReaderLimits.MaxImagePieces) => limits.MaxImagePieces,
+        nameof(PdfReaderLimits.MaxSplitCatalogEntries) => limits.MaxSplitCatalogEntries,
         _ => throw new ArgumentOutOfRangeException(nameof(limit), limit, "Not a reader limit."),
     };
 

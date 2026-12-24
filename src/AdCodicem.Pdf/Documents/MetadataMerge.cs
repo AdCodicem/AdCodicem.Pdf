@@ -52,7 +52,7 @@ namespace AdCodicem.Pdf.Documents;
 /// its save does.
 /// </para>
 /// </remarks>
-internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentMerge layers, PdfStructurePolicy structure) : CatalogMerge
+internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentMerge layers, AttachmentsMerge attachments, PdfStructurePolicy structure) : CatalogMerge
 {
     private static readonly PdfName Marked = PdfName.Get("Marked");
     private static readonly PdfName Xml = PdfName.Get("XML");
@@ -154,6 +154,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
         if (catalog.Get(PdfName.Metadata) is PdfStream stream)
         {
             var bytes = ConformanceClaims.Decode(stream, out var whole);
+            part.Document.SplitReads?.CountMetadata(bytes.Length);
             var reason = "its data does not decode whole";
 
             if ((whole ? XmpPacketReader.Read(bytes.Span, out reason) : null) is { } packet)
@@ -393,6 +394,11 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
 
         if (_claims != ConformanceClaims.None)
         {
+            if (_claims.PdfAPart > 0 && output.Settings.Unpacking?.Breaks(_claims.PdfAPart, _claims.PdfAConformance) is { } files)
+            {
+                _pdfA ??= (files, null);
+            }
+
             Settle(output, packet, removed, added);
             WritePendingInfo(output);
             Remove(output, packet, _claims.PdfA, _pdfA, XmpPropertyInfo.PdfAIdentification, removed);
@@ -418,7 +424,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
 
     /// <summary>
     /// Records the first reason the packet's claims no longer hold for the output, where the parts left them standing: its
-    /// output intents, its layers, its structure, the version it is written in; for PDF/UA, the packet's title the settling
+    /// output intents, its layers, its structure, its embedded files, the version it is written in; for PDF/UA, the packet's title the settling
     /// of the two forms takes out (ISO 14289-1, 7.1), <paramref name="removed"/> and <paramref name="added"/> its edits.
     /// </summary>
     private void Settle(CatalogOutput output, XmpPacket packet, List<XmpSpan> removed, IReadOnlyList<XmpEdit> added)
@@ -432,6 +438,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
                 : intents.ProfilesDiffer ? ("the output intents name two profiles", intents.ProfilesPart)
                 : _claims.PdfAPart >= 2 && layers.PdfABreak is { } layered ? (layered, null)
                 : _claims.PdfANeedsTags && !tagged ? ("the output carries no logical structure", null)
+                : _claims is { PdfAPart: 4, PdfAConformance: "F" } && !attachments.HoldsFiles ? ("the output's name dictionary has no embedded files, which this level asks for (ISO 19005-4, 6.9)", null)
                 : output.Version >= 20 && _claims.PdfAPart < 4 ? ("the output is written in PDF 2.0, which this part of PDF/A does not admit", null)
                 : null;
         }

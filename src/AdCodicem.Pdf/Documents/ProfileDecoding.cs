@@ -63,6 +63,9 @@ internal sealed class ProfileDecoding
     /// <summary>Gets how many streams were decoded, for the tests: a profile with no filter is hashed, not decoded.</summary>
     internal int Decoded { get; private set; }
 
+    /// <summary>Gets how many bytes were inflated, weighed as <see cref="PdfLimitGuard.DecodingCount.AddInflated"/> does, or hashed here, the filter pipeline counting its own (<see cref="PdfLimitGuard.Decoded"/>).</summary>
+    internal long BytesTaken { get; private set; }
+
     /// <summary>Gives what is left of the bound of the document <paramref name="guard"/> belongs to, for the tests.</summary>
     internal long Left(PdfLimitGuard guard) => BudgetOf(guard).Left;
 
@@ -92,6 +95,7 @@ internal sealed class ProfileDecoding
             // Data with no filter is its own decoding: hashed as it is read, it costs what a copy of it does.
             if (filter is null or PdfNull)
             {
+                BytesTaken += stream.Data.Length;
                 return Hash(stream.Data);
             }
 
@@ -160,6 +164,7 @@ internal sealed class ProfileDecoding
         {
             Span<byte> hash = stackalloc byte[ObjectKey.Length];
             var streamed = Inflate(stream.Data, bound, hash, out inflated);
+            BytesTaken += PdfLimitGuard.DecodingCount.WeighInflated(stream.Data.Length, inflated);
 
             if (streamed != Streamed.Fault)
             {
@@ -257,7 +262,7 @@ internal sealed class ProfileDecoding
             what = $"A color profile decodes past {PdfLimitGuard.FormatLength(guard.Bound(limit))}: it is compared as encoded, and an output intent that names it may conflict with an intent that names the same profile encoded otherwise.";
         }
 
-        guard.Reach(limit, diagnostics: null, what, stream.Data.Position);
+        guard.Reach(limit, what, stream.Data.Position);
     }
 
     private Budget BudgetOf(PdfLimitGuard guard)

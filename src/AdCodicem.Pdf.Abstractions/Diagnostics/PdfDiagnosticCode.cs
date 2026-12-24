@@ -832,12 +832,30 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitOutline = Known(PdfDiagnosticCodes.LimitOutline);
 
     /// <summary>
+    /// The portfolio's fields, folders and values hold more than <see cref="Documents.PdfReaderLimits.MaxPortfolioLength"/>
+    /// characters when they are read (<see cref="Documents.IPdfDocument.Portfolio"/>): they are read up to the one that passes
+    /// the bound, the rest left out, while every member is still listed. Warning, with no position, reported once each time
+    /// the portfolio is read.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitPortfolio = Known(PdfDiagnosticCodes.LimitPortfolio);
+
+    /// <summary>
     /// The pages of an image file would be put together from more pieces of it than
     /// <see cref="Documents.PdfReaderLimits.MaxImagePieces"/>: the image is refused, by a
     /// <see cref="PdfLimitExceededException"/> under this code.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitImagePieces = Known(PdfDiagnosticCodes.LimitImagePieces);
+
+    /// <summary>
+    /// The parts of a split read more entries of the document, all together, than
+    /// <see cref="Documents.PdfReaderLimits.MaxSplitCatalogEntries"/>: the code of the <see cref="PdfLimitExceededException"/>
+    /// <see cref="Documents.IPdfSplitter.Analyze"/> or <see cref="Documents.IPdfSplitter.Write"/> throws then, whatever the reader's options say. The parts written before stay, but for
+    /// an archive.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitSplitCatalog = Known(PdfDiagnosticCodes.LimitSplitCatalog);
 
     /// <summary>
     /// A full rewrite removed the catalog's <c>/Version</c>, which named a version lower than the one the header it wrote

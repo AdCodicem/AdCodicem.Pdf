@@ -333,13 +333,15 @@ internal sealed class StructureIndex
 
             for (var i = 0; i < items.Length; i++)
             {
+                copier.Check();
+
                 if (array[i] is not PdfReference reference)
                 {
                     continue;
                 }
 
                 // An element the walks entered is told by its number, unread; any other, by the object its chain ends at, as
-                // an entry naming one element is: a read, the token checked before it.
+                // an entry naming one element is.
                 PdfObjectId id;
 
                 if (_visited.Contains(reference.Id))
@@ -348,7 +350,6 @@ internal sealed class StructureIndex
                 }
                 else
                 {
-                    copier.Check();
                     id = _ends.Of(reference);
                 }
 

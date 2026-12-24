@@ -36,6 +36,10 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 internal static class PageAssemblyWriter
 {
+    private static readonly PdfName AFRelationship = PdfName.Get("AFRelationship");
+    private static readonly PdfName CI = PdfName.Get("CI");
+    private static readonly PdfName Unspecified = PdfName.Get("Unspecified");
+
     /// <summary>The pages of one document to copy, in order, counted from 0, and the part's title, if it has one.</summary>
     /// <param name="Document">The document, held open throughout; null where <paramref name="Open"/> opens it for each pass.</param>
     /// <param name="Pages">The pages, counted from 0, in the order they are written.</param>
@@ -55,7 +59,12 @@ internal static class PageAssemblyWriter
         string? Title = null,
         PdfOutlinePlacement Outline = PdfOutlinePlacement.Keep,
         PartOpener? Open = null,
-        int Origin = -1);
+        int Origin = -1)
+    {
+        /// <summary>Gives a part whose document <paramref name="open"/> opens again for each pass, the first part of that document being <paramref name="origin"/>.</summary>
+        public static Part Reopened(PartOpener open, int[] pages, string? title, PdfOutlinePlacement outline, int origin) =>
+            new() { Open = open, Pages = pages, Title = title, Outline = outline, Origin = origin };
+    }
 
     /// <summary>A part's document opened again, and what closes it: the document, then the stream it reads.</summary>
     internal readonly record struct PartLease(PdfDocument Document, IDisposable Owner);
@@ -70,7 +79,7 @@ internal static class PageAssemblyWriter
     internal sealed record Prelude(PartSignatures[] Signatures, VersionNeed[] Versions);
 
     /// <summary>A part taken for a pass, and what closes it: null for a document held throughout.</summary>
-    private readonly record struct Taken(PdfDocument Document, IDisposable? Owner);
+    private readonly record struct Taken(PdfDocument Document, IDisposable? Owner = null);
 
     /// <summary>Writes the pages of <paramref name="parts"/>, in order, as a new document into <paramref name="output"/>.</summary>
     /// <exception cref="ArgumentException">
@@ -112,7 +121,7 @@ internal static class PageAssemblyWriter
         Prelude? prelude = null,
         int[]? places = null)
     {
-        var task = Run(parts, output, options, monitor, settings, merges, prelude, places ?? [], async: false, default);
+        var task = Run(parts, output, options, monitor, settings, prelude, places ?? [], async: false, default, merges);
 
         // A synchronous write awaits nothing: its task is complete, its result or its exception there to take.
         Debug.Assert(task.IsCompleted, "A synchronous write awaits nothing.");
@@ -141,7 +150,7 @@ internal static class PageAssemblyWriter
         Prelude? prelude,
         int[] places,
         CancellationToken cancellationToken) =>
-        Run(parts, output, options, monitor, settings, null, prelude, places, async: true, cancellationToken);
+        Run(parts, output, options, monitor, settings, prelude, places, async: true, cancellationToken);
 
     private static async ValueTask<PdfSaveResult> Run(
         IReadOnlyList<Part> parts,
@@ -149,11 +158,11 @@ internal static class PageAssemblyWriter
         PdfSaveOptions? options,
         OperationMonitor monitor,
         AssemblySettings? settings,
-        CatalogMerge[]? merges,
         Prelude? prelude,
         int[] places,
         bool async,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        CatalogMerge[]? merges = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         options ??= PdfSaveOptions.Default;
@@ -183,6 +192,24 @@ internal static class PageAssemblyWriter
                 if (!held.Contains(document))
                 {
                     held.Add(document);
+                }
+            }
+        }
+
+        // The portfolios whose files are attached are read once the parts are copied, held like the parts' documents.
+        PdfDocument? portfolio = null;
+
+        foreach (var file in settings?.Unpacking?.Files ?? [])
+        {
+            // The files of one portfolio follow one another.
+            if (!ReferenceEquals(file.Document, portfolio))
+            {
+                portfolio = file.Document;
+                portfolio.ThrowIfDisposed();
+
+                if (!held.Contains(portfolio))
+                {
+                    held.Add(portfolio);
                 }
             }
         }
@@ -264,12 +291,12 @@ internal static class PageAssemblyWriter
     /// <summary>
     /// Finds what the writer needs of part <paramref name="index"/>'s document before its first byte — its signatures, unless
     /// an earlier part of the document found them (<paramref name="form"/>), and those of its <paramref name="pages"/>, through
-    /// what the search of the document reads (<paramref name="reads"/>), its policy checked, and the version it needs —, under
+    /// what the search of the document reads (<paramref name="reads"/>), its policy checked, and the version it needs, unless found before (<paramref name="version"/>) —, under
     /// an operation and a walk of their own.
     /// </summary>
     /// <exception cref="PdfSignatureInvalidationException">The part is certified, or signed, and its policy refuses it.</exception>
     public static (PartSignatures Signatures, VersionNeed Version) Inspect(
-        PdfDocument document, int[] pages, PartSignatures? form, PartSignatures.Reads reads, int index, bool several, AssemblySettings settings, OperationMonitor monitor)
+        PdfDocument document, int[] pages, PartSignatures.Reads reads, int index, bool several, AssemblySettings settings, OperationMonitor monitor, PartSignatures? form = null, VersionNeed? version = null)
     {
         var started = 0;
         var walked = 0;
@@ -278,7 +305,7 @@ internal static class PageAssemblyWriter
         try
         {
             Begin(document, monitor.WithoutProgress(), ref started, ref walked);
-            var inspected = (PartSignaturePolicy.Find(document, pages, form, reads, index, several, settings), VersionNeed.Of(document));
+            var inspected = (PartSignaturePolicy.Find(document, pages, form, reads, index, several, settings), version ?? VersionNeed.Of(document));
 
             // A part opened again for each pass does not take its version need again: one a cut read lowered is refused here.
             DocumentRewriter.ThrowIfCut(document.Reader, document.Reader.WalkCutsAtBegin);
@@ -358,7 +385,7 @@ internal static class PageAssemblyWriter
     {
         if (part.Document is { } held)
         {
-            return new Taken(held, null);
+            return new Taken(held);
         }
 
         var lease = part.Open!();
@@ -507,26 +534,7 @@ internal static class PageAssemblyWriter
 
         if (!sets.TryGetValue(origin, out var built))
         {
-            built = (new HashSet<PdfObjectId>(), new HashSet<PdfObjectId>());
-
-            for (var i = 0; i < list.Count; i++)
-            {
-                // A kid that is no page — a missing object, a font a damaged tree names — is not one a reference must avoid.
-                if (list[i].Id.Number > 0 && !document.Pages[(PdfPageIndex)i].IsStandIn)
-                {
-                    _ = built.All.Add(list[i].Id);
-                }
-            }
-
-            for (var i = 0; i < list.NodeCount; i++)
-            {
-                _ = built.Structural.Add(list.NodeAt(i).Id);
-            }
-
-            if (document.Trailer.GetRaw(PdfName.Root) is PdfReference root)
-            {
-                _ = built.Structural.Add(root.Id);
-            }
+            built = Sets(document, list);
 
             // Kept only while a later part of the document is still to copy.
             if (next[p] >= 0)
@@ -540,6 +548,80 @@ internal static class PageAssemblyWriter
         }
 
         return built;
+    }
+
+    /// <summary>Gives the pages of <paramref name="document"/>, and its page tree's nodes and catalog.</summary>
+    private static (HashSet<PdfObjectId> All, HashSet<PdfObjectId> Structural) Sets(PdfDocument document, PageList list)
+    {
+        var all = new HashSet<PdfObjectId>();
+        var structural = new HashSet<PdfObjectId>();
+
+        for (var i = 0; i < list.Count; i++)
+        {
+            // A kid that is no page — a missing object, a font a damaged tree names — is not one a reference must avoid.
+            if (list[i].Id.Number > 0 && !document.Pages[(PdfPageIndex)i].IsStandIn)
+            {
+                _ = all.Add(list[i].Id);
+            }
+        }
+
+        for (var i = 0; i < list.NodeCount; i++)
+        {
+            _ = structural.Add(list.NodeAt(i).Id);
+        }
+
+        if (document.Trailer.GetRaw(PdfName.Root) is PdfReference root)
+        {
+            _ = structural.Add(root.Id);
+        }
+
+        return (all, structural);
+    }
+
+    /// <summary>
+    /// Copies the files an unpacking attaches to the volume (<see cref="UnpackSettings.Files"/>), each file specification without
+    /// its values in the portfolio, and with the relationship <c>Unspecified</c> where it gives none.
+    /// </summary>
+    private static async ValueTask Attach(
+        CatalogOutput built,
+        AttachmentsMerge? attachments,
+        PdfWriter writer,
+        bool objectStreams,
+        Dictionary<ObjectKey, PdfObjectId> index,
+        byte[] buffer,
+        bool async,
+        CancellationToken cancellationToken)
+    {
+        var files = built.Settings.Unpacking?.Files ?? [];
+
+        // The files of one portfolio follow one another: its pages are listed once.
+        for (var i = 0; i < files.Count;)
+        {
+            var document = files[i].Document;
+            var (all, structural) = Sets(document, document.Pages.Listed());
+            using var copier = new PdfObjectCopier(document, document.Reader, writer, objectStreams, [], all, structural, index)
+            {
+                Deduplicate = built.Settings.Deduplicate,
+            };
+
+            for (; i < files.Count && ReferenceEquals(files[i].Document, document); i++)
+            {
+                document.Reader.Monitor.Check();
+                var specification = files[i].Attachment.FileSpecification.Clone();
+                _ = specification.Remove(CI);
+
+                if (!specification.ContainsKey(AFRelationship))
+                {
+                    specification.Set(AFRelationship, Unspecified);
+                }
+
+                attachments!.Associate(PdfString.FromText(files[i].Name), copier.WriteDirect(specification, buffer));
+                await copier.Settle(buffer, async, cancellationToken).ConfigureAwait(false);
+            }
+
+            DocumentRewriter.ThrowIfCut(document.Reader, document.Reader.WalkCutsAtBegin);
+            Report(built.Entries, copier);
+        }
     }
 
     /// <summary>Gives, for each part, the next part of its document, counted from 0; negative for the last.</summary>
@@ -735,7 +817,12 @@ internal static class PageAssemblyWriter
                     sources[p] = sources[p] with { Document = document, Catalog = document.Catalog ?? new PdfDictionary(0) };
                     var list = document.Pages.Listed();
                     var map = new Dictionary<PdfObjectId, PdfObjectId>();
-                    var (all, structural) = Sets(built.Layout, next, p, document, list, sets);
+                    var (all, structural) = built.Settings.Reads?.Sets ?? Sets(built.Layout, next, p, document, list, sets);
+
+                    if (built.Settings.Reads is { } reads)
+                    {
+                        reads.Sets = (all, structural);
+                    }
 
                     for (var i = 0; i < pages.Length; i++)
                     {
@@ -785,8 +872,7 @@ internal static class PageAssemblyWriter
                                 PdfOperationCode.BlankPageWritten,
                                 string.Create(CultureInfo.InvariantCulture, $"Page {source} is a kid the page tree names that the file lacks, or that is no page: page {tree.Position(written)} was written blank, of US Letter size."),
                                 (PdfPageIndex)tree.Position(written),
-                                null,
-                                several ? p : null));
+                                Part: several ? p : null));
                         }
                         else
                         {
@@ -818,6 +904,8 @@ internal static class PageAssemblyWriter
                 }
             }
 
+            await Attach(built, attachments, writer, plan.ObjectStreams, index, buffer, async, cancellationToken).ConfigureAwait(false);
+
             foreach (var _ in tree.Nodes(writer, plan.ObjectStreams))
             {
                 await Flush(writer, async, cancellationToken).ConfigureAwait(false);
@@ -835,6 +923,7 @@ internal static class PageAssemblyWriter
             }
 
             writer.WriteObject(catalogId, built.Catalog, BalancedPageTree.OwnNumbers.Instance, plan.ObjectStreams);
+            built.Settings.Reads?.CountData(profiles.BytesTaken);
             progress.End(written);
         }
         finally
@@ -922,7 +1011,7 @@ internal static class PageAssemblyWriter
     }
 
     /// <summary>Reports the pages of a part not copied that what was copied of it referred to.</summary>
-    internal static void Report(List<PdfOperationEntry> entries, PdfObjectCopier copier, int? part)
+    internal static void Report(List<PdfOperationEntry> entries, PdfObjectCopier copier, int? part = null)
     {
         if (copier.DroppedPageReferences > 0)
         {
@@ -931,9 +1020,7 @@ internal static class PageAssemblyWriter
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"{copier.DroppedPageReferences} {(copier.DroppedPageReferences == 1 ? "page" : "pages")} not copied {(copier.DroppedPageReferences == 1 ? "was" : "were")} referred to: each reference was written as nothing."),
-                null,
-                null,
-                part));
+                Part: part));
         }
     }
 }

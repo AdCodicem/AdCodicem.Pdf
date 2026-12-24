@@ -23,15 +23,20 @@ public class ServiceRegistrationTests
         var validator = provider.GetRequiredService<IPdfValidator>();
         var repairer = provider.GetRequiredService<IPdfRepairer>();
         var assembler = provider.GetRequiredService<IPdfAssembler>();
+        var splitter = provider.GetRequiredService<IPdfSplitter>();
 
         reader.Should().BeOfType<PdfReader>().And.BeSameAs(provider.GetRequiredService<IPdfReader>());
         validator.Should().BeOfType<PdfValidator>().And.BeSameAs(provider.GetRequiredService<IPdfValidator>());
         repairer.Should().BeOfType<PdfRepairer>().And.BeSameAs(provider.GetRequiredService<IPdfRepairer>());
         assembler.Should().BeOfType<PdfAssembler>().And.BeSameAs(provider.GetRequiredService<IPdfAssembler>());
+        splitter.Should().BeOfType<PdfSplitter>().And.BeSameAs(provider.GetRequiredService<IPdfSplitter>());
         reader.Options.Should().Be(PdfReaderOptions.Default);
         validator.Options.Should().Be(PdfValidatorOptions.Default);
         repairer.Options.Should().Be(PdfRepairOptions.Default);
         assembler.Options.Should().Be(PdfAssemblyOptions.Default);
+        splitter.Options.Should().Be(PdfSplitOptions.Default);
+        provider.GetRequiredService<IPdfUnpacker>().Should().BeOfType<PdfUnpacker>().And.BeSameAs(provider.GetRequiredService<IPdfUnpacker>());
+        provider.GetRequiredService<IPdfUnpacker>().Options.Should().Be(PdfUnpackOptions.Default);
     }
 
     [Fact]
@@ -70,13 +75,17 @@ public class ServiceRegistrationTests
                 .ConfigureReader(reader => reader.KeepDiagnostics(reader.Build().ThrowOnLimit ? 7 : 0))
                 .ConfigureValidator(validator => validator.SkipContent())
                 .ConfigureRepairer(repairer => repairer.Rebuild())
-                .ConfigureAssembler(assembler => assembler.KeepStructure()))
+                .ConfigureAssembler(assembler => assembler.KeepStructure())
+                .ConfigureSplitter(splitter => splitter.NameFiles("{index}"))
+                .ConfigureUnpacker(unpacker => unpacker.KeepCoverPages()))
             .BuildServiceProvider();
 
         provider.GetRequiredService<IPdfReader>().Options.Should().Be(new PdfReaderOptions { ThrowOnLimit = true, DiagnosticCapacity = 7 });
         provider.GetRequiredService<IPdfValidator>().Options.Should().Be(new PdfValidatorOptions { IncludeContentRules = false });
         provider.GetRequiredService<IPdfRepairer>().Options.Should().Be(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
         provider.GetRequiredService<IPdfAssembler>().Options.Should().Be(new PdfAssemblyOptions { Structure = PdfStructurePolicy.Keep });
+        provider.GetRequiredService<IPdfUnpacker>().Options.Should().Be(new PdfUnpackOptions { CoverPages = PdfCoverPagePolicy.Keep });
+        provider.GetRequiredService<IPdfSplitter>().Options.Should().Be(new PdfSplitOptions { FileNames = "{index}" });
     }
 
     [Fact]
@@ -96,19 +105,25 @@ public class ServiceRegistrationTests
         var readerOptions = new PdfReaderOptions { ObjectCacheCapacity = 100 };
         var validatorOptions = new PdfValidatorOptions { FindingCapacity = 5 };
         var repairOptions = new PdfRepairOptions { AllowInvalidatingSignatures = true };
+        var unpackOptions = new PdfUnpackOptions { MaxMembers = 5 };
         var assemblyOptions = new PdfAssemblyOptions { FieldCollisions = PdfFieldCollisionPolicy.Nest };
+        var splitOptions = new PdfSplitOptions { Strategy = PdfSplitStrategy.ByLabels() };
 
         using var provider = new ServiceCollection()
             .AddPdfReader(readerOptions)
             .AddPdfValidator(validatorOptions)
             .AddPdfRepairer(repairOptions)
             .AddPdfAssembler(assemblyOptions)
+            .AddPdfSplitter(splitOptions)
+            .AddPdfUnpacker(unpackOptions)
             .BuildServiceProvider();
 
         provider.GetRequiredService<IPdfReader>().Options.Should().BeSameAs(readerOptions);
         provider.GetRequiredService<IPdfValidator>().Options.Should().BeSameAs(validatorOptions);
         provider.GetRequiredService<IPdfRepairer>().Options.Should().BeSameAs(repairOptions);
         provider.GetRequiredService<IPdfAssembler>().Options.Should().BeSameAs(assemblyOptions);
+        provider.GetRequiredService<IPdfUnpacker>().Options.Should().BeSameAs(unpackOptions);
+        provider.GetRequiredService<IPdfSplitter>().Options.Should().BeSameAs(splitOptions);
     }
 
     [Fact]
@@ -116,6 +131,7 @@ public class ServiceRegistrationTests
     {
         using var provider = new ServiceCollection().AddPdfValidator().BuildServiceProvider();
         using var assembler = new ServiceCollection().AddPdfAssembler().BuildServiceProvider();
+        using var unpacker = new ServiceCollection().AddPdfUnpacker().BuildServiceProvider();
 
         provider.GetService<IPdfValidator>().Should().NotBeNull();
         provider.GetService<IPdfReader>().Should().BeNull();
@@ -123,6 +139,9 @@ public class ServiceRegistrationTests
         provider.GetService<IPdfAssembler>().Should().BeNull();
         assembler.GetService<IPdfAssembler>().Should().NotBeNull();
         assembler.GetService<IPdfReader>().Should().BeNull();
+        assembler.GetService<IPdfUnpacker>().Should().BeNull();
+        unpacker.GetService<IPdfUnpacker>().Should().NotBeNull();
+        unpacker.GetService<IPdfAssembler>().Should().BeNull("an unpacker assembles by itself");
     }
 
     [Fact]
@@ -261,6 +280,9 @@ public class ServiceRegistrationTests
             .AddPdfValidator(validator => validator.SkipContent())
             .AddPdfRepairer(repairer => repairer.Rebuild())
             .AddPdfAssembler(assembler => assembler.NestFields())
+            .AddPdfSplitter(splitter => splitter.LeaveFilesOut())
+            .AddPdfUnpacker(new PdfUnpackOptions { MaxMembers = 5 })
+            .AddPdfUnpacker(unpacker => unpacker.KeepCoverPages())
             .BuildServiceProvider();
 
         provider.GetRequiredService<IPdfReader>().Options.Should().Be(
@@ -268,6 +290,8 @@ public class ServiceRegistrationTests
         provider.GetRequiredService<IPdfValidator>().Options.Should().Be(new PdfValidatorOptions { FindingCapacity = 5, IncludeContentRules = false });
         provider.GetRequiredService<IPdfRepairer>().Options.Should().Be(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
         provider.GetRequiredService<IPdfAssembler>().Options.Should().Be(new PdfAssemblyOptions { FieldCollisions = PdfFieldCollisionPolicy.Nest });
+        provider.GetRequiredService<IPdfUnpacker>().Options.Should().Be(new PdfUnpackOptions { MaxMembers = 5, CoverPages = PdfCoverPagePolicy.Keep });
+        provider.GetRequiredService<IPdfSplitter>().Options.Should().Be(new PdfSplitOptions { Attachments = PdfSplitAttachments.None });
     }
 
     [Fact]
@@ -289,6 +313,7 @@ public class ServiceRegistrationTests
             .AddSingleton<IPdfValidator, PdfValidator>()
             .AddSingleton<IPdfRepairer, PdfRepairer>()
             .AddSingleton<IPdfAssembler, PdfAssembler>()
+            .AddSingleton<IPdfUnpacker, PdfUnpacker>()
             .BuildServiceProvider();
         using var given = new ServiceCollection().AddSingleton(options).AddSingleton<IPdfReader, PdfReader>().BuildServiceProvider();
 
@@ -296,6 +321,7 @@ public class ServiceRegistrationTests
         defaults.GetRequiredService<IPdfValidator>().Options.Should().BeSameAs(PdfValidatorOptions.Default);
         defaults.GetRequiredService<IPdfRepairer>().Options.Should().BeSameAs(PdfRepairOptions.Default);
         defaults.GetRequiredService<IPdfAssembler>().Options.Should().BeSameAs(PdfAssemblyOptions.Default);
+        defaults.GetRequiredService<IPdfUnpacker>().Options.Should().BeSameAs(PdfUnpackOptions.Default);
         given.GetRequiredService<IPdfReader>().Options.Should().BeSameAs(options);
         ActivatorUtilities.CreateInstance<PdfReader>(defaults).Options.Should().BeSameAs(PdfReaderOptions.Default);
         ActivatorUtilities.CreateInstance<PdfReader>(defaults, options).Options.Should().BeSameAs(options);
@@ -337,6 +363,18 @@ public class ServiceRegistrationTests
         Assert.Throws<ArgumentNullException>(() => services.AddPdfRepairer((Action<PdfRepairOptionsBuilder>)null!));
         Assert.Throws<ArgumentNullException>(() => none.AddPdfAssembler(_ => { }));
         Assert.Throws<ArgumentNullException>(() => services.AddPdfAssembler((Action<PdfAssemblyOptionsBuilder>)null!));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfUnpacker());
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfUnpacker(configuration));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfUnpacker(_ => { }));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfUnpacker((Microsoft.Extensions.Configuration.IConfiguration)null!));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfUnpacker((Action<PdfUnpackOptionsBuilder>)null!));
+        Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureUnpacker(null!)));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfSplitter());
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfSplitter(configuration));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfSplitter((Microsoft.Extensions.Configuration.IConfiguration)null!));
+        Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureSplitter(null!)));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfSplitter(_ => { }));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfSplitter((Action<PdfSplitOptionsBuilder>)null!));
         Assert.Throws<ArgumentNullException>(() => new PdfOptionsStep<PdfReaderOptions>(null!));
     }
 

@@ -718,7 +718,7 @@ internal sealed partial class PdfFileReader
             using var window = _source.GetWindow(position, windowSize);
             var cut = window.Length == windowSize && position + window.Length < _source.Length;
             parser = new PdfObjectParser(
-                window.Memory, position, _referenceSource, null, endsData: !cut, fileEdge: this, readsStreams: false, maxDepth: MaxNestingDepth, guard: _guard,
+                window.Memory, position, _referenceSource, endsData: !cut, fileEdge: this, readsStreams: false, maxDepth: MaxNestingDepth, guard: _guard,
                 guardEdge: windowSize >= maxWindow);
             read = parser.TryReadIndirectObject(out _, out value);
 

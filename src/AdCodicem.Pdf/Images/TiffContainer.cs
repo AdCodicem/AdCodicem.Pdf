@@ -48,6 +48,11 @@ internal sealed class TiffContainer
     /// <summary>How much of the samples is decoded at once to check them.</summary>
     private const int CheckLength = 32 * 1024;
 
+    /// <summary>What a strip or a tile counts for of what is read of the file, whatever it holds: where it is, and what it is.</summary>
+    private const int BytesOfStrip = 256;
+
+    /// <summary>What reading the file costs, a file refused included.</summary>
+    private readonly ImageCost _cost;
     private readonly PdfFileSource _file;
     private readonly ImageCursor _cursor;
     private readonly ImagePieceBudget _budget;
@@ -75,8 +80,9 @@ internal sealed class TiffContainer
     private long _first;
 
     private TiffContainer(
-        PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, PdfImagePageOptions options, bool check, bool little, List<ImageFinding> findings, CancellationToken cancellationToken)
+        PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, PdfImagePageOptions options, bool check, bool little, List<ImageFinding> findings, ImageCost cost, CancellationToken cancellationToken)
     {
+        _cost = cost;
         _file = file;
         _check = check;
         _cancellationToken = cancellationToken;
@@ -99,13 +105,14 @@ internal sealed class TiffContainer
     /// <param name="options">Whether the metadata a JPEG strip can hold is left out of its data, and whether that can be written otherwise.</param>
     /// <param name="check">Whether samples the save decodes are decoded once here, so that those the data lacks are reported.</param>
     /// <param name="findings">Where what the pages take otherwise than the file says goes.</param>
+    /// <param name="cost">Takes what reading the file costs, a file refused included.</param>
     /// <param name="cancellationToken">Cancels that decoding.</param>
     /// <returns>The file's frames, one at least.</returns>
     /// <exception cref="PdfImageException">No frame reads, or one is an image PDF cannot hold without decoding it.</exception>
     /// <exception cref="PdfLimitExceededException">The frames take more pieces than the guard.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public static IReadOnlyList<ImageFrame> Read(
-        PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, PdfImagePageOptions options, bool check, List<ImageFinding> findings, CancellationToken cancellationToken)
+        PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, PdfImagePageOptions options, bool check, List<ImageFinding> findings, ImageCost cost, CancellationToken cancellationToken)
     {
         Span<byte> start = stackalloc byte[4];
         cursor.Position = 0;
@@ -117,7 +124,7 @@ internal sealed class TiffContainer
             throw new PdfImageException(PdfImageFault.Unsupported, "The TIFF file is a BigTIFF: save it as a TIFF of less than 4 GB.");
         }
 
-        var container = new TiffContainer(file, cursor, budget, options, check, little, findings, cancellationToken);
+        var container = new TiffContainer(file, cursor, budget, options, check, little, findings, cost, cancellationToken);
         container.Walk();
         return container._frames;
     }
@@ -218,24 +225,21 @@ internal sealed class TiffContainer
 
         if (skipped > 0)
         {
-            _findings.Add(new ImageFinding(
-                null,
+            _findings.Add(ImageFinding.OfFile(
                 PdfOperationCode.ImageFramesSkipped,
                 $"{CountText.Of(skipped, "frame", "frames")} of the TIFF file, which it says are smaller copies of another or a mask, became no page."));
         }
 
         if (damage is not null)
         {
-            _findings.Add(new ImageFinding(
-                null,
+            _findings.Add(ImageFinding.OfFile(
                 PdfOperationCode.ImageDataTruncated,
                 string.Create(CultureInfo.InvariantCulture, $"{CountText.Of(damaged, "frame", "frames")} of the TIFF file did not read and became no page. The first is frame {lost} of the file: {damage.Message}")));
         }
 
         if (cut is not null)
         {
-            _findings.Add(new ImageFinding(
-                null,
+            _findings.Add(ImageFinding.OfFile(
                 PdfOperationCode.ImageDataTruncated,
                 $"The TIFF file's frames end where {cut}: any after is lost."));
         }
@@ -382,15 +386,15 @@ internal sealed class TiffContainer
     }
 
     /// <summary>How the data of a frame is read.</summary>
+    /// <param name="Pixel">What a pixel is.</param>
     /// <param name="Filter">The filter that decodes it; null for samples given plain, which the save compresses.</param>
     /// <param name="Before">Its parameters up to the size of the tile, as the dictionary writes them; null for none.</param>
     /// <param name="Sized">Whether the parameters give that size, <c>/Columns</c>, and <c>/Rows</c> for a CCITT stream.</param>
-    /// <param name="Pixel">What a pixel is.</param>
     /// <param name="Tables">Where the tables of its JPEG strips lie, from the marker that begins a JPEG up to the one that ends it.</param>
     /// <param name="Differenced">Whether the samples given plain are, in the file, each the difference with the one before.</param>
     /// <param name="Reversed">Whether the bits of each byte are in the other order (<c>FillOrder</c> 2).</param>
     private readonly record struct Decoding(
-        string? Filter, string? Before, bool Sized, Pixel Pixel, (long Offset, long Length) Tables = default, bool Differenced = false, bool Reversed = false)
+        Pixel Pixel, string? Filter = null, string? Before = null, bool Sized = false, (long Offset, long Length) Tables = default, bool Differenced = false, bool Reversed = false)
     {
         /// <summary>Gives the parameters of a tile of <paramref name="width"/> by <paramref name="height"/>.</summary>
         public string? Parameters(int width, int height) =>
@@ -425,7 +429,7 @@ internal sealed class TiffContainer
 
                 // The rows of a strip are counted, where a stream of PDF ends with a code unless told; and a frame that counts
                 // from black would print as its negative.
-                return new Decoding("CCITTFaxDecode", $"{kind}/EndOfBlock false{(pixel.WhiteIsZero ? string.Empty : "/BlackIs1 true")}", true, pixel);
+                return new Decoding(pixel, "CCITTFaxDecode", $"{kind}/EndOfBlock false{(pixel.WhiteIsZero ? string.Empty : "/BlackIs1 true")}", Sized: true);
 
             case Compression.Lzw or Compression.Deflate or Compression.OldDeflate:
                 var filter = compression == Compression.Lzw ? "LZWDecode" : "FlateDecode";
@@ -435,16 +439,16 @@ internal sealed class TiffContainer
                 return predictor switch
                 {
                     // PDF has the most significant byte first.
-                    1 or 2 when pixel.Bits == 16 && _little => new Decoding(null, null, false, pixel, Differenced: predictor == 2),
-                    1 => new Decoding(filter, null, false, pixel),
-                    2 => new Decoding(filter, string.Create(CultureInfo.InvariantCulture, $"/Predictor 2/Colors {pixel.Count}/BitsPerComponent {pixel.Bits}"), true, pixel),
+                    1 or 2 when pixel.Bits == 16 && _little => new Decoding(pixel, Differenced: predictor == 2),
+                    1 => new Decoding(pixel, filter),
+                    2 => new Decoding(pixel, filter, string.Create(CultureInfo.InvariantCulture, $"/Predictor 2/Colors {pixel.Count}/BitsPerComponent {pixel.Bits}"), Sized: true),
                     _ => throw Unsupported("uses a predictor PDF does not have"),
                 };
 
             case Compression.PackBits:
                 return pixel.Bits == 16 && _little
                     ? throw Unsupported("has samples of 16 bits, their least significant byte first, compressed with PackBits")
-                    : new Decoding("RunLengthDecode", null, false, pixel);
+                    : new Decoding(pixel, "RunLengthDecode");
 
             case Compression.Jpeg:
                 if (pixel.Bits != 8 || pixel.Palette is not null)
@@ -453,10 +457,10 @@ internal sealed class TiffContainer
                 }
 
                 // DCTDecode takes three components for a transformed color unless told, and four for inks.
-                return new Decoding("DCTDecode", pixel is { Count: 3, Transformed: false } ? "/ColorTransform 0" : null, false, pixel, Tables(directory));
+                return new Decoding(pixel, "DCTDecode", pixel is { Count: 3, Transformed: false } ? "/ColorTransform 0" : null, Tables: Tables(directory));
 
             case Compression.None:
-                return new Decoding(null, null, false, pixel);
+                return new Decoding(pixel);
 
             case Compression.OldJpeg:
                 throw Unsupported("holds a JPEG in the form TIFF 6.0 first had, which its writers never agreed on");
@@ -524,6 +528,7 @@ internal sealed class TiffContainer
         var needed = columns * rows;
         var stands = Math.Min(needed, stated);
         _budget.Take(stands);
+        _cost.Read += stands * BytesOfStrip;
 
         // A value takes a byte at least, so that a number of them past the file's end costs nothing.
         var count = (int)Math.Min(stands, _cursor.Length);
@@ -695,7 +700,7 @@ internal sealed class TiffContainer
         switch (compression)
         {
             case Compression.Jpeg:
-                strip = JpegStrip(offset, length, coding.Pixel.Count, leftOut: null, out _) is { } read
+                strip = JpegStrip(offset, length, coding.Pixel.Count, out _) is { } read
                     ? read with
                     {
                         Data = data,
@@ -719,7 +724,7 @@ internal sealed class TiffContainer
         {
             strip = strip with
             {
-                Data = new ImageComputedData(data.Length, samples: null, file => new BitReversedStream(new ImagePieceStream(file, data))),
+                Data = new ImageComputedData(data.Length, data, file => new BitReversedStream(new ImagePieceStream(file, data))),
                 Rewritten = Rewrite(true, strip.Rewritten is { } also ? $"{also}, and {BitsReversed}" : BitsReversed),
             };
         }
@@ -802,7 +807,7 @@ internal sealed class TiffContainer
         var how = wide ? "its samples of 16 bits have their most significant byte first, and are compressed with Flate" : "its samples, which are not compressed, are compressed with Flate";
 
         return new Strip(
-            ImageComputedData.OfSamples(rows, kept, Open),
+            ImageComputedData.OfSamples(rows, kept, data, Open),
             width,
             kept,
             Rewritten: Rewrite(true, coding.Reversed ? $"{how}, and {BitsReversed}" : how),
@@ -823,6 +828,7 @@ internal sealed class TiffContainer
                 {
                     _cancellationToken.ThrowIfCancellationRequested();
                     length -= read;
+                    _cost.Read += read;
                 }
             }
             finally
@@ -854,7 +860,10 @@ internal sealed class TiffContainer
 
         if (_claimed > _cursor.Length)
         {
-            _budget.Repeat(Math.Min(length, _claimed - _cursor.Length));
+            var again = Math.Min(length, _claimed - _cursor.Length);
+            _budget.Repeat(again);
+            _cost.Read += again;
+            _cost.Again += again;
         }
     }
 
@@ -927,7 +936,7 @@ internal sealed class TiffContainer
 
         if (_strip)
         {
-            _ = JpegStrip(offset, length, coding.Pixel.Count, data, out kept);
+            _ = JpegStrip(offset, length, coding.Pixel.Count, out kept, data);
         }
 
         data.Add(kept, offset + length - kept);
@@ -941,9 +950,9 @@ internal sealed class TiffContainer
     /// <param name="offset">Where the JPEG starts.</param>
     /// <param name="length">How long it is.</param>
     /// <param name="components">How many components it must have.</param>
-    /// <param name="leftOut">Where what stands before the scan goes, its metadata left out; null to read the size alone.</param>
     /// <param name="kept">Where the bytes not yet in <paramref name="leftOut"/> start.</param>
-    private Strip? JpegStrip(long offset, long length, int components, ImagePieces? leftOut, out long kept)
+    /// <param name="leftOut">Where what stands before the scan goes, its metadata left out; none to read the size alone.</param>
+    private Strip? JpegStrip(long offset, long length, int components, out long kept, ImagePieces? leftOut = null)
     {
         Span<byte> bytes = stackalloc byte[6 + (3 * 4)];
         var end = offset + length;

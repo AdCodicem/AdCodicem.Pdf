@@ -688,6 +688,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         return TryMap(reference.Id, out mapped);
     }
 
+    /// <summary>Tells whether the copy already reached object <paramref name="id"/>, asking for nothing where it did not.</summary>
+    public bool Copied(PdfObjectId id) => _targets.ContainsKey(id) && !_omitted.Contains(id);
+
     /// <inheritdoc/>
     public bool TryMap(PdfObjectId id, out PdfObjectId mapped)
     {
@@ -794,6 +797,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             _monitor.Monitor.Check();
             var (target, stream, shared) = _streams[i];
             _shared = shared;
+            _document.SplitReads?.CountData(stream.Data.Length);
             await _writer.WriteStream(target, stream, _monitor, buffer, this, flush, cancellationToken).ConfigureAwait(false);
 
             // A cancellation the data's last piece met stops the write here, before what the stream's dictionary leads to.

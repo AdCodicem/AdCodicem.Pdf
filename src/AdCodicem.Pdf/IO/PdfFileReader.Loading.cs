@@ -97,15 +97,15 @@ internal sealed partial class PdfFileReader
         {
             if (_indexFull)
             {
-                _guard.Reach(PdfLimit.IndexEntries, null, IndexFullMessage(), _indexFullAt);
+                _guard.Reach(PdfLimit.IndexEntries, IndexFullMessage(), _indexFullAt);
             }
             else if (_rebuildReadsBoundedAt >= 0)
             {
-                _guard.Reach(PdfLimit.RebuildReads, null, RebuildReadsMessage(), _rebuildReadsReportedAt);
+                _guard.Reach(PdfLimit.RebuildReads, RebuildReadsMessage(), _rebuildReadsReportedAt);
             }
             else if (_headerLeftOutAt >= 0)
             {
-                _guard.Reach(PdfLimit.Object, null, HeaderLeftOutMessage(), _headerLeftOutAt);
+                _guard.Reach(PdfLimit.Object, HeaderLeftOutMessage(), _headerLeftOutAt);
             }
         }
         catch (PdfLimitExceededException exception)
@@ -582,6 +582,7 @@ internal sealed partial class PdfFileReader
                     }
                 }
 
+                TextRead += parser.Position;
                 var lengthFault = parser.LengthFault;
 
                 // Each object the index places in a long run of comment lines would otherwise read every line after it for what
@@ -2348,7 +2349,8 @@ internal sealed partial class PdfFileReader
         {
             var bound = _guard.Bound(PdfLimit.Object);
             var value = contents.Parse(
-                entry.IndexInObjectStream, id.Number, _referenceSource, _diagnostics, _pending, bound, MaxNestingDepth, _guard, out var cut, out var pastLength, out var streamAt, out var nesting);
+                entry.IndexInObjectStream, id.Number, _referenceSource, _diagnostics, _pending, bound, MaxNestingDepth, _guard, out var cut, out var pastLength, out var streamAt, out var nesting, out var length);
+            TextRead += length;
 
             // A member written as a stream reads as null, what parsing met of it dropped, and is reported once (#161).
             if (streamAt >= 0)
@@ -3098,6 +3100,7 @@ internal sealed partial class PdfFileReader
         /// Where the member starts in the data, when it is written as a stream, which an object stream cannot hold: it is then
         /// no value; -1 otherwise.
         /// </param>
+        /// <param name="length">How many bytes the member's value takes; 0 where none is parsed.</param>
         /// <param name="nesting">Whether a container's nesting cut the member, and whether the thread's stack did.</param>
         public PdfObject? Parse(
             int index,
@@ -3111,8 +3114,10 @@ internal sealed partial class PdfFileReader
             out bool cut,
             out long pastLength,
             out long streamAt,
-            out NestingCut nesting)
+            out NestingCut nesting,
+            out int length)
         {
+            length = 0;
             cut = false;
             pastLength = -1;
             nesting = default;
@@ -3156,6 +3161,7 @@ internal sealed partial class PdfFileReader
             parser.Position = window.Start;
             var value = parser.ParseObject();
             nesting = NestingCut.Of(parser);
+            length = parser.Position - window.Start;
 
             // A member written as a stream is no value (#161).
             if (parser.StoppedAtStream)

@@ -48,7 +48,7 @@ below say what it could not carry.
 | `assembly.action-destination-removed` | Go-to actions other than links and outline items named a destination the document written does not hold: they go nowhere; one entry per document, counting them ([`ActionDestinationRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ActionDestinationRemoved)) |
 | `assembly.open-action-removed` | The base part's document opened at a page not copied: the document written opens at its first page ([`OpenActionRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OpenActionRemoved)) |
 | `assembly.blank-page-written` | A page copied was a kid the file lacks, and was written blank ([`BlankPageWritten`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_BlankPageWritten)) |
-| `assembly.conformance-claim-removed` | The PDF/A or PDF/UA claim of the base's metadata, or of the packet the options give, does not hold for the output — a part claims otherwise, the output intents conflict or name two profiles, the merged layers break the standard's rules on optional content, a part or the output is not tagged where the claim asks for it, the version written does not suit it, or the document information the options give takes out the packet's title (PDF/UA) —, and was removed; or a standard the base claims that the packet given claims none of was not carried ([`ConformanceClaimRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ConformanceClaimRemoved)) |
+| `assembly.conformance-claim-removed` | The PDF/A or PDF/UA claim of the base's metadata, or of the packet the options give, does not hold for the output — a part claims otherwise, the output intents conflict or name two profiles, the merged layers break the standard's rules on optional content, a part or the output is not tagged, or the output has no embedded files, where the claim asks for it, the version written does not suit it, or the document information the options give takes out the packet's title (PDF/UA) —, and was removed; or a standard the base claims that the packet given claims none of was not carried ([`ConformanceClaimRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ConformanceClaimRemoved)) |
 | `assembly.active-content-carried` | The document's scripts (`/Names /JavaScript`), or the multimedia annotations of the pages copied (`/Screen`, `/Movie`, `/Sound`, `/RichMedia`, `/3D`) with what they play, were carried as the part wrote them, never run nor played; one entry per part for its scripts and one for its media, each message counting them ([`ActiveContentCarried`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ActiveContentCarried)) |
 
 ## Codes a merge reports
@@ -101,6 +101,26 @@ unsigned, and copies a certified document's only when
 | `assembly.signature-material-dropped` | The catalog's `/DSS` or `/Legal` belonged to signatures no longer carried, and was left out ([`SignatureMaterialDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SignatureMaterialDropped)) |
 | `assembly.portfolio-cover-only` | A part was a portfolio: its cover pages are carried, its members not unpacked ([`PortfolioCoverOnly`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioCoverOnly)) |
 
+## Codes the unpacking of a portfolio reports
+
+Making one volume of a portfolio ([`IPdfUnpacker`](api/AdCodicem.Pdf.Documents.IPdfUnpacker.md)) reports these before the codes
+of the assembly that writes the volume, whose parts are counted in the order of the volume. The last three are guards of
+[`PdfUnpackOptions`](api/AdCodicem.Pdf.Documents.PdfUnpackOptions.md), on by default; each message names the property that lifts it.
+
+| Code | Raised when |
+|---|---|
+| `portfolio.cover-dropped` | A portfolio's own pages were left out, with what its catalog holds beside its members; a file attached to one of those pages is attached to the volume, and each signature is reported under `assembly.signature-not-carried` or `assembly.certification-voided`. One entry per portfolio, a nested one included ([`PortfolioCoverDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioCoverDropped)) |
+| `portfolio.cover-kept` | No member of a portfolio gives a page: its own pages are kept ([`PortfolioCoverKept`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioCoverKept)) |
+| `portfolio.member-attached` | A member that is neither a PDF nor an image a page is made of stays attached; one entry per member ([`PortfolioMemberAttached`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioMemberAttached)) |
+| `portfolio.member-encrypted` | A member is an encrypted PDF: it stays attached; one entry per member ([`PortfolioMemberEncrypted`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioMemberEncrypted)) |
+| `portfolio.member-unreadable` | A member's bytes are missing, do not decode whole, or hold no document whose pages can be copied: it stays attached. Bytes that decode past the portfolio's own `PdfReaderLimits.MaxDecodedStreamLength` are among these; one entry per member ([`PortfolioMemberUnreadable`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioMemberUnreadable)) |
+| `portfolio.navigator-ignored` | A portfolio is shown by a navigator, which the volume does not carry ([`PortfolioNavigatorIgnored`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioNavigatorIgnored)) |
+| `portfolio.title-missing` | A member gives no text for the field bookmarks are titled from; one entry per member ([`PortfolioTitleMissing`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioTitleMissing)) |
+| `portfolio.folder-unresolved` | A member's key names a folder the portfolio does not have: it is in none; one entry per member ([`PortfolioFolderUnresolved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioFolderUnresolved)) |
+| `limit.portfolio-depth` | A portfolio is nested deeper than `MaxNestingDepth`: it stays attached ([`LimitPortfolioDepth`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_LimitPortfolioDepth)) |
+| `limit.portfolio-members` | More members than `MaxMembers` are to be unpacked, or nested portfolios list more files: those past it stay attached; one entry, counting them ([`LimitPortfolioMembers`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_LimitPortfolioMembers)) |
+| `limit.portfolio-scratch` | Decoding a member passed `MaxScratchLength`: it stays attached; one entry per member ([`LimitPortfolioScratch`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_LimitPortfolioScratch)) |
+
 ## Codes an outline reports
 
 An outline put in a document ([`SetOutline`](api/AdCodicem.Pdf.Documents.IPdfDocument.md#AdCodicem_Pdf_Documents_IPdfDocument_SetOutline_AdCodicem_Pdf_Documents_PdfOutline_)),
@@ -149,3 +169,21 @@ could not take from the file, or took otherwise. The page index is the page's in
 | `image.rewritten` | PDF cannot hold the image as its file encodes it: it was encoded otherwise, without loss, as `PdfImagePageOptions.AllowLosslessRewrites` lets it; the message says why, or how ([`ImageRewritten`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageRewritten)) |
 | `image.frames-skipped` | Frames of the file are on no page, those of an animated PNG file, whose default image is its page, and those of a TIFF file that say they are a smaller copy of another, or its mask ([`ImageFramesSkipped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageFramesSkipped)) |
 | `image.calibration-ignored` | A PNG file says what its colors are by a gamma, chromaticities or code points, which were not carried: the image has the color space of its ICC profile, or else the device color space of its components ([`ImageCalibrationIgnored`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageCalibrationIgnored)) |
+
+## Codes a split reports
+
+The plan of a split says what its strategy met, an entry's `Part` the part's index; the report of each part written has the
+codes of a copy of pages above, and says what the part does not carry. Of the bookmarks, named destinations and form fields a
+part leaves to the others, its report lists ten and counts the rest in one entry. The reports of all the parts list 100,000
+of those together, and 100,000 of the others: past them, each has one entry a code, which counts its own.
+
+| Code | Raised when |
+|---|---|
+| `split.pages-left-out` | The ranges put pages of the document in no part; one entry, counting them, its page the first ([`SplitPagesLeftOut`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SplitPagesLeftOut)) |
+| `split.boundary-missing` | The strategy found nowhere to split the document, which makes one part ([`SplitBoundaryMissing`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SplitBoundaryMissing)) |
+| `split.front-matter` | Pages come before the first bookmark that opens a part: they are a part of their own, or start the first ([`SplitFrontMatter`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SplitFrontMatter)) |
+| `split.boundaries-joined` | Several bookmarks lead to one page, and open one part together; one entry a part ([`SplitBoundariesJoined`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SplitBoundariesJoined)) |
+| `split.boundaries-reordered` | Bookmarks are out of page order: their parts are in the order of the pages; one entry, counting them ([`SplitBoundariesReordered`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SplitBoundariesReordered)) |
+| `link.made-remote` | A link or a bookmark led to a page of another part, and opens that part's file ([`LinkMadeRemote`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_LinkMadeRemote)) |
+| `split.file-name-changed` | A part's file is not named what the pattern gave: it was no file's name, or another part's ([`SplitFileNameChanged`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SplitFileNameChanged)) |
+| `split.attachments-left-out` | A part does not carry the files attached to the document as a whole; one entry, counting them ([`SplitAttachmentsLeftOut`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SplitAttachmentsLeftOut)) |

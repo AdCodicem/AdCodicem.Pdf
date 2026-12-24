@@ -141,7 +141,6 @@ internal static class SignatureDescriber
 
         reader.Guard.Reach(
             PdfLimit.Object,
-            null,
             string.Create(CultureInfo.InvariantCulture, $"The qualified name of {signature.Describe()} takes {name.Weight} bytes, past the {bound} one object may take: it is left out of the signature's description."),
             position);
         return null;

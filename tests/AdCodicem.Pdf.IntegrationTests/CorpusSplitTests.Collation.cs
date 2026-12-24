@@ -9,7 +9,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// the fronts and the reversed backs qpdf takes out of them.
 /// </summary>
 [Collection(RefereeCollection.Name)]
-public partial class CorpusSplitTests(RefereeContainer referee, RefereeOutput output)
+public partial class CorpusSplitTests(RefereeContainer referee, PdfJsRefereeContainer viewer, RefereeOutput output) : IClassFixture<PdfJsRefereeContainer>
 {
     [Theory]
     [InlineData("vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf", 4)]

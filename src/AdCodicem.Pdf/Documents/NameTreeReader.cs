@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -124,7 +125,7 @@ internal static class NameTreeReader
             // The pairs of a node that has kids as well, taken once its kids are.
             if (held is not null)
             {
-                Take(held, pairs, keys, keyObjects, ends, weigher, ref skipped, ref repeated);
+                Take(document.Reader, held, pairs, keys, keyObjects, ends, weigher, ref skipped, ref repeated);
                 continue;
             }
 
@@ -165,7 +166,7 @@ internal static class NameTreeReader
 
             if (names is not null)
             {
-                Take(names, pairs, keys, keyObjects, ends, weigher, ref skipped, ref repeated);
+                Take(document.Reader, names, pairs, keys, keyObjects, ends, weigher, ref skipped, ref repeated);
             }
         }
 
@@ -180,13 +181,15 @@ internal static class NameTreeReader
     /// object the chain ends at: a pair that names it again names a key met again, or no key.
     /// </summary>
     private static void Take(
-        PdfArray names, List<(PdfString Key, PdfObject Value)> pairs, HashSet<string> keys, Dictionary<PdfObjectId, bool> keyObjects,
+        PdfFileReader reader, PdfArray names, List<(PdfString Key, PdfObject Value)> pairs, HashSet<string> keys, Dictionary<PdfObjectId, bool> keyObjects,
         ChainEnds ends, Weigher weigher, ref int skipped, ref int repeated)
     {
         var at = 0;
 
         for (; at + 1 < names.Count && !weigher.Ended; at += 2)
         {
+            reader.Monitor.Check();
+
             if (names[at] is PdfReference named && keyObjects.TryGetValue(ends.Of(named), out var wasString))
             {
                 if (wasString)

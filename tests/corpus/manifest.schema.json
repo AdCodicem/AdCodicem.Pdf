@@ -779,7 +779,9 @@
               "limit.page-label",
               "limit.profile-decode",
               "limit.outline",
+              "limit.portfolio",
               "limit.image-pieces",
+              "limit.split-catalog",
               "limit.content-check",
               "limit.signature-classification",
               "write.catalog-version-dropped",
@@ -1185,10 +1187,22 @@
           "exclusiveMinimum": 134217728,
           "maximum": 2147483647
         },
+        "maxPortfolioLength": {
+          "type": "integer",
+          "description": "How many characters the portfolio's fields, folders and values may hold when they are read.",
+          "exclusiveMinimum": 134217728,
+          "maximum": 2147483647
+        },
         "maxImagePieces": {
           "type": "integer",
           "description": "How many pieces of an image file one stream of the page made of it may be put together from.",
           "exclusiveMinimum": 262144,
+          "maximum": 2147483647
+        },
+        "maxSplitCatalogEntries": {
+          "type": "integer",
+          "description": "How many entries of the document's catalog the parts of a split may read, all together.",
+          "exclusiveMinimum": 100000000,
           "maximum": 2147483647
         }
       }

@@ -265,10 +265,14 @@ public sealed partial class PdfDocument : IPdfDocument
         ThrowIfSavePending();
 
         var value = GetRecorded(id);
+        SplitReads?.CountObject(id.Number, value);
 
         // The pages a repair attaches again, and their root, read as the save writes them (#849).
         return _changes?.Reattachment is { } reattachment && _fileReads == 0 && !_reader.IsLoading ? AsWritten(reattachment, id.Number, value) : value;
     }
+
+    /// <summary>Gets or sets what counts the objects a split reads for a part; null out of a split.</summary>
+    internal DocumentReads? SplitReads { get; set; }
 
     /// <summary>
     /// Reads object <paramref name="id"/> as <see cref="GetObject(PdfObjectId)"/> does, but for the pages the change set
@@ -552,7 +556,7 @@ public sealed partial class PdfDocument : IPdfDocument
         ThrowIfInvalidId(id);
         var changes = StartEdit();
         NoteLetGo(changes, id);
-        Record(changes, new PdfChange(id, PdfChangeKind.Removed, null));
+        Record(changes, new PdfChange(id, PdfChangeKind.Removed));
     }
 
     /// <summary>
@@ -592,7 +596,7 @@ public sealed partial class PdfDocument : IPdfDocument
     public void RemoveInfo()
     {
         _ = StartEdit();
-        SetTrailerInfo(null);
+        SetTrailerInfo();
     }
 
     /// <summary>
@@ -1030,8 +1034,8 @@ public sealed partial class PdfDocument : IPdfDocument
         }
     }
 
-    /// <summary>Records the trailer's new <c>/Info</c>, or its removal, and lets go of the trailer made with the old one.</summary>
-    private void SetTrailerInfo(PdfReference? info)
+    /// <summary>Records the trailer's new <c>/Info</c>, or its removal where none is given, and lets go of the trailer made with the old one.</summary>
+    private void SetTrailerInfo(PdfReference? info = null)
     {
         _changes!.SetInfo(info);
         Changed();

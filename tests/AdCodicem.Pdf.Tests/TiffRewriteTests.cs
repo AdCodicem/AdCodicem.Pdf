@@ -536,7 +536,7 @@ public class TiffRewriteTests
 
         opened.Should().OnlyContain(count => count == 1);
 
-        ImageData Counted(int i) => ImageComputedData.OfSamples(new SampleRows(1, 1, 8), 1, _ =>
+        ImageData Counted(int i) => ImageComputedData.OfSamples(new SampleRows(1, 1, 8), 1, new ImagePieces(new ImagePieceBudget(PdfLimitGuard.Default)), _ =>
         {
             opened[i]++;
             return new MemoryStream([1]);
@@ -723,8 +723,9 @@ public class TiffRewriteTests
         var bytes = file.Directory([.. fields, Shorts(Photometric, 0)]).Directory([.. fields, Shorts(Photometric, 1)]).ToArray();
         void Read(int pieces) => ImageDocument.Open(PdfImageSource.FromStream(() => new MemoryStream(bytes)), PdfImagePageOptions.Default, PdfReaderLimits.Default with { MaxImagePieces = pieces }, default).Document.Dispose();
 
-        FluentActions.Invoking(() => Read((2 * 9) + 99)).Should().Throw<PdfLimitExceededException>();
-        FluentActions.Invoking(() => Read((2 * 9) + 100)).Should().NotThrow();
+        // A kibibyte repeated is a piece, and so is the strip the samples are made from once more.
+        FluentActions.Invoking(() => Read((2 * 9) + 100)).Should().Throw<PdfLimitExceededException>();
+        FluentActions.Invoking(() => Read((2 * 9) + 1 + 100)).Should().NotThrow();
     }
 
     private static byte[] Drained(Stream stream, int split)

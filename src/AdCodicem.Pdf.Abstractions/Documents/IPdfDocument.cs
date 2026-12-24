@@ -764,6 +764,25 @@ public interface IPdfDocument : IDisposable
     PdfOutline Outline { get; }
 
     /// <summary>
+    /// Gets the portfolio the document is: its members, the folders that hold them and the fields that describe them; null where
+    /// its catalog has no <c>/Collection</c>, whatever files it embeds.
+    /// </summary>
+    /// <remarks>
+    /// Read when first asked for, and again after the document changes. The members are the files its <c>/EmbeddedFiles</c> name
+    /// tree lists, each an attachment of <see cref="Attachments"/>, whose bytes are read when asked for.
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// An asynchronous save runs on the document (<see cref="IPdfDocument.SaveAsync(System.IO.Stream, PdfSaveOptions?, System.IProgress{PdfProgress}?, System.Threading.CancellationToken)"/>).
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Reading the portfolio reached one of the document's reader limits, <see cref="PdfReaderLimits.MaxPortfolioLength"/> among
+    /// them, and the document was opened to throw on one.
+    /// </exception>
+    PdfPortfolio? Portfolio { get; }
+
+    /// <summary>
     /// Puts <paramref name="outline"/> in the document in place of its own, in the change set: a save writes it, whole or as an
     /// incremental update, and <see cref="Outline"/> reads it at once. An empty outline leaves the document with none.
     /// </summary>
