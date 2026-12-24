@@ -116,7 +116,8 @@ jobs:
       # The timing collection in a process of its own, its theories' rows enumerated as they run, as CI's `timing` job runs
       # it: what the rest of the suite leaves behind weighs on the larger of a ratio's two runs. Run after some 31,000 test
       # cases in their process, pages sharing one array of content streams took 10.2 to 10.6 times as long for four times
-      # as many (bound 10) in three nights of six; 3.9 to 5.3 times in a process of their own (2026-12-18).
+      # as many (bound 10) in three nights of six; 3.9 to 5.3 times in a process of their own (2026-12-18). That test compares
+      # as many pages with each other since #1134, the reader's cache having weighed on its larger run too.
       - name: Timing and memory tests
         if: ${{ !cancelled() && steps.acceptance.outcome != 'skipped' }}
         run: |
