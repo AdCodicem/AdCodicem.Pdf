@@ -503,14 +503,16 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// An outline item ran an action (<see cref="PdfOtherTarget"/>) its new place cannot hold: one read from another document, or
     /// that an edit took out since,
     /// given to <see cref="IPdfDocument.SetOutline"/> or to an assembly (<see cref="PdfAssemblyOptions.Outline"/>), or one JSON
-    /// names without holding it (<see cref="PdfOutline.FromJson(ReadOnlySpan{byte}, out PdfOperationReport, PdfOutlineJsonOptions?)"/>). The item stays, without a target. One entry for each item.
+    /// names without holding it (<see cref="PdfOutline.FromJson(ReadOnlySpan{byte}, out PdfOperationReport, PdfOutlineJsonOptions?)"/>).
+    /// So did one whose destination (<c>/Dest</c>) could not be read, or leads to no page, which its new place is not given.
+    /// The item stays, without a target. One entry for each item.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode OutlineActionDropped = Known(PdfOperationCodes.OutlineActionDropped);
 
     /// <summary>
-    /// The action of an outline item held more than where it led — the actions that ran after it (<c>/Next</c>), or whether it
-    /// opened a window of its own (<c>/NewWindow</c>) —, which went: the item was given another target, or was put in another
+    /// The action of an outline item held more than where it led — the actions that ran after it (<c>/Next</c>), whether it
+    /// opened a window of its own (<c>/NewWindow</c>), or where in a file it opened, which could not be read —, which went: the item was given another target, or was put in another
     /// document, or came through JSON. One entry for each item.
     /// </summary>
     [KnownValue]

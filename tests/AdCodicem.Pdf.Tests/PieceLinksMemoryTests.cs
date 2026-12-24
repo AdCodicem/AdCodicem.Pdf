@@ -102,7 +102,8 @@ public class PieceLinksMemoryTests
     [InlineData("/A << /S /URI /URI {0} 0 R >>", "(b.pdf)", 33)]
     [InlineData("/A << /S /GoToR /F (b.pdf) /D {0} 0 R >>", "[0 /Fit]", 29)]
     [InlineData("/A << /S /GoToE /T {0} 0 R >>", "<< /R /C /N (b.pdf) >>", 40)]
-    public void What_the_links_of_a_part_gave_is_let_go_of_with_it(string body, string shared, int most)
+    [InlineData("/A << /S /GoToR /F (b.pdf) /D [0 /FitR {0} 0 R {1} 0 R {2} 0 R {3} 0 R] >>", "2000", 40, 4)]
+    public void What_the_links_of_a_part_gave_is_let_go_of_with_it(string body, string shared, int most, int each = 1)
     {
         const int Links = 5_000;
         const int Parts = 12;
@@ -112,8 +113,8 @@ public class PieceLinksMemoryTests
         {
             using (var a = PdfSplitterTests.Document(1, "", [
                 (10, $"/Annots [{string.Concat(Enumerable.Range(0, Links).Select(link => $"{10_000 + link} 0 R "))}]"),
-                .. Enumerable.Range(0, Links).Select(link => (10_000 + link, PieceLinksTests.Link(string.Format(CultureInfo.InvariantCulture, body, 20_000 + link)))),
-                .. Enumerable.Range(0, Links).Select(link => (20_000 + link, shared))]))
+                .. Enumerable.Range(0, Links).Select(link => (10_000 + link, PieceLinksTests.Link(string.Format(CultureInfo.InvariantCulture, body, [.. Enumerable.Range(0, 4).Select(at => (object)(20_000 + (at * Links) + link))])))),
+                .. Enumerable.Range(0, each * Links).Select(link => (20_000 + link, shared))]))
             {
                 using var file = File.Create(path);
                 a.Save(file);
@@ -122,7 +123,7 @@ public class PieceLinksMemoryTests
             using var b = PieceLinksTests.Piece();
             var held = new[] { Held(path, 1, 4, b), Held(path, Parts, 4, b) };
 
-            (held[1] - held[0]).Should().BeLessThan(most << 20, "the report and the places of the objects weigh 23 to 34 MB, and what is read of the links 12 to 32 more");
+            (held[1] - held[0]).Should().BeLessThan(most << 20, "the report and the places of the objects weigh 23 to 35 MB, and what is read of the links 12 to 32 more");
         }
         finally
         {

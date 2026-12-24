@@ -103,11 +103,15 @@ internal sealed class OutlineReader
     {
         _document = document;
         _bound = bound;
-        _destinations = new DestinationReader(document, again ? AdmitAgain : value =>
-        {
-            Weigh(value, NameWeight);
-            return _weight <= _bound;
-        });
+        // An edit weighs what names the destinations alone: the items it reads again were weighed when their outline was read.
+        _destinations = again ? new DestinationReader(document, AdmitAgain) : new DestinationReader(
+            document,
+            value =>
+            {
+                Weigh(value, NameWeight);
+                return _weight <= _bound;
+            },
+            value => Weigh(value, NameWeight));
     }
 
     /// <summary>
@@ -236,7 +240,7 @@ internal sealed class OutlineReader
         _item = id;
         var decoded = _decoded;
         var style = Integer(source, F);
-        var (target, holdsMore) = Target(source);
+        var (target, holdsMore, isUnread) = Target(source);
         var title = Text(source, Title) ?? string.Empty;
 
         // A text items share is held once, but whatever writes or compares the outline pays for it at each of them.
@@ -246,6 +250,7 @@ internal sealed class OutlineReader
         {
             Id = id,
             HoldsMore = holdsMore,
+            IsUnread = isUnread,
             HasStructure = source.GetRaw(Se) is not (null or PdfNull),
             Structure = (source.GetRaw(Se) as PdfReference)?.Id,
             Title = title,
@@ -260,19 +265,28 @@ internal sealed class OutlineReader
     /// <summary>
     /// Gives where an item leads: its <c>/Dest</c>, which a merge takes too, or its <c>/A</c>; null where it gives neither, or
     /// an explicit destination that lands on no page. And whether its action holds more than that
-    /// (<see cref="PdfOutlineOrigin.HoldsMore"/>).
+    /// (<see cref="PdfOutlineOrigin.HoldsMore"/>), or its <c>/Dest</c> is one that is not read
+    /// (<see cref="PdfOutlineOrigin.IsUnread"/>).
     /// </summary>
-    private (PdfOutlineTarget? Target, bool HoldsMore) Target(PdfDictionary item)
+    private (PdfOutlineTarget? Target, bool HoldsMore, bool IsUnread) Target(PdfDictionary item)
     {
         if (IsPresent(item, Dest))
         {
-            return (Memoized(item, Dest, _destinationTargets, static (reader, value) => reader.DestinationTarget(value)), false);
+            var target = Memoized(item, Dest, _destinationTargets, static (reader, value) => reader.DestinationTarget(value));
+            return (target, false, target is null);
         }
 
         _action = item.GetRaw(A) as PdfReference;
-        return Memoized(item, A, _actionTargets, static (reader, value) => value is PdfDictionary action
-            ? (reader.ActionTarget(action), action.GetRaw(Next) is not (null or PdfNull) || action.GetRaw(NewWindow) is not (null or PdfNull))
-            : default);
+        var (led, holdsMore) = Memoized(item, A, _actionTargets, static (reader, value) => value is PdfDictionary action ? reader.Led(action) : default);
+        return (led, holdsMore, false);
+    }
+
+    /// <summary>Gives where <paramref name="action"/> leads, and whether it holds more than that.</summary>
+    private (PdfOutlineTarget Target, bool HoldsMore) Led(PdfDictionary action)
+    {
+        var target = ActionTarget(action);
+        return (target, action.GetRaw(Next) is not (null or PdfNull) || action.GetRaw(NewWindow) is not (null or PdfNull)
+            || (target is PdfRemoteTarget { Destination.Value: null } or PdfEmbeddedTarget { Destination.Value: null } && IsPresent(action, D)));
     }
 
     /// <summary>Gives how many characters the texts of <paramref name="target"/> hold.</summary>
@@ -534,7 +548,7 @@ internal sealed class OutlineReader
         Color = item.Color,
         IsBold = item.IsBold,
         IsItalic = item.IsItalic,
-        Origin = new PdfOutlineOrigin(_document.Identity, item.Id) { HoldsMore = item.HoldsMore, HasStructure = item.HasStructure, Structure = item.Structure },
+        Origin = new PdfOutlineOrigin(_document.Identity, item.Id) { HoldsMore = item.HoldsMore, IsUnread = item.IsUnread, HasStructure = item.HasStructure, Structure = item.Structure },
     };
 
     /// <summary>An item read, or the outline's root.</summary>
@@ -545,6 +559,8 @@ internal sealed class OutlineReader
         public PdfObjectId Id { get; init; }
 
         public bool HoldsMore { get; init; }
+
+        public bool IsUnread { get; init; }
 
         public bool HasStructure { get; init; }
 

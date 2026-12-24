@@ -64,7 +64,6 @@ public class OpenActionTests
     [InlineData("[4 0 R /XYZ 1]", "an XYZ with one operand")]
     [InlineData("[4 0 R /XYZ 1 2 3 4]", "an XYZ with four operands")]
     [InlineData("[4 0 R /XYZ (1) 2 3]", "an operand that is no number")]
-    [InlineData("[4 0 R /XYZ 1 6 0 R 3]", "an operand held as an object of its own")]
     [InlineData("[4 0 R /Fit 1]", "a Fit with an operand")]
     [InlineData("[4 0 R /FitB null]", "a FitB with an operand")]
     [InlineData("[4 0 R /FitH 1 2]", "a FitH with two operands")]
@@ -74,7 +73,7 @@ public class OpenActionTests
     [InlineData("[4 0 R /FitR 1 2 3 4 5]", "a FitR with five operands")]
     public void A_destination_ISO_32000_does_not_define_opens_at_nothing_read(string destination, string because)
     {
-        using var document = Document($"/OpenAction {destination}", "2");
+        using var document = Document($"/OpenAction {destination}");
 
         document.OpenAction.Should().BeNull(because);
     }

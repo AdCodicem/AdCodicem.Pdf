@@ -100,6 +100,10 @@ internal static class OutlineJson
             case PdfOtherTarget other:
                 writer.WriteString("action", other.Action.GetName(S)?.Value ?? string.Empty);
                 break;
+            case null when item.Origin is { IsUnread: true }:
+                // A destination does what a go-to action does (ISO 32000-1, 12.6.4.2), and is lost as one not read is.
+                writer.WriteString("action", "GoTo");
+                break;
             case null:
                 break;
         }

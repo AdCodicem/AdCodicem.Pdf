@@ -108,8 +108,9 @@ public sealed record PdfOutline
     /// <summary>
     /// Writes the outline as one JSON object, as <c>outline-1.json</c> describes it: a page counted from 1, with its label where
     /// <paramref name="labels"/> has one, a member only where it says something. An action no other target says
-    /// (<see cref="PdfOtherTarget"/>) is written as its type alone, and an item whose action holds more than where it leads as
-    /// <c>partial</c>. An item that names an element of its document's logical structure says <c>structure</c>, not which. A label is
+    /// (<see cref="PdfOtherTarget"/>) is written as its type alone, and a destination that could not be read as <c>GoTo</c>, the
+    /// action it equals. An item whose action holds more than where it leads, or leads to a place in another file that could not
+    /// be read, says <c>partial</c>. An item that names an element of its document's logical structure says <c>structure</c>, not which. A label is
     /// cut to its first 128 characters.
     /// </summary>
     /// <param name="writer">Where to write; its options decide the layout, and how deep it lets the outline nest. It is flushed, not disposed.</param>

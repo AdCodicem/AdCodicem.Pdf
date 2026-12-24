@@ -15,7 +15,7 @@ namespace AdCodicem.Pdf.Documents;
 /// One reader serves one read of a document, during which nothing changes it: it keeps the index of each page, the names the
 /// document gives, and where each name asked for leads, each worked out the first time it is needed, so that many
 /// destinations cost no more than what each says. A value many names lead to as an object of its own is read once
-/// (<see cref="ReferenceChain"/>).
+/// (<see cref="ReferenceChain"/>), and so is a fit or an operand many destinations share (<see cref="DestinationOperands"/>).
 /// </para>
 /// </remarks>
 /// <param name="document">The document read.</param>
@@ -23,7 +23,8 @@ namespace AdCodicem.Pdf.Documents;
 /// Weighs the catalog's <c>/Dests</c> and each object read of the <c>/Dests</c> name tree, whose keys are held for the read, and of its values, and tells
 /// whether the walk of the tree goes on (<see cref="NameTreeReader"/>); null weighs nothing.
 /// </param>
-internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bool>? admit = null)
+/// <param name="weigh">Weighs each object a destination's fit or operand is; null weighs nothing.</param>
+internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bool>? admit = null, Action<PdfObject>? weigh = null)
 {
     private static readonly PdfName D = PdfName.Get("D");
 
@@ -34,6 +35,9 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
     private readonly Dictionary<(bool Name, string Key), PdfDestination?> _landed = [];
 
     private readonly ReferenceChain _chain = new();
+
+    /// <summary>What the fits and the operands that are objects of their own are.</summary>
+    private readonly DestinationOperands _operands = new(weigh);
 
     /// <summary>Where each object a name's value is leads, and each a value's <c>/D</c> is.</summary>
     private readonly Dictionary<PdfObjectId, PdfDestination?> _values = [];
@@ -79,25 +83,27 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
     /// </summary>
     public PdfDestination? Explicit(PdfArray array, bool remote = false)
     {
-        if (!HasFit(array, out var fit) || (remote ? RemotePage(array[0]) : PageOf(array[0])) is not { } page)
+        if (!HasFit(array, _operands, out var fit) || (remote ? RemotePage(array[0], _operands) : PageOf(array[0])) is not { } page)
         {
             return null;
         }
 
-        return Viewed(array, page, fit);
+        return Viewed(array, _operands, page, fit);
     }
 
     /// <summary>Gives the explicit destination <paramref name="array"/> of another file, as <see cref="Explicit"/> does, where no document is at hand.</summary>
-    public static PdfDestination? Remote(PdfArray array) =>
-        HasFit(array, out var fit) && RemotePage(array[0]) is { } page ? Viewed(array, page, fit) : null;
+    /// <param name="array">The destination.</param>
+    /// <param name="operands">What reads its page, its fit and its operands.</param>
+    public static PdfDestination? Remote(PdfArray array, DestinationOperands operands) =>
+        HasFit(array, operands, out var fit) && RemotePage(array[0], operands) is { } page ? Viewed(array, operands, page, fit) : null;
 
-    private static bool HasFit(PdfArray array, out PdfDestinationFit fit)
+    private static bool HasFit(PdfArray array, DestinationOperands operands, out PdfDestinationFit fit)
     {
         fit = default;
-        return array.Count >= 2 && array[1] is PdfName name && PdfDestinationFit.TryCreate(name.Value, out fit) && Fits(fit.Value, array);
+        return array.Count >= 2 && operands.Read(array[1]) is PdfName name && PdfDestinationFit.TryCreate(name.Value, out fit) && Fits(fit.Value, array, operands);
     }
 
-    private static PdfDestination Viewed(PdfArray array, PdfPageIndex page, PdfDestinationFit fit)
+    private static PdfDestination Viewed(PdfArray array, DestinationOperands operands, PdfPageIndex page, PdfDestinationFit fit)
     {
         var read = new PdfDestination(page) { Fit = fit };
         return fit.Value switch
@@ -108,6 +114,10 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
             "FitR" => read with { Left = Number(array, 2), Bottom = Number(array, 3), Right = Number(array, 4), Top = Number(array, 5) },
             _ => read,
         };
+
+        // Null for an operand the array does not give, gives as null, or gives as no finite number.
+        double? Number(PdfArray array, int index) =>
+            index < array.Count && operands.Read(array[index]).AsNumber() is { } value && double.IsFinite(value) ? value : null;
     }
 
     /// <summary>Gives the key a name or a string names a destination by: its bytes, a character each.</summary>
@@ -287,9 +297,9 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
     /// Tells whether <paramref name="array"/> gives its fit the operands ISO 32000-1 has it take (Table 151), as pdf.js checks
     /// a destination before it opens one: <c>/XYZ</c> two or three, <c>/FitH</c>, <c>/FitBH</c>, <c>/FitV</c> and
     /// <c>/FitBV</c> one at most, <c>/FitR</c> four, <c>/Fit</c> and <c>/FitB</c> none; each a number, or null but for
-    /// <c>/FitR</c>'s, written in the array.
+    /// <c>/FitR</c>'s. Each may be an object of its own, which pdf.js does not read and ISO 32000-1 (7.3.10) allows. They are counted before one is read: an array of a million references has one read, its fit.
     /// </summary>
-    private static bool Fits(string fit, PdfArray array)
+    private static bool Fits(string fit, PdfArray array, DestinationOperands operands)
     {
         var (fewest, most) = fit switch
         {
@@ -306,7 +316,9 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
 
         for (var index = 2; index < array.Count; index++)
         {
-            if (array[index] is not (PdfInteger or PdfReal) && (fit == "FitR" || array[index] is not PdfNull))
+            var operand = operands.Read(array[index]);
+
+            if (operand is not (PdfInteger or PdfReal) && (fit == "FitR" || operand is not PdfNull))
             {
                 return false;
             }
@@ -341,10 +353,6 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
         return _pages.TryGetValue(reference.Id, out var page) ? PdfPageIndex.Create(page) : null;
     }
 
-    private static PdfPageIndex? RemotePage(PdfObject value) =>
-        value is PdfInteger { Value: >= 0 and <= int.MaxValue } integer ? PdfPageIndex.Create((int)integer.Value) : null;
-
-    /// <summary>Gives the operand at <paramref name="index"/> where it is a finite number; null otherwise.</summary>
-    private static double? Number(PdfArray array, int index) =>
-        index < array.Count && array[index].AsNumber() is { } value && double.IsFinite(value) ? value : null;
+    private static PdfPageIndex? RemotePage(PdfObject value, DestinationOperands operands) =>
+        operands.Read(value) is PdfInteger { Value: >= 0 and <= int.MaxValue } integer ? PdfPageIndex.Create((int)integer.Value) : null;
 }

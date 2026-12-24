@@ -25,6 +25,17 @@ public sealed class PopplerReferee(RefereeContainer container)
         return new(exitCode == 0 ? Field(stdout, "PDF version:") : null, RefereeRepairs.FromPoppler(stderr));
     }
 
+    /// <summary>
+    /// Lists a document's named destinations as <c>pdfinfo -dests</c> prints them, a line each — the page, counted from 1, the
+    /// fit, its operands as integers and the name —, or gives null when it cannot open the document.
+    /// </summary>
+    public async Task<RefereeAnswer<IReadOnlyList<string>?>> DestinationsAsync(string path)
+    {
+        var (exitCode, stdout, stderr) = await container.RunAsync("pdfinfo", "-dests", container.Map(path)).ConfigureAwait(false);
+        var lines = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(line => string.Join(' ', line.Split(' ', StringSplitOptions.RemoveEmptyEntries)));
+        return new(exitCode == 0 ? [.. lines] : null, RefereeRepairs.FromPoppler(stderr));
+    }
+
     /// <summary>Extracts a document's text as <c>pdftotext</c> does, in UTF-8, or gives null when it cannot open the document.</summary>
     public async Task<RefereeAnswer<string?>> TextAsync(string path, string? password = null)
     {
