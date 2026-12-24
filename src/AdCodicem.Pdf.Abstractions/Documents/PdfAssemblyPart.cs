@@ -104,10 +104,10 @@ public sealed class PdfAssemblyPart
     /// file's own wherever PDF can hold it (<see cref="PdfImagePageOptions.AllowLosslessRewrites"/>).
     /// </summary>
     /// <remarks>
-    /// A JPEG file (baseline or progressive), a JPEG 2000 file (JP2, or a raw codestream) and a PNG file are taken. What the page
-    /// could not take from the file, or took otherwise, is reported by the write under the <c>image.*</c> codes of
-    /// <see cref="PdfOperationCode"/>. The file is read a piece at a time: memory follows its headers, or a few of its rows, not
-    /// its size.
+    /// A JPEG file (baseline or progressive), a JPEG 2000 file (JP2, or a raw codestream), a TIFF file and a PNG file are taken. A
+    /// frame a TIFF file cuts into strips or tiles is as many images on its page. What the page could not take from the file, or
+    /// took otherwise, is reported by the write under the <c>image.*</c> codes of <see cref="PdfOperationCode"/>. The file is read
+    /// a piece at a time: memory follows its headers, or a few of its rows, not its size.
     /// </remarks>
     /// <param name="path">The image file.</param>
     /// <param name="imageOptions">How it becomes pages; <see cref="PdfImagePageOptions.Default"/> when null.</param>

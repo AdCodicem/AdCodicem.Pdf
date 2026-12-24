@@ -8,6 +8,10 @@ read by PillowReferee.cs. Nothing here is the library's code: it is Pillow's rea
                        TIFF -; or null when Pillow reads no image in it
     upright LIST       for each file LIST names after the first, the largest mean difference of a channel, out of 255,
                        between its first image and that of the first file, each turned as its orientation says
+    shown LIST         for each line of LIST - an image file, the number of a frame of it from 0, and a page rendered at one
+                       pixel for each of the frame's, parted by tabs -, the largest mean difference of a channel, out of 255,
+                       between the frame turned as its orientation says and the page, each averaged over squares of 4 pixels,
+                       a renderer drawing an image up to a pixel off
     rendered LIST      for each pair of paths LIST gives, a tab between them, an image file and a rendering of it on a
                        white page, SCALE pixels for one of its own: the largest difference of a channel, out of 255, at the
                        middle of each pixel; or null when Pillow reads no image in the file
@@ -55,10 +59,24 @@ def frame(image, number):
     }
 
 
-def upright(path):
+def upright(path, number=0):
     with Image.open(path) as image:
+        if number:
+            image.seek(number)
         image.load()
+        if image.mode == "I;16":
+            # Pillow cuts samples of 16 bits at 255 rather than scale them.
+            image = Image.frombytes("L", image.size, image.tobytes()[1::2])
         return ImageOps.exif_transpose(image).convert("RGB")
+
+
+def difference(first, other):
+    return 255.0 if other.size != first.size else max(ImageStat.Stat(ImageChops.difference(first, other)).mean)
+
+
+def shown(line):
+    path, number, page = line.split("\t")
+    return difference(upright(path, int(number)).reduce(4), upright(page).reduce(4))
 
 
 def on_white(path):
@@ -103,10 +121,9 @@ def main():
         answer = [frames(path) for path in paths]
     elif command == "upright":
         first = upright(paths[0])
-        answer = []
-        for path in paths[1:]:
-            other = upright(path)
-            answer.append(255.0 if other.size != first.size else max(ImageStat.Stat(ImageChops.difference(first, other)).mean))
+        answer = [difference(first, upright(path)) for path in paths[1:]]
+    elif command == "shown":
+        answer = [shown(line) for line in paths]
     elif command == "rendered":
         answer = [rendered(*path.split("\t")) for path in paths]
     else:

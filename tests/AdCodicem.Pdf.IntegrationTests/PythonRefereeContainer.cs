@@ -3,7 +3,7 @@ using DotNet.Testcontainers.Configurations;
 
 namespace AdCodicem.Pdf.IntegrationTests;
 
-/// <summary>The container holding the Python referees: pikepdf, pyHanko and Pillow.</summary>
+/// <summary>The container holding the Python referees: pikepdf, pyHanko and Pillow, and poppler, which renders the pages Pillow looks at.</summary>
 /// <remarks>
 /// Python comes from Alpine 3.21's packages, and the referees from PyPI into a virtual environment, every package —
 /// pikepdf, pyHanko, Pillow and what they depend on — at the exact version <c>Referees/requirements.txt</c> pins, as built
@@ -45,7 +45,7 @@ public sealed class PythonRefereeContainer(RefereeOutput output) : RefereeContai
         .WithEnvironment("PIP_DISABLE_PIP_VERSION_CHECK", "1")
         .WithEntrypoint("/bin/sh", "-c")
         .WithCommand(
-            "apk add --no-cache python3 tzdata >/dev/null 2>&1 && python3 -m venv /venv && " +
+            "apk add --no-cache python3 tzdata poppler-utils >/dev/null 2>&1 && python3 -m venv /venv && " +
             $"/venv/bin/pip install --quiet --no-cache-dir --no-deps --only-binary=:all: -r {ScriptsMount}/requirements.txt && " +
             "touch /ready && sleep infinity")
         .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted(["test", "-f", "/ready"], wait => wait.WithTimeout(StartTimeout)));

@@ -64,6 +64,67 @@ public class ImagePageRefereeTests(RefereeContainer referee, RefereeOutput outpu
         }
     }
 
+    [Theory]
+    [InlineData("vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf", 4)]
+    [InlineData("vendor/us-federal/acrobat3-import-irs-1040-1988-scan.pdf", 2)]
+    [InlineData("vendor/pikepdf/scanner-ccitt-endofline.pdf", 1)]
+    [InlineData("vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf", 43)]
+    [InlineData("vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf", 6)]
+    public async Task Pdfimages_decodes_a_fax_strip_as_it_does_the_image_it_comes_from(string file, int count)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var faxes = EmbeddedImages.Faxes(file).ToList();
+        faxes.Should().HaveCount(count);
+        var name = $"faxes-{Path.GetFileNameWithoutExtension(file)}";
+        var (source, path) = (output.PathOf($"{name}-source.pdf"), output.PathOf($"{name}.pdf"));
+        File.Copy(Corpus.PathOf(file), source, overwrite: true);
+        _ = await WriteAsync(path, faxes.Select(fax => PdfAssemblyPart.FromImage(() => new MemoryStream(fax.Tiff), TrueSize)));
+        await CheckAsync(path);
+
+        var originals = await DecodedAsync(source, $"{name}-source");
+        var made = await DecodedAsync(path, name);
+
+        made.Should().HaveCount(count);
+
+        for (var i = 0; i < count; i++)
+        {
+            // A stencil's bits say where it paints, which pdfimages writes the other way round.
+            var original = originals.First(image => image.Number == faxes[i].Number);
+            var pixels = original.Kind == "stencil" ? Inverted(original.Bitmap) : original.Bitmap;
+            made[i].Bitmap.AsSpan().SequenceEqual(pixels).Should().BeTrue($"{faxes[i].Name} decodes to the same pixels");
+        }
+    }
+
+    /// <summary>Gives the images of the document at <paramref name="path"/> as <c>pdfimages</c> lists and decodes them.</summary>
+    private async Task<List<(string Kind, int Number, byte[] Bitmap)>> DecodedAsync(string path, string name)
+    {
+        var (_, listing, _) = await referee.RunAsync("pdfimages", "-list", referee.Map(path));
+        var (code, _, _) = await referee.RunAsync("pdfimages", referee.Map(path), $"{RefereeOutput.MountPoint}/{name}");
+        code.Should().Be(0);
+        var images = new List<(string, int, byte[])>();
+
+        foreach (var line in listing.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(2))
+        {
+            var row = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+            if (row[8] == "ccitt")
+            {
+                var bitmap = output.PathOf($"{name}-{int.Parse(row[1], CultureInfo.InvariantCulture):D3}.pbm");
+                images.Add((row[2], int.Parse(row[10], CultureInfo.InvariantCulture), await File.ReadAllBytesAsync(bitmap, TestContext.Current.CancellationToken)));
+            }
+        }
+
+        return images;
+    }
+
+    /// <summary>Gives a PBM file with each of its bits the other way: its header, two lines, stays.</summary>
+    private static byte[] Inverted(byte[] bitmap)
+    {
+        var pixels = Array.IndexOf(bitmap, (byte)'\n', 3) + 1;
+        return [.. bitmap[..pixels], .. bitmap[pixels..].Select(value => (byte)~value)];
+    }
+
     [Fact]
     public async Task Pdftoppm_shows_each_exif_orientation_the_way_up_it_asks()
     {

@@ -43,7 +43,7 @@ internal sealed class Jpeg2000Container
 
     private readonly ImageCursor _cursor;
     private readonly bool _strip;
-    private readonly PdfLimitGuard _guard;
+    private readonly ImagePieceBudget _budget;
     private readonly ImagePieces _data;
     private readonly List<ImageFinding> _findings;
 
@@ -62,12 +62,12 @@ internal sealed class Jpeg2000Container
     private ImageResolution? _capture;
     private ImageResolution? _display;
 
-    private Jpeg2000Container(ImageCursor cursor, PdfLimitGuard guard, bool strip, List<ImageFinding> findings)
+    private Jpeg2000Container(ImageCursor cursor, ImagePieceBudget budget, bool strip, List<ImageFinding> findings)
     {
         _cursor = cursor;
         _strip = strip;
-        _guard = guard;
-        _data = new ImagePieces(guard);
+        _budget = budget;
+        _data = new ImagePieces(budget);
         _findings = findings;
     }
 
@@ -76,14 +76,14 @@ internal sealed class Jpeg2000Container
 
     /// <summary>Reads the file <paramref name="cursor"/> walks.</summary>
     /// <param name="cursor">The file.</param>
-    /// <param name="guard">The guards it is read under.</param>
+    /// <param name="budget">What its pieces are counted against.</param>
     /// <param name="strip">Whether its metadata is left out of the image's data.</param>
     /// <param name="findings">Where what the page takes otherwise than the file says goes.</param>
     /// <returns>The file's one frame.</returns>
     /// <exception cref="PdfImageException">The headers are damaged, or say something a page cannot take.</exception>
-    public static ImageFrame Read(ImageCursor cursor, PdfLimitGuard guard, bool strip, List<ImageFinding> findings)
+    public static ImageFrame Read(ImageCursor cursor, ImagePieceBudget budget, bool strip, List<ImageFinding> findings)
     {
-        var container = new Jpeg2000Container(cursor, guard, strip, findings);
+        var container = new Jpeg2000Container(cursor, budget, strip, findings);
         Span<byte> start = stackalloc byte[12];
         cursor.Position = 0;
 
@@ -376,7 +376,7 @@ internal sealed class Jpeg2000Container
             return;
         }
 
-        var body = new ImagePieces(_guard);
+        var body = new ImagePieces(_budget);
         var kept = start;
         var at = start + 2;
 
@@ -532,7 +532,7 @@ internal sealed class Jpeg2000Container
         {
             Width = (int)_width,
             Height = (int)_height,
-            Data = _data,
+            Tiles = ImageTile.Whole((int)_width, (int)_height, _data),
             Filter = "JPXDecode",
             ColorSpace = _specified || _composed ? null : AssumedColors(),
             SoftMaskInData = _alpha,
