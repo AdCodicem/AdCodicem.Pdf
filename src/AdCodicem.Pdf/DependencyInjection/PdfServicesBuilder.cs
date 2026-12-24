@@ -74,4 +74,15 @@ public sealed class PdfServicesBuilder
         PdfServiceRegistration.AddStep<PdfAssemblyOptions>(Services, options => PdfAssemblyOptionsBuilder.Apply(options, configure));
         return this;
     }
+
+    /// <summary>Changes the options of the registered <see cref="IPdfUnpacker"/>.</summary>
+    /// <param name="configure">Changes the options, from the options so far.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
+    public PdfServicesBuilder ConfigureUnpacker(Action<PdfUnpackOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        PdfServiceRegistration.AddStep<PdfUnpackOptions>(Services, options => PdfUnpackOptionsBuilder.Apply(options, configure));
+        return this;
+    }
 }

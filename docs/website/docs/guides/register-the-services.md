@@ -1,12 +1,12 @@
 ---
 title: Register the services for dependency injection
-description: Register the reader, the validator, the repairer and the assembler in a service container, set their options in code or in appsettings.json, and replace one in a test.
+description: Register the reader, the validator, the repairer, the assembler and the unpacker in a service container, set their options in code or in appsettings.json, and replace one in a test.
 ---
 
 # Register the services for dependency injection
 
-This guide shows how to make the library's services — `IPdfReader`, `IPdfValidator`, `IPdfRepairer` and `IPdfAssembler`
-— available to
+This guide shows how to make the library's services — `IPdfReader`, `IPdfValidator`, `IPdfRepairer`, `IPdfAssembler`
+and `IPdfUnpacker` — available to
 an application built on `Microsoft.Extensions.DependencyInjection`: an ASP.NET Core application, a worker, a console
 with a generic host. The registration comes with `AdCodicem.Pdf` itself; on .NET 11 it needs no other package.
 
@@ -43,7 +43,8 @@ builder.Services.AddAdCodicemPdf(pdf => pdf
     .ConfigureReader(reader => reader.ThrowOnLimit())
     .ConfigureValidator(validator => validator.SkipContent())
     .ConfigureRepairer(repairer => repairer.Rebuild())
-    .ConfigureAssembler(assembler => assembler.KeepStructure()));
+    .ConfigureAssembler(assembler => assembler.KeepStructure())
+    .ConfigureUnpacker(unpacker => unpacker.CapMembers(500)));
 ```
 
 A callback changes the builder it is given, and what it returns is not read: `ConfigureReader(_ => new PdfReaderOptions { … })`
@@ -64,12 +65,14 @@ changes what it names, and a registration without options keeps them all.
 
 ## Set the options in appsettings.json
 
-Give the section that holds the options. Its `Reader`, `Validator`, `Repairer` and `Assembler` sections set each service's
+Give the section that holds the options. Its `Reader`, `Validator`, `Repairer`, `Assembler` and `Unpacker` sections set each service's
 options, under the names of their properties; a section you leave out keeps its defaults. The `Assembler` section sets the
 options that describe an application's policy — the reader's options its parts are opened under, and what becomes of
 signed and certified parts, colliding fields and the structure —; those that describe the documents it makes, such as the
 save options or the page labels, are set in code. The assembler opens its parts under its own `ReaderOptions`, never under
-the `Reader` section's: give the limits in both where both read untrusted files.
+the `Reader` section's: give the limits in both where both read untrusted files. The `Unpacker` section names every option of
+the unpacker: `ScratchStorage` is the path of a directory, and `AssemblyOptions` a section with the keys of `Assembler`,
+which the unpacker does not read.
 
 ```json
 {
@@ -88,13 +91,13 @@ the `Reader` section's: give the limits in both where both read untrusted files.
 builder.Services.AddAdCodicemPdf(builder.Configuration.GetSection("AdCodicem:Pdf"));
 ```
 
-`AddPdfReader`, `AddPdfValidator`, `AddPdfRepairer` and `AddPdfAssembler` take one service's section the same way. A callback given with
+`AddPdfReader`, `AddPdfValidator`, `AddPdfRepairer`, `AddPdfAssembler` and `AddPdfUnpacker` take one service's section the same way. A callback given with
 the section applies after it, so code can still adjust what the configuration set.
 
-Inside the `Reader`, `Validator`, `Repairer` and `Assembler` sections, a misspelled key is an error, not a key silently ignored:
+Inside the `Reader`, `Validator`, `Repairer`, `Assembler` and `Unpacker` sections, a misspelled key is an error, not a key silently ignored:
 resolving the service throws an `InvalidOperationException` that names the key's path and the keys the options have.
 So does a value of the wrong kind, or one the option refuses. A section of another name is left to the packages that
-extend the library, so check the spelling of those four: a misspelled one leaves its service's options as they were. The [`PdfServiceCollectionExtensions`](../reference/api/Microsoft.Extensions.DependencyInjection.PdfServiceCollectionExtensions.md)
+extend the library, so check the spelling of those five: a misspelled one leaves its service's options as they were. The [`PdfServiceCollectionExtensions`](../reference/api/Microsoft.Extensions.DependencyInjection.PdfServiceCollectionExtensions.md)
 reference lists the keys of each section.
 
 ## Check the options at startup

@@ -28,7 +28,8 @@ public sealed record PdfReaderLimits
 
     /// <summary>
     /// Every guard at the most the implementation can hold: <see cref="Array.MaxLength"/> for a length,
-    /// <see cref="int.MaxValue"/> for a count, and for <see cref="MaxContentCheckLength"/>, <see cref="MaxProfileDecodeLength"/> and <see cref="MaxOutlineLength"/>,
+    /// <see cref="int.MaxValue"/> for a count, and for <see cref="MaxContentCheckLength"/>, <see cref="MaxProfileDecodeLength"/>, <see cref="MaxOutlineLength"/>
+    /// and <see cref="MaxPortfolioLength"/>,
     /// budgets across a document rather than the length of one read; <see cref="MaxPageLabelLength"/>, the length of a text the reader makes, is the most
     /// characters a string holds. For documents the application trusts.
     /// </summary>
@@ -51,6 +52,7 @@ public sealed record PdfReaderLimits
         MaxPageLabelLength = int.MaxValue,
         MaxProfileDecodeLength = int.MaxValue,
         MaxOutlineLength = int.MaxValue,
+        MaxPortfolioLength = int.MaxValue,
         MaxImagePieces = int.MaxValue,
     };
 
@@ -633,6 +635,31 @@ public sealed record PdfReaderLimits
         init
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxOutlineLength));
+            field = value;
+        }
+    } = 128 * 1024 * 1024;
+
+    /// <summary>
+    /// Gets how many characters a portfolio's fields, folders and values may hold when they are read
+    /// (<see cref="IPdfDocument.Portfolio"/>). Defaults to 134,217,728, as <see cref="MaxOutlineLength"/> does, and for the
+    /// same reason: a portfolio of thousands of members holds a few megabytes of them, while a file of a few kilobytes can
+    /// hold gigabytes in compressed object streams. At <see cref="int.MaxValue"/> it bounds nothing a file of less than
+    /// gigabytes holds.
+    /// </summary>
+    /// <remarks>
+    /// Each field, each folder and each value of a member counts for 128 characters, and for the length of its texts, once as
+    /// they are read and once for each member that gives them, however many share them; each field looked up for a member, and each field members are sorted by,
+    /// counts for 16 a member. Past the bound the fields, the folders
+    /// or the values left are not read, <see cref="Diagnostics.PdfDiagnosticCode.LimitPortfolio"/> is reported, once for each
+    /// reading, and every member is still listed.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxPortfolioLength
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxPortfolioLength));
             field = value;
         }
     } = 128 * 1024 * 1024;

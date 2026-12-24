@@ -101,6 +101,26 @@ unsigned, and copies a certified document's only when
 | `assembly.signature-material-dropped` | The catalog's `/DSS` or `/Legal` belonged to signatures no longer carried, and was left out ([`SignatureMaterialDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SignatureMaterialDropped)) |
 | `assembly.portfolio-cover-only` | A part was a portfolio: its cover pages are carried, its members not unpacked ([`PortfolioCoverOnly`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioCoverOnly)) |
 
+## Codes the unpacking of a portfolio reports
+
+Making one volume of a portfolio ([`IPdfUnpacker`](api/AdCodicem.Pdf.Documents.IPdfUnpacker.md)) reports these before the codes
+of the assembly that writes the volume, whose parts are counted in the order of the volume. The last three are guards of
+[`PdfUnpackOptions`](api/AdCodicem.Pdf.Documents.PdfUnpackOptions.md), on by default; each message names the property that lifts it.
+
+| Code | Raised when |
+|---|---|
+| `portfolio.cover-dropped` | A portfolio's own pages were left out, with what its catalog holds beside its members; a file attached to one of those pages is attached to the volume, and each signature is reported under `assembly.signature-not-carried` or `assembly.certification-voided`. One entry per portfolio, a nested one included ([`PortfolioCoverDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioCoverDropped)) |
+| `portfolio.cover-kept` | No member of a portfolio gives a page: its own pages are kept ([`PortfolioCoverKept`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioCoverKept)) |
+| `portfolio.member-attached` | A member that is neither a PDF nor an image a page is made of stays attached; one entry per member ([`PortfolioMemberAttached`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioMemberAttached)) |
+| `portfolio.member-encrypted` | A member is an encrypted PDF: it stays attached; one entry per member ([`PortfolioMemberEncrypted`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioMemberEncrypted)) |
+| `portfolio.member-unreadable` | A member's bytes are missing, do not decode whole, or hold no document whose pages can be copied: it stays attached. Bytes that decode past the portfolio's own `PdfReaderLimits.MaxDecodedStreamLength` are among these; one entry per member ([`PortfolioMemberUnreadable`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioMemberUnreadable)) |
+| `portfolio.navigator-ignored` | A portfolio is shown by a navigator, which the volume does not carry ([`PortfolioNavigatorIgnored`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioNavigatorIgnored)) |
+| `portfolio.title-missing` | A member gives no text for the field bookmarks are titled from; one entry per member ([`PortfolioTitleMissing`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioTitleMissing)) |
+| `portfolio.folder-unresolved` | A member's key names a folder the portfolio does not have: it is in none; one entry per member ([`PortfolioFolderUnresolved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioFolderUnresolved)) |
+| `limit.portfolio-depth` | A portfolio is nested deeper than `MaxNestingDepth`: it stays attached ([`LimitPortfolioDepth`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_LimitPortfolioDepth)) |
+| `limit.portfolio-members` | More members than `MaxMembers` are to be unpacked, or nested portfolios list more files: those past it stay attached; one entry, counting them ([`LimitPortfolioMembers`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_LimitPortfolioMembers)) |
+| `limit.portfolio-scratch` | Decoding a member passed `MaxScratchLength`: it stays attached; one entry per member ([`LimitPortfolioScratch`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_LimitPortfolioScratch)) |
+
 ## Codes an outline reports
 
 An outline put in a document ([`SetOutline`](api/AdCodicem.Pdf.Documents.IPdfDocument.md#AdCodicem_Pdf_Documents_IPdfDocument_SetOutline_AdCodicem_Pdf_Documents_PdfOutline_)),

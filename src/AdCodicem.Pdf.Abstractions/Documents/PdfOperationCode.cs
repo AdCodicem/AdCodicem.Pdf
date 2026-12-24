@@ -404,6 +404,85 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode UriBaseChanged = Known(PdfOperationCodes.UriBaseChanged);
 
     /// <summary>
+    /// An unpacking left out a portfolio's own pages, which a viewer that opens no portfolio shows in its place, with what its
+    /// catalog holds beside its members; the files attached to those pages are attached to the volume, and each signature left out
+    /// is reported under <see cref="SignatureNotCarried"/> or <see cref="CertificationVoided"/>: <see cref="PdfUnpackOptions.CoverPages"/> keeps them. One entry
+    /// for each portfolio, a nested one included.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode PortfolioCoverDropped = Known(PdfOperationCodes.PortfolioCoverDropped);
+
+    /// <summary>
+    /// No member of a portfolio gives a page: its volume holds the portfolio's own pages, which
+    /// <see cref="PdfUnpackOptions.CoverPages"/> would drop, and its members attached.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode PortfolioCoverKept = Known(PdfOperationCodes.PortfolioCoverKept);
+
+    /// <summary>
+    /// A member of a portfolio that is neither a PDF nor an image a page is made of stays attached to the volume, as a file of the
+    /// document with the relationship its portfolio gives it, or else <c>Unspecified</c>. One entry a member, naming it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode PortfolioMemberAttached = Known(PdfOperationCodes.PortfolioMemberAttached);
+
+    /// <summary>
+    /// A member of a portfolio is an encrypted PDF, whose pages the library cannot copy yet: it stays attached to the volume. One
+    /// entry a member, naming it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode PortfolioMemberEncrypted = Known(PdfOperationCodes.PortfolioMemberEncrypted);
+
+    /// <summary>
+    /// A member of a portfolio gives no page: its bytes are missing, or do not decode whole, or hold no document whose pages can
+    /// be copied. It stays attached to the volume, its file specification as it is. One entry a member, naming it and why.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode PortfolioMemberUnreadable = Known(PdfOperationCodes.PortfolioMemberUnreadable);
+
+    /// <summary>
+    /// A portfolio is shown by a navigator, a program for a Flash player, which PDF 2.0 deprecates: the volume carries none, its
+    /// members in the order of the collection's fields.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode PortfolioNavigatorIgnored = Known(PdfOperationCodes.PortfolioNavigatorIgnored);
+
+    /// <summary>
+    /// A member of a portfolio gives no text for the field its bookmark is titled from (<see cref="PdfUnpackOptions.TitleField"/>):
+    /// its description, its file's name or its number is taken. One entry a member, naming it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode PortfolioTitleMissing = Known(PdfOperationCodes.PortfolioTitleMissing);
+
+    /// <summary>
+    /// The key of a member of a portfolio names a folder the portfolio does not have: the member is taken as one in no folder. One
+    /// entry a member, naming it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode PortfolioFolderUnresolved = Known(PdfOperationCodes.PortfolioFolderUnresolved);
+
+    /// <summary>
+    /// A portfolio is nested deeper than <see cref="PdfUnpackOptions.MaxNestingDepth"/>: it stays attached to the volume, not
+    /// unpacked. One entry a portfolio, naming it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LimitPortfolioDepth = Known(PdfOperationCodes.LimitPortfolioDepth);
+
+    /// <summary>
+    /// A portfolio and those nested in it hold more members than <see cref="PdfUnpackOptions.MaxMembers"/>: the members past it stay
+    /// attached to the volume. One entry, counting them.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LimitPortfolioMembers = Known(PdfOperationCodes.LimitPortfolioMembers);
+
+    /// <summary>
+    /// Decoding a member of a portfolio passed <see cref="PdfUnpackOptions.MaxScratchLength"/>, counted over every member: it stays
+    /// attached to the volume. One entry a member, naming it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LimitPortfolioScratch = Known(PdfOperationCodes.LimitPortfolioScratch);
+
+    /// <summary>
     /// An outline item ran an action (<see cref="PdfOtherTarget"/>) its new place cannot hold: one read from another document, or
     /// that an edit took out since,
     /// given to <see cref="IPdfDocument.SetOutline"/> or to an assembly (<see cref="PdfAssemblyOptions.Outline"/>), or one JSON

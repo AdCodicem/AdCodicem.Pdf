@@ -485,49 +485,8 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         _hashed = 0;
     }
 
-    /// <summary>
-    /// Makes the spool, which holds the caller's bytes: on Windows, shared with no one and deleted by the system once its
-    /// handle closes; elsewhere, where a share mode binds no other process and deletion on close is the runtime's — which a
-    /// crash skips, and which would unlink whatever file holds the name by then —, made readable by its owner alone and
-    /// unlinked at once, the handle holding its bytes until it closes.
-    /// </summary>
-    private SafeFileHandle Spool()
-    {
-        var path = Path.Combine(_spillDirectory!, $".{Guid.NewGuid():N}.tmp");
-        var options = new FileStreamOptions
-        {
-            Mode = FileMode.CreateNew,
-            Access = FileAccess.ReadWrite,
-            Share = FileShare.None,
-            Options = OperatingSystem.IsWindows() ? FileOptions.DeleteOnClose : FileOptions.None,
-            BufferSize = 0,
-        };
-
-        if (!OperatingSystem.IsWindows())
-        {
-            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        }
-
-        _spoolFile = new FileStream(path, options);
-        var handle = _spoolFile.SafeFileHandle;
-
-        if (!OperatingSystem.IsWindows())
-        {
-            try
-            {
-                File.Delete(path);
-            }
-            catch
-            {
-                // A directory that let the file be made and refuses its removal: the save fails, the spool closed.
-                _spoolFile.Dispose();
-                _spoolFile = null;
-                throw;
-            }
-        }
-
-        return handle;
-    }
+    /// <summary>Makes the spool, which holds the caller's bytes (<see cref="SpoolFile"/>).</summary>
+    private SafeFileHandle Spool() => (_spoolFile = SpoolFile.Open(_spillDirectory!)).SafeFileHandle;
 
     /// <summary>Reads into <paramref name="copy"/> the spool's bytes from <paramref name="offset"/> on, as many as it holds, and returns how many.</summary>
     /// <exception cref="IOException">The spool ends before what it was given: taken from under the output.</exception>

@@ -3,6 +3,9 @@ namespace AdCodicem.Pdf.IO;
 /// <summary>A stream that only reads forward.</summary>
 internal abstract class ForwardStream : Stream
 {
+    /// <summary>Gets a value indicating whether the data ended before its end, as read so far: damaged, or cut short.</summary>
+    public virtual bool Damaged => false;
+
     /// <inheritdoc/>
     public sealed override bool CanRead => true;
 

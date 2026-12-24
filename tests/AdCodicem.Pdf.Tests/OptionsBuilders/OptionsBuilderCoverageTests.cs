@@ -7,7 +7,18 @@ namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 public class OptionsBuilderCoverageTests
 {
     /// <summary>The records a caller sets a property of that are no options: add one here only where ADR 69 asks no builder.</summary>
-    private static readonly Type[] NoOptions = [typeof(PdfDestination), typeof(PdfOutlineItem)];
+    private static readonly Type[] NoOptions =
+    [
+        typeof(PdfDestination),
+        typeof(PdfOutlineItem),
+
+        // What a portfolio holds, which a file gives and no caller sets.
+        typeof(PdfPortfolioField),
+        typeof(PdfPortfolioValue),
+        typeof(PdfPortfolioText),
+        typeof(PdfPortfolioNumber),
+        typeof(PdfPortfolioDate),
+    ];
 
     public static TheoryData<Type> OptionsRecords() =>
         new(new[] { typeof(IPdfDocument).Assembly, typeof(PdfDocument).Assembly }.SelectMany(assembly => assembly.GetExportedTypes())

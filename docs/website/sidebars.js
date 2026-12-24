@@ -38,6 +38,7 @@ const sidebars = {
         'guides/outlines',
         'guides/attachments',
         'guides/assemble-documents',
+        'guides/portfolios',
         'guides/images-to-pdf',
         'guides/installing-the-tool',
         'guides/use-the-command-line-tool',

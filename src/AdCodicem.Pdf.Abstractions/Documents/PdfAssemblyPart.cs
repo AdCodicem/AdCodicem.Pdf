@@ -99,6 +99,9 @@ public sealed class PdfAssemblyPart
     public static PdfAssemblyPart FromDocument(IPdfDocument document, Action<PdfAssemblyPartOptionsBuilder> configure) =>
         FromDocument(document, PdfAssemblyPartOptionsBuilder.Apply(PdfAssemblyPartOptions.Default, configure));
 
+    /// <summary>Gives a part that reads the file <paramref name="file"/> gives, whose source, where it has one, is read in place.</summary>
+    internal static PdfAssemblyPart FromFactory(PdfStreamFactory file, PdfAssemblyPartOptions options) => new(file, options);
+
     /// <summary>
     /// Gives a part made of the image file at <paramref name="path"/>: a page for each of its frames, the image's data the
     /// file's own wherever PDF can hold it (<see cref="PdfImagePageOptions.AllowLosslessRewrites"/>).

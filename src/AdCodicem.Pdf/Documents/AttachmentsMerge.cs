@@ -59,12 +59,15 @@ internal sealed class AttachmentsMerge : CatalogMerge
     public override bool Owns(PdfName key) => key == AF;
 
     /// <inheritdoc/>
+    public override bool Repeats(in CatalogSource part) => !part.IsOrigin;
+
+    /// <inheritdoc/>
     public override bool OwnsName(PdfName key) => key == EmbeddedFiles;
 
     /// <inheritdoc/>
     public override void Analyze(in CatalogSource part, CatalogOutput output)
     {
-        if (part.Catalog.GetArray(AF) is { Count: > 0 })
+        if (part.Catalog.GetArray(AF) is { Count: > 0 } && !IsCover(part, output))
         {
             _associatedParts++;
         }
@@ -105,7 +108,7 @@ internal sealed class AttachmentsMerge : CatalogMerge
             }
         }
 
-        if (source.Catalog.GetArray(AF) is not { } associated)
+        if (source.Catalog.GetArray(AF) is not { } associated || IsCover(source, output))
         {
             return;
         }
@@ -141,6 +144,19 @@ internal sealed class AttachmentsMerge : CatalogMerge
         _ = _held.Add(key.ToText());
         _entries.Add((part, reported, true, key, PdfObjectCopier.Own(fileSpecification)));
     }
+
+    /// <summary>
+    /// Adds a file specification the output holds already, a file of the document itself, to the tree under
+    /// <paramref name="key"/>, ranked after every part's, and to the catalog's <c>/AF</c>.
+    /// </summary>
+    public void Associate(PdfString key, PdfObjectId fileSpecification)
+    {
+        Add(int.MaxValue, null, key, fileSpecification);
+        _associated.Add(PdfObjectCopier.Own(fileSpecification));
+    }
+
+    /// <summary>Whether <paramref name="part"/> is the pages of a portfolio unpacked, whose files are attached one by one.</summary>
+    private static bool IsCover(in CatalogSource part, CatalogOutput output) => output.Settings.Unpacking?.Covers.Contains(part.Index) == true;
 
     /// <inheritdoc/>
     public override void Write(CatalogOutput output)

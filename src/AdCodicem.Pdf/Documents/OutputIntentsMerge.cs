@@ -87,6 +87,10 @@ internal sealed class OutputIntentsMerge : CatalogMerge
     public override bool Owns(PdfName key) => key == PdfName.OutputIntents;
 
     /// <inheritdoc/>
+    /// <remarks>The base's intents are the ones kept, whichever part gives its file first.</remarks>
+    public override bool Repeats(in CatalogSource part) => !part.IsOrigin && !part.IsBase;
+
+    /// <inheritdoc/>
     /// <remarks>Reads the subtypes of the base's intents, so that a part before it leaves those to the base's.</remarks>
     public override void Analyze(in CatalogSource part, CatalogOutput output)
     {

@@ -394,6 +394,11 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
 
         if (_claims != ConformanceClaims.None)
         {
+            if (_claims.PdfAPart > 0 && output.Settings.Unpacking?.Breaks(_claims.PdfAPart, _claims.PdfAConformance) is { } files)
+            {
+                _pdfA ??= (files, null);
+            }
+
             Settle(output, packet, removed, added);
             WritePendingInfo(output);
             Remove(output, packet, _claims.PdfA, _pdfA, XmpPropertyInfo.PdfAIdentification, removed);

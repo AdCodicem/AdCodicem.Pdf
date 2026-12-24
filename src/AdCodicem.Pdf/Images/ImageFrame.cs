@@ -30,6 +30,9 @@ internal sealed record ImageFrame
     /// <summary>Gets the ICC profile that says what the components are, over <see cref="ColorSpace"/>; null for none.</summary>
     public IccProfile? Profile { get; init; }
 
+    /// <summary>Gets how many bytes of a compressed profile were decoded to read it, whether it is used or not.</summary>
+    public long ProfileLength { get; init; }
+
     /// <summary>Gets the palette the components index, three bytes a color of <see cref="ColorSpace"/>; null for none.</summary>
     public byte[]? Palette { get; init; }
 

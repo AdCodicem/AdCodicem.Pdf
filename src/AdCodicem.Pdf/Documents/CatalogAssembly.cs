@@ -65,11 +65,17 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     {
         foreach (var merge in merges)
         {
-            merge.Analyze(part, output);
+            if (!Repeats(merge, part))
+            {
+                merge.Analyze(part, output);
+            }
         }
 
         ThrowIfCut(part.Document);
     }
+
+    /// <summary>Whether <paramref name="merge"/> carried what the file of <paramref name="part"/> holds with an earlier part, in an unpacking.</summary>
+    private bool Repeats(CatalogMerge merge, in CatalogSource part) => output.Settings.Unpacking is not null && merge.Repeats(part);
 
     /// <summary>Lets every merge ready the copy of <paramref name="part"/>'s pages, its copier built.</summary>
     /// <exception cref="PdfLimitExceededException">The walks' guard cut a read of the part since its walk began.</exception>
@@ -98,6 +104,11 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     {
         foreach (var merge in merges)
         {
+            if (Repeats(merge, part.Source))
+            {
+                continue;
+            }
+
             foreach (var step in merge.Collecting(part, output))
             {
                 yield return step;

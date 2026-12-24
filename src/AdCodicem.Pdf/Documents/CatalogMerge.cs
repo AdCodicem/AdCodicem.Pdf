@@ -28,6 +28,12 @@ internal abstract class CatalogMerge
     /// <summary>Gets a value indicating whether the merge carries <paramref name="key"/> of the catalog's <c>/Names</c>.</summary>
     public virtual bool OwnsName(PdfName key) => false;
 
+    /// <summary>
+    /// Whether an unpacking has nothing left to carry of <paramref name="part"/>, a file an earlier part gave: a list of the
+    /// catalog is carried once, where each member that names the file would add it again whole.
+    /// </summary>
+    public virtual bool Repeats(in CatalogSource part) => false;
+
     /// <summary>Reads what the merge needs of <paramref name="part"/> before any page is copied: every part is open.</summary>
     public virtual void Analyze(in CatalogSource part, CatalogOutput output)
     {
