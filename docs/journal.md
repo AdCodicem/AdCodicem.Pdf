@@ -7,6 +7,23 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-24 — M07's last wave, the second group
+
+- **Insertions prune** ([#1130]): some of another document's pages bring only the resources they use, by default, as an extraction
+  and an assembly do; `KeepUnusedResources()` brings them all.
+- **A page the file cuts** ([#1193]) is no separator: the parser marks a dictionary or an array cut before its end. A save does
+  not keep the mark.
+- **What `-o` names** ([#1189], [#1196]): a file that exists is replaced only with `--overwrite`, and a pipe, a device or a
+  descriptor is written into. `Save(path)` refuses the last three, which it replaced. On Linux a descriptor .NET opened for
+  itself is told from one the shell gave: `-o /dev/fd/5` without its redirection wrote into the runtime's own files.
+- **The tool's last options** ([#1122]): splits by size and at blank pages, `--links`, `--keep-unused-resources`; its guide is a
+  page for each task.
+- **Bare nulls** ([#1140]): the library's own calls pass none but two, kept on purpose. An optional parameter is not always the
+  answer: where forgetting it would compile and lose data, the copier has two constructors, or a method with its own name.
+- **Every options type has its builder** ([#1126]), held by a test that finds the types itself.
+- **The batch check** refused any branch based on a group, for the number a commit's subject carries: it accepts it now.
+- **Filed**: [#1202] under M23, no test holding the refusal of a block device.
+
 ## 2026-12-24 — M07's second wave, landed as one group (ADR 71)
 
 - **Asked by the maintainer**: the pull requests that were ready went into one, tested by one run of CI and merged by rebase, a
@@ -7029,3 +7046,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1200]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1200
 [#1198]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1198
 [#1192]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1192
+[#1130]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1130
+[#1202]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1202
