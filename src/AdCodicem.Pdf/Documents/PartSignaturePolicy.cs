@@ -212,7 +212,7 @@ internal sealed class PartSignaturePolicy
             copier.Replace(widget, V, null);
         }
 
-        if (_settings.SignedParts != PdfSignedPartPolicy.AttachOriginal || !signatures.IsSigned)
+        if (_settings.SignedPart(index) != PdfSignedPartPolicy.AttachOriginal || !signatures.IsSigned)
         {
             return default;
         }
@@ -395,7 +395,7 @@ internal sealed class PartSignaturePolicy
             bytes.EndStream();
         }
 
-        var name = NameOf(source, index);
+        var name = output.Settings.Unpacking?.Names[index] ?? NameOf(source, index);
         var files = new PdfDictionary(2);
         files.Set(F, PdfObjectCopier.Own(file));
         files.Set(UF, PdfObjectCopier.Own(file));

@@ -120,8 +120,9 @@ later milestones.
 
 - [M07](/project/milestones/M07) completes the work on a case file's pages: splitting a volume, the full grammar of page
   selection, editing bookmarks, links between documents (`GoToR`, `GoToE`) rewritten once their documents are one —
-  the renames an assembly reports are what it rewrites them from —, resources no page uses pruned, images made into
-  pages, and portfolios unpacked, where an assembly now carries a portfolio's cover pages alone.
+  the renames an assembly reports are what it rewrites them from —, resources no page uses pruned, and images made into
+  pages. A portfolio given as a part carries its own pages alone;
+  [unpacking it](../guides/portfolios.md) makes a volume of its members.
 - [M09](/project/milestones/M09) acts on what pages show: stamps, headers and footers, page numbers and Bates numbers
   printed on the pages, overlays, several pages to a sheet, rotation flattened, pages fitted to a size. A case file's
   continuous numbering is printed then; until it is, the labels a viewer shows carry it.

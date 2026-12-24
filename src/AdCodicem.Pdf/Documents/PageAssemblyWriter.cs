@@ -36,6 +36,10 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 internal static class PageAssemblyWriter
 {
+    private static readonly PdfName AFRelationship = PdfName.Get("AFRelationship");
+    private static readonly PdfName CI = PdfName.Get("CI");
+    private static readonly PdfName Unspecified = PdfName.Get("Unspecified");
+
     /// <summary>The pages of one document to copy, in order, counted from 0, and the part's title, if it has one.</summary>
     /// <param name="Document">The document, held open throughout; null where <paramref name="Open"/> opens it for each pass.</param>
     /// <param name="Pages">The pages, counted from 0, in the order they are written.</param>
@@ -183,6 +187,24 @@ internal static class PageAssemblyWriter
                 if (!held.Contains(document))
                 {
                     held.Add(document);
+                }
+            }
+        }
+
+        // The portfolios whose files are attached are read once the parts are copied, held like the parts' documents.
+        PdfDocument? portfolio = null;
+
+        foreach (var file in settings?.Unpacking?.Files ?? [])
+        {
+            // The files of one portfolio follow one another.
+            if (!ReferenceEquals(file.Document, portfolio))
+            {
+                portfolio = file.Document;
+                portfolio.ThrowIfDisposed();
+
+                if (!held.Contains(portfolio))
+                {
+                    held.Add(portfolio);
                 }
             }
         }
@@ -507,26 +529,7 @@ internal static class PageAssemblyWriter
 
         if (!sets.TryGetValue(origin, out var built))
         {
-            built = (new HashSet<PdfObjectId>(), new HashSet<PdfObjectId>());
-
-            for (var i = 0; i < list.Count; i++)
-            {
-                // A kid that is no page — a missing object, a font a damaged tree names — is not one a reference must avoid.
-                if (list[i].Id.Number > 0 && !document.Pages[(PdfPageIndex)i].IsStandIn)
-                {
-                    _ = built.All.Add(list[i].Id);
-                }
-            }
-
-            for (var i = 0; i < list.NodeCount; i++)
-            {
-                _ = built.Structural.Add(list.NodeAt(i).Id);
-            }
-
-            if (document.Trailer.GetRaw(PdfName.Root) is PdfReference root)
-            {
-                _ = built.Structural.Add(root.Id);
-            }
+            built = Sets(document, list);
 
             // Kept only while a later part of the document is still to copy.
             if (next[p] >= 0)
@@ -540,6 +543,80 @@ internal static class PageAssemblyWriter
         }
 
         return built;
+    }
+
+    /// <summary>Gives the pages of <paramref name="document"/>, and its page tree's nodes and catalog.</summary>
+    private static (HashSet<PdfObjectId> All, HashSet<PdfObjectId> Structural) Sets(PdfDocument document, PageList list)
+    {
+        var all = new HashSet<PdfObjectId>();
+        var structural = new HashSet<PdfObjectId>();
+
+        for (var i = 0; i < list.Count; i++)
+        {
+            // A kid that is no page — a missing object, a font a damaged tree names — is not one a reference must avoid.
+            if (list[i].Id.Number > 0 && !document.Pages[(PdfPageIndex)i].IsStandIn)
+            {
+                _ = all.Add(list[i].Id);
+            }
+        }
+
+        for (var i = 0; i < list.NodeCount; i++)
+        {
+            _ = structural.Add(list.NodeAt(i).Id);
+        }
+
+        if (document.Trailer.GetRaw(PdfName.Root) is PdfReference root)
+        {
+            _ = structural.Add(root.Id);
+        }
+
+        return (all, structural);
+    }
+
+    /// <summary>
+    /// Copies the files an unpacking attaches to the volume (<see cref="UnpackSettings.Files"/>), each file specification without
+    /// its values in the portfolio, and with the relationship <c>Unspecified</c> where it gives none.
+    /// </summary>
+    private static async ValueTask Attach(
+        CatalogOutput built,
+        AttachmentsMerge? attachments,
+        PdfWriter writer,
+        bool objectStreams,
+        Dictionary<ObjectKey, PdfObjectId> index,
+        byte[] buffer,
+        bool async,
+        CancellationToken cancellationToken)
+    {
+        var files = built.Settings.Unpacking?.Files ?? [];
+
+        // The files of one portfolio follow one another: its pages are listed once.
+        for (var i = 0; i < files.Count;)
+        {
+            var document = files[i].Document;
+            var (all, structural) = Sets(document, document.Pages.Listed());
+            using var copier = new PdfObjectCopier(document, document.Reader, writer, objectStreams, [], all, structural, index)
+            {
+                Deduplicate = built.Settings.Deduplicate,
+            };
+
+            for (; i < files.Count && ReferenceEquals(files[i].Document, document); i++)
+            {
+                document.Reader.Monitor.Check();
+                var specification = files[i].Attachment.FileSpecification.Clone();
+                _ = specification.Remove(CI);
+
+                if (!specification.ContainsKey(AFRelationship))
+                {
+                    specification.Set(AFRelationship, Unspecified);
+                }
+
+                attachments!.Associate(PdfString.FromText(files[i].Name), copier.WriteDirect(specification, buffer));
+                await copier.Settle(buffer, async, cancellationToken).ConfigureAwait(false);
+            }
+
+            DocumentRewriter.ThrowIfCut(document.Reader, document.Reader.WalkCutsAtBegin);
+            Report(built.Entries, copier, null);
+        }
     }
 
     /// <summary>Gives, for each part, the next part of its document, counted from 0; negative for the last.</summary>
@@ -822,6 +899,8 @@ internal static class PageAssemblyWriter
                     Forget(sources, p, parts[p].Open is not null);
                 }
             }
+
+            await Attach(built, attachments, writer, plan.ObjectStreams, index, buffer, async, cancellationToken).ConfigureAwait(false);
 
             foreach (var _ in tree.Nodes(writer, plan.ObjectStreams))
             {

@@ -1574,10 +1574,6 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             Places.Add(attachment, place);
         }
 
-        /// <summary>The embedded file: <c>/EF</c>'s <c>/F</c>, which every reader takes, or its <c>/UF</c>.</summary>
-        private static PdfStream? Content(PdfDictionary specification) =>
-            specification.GetDictionary(EF) is { } embedded ? embedded.GetRaw(F).AsStream() ?? embedded.GetRaw(UF).AsStream() : null;
-
         private static string? Name(PdfDictionary specification)
         {
             foreach (var key in (ReadOnlySpan<PdfName>)[UF, F, Unix, Mac, Dos])
@@ -1591,29 +1587,43 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             return null;
         }
 
-        private static DateTimeOffset? DateOf(PdfDictionary? parameters, PdfName key)
-        {
-            if (parameters.GetRaw(key).AsString() is not { } text || !MetadataDate.TryParsePdf(text.ToText(), out var date))
-            {
-                return null;
-            }
+        private static DateTimeOffset? DateOf(PdfDictionary? parameters, PdfName key) =>
+            parameters.GetRaw(key).AsString() is { } text ? PdfAttachmentCollection.DateOf(text.ToText()) : null;
+    }
 
-            try
-            {
-                return new DateTimeOffset(
-                    Math.Max(date.Year, 1),
-                    Math.Max(date.Month, 1),
-                    Math.Max(date.Day, 1),
-                    Math.Max(date.Hour, 0),
-                    Math.Max(date.Minute, 0),
-                    Math.Max(date.Second, 0),
-                    TimeSpan.FromMinutes(date.Offset ?? 0));
-            }
-            catch (ArgumentOutOfRangeException)
-            {
-                // A day the month does not have, an offset past 14 hours: no moment.
-                return null;
-            }
+    /// <summary>The file a specification embeds: <c>/EF</c>'s <c>/F</c>, which every reader takes, or its <c>/UF</c>.</summary>
+    internal static PdfStream? Content(PdfDictionary specification) =>
+        specification.GetDictionary(EF) is { } embedded ? embedded.GetRaw(F).AsStream() ?? embedded.GetRaw(UF).AsStream() : null;
+
+    /// <summary>Gives the object that holds the file <see cref="Content"/> gives; null for one that is no object of its own.</summary>
+    internal static PdfObjectId? ContentId(PdfDictionary specification) =>
+        specification.GetDictionary(EF) is { } embedded && (embedded.GetRaw(F).AsStream() is null ? embedded.GetRaw(UF) : embedded.GetRaw(F)) is PdfReference reference
+            ? reference.Target()
+            : null;
+
+    /// <summary>Gives the moment a PDF date names, its parts left out taken as their first; null for a text that names none.</summary>
+    internal static DateTimeOffset? DateOf(string text)
+    {
+        if (!MetadataDate.TryParsePdf(text, out var date))
+        {
+            return null;
+        }
+
+        try
+        {
+            return new DateTimeOffset(
+                Math.Max(date.Year, 1),
+                Math.Max(date.Month, 1),
+                Math.Max(date.Day, 1),
+                Math.Max(date.Hour, 0),
+                Math.Max(date.Minute, 0),
+                Math.Max(date.Second, 0),
+                TimeSpan.FromMinutes(date.Offset ?? 0));
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            // A day the month does not have, an offset past 14 hours: no moment.
+            return null;
         }
     }
 }

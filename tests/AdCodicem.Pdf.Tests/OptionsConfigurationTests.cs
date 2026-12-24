@@ -150,6 +150,41 @@ public class OptionsConfigurationTests
     }
 
     [Fact]
+    public void Every_option_of_an_unpacker_is_set_by_the_key_that_names_it()
+    {
+        using var provider = new ServiceCollection()
+            .AddAdCodicemPdf(Configuration(new()
+            {
+                ["Unpacker:TitleField"] = "Title",
+                ["Unpacker:SignedMembers"] = "refuse",
+                ["Unpacker:ImageMembers"] = "MakePages",
+                ["Unpacker:CoverPages"] = "Keep",
+                ["Unpacker:MaxNestingDepth"] = "2",
+                ["Unpacker:MaxMembers"] = "50",
+                ["Unpacker:MaxScratchLength"] = "5000000000",
+                ["Unpacker:ScratchStorage"] = "scratch",
+                ["Unpacker:AssemblyOptions:Structure"] = "Keep",
+                ["Unpacker:AssemblyOptions:ReaderOptions:ThrowOnLimit"] = "true",
+            }))
+            .BuildServiceProvider();
+
+        provider.GetRequiredService<IPdfUnpacker>().Options.Should().Be(new PdfUnpackOptions
+        {
+            TitleField = "Title",
+            SignedMembers = PdfSignedMemberPolicy.Refuse,
+            ImageMembers = PdfImageMemberPolicy.MakePages,
+            CoverPages = PdfCoverPagePolicy.Keep,
+            MaxNestingDepth = 2,
+            MaxMembers = 50,
+            MaxScratchLength = 5_000_000_000,
+            ScratchStorage = PdfScratchStorage.In("scratch"),
+            AssemblyOptions = new PdfAssemblyOptions { Structure = PdfStructurePolicy.Keep, ReaderOptions = new PdfReaderOptions { ThrowOnLimit = true } },
+        });
+        Refusal(services => services.AddPdfUnpacker(Configuration(new() { ["Other"] = "1" })))
+            .Should().Contain(string.Join(", ", InitProperties(typeof(PdfUnpackOptions)).Select(property => property.Name)));
+    }
+
+    [Fact]
     public void The_settings_the_reference_shows_set_what_it_says()
     {
         const string json = """
@@ -297,6 +332,7 @@ public class OptionsConfigurationTests
     [InlineData("Repairer:Mode", "Conservative, Rebuild", "'Repairer:Mode' is 'Conservative, Rebuild', which is not one of Conservative, Rebuild.")]
     [InlineData("Assembler:Structure", "Flatten", "'Assembler:Structure' is 'Flatten', which is not one of Nest, Keep, Drop.")]
     [InlineData("Assembler:ReaderOptions:ThrowOnLimit", "always", "'Assembler:ReaderOptions:ThrowOnLimit' is 'always', which is not true or false.")]
+    [InlineData("Unpacker:MaxScratchLength", "8 GB", "'Unpacker:MaxScratchLength' is '8 GB', which is not a whole number from -9223372036854775808 to 9223372036854775807.")]
     public void A_value_that_is_not_of_its_option_s_kind_is_refused_with_its_path(string key, string value, string message)
     {
         Refusal(services => services.AddAdCodicemPdf(Configuration(new() { [key] = value }))).Should().Be(message);
@@ -332,6 +368,8 @@ public class OptionsConfigurationTests
             .Should().Be("'Repairer' is a section of options, not a value.");
         Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Assembler"] = "strict" })))
             .Should().Be("'Assembler' is a section of options, not a value.");
+        Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Unpacker"] = "strict" })))
+            .Should().Be("'Unpacker' is a section of options, not a value.");
     }
 
     [Fact]
@@ -362,6 +400,7 @@ public class OptionsConfigurationTests
             provider.GetService<IPdfRepairer>();
             provider.GetService<IPdfAssembler>();
             provider.GetService<IPdfSplitter>();
+            provider.GetService<IPdfUnpacker>();
         }).Message;
     }
 }

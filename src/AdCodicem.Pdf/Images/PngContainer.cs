@@ -78,6 +78,7 @@ internal sealed class PngContainer
     private readonly ImagePieceBudget _budget;
     private readonly List<ImageFinding> _findings;
     private readonly ImagePieces _data;
+    private readonly ImageCost _cost;
 
     private int _width;
     private int _height;
@@ -88,6 +89,7 @@ internal sealed class PngContainer
     private byte[] _transparency = [];
     private bool _transparent;
     private (long Offset, long Length)? _profile;
+    private long _profileLength;
     private ImageResolution? _resolution;
     private double _aspect = 1;
     private ExifData? _exif;
@@ -98,12 +100,13 @@ internal sealed class PngContainer
     private bool _truncated;
     private long _metadata;
 
-    private PngContainer(PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, List<ImageFinding> findings)
+    private PngContainer(PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, List<ImageFinding> findings, ImageCost cost)
     {
         _file = file;
         _cursor = cursor;
         _budget = budget;
         _findings = findings;
+        _cost = cost;
         _data = new ImagePieces(budget);
     }
 
@@ -117,13 +120,14 @@ internal sealed class PngContainer
     /// <param name="rewrites">Whether samples may be encoded otherwise than the file encodes them.</param>
     /// <param name="check">Whether data whose samples are made is read to its end first, to tell what it lacks.</param>
     /// <param name="findings">Where what the page takes otherwise than the file says goes.</param>
+    /// <param name="cost">Takes how many bytes were decoded, a file refused included.</param>
     /// <param name="cancellationToken">Cancels the check of the data.</param>
     /// <returns>The file's one frame.</returns>
     /// <exception cref="PdfImageException">The headers are damaged, or the image is one that must be encoded otherwise, against <paramref name="rewrites"/>.</exception>
     /// <exception cref="PdfLimitExceededException">The image's samples pass <see cref="PdfReaderLimits.MaxDecodedStreamLength"/>.</exception>
-    public static ImageFrame Read(PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, bool rewrites, bool check, List<ImageFinding> findings, CancellationToken cancellationToken)
+    public static ImageFrame Read(PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, bool rewrites, bool check, List<ImageFinding> findings, ImageCost cost, CancellationToken cancellationToken)
     {
-        var container = new PngContainer(file, cursor, budget, findings);
+        var container = new PngContainer(file, cursor, budget, findings, cost);
         container.Walk();
         return container.Frame(rewrites, check, cancellationToken);
     }
@@ -402,6 +406,8 @@ internal sealed class PngContainer
                 : $"The PNG file {why}: its data was kept, and the opacity of its pixels written beside it.");
         }
 
+        _cost.Read += made && check ? image.DecodedLength : 0;
+
         if (made ? check && !PngRows.AreWhole(_file, image, cancellationToken) : _truncated)
         {
             Report(PdfOperationCode.ImageDataTruncated, made
@@ -423,6 +429,7 @@ internal sealed class PngContainer
             BitsPerComponent = _bits,
             ColorSpace = colors == 1 ? "DeviceGray" : "DeviceRGB",
             Profile = _profile is { } profile ? ReadProfile(profile.Offset, profile.Length, colors, cancellationToken) : null,
+            ProfileLength = _profileLength,
             Palette = _type == Indexed ? _palette : null,
             ColorKey = key,
             SoftMask = alpha ? new ImageSoftMask(PngSamples.Opacity(image), _bits) : partial ? new ImageSoftMask(PngSamples.Opacity(image, opacities), 8) : null,
@@ -536,6 +543,7 @@ internal sealed class PngContainer
             data.Add(offset + named + 2, length - named - 2);
             Span<byte> header = stackalloc byte[IccProfile.HeaderLength];
             var (read, whole) = Inflate(data, header, cancellationToken);
+            _profileLength = whole;
             profile = IccProfile.Read(header[..read], data, whole, components, out why) is { } found ? found with { Filter = "FlateDecode" } : null;
         }
 
@@ -568,6 +576,7 @@ internal sealed class PngContainer
         {
             cancellationToken.ThrowIfCancellationRequested();
             total += skipped;
+            _cost.Read += skipped;
 
             if (total > bound)
             {

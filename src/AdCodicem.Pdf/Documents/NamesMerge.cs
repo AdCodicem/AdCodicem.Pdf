@@ -53,6 +53,9 @@ internal sealed class NamesMerge : CatalogMerge
     public override bool Owns(PdfName key) => false;
 
     /// <inheritdoc/>
+    public override bool Repeats(in CatalogSource part) => !part.IsOrigin;
+
+    /// <inheritdoc/>
     public override bool OwnsName(PdfName key) => Array.IndexOf(RenamedTrees, key) >= 0 || Array.IndexOf(UnionedTrees, key) >= 0;
 
     /// <inheritdoc/>

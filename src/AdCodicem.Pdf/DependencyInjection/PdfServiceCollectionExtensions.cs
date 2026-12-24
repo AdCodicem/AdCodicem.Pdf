@@ -10,7 +10,8 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Registers the library's services for dependency injection (ADR 64): <see cref="IPdfReader"/>, <see cref="IPdfValidator"/>,
-/// <see cref="IPdfRepairer"/>, <see cref="IPdfAssembler"/> and <see cref="IPdfSplitter"/>, each a singleton built with its immutable options, which a
+/// <see cref="IPdfRepairer"/>, <see cref="IPdfAssembler"/>, <see cref="IPdfSplitter"/> and
+/// <see cref="IPdfUnpacker"/>, each a singleton built with its immutable options, which a
 /// configuration section, a callback or the options themselves set.
 /// </summary>
 /// <remarks>
@@ -45,9 +46,13 @@ public static class PdfServiceCollectionExtensions
     /// <summary>The section that holds the splitter's options.</summary>
     private const string SplitterSection = "Splitter";
 
+    /// <summary>The section that sets the unpacker's options.</summary>
+    private const string UnpackerSection = "Unpacker";
+
     /// <summary>
     /// Registers every service of the library: <see cref="IPdfReader"/>, <see cref="IPdfValidator"/>,
-    /// <see cref="IPdfRepairer"/>, <see cref="IPdfAssembler"/> and <see cref="IPdfSplitter"/>, with the options registered for them before, or their
+    /// <see cref="IPdfRepairer"/>, <see cref="IPdfAssembler"/>, <see cref="IPdfSplitter"/> and
+    /// <see cref="IPdfUnpacker"/>, with the options registered for them before, or their
     /// defaults, as <paramref name="configure"/> changes them.
     /// </summary>
     /// <param name="services">The service collection.</param>
@@ -62,6 +67,7 @@ public static class PdfServiceCollectionExtensions
         PdfServiceRegistration.AddRepairer(services);
         PdfServiceRegistration.AddAssembler(services);
         PdfServiceRegistration.AddSplitter(services);
+        PdfServiceRegistration.AddUnpacker(services);
         configure?.Invoke(new PdfServicesBuilder(services));
         return services;
     }
@@ -74,9 +80,10 @@ public static class PdfServiceCollectionExtensions
     /// <param name="configuration">
     /// The section that holds the options: its <c>Reader</c> section sets <see cref="PdfReaderOptions"/>, its
     /// <c>Validator</c> section <see cref="PdfValidatorOptions"/>, its <c>Repairer</c> section
-    /// <see cref="PdfRepairOptions"/>, its <c>Assembler</c> section <see cref="PdfAssemblyOptions"/> and its <c>Splitter</c>
-    /// section <see cref="PdfSplitOptions"/>, as the method of
-    /// each service says. A section missing leaves its options as they were, and one of these five that holds a value
+    /// <see cref="PdfRepairOptions"/>, its <c>Assembler</c> section <see cref="PdfAssemblyOptions"/>, its <c>Splitter</c>
+    /// section <see cref="PdfSplitOptions"/> and its <c>Unpacker</c>
+    /// section <see cref="PdfUnpackOptions"/>, as the method of
+    /// each service says. A section missing leaves its options as they were, and one of these six that holds a value
     /// rather than keys is an error; a section of another name is left to the packages that extend the library, so a
     /// misspelled section name is not reported.
     /// </param>
@@ -106,6 +113,7 @@ public static class PdfServiceCollectionExtensions
         services.AddPdfRepairer(configuration.GetSection(RepairerSection));
         services.AddPdfAssembler(configuration.GetSection(AssemblerSection));
         services.AddPdfSplitter(configuration.GetSection(SplitterSection));
+        services.AddPdfUnpacker(configuration.GetSection(UnpackerSection));
         configure?.Invoke(new PdfServicesBuilder(services));
         return services;
     }
@@ -375,6 +383,59 @@ public static class PdfServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configuration);
         PdfServiceRegistration.AddSplitter(services);
         PdfServiceRegistration.AddStep<PdfSplitOptions>(services, options => PdfOptionsBinder.Bind(configuration, options));
+        return services;
+    }
+
+    /// <summary>Registers <see cref="IPdfUnpacker"/>, with <paramref name="options"/> if given.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="options">The unpacker's options, or null to keep those registered before, or the defaults.</param>
+    /// <returns>The service collection, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> is null.</exception>
+    public static IServiceCollection AddPdfUnpacker(this IServiceCollection services, PdfUnpackOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        PdfServiceRegistration.AddUnpacker(services);
+        if (options is not null)
+        {
+            PdfServiceRegistration.AddStep<PdfUnpackOptions>(services, _ => options);
+        }
+
+        return services;
+    }
+
+    /// <summary>Registers <see cref="IPdfUnpacker"/>, with the options <paramref name="configure"/> changes.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configure">Changes the unpacker's options, from those registered before, or the defaults.</param>
+    /// <returns>The service collection, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configure"/> is null.</exception>
+    public static IServiceCollection AddPdfUnpacker(this IServiceCollection services, Action<PdfUnpackOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configure);
+        PdfServiceRegistration.AddUnpacker(services);
+        PdfServiceRegistration.AddStep<PdfUnpackOptions>(services, options => PdfUnpackOptionsBuilder.Apply(options, configure));
+        return services;
+    }
+
+    /// <summary>Registers <see cref="IPdfUnpacker"/>, with the options <paramref name="configuration"/> sets.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configuration">
+    /// The section whose keys name the properties of <see cref="PdfUnpackOptions"/>: <c>TitleField</c>, the key of a field; the
+    /// names of the policies' values, <c>SignedMembers</c>, <c>ImageMembers</c> and <c>CoverPages</c>; the guards
+    /// <c>MaxNestingDepth</c>, <c>MaxMembers</c> and <c>MaxScratchLength</c>; <c>ScratchStorage</c>, the path of the directory
+    /// members are decoded in; and <c>AssemblyOptions</c>, a section whose keys are those
+    /// <see cref="AddPdfAssembler(IServiceCollection, IConfiguration)"/> reads. The unpacker reads nothing of the
+    /// <c>Reader</c> and <c>Assembler</c> sections. A key missing leaves its option as it was.
+    /// </param>
+    /// <returns>The service collection, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configuration"/> is null.</exception>
+    /// <remarks>The section is read, and its errors reported, as <see cref="AddPdfReader(IServiceCollection, IConfiguration)"/> says.</remarks>
+    public static IServiceCollection AddPdfUnpacker(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        PdfServiceRegistration.AddUnpacker(services);
+        PdfServiceRegistration.AddStep<PdfUnpackOptions>(services, options => PdfOptionsBinder.Bind(configuration, options));
         return services;
     }
 }

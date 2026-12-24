@@ -152,6 +152,9 @@ internal static class AttachmentReading
         private uint _adler = Adler32.Initial;
         private long _given;
         private bool _ended;
+        private bool _damaged;
+
+        public override bool Damaged => _damaged;
 
         public override int Read(Span<byte> buffer)
         {
@@ -205,6 +208,7 @@ internal static class AttachmentReading
         private void End(string fault)
         {
             _ended = true;
+            _damaged = true;
 
             if (!reported.Add(data))
             {

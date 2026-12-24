@@ -54,6 +54,9 @@ internal enum PdfLimit
     /// <summary>How many characters an outline read as a value may hold.</summary>
     OutlineLength,
 
+    /// <summary>How many characters a portfolio's schema, folders and values may hold.</summary>
+    PortfolioLength,
+
     /// <summary>How many bytes the color profiles of one document may decode to while an operation compares them.</summary>
     ProfileDecode,
 
