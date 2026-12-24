@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace AdCodicem.Pdf.IntegrationTests;
@@ -27,6 +28,16 @@ public sealed class PillowReferee(PythonRefereeContainer container, RefereeOutpu
     /// </summary>
     public async Task<IReadOnlyList<double>> DifferencesOnceUprightAsync(IReadOnlyList<string> paths) =>
         await RunAsync<double[]>("upright", paths).ConfigureAwait(false);
+
+    /// <summary>
+    /// Compares each frame of an image file, turned as its orientation says, with a page rendered at one pixel for each of the
+    /// frame's: the largest mean difference of a channel over squares of four pixels, out of 255, and 255 where their sizes differ.
+    /// </summary>
+    public async Task<IReadOnlyList<double>> DifferencesFromPagesAsync(IReadOnlyList<(string File, int Frame, string Page)> shown) =>
+        await RunAsync<double[]>(
+            "shown",
+            [.. shown.Select(pair => string.Create(CultureInfo.InvariantCulture, $"{container.Map(pair.File)}\t{pair.Frame}\t{container.Map(pair.Page)}"))],
+            mapped: true).ConfigureAwait(false);
 
     /// <summary>
     /// Compares each image file with a rendering of it on a white page, <see cref="Scale"/> pixels for one of its own: the largest

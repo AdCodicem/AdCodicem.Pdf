@@ -482,8 +482,8 @@ public class PngPageTests
 
         return new()
         {
-            { "none of a JPEG", PdfImageFault.UnknownFormat, [.. sound[..4], 0x0A, .. sound[6..]] },
-            { "none of a JPEG", PdfImageFault.UnknownFormat, sound[..7] },
+            { "those of no JPEG", PdfImageFault.UnknownFormat, [.. sound[..4], 0x0A, .. sound[6..]] },
+            { "those of no JPEG", PdfImageFault.UnknownFormat, sound[..7] },
             { "start with its header", PdfImageFault.Damaged, PngFiles.Signature },
             { "start with its header", PdfImageFault.Damaged, sound[..30] },
             { "start with its header", PdfImageFault.Damaged, PngFiles.Of(data, header) },
@@ -638,7 +638,7 @@ public class PngPageTests
     }
 
     [Fact]
-    public void A_file_that_shrinks_while_its_damaged_data_is_read_again_ends_there()
+    public void A_file_that_shrinks_while_its_damaged_data_is_read_again_fails_the_save()
     {
         // Fewer rows than the header says: reading goes on to the damage, then again from the start, over a file cut meanwhile.
         var file = PngFiles.Of(PngFiles.Header(300, 400, 8, 6), PngFiles.Chunk("IDAT", Unended(PngFiles.Filtered(300, 300, 8, 6, PngFiles.Samples(300, 300, 8, 6)))));
@@ -650,7 +650,7 @@ public class PngPageTests
             document.Pages.InsertImage((PdfPageIndex)0, PdfImageSource.FromStream(() => stream = new UnsteadyStream(file, int.MaxValue)));
             stream!.EndAfter(reads);
 
-            document.Save(Stream.Null).Report.Should().NotBeNull();
+            FluentActions.Invoking(() => document.Save(Stream.Null)).Should().Throw<EndOfStreamException>($"the file ends after {reads} reads of the save");
         }
     }
 

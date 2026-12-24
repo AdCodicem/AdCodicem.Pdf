@@ -448,7 +448,7 @@ set, as in CI, a referee that cannot start fails it.
 | Container | Tools | Pinned by | Helpers |
 |---|---|---|---|
 | `RefereeContainer` | qpdf; poppler's `pdfinfo`, `pdftotext`, `pdffonts`, `pdftoppm` and `pdfsig` (NSS, an empty database, `-nocert`); MuPDF's `mutool` | Alpine 3.21's packages, a stable branch | `PopplerReferee`, `PdfsigReferee`, `MutoolReferee`, and `RunAsync` for qpdf |
-| `PythonRefereeContainer` | pikepdf, pyHanko, Pillow | `Referees/requirements.txt`: every package at an exact version, built wheels only, over Alpine 3.21's Python | `PikepdfReferee`, `PyHankoReferee`, `PillowReferee` |
+| `PythonRefereeContainer` | pikepdf, pyHanko, Pillow; poppler, which renders the pages Pillow compares | `Referees/requirements.txt`: every package at an exact version, built wheels only, over Alpine 3.21's Python | `PikepdfReferee`, `PyHankoReferee`, `PillowReferee` |
 | `VeraPdfContainer` | veraPDF | The consortium's `verapdf/cli` image, by tag and digest | `VeraPdfReferee` |
 | `PdfJsRefereeContainer` | pdf.js (`pdfjs-dist` under Node) | `Referees/pdfjs/package.json` at an exact version and its lock, `npm ci` without scripts or the optional canvas binding, over Alpine 3.21's Node | `PdfJsReferee` |
 

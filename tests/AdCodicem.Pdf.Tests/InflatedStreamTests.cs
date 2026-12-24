@@ -4,8 +4,8 @@ using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Tests;
 
-/// <summary>What <see cref="PngInflater"/> gives of data that is damaged, wherever the inflater's own reads end, and of a file that changes under it.</summary>
-public class PngInflaterTests
+/// <summary>What <see cref="InflatedStream"/> gives of data that is damaged, wherever the inflater's own reads end, and of a file that changes under it.</summary>
+public class InflatedStreamTests
 {
     [Theory]
     [InlineData(1)]
@@ -19,6 +19,18 @@ public class PngInflaterTests
         Read(PdfFileSource.FromMemory(Stored(length))).Should().Equal(Enumerable.Repeat((byte)7, length));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(255)]
+    [InlineData(256)]
+    [InlineData(257)]
+    [InlineData(32_767)]
+    [InlineData(32_768)]
+    [InlineData(33_025)]
+    [InlineData(40_000)]
+    public void Every_byte_before_the_damage_is_given_wherever_it_lies_in_a_block(int length) =>
+        Read(PdfFileSource.FromMemory(Stored(length))).Should().Equal(Enumerable.Repeat((byte)7, length));
+
     [Fact]
     public void Data_that_no_longer_decodes_at_the_second_reading_adds_nothing()
     {
@@ -31,14 +43,37 @@ public class PngInflaterTests
         }
     }
 
-    [Fact]
-    public void Damage_gone_at_the_second_reading_gives_a_block_at_most()
+    [Theory]
+    [InlineData(200, 200)]
+    [InlineData(long.MaxValue, 32 * 1024)]
+    public void Damage_gone_at_the_second_reading_gives_a_block_at_most_or_what_is_asked_for(long length, int given)
     {
         // A hundred bytes, damage, and what a sound block of 40,000 would hold after it: sound once the first reading is over.
         byte[] data = [.. Stored(100), .. Enumerable.Repeat((byte)7, 40_000)];
         var file = new ChangingFile(data, reads: 2, () => new byte[] { 1, 0x40, 0x9C, 0xBF, 0x63 }.CopyTo(data, 107));
 
-        Read(file).Should().Equal(Enumerable.Repeat((byte)7, 32 * 1024));
+        Read(file, length: length).Should().Equal(Enumerable.Repeat((byte)7, given));
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(32 * 1024, 1)]
+    [InlineData(39_999, 1)]
+    [InlineData(40_000, 3)] // The inflater reads the start of the block after the last byte: damage there is reached, and costs the bytes asked for.
+    public void Damage_past_what_is_asked_for_is_not_reached(int length, int openings)
+    {
+        // Decoded, it would have the data read again, a byte at a time, for a strip of a sample or two.
+        var opened = 0;
+        using var inflater = new InflatedStream(() => { opened++; return new MemoryStream(Stored(40_000)); }, length);
+        var given = 0;
+
+        while (inflater.Read(new byte[50_000]) is > 0 and var read)
+        {
+            given += read;
+        }
+
+        given.Should().Be(length);
+        opened.Should().Be(openings);
     }
 
     [Fact]
@@ -70,16 +105,16 @@ public class PngInflaterTests
     private static byte[] Stored(int length) =>
         [0x78, 0x01, 0, (byte)length, (byte)(length >> 8), (byte)~length, (byte)(~length >> 8), .. Enumerable.Repeat((byte)7, length), 0xFF, 0xFF, 0xFF, 0xFF];
 
-    private static PngInflater Over(PdfFileSource file)
+    private static InflatedStream Over(PdfFileSource file, long length = long.MaxValue)
     {
-        var pieces = new ImagePieces(new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: true));
+        var pieces = new ImagePieces(new ImagePieceBudget(PdfLimitGuard.Default));
         pieces.Add(0, file.Length);
-        return new PngInflater(file, pieces);
+        return InflatedStream.Over(file, pieces, length);
     }
 
-    private static List<byte> Read(PdfFileSource file, Action<int>? each = null)
+    private static List<byte> Read(PdfFileSource file, Action<int>? each = null, long length = long.MaxValue)
     {
-        using var inflater = Over(file);
+        using var inflater = Over(file, length);
         var decoded = new List<byte>();
         var buffer = new byte[64 * 1024];
 

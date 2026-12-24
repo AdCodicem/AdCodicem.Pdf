@@ -492,7 +492,10 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// file is told by the length of its codestream's box; a JPEG file or a raw codestream only where its metadata is stripped
     /// (<see cref="PdfImageMetadataPolicy.Strip"/>), its data not being read otherwise; a PNG file by its chunks, and, where its
     /// samples were encoded otherwise, by its data, cut or damaged where it no longer decodes: the samples it lacks are zero, black, or transparent where each pixel
-    /// has an opacity, or the first color of the palette.
+    /// has an opacity, or the first color of the palette. A TIFF file is told by what its
+    /// directories say, and, where its samples were decoded to be compressed again, by their data: those it lacks are zero. The page is blank where a strip or a tile is missing or damaged, and the rest of one cut short is
+    /// blank, black or gray, by how it is coded and by the viewer; a frame that does not read becomes no page, and a chain of frames that leaves the file, or comes
+    /// back to one already read, ends there. Strips or tiles past the size a frame says it has are left out under this code too.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ImageDataTruncated = Known(PdfOperationCodes.ImageDataTruncated);
@@ -508,12 +511,15 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// An image PDF cannot hold as its file encodes it was encoded otherwise, without loss, as
-    /// <see cref="PdfImagePageOptions.AllowLosslessRewrites"/> lets it: every pixel is the file's. The message says why.
+    /// <see cref="PdfImagePageOptions.AllowLosslessRewrites"/> lets it: every pixel is the file's. The message says why, or how.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ImageRewritten = Known(PdfOperationCodes.ImageRewritten);
 
-    /// <summary>Frames of an image file are on no page, such as those of an animated PNG file, whose default image is its page.</summary>
+    /// <summary>
+    /// Frames of an image file are on no page: those of an animated PNG file, whose default image is its page, and those of a TIFF
+    /// file that say they are a smaller copy of another frame, or its mask.
+    /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ImageFramesSkipped = Known(PdfOperationCodes.ImageFramesSkipped);
 

@@ -1,6 +1,7 @@
+using System.Buffers;
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
@@ -15,22 +16,42 @@ namespace AdCodicem.Pdf.Images;
 /// </summary>
 internal sealed class ImageDocumentBuilder
 {
-    private readonly StringBuilder _text = new();
+    private readonly ArrayBufferWriter<byte> _text = new();
+    private readonly ImagePieceBudget _budget;
     private readonly List<ImageDocumentSegment> _segments = [];
     private readonly List<long> _objects = [];
     private readonly List<int> _pages = [];
 
+    /// <summary>The numbers of the profiles written, by their data: frames that share one share its object.</summary>
+    private readonly Dictionary<ImagePieces, int> _profiles = [];
+
+    /// <summary>The numbers of the palettes written, by the color space each is.</summary>
+    private readonly Dictionary<string, int> _palettes = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The numbers of the images written, by what their dictionaries say and their data: the strips a file names several times, on
+    /// one page or on many, are one image drawn many times.
+    /// </summary>
+    private readonly Dictionary<ImageKey, int> _images = [];
+
+    /// <summary>The data written, which an image of another dictionary has written again.</summary>
+    private readonly HashSet<ImagePieces> _written = [];
+
+    /// <summary>The computed data written.</summary>
+    private readonly HashSet<ImageComputedData> _computed = [];
+
     /// <summary>The file's length so far.</summary>
     private long _length;
 
-    /// <summary>Where the text not yet in a segment starts in <see cref="_text"/>, whose characters are all one byte.</summary>
+    /// <summary>Where the text not yet in a segment starts in <see cref="_text"/>, a byte a character.</summary>
     private int _textStart;
 
-    private long Position => _length + _text.Length - _textStart;
+    private long Position => _length + _text.WrittenCount - _textStart;
 
-    /// <summary>Starts a file of <paramref name="version"/>, ten times its value.</summary>
-    public ImageDocumentBuilder(int version)
+    /// <summary>Starts a file of <paramref name="version"/>, ten times its value, whose images are counted against <paramref name="budget"/>.</summary>
+    public ImageDocumentBuilder(int version, ImagePieceBudget budget)
     {
+        _budget = budget;
         Write($"%PDF-{PdfVersionRequirements.Format(version)}\n");
 
         // The catalog and the page tree are written last, once the pages are known.
@@ -39,99 +60,171 @@ internal sealed class ImageDocumentBuilder
     }
 
     /// <summary>Adds the page of <paramref name="frame"/>, laid out as <paramref name="geometry"/> says.</summary>
+    /// <exception cref="PdfLimitExceededException">Its images write more of the file again than the budget has left.</exception>
     public void AddPage(ImageFrame frame, ImagePageGeometry geometry)
     {
-        var page = _objects.Count + 1;
-        var (content, image, profile) = (page + 1, page + 2, page + 3);
-        var mask = frame.Profile is null ? profile : profile + 1;
-        var (a, b, c, d, e, f) = geometry.Matrix();
         var unit = geometry.UserUnit > 1 ? string.Create(CultureInfo.InvariantCulture, $"/UserUnit {geometry.UserUnit}") : string.Empty;
-        _pages.Add(page);
+
+        // What the dictionaries of all its images say.
+        var shared = string.Concat(
+        [
+            Entry("/ColorSpace", ColorSpace(frame)),
+            Entry("/BitsPerComponent ", frame.BitsPerComponent?.ToString(CultureInfo.InvariantCulture)),
+            Entry("/Decode", frame.Decode),
+            Entry("/SMaskInData ", frame.SoftMaskInData == 0 ? null : frame.SoftMaskInData.ToString(CultureInfo.InvariantCulture)),
+            Entry("/Mask", frame.ColorKey),
+            Entry("/SMask", SoftMask(frame)),
+            Entry("/Filter/", frame.Filter),
+        ]);
+
+        // The images of the page, by their numbers, in the order it first draws them.
+        var names = new Dictionary<int, int>(SeededComparer.Instance);
+        var images = new int[frame.Tiles.Count];
+
+        for (var i = 0; i < images.Length; i++)
+        {
+            ref var name = ref CollectionsMarshal.GetValueRefOrAddDefault(names, Image(frame.Tiles[i], shared), out var known);
+            name = known ? name : names.Count - 1;
+            images[i] = name;
+        }
 
         Begin();
-        Write($"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {geometry.Width:0.####} {geometry.Height:0.####}]{unit}/Resources<</XObject<</Im0 {image} 0 R>>>>/Contents {content} 0 R>>");
+        _pages.Add(_objects.Count);
+        Write($"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {geometry.Width:0.####} {geometry.Height:0.####}]{unit}/Resources<</XObject<<");
+
+        foreach (var (number, name) in names)
+        {
+            Write($"{(name > 0 ? " " : string.Empty)}/Im{name} {number} 0 R");
+        }
+
+        Write($">>>>/Contents {_objects.Count + 1} 0 R>>");
         End();
 
-        var drawing = string.Create(CultureInfo.InvariantCulture, $"q {a:0.####} {b:0.####} {c:0.####} {d:0.####} {e:0.####} {f:0.####} cm /Im0 Do Q");
+        var drawing = Drawing(frame, geometry, images);
         Begin();
         Write($"<</Length {drawing.Length}>>\nstream\n{drawing}\nendstream");
         End();
+    }
 
-        Begin();
-        Write($"<</Type/XObject/Subtype/Image/Width {frame.Width}/Height {frame.Height}");
-
-        var space = frame.Profile is not null
-            ? string.Create(CultureInfo.InvariantCulture, $"[/ICCBased {profile} 0 R]")
-            : frame.ColorSpace is { } device ? $"/{device}" : null;
-
-        if (frame.Palette is { } palette)
-        {
-            Write($"/ColorSpace[/Indexed{space} {(palette.Length / 3) - 1}<{Convert.ToHexString(palette)}>]");
-        }
-        else if (space is not null)
-        {
-            Write($"/ColorSpace{space}");
-        }
-
-        if (frame.BitsPerComponent is { } bits)
-        {
-            Write($"/BitsPerComponent {bits}");
-        }
-
-        if (frame.Decode is { } decode)
-        {
-            Write($"/Decode{decode}");
-        }
-
-        if (frame.SoftMaskInData != 0)
-        {
-            Write($"/SMaskInData {frame.SoftMaskInData}");
-        }
-
-        if (frame.ColorKey is { } key)
-        {
-            Write($"/Mask{key}");
-        }
-
-        if (frame.SoftMask is not null)
-        {
-            Write($"/SMask {mask} 0 R");
-        }
-
-        if (frame.Filter is { } filter)
-        {
-            Write($"/Filter/{filter}");
-        }
-
-        if (frame.DecodeParms is { } parameters)
-        {
-            Write($"/DecodeParms{parameters}");
-        }
-
-        WriteData(frame.Data);
-        End();
+    /// <summary>
+    /// Gives the color space of <paramref name="frame"/>'s images, as their dictionaries write it, its profile and its palette
+    /// written where no page before had them; null where the data says it.
+    /// </summary>
+    private string? ColorSpace(ImageFrame frame)
+    {
+        var space = frame.ColorSpace is { } name ? $"/{name}" : null;
 
         if (frame.Profile is { } icc)
         {
-            Begin();
-            Write($"<</N {icc.Components}/Alternate/{frame.ColorSpace}");
-
-            if (icc.Filter is { } encoding)
+            if (!_profiles.TryGetValue(icc.Data, out var number))
             {
-                Write($"/Filter/{encoding}");
+                Begin();
+                _profiles.Add(icc.Data, number = _objects.Count);
+                Write($"<</N {icc.Components}/Alternate/{frame.ColorSpace}{Entry("/Filter/", icc.Filter)}");
+                WriteData(icc.Data);
+                End();
             }
 
-            WriteData(icc.Data);
+            space = string.Create(CultureInfo.InvariantCulture, $"[/ICCBased {number} 0 R]");
+        }
+
+        if (frame.Palette is not { } palette)
+        {
+            return space;
+        }
+
+        var indexed = string.Create(CultureInfo.InvariantCulture, $"[/Indexed{space} {(palette.Length / 3) - 1}<{Convert.ToHexString(palette)}>]");
+
+        if (!_palettes.TryGetValue(indexed, out var written))
+        {
+            Begin();
+            _palettes.Add(indexed, written = _objects.Count);
+            Write($"{indexed}");
             End();
         }
 
-        if (frame.SoftMask is { } opacity)
+        return string.Create(CultureInfo.InvariantCulture, $" {written} 0 R");
+    }
+
+    /// <summary>Writes how opaque the pixels of <paramref name="frame"/> are, and gives the reference to it; null where they all are.</summary>
+    private string? SoftMask(ImageFrame frame)
+    {
+        if (frame.SoftMask is not { } opacity)
         {
-            Begin();
-            Write($"<</Type/XObject/Subtype/Image/Width {frame.Width}/Height {frame.Height}/ColorSpace/DeviceGray/BitsPerComponent {opacity.BitsPerComponent}");
-            WriteData(opacity.Data);
-            End();
+            return null;
         }
+
+        Begin();
+        var number = _objects.Count;
+        Write($"<</Type/XObject/Subtype/Image/Width {frame.Width}/Height {frame.Height}/ColorSpace/DeviceGray/BitsPerComponent {opacity.BitsPerComponent}");
+        WriteData(opacity.Data);
+        End();
+        return string.Create(CultureInfo.InvariantCulture, $" {number} 0 R");
+    }
+
+    /// <summary>Gives what draws the page: each tile where it stands, within the frame where one goes past it.</summary>
+    private static string Drawing(ImageFrame frame, ImagePageGeometry geometry, int[] images)
+    {
+        var (a, b, c, d, e, f) = geometry.Matrix();
+        var drawing = new StringBuilder();
+        var past = false;
+
+        foreach (var tile in frame.Tiles)
+        {
+            past |= tile.X + tile.Width > frame.Width || tile.Y + tile.Height > frame.Height;
+        }
+
+        if (past)
+        {
+            var (x, y) = ((geometry.Width - geometry.ImageWidth) / 2, (geometry.Height - geometry.ImageHeight) / 2);
+            _ = drawing.Append(CultureInfo.InvariantCulture, $"q {x:0.####} {y:0.####} {geometry.ImageWidth:0.####} {geometry.ImageHeight:0.####} re W n\n");
+        }
+
+        for (var i = 0; i < images.Length; i++)
+        {
+            // The tile's own unit square within the frame's, whose top row is the first the file stores.
+            var tile = frame.Tiles[i];
+            var (across, down) = ((double)tile.Width / frame.Width, (double)tile.Height / frame.Height);
+            var (x, y) = ((double)tile.X / frame.Width, 1 - ((double)(tile.Y + tile.Height) / frame.Height));
+            _ = drawing.Append(CultureInfo.InvariantCulture, $"{(i > 0 ? "\n" : string.Empty)}q {across * a:0.####} {across * b:0.####} {down * c:0.####} {down * d:0.####} {(x * a) + (y * c) + e:0.####} {(x * b) + (y * d) + f:0.####} cm /Im{images[i]} Do Q");
+        }
+
+        return (past ? drawing.Append("\nQ") : drawing).ToString();
+    }
+
+    /// <summary>Gives an entry of a dictionary; nothing where it has no value.</summary>
+    private static string Entry(string key, string? value) => value is null ? string.Empty : key + value;
+
+    /// <summary>
+    /// Gives the number of the image <paramref name="tile"/> is, its dictionary saying <paramref name="shared"/> as those of its
+    /// page do, written where none before is the same.
+    /// </summary>
+    private int Image(ImageTile tile, string shared)
+    {
+        ref var number = ref CollectionsMarshal.GetValueRefOrAddDefault(_images, new ImageKey(shared, tile.Width, tile.Height, tile.DecodeParms, tile.Data.Value), out var known);
+
+        if (known)
+        {
+            return number;
+        }
+
+        switch (tile.Data)
+        {
+            case ImagePieces pieces when !_written.Add(pieces):
+                _budget.Repeat(tile.Data.Length);
+                _budget.Take(pieces.Count);
+                break;
+            case ImageComputedData computed when !_computed.Add(computed):
+                _budget.Repeat(tile.Data.Length);
+                break;
+        }
+
+        Begin();
+        number = _objects.Count;
+        Write($"<</Type/XObject/Subtype/Image/Width {tile.Width}/Height {tile.Height}{shared}{Entry("/DecodeParms", tile.DecodeParms)}");
+        WriteData(tile.Data);
+        End();
+        return number;
     }
 
     /// <summary>Ends the file, and gives its bytes over those of <paramref name="file"/>, which the source given owns.</summary>
@@ -159,7 +252,8 @@ internal sealed class ImageDocumentBuilder
         // The end of the file is searched for its trailer: blanks keep that search off data that is made to be read.
         if (_segments.Exists(segment => segment.Origin == ImageSegmentOrigin.Computed))
         {
-            _ = _text.Append(' ', PdfFileReader.TailSearchLength);
+            _text.GetSpan(PdfFileReader.TailSearchLength)[..PdfFileReader.TailSearchLength].Fill((byte)' ');
+            _text.Advance(PdfFileReader.TailSearchLength);
             Write($"\n");
         }
 
@@ -174,12 +268,12 @@ internal sealed class ImageDocumentBuilder
         Write($"trailer\n<</Size {_objects.Count + 1}/Root 1 0 R>>\nstartxref\n{table}\n%%EOF\n");
         Flush();
 
-        var text = Encoding.Latin1.GetBytes(_text.ToString());
+        var text = _text.WrittenMemory;
         Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         BinaryPrimitives.WriteInt64LittleEndian(digest, file.Length);
         hash.AppendData(digest[..sizeof(long)]);
-        hash.AppendData(text);
+        hash.AppendData(text.Span);
         _ = hash.GetHashAndReset(digest);
         identity = BinaryPrimitives.ReadUInt128LittleEndian(digest);
         return new ImageDocumentSource(file, text, [.. _segments], _length);
@@ -197,12 +291,7 @@ internal sealed class ImageDocumentBuilder
     /// <exception cref="PdfImageException">The data is longer than a stream the library writes.</exception>
     private void WriteData(ImageData data)
     {
-        var length = data switch
-        {
-            ImagePieces pieces => pieces.Length,
-            ImageComputedData computed => computed.Length,
-            null => throw new UnreachableException("A frame has data."),
-        };
+        var length = data.Length;
 
         if (length > int.MaxValue)
         {
@@ -233,7 +322,7 @@ internal sealed class ImageDocumentBuilder
 
             if (written is not null)
             {
-                _ = _text.Append(Encoding.Latin1.GetString(written));
+                _text.Write(written);
                 continue;
             }
 
@@ -243,16 +332,28 @@ internal sealed class ImageDocumentBuilder
         }
     }
 
-    private void Write(FormattableString text) => _ = _text.Append(text.ToString(CultureInfo.InvariantCulture));
+    private void Write(FormattableString text) => _ = Encoding.ASCII.GetBytes(text.ToString(CultureInfo.InvariantCulture), _text);
 
     /// <summary>Puts the text written since the last segment in one of its own.</summary>
     private void Flush()
     {
-        if (_text.Length > _textStart)
+        if (_text.WrittenCount > _textStart)
         {
             _segments.Add(new ImageDocumentSegment(_length, ImageSegmentOrigin.Text, _textStart));
             _length = Position;
-            _textStart = _text.Length;
+            _textStart = _text.WrittenCount;
         }
+    }
+
+    /// <summary>What two tiles that are one image have in common.</summary>
+    /// <param name="Shared">The entries of the frame's images that are the same for each.</param>
+    /// <param name="Width">The width of the image.</param>
+    /// <param name="Height">Its height.</param>
+    /// <param name="DecodeParms">The parameters of its filter.</param>
+    /// <param name="Data">Its data.</param>
+    private readonly record struct ImageKey(string Shared, int Width, int Height, string? DecodeParms, object? Data)
+    {
+        /// <summary>Hashes the numbers through the seed of the process, the file having chosen them.</summary>
+        public override int GetHashCode() => HashCode.Combine(Shared, Width, Height, DecodeParms, Data);
     }
 }

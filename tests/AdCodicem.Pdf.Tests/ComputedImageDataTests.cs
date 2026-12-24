@@ -35,7 +35,7 @@ public class ComputedImageDataTests
     {
         // As a fax's whose bits a file holds in the other order.
         var encoded = Bytes(20_000);
-        var frame = Frame(new ImageComputedData(encoded.Length, Samples: null, _ => new Trickle(encoded))) with { Filter = "CCITTFaxDecode", DecodeParms = "<</K -1/Columns 100>>" };
+        var frame = Frame(new ImageComputedData(encoded.Length, samples: null, _ => new Trickle(encoded)), "<</K -1/Columns 100>>") with { Filter = "CCITTFaxDecode" };
         using var image = Open(frame);
 
         using var saved = Saved(image);
@@ -46,6 +46,41 @@ public class ComputedImageDataTests
         ImagePage.Written(stream.Dictionary.GetRaw(PdfName.Length)).Should().Be("20000");
     }
 
+    [Fact]
+    public void Data_a_read_failed_in_is_made_again()
+    {
+        // The first stream takes some bytes, then fails: gone on with, it would give what follows them in their place.
+        var data = Bytes(20_000);
+        var opened = 0;
+        var computed = new ImageComputedData(data.Length, samples: null, _ => new Faulty(data, failsAt: opened++ == 0 ? 10_000 : int.MaxValue));
+        using var source = PdfFileSource.FromMemory(data);
+        using var reading = new ComputedReading(0, computed, source);
+        var buffer = new byte[5000];
+
+        reading.Read(0, buffer).Should().Be(5000);
+        reading.Read(5000, buffer).Should().Be(5000);
+        FluentActions.Invoking(() => reading.Read(10_000, new byte[5000])).Should().Throw<IOException>();
+
+        reading.Read(10_000, buffer).Should().Be(5000);
+        buffer.Should().Equal(data[10_000..15_000]);
+        opened.Should().Be(2);
+    }
+
+    /// <summary>A stream that fails at a place, past some bytes it does not give.</summary>
+    private sealed class Faulty(byte[] data, int failsAt) : MemoryStream(data)
+    {
+        public override int Read(Span<byte> buffer)
+        {
+            if (Position < failsAt)
+            {
+                return base.Read(buffer);
+            }
+
+            Position += 100;
+            throw new IOException("the disk is gone");
+        }
+    }
+
     [Theory]
     [InlineData(20_000)]
     [InlineData(10)]
@@ -53,7 +88,7 @@ public class ComputedImageDataTests
     {
         var data = Bytes(length);
         var streams = new List<Trickle>();
-        var computed = new ImageComputedData(length, Samples: null, _ =>
+        var computed = new ImageComputedData(length, samples: null, _ =>
         {
             streams.Add(new Trickle(data));
             return streams[^1];
@@ -75,7 +110,7 @@ public class ComputedImageDataTests
         var streams = new List<Trickle>();
         var file = PdfFileSource.FromMemory(new byte[10]);
 
-        using (Open(Frame(new ImageComputedData(20_000, Samples: null, _ => Added())) with { Filter = "CCITTFaxDecode" }, file))
+        using (Open(Frame(new ImageComputedData(20_000, samples: null, _ => Added())) with { Filter = "CCITTFaxDecode" }, file))
         {
             // The window over the object before it.
         }
@@ -90,15 +125,15 @@ public class ComputedImageDataTests
     }
 
     [Fact]
-    public void Four_images_of_a_document_are_open_at_once_at_most()
+    public void Sixty_four_images_of_a_document_are_open_at_once_at_most()
     {
         var streams = new List<Trickle>();
-        var builder = new ImageDocumentBuilder(14);
+        var builder = new ImageDocumentBuilder(14, Budget());
 
-        for (var i = 0; i < 6; i++)
+        for (var i = 0; i < 70; i++)
         {
             var data = Bytes(50_000 + i);
-            var frame = Frame(new ImageComputedData(data.Length, Samples: null, _ =>
+            var frame = Frame(new ImageComputedData(data.Length, samples: null, _ =>
             {
                 streams.Add(new Trickle(data));
                 return streams[^1];
@@ -112,10 +147,10 @@ public class ComputedImageDataTests
         var buffer = new byte[100];
         var whole = ReadOnlyMemory<byte>.Empty;
 
-        for (var i = 0; i < 6; i++)
+        for (var i = 0; i < 70; i++)
         {
             _ = ImagePage.ImageOf(document.Pages[(PdfPageIndex)i]).Data.ReadPiece(10_000, buffer, ref whole);
-            streams.Count(stream => !stream.Disposed).Should().BeLessThanOrEqualTo(4);
+            streams.Count(stream => !stream.Disposed).Should().BeLessThanOrEqualTo(64);
         }
 
         ImagePage.ImageOf(document.Pages[(PdfPageIndex)0]).GetRawBytes().ToArray().Should().Equal(Bytes(50_000), "one closed is opened again");
@@ -124,7 +159,7 @@ public class ComputedImageDataTests
     [Fact]
     public void Data_that_falls_short_of_its_length_ends_the_stream_there()
     {
-        using var image = Open(Frame(new ImageComputedData(20_000, Samples: null, _ => new Trickle(Bytes(9_000)))) with { Filter = "CCITTFaxDecode" });
+        using var image = Open(Frame(new ImageComputedData(20_000, samples: null, _ => new Trickle(Bytes(9_000)))) with { Filter = "CCITTFaxDecode" });
         var data = ImagePage.ImageOf(image.Pages[(PdfPageIndex)0]).Data;
         var whole = ReadOnlyMemory<byte>.Empty;
 
@@ -212,7 +247,7 @@ public class ComputedImageDataTests
     public void Lengths_past_what_a_stream_holds_are_refused()
     {
         FluentActions.Invoking(() => ImageComputedData.OfSamples(new SampleRows(int.MaxValue, 4, 16), int.MaxValue, _ => Stream.Null)).Should().Throw<OverflowException>();
-        FluentActions.Invoking(() => Open(Frame(new ImageComputedData(1L + int.MaxValue, Samples: null, _ => Stream.Null)))).Should()
+        FluentActions.Invoking(() => Open(Frame(new ImageComputedData(1L + int.MaxValue, samples: null, _ => Stream.Null)))).Should()
             .Throw<PdfImageException>().Which.Fault.Should().Be(PdfImageFault.Unsupported);
     }
 
@@ -221,7 +256,7 @@ public class ComputedImageDataTests
     {
         var samples = PngFiles.Samples(4, 3, 8, 6);
         var data = PngFiles.Compressed(PngFiles.Filtered(4, 3, 8, 6, samples));
-        var pieces = new ImagePieces(new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: true));
+        var pieces = new ImagePieces(Budget());
         pieces.Add(0, data.Length);
         using var opacity = PngSamples.Opacity(new PngImage(4, 3, 8, 4, Interlaced: false, pieces)).Open(PdfFileSource.FromMemory(data));
         var buffer = new byte[100];
@@ -234,7 +269,7 @@ public class ComputedImageDataTests
     public void Streams_that_go_one_way_say_so()
     {
         using var predictor = new PngPredictorStream(new MemoryStream(), Rgb);
-        using var pieces = new ImagePieceStream(PdfFileSource.FromMemory(new byte[4]), new ImagePieces(new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: true)));
+        using var pieces = new ImagePieceStream(PdfFileSource.FromMemory(new byte[4]), new ImagePieces(Budget()));
 
         (predictor.CanRead, predictor.CanSeek, predictor.CanWrite).Should().Be((false, false, true));
         (pieces.CanRead, pieces.CanSeek, pieces.CanWrite).Should().Be((true, false, false));
@@ -271,11 +306,14 @@ public class ComputedImageDataTests
         return bytes;
     }
 
-    private static ImageFrame Frame(ImageData data) => new() { Width = 100, Height = 90, Data = data, BitsPerComponent = 8, ColorSpace = "DeviceRGB" };
+    private static ImagePieceBudget Budget() => new(new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: true));
+
+    private static ImageFrame Frame(ImageData data, string? parameters = null) =>
+        new() { Width = 100, Height = 90, Tiles = ImageTile.Whole(100, 90, data, parameters), BitsPerComponent = 8, ColorSpace = "DeviceRGB" };
 
     private static PdfDocument Open(ImageFrame frame, PdfFileSource? file = null)
     {
-        var builder = new ImageDocumentBuilder(14);
+        var builder = new ImageDocumentBuilder(14, Budget());
         builder.AddPage(frame, ImagePageGeometry.Of(frame, 0, PdfImagePageOptions.Default, []));
         return new PdfReader().Open(builder.Build(file ?? PdfFileSource.FromMemory(new byte[1]), out _), ownsSource: true);
     }

@@ -5,9 +5,9 @@ description: Turn scans and photographs into pages without re-encoding them, cho
 
 # Make pages of images
 
-An image file becomes a page as a part of an assembly, or inserted in an open document. Its compressed data is the
-file's own wherever PDF can hold it, and no pixel changes in any case. Memory follows the file's headers, or a few of its
-rows, rather than its size.
+An image file becomes a page, a TIFF file one for each of its frames, as a part of an assembly, or inserted in an open
+document. Its compressed data is the file's own [wherever PDF can hold it](#allow-or-refuse-another-encoding), and no pixel
+changes in any case. Memory follows the file's headers, or a few of its rows, rather than its size.
 
 ```csharp
 var assembler = new PdfAssembler();
@@ -50,6 +50,7 @@ document.Pages.InsertImage((PdfPageIndex)2, PdfImageSource.FromFile("photograph.
 |---|---|---|
 | JPEG, baseline or progressive, 8 bits, 1, 3 or 4 components | The file's bytes; gray, RGB or CMYK, or the file's ICC profile. The inverted inks of Adobe's applications are shown as they are meant | Lossless, hierarchical and arithmetic-coded JPEG, JPEG-LS, 12 bits a component |
 | JPEG 2000, a JP2 file or a raw codestream | The file's bytes; the colors the file states, and its transparency | A file that states no colors and has neither 1, 3 nor 4 components of color |
+| TIFF, of one frame or many: CCITT Group 3, Group 4 and Modified Huffman; LZW, Deflate, PackBits and JPEG; black and white, gray, RGB, CMYK and palettes; strips or tiles | The strips' bytes, each an image of its own, one under another; the frame's colors, or its ICC profile. Some are [written otherwise, without loss](#allow-or-refuse-another-encoding) | BigTIFF, colors stored apart, transparency and other samples beside the colors, floating-point samples, 16-bit samples in PackBits with the least significant byte first, the LZW of TIFF 5.0 and the JPEG of TIFF 6.0 |
 | PNG, of every color type and depth | The file's compressed data, its palette, its ICC profile and its transparency. An interlaced image, or one with a transparency of its own for each pixel, is [encoded otherwise](#allow-or-refuse-another-encoding), without loss | A damaged header, a missing or damaged palette, no data or far too little for a very large image, first bytes a transfer changed, or a chunk PNG does not define and says must be understood |
 
 A file that cannot become a page throws `PdfImageException`, from `Analyze` or `InsertImage`, before anything is written.
@@ -75,15 +76,44 @@ that holds an opacity for each pixel, is decoded and compressed again a row at a
 are not, and the report says so (`image.rewritten`). One whose palette has partly transparent colors keeps its data, and gains
 the opacity of its pixels beside it, reported the same. One transparent color needs neither.
 
-Encoding an image otherwise takes the time of decoding and compressing it, where any other file is copied. An image
-whose samples pass `PdfReaderLimits.MaxDecodedStreamLength`, 256 MB unless you set it, or whose rows are some millions of pixels long, is refused with
-`PdfLimitExceededException`.
+PDF has no filter for some of what a TIFF file holds either. No sample changes, and each case is reported the same:
+
+- samples that are not compressed are compressed with Flate;
+- samples of 16 bits, the least significant byte first, are put in PDF's order and compressed with Flate;
+- the bits of each byte are put in PDF's order, where the file has them reversed (`FillOrder` 2);
+- the JPEG tables that strips share are put in each;
+- PackBits data loses the bytes that do nothing, which would end it in a PDF.
+
+Where the data of samples decoded so no longer decodes, what comes before is kept, the rest is zeros, and the report says so
+(`image.data-truncated`). Damage that still decodes to as many samples, as a changed bit often does, is not told, nor is
+that of data copied as it is.
+
+Encoding an image otherwise takes the time of decoding it, once to check it and once to save it, and of compressing it, where
+any other file is copied. An image, or a
+strip of a TIFF file, whose samples pass `PdfReaderLimits.MaxDecodedStreamLength`, 256 MB unless you set it, is refused with
+`PdfLimitExceededException`, and so is a PNG file whose rows are some millions of pixels long.
 
 To have such a file refused instead, with `PdfImageException`, before anything is written:
 
 ```csharp
 var options = new PdfImagePageOptions { AllowLosslessRewrites = false };
 ```
+
+## Know what becomes of a TIFF file's frames
+
+Each frame is a page, in the file's order: a scanner's file of forty sheets is forty pages. Frames that say they are a
+smaller copy of another, a preview most often, or its mask are left out and reported (`image.frames-skipped`), and so is a
+frame too damaged to read (`image.data-truncated`). `PdfAssemblyPartOptions.Pages` counts the pages made, not the frames of
+the file. A file of nothing but smaller copies gives its first. One frame PDF cannot hold refuses the whole file, and the
+message says which.
+
+The tags of the file — its description, its date, the scanner's name — never reach the document, whatever the metadata
+policy. What a JPEG strip holds itself, a comment or EXIF, follows the policy.
+
+A page cut into strips is drawn as several images, one a strip. A viewer that smooths the edges of images can show a hairline
+between two, and strips of a row or a few can nick the letters of a page shown much smaller than it is. The data is whole all
+the same, and prints as it should. Where it matters, have the file written with one strip a page first (`tiffcp -r` with the
+page's height).
 
 ## Choose the page's size
 
