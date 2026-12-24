@@ -80,7 +80,7 @@ public class ToolSplitTests
         var again = ToolRun.Of(command);
 
         again.ExitCode.Should().Be(ToolExitCode.OutputFailed);
-        again.Error.Should().StartWith($"adpdf: {output}: ").And.Contain("exists already: nothing was written.");
+        again.Error.Should().StartWith($"adpdf: {output}: ").And.Contain("exists already: nothing was written.").And.NotContain("parts were written");
         File.Exists(Path.Combine(output, "1.pdf")).Should().BeFalse("every name is checked before a part is written");
     }
 
@@ -107,11 +107,12 @@ public class ToolSplitTests
 
         var refused = ToolRun.Of("split", certified, "--by", "count=1", "-o", folder);
         Directory.Exists(folder).Should().BeFalse();
-        var allowed = ToolRun.Of("split", certified, "--by", "count=1", "-o", folder, "--allow-invalidating-signatures");
+        var allowed = ToolRun.Of("split", certified, "--by", "count=1", "-o", folder, "--allow-invalidating-signatures", "--json");
 
         refused.ExitCode.Should().Be(ToolExitCode.Refused);
         refused.Error.Should().NotContain(nameof(PdfCertifiedPartPolicy)).And.EndWith("\nPass --allow-invalidating-signatures to write it anyway.\n");
         allowed.ExitCode.Should().Be(ToolExitCode.Success, allowed.Error);
+        allowed.Output.Should().Contain("the certification does not survive the copy of its pages").And.NotContain(nameof(PdfCertifiedPartPolicy));
     }
 
     [Theory]
@@ -166,7 +167,7 @@ public class ToolSplitTests
         using var directory = new TempDirectory();
         var five = ToolPagesTests.Write(directory, "five.pdf", ToolPagesTests.FivePages);
         var folder = Path.Combine(directory.Path, "parts");
-        var limited = new ToolApplication([new SplitCommand(new DocumentOpener(), options => new Limited(options))]);
+        var limited = Application(new Diagnostics.PdfLimitExceededException(Diagnostics.PdfDiagnosticCode.LimitSplitCatalog, nameof(PdfReaderLimits.MaxSplitCatalogEntries), 1, "Too much. Raise PdfReaderLimits.MaxSplitCatalogEntries to read past it."));
 
         var toFolder = ToolRun.Of(limited, "split", five, "--by", "count=2", "-o", folder);
         var toArchive = ToolRun.Of(limited, "split", five, "--by", "count=2", "-o", folder + ".zip");
@@ -175,6 +176,34 @@ public class ToolSplitTests
         toFolder.Error.Should().StartWith($"adpdf: {five}: ").And.EndWith($" Run with --no-limits to read past it, for a file you trust. 1 of 3 parts were written in {folder}: remove them, or name another folder, before another run.\n");
         toArchive.ExitCode.Should().Be(ToolExitCode.Unreadable);
         toArchive.Error.Should().EndWith("for a file you trust.\n");
+    }
+
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(NotSupportedException))]
+    [InlineData(typeof(ArgumentOutOfRangeException))]
+    public void An_output_that_fails_halfway_says_which_parts_are_there(Type failure)
+    {
+        using var directory = new TempDirectory();
+        var five = ToolPagesTests.Write(directory, "five.pdf", ToolPagesTests.FivePages);
+        var folder = Path.Combine(directory.Path, "parts");
+
+        var run = ToolRun.Of(Application((Exception)Activator.CreateInstance(failure, "It failed.")!), "split", five, "--by", "count=2", "-o", folder);
+
+        run.ExitCode.Should().Be(ToolExitCode.OutputFailed);
+        run.Error.Should().StartWith($"adpdf: {folder}: ").And.EndWith($" 1 of 3 parts were written in {folder}: remove them, or name another folder, before another run.\n");
+    }
+
+    [Theory]
+    [InlineData("count=2")]
+    [InlineData("ranges=1")]
+    public void A_document_without_pages_is_unreadable_whatever_the_strategy(string by)
+    {
+        var run = ToolRun.Of("split", Corpus.PathOf("documents/damaged/reportlab-subscription-form-truncated-tail.pdf"), "--by", by, "--dry-run");
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Error.Should().Contain("The document has no page");
     }
 
     [Fact]
@@ -190,8 +219,11 @@ public class ToolSplitTests
         run.Error.Should().Be($"adpdf: {five}: It failed.\n");
     }
 
-    /// <summary>Writes the first part, then meets the limit, as a document whose catalog every part reads again does.</summary>
-    private sealed class Limited(PdfSplitOptions options) : IPdfSplitter
+    private static ToolApplication Application(Exception failure) =>
+        new([new SplitCommand(new DocumentOpener(), options => new Halfway(options, failure))]);
+
+    /// <summary>Writes the first part, then fails, as a full disk or a limit makes the splitter do.</summary>
+    private sealed class Halfway(PdfSplitOptions options, Exception failure) : IPdfSplitter
     {
         private readonly PdfSplitter _splitter = new(options);
 
@@ -207,7 +239,7 @@ public class ToolSplitTests
                 File.WriteAllBytes(Path.Combine(folder.Path, plan.Parts[0].FileName), []);
             }
 
-            throw new Diagnostics.PdfLimitExceededException(Diagnostics.PdfDiagnosticCode.LimitSplitCatalog, nameof(PdfReaderLimits.MaxSplitCatalogEntries), 1, "Too much. Raise PdfReaderLimits.MaxSplitCatalogEntries to read past it.");
+            throw failure;
         }
 
         public ValueTask<PdfSplitResult> WriteAsync(IPdfSplitPlan plan, PdfSplitOutput output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();

@@ -49,8 +49,9 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
         var splitter = splitters(OptionsOf(arguments, strategy));
         using var document = opener.Open(input, allowEncrypted: false, arguments.Has(ToolOption.NoLimits.Name));
 
-        // The splitter refuses such a selection as it analyzes, by its part's number: named here as the command line wrote it.
-        if (strategy is PdfRangeSplitStrategy ranges)
+        // The splitter refuses such a selection as it analyzes, by its part's number: named here as the command line wrote it. A document
+        // with no page is the splitter's to refuse, whatever the strategy.
+        if (strategy is PdfRangeSplitStrategy ranges && document.Pages.Count > 0)
         {
             foreach (var selection in ranges.Selections)
             {
@@ -163,27 +164,34 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
     private static PdfSplitResult Write(IPdfSplitter splitter, IPdfSplitPlan plan, string input, string output, CancellationToken cancellationToken)
     {
         var archive = output.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+        var there = Written();
 
         try
         {
             return splitter.Write(plan, archive ? PdfSplitOutput.ToZip(output) : PdfSplitOutput.ToFolder(output), cancellationToken: cancellationToken);
         }
-        // The splitter wrote where no part's file was: those there now are its own, and the next run would refuse them.
         catch (PdfLimitExceededException exception)
         {
-            var written = archive ? 0 : plan.Parts.Count(part => File.Exists(Path.Combine(output, part.FileName)));
-            var left = written == 0 ? string.Empty : $" {written} of {plan.Parts.Count} parts were written in {output}: remove them, or name another folder, before another run.";
-            throw new ToolInputException($"{input}: {ToolApplication.ForTheTool(exception)}{left}", exception);
+            throw new ToolInputException($"{input}: {ToolApplication.ForTheTool(exception)}{Left()}", exception);
+        }
+        // .NET on Linux throws an ArgumentOutOfRangeException for a file longer than its file system holds.
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentOutOfRangeException)
+        {
+            var message = exception is ArgumentOutOfRangeException tooLong ? tooLong.WithoutParameter() : exception.Message;
+            throw new ToolOutputException($"{output}: {message}{Left()}", exception);
         }
         // The document is open and the plan its own: only the output is left to be refused, for a file the document is read from.
         catch (ArgumentException exception)
         {
             throw new ToolUsageException($"{output}: {exception.WithoutParameter()}");
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            throw new ToolOutputException($"{output}: {exception.Message}", exception);
-        }
+
+        int Written() => archive ? 0 : plan.Parts.Count(part => File.Exists(Path.Combine(output, part.FileName)));
+
+        // The parts a failure leaves are whole, and the next run would refuse to replace them.
+        string Left() => Written() - there is var left and > 0
+            ? $" {left} of {plan.Parts.Count} parts were written in {output}: remove them, or name another folder, before another run."
+            : string.Empty;
     }
 
     private static void WriteText(TextWriter writer, string input, string? output, IPdfSplitPlan plan, PdfSplitResult? result)
@@ -288,7 +296,7 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
 
         if (written is not null)
         {
-            writer.WriteWritten(written.BytesWritten, written.Report);
+            writer.WriteWritten(written.BytesWritten, written.Report, written.Report.Entries.Select(ToolApplication.ForTheTool));
         }
 
         writer.WriteEndObject();

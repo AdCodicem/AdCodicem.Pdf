@@ -149,6 +149,15 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
         diagnostic.Code.Value.StartsWith("limit.", StringComparison.Ordinal) ? WithTheOption(diagnostic.Message) : diagnostic.Message;
 
     /// <summary>
+    /// Gives <paramref name="entry"/> without the library's policy its message names as what let a certification be voided: the
+    /// tool's user gave an option, or nothing.
+    /// </summary>
+    internal static PdfOperationEntry ForTheTool(PdfOperationEntry entry) => entry with
+    {
+        Message = entry.Message.Replace($", as {nameof(PdfCertifiedPartPolicy)}.{nameof(PdfCertifiedPartPolicy.Insist)} allowed", string.Empty, StringComparison.Ordinal),
+    };
+
+    /// <summary>
     /// Gives <paramref name="message"/> with the remedy a guard's message ends with — the property that lifts it, or its
     /// standing at the most the reader can hold — turned into what the tool's user can do; any other message as it is.
     /// </summary>
