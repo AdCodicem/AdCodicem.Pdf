@@ -59,6 +59,9 @@ internal sealed class AttachmentsMerge(bool documentFiles) : CatalogMerge
     private readonly HashSet<PdfObjectId> _associatedIds = [];
     private int _associatedParts;
 
+    /// <summary>The first original of a signed part attached: its key, and the part a report names.</summary>
+    private (PdfString Key, int? Reported)? _original;
+
     /// <summary>Gets a value indicating whether the output's tree of embedded files has an entry, once every part is collected.</summary>
     public bool HoldsFiles => _entries.Count > 0;
 
@@ -164,6 +167,46 @@ internal sealed class AttachmentsMerge(bool documentFiles) : CatalogMerge
         _ = _held.Add(key.ToText());
         _entries.Add((part, reported, true, key, PdfObjectCopier.Own(fileSpecification)));
     }
+
+    /// <summary>
+    /// Adds the original file of a signed part to the tree, as <see cref="Add"/> does, and keeps the first, which a claim of
+    /// PDF/A is judged on (<see cref="OriginalsBreak"/>).
+    /// </summary>
+    /// <param name="part">The part the file is the original of, counted from 0.</param>
+    /// <param name="key">The key the file is to be held under.</param>
+    /// <param name="fileSpecification">The file specification, an object of the output.</param>
+    /// <param name="reported">The part a report entry names: none where the document has one.</param>
+    public void AddOriginal(int part, PdfString key, PdfObjectId fileSpecification, int? reported)
+    {
+        Add(part, key, fileSpecification, reported);
+        _original ??= (key, reported);
+    }
+
+    /// <summary>
+    /// Gives why the originals attached break a claim of PDF/A part <paramref name="part"/>, level <paramref name="level"/>,
+    /// and the part whose original does; null where they do not.
+    /// </summary>
+    /// <remarks>
+    /// That the part claims PDF/A too does not make its file PDF/A: a byte after its end breaks the claim, and the copy of its
+    /// pages mends it, where the original attached keeps it. What the parts and levels that admit any file ask of it,
+    /// <see cref="PartSignaturePolicy"/> writes: its media type, its names, its relationship, and the page that names it.
+    /// </remarks>
+    public (string Reason, int? Part)? OriginalsBreak(int part, string? level) =>
+        _original is { } original && NotAdmitted(part, level) is { } reason
+            ? ($"{original.Key.ToText()}, the original file of a signed part, is attached to the output, and {reason}", original.Reported)
+            : null;
+
+    /// <summary>
+    /// Gives why PDF/A part <paramref name="part"/>, level <paramref name="level"/>, does not admit an embedded file of which
+    /// nothing is known; null where it admits any.
+    /// </summary>
+    public static string? NotAdmitted(int part, string? level) => part switch
+    {
+        1 => "PDF/A-1 forbids embedded files",
+        2 => "PDF/A-2 admits an embedded file only where it is itself PDF/A, which is not known of it",
+        4 when level is not ("E" or "F") => "PDF/A-4 admits an embedded file only where it is itself PDF/A, which is not known of it",
+        _ => null,
+    };
 
     /// <summary>
     /// Adds a file specification the output holds already, a file of the document itself, to the tree under

@@ -1857,6 +1857,25 @@ public sealed class UnpackerTests
     }
 
     [Theory]
+    [InlineData(1, "B", "PDF/A-1b", "PDF/A-1 forbids embedded files")]
+    [InlineData(2, "B", "PDF/A-2b", "PDF/A-2 admits an embedded file only where it is itself PDF/A, which is not known of it")]
+    [InlineData(3, "B", "PDF/A-3b", null)]
+    [InlineData(4, "", "PDF/A-4", "PDF/A-4 admits an embedded file only where it is itself PDF/A, which is not known of it")]
+    public void A_PDF_A_claim_goes_with_the_original_of_a_signed_member_only_where_it_admits_no_such_file(int part, string level, string claim, string? reason)
+    {
+        using var document = Open(new PortfolioFile().Stored("a.pdf", Claiming(part, level)).Deflated("b.pdf", Claiming(part, level, signed: true)));
+
+        var (volume, report, plan) = Unpack(document);
+        plan.Dispose();
+        using var written = volume;
+
+        written.Attachments.Should().Contain(attachment => attachment.Key == "b.pdf");
+        report.Entries.Where(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Select(entry => (entry.Message, entry.Part)).Should().Equal(
+            reason is null ? [] : [($"The {claim} claim was removed: b.pdf, the original file of a signed part, is attached to the output, and {reason}.", 1)]);
+        Encoding.Latin1.GetString(written.Catalog!.GetStream(PdfName.Metadata)!.GetRawBytes().Span).Contains("pdfaid:part", StringComparison.Ordinal).Should().Be(reason is null);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void A_signed_member_is_carried_unsigned_with_its_original_attached_to_its_first_page(bool certified)
@@ -2006,10 +2025,12 @@ public sealed class UnpackerTests
             .Build();
     }
 
-    private static byte[] Claiming(int part, string level)
+    private static byte[] Claiming(int part, string level, bool signed = false)
     {
         var packet = $"<?xpacket begin='' id='W5M0MpCehiHzreSzNTczkc9d'?><x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' xmlns:pdfaid='http://www.aiim.org/pdfa/ns/id/' pdfaid:part='{part}' {(level.Length > 0 ? $"pdfaid:conformance='{level}'" : "pdfaid:rev='2020'")}/></rdf:RDF></x:xmpmeta><?xpacket end='w'?>";
-        return new PortfolioFile { Collection = null!, Covers = [101], Catalog = "/Metadata 500 0 R" }
+        return new PortfolioFile { Collection = null!, Covers = [101], Catalog = $"/Metadata 500 0 R{(signed ? " /AcroForm << /SigFlags 3 /Fields [600 0 R] >>" : string.Empty)}" }
+            .WithObject(600, "<< /FT /Sig /T (Signature1) /V 601 0 R >>")
+            .WithObject(601, "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 10 20 30] /Contents <00> >>")
             .WithObject(500, $"<< /Type /Metadata /Subtype /XML /Length {packet.Length} >>\nstream\n{packet}\nendstream")
             .Build();
     }

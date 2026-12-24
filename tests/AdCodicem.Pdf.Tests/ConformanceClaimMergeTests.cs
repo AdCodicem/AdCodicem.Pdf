@@ -63,6 +63,69 @@ public class ConformanceClaimMergeTests
         entry.Part.Should().Be(1);
     }
 
+    [Theory]
+    [InlineData(1, "B", "PDF/A-1b", "PDF/A-1 forbids embedded files")]
+    [InlineData(2, "B", "PDF/A-2b", "PDF/A-2 admits an embedded file only where it is itself PDF/A, which is not known of it")]
+    [InlineData(3, "B", "PDF/A-3b", null)]
+    [InlineData(4, "", "PDF/A-4", "PDF/A-4 admits an embedded file only where it is itself PDF/A, which is not known of it")]
+    [InlineData(4, "E", "PDF/A-4e", null)]
+    [InlineData(4, "F", "PDF/A-4f", null)]
+    public void The_originals_attached_must_be_files_the_claim_admits(int part, string level, string claim, string? reason)
+    {
+        var claims = $"pdfaid:part=\"{part}\"{(level.Length > 0 ? $" pdfaid:conformance=\"{level}\"" : string.Empty)}";
+        using var first = Claiming(string.Empty, claims: claims);
+        using var second = SignedClaiming(claims);
+        using var third = SignedClaiming(claims);
+
+        var (result, merged) = Merge(AssemblySettings.Default with { SignedParts = PdfSignedPartPolicy.AttachOriginal }, first, second, third);
+
+        using (merged)
+        {
+            merged.Attachments.Count(attachment => attachment.Page is null).Should().Be(2);
+            PacketOf(merged).Contains("pdfaid:part", StringComparison.Ordinal).Should().Be(reason is null);
+        }
+
+        Removed(result).Should().Equal(
+            reason is null ? [] : [($"The {claim} claim was removed: part-1.pdf, the original file of a signed part, is attached to the output, and {reason}.", 1)]);
+    }
+
+    [Theory]
+    [InlineData(PdfSignedPartPolicy.CarryUnsigned)]
+    [InlineData(PdfSignedPartPolicy.AttachOriginal)]
+    public void A_PDF_A_1_claim_stays_where_no_original_is_attached(PdfSignedPartPolicy policy)
+    {
+        const string Claims = "pdfaid:part=\"1\" pdfaid:conformance=\"B\"";
+        using var first = Claiming(string.Empty, claims: Claims);
+        using var second = policy == PdfSignedPartPolicy.AttachOriginal ? Claiming(string.Empty, claims: Claims) : SignedClaiming(Claims);
+
+        var (result, merged) = Merge(AssemblySettings.Default with { SignedParts = policy }, first, second);
+
+        using (merged)
+        {
+            PacketOf(merged).Should().Contain("pdfaid:part=\"1\"");
+        }
+
+        Removed(result).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(PdfSaveMode.FullRewrite)]
+    [InlineData(PdfSaveMode.Incremental)]
+    public void Pages_inserted_with_their_original_leave_no_PDF_A_1_claim(PdfSaveMode mode)
+    {
+        const string Claims = "pdfaid:part=\"1\" pdfaid:conformance=\"B\"";
+        using var document = Claiming(string.Empty, claims: Claims);
+        using var signed = SignedClaiming(Claims);
+
+        document.Pages.Insert((PdfPageIndex)1, signed, options: new PdfPageInsertOptions { SignedParts = PdfSignedPartPolicy.AttachOriginal });
+
+        using var output = new MemoryStream();
+        var result = document.Save(output, new PdfSaveOptions { Mode = mode }, cancellationToken: TestContext.Current.CancellationToken);
+        using var saved = new PdfReader().Open(output.ToArray());
+        PacketOf(saved).Should().NotContain("pdfaid:part");
+        Removed(result).Should().ContainSingle().Which.Message.Should().Contain("part-1.pdf, the original file of a signed part").And.Contain("PDF/A-1 forbids embedded files");
+    }
+
     [Fact]
     public void A_part_without_metadata_claims_none()
     {
@@ -580,6 +643,14 @@ public class ConformanceClaimMergeTests
         objects?.Invoke(builder);
         return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
     }
+
+    /// <summary>The document <see cref="Claiming"/> makes, signed by a field of its form.</summary>
+    private static PdfDocument SignedClaiming(string claims) => Claiming(
+        "/AcroForm << /SigFlags 3 /Fields [5 0 R] >>",
+        builder => builder
+            .WithObject(5, "<< /FT /Sig /T (Signature1) /V 6 0 R >>")
+            .WithObject(6, "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 10 20 30] /Contents <00> >>"),
+        claims);
 
     private static PdfDocument Document(string? packet, string entries = "") =>
         packet is null ? Build(entries, null, string.Empty) : Document(Encoding.UTF8.GetBytes(packet), string.Empty, entries);

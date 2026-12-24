@@ -18,6 +18,8 @@ namespace AdCodicem.Pdf.Documents;
 /// (<see cref="OutputIntentsMerge.Conflicted"/>) and do not name two profiles from two parts
 /// (<see cref="OutputIntentsMerge.ProfilesDiffer"/>); when the merged layers keep the standard's rules on optional content
 /// where every part kept them (<see cref="OptionalContentMerge.PdfABreak"/>, <see cref="OptionalContentMerge.PdfUABreak"/>);
+/// when the files the output attaches, a signed part's original among them, are ones the standard's part admits
+/// (<see cref="AttachmentsMerge.OriginalsBreak"/>, <see cref="UnpackSettings.Breaks"/>);
 /// for PDF/UA and PDF/A's level <c>a</c>, when every part is tagged — a
 /// structure tree and <c>/MarkInfo /Marked true</c> — and the output carries a structure too, pages inserted in place
 /// whose structure the policy leaves out counting as untagged, as the document keeps its own; when the version written is
@@ -448,6 +450,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
                 : _claims.PdfAPart >= 2 && layers.PdfABreak is { } layered ? (layered, null)
                 : _claims.PdfANeedsTags && !tagged ? ("the output carries no logical structure", null)
                 : _claims is { PdfAPart: 4, PdfAConformance: "F" } && !attachments.HoldsFiles ? ("the output's name dictionary has no embedded files, which this level asks for (ISO 19005-4, 6.9)", null)
+                : attachments.OriginalsBreak(_claims.PdfAPart, _claims.PdfAConformance) is { } original ? original
                 : output.Version >= 20 && _claims.PdfAPart < 4 ? ("the output is written in PDF 2.0, which this part of PDF/A does not admit", null)
                 : null;
         }
