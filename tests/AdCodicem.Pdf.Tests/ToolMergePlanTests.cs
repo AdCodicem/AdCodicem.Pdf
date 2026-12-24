@@ -748,6 +748,23 @@ public class ToolMergePlanTests
         File.Exists(Path.Combine(directory.Path, "none.pdf")).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("outline:Annexes", true)]
+    [InlineData("1,!outline:Annexes/Exhibit 3:odd,z", true)]
+    [InlineData(@"outline:Terms\\, conditions/A\\/B", true)]
+    [InlineData("label:A/1", true)]
+    [InlineData("outline:", false)]
+    [InlineData("outline:/a", false)]
+    [InlineData("outline:a//b", false)]
+    [InlineData("outline:a/", false)]
+    public void The_schema_takes_the_bookmarks_a_selection_does(string pages, bool taken)
+    {
+        using var json = JsonDocument.Parse($$"""{ "parts": [{ "file": "five.pdf", "pages": "{{pages}}" }] }""");
+
+        Schema.Value.Evaluate(json.RootElement).IsValid.Should().Be(taken);
+        PdfPageSelection.TryParse(json.RootElement.GetProperty("parts")[0].GetProperty("pages").GetString()!, out _, out _).Should().Be(taken);
+    }
+
     private static void Evaluate(string plan)
     {
         using var json = JsonDocument.Parse(File.ReadAllText(plan));

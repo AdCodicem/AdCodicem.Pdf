@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.TestSupport;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -43,6 +44,46 @@ public sealed class DeveloperExtensionsTests
     [InlineData("1.x", false)]
     public void Only_a_base_version_written_as_one_digit_a_period_and_one_digit_makes_an_extension(string baseVersion, bool extension) =>
         Read($"<< /ADBE << /BaseVersion /{baseVersion} /ExtensionLevel 3 >> >>").Extensions.Count.Should().Be(extension ? 1 : 0);
+
+    [Fact]
+    public void A_value_many_prefixes_share_is_read_again_for_so_many_dictionaries_and_no_more()
+    {
+        const string Extension = "<< /BaseVersion /1.7 /ExtensionLevel 3 >> ";
+        var prefixes = string.Concat(Enumerable.Range(0, 4000).Select(key => $"/K{key} 90 0 R "));
+        using var shared = Document($"/Extensions << {prefixes} /LAST {Extension} >>", (90, $"[{string.Concat(Enumerable.Repeat(Extension, 5))}]"));
+        using var single = Document($"/Extensions << {prefixes} >>", (90, Extension));
+        using var items = Document($"/Extensions << /A 90 0 R /B 90 0 R >>", (90, $"[{string.Concat(Enumerable.Repeat(Extension, 5000))}]"));
+
+        using var repeated = Document("/Extensions << /A 90 0 R >>", (90, $"[{string.Concat(Enumerable.Repeat("91 0 R ", 5000))}{Extension}]"), (91, Extension));
+        using var chained = Document(
+            $"/Extensions << {string.Concat(Enumerable.Range(0, 2000).Select(key => $"/K{key} {91 + key} 0 R "))} >>",
+            [(90, Extension), .. Enumerable.Range(91, 2000).Select(number => (number, "90 0 R"))]);
+
+        var read = Extensions(shared);
+        read.Should().HaveCount(5 + PdfDeveloperExtensions.MaxReadAgain + 1);
+        read[^1].Prefix.Value.Should().Be("LAST", "what no other prefix shares is read all the same");
+        Extensions(single).Should().HaveCount(1 + PdfDeveloperExtensions.MaxReadAgain);
+        Extensions(repeated).Should().HaveCount(1 + PdfDeveloperExtensions.MaxReadAgain + 1, "an array names one dictionary again and again, then one of its own");
+        Extensions(chained).Should().HaveCount(1 + PdfDeveloperExtensions.MaxReadAgain, "references that lead to one value share it");
+        Extensions(items).Should().HaveCount(5000, "a long array one prefix names is read whole, and once");
+
+        static IReadOnlyList<PdfDeveloperExtension> Extensions(PdfDocument document) =>
+            PdfDeveloperExtensions.Read(document.Catalog.GetDictionary(PdfName.Get("Extensions"))).Extensions;
+    }
+
+    [Fact]
+    public void A_merge_copies_a_large_extension_many_prefixes_share_a_few_times_only()
+    {
+        // 20 KB written once, which a thousand prefixes name: copied for each, 20 MB of output.
+        var large = $"<< /BaseVersion /1.7 /ExtensionLevel 3 /X [{string.Concat(Enumerable.Repeat("1 ", 10_000))}] >>";
+        using var document = Document($"/Extensions << {string.Concat(Enumerable.Range(0, 1000).Select(key => $"/K{key} 90 0 R "))} >>", (90, large));
+        using var output = new MemoryStream();
+
+        var assembler = new PdfAssembler();
+        assembler.Write(assembler.Analyze([PdfAssemblyPart.FromDocument(document)], cancellationToken: TestContext.Current.CancellationToken), output);
+
+        output.Length.Should().BeInRange(20_000, 400_000);
+    }
 
     [Fact]
     public void The_union_of_two_prefixes_holds_both_ordered_by_prefix()
@@ -142,5 +183,21 @@ public sealed class DeveloperExtensionsTests
         var buffer = new System.Buffers.ArrayBufferWriter<byte>();
         new PdfObjectSerializer(PdfObjectParser.DefaultMaxDepth).Write(value, buffer);
         return System.Text.Encoding.Latin1.GetString(buffer.WrittenSpan);
+    }
+
+    /// <summary>A document of one page whose catalog holds <paramref name="catalog"/>, with <paramref name="objects"/>.</summary>
+    private static PdfDocument Document(string catalog, params (int Number, string Body)[] objects)
+    {
+        var builder = new TestPdfBuilder()
+            .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R {catalog} >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>");
+
+        foreach (var (number, body) in objects)
+        {
+            _ = builder.WithObject(number, body);
+        }
+
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
     }
 }

@@ -11,4 +11,7 @@ internal enum PageSelectionTarget
 
     /// <summary>A page label, or a run from one to another.</summary>
     Label,
+
+    /// <summary>A bookmark, by the titles that lead to it.</summary>
+    Outline,
 }
