@@ -48,7 +48,7 @@ internal static class XmpPacketWriter
         _ = text.Append("<?xpacket begin=\"﻿\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n")
             .Append("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n")
             .Append("  <rdf:RDF xmlns:rdf=\"").Append(XmpPropertyInfo.Rdf).Append("\">\n");
-        AppendDescription(text, string.Empty, values, null, "    ", "    ", string.Empty, declareRdf: false);
+        AppendDescription(text, string.Empty, values, "    ", "    ", string.Empty, declareRdf: false);
         _ = text.Append("  </rdf:RDF>\n</x:xmpmeta>\n");
 
         // The padding: lines of 63 spaces and a line feed, 2,048 bytes in all.
@@ -106,7 +106,7 @@ internal static class XmpPacketWriter
             }
 
             var lineIndent = source[lineStart..packet.InsertAt];
-            AppendDescription(text, packet.About, values, packet, "  ", lineIndent + "  ", lineIndent, declareRdf: true);
+            AppendDescription(text, packet.About, values, "  ", lineIndent + "  ", lineIndent, declareRdf: true, packet);
         }
 
         _ = text.Append(source, packet.InsertAt, source.Length - packet.InsertAt);
@@ -134,11 +134,11 @@ internal static class XmpPacketWriter
         StringBuilder text,
         string about,
         IReadOnlyList<XmpEdit> values,
-        XmpPacket? source,
         string open,
         string indent,
         string close,
-        bool declareRdf)
+        bool declareRdf,
+        XmpPacket? source = null)
     {
         _ = text.Append(open).Append("<rdf:Description rdf:about=\"");
         AppendEscaped(text, about, attribute: true);

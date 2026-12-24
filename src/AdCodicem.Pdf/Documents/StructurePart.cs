@@ -413,7 +413,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
         foreach (var root in roots)
         {
             var element = ElementOf(root, _root, ref tops);
-            path.Add(new Frame(root, element, _children.GetValueOrDefault(root), 0, null));
+            path.Add(new Frame(root, element, _children.GetValueOrDefault(root), 0));
             yield return (root, element, false);
 
             while (path.Count > 0)
@@ -427,7 +427,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
                     var kids = frame.Kids;
                     var kid = ElementOf(child, frame.Element, ref kids);
                     path[^1] = frame with { Next = frame.Next + 1, Kids = kids };
-                    path.Add(new Frame(child, kid, _children.GetValueOrDefault(child), 0, null));
+                    path.Add(new Frame(child, kid, _children.GetValueOrDefault(child), 0));
                     yield return (child, kid, false);
                     continue;
                 }
@@ -799,7 +799,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
                 }
             }
 
-            foreach (var step in Write(_tops, parent, language, held: false))
+            foreach (var step in Write(_tops, parent, held: false, language))
             {
                 yield return step;
             }
@@ -811,7 +811,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
         }
 
         // An element outside the tree that names the root as its parent names where the part's top-level elements go.
-        foreach (var step in Write(_held, parent != default ? parent : _merge.Single ? _merge.Root : _merge.DocumentElement, null, held: true))
+        foreach (var step in Write(_held, parent != default ? parent : _merge.Single ? _merge.Root : _merge.DocumentElement, held: true))
         {
             yield return step;
         }
@@ -824,7 +824,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
     /// <paramref name="parent"/> where it names the root, and the part's language where it differs from the output's.
     /// </summary>
     /// <returns>A step after each element written.</returns>
-    private IEnumerable<bool> Write(List<int> roots, PdfObjectId parent, PdfObject? language, bool held)
+    private IEnumerable<bool> Write(List<int> roots, PdfObjectId parent, bool held, PdfObject? language = null)
     {
         foreach (var (node, element, leaving) in Forest(roots))
         {
@@ -837,7 +837,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
 
             if (above >= 0)
             {
-                WriteElement(node, element, _living[above], null);
+                WriteElement(node, element, _living[above]);
             }
             else if (!held)
             {
@@ -902,7 +902,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
     /// that live and the content it keeps, in the order it lists them; its page through the page map; its type, classes and
     /// identifier renamed.
     /// </summary>
-    private void WriteElement(int node, PdfDictionary element, PdfObjectId parent, PdfObject? language)
+    private void WriteElement(int node, PdfDictionary element, PdfObjectId parent, PdfObject? language = null)
     {
         var target = _living[node];
         var kidsRaw = element.GetRaw(K);
@@ -1503,5 +1503,5 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
     /// An element on the path of <see cref="Forest"/>: read, with its kids that live, the next to enter, and its kids as it
     /// lists them, once one written directly was read there.
     /// </summary>
-    private readonly record struct Frame(int Node, PdfDictionary Element, List<int>? Children, int Next, PdfObject? Kids);
+    private readonly record struct Frame(int Node, PdfDictionary Element, List<int>? Children, int Next, PdfObject? Kids = null);
 }

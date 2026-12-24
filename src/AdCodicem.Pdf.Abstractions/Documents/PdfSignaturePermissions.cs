@@ -26,6 +26,11 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 public sealed class PdfSignaturePermissions
 {
+    /// <summary>Initializes the permissions of a signature that declares none.</summary>
+    private PdfSignaturePermissions()
+    {
+    }
+
     internal PdfSignaturePermissions(
         int? docMdp,
         PdfFieldLock? @lock,
@@ -45,7 +50,7 @@ public sealed class PdfSignaturePermissions
     }
 
     /// <summary>Gets permissions that restrict nothing: an approval signature with no lock.</summary>
-    internal static PdfSignaturePermissions None { get; } = new(null, null, null, null, false, null, null);
+    internal static PdfSignaturePermissions None { get; } = new();
 
     /// <summary>
     /// Gets the access permission of a certification — 1, no change but a document time stamp and a security store; 2,

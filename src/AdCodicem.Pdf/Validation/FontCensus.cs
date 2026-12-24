@@ -90,7 +90,7 @@ internal sealed class FontCensus
 
         foreach (var (_, id) in _fonts)
         {
-            fonts.Add(new FontEntry(id, 0, FontHolder.None, null));
+            fonts.Add(new FontEntry(id, 0, FontHolder.None));
         }
 
         _written.Sort(static (left, right) => left.Holder != right.Holder

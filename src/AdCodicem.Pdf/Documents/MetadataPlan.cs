@@ -9,7 +9,9 @@ namespace AdCodicem.Pdf.Documents;
 internal sealed class MetadataPlan
 {
     /// <summary>The plan that changes nothing.</summary>
-    public static readonly MetadataPlan None = new(false, null, null, default, new HashSet<int>(IO.SeededComparer.Instance));
+    public static readonly MetadataPlan None = new();
+
+    private MetadataPlan() => Unwritten = new HashSet<int>(IO.SeededComparer.Instance);
 
     public MetadataPlan(bool infoReplaced, PdfDictionary? info, PdfStream? packet, PdfObjectId packetTarget, IReadOnlySet<int> unwritten)
     {

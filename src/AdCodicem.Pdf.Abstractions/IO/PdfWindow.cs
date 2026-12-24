@@ -10,7 +10,7 @@ internal readonly struct PdfWindow : IDisposable
 {
     private readonly byte[]? _rented;
 
-    public PdfWindow(ReadOnlyMemory<byte> memory, long offset, byte[]? rented)
+    public PdfWindow(ReadOnlyMemory<byte> memory, long offset, byte[]? rented = null)
     {
         Memory = memory;
         Offset = offset;

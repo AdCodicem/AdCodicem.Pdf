@@ -390,8 +390,7 @@ internal sealed class LossAccounting
     internal static PdfRepairLoss PageLoss(int page) => new(
         PdfRepairLossKind.Reference,
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Page {page + 1} named an object the file lacks or could not read — its content, or a resource it draws with —: the reference was left out or written null, and what it named is not on the page."),
-        null,
-        PdfPageIndex.Create(page));
+        pageIndex: PdfPageIndex.Create(page));
 
     /// <summary>
     /// Adds a loss for each report of the document's diagnostics from <paramref name="from"/> on that tells of content lost,

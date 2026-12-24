@@ -103,11 +103,11 @@ internal sealed class UriBaseRewriter : ICopyRewriter
 
         if (_base is null)
         {
-            _ = Walk(value, null);
+            _ = Walk(value);
             return value;
         }
 
-        if (!Walk(value, null))
+        if (!Walk(value))
         {
             return value;
         }
@@ -154,7 +154,7 @@ internal sealed class UriBaseRewriter : ICopyRewriter
     /// resolves each in place, <paramref name="value"/> being a copy of the caller's own, within the bound; given none, it
     /// tells whether one is there, or, where the rewriter only counts, counts each.
     /// </summary>
-    private bool Walk(PdfObject value, string? baseUri)
+    private bool Walk(PdfObject value, string? baseUri = null)
     {
         try
         {

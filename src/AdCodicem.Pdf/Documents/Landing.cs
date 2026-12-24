@@ -14,7 +14,7 @@ namespace AdCodicem.Pdf.Documents;
 /// The page of the document written it lands on, where it lands on a page copied; none otherwise, or where it lands on no
 /// page at all.
 /// </param>
-internal readonly record struct Landing(DestinationFate Fate, PdfObject? Written, int? Page, PdfObject? Name, PdfObjectId Target = default)
+internal readonly record struct Landing(DestinationFate Fate, PdfObject? Written = null, int? Page = null, PdfObject? Name = null, PdfObjectId Target = default)
 {
     /// <summary>Gets the landing of a destination written as the source holds it.</summary>
     public static Landing AsItIs => default;

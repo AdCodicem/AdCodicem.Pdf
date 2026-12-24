@@ -3,6 +3,10 @@ using System.Runtime.InteropServices;
 namespace AdCodicem.Pdf.IO;
 
 /// <summary>What a search of the file for a stream's <c>endstream</c> found.</summary>
+/// <param name="EndObj">
+/// What follows the <c>endstream</c> found; <see cref="EndObjState.Unknown"/> when none was, and where the object ends
+/// is unknown.
+/// </param>
 /// <param name="Length">
 /// The length of the data up to the first <c>endstream</c> after its start, the end-of-line before the keyword left
 /// out; null when none lies before where the search stopped.
@@ -13,10 +17,6 @@ namespace AdCodicem.Pdf.IO;
 /// otherwise — where the index places it, or past the white space and comments at its row, where a load reads it —; null
 /// when neither does, and the search ran to the end of the file.
 /// </param>
-/// <param name="EndObj">
-/// What follows the <c>endstream</c> found; <see cref="EndObjState.Unknown"/> when none was, and where the object ends
-/// is unknown.
-/// </param>
 /// <param name="Searched">
 /// Whether the file was searched as far as the search stops: past the bytes the parser holds, it is not once the
 /// document's searches have read as much of it as they may, and then nothing past them was found.
@@ -26,7 +26,7 @@ namespace AdCodicem.Pdf.IO;
 /// declared order would pad it to 64 bytes rather than 56.
 /// </remarks>
 [StructLayout(LayoutKind.Auto)]
-internal readonly record struct StreamEndSearch(int? Length, long? NextObject, EndObjState EndObj, bool Searched = true)
+internal readonly record struct StreamEndSearch(EndObjState EndObj, int? Length = null, long? NextObject = null, bool Searched = true)
 {
     /// <summary>
     /// Gets where the data ends, in the file, when no <c>endstream</c> was found and the object's own <c>endobj</c>, which

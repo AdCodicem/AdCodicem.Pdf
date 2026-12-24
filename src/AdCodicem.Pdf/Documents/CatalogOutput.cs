@@ -97,7 +97,10 @@ internal sealed class CatalogOutput(
         }
     }
 
-    /// <summary>Adds an entry to the report.</summary>
-    public void Report(PdfOperationCode code, string message, int? part = null, PdfPageIndex? page = null, PdfObjectId? id = null) =>
+    /// <summary>Adds an entry to the report, about <paramref name="part"/>: <see cref="ReportWhole"/> where it is about none.</summary>
+    public void Report(PdfOperationCode code, string message, int? part, PdfPageIndex? page = null, PdfObjectId? id = null) =>
         Entries.Add(new PdfOperationEntry(code, message, page, id, part));
+
+    /// <summary>Records what the write reports of the document as a whole, and of no part.</summary>
+    public void ReportWhole(PdfOperationCode code, string message) => Entries.Add(new PdfOperationEntry(code, message));
 }

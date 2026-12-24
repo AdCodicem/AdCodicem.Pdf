@@ -173,7 +173,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
             {
                 _unparsed = reason;
                 _baseClaims = null;
-                var scanned = new ConformanceClaims(PdfAClaim.Part(bytes.Span), null, PdfAClaim.Part(bytes.Span, PdfAClaim.PdfUANamespace));
+                var scanned = new ConformanceClaims(PdfAClaim.Part(bytes.Span), PdfUAPart: PdfAClaim.Part(bytes.Span, PdfAClaim.PdfUANamespace));
 
                 if (given is null)
                 {
@@ -357,10 +357,9 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
     {
         if (_unread is not null)
         {
-            output.Report(
+            output.ReportWhole(
                 PdfOperationCode.ConformanceClaimRemoved,
-                $"The base's metadata claims {_unread} in a packet that does not parse: what it claims can be neither checked nor taken out, and the metadata was left out.",
-                null);
+                $"The base's metadata claims {_unread} in a packet that does not parse: what it claims can be neither checked nor taken out, and the metadata was left out.");
             return;
         }
 

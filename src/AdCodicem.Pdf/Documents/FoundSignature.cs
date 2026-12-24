@@ -3,24 +3,24 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>Where <see cref="SignatureFinder"/> found a signature dictionary, and what <c>/Perms</c> says of it.</summary>
+/// <param name="inField">Whether a signature field holds it, rather than <c>/Perms</c> alone.</param>
+/// <param name="permissions">The entries of <c>/Perms</c> that name it.</param>
 /// <param name="reference">The reference that names the dictionary, or null for a direct one.</param>
 /// <param name="holder">The field it was found at, when that field is indirect; null otherwise.</param>
 /// <param name="name">The partial names of that field and of those above it, the nearest first; null for none.</param>
-/// <param name="inField">Whether a signature field holds it, rather than <c>/Perms</c> alone.</param>
 /// <param name="fieldLock">The <c>/Lock</c> the field it was found at writes, as written; null for none.</param>
 /// <param name="firstPermission">The first entry of <c>/Perms</c> that names it, or null.</param>
-/// <param name="permissions">The entries of <c>/Perms</c> that name it.</param>
 /// <param name="container">For a direct dictionary, the indirect object it is written in, when the keys of <paramref name="path"/> lead to it there; null otherwise.</param>
 /// <param name="path">The keys that lead from <paramref name="container"/> to a direct dictionary.</param>
 /// <param name="typedByName">Whether the field it was found at writes its own <c>/FT</c> as the name <c>/Sig</c>.</param>
 internal sealed class FoundSignature(
-    PdfReference? reference,
-    PdfReference? holder,
-    FieldNameLink? name,
     bool inField,
-    PdfObject? fieldLock,
-    PdfName? firstPermission,
     PermissionKeys permissions,
+    PdfReference? reference = null,
+    PdfReference? holder = null,
+    FieldNameLink? name = null,
+    PdfObject? fieldLock = null,
+    PdfName? firstPermission = null,
     PdfReference? container = null,
     string[]? path = null,
     bool typedByName = false)

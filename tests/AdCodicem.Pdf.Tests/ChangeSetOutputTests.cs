@@ -26,7 +26,7 @@ public class ChangeSetOutputTests
         value.Set(Key, inner);
         value.Set(Other, nested);
 
-        var rebuilt = (PdfDictionary)output.Rebuild(value, null, []);
+        var rebuilt = (PdfDictionary)output.Rebuild(value, null);
 
         var array = rebuilt[Key].Should().BeOfType<PdfArray>().Subject;
         array.Should().NotBeSameAs(inner);
@@ -71,7 +71,7 @@ public class ChangeSetOutputTests
         var rebuilt = (PdfArray)output.Rebuild(value, new Map([]), []);
 
         ((PdfReference)rebuilt[0]).Id.Should().Be(new PdfObjectId(77));
-        FluentActions.Invoking(() => output.Rebuild(value, null, [])).Should().Throw<PdfWriteException>();
+        FluentActions.Invoking(() => output.Rebuild(value, null)).Should().Throw<PdfWriteException>();
         FluentActions.Invoking(() => output.WriteObject(new PdfObjectId(1), stream)).Should().Throw<ArgumentException>();
     }
 
@@ -90,7 +90,7 @@ public class ChangeSetOutputTests
             value = level % 2 == 0 ? new PdfArray([value]) : Wrap(value);
         }
 
-        var rebuild = FluentActions.Invoking(() => output.Rebuild(value, null, []));
+        var rebuild = FluentActions.Invoking(() => output.Rebuild(value, null));
 
         if (refused)
         {

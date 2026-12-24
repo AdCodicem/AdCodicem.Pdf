@@ -418,7 +418,7 @@ internal sealed class ArlingtonWalk
                 continue;
             }
 
-            Record(Rule.KeyMissing, row, work, key: null, element: -1, detail: null, length: -1);
+            Record(Rule.KeyMissing, row, work);
         }
 
         Array.Clear(_entries, 0, count);
@@ -439,7 +439,7 @@ internal sealed class ArlingtonWalk
 
             if (IsRequired(row) && !Silenced(work, row, ArlingtonOverride.KeyMissingSilent))
             {
-                Record(Rule.KeyMissing, row, work, key: null, element: position, detail: null, length: length);
+                Record(Rule.KeyMissing, row, work, element: position, length: length);
             }
         }
 
@@ -512,7 +512,7 @@ internal sealed class ArlingtonWalk
             return;
         }
 
-        CheckValue(work, row, raw, resolved, kind, number, key: null, element: index);
+        CheckValue(work, row, raw, resolved, kind, number, element: index);
     }
 
     /// <summary>
@@ -520,11 +520,11 @@ internal sealed class ArlingtonWalk
     /// follows the row's link for the type the value was read as.
     /// </summary>
     private void CheckValue(
-        in Work work, ArlingtonRow row, PdfObject raw, PdfObject? resolved, ValueClass kind, int number, PdfName? key, int element)
+        in Work work, ArlingtonRow row, PdfObject raw, PdfObject? resolved, ValueClass kind, int number, PdfName? key = null, int element = -1)
     {
         if (Version != ArlingtonVersion.None && row.IsDeprecatedIn(Version) && !Silenced(work, row, ArlingtonOverride.KeyDeprecatedSilent))
         {
-            Record(Rule.KeyDeprecated, row, work, key, element, detail: null, length: -1);
+            Record(Rule.KeyDeprecated, row, work, key, element);
         }
 
         if (!row.TryMatch(Accepting(kind), out var slot))
@@ -648,11 +648,11 @@ internal sealed class ArlingtonWalk
             }
 
             _pending[number] = rank;
-            _queue.Enqueue(new Work(type, IdOf((PdfReference)raw), Step: -1, Direct: null, level, carried, number, rank), ((long)rank << 32) | (uint)_sequence++);
+            _queue.Enqueue(new Work(type, IdOf((PdfReference)raw), Step: -1, level, Filters: carried, Claimed: number, Rank: rank), ((long)rank << 32) | (uint)_sequence++);
             return;
         }
 
-        _inner.Enqueue(new Work(type, holder, AddStep(parentStep, key, element), value, level, carried));
+        _inner.Enqueue(new Work(type, holder, AddStep(parentStep, key, element), level, value, carried));
     }
 
     /// <summary>
@@ -1450,7 +1450,7 @@ internal sealed class ArlingtonWalk
         return _steps.Count - 1;
     }
 
-    private void Record(Rule rule, ArlingtonRow row, in Work work, PdfName? key, int element, PdfObject? detail, int length)
+    private void Record(Rule rule, ArlingtonRow row, in Work work, PdfName? key = null, int element = -1, PdfObject? detail = null, int length = -1)
     {
         var id = ((int)rule << 16) | row.Index;
 
@@ -1681,11 +1681,11 @@ internal sealed class ArlingtonWalk
     /// <param name="Type">The type the object is checked against.</param>
     /// <param name="Holder">The indirect object that holds it.</param>
     /// <param name="Step">The step that leads to it from its holder, or -1 for the holder itself.</param>
-    /// <param name="Direct">The value written inside the holder, or null for the holder itself.</param>
     /// <param name="Level">
     /// How deep it lies, counting each object and each value written inside another as a level: the order a breadth-first
     /// walk of every value would reach it in.
     /// </param>
+    /// <param name="Direct">The value written inside the holder, or null for the holder itself.</param>
     /// <param name="Filters">For an array of filter parameters, the filters of its stream; null otherwise.</param>
     /// <param name="Claimed">
     /// For an object a context claims, the number <see cref="Classify"/> judges it under, which the claim types once it
@@ -1693,7 +1693,7 @@ internal sealed class ArlingtonWalk
     /// </param>
     /// <param name="Rank">For a claim, its level twice, one more for a universal type: the queue gives the lowest first.</param>
     private readonly record struct Work(
-        ArlingtonObject Type, PdfObjectId Holder, int Step, PdfObject? Direct, int Level, PdfObject? Filters = null, int Claimed = 0, int Rank = 0);
+        ArlingtonObject Type, PdfObjectId Holder, int Step, int Level, PdfObject? Direct = null, PdfObject? Filters = null, int Claimed = 0, int Rank = 0);
 
     /// <summary>A step from an object to a value written inside it: a key, an element, or a key's element.</summary>
     private readonly record struct Step(int Parent, PdfName? Key, int Element);

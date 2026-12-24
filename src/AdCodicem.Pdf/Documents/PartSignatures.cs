@@ -41,7 +41,7 @@ internal sealed class PartSignatures : SignatureSink
     private static readonly PdfName PartialName = PdfName.Get("T");
 
     /// <summary>What the scan knows of a widget's value: in a field, named by no <c>/Perms</c> entry.</summary>
-    private static readonly FoundSignature Widget = new(null, null, null, inField: true, null, null, PermissionKeys.None);
+    private static readonly FoundSignature Widget = new(inField: true, PermissionKeys.None);
 
     /// <summary>
     /// The bytes of a field's qualified name, or of a widget's partial name, a message quotes, decoded: 1 KB, an even count. An
@@ -66,7 +66,7 @@ internal sealed class PartSignatures : SignatureSink
     }
 
     /// <summary>Gives a part the signatures <paramref name="document"/>'s catalog holds, shared, and widgets of its own.</summary>
-    private PartSignatures(PartSignatures document, PartSignatures? widgets)
+    private PartSignatures(PartSignatures document, PartSignatures? widgets = null)
     {
         Values = document.Values;
         DirectHolders = document.DirectHolders;
@@ -154,7 +154,7 @@ internal sealed class PartSignatures : SignatureSink
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public PartSignatures OnPages(PdfDocument document, int[] pages, Reads reads)
     {
-        var part = new PartSignatures(this, null);
+        var part = new PartSignatures(this);
         var reader = document.Reader;
         var cuts = reader.WalkCuts;
         var monitor = reader.Monitor;

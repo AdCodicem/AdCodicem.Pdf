@@ -24,7 +24,7 @@ namespace AdCodicem.Pdf.Validation;
 /// </remarks>
 public readonly record struct PdfValidationLocation
 {
-    private PdfValidationLocation(PdfObjectId? objectId, long? position, PdfPageIndex? pageIndex)
+    private PdfValidationLocation(PdfObjectId? objectId = null, long? position = null, PdfPageIndex? pageIndex = null)
     {
         Object = objectId;
         Position = position;
@@ -81,7 +81,7 @@ public readonly record struct PdfValidationLocation
     public static PdfValidationLocation AtPosition(long position)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(position);
-        return new PdfValidationLocation(null, position, null);
+        return new PdfValidationLocation(position: position);
     }
 
     /// <summary>A location at an object, and at the offset it was read from when that is known.</summary>
@@ -96,7 +96,7 @@ public readonly record struct PdfValidationLocation
             ArgumentOutOfRangeException.ThrowIfNegative(offset, nameof(position));
         }
 
-        return new PdfValidationLocation(id, position, null);
+        return new PdfValidationLocation(id, position);
     }
 
     /// <summary>A location at an object on a page — the page itself, or an object it holds.</summary>

@@ -1885,8 +1885,8 @@ public class StreamLengthTests
             number: 0, absoluteDataStart: 0, declaredEnd: -1, buffered: bytes.AsSpan(0, junk.Length + "%PDF-".Length), deferred: false, out _);
 
         search.Should().Be(header
-            ? new StreamEndSearch(null, 0, EndObjState.Unknown) { HeaderStopped = true }
-            : new StreamEndSearch(0, junk.Length + rows[1], EndObjState.Absent));
+            ? new StreamEndSearch(EndObjState.Unknown, NextObject: 0) { HeaderStopped = true }
+            : new StreamEndSearch(EndObjState.Absent, 0, junk.Length + rows[1]));
         document.Reader.EndStreamSearchBytes.Should().Be(0);
     }
 
@@ -1906,7 +1906,7 @@ public class StreamLengthTests
         ReadOnlySpan<byte> buffered = held ? file.AsSpan(0, Head.Length) : [];
 
         provider.FindEndStream(0, 0, -1, buffered, deferred: false, out _).Should().Be(
-            new StreamEndSearch(null, 0, EndObjState.Unknown) { HeaderStopped = true });
+            new StreamEndSearch(EndObjState.Unknown, NextObject: 0) { HeaderStopped = true });
     }
 
     [Theory]

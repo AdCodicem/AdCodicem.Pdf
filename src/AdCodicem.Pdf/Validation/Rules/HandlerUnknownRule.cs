@@ -34,7 +34,6 @@ internal sealed class HandlerUnknownRule : IValidationRule
         context.Report(
             this,
             encryption.Location,
-            $"{encryption.Subject} names the security handler {IO.FileQuote.Name(handler)}, which ISO 32000 does not define: only a reader that has it can decrypt the document.",
-            remedy: null);
+            $"{encryption.Subject} names the security handler {IO.FileQuote.Name(handler)}, which ISO 32000 does not define: only a reader that has it can decrypt the document.");
     }
 }

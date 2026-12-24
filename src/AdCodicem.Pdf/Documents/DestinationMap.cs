@@ -161,9 +161,9 @@ internal sealed class DestinationMap : ICopyRewriter
     /// Whether the key stays where its document holds it, outside the merged tree: an entry of the catalog's <c>/Dests</c> of
     /// the document pages are inserted into (#1038), which what names it finds as it did.
     /// </param>
-    public void Name(bool nameObject, string key, PdfString? written, int? page, PdfObjectId target = default, bool asItIs = false)
+    public void Name(bool nameObject, string key, PdfString? written = null, int? page = null, PdfObjectId target = default, bool asItIs = false)
     {
-        if (!(nameObject ? _names : _strings).TryAdd(key, new Named(written, page, target, asItIs)))
+        if (!(nameObject ? _names : _strings).TryAdd(key, new Named(written, target, page, asItIs)))
         {
             return;
         }
@@ -183,7 +183,7 @@ internal sealed class DestinationMap : ICopyRewriter
     public void Rename(bool nameObject, string key, PdfString written)
     {
         var names = nameObject ? _names : _strings;
-        names[key] = new Named(written, null, names.TryGetValue(key, out var named) ? named.Target : default);
+        names[key] = new Named(written, names.TryGetValue(key, out var named) ? named.Target : default);
 
         // A destination looked up before every key was given lands under the key given now.
         _resolved.Clear();
@@ -465,7 +465,7 @@ internal sealed class DestinationMap : ICopyRewriter
             case PdfReference page when _pages.TryGetValue(page.Id, out var copy):
                 return Landing.AsItIs with { Target = copy };
             case PdfReference page when _indexes.TryGetValue(page.Id, out var index):
-                return new Landing(DestinationFate.PageObjectLeftOut, null, index, null);
+                return new Landing(DestinationFate.PageObjectLeftOut, Page: index);
             case PdfInteger number when number.Value >= 0 && number.Value < _list!.Count:
                 var index32 = (int)number.Value;
 
@@ -479,16 +479,16 @@ internal sealed class DestinationMap : ICopyRewriter
                         written.Add(Operand(array[at]));
                     }
 
-                    return new Landing(DestinationFate.Kept, written, null, null, target);
+                    return new Landing(DestinationFate.Kept, written, Target: target);
                 }
 
-                return new Landing(DestinationFate.PageLeftOut, null, index32, null);
+                return new Landing(DestinationFate.PageLeftOut, Page: index32);
             case PdfInteger:
-                return new Landing(DestinationFate.Missing, null, null, null);
+                return new Landing(DestinationFate.Missing);
             case PdfReference:
                 // An object the page tree does not list — a page a later revision took out of the tree, an object freed — is no
                 // page of the document: written, it would be a page no tree holds, which a viewer may take for the first.
-                return new Landing(DestinationFate.Missing, null, null, null);
+                return new Landing(DestinationFate.Missing);
             default:
                 // A first element that is neither an object nor an index names no page a copy could lose: the destination is
                 // written as it is.
@@ -521,12 +521,12 @@ internal sealed class DestinationMap : ICopyRewriter
         {
             return !ReferenceEquals(text, key) && (_strings.TryGetValue(text, out var named) || _names.TryGetValue(text, out named))
                 ? LandingOf(named, name)
-                : new Landing(DestinationFate.Missing, null, null, name);
+                : new Landing(DestinationFate.Missing, Name: name);
         }
 
         return (Shared.Texts ??= Texts(_names, _strings)).TryGetValue(text, out var found)
             ? LandingOf((found.NameObject ? _names : _strings)[found.Key], name)
-            : new Landing(DestinationFate.Missing, null, null, name);
+            : new Landing(DestinationFate.Missing, Name: name);
     }
 
     /// <summary>
@@ -571,13 +571,13 @@ internal sealed class DestinationMap : ICopyRewriter
 
         if (named.Written is not { } written)
         {
-            return new Landing(DestinationFate.PageLeftOut, null, named.Page, name);
+            return new Landing(DestinationFate.PageLeftOut, Page: named.Page, Name: name);
         }
 
         // A string unchanged is written as it is; a name, or a key renamed, as the merged tree's string.
         return name is PdfString same && same.Bytes.Span.SequenceEqual(written.Bytes.Span)
             ? Landing.AsItIs with { Target = named.Target }
-            : new Landing(DestinationFate.Kept, written, null, null, named.Target);
+            : new Landing(DestinationFate.Kept, written, Target: named.Target);
     }
 
     /// <summary>Gives the reference to the object the destination the source holds as an object of its own is written as.</summary>
@@ -758,7 +758,7 @@ internal sealed class DestinationMap : ICopyRewriter
     /// Where a named destination of the part lands: its key in the merged tree, or nowhere, its page not copied, or where its
     /// document holds it (<see cref="Name"/>).
     /// </summary>
-    internal readonly record struct Named(PdfString? Written, int? Page, PdfObjectId Target, bool AsItIs = false);
+    internal readonly record struct Named(PdfString? Written, PdfObjectId Target, int? Page = null, bool AsItIs = false);
 
     /// <summary>
     /// What the parts of one document share: each page copied and the page of the document written it lands on — the first

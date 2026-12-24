@@ -118,6 +118,9 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
         return false;
     }
 
+    /// <summary>Gives the replacement that leaves the entry under <paramref name="key"/> out of a dictionary written.</summary>
+    private static KeyValuePair<PdfName, PdfObject?> Without(PdfName key) => new(key, value: null);
+
     /// <summary>A dictionary with no entry, which the writer completes with the entries of a stream it builds itself.</summary>
     private static readonly PdfDictionary NoEntries = new(0);
 
@@ -127,16 +130,16 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
     /// </summary>
     private static readonly KeyValuePair<PdfName, PdfObject?>[] StreamTrailerEntries =
     [
-        new(PdfName.Type, null),
-        new(PdfName.Get("W"), null),
-        new(PdfName.Get("Index"), null),
-        new(PdfName.Length, null),
-        new(PdfName.Get("Filter"), null),
-        new(PdfName.Get("DecodeParms"), null),
-        new(PdfName.Get("F"), null),
-        new(PdfName.Get("FFilter"), null),
-        new(PdfName.Get("FDecodeParms"), null),
-        new(PdfName.Get("DL"), null),
+        Without(PdfName.Type),
+        Without(PdfName.Get("W")),
+        Without(PdfName.Get("Index")),
+        Without(PdfName.Length),
+        Without(PdfName.Get("Filter")),
+        Without(PdfName.Get("DecodeParms")),
+        Without(PdfName.Get("F")),
+        Without(PdfName.Get("FFilter")),
+        Without(PdfName.Get("FDecodeParms")),
+        Without(PdfName.Get("DL")),
     ];
 
     /// <summary>
@@ -145,12 +148,12 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
     /// </summary>
     private static readonly KeyValuePair<PdfName, PdfObject?>[] StreamOnlyEntries =
     [
-        new(PdfName.Get("Index"), null),
-        new(PdfName.Get("DecodeParms"), null),
-        new(PdfName.Get("F"), null),
-        new(PdfName.Get("FFilter"), null),
-        new(PdfName.Get("FDecodeParms"), null),
-        new(PdfName.Get("DL"), null),
+        Without(PdfName.Get("Index")),
+        Without(PdfName.Get("DecodeParms")),
+        Without(PdfName.Get("F")),
+        Without(PdfName.Get("FFilter")),
+        Without(PdfName.Get("FDecodeParms")),
+        Without(PdfName.Get("DL")),
     ];
 
     private readonly PdfOutputBuffer _output;
@@ -239,7 +242,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
         bool deferred = false,
         bool crossReferenceStream = false,
         bool objectStreams = false)
-        : this(output, CheckedVersion(version), maxDepth, hashIdentifier, origin, deferred, crossReferenceStream, objectStreams, revision: false, hashSeed: default)
+        : this(output, maxDepth, hashIdentifier, origin, deferred, crossReferenceStream, objectStreams, revision: false, hashSeed: default, CheckedVersion(version))
     {
         // The header, then a comment of four bytes above 127: the binary marker that tells a transfer the file is binary,
         // which PDF/A requires (ISO 19005-1, 6.1.2).
@@ -250,7 +253,6 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
 
     private PdfWriter(
         Stream output,
-        string? version,
         int maxDepth,
         bool hashIdentifier,
         long origin,
@@ -259,6 +261,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
         bool objectStreams,
         bool revision,
         ReadOnlySpan<byte> hashSeed,
+        string? version = null,
         string? spillDirectory = null,
         long spillPast = long.MaxValue)
     {
@@ -350,7 +353,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(firstNumber, size);
         var writer = new PdfWriter(
-            output, null, maxDepth, hashIdentifier: true, origin, deferred: false, crossReferenceStream, objectStreams: false, revision: true, previousIdentifier, spillDirectory, spillPast)
+            output, maxDepth, hashIdentifier: true, origin, deferred: false, crossReferenceStream, objectStreams: false, revision: true, previousIdentifier, spillDirectory: spillDirectory, spillPast: spillPast)
         {
             _next = firstNumber,
             _size = size,
@@ -978,7 +981,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
                 _output,
                 [
                     new(Prev, prev),
-                    new(XRefStm, null),
+                    Without(XRefStm),
                     .. StreamOnlyEntries,
                     new(PdfName.Type, XRef),
                     new(Size, PdfInteger.Create(_size)),
@@ -1026,7 +1029,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
                 [
                     new(Size, PdfInteger.Create(_size)),
                     new(Prev, prev),
-                    new(XRefStm, null),
+                    Without(XRefStm),
                     .. StreamTrailerEntries,
                     new(Id, id),
                 ],
@@ -1315,8 +1318,8 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
             trailer,
             _output,
             [
-                new(Prev, null),
-                new(XRefStm, null),
+                Without(Prev),
+                Without(XRefStm),
                 .. StreamOnlyEntries,
                 new(PdfName.Type, XRef),
                 new(Size, PdfInteger.Create(_reserved + 1L)),
@@ -1547,8 +1550,8 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
             _output,
             [
                 new(Size, PdfInteger.Create(_reserved + 1L)),
-                new(Prev, null),
-                new(XRefStm, null),
+                Without(Prev),
+                Without(XRefStm),
                 .. StreamTrailerEntries,
                 new(Id, id),
             ]);

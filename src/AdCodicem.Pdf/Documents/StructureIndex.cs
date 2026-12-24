@@ -217,7 +217,7 @@ internal sealed class StructureIndex
     }
 
     /// <summary>An element to enter: one written directly, or an indirect one by its number.</summary>
-    private readonly record struct Pending(PdfDictionary? Direct, PdfObjectId Id, int Parent, int At, bool Detached);
+    private readonly record struct Pending(PdfObjectId Id, int Parent, int At, bool Detached, PdfDictionary? Direct = null);
 
     /// <summary>The walk that builds an index: the tree, then the parent tree, then the elements it alone names.</summary>
     private sealed class Walk(StructureIndex index, PdfObjectCopier copier, PdfObjectId rootId)
@@ -375,7 +375,7 @@ internal sealed class StructureIndex
                 return;
             }
 
-            _pending.Push(new Pending(null, id, -1, -1, Detached: true));
+            _pending.Push(new Pending(id, -1, -1, Detached: true));
             Drain();
         }
 
@@ -525,11 +525,11 @@ internal sealed class StructureIndex
                     case Kid.Element when kid is PdfReference { Id: var id }:
                         _ = _visited.Add(id);
                         hasKids = true;
-                        _pending.Push(new Pending(null, id, node, at, Detached: false));
+                        _pending.Push(new Pending(id, node, at, Detached: false));
                         break;
                     case Kid.Element:
                         hasKids = true;
-                        _pending.Push(new Pending(dictionary, default, node, at, Detached: false));
+                        _pending.Push(new Pending(default, node, at, Detached: false, dictionary));
                         break;
                     default:
                         index.Repaired++;

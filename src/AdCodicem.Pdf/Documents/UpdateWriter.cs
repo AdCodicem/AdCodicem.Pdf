@@ -227,7 +227,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             // What the version the file declares reports is kept, as a copy asked under a version reports it; a raise the
             // document would need written anew is not, the file being written as it is.
             var resolved = new PdfDiagnostics();
-            _ = PdfVersionRequirements.Resolve(document, null, crossReferenceStreams: false, resolved, out var declared);
+            _ = PdfVersionRequirements.Resolve(document, options.Version, crossReferenceStreams: false, resolved, out var declared);
             DocumentRewriter.ThrowIfCut(reader, cuts);
 
             foreach (var report in resolved)
@@ -295,7 +295,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         var second = documentId is not null ? documentId.Changing : default;
         var lineFeed = !EndsOnLineEnd(source);
         // The objects the signed revision's chain has that the index lacks are listed free, under the revision's /Size.
-        var size = Math.Max(Size(reader, changes), chain is null ? 0 : Size(chain, null));
+        var size = Math.Max(Size(reader, changes), chain is null ? 0 : Size(chain));
 
         // The writer refuses what nests past the bound the reader read under, but for the trailer it builds itself, whose
         // /ID array needs a depth of 2 whatever bound the caller set.
@@ -505,7 +505,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     /// numbered above every number the file names (<see cref="PdfDocument.GetNamedNumbers"/>), which may be higher: the
     /// numbers between stay undefined.
     /// </summary>
-    private static long Size(PdfFileReader reader, PdfChangeSet? changes)
+    private static long Size(PdfFileReader reader, PdfChangeSet? changes = null)
     {
         long highest = changes?.HighestNumber ?? 0;
 
