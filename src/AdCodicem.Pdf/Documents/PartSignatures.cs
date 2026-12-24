@@ -193,6 +193,8 @@ internal sealed class PartSignatures : SignatureSink
             Restore(reader, monitor);
         }
 
+        document.SplitReads?.CountSignatures(part.Widgets.Count);
+
         // An annotation the guard read as null may have been a widget whose value the copy would then carry.
         DocumentRewriter.ThrowIfCut(reader, cuts);
         return part;

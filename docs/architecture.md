@@ -238,6 +238,11 @@ of section 3.2 is its only output:
   takes the assembler's one path: copied a piece at a time, deduplicated, reported. No image is decoded, but one no stream holds as its
   file does, such as an interlaced PNG: its samples are made a row at a time as they are read (`ImageComputedData`), and
   the copy compresses them (`PdfWriter.BeginSamples`).
+- **`PdfSplitter`** plans and writes the documents one is split into ([ADR 68](adr/0068-the-case-file-operations-of-m07.md)): `Analyze` has the strategy
+  give each part's pages, names the parts and reads what each loses; `Write` hands each to `PageAssemblyWriter` as an
+  assembly of one part, in turn, into the stream a `SplitTarget` opens. What a copy reads of every page of the document is
+  read once and kept from a part to the next (`DocumentReads`); the catalog — the outline, the names, the form, the
+  structure — is read whole for each part, what the parts read of it all together under `MaxSplitCatalogEntries`.
 - **`PageAssemblyWriter`** reserves every number the catalog and the page tree need before a page is copied — the
   catalog, then a fresh `BalancedPageTree` of at most 32 kids a node, then the pages in order —: that reservation is the
   **page map**, source page to target page, so that a reference to a later page needs no second pass, and a reference to

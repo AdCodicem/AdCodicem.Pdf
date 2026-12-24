@@ -38,6 +38,7 @@ internal static class PdfOptionsBinder
         new(nameof(PdfReaderLimits.MaxProfileDecodeLength), static (limits, section) => limits with { MaxProfileDecodeLength = Int32(section) }),
         new(nameof(PdfReaderLimits.MaxOutlineLength), static (limits, section) => limits with { MaxOutlineLength = Int32(section) }),
         new(nameof(PdfReaderLimits.MaxImagePieces), static (limits, section) => limits with { MaxImagePieces = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxSplitCatalogEntries), static (limits, section) => limits with { MaxSplitCatalogEntries = Int32(section) }),
     ];
 
     private static readonly OptionBinding<PdfReaderOptions>[] ReaderBindings =
@@ -80,6 +81,19 @@ internal static class PdfOptionsBinder
         new(nameof(PdfAssemblyOptions.Structure), static (options, section) => options with { Structure = Named<PdfStructurePolicy>(section) }),
     ];
 
+    /// <summary>
+    /// The splitter's options configuration sets: the names, the attached files and the policies. The strategy, the page labels
+    /// and the save options describe the documents an application makes, which code sets.
+    /// </summary>
+    private static readonly OptionBinding<PdfSplitOptions>[] SplitterBindings =
+    [
+        new(nameof(PdfSplitOptions.FileNames), static (options, section) => options with { FileNames = section.Value! }),
+        new(nameof(PdfSplitOptions.Attachments), static (options, section) => options with { Attachments = Named<PdfSplitAttachments>(section) }),
+        new(nameof(PdfSplitOptions.SignedParts), static (options, section) => options with { SignedParts = Named<PdfSignedPartPolicy>(section) }),
+        new(nameof(PdfSplitOptions.CertifiedParts), static (options, section) => options with { CertifiedParts = Named<PdfCertifiedPartPolicy>(section) }),
+        new(nameof(PdfSplitOptions.Structure), static (options, section) => options with { Structure = Named<PdfStructurePolicy>(section) }),
+    ];
+
     /// <summary>What a value of an <see cref="int"/> option is, a number past its range included.</summary>
     private static readonly string WholeNumber = string.Create(CultureInfo.InvariantCulture, $"a whole number from {int.MinValue} to {int.MaxValue}");
 
@@ -113,6 +127,13 @@ internal static class PdfOptionsBinder
     /// <returns>The options with the section's values.</returns>
     /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
     public static PdfAssemblyOptions Bind(IConfiguration configuration, PdfAssemblyOptions options) => Bind(configuration, options, AssemblerBindings);
+
+    /// <summary>Sets splitter options from a configuration section.</summary>
+    /// <param name="configuration">The section whose keys name the options.</param>
+    /// <param name="options">The options so far.</param>
+    /// <returns>The options with the section's values.</returns>
+    /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
+    public static PdfSplitOptions Bind(IConfiguration configuration, PdfSplitOptions options) => Bind(configuration, options, SplitterBindings);
 
     private static TOptions Bind<TOptions>(IConfiguration configuration, TOptions options, OptionBinding<TOptions>[] bindings)
     {

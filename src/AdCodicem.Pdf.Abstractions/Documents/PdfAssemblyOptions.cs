@@ -32,22 +32,7 @@ public sealed record PdfAssemblyOptions
     public PdfSaveOptions SaveOptions
     {
         get;
-        init
-        {
-            ArgumentNullException.ThrowIfNull(value, nameof(SaveOptions));
-
-            if (value.Mode == PdfSaveMode.Incremental)
-            {
-                throw new ArgumentException("PdfSaveOptions.Mode is Incremental: a document made of parts is a new one, which has no file to update.", nameof(SaveOptions));
-            }
-
-            if (value.ObjectStreams == PdfObjectStreamMode.Generate && value.CrossReference == PdfCrossReferenceFormat.Table)
-            {
-                throw new ArgumentException("PdfSaveOptions.ObjectStreams is Generate and PdfSaveOptions.CrossReference is Table: a classic table cannot say where in an object stream an object is.", nameof(SaveOptions));
-            }
-
-            field = value;
-        }
+        init => field = NewDocumentSave.Checked(value, nameof(SaveOptions));
     } = PdfSaveOptions.Default;
 
     /// <summary>Gets what becomes of a part that holds signatures; <see cref="PdfSignedPartPolicy.CarryUnsigned"/> by default.</summary>

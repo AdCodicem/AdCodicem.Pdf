@@ -110,6 +110,14 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
+    /// Tells whether <paramref name="target"/>, a full path, names a file the document is read from: its own, or one of a document
+    /// whose pages were inserted into it.
+    /// </summary>
+    internal bool Reads(string target) =>
+        (Source.FilePath is { } source && NamesSameFile(source, target))
+        || (_changes?.Sources ?? []).Any(inserted => inserted.Source.FilePath is { } read && NamesSameFile(read, target));
+
+    /// <summary>
     /// Writes the document into <paramref name="temporary"/>, then moves it to <paramref name="target"/>; deletes it on a
     /// failure or a cancellation.
     /// </summary>

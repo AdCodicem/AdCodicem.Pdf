@@ -9,6 +9,7 @@ namespace AdCodicem.Pdf.DependencyInjection
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureAssembler(System.Action<AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder> configure) { }
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureReader(System.Action<AdCodicem.Pdf.Documents.PdfReaderOptionsBuilder> configure) { }
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureRepairer(System.Action<AdCodicem.Pdf.Repair.PdfRepairOptionsBuilder> configure) { }
+        public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureSplitter(System.Action<AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder> configure) { }
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureValidator(System.Action<AdCodicem.Pdf.Validation.PdfValidatorOptionsBuilder> configure) { }
     }
 }
@@ -117,6 +118,16 @@ namespace AdCodicem.Pdf.Documents
         public long TrailingBytes { get; }
         public AdCodicem.Pdf.Documents.PdfRevisionDiff Compare(AdCodicem.Pdf.Documents.IPdfRevision older, AdCodicem.Pdf.Documents.IPdfRevision newer, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
     }
+    public sealed class PdfSplitter : AdCodicem.Pdf.Documents.IPdfSplitter
+    {
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public PdfSplitter(AdCodicem.Pdf.Documents.PdfSplitOptions? options = null) { }
+        public PdfSplitter(System.Action<AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder> configure) { }
+        public AdCodicem.Pdf.Documents.PdfSplitOptions Options { get; }
+        public AdCodicem.Pdf.Documents.IPdfSplitPlan Analyze(AdCodicem.Pdf.Documents.IPdfDocument document, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+        public AdCodicem.Pdf.Documents.PdfSplitResult Write(AdCodicem.Pdf.Documents.IPdfSplitPlan plan, AdCodicem.Pdf.Documents.PdfSplitOutput output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+        public System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.PdfSplitResult> WriteAsync(AdCodicem.Pdf.Documents.IPdfSplitPlan plan, AdCodicem.Pdf.Documents.PdfSplitOutput output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+    }
 }
 namespace AdCodicem.Pdf.Objects
 {
@@ -173,6 +184,9 @@ namespace Microsoft.Extensions.DependencyInjection
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfRepairer(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Repair.PdfRepairOptions? options = null) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfRepairer(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfRepairer(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Repair.PdfRepairOptionsBuilder> configure) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfSplitter(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Documents.PdfSplitOptions? options = null) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfSplitter(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfSplitter(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder> configure) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfValidator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Validation.PdfValidatorOptions? options = null) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfValidator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfValidator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Validation.PdfValidatorOptionsBuilder> configure) { }

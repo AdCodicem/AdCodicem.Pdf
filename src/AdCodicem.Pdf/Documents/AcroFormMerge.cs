@@ -206,7 +206,12 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         // The objects that are no field and where the annotations lie are the document's: read at its first part, shared.
         if (!_shared.TryGetValue(part.Origin, out var shared))
         {
-            shared = new Shared(document, raw!);
+            shared = settings.Reads?.Form ?? new Shared(document, raw!);
+
+            if (settings.Reads is { } reads)
+            {
+                reads.Form = shared;
+            }
 
             if (several)
             {
@@ -1885,7 +1890,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         name.Length <= FormFieldTree.QuotedCharacters ? $"“{name}”" : $"“…{name.AsSpan(name.Length - FormFieldTree.QuotedCharacters)}”";
 
     /// <summary>What the parts of one document share: what is no field, its pages' indexes and its annotations' places.</summary>
-    private sealed class Shared
+    internal sealed class Shared
     {
         public Shared(PdfDocument document, PdfObject form) => Excluded = FormFieldTree.Excluded(document, form, Pages);
 
@@ -1906,7 +1911,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     /// the tree's nodes hold. Arrays and pages are kept apart: a page's <c>/Annots</c> that names another page holds no
     /// array, and leaves that page to be read. Numbers only, the same in every instance of the document.
     /// </summary>
-    private sealed class Placements
+    internal sealed class Placements
     {
         private readonly int[] _at;
 

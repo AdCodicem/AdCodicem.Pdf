@@ -1,0 +1,82 @@
+using System.Globalization;
+using AdCodicem.Pdf.Documents;
+
+namespace AdCodicem.Pdf.IntegrationTests;
+
+/// <summary>Documents split by page count and by label, each part read by qpdf and its text by pdftotext.</summary>
+public partial class CorpusSplitTests
+{
+    [Theory]
+    [InlineData("vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf", 0)]
+    [InlineData("vendor/fr-licence-ouverte/pdfmaker-acrobat-cerfa-12156-form.pdf", 1)]
+    [InlineData("vendor/pdf-association/indesign13-pdfua1-german-book-chapter.pdf", 4)]
+    [InlineData("documents/stress/reportlab-journal-1000-pages.pdf", 300)]
+    public async Task Each_part_is_a_sound_document_of_its_pages_text(string file, int pagesPerPart)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var strategy = pagesPerPart == 0 ? (PdfSplitStrategy)PdfSplitStrategy.ByLabels() : PdfSplitStrategy.ByPageCount(pagesPerPart);
+        var parts = Split(file, strategy, "sound");
+        var source = await referee.RunAsync("qpdf", "--check", RefereeContainer.PathInContainer(file));
+        var known = PageDamage.Where(damage => (source.Stdout + source.Stderr).Contains(damage, StringComparison.Ordinal)).ToList();
+        var poppler = new PopplerReferee(referee);
+
+        foreach (var (part, path) in parts)
+        {
+            var (exitCode, stdout, stderr) = await referee.RunAsync("qpdf", "--check", $"{RefereeOutput.MountPoint}/{Path.GetFileName(path)}");
+            (stdout + stderr).Split('\n').Where(line => Complains(line) && !known.Any(damage => line.Contains(damage, StringComparison.Ordinal)))
+                .Should().BeEmpty("a part has no damage that its source has not");
+            exitCode!.Value.Should().BeOneOf(new[] { 0L, 3L, source.ExitCode!.Value }, "a page whose content qpdf cannot parse, a warning or an error, is the source's");
+            (await poppler.PageCountAsync(path)).Value.Should().Be(part.Pages.Count);
+
+            var first = ((int)part.Pages[0] + 1).ToString(CultureInfo.InvariantCulture);
+            var last = ((int)part.Pages[^1] + 1).ToString(CultureInfo.InvariantCulture);
+            var (_, expected, _) = await referee.RunAsync("pdftotext", "-f", first, "-l", last, RefereeContainer.PathInContainer(file), "-");
+            var (_, text, _) = await referee.RunAsync("pdftotext", $"{RefereeOutput.MountPoint}/{Path.GetFileName(path)}", "-");
+            text.Should().Be(expected, $"{part.Title} reads as the pages it was made of");
+        }
+
+        parts.Sum(part => part.Part.Pages.Count).Should().Be(Corpus.Get(file).Expect.Pages);
+    }
+
+    /// <summary>
+    /// The operation the first of the "Every split above" rows asks for, on each document a split of this file reads: two
+    /// readings, two plans, the same names and the same bytes.
+    /// </summary>
+    [Theory]
+    [InlineData("vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf", 0)]
+    [InlineData("vendor/fr-licence-ouverte/pdfmaker-acrobat-cerfa-12156-form.pdf", 1)]
+    [InlineData("vendor/pdf-association/indesign13-pdfua1-german-book-chapter.pdf", 4)]
+    [InlineData("documents/stress/reportlab-journal-1000-pages.pdf", 300)]
+    public void Splitting_is_deterministic(string file, int pagesPerPart)
+    {
+        var strategy = pagesPerPart == 0 ? (PdfSplitStrategy)PdfSplitStrategy.ByLabels() : PdfSplitStrategy.ByPageCount(pagesPerPart);
+
+        var first = Split(file, strategy, "first");
+        var second = Split(file, strategy, "second");
+
+        second.Select(part => part.Part.FileName).Should().Equal(first.Select(part => part.Part.FileName));
+
+        foreach (var (one, other) in first.Zip(second))
+        {
+            File.ReadAllBytes(other.Path).AsSpan().SequenceEqual(File.ReadAllBytes(one.Path)).Should().BeTrue(one.Part.FileName);
+        }
+    }
+
+    /// <summary>What qpdf says of a page's own content, which a copy carries as it is.</summary>
+    private static readonly string[] PageDamage = ["(content, ", "error decoding stream data", "errors while decoding content stream"];
+
+    private static bool Complains(string line) => line.StartsWith("WARNING", StringComparison.Ordinal) || line.StartsWith("ERROR", StringComparison.Ordinal);
+
+    private List<(PdfSplitPart Part, string Path)> Split(string file, PdfSplitStrategy strategy, string prefix) => Split(output, file, strategy, prefix);
+
+    /// <summary>Splits <paramref name="file"/> into files a referee reads, each named by <paramref name="prefix"/> and its part's number.</summary>
+    internal static List<(PdfSplitPart Part, string Path)> Split(RefereeOutput output, string file, PdfSplitStrategy strategy, string prefix)
+    {
+        using var document = new PdfReader().Open(Corpus.PathOf(file));
+        var splitter = new PdfSplitter(new PdfSplitOptions { Strategy = strategy });
+        var plan = splitter.Analyze(document);
+        var paths = plan.Parts.Select(part => output.PathOf($"split-{prefix}-{Path.GetFileNameWithoutExtension(file)}-{part.Index + 1}.pdf")).ToList();
+        _ = splitter.Write(plan, PdfSplitOutput.To(part => File.Create(paths[part.Index])));
+        return [.. plan.Parts.Zip(paths)];
+    }
+}

@@ -768,9 +768,18 @@ internal sealed class DestinationMap : ICopyRewriter
     internal sealed class Document
     {
         /// <summary>Builds what the parts of a document whose pages are <paramref name="list"/> share, its pages copied to <paramref name="pages"/>.</summary>
-        public Document(PageList list, IReadOnlyDictionary<PdfObjectId, PdfObjectId> pages)
+        /// <param name="list">The document's pages.</param>
+        /// <param name="pages">The target of each page copied.</param>
+        /// <param name="indexes">The pages' indexes, where an earlier copy of the document worked them out.</param>
+        public Document(PageList list, IReadOnlyDictionary<PdfObjectId, PdfObjectId> pages, Dictionary<PdfObjectId, int>? indexes = null)
         {
             Pages = pages;
+
+            if (indexes is not null)
+            {
+                Indexes = indexes;
+                return;
+            }
 
             for (var i = 0; i < list.Count; i++)
             {
