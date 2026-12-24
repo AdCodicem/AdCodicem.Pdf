@@ -644,8 +644,10 @@ public class PageInsertTests
         saved.Catalog.GetText(PdfName.Lang).Should().Be("fr");
     }
 
-    [Fact]
-    public void An_edit_made_while_the_insertion_reads_refuses_it()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_edit_made_while_the_insertion_reads_refuses_it_but_before_it_lists_the_pages(bool settled)
     {
         var token = TestContext.Current.CancellationToken;
         using var document = Document("A");
@@ -657,13 +659,28 @@ public class PageInsertTests
         using var file = new CallbackSource(builder.BuildClassic(rootNumber: 1));
         using var source = new PdfReader().Open(file, ownsSource: false, cancellationToken: token);
         _ = source.Pages.Count;
+
+        // An index not settled yet is before anything else, the pages the insertion goes into not listed.
+        if (settled)
+        {
+            source.Reader.SettleIndex();
+        }
+
         file.OnNextRead = () => document.SetObject(new PdfObjectId(3), PdfString.FromText("edited"));
 
         var insert = () => document.Pages.Insert((PdfPageIndex)1, source);
 
-        insert.Should().Throw<InvalidOperationException>().WithMessage("*callback*");
+        if (settled)
+        {
+            insert.Should().Throw<InvalidOperationException>().WithMessage("*callback*");
+        }
+        else
+        {
+            insert.Should().NotThrow();
+        }
+
         file.OnNextRead.Should().BeNull("the insertion read the source");
-        document.Pages.Count.Should().Be(1);
+        document.Pages.Count.Should().Be(settled ? 1 : 2);
         document.GetObject(3).Should().BeOfType<PdfString>();
     }
 

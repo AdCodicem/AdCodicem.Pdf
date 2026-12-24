@@ -20,6 +20,10 @@ namespace AdCodicem.Pdf.Documents;
 /// for whatever pages share it. Streams are followed from a list, each once a page, never by recursion. Every byte read is counted
 /// with what a split reads (<see cref="DocumentReads"/>), which is checked after each stream.
 /// </para>
+/// <para>
+/// <b>The index is settled</b> (<see cref="PdfFileReader.SettleIndex"/>) before the first page is told: what a stream holds is kept
+/// by its number, which a rebuild may give to another.
+/// </para>
 /// </remarks>
 /// <param name="document">The document whose pages are told.</param>
 /// <param name="reads">What counts the content read.</param>

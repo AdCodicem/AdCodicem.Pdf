@@ -5,7 +5,8 @@ namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
 /// The page content's target of the mutation campaign (<see cref="FuzzingTests"/>): whether a page is blank by its content
-/// (<see cref="BlankPages"/>) is told of every mutant the reader opens, the same way twice, inside the same budgets.
+/// (<see cref="BlankPages"/>) is told of every mutant the reader opens, its index settled as a split settles it, the same way
+/// twice, inside the same budgets.
 /// </summary>
 /// <remarks>
 /// The seed is a small document made here, whose content, forms and annotations are not compressed, so that a mutation falls in
@@ -30,6 +31,7 @@ public sealed class FuzzingContentTests
                 () =>
                 {
                     using var document = new PdfReader(FuzzingTests.ReaderOptions).Open(mutated);
+                    document.Reader.SettleIndex();
                     var blank = new BlankPages(document, new DocumentReads());
 
                     foreach (var page in document.Pages)

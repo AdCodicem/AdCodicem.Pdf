@@ -153,8 +153,10 @@ public interface IPdfDocument : IDisposable
     /// (<see cref="Diagnostics.PdfDiagnosticCode.PagesRepeatsCut"/>); a kid that loops back lists nothing.
     /// </para>
     /// <para>
-    /// The tree is walked when the collection is first read, and again after the document changes: the collection keeps a
-    /// few bytes a page, and each <see cref="PdfPage"/> is made when asked for.
+    /// The tree is walked when the collection is first read, and again after the document changes, or its index is rebuilt: the
+    /// collection keeps a few bytes a page, and each <see cref="PdfPage"/> is made when asked for. A damaged file's index may be
+    /// rebuilt by any read, and is by a save, an edit, a copy of the pages, an assembly or a split, before they read them. It may
+    /// find pages the tree seemed to lack: how many there are, and which page an index names, may change then.
     /// </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
@@ -741,8 +743,8 @@ public interface IPdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Read from the catalog's <c>/Outlines</c> when first asked for, whole, and again after the document changes. The items
-    /// are walked by <c>/First</c> and <c>/Next</c>, to any depth, each kept where it is met first: a loop ends, and what the
+    /// Read from the catalog's <c>/Outlines</c> when first asked for, whole, and again after the document changes, or its index is
+    /// rebuilt. The items are walked by <c>/First</c> and <c>/Next</c>, to any depth, each kept where it is met first: a loop ends, and what the
     /// walk leaves out is reported (<see cref="PdfDiagnosticCode.OutlineItemsIgnored"/>). An item leads where its <c>/Dest</c>
     /// says, or its <c>/A</c> where it has none (<see cref="PdfOutlineTarget"/>); a destination is read as
     /// <see cref="OpenAction"/>'s is, its page an index as the outline is read, which a later edit of the pages does not
@@ -799,6 +801,10 @@ public interface IPdfDocument : IDisposable
     /// element, names none: where one is written in a document that claims PDF/UA-2, which asks for one, the claim is removed
     /// (<see cref="PdfOperationCode.ConformanceClaimRemoved"/>), while an item that leads where it did keeps the element it named.
     /// Each call reports what it makes lose, an earlier one's entries kept.
+    /// </para>
+    /// <para>
+    /// The first edit of a damaged file may have its index rebuilt, and an outline read before lack the items the file lost: to
+    /// edit the outline of such a file, read it once the document was edited or saved.
     /// </para>
     /// <para>
     /// A page is one of the document as its pages stand now. A destination's name and an attachment's are written as given,

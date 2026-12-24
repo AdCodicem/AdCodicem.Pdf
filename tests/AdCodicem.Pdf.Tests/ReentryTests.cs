@@ -465,6 +465,40 @@ public sealed class ReentryTests
         document.GetObject(new PdfObjectId(5)).Should().BeSameAs(PdfNull.Instance, "the refused addition was not recorded");
     }
 
+    [Fact]
+    public void An_edit_started_from_inside_a_rebuild_a_load_set_off_is_refused_and_loses_nothing()
+    {
+        // Page 4 is in an object stream whose count is object 31, which the index misplaces: the rebuild that finds 31 opens the
+        // stream once the load has ended, and not from within it.
+        var file = new HandWrittenFile(version: "1.5");
+        var at = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 9 9] >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R >>"),
+            [30] = file.Object(30, "<< /Type /ObjStm /N 31 0 R /First 4 /Length 35 >>\nstream\n4 0 << /Type /Page /Parent 2 0 R >>\nendstream"),
+        };
+        _ = file.Object(31, "1");
+        at[31] = file.Position + 100_000;
+        file.CompressedCrossReferenceStream(32, 33, number => number == 4 ? (2, 30, 0) : at.TryGetValue(number, out var offset) ? (1, (int)offset, 0) : (0, 0, 0), "/Root 1 0 R");
+        var refused = 0;
+
+        for (var (read, reads) = (0, 1); read < reads; read++)
+        {
+            using var source = new CallbackSource(file.Bytes);
+            using var document = new PdfReader().Open(source, ownsSource: false);
+            reads = 0;
+            source.OnEveryRead = () => refused += reads++ == read && Catch(() => document.Pages.Rotate((PdfPageIndex)0, PdfPageRotation.Clockwise90)) is not null ? 1 : 0;
+
+            _ = document.GetObject(new PdfObjectId(31));
+
+            source.OnEveryRead = null;
+            document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfDictionary>($"the edit was refused in read {read}");
+        }
+
+        refused.Should().BeGreaterThan(1);
+    }
+
     /// <summary>Pages enough that a save reads on past the output's first write, where a gated stream makes it wait.</summary>
     private static byte[] ManyPages()
     {

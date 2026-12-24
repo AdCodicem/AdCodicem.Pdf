@@ -20,7 +20,7 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
 
     /// <summary>
     /// Gets the pages' labels, as the document's <c>/PageLabels</c> number tree gives them, read when first asked for and
-    /// again once the document has changed since: <see cref="PdfPageLabels.None"/> where the document has no tree, or one
+    /// again once the document has changed, or its index was rebuilt, since: <see cref="PdfPageLabels.None"/> where the document has no tree, or one
     /// that gives no page a label.
     /// </summary>
     /// <remarks>

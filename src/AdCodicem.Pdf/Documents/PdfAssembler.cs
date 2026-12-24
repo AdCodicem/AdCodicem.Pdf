@@ -185,6 +185,8 @@ public sealed class PdfAssembler : IPdfAssembler
                 throw new PdfEncryptedException(Text($"Part {p} is encrypted: copying its pages needs the file key to write its strings and streams back, which the library cannot use yet."));
             }
 
+            // Before the pages are listed.
+            PageAssemblyWriter.Settle(document, _monitor);
             var count = document.Pages.Count;
             var pages = Select(part.Options, document, p, _parameter);
 
@@ -473,6 +475,8 @@ public sealed class PdfAssembler : IPdfAssembler
                     parameter);
             }
 
+            // As the analysis did before it counted them.
+            PageAssemblyWriter.Settle(opened.Document, new OperationMonitor(cancellationToken));
             Count(opened.Document, expected, index, parameter);
         }
         catch

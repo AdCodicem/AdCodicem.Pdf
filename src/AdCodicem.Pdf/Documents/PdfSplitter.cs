@@ -95,6 +95,9 @@ public sealed class PdfSplitter : IPdfSplitter
         var monitor = new OperationMonitor(progress, cancellationToken);
         monitor.Start(PdfProgressStage.Analyzing, -1);
 
+        // Before the pages are listed, and any of them told a separator.
+        PageAssemblyWriter.Settle(source, monitor);
+
         if (source.Pages.Count == 0)
         {
             throw new ArgumentException("The document has no page: a split makes parts of one page at least.", nameof(document));
