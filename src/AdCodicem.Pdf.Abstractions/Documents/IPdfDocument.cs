@@ -770,8 +770,8 @@ public interface IPdfDocument : IDisposable
     /// its catalog has no <c>/Collection</c>, whatever files it embeds.
     /// </summary>
     /// <remarks>
-    /// Read when first asked for, and again after the document changes. The members are the files its <c>/EmbeddedFiles</c> name
-    /// tree lists, each an attachment of <see cref="Attachments"/>, whose bytes are read when asked for.
+    /// Read when first asked for, and again after the document changes, or its index is rebuilt. The members are the files its
+    /// <c>/EmbeddedFiles</c> name tree lists, each an attachment of <see cref="Attachments"/>, whose bytes are read when asked for.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted.</exception>

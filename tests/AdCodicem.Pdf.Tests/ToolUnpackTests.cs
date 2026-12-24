@@ -25,6 +25,22 @@ public class ToolUnpackTests
             .And.Contain("  portfolio.member-attached: 2\n");
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void A_member_whose_content_only_a_rebuilt_index_finds_stops_nothing(bool inStream, bool unread)
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, PortfolioFile.FoundOnceRebuilt(inStream, unread), "damaged.pdf");
+        var output = Path.Combine(directory.Path, "volume.pdf");
+
+        var run = ToolRun.Of("unpack", input, "-o", output);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        run.Output.Should().Contain(": attached, neither a PDF nor an image\n").And.Contain(": 1 page\n");
+    }
+
     [Fact]
     public void A_dry_run_shows_the_same_members_and_writes_nothing()
     {
