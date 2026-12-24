@@ -102,7 +102,7 @@ public class ToolOutputTests
     }
 
     /// <summary>Makes a failure as the runtime does: an argument's names a parameter, which no message of the tool shows.</summary>
-    private static Exception Of(Type failure) => (Exception)(failure == typeof(ArgumentOutOfRangeException)
+    internal static Exception Of(Type failure) => (Exception)(failure == typeof(ArgumentOutOfRangeException)
         ? Activator.CreateInstance(failure, "value", "It failed.")
         : Activator.CreateInstance(failure, "It failed."))!;
 

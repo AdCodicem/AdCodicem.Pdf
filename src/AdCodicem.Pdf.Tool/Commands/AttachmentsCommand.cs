@@ -212,7 +212,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
 
         foreach (var (number, target) in targets)
         {
-            written.Add((number, target, Write(listed[number - 1], target)));
+            written.Add((number, target, Write(listed[number - 1].OpenRead, target)));
         }
 
         if (json)
@@ -313,14 +313,15 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         return targets;
     }
 
-    private static long Write(PdfAttachment attachment, string path)
+    /// <summary>Writes what <paramref name="content"/> opens to <paramref name="path"/>, a file made for it and deleted if it cannot be written whole.</summary>
+    internal static long Write(Func<Stream> content, string path)
     {
         FileStream? target = null;
 
         try
         {
             using (target = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
-            using (var source = attachment.OpenRead())
+            using (var source = content())
             {
                 source.CopyTo(target);
                 return target.Length;
