@@ -118,6 +118,9 @@ The format is the one [`outline-1.json`](https://adcodicem.github.io/AdCodicem.P
 ```
 
 - **`page` counts from 1** in JSON, as a reader shows it. `label` is for a person to read: an import ignores it.
+- **A position needs its `fit`**: `top` alone does nothing, since a bookmark without a `fit` shows the whole page. `XYZ` takes `left`,
+  `top` and `zoom`; `FitH` and `FitBH` take `top`; `FitV` and `FitBV` take `left`; `FitR` takes the four sides. What a fit does not take
+  is not written in the document, and `report` does not say so.
 - **An action JSON does not hold** — JavaScript, one that starts a program — is written as its type alone, `action`, and
   comes back as a bookmark that leads nowhere. `report` says so for each.
 - **A bookmark of a tagged document may name an element of its structure**, which JSON marks (`structure`) without holding

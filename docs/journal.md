@@ -7,6 +7,22 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-24 — M07's adversarial review ([#1123], `docs/reviews/M07.md`)
+
+- **30 candidates, 29 kept**: five blind agents and four refuters. 15 fixed with the review, 8 filed under M07 ([#1209] to
+  [#1216]), 5 under M23 ([#1217] to [#1221]), one recorded on [#1044]. M07 waits on its eight.
+- **The two that matter most**: a volume that attaches signed originals keeps a PDF/A-1 claim ([#1209]), and one damaged
+  member can end a whole unpacking on an exception ([#1210]).
+- **The maintainer** moved two findings from M23 to M07 (a page listed twice, [#1214]; an EXIF orientation written as a LONG,
+  [#1215]), and kept a volume's title its first member's: the guide on portfolios now says so.
+- **Tests that covered less than their row**: a remote split by bookmark, the memory of an unpacking, determinism by every
+  strategy of the rows, and 14 fax streams, seven of them masks that `pdfimages` lists under the image they mask.
+- **Docker runs in a cloud session** once `dockerd` is started by hand, but a container has no network: the referee's
+  `apk add` fails and its tests skip. An image tagged `alpine:3.21` with the tools installed through the session's proxy
+  ran them; nothing of that is committed.
+- **A refuter fetched two remote documents** with `curl`, one from a repository outside the session's scope: a brief to an
+  agent must say that the remote corpus is out of bounds.
+
 ## 2026-12-24 — M07's last wave, the second group
 
 - **Insertions prune** ([#1130]): some of another document's pages bring only the resources they use, by default, as an extraction
@@ -7056,3 +7072,10 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1202]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1202
 [#1207]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1207
 [#1208]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1208
+[#1209]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1209
+[#1210]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1210
+[#1214]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1214
+[#1215]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1215
+[#1216]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1216
+[#1217]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1217
+[#1221]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1221

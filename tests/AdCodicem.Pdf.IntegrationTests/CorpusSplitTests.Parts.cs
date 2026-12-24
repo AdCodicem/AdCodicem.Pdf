@@ -39,18 +39,30 @@ public partial class CorpusSplitTests
     }
 
     /// <summary>
-    /// The operation the first of the "Every split above" rows asks for, on each document a split of this file reads: two
-    /// readings, two plans, the same names and the same bytes.
+    /// The operation the first of the "Every split above" rows asks for, on each document the rows split and by the strategy
+    /// they split it: two readings, two plans, the same names and the same bytes.
     /// </summary>
-    [Theory]
-    [InlineData("vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf", 0)]
-    [InlineData("vendor/fr-licence-ouverte/pdfmaker-acrobat-cerfa-12156-form.pdf", 1)]
-    [InlineData("vendor/pdf-association/indesign13-pdfua1-german-book-chapter.pdf", 4)]
-    [InlineData("documents/stress/reportlab-journal-1000-pages.pdf", 300)]
-    public void Splitting_is_deterministic(string file, int pagesPerPart)
+    public static TheoryData<string, PdfSplitStrategy> EverySplit => new()
     {
-        var strategy = pagesPerPart == 0 ? (PdfSplitStrategy)PdfSplitStrategy.ByLabels() : PdfSplitStrategy.ByPageCount(pagesPerPart);
+        { "vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf", PdfSplitStrategy.ByLabels() },
+        { "vendor/fr-licence-ouverte/pdfmaker-acrobat-cerfa-12156-form.pdf", PdfSplitStrategy.ByPageCount(1) },
+        { "vendor/pdf-association/indesign13-pdfua1-german-book-chapter.pdf", PdfSplitStrategy.ByPageCount(4) },
+        { "documents/stress/reportlab-journal-1000-pages.pdf", PdfSplitStrategy.ByPageCount(300) },
+        { "documents/stress/reportlab-journal-1000-pages.pdf", PdfSplitStrategy.BySize(128 * 1024) },
+        { "documents/stress/reportlab-journal-1000-pages.pdf", PdfSplitStrategy.BySize(256 * 1024) },
+        { "documents/scan/qpdf-scan-batch-blank-separators.pdf", PdfSplitStrategy.BySeparator() },
+        { Word9, PdfSplitStrategy.ByOutline() },
+        { InDesign, PdfSplitStrategy.ByOutline() },
+        { "vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf", PdfSplitStrategy.ByOutline() },
+        { "vendor/opf-format-corpus/pdfmaker7-powerpoint-va-cancer-database-course.pdf", PdfSplitStrategy.ByOutline() },
+        { "vendor/opf-format-corpus/pdfmaker707-word-law-library-iraq-legal-history.pdf", PdfSplitStrategy.ByOutline() },
+        { "vendor/eu-publications/3heights-eu-consolidated-regulation-2026.pdf", PdfSplitStrategy.ByOutline() },
+    };
 
+    [Theory]
+    [MemberData(nameof(EverySplit), DisableDiscoveryEnumeration = true)]
+    public void Splitting_is_deterministic(string file, PdfSplitStrategy strategy)
+    {
         var first = Split(file, strategy, "first");
         var second = Split(file, strategy, "second");
 

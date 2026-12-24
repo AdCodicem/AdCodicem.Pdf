@@ -369,10 +369,11 @@ public static class PdfServiceCollectionExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="configuration">
     /// The section whose keys name properties of <see cref="PdfSplitOptions"/>: <c>FileNames</c>, the pattern of the names, and
-    /// the names of the values of <c>Attachments</c>, <c>SignedParts</c>, <c>CertifiedParts</c> and <c>Structure</c>. The
-    /// strategy, the page labels and the save options belong to the documents an application makes rather than to its
-    /// configuration: code sets them, through <see cref="PdfServicesBuilder.ConfigureSplitter"/>, a callback given to this
-    /// method's overload or the options given whole. A key missing leaves its option as it was.
+    /// the names of the values of <c>Attachments</c>, <c>FrontMatter</c>, <c>CrossPartLinks</c>, <c>Separators</c>,
+    /// <c>SignedParts</c>, <c>CertifiedParts</c> and <c>Structure</c>. The strategy, the page labels and the save options belong
+    /// to the documents an application makes rather than to its configuration: code sets them, through
+    /// <see cref="PdfServicesBuilder.ConfigureSplitter"/>, a callback given to this method's overload or the options given
+    /// whole. A key missing leaves its option as it was.
     /// </param>
     /// <returns>The service collection, to chain another call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configuration"/> is null.</exception>

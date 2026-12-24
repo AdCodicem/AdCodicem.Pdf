@@ -146,6 +146,14 @@ var unpacker = new PdfUnpacker(options => options
     .AssembleWith(assembly => assembly.NestFields().KeepStructure()));
 ```
 
+The volume takes the document information of its first part, so it bears the title and the author of its first member, not the
+portfolio's; the report does not say so. Give its own, or the portfolio's:
+
+```csharp
+var unpacker = new PdfUnpacker(options => options
+    .AssembleWith(assembly => assembly.DescribedBy(information => information.Titled("Case file 2026-118"))));
+```
+
 ## Unpack untrusted portfolios
 
 Three guards bound what a portfolio can ask for, on by default: how deep portfolios nest, how many members are unpacked —

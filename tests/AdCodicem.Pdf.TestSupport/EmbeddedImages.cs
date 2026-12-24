@@ -18,7 +18,8 @@ public sealed record EmbeddedImage(string Name, byte[] Bytes, int? Width, int? H
 /// <param name="Bytes">The stream's bytes, the file's one strip.</param>
 /// <param name="Tiff">The TIFF file.</param>
 /// <param name="Group">3 or 4, the group of the coding.</param>
-public sealed record EmbeddedFax(string Name, string File, int Number, byte[] Bytes, byte[] Tiff, int Group);
+/// <param name="Masks">The number of an image whose <c>/Mask</c> the stream is; null where it is an image of its own.</param>
+public sealed record EmbeddedFax(string Name, string File, int Number, byte[] Bytes, byte[] Tiff, int Group, int? Masks);
 
 /// <summary>
 /// The JPEG and JPEG 2000 files the documents of the corpus hold in their image streams (<c>docs/milestones/M07.md</c>,
@@ -52,6 +53,15 @@ public static class EmbeddedImages
     public static IEnumerable<EmbeddedFax> Faxes(string file)
     {
         using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
+        var masked = new Dictionary<int, int>();
+
+        foreach (var number in document.ObjectNumbers.Order())
+        {
+            if ((document.GetObject(number) as PdfStream)?.Dictionary.GetRaw(PdfName.Get("Mask")) is PdfReference mask)
+            {
+                _ = masked.TryAdd(mask.Id.Number, number);
+            }
+        }
 
         foreach (var number in document.ObjectNumbers.Order())
         {
@@ -82,7 +92,14 @@ public static class EmbeddedImages
                 TiffFile.Longs(279, data.Length),
                 TiffFile.Longs(292, k > 0 ? 1 : 0));
 
-            yield return new EmbeddedFax($"{Path.GetFileNameWithoutExtension(file)}-{number}", file, number, data, tiff.ToArray(), k < 0 ? 4 : 3);
+            yield return new EmbeddedFax(
+                $"{Path.GetFileNameWithoutExtension(file)}-{number}",
+                file,
+                number,
+                data,
+                tiff.ToArray(),
+                k < 0 ? 4 : 3,
+                masked.TryGetValue(number, out var image) ? image : null);
         }
     }
 

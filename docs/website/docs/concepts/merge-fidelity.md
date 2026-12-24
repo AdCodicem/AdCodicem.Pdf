@@ -120,15 +120,15 @@ identifiers two parts use differently renamed. Where a part's language differs f
 so, and no text loses its language. An untagged part among tagged ones leaves its content outside the structure, which
 the report says, and a PDF/UA claim does not survive it.
 
+## What a portfolio given as a part carries
+
+A portfolio given as a part carries its own pages alone; [unpacking it](../guides/portfolios.md) makes a volume of its members.
+
 ## What later milestones add
 
 An assembly copies pages and merges what documents hold; it changes nothing a page shows, and some structures wait for
 later milestones.
 
-- [M07](/project/milestones/M07) completes the work on a case file's pages: splitting a volume, the full grammar of page
-  selection, editing bookmarks, resources no page uses pruned, and images made into
-  pages. A portfolio given as a part carries its own pages alone;
-  [unpacking it](../guides/portfolios.md) makes a volume of its members.
 - [M09](/project/milestones/M09) acts on what pages show: stamps, headers and footers, page numbers and Bates numbers
   printed on the pages, overlays, several pages to a sheet, rotation flattened, pages fitted to a size. A case file's
   continuous numbering is printed then; until it is, the labels a viewer shows carry it.

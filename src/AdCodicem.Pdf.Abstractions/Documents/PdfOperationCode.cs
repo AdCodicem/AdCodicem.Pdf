@@ -706,18 +706,22 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A link made internal, as <see cref="LinkMadeInternal"/> has it, named a page the volume does not hold, or a named
-    /// destination its part does not: it leads to the part's first page.
+    /// destination its part does not: it leads to the part's first page. An action run after another, or by an event, that does
+    /// so has no entry either.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode LinkDestinationMissing = Known(PdfOperationCodes.LinkDestinationMissing);
 
-    /// <summary>A link, another annotation, or a bookmark, opens a file whose name several files have, parts or members of a portfolio left attached: it is left as it is.</summary>
+    /// <summary>
+    /// A link, another annotation, or a bookmark, opens a file whose name several files have, parts or members of a portfolio left
+    /// attached: it is left as it is. An action run after another, or by an event, that does so has no entry.
+    /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode LinkAmbiguous = Known(PdfOperationCodes.LinkAmbiguous);
 
     /// <summary>
     /// A link, another annotation, or a bookmark, opens a PDF file that is none of the parts: it is left as it is
-    /// (<see cref="PdfUnresolvedPieceLinks.Keep"/>).
+    /// (<see cref="PdfUnresolvedPieceLinks.Keep"/>). An action run after another, or by an event, that does so has no entry.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode LinkUnresolved = Known(PdfOperationCodes.LinkUnresolved);

@@ -56,7 +56,9 @@ two parts have is ambiguous even where whole paths are compared, since the link 
 a member of a portfolio left attached both have. Where it became none, the link is kept, even when unresolved links are removed,
 since the volume may carry the attachment.
 
-Links, buttons and bookmarks are treated alike, and so is an action run after another.
+Links, buttons and bookmarks are treated alike. An action run after another, or by an event such as the document's opening, is led
+into the volume by the same rules, but the report says nothing of it: neither that it was, nor that its place is missing, nor that
+its file is unknown or ambiguous.
 
 ## Where the link leads
 
@@ -73,7 +75,8 @@ Links, buttons and bookmarks are treated alike, and so is an action run after an
   the page was read from the name.
 
 A link to a PDF file that is none of the parts is kept, since the file may travel beside the volume, and reported
-(`link.unresolved`). `LinkPieces(unresolved: PdfUnresolvedPieceLinks.Remove)` removes such a link instead; a bookmark or a
+(`link.unresolved`). So is a link whose address escapes the name in an older encoding than UTF-8, as `pi%E8ce.pdf` does for
+`pièce.pdf`: the address does not say which encoding, so the name is not guessed. `LinkPieces(unresolved: PdfUnresolvedPieceLinks.Remove)` removes such a link instead; a bookmark or a
 button that opens the file stays.
 
 [Assembly report codes](../reference/assembly-report-codes.md#codes-a-merge-reports) lists the four codes.
