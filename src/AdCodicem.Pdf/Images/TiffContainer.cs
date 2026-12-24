@@ -846,7 +846,7 @@ internal sealed class TiffContainer
         !rewritten ? null
         : _rewrites ? how
         : throw new PdfImageException(
-            PdfImageFault.Unsupported, $"The TIFF file cannot be held in a PDF as it is, and {nameof(PdfImagePageOptions)}.{nameof(PdfImagePageOptions.AllowLosslessRewrites)} is false: {how} once written.");
+            PdfImageFault.RewriteRefused, $"The TIFF file cannot be held in a PDF as it is, and {nameof(PdfImagePageOptions)}.{nameof(PdfImagePageOptions.AllowLosslessRewrites)} is false: {how} once written.");
 
     /// <summary>
     /// Counts <paramref name="length"/> bytes of the file taken by one more piece of data. The pieces of a sound file take no more
