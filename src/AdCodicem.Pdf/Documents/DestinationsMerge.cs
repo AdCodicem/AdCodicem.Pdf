@@ -84,7 +84,8 @@ internal sealed class DestinationsMerge : CatalogMerge
 
     /// <summary>
     /// Gets why the output does not keep a PDF/UA-2 claim: a destination made for another part's links names no structure
-    /// element, or one the caller's outline leads to; null where none does. Known once every part is collected.
+    /// element, or what the merge writes leads to a page without one — the bookmark of a part's title, one of the caller's
+    /// outline, the opening given —; null where none does. Known once every part is collected.
     /// </summary>
     public string? PdfUA2Break { get; private set; }
 
@@ -245,12 +246,15 @@ internal sealed class DestinationsMerge : CatalogMerge
             if (output.Settings.Outline is { } outline)
             {
                 _own = new OwnOutline(outline, output);
-                PdfUA2Break = _own.Page is { } page ? OutlineEditor.Unstructured(page) : null;
             }
             else
             {
                 _outlines.Link(output);
             }
+
+            PdfUA2Break = (_own is null ? _outlines.Page : _own.Page) is { } page ? OutlineEditor.Unstructured(page)
+                : output.Settings.OpenAction?.Destination is { } opening ? string.Create(CultureInfo.InvariantCulture, $"the opening given leads to page {opening.Page.Value}, and names no structure element there (ISO 14289-2, 8.8)")
+                : null;
         }
 
         var map = _maps[part.Source.Index];

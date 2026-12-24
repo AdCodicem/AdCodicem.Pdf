@@ -174,7 +174,8 @@ public sealed record PdfAssemblyOptions
     /// The value is a <see cref="PdfOpenAction"/>, what <see cref="IPdfDocument.OpenAction"/> reads, so that a document's
     /// destination can be given again; an action it reads is the base part's alone, carried as it is. The page is checked
     /// against the plan given to <see cref="IPdfAssembler.Write"/> or <see cref="IPdfAssembler.WriteAsync"/>, which refuse a
-    /// page past the last before anything is read or written.
+    /// page past the last before anything is read or written. It names no structure element, which breaks a PDF/UA-2 claim: the
+    /// claim is then removed (<see cref="PdfOperationCode.ConformanceClaimRemoved"/>).
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The value runs an action, which is the base part's to carry, not one a caller sets; or it opens at a

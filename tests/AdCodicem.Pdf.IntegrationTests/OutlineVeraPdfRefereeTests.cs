@@ -49,4 +49,27 @@ public class OutlineVeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutput 
             (await _veraPdf.FailedUaRulesAsync(put, part: 2)).Keys.Should().BeEquivalentTo(claimed ? [] : (string[])["5-1", "8.8-1"], "5-1 is the claim, which was taken out");
         }
     }
+
+    [Theory]
+    [InlineData("title")]
+    [InlineData("opening")]
+    [InlineData("neither")]
+    public async Task An_assembly_drops_the_claim_its_own_bookmark_or_opening_breaks(string given)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var token = TestContext.Current.CancellationToken;
+        using var document = new PdfReader().Open(PdfUA2Document.Build(), cancellationToken: token);
+        var assembler = new PdfAssembler(new PdfAssemblyOptions { OpenAction = given == "opening" ? new PdfOpenAction(new PdfDestination((PdfPageIndex)1)) : null });
+        var part = PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { Title = given == "title" ? "Part" : null });
+        var path = output.PathOf($"ua2-assembly-{given}.pdf");
+        PdfOperationReport report;
+
+        await using (var stream = File.Create(path))
+        {
+            report = await assembler.WriteAsync(assembler.Analyze([part], cancellationToken: token), stream, cancellationToken: token);
+        }
+
+        report.Entries.Select(entry => entry.Code).Should().Equal(given == "neither" ? [] : [PdfOperationCode.ConformanceClaimRemoved]);
+        (await _veraPdf.FailedUaRulesAsync(path, part: 2)).Keys.Should().BeEquivalentTo(given == "neither" ? [] : (string[])["5-1", "8.8-1"], "5-1 is the claim, which was taken out");
+    }
 }
