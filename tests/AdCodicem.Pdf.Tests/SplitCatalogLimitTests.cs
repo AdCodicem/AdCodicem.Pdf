@@ -149,7 +149,8 @@ public class SplitCatalogLimitTests
     {
         var (catalog, objects) = Catalog(list);
         using var document = Open(catalog, Bound, objects);
-        var splitter = new PdfSplitter();
+        // The pages draw nothing: what they list is carried all the same.
+        var splitter = new PdfSplitter(split => split.KeepUnusedResources());
 
         // What the catalog itself holds, the analysis reads for each part too, and refuses first.
         var thrown = FluentActions.Invoking(() => splitter.Write(splitter.Analyze(document), PdfSplitOutput.To(_ => new MemoryStream())))
@@ -171,7 +172,7 @@ public class SplitCatalogLimitTests
         // By size, each of four parts measured reads the list, and one part of all the pages reads it once.
         var (catalog, objects) = Catalog(list);
         using var document = Open(catalog, 3 * Many, objects);
-        var splitter = new PdfSplitter(options => options.SplitBySize(most));
+        var splitter = new PdfSplitter(options => options.SplitBySize(most).KeepUnusedResources()); // No page draws the image.
 
         var analyze = FluentActions.Invoking(() => splitter.Analyze(document));
 

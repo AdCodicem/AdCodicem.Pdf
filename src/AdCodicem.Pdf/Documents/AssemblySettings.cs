@@ -47,6 +47,12 @@ internal sealed record AssemblySettings
     public bool Deduplicate { get; init; } = true;
 
     /// <summary>
+    /// Gets which parts are copied without the resources their pages do not use (<see cref="PdfResourceUsage"/>): none by
+    /// default, <see cref="PdfSaveOptions.PruneResources"/> deciding for an extraction and an assembly.
+    /// </summary>
+    public ResourcePruning Pruning { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether the parts' document-level files are carried (<see cref="AttachmentsMerge"/>): true by
     /// default; false leaves them out, as a split does of the parts its options say, and a page's own files still follow it.
     /// </summary>
@@ -124,8 +130,12 @@ internal sealed record AssemblySettings
 
     /// <summary>
     /// Gives the settings of a copy of pages under <paramref name="options"/>: the defaults, a certified part copied when
-    /// <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is set, as a page edit saved on it would be.
+    /// <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is set, as a page edit saved on it would be, and the resources
+    /// the pages do not use left out unless <see cref="PdfSaveOptions.PruneResources"/> is not.
     /// </summary>
-    public static AssemblySettings For(PdfSaveOptions? options) =>
-        options is { AllowInvalidatingSignatures: true } ? Default with { CertifiedParts = PdfCertifiedPartPolicy.Insist } : Default;
+    public static AssemblySettings For(PdfSaveOptions? options) => Default with
+    {
+        CertifiedParts = options is { AllowInvalidatingSignatures: true } ? PdfCertifiedPartPolicy.Insist : PdfCertifiedPartPolicy.Refuse,
+        Pruning = options is { PruneResources: false } ? ResourcePruning.None : ResourcePruning.Every,
+    };
 }

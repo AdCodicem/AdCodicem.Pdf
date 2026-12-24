@@ -33,6 +33,8 @@ public sealed class PdfSplitOptionsBuilderTests() : OptionsBuilderTests<PdfSplit
     new("RefuseSignedParts", builder => builder.RefuseSignedParts(), options => options with { SignedParts = PdfSignedPartPolicy.Refuse }),
     new("RefuseCertifiedParts", builder => builder.RefuseCertifiedParts(), options => options with { CertifiedParts = PdfCertifiedPartPolicy.Refuse }),
     new("TakeCertifiedParts", builder => builder.TakeCertifiedParts(), options => options with { CertifiedParts = PdfCertifiedPartPolicy.Insist }),
+    new("PruneResources", builder => builder.PruneResources(), options => options with { SaveOptions = options.SaveOptions with { PruneResources = true } }),
+    new("KeepUnusedResources", builder => builder.KeepUnusedResources(), options => options with { SaveOptions = options.SaveOptions with { PruneResources = false } }),
     new("SaveWith", builder => builder.SaveWith(save => save.WritePdf20()), options => options with { SaveOptions = options.SaveOptions with { Version = PdfOutputVersion.Pdf20 } }))
 {
     private static bool IsFirst(PdfPage page) => page.Index == 0;

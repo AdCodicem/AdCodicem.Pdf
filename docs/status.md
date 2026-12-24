@@ -15,12 +15,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   - **On `main`**: page selection and collation ([#1110]), the splits by ranges, page count and labels ([#1112]), by
     bookmark, with the links across parts ([#1113]), and by file size and separator pages ([#1114]), outlines and their JSON
     ([#1115]), the links between pieces ([#1116]), the corpus's formats beyond PDF ([#1117]), image pages for JPEG and
-    JPEG 2000 ([#1118]), TIFF ([#1119]) and PNG ([#1120]), portfolios ([#1121]), and the signature values a copy still
-    carried ([#925], [#1014]). One index of the catalog serves all the parts of a split ([#1151]). `adpdf` has `images`,
-    `collate`, `outline`, `split` and `unpack`.
-  - **In flight**, for a second group: pruning ([#1111]) and what it settles for pages inserted in place ([#1130]), a page
-    cut by the end of the file taken for a separator ([#1193]), and the rest of the tool's options ([#1122]), with what `-o`
-    does to a file that exists ([#1196]) and to a pipe or a device ([#1189]).
+    JPEG 2000 ([#1118]), TIFF ([#1119]) and PNG ([#1120]), portfolios ([#1121]), the pruning of what copied pages do not use
+    ([#1111]), and the signature values a copy still carried ([#925], [#1014]). One index of the catalog serves all the parts
+    of a split ([#1151]). `adpdf` has `images`, `collate`, `outline`, `split` and `unpack`.
+  - **In flight**, for a second group: the pruning of pages inserted in place ([#1130]), a page cut by the end of the file
+    taken for a separator ([#1193]), and the rest of the tool's options ([#1122]), with what `-o` does to a file that exists
+    ([#1196]) and to a pipe or a device ([#1189]).
   - **Left open until the last slice is in**: the builders of M07's own options ([#1126]) and the last bare nulls of the
     internal code ([#1140]).
   - Then the adversarial review ([#1123]), in a session of its own, whose triage the maintainer sees first.

@@ -840,6 +840,14 @@ internal static class PageAssemblyWriter
                         Profiles = profiles,
                         Deduplicate = built.Settings.Deduplicate,
                     };
+
+                    if (built.Settings.Pruning == ResourcePruning.Every ||
+                        (built.Settings.Pruning == ResourcePruning.Partial && pages.Length < list.Count))
+                    {
+                        document.Reader.CountReloads();
+                        copier.Resources = new PdfResourceUsage(copier, document.Catalog?.GetRaw(PdfName.Get("AcroForm")) ?? PdfNull.Instance, document.Reader.Guard, entries, several ? p : null, built.Settings.Reads);
+                    }
+
                     var associated = signatures.Prepare(p, copier, writer);
                     var firstPage = written;
                     var part = new CatalogPart(sources[p], copier, buffer);

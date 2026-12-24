@@ -199,7 +199,9 @@ assembler made under looser ones is refused before a byte is written. A write th
 in the output, which is no document.
 
 The pages follow one another under a balanced page tree, each keeping what it inherited; a resource two parts share in
-equal copies is written once, unless `Deduplicate` is false. `PdfAssemblyOptions.SaveOptions` set the version, the cross-reference format and the object
+equal copies is written once, unless `Deduplicate` is false. A part that takes some of its document's pages leaves behind
+the resources those pages do not use, unless `SaveOptions.PruneResources` is false; a part that takes them all is copied as
+it is. `PdfAssemblyOptions.SaveOptions` set the version, the cross-reference format and the object
 streams; the same parts and options write the same bytes.
 
 No signature of a part survives into the document written, which is new bytes: each is left out and reported. A

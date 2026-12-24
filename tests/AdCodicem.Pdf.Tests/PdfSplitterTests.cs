@@ -62,6 +62,71 @@ public class PdfSplitterTests
             .Should().Throw<ArgumentException>().WithMessage("Part 0 takes page 1, a page object its tree lists twice*").WithParameterName("document");
     }
 
+    [Theory]
+    [InlineData(true, "A", "B")]
+    [InlineData(false, "A B", "A B")]
+    public void Each_part_leaves_behind_the_resources_its_pages_do_not_use(bool prune, string first, string second)
+    {
+        using var document = Sharing(PdfReaderLimits.Default);
+        var splitter = new PdfSplitter(split => _ = prune ? split : split.KeepUnusedResources());
+
+        var parts = Write(splitter, splitter.Analyze(document));
+
+        parts.Select(Fonts).Should().Equal(first, second);
+        parts.ForEach(part => part.Dispose());
+    }
+
+    [Fact]
+    public void The_parts_of_a_split_share_the_bound_on_what_finding_their_resources_takes()
+    {
+        // The bound lets the first page's content be read, not the second's.
+        using var document = Sharing(new PdfReaderLimits { MaxContentCheckLength = 60_000 });
+        var splitter = new PdfSplitter();
+        var streams = new List<MemoryStream>();
+
+        var result = splitter.Write(splitter.Analyze(document), PdfSplitOutput.To(_ => Keep(streams)));
+
+        var parts = Open(streams);
+        parts.Select(Fonts).Should().Equal("A", "A B");
+        result.Parts.Select(part => part.Report.Count(PdfOperationCode.ResourcesKept)).Should().Equal(0, 1);
+        document.Diagnostics.Count(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck).Should().Be(1);
+        parts.ForEach(part => part.Dispose());
+    }
+
+    [Fact]
+    public void A_bound_one_part_spent_is_reported_once_and_stops_the_search_of_the_parts_after_it()
+    {
+        using var document = Sharing(new PdfReaderLimits { MaxContentCheckLength = 1_000 });
+        var splitter = new PdfSplitter();
+        var streams = new List<MemoryStream>();
+
+        var result = splitter.Write(splitter.Analyze(document), PdfSplitOutput.To(_ => Keep(streams)));
+
+        result.Parts.Select(part => part.Report.Count(PdfOperationCode.ResourcesKept)).Should().Equal(1, 1);
+        document.Diagnostics.Count(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck).Should().Be(1);
+    }
+
+    /// <summary>Two pages that share one list of two fonts, each using its own.</summary>
+    private static PdfDocument Sharing(PdfReaderLimits limits)
+    {
+        const string Page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Resources 7 0 R /Contents ";
+        const string Font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+            .WithObject(3, Page + "5 0 R >>")
+            .WithObject(4, Page + "6 0 R >>")
+            .Stream(5, string.Empty, "/A 1 Tf" + new string(' ', 40_000))
+            .Stream(6, string.Empty, "/B 1 Tf" + new string(' ', 40_000))
+            .WithObject(7, "<< /Font << /A 8 0 R /B 9 0 R >> >>")
+            .WithObject(8, Font)
+            .WithObject(9, Font);
+        return new PdfReader(new PdfReaderOptions { Limits = limits }).Open(builder.BuildClassic(rootNumber: 1));
+    }
+
+    private static string Fonts(PdfDocument part) =>
+        string.Join(' ', part.Pages[(PdfPageIndex)0].Resources!.GetDictionary(PdfName.Font)!.Select(entry => entry.Key.Value));
+
     [Fact]
     public void Each_page_is_a_part_by_default()
     {

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -36,6 +37,148 @@ public class SplitBySizeTests
         lengths.Select((length, part) => (length, part)).Where(entry => entry.length > most).Select(entry => entry.part).Should().Equal(over);
         over.Should().AllSatisfy(part => plan.Parts[part].Pages.Should().ContainSingle());
         splitter.Analyze(document).Parts.Select(part => part.Pages.Count).Should().Equal(plan.Parts.Select(part => part.Pages.Count));
+    }
+
+    [Theory]
+    [InlineData(458_010, 108_719, true)]
+    [InlineData(918_466, 163_079, true)]
+    [InlineData(1_300_639, 163_079, true)]
+    [InlineData(2_000, 163_079, false)]
+    public void A_part_measured_with_the_resources_a_guard_kept_is_written_with_them(int limit, int most, bool within)
+    {
+        // A page pruned has resources of its own, where those kept are shared: a part pruned further than when it was measured
+        // could be longer than the bound.
+        var reader = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = limit } });
+        using var document = reader.Open(Corpus.PathOf("vendor/lu-legilux/fop22-legilux-memorial-seal-renewed-timestamps.pdf"));
+        var splitter = new PdfSplitter(options => options.SplitBySize(most).TakeCertifiedParts());
+
+        var plan = splitter.Analyze(document);
+        var reached = document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitContentCheck);
+        var result = splitter.Write(plan, PdfSplitOutput.To(_ => new MemoryStream()));
+
+        reached.Should().Be(1);
+        document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitContentCheck).Should().Be(1, "the write has no search left to bound");
+        result.Parts.Should().OnlyContain(part => part.BytesWritten <= most);
+        result.Parts[^1].Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept)
+            .Which.Message.Should().Contain("as much as PdfReaderLimits.MaxContentCheckLength lets it");
+
+        // Each part stops at the page its measure stopped at.
+        var stops = ((PdfSplitPlan)plan).PruneUntil.Select(extent => extent!.Pages).ToList();
+        stops.Exists(pages => pages is > 0 and < int.MaxValue).Should().Be(within, "the bound is spent within a part, or before the first page");
+        result.Parts.Select(part => (int?)part.Report.Entries.SingleOrDefault(entry => entry.Code == PdfOperationCode.ResourcesKept)?.PageIndex ?? int.MaxValue).Should().Equal(stops);
+    }
+
+    [Theory]
+    [InlineData(300_000, false)] // The title alone, past what the writer holds back, is longer than a part may be: the measure stops there.
+    [InlineData(10, true)] // The splitter that analyzes keeps the resources.
+    public void A_page_whose_measure_searched_nothing_is_searched_within_a_bound(int title, bool kept)
+    {
+        // The page's content decodes to 128 MB.
+        using var data = new MemoryStream();
+
+        using (var deflate = new ZLibStream(data, CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            deflate.Write(Enumerable.Repeat((byte)' ', 1 << 20).ToArray());
+        }
+
+        var content = Convert.ToHexString(data.ToArray());
+        var file = $"""
+            %PDF-1.7
+            1 0 obj
+            << /Type /Catalog /Pages 2 0 R >>
+            endobj
+            2 0 obj
+            << /Type /Pages /Count 1 /MediaBox [0 0 9 9] /Kids [3 0 R] >>
+            endobj
+            3 0 obj
+            << /Type /Page /Parent 2 0 R /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Courier >> >> >> /Contents [{string.Concat(Enumerable.Repeat("4 0 R ", 128))}] >>
+            endobj
+            4 0 obj
+            << /Filter [/ASCIIHexDecode /FlateDecode] /Length {content.Length} >>
+            stream
+            {content}
+            endstream
+            endobj
+            5 0 obj
+            << /Title ({new string('a', title)}) >>
+            endobj
+            trailer
+            << /Root 1 0 R /Info 5 0 R /Size 6 >>
+            %%EOF
+            """.ReplaceLineEndings("\n");
+        var reader = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 4 << 20 } });
+        using var document = reader.Open(Encoding.ASCII.GetBytes(file));
+        var splitter = new PdfSplitter(options => options.SplitBySize(100_000));
+
+        var plan = (kept ? new PdfSplitter(options => options.SplitBySize(100_000).KeepUnusedResources()) : splitter).Analyze(document);
+        var before = document.Reader.Guard.Decoded;
+        var result = splitter.Write(plan, PdfSplitOutput.To(_ => new MemoryStream()));
+
+        plan.Report.Contains(PdfOperationCode.SplitPageOverSize).Should().Be(!kept);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitContentCheck);
+        result.Parts.Should().ContainSingle().Which.Report.Contains(PdfOperationCode.ResourcesKept).Should().BeTrue();
+        (document.Reader.Guard.Decoded - before).Should().BeLessThan(32 << 20, "twice the bound is 8 MB, which is decoded more than once");
+    }
+
+    [Theory]
+    [InlineData(1_000_000, false, true)]
+    [InlineData(1_000_000, true, false)]
+    [InlineData(500_000, true, true)]
+    public void A_part_measured_is_written_within_twice_the_bound(int limit, bool measured, bool kept)
+    {
+        // The search takes some 1,470,000 bytes: more than the bound, and less than twice that.
+        var reader = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = limit } });
+        using var document = (PdfDocument)reader.Open(Corpus.PathOf("vendor/lu-legilux/fop22-legilux-memorial-seal-renewed-timestamps.pdf"));
+        var options = new PdfSaveOptions { AllowInvalidatingSignatures = true };
+        var reads = new DocumentReads { PruneUntil = measured ? PruneExtent.Whole : null };
+
+        var written = PageAssemblyWriter.Write(
+            [new(document, [.. Enumerable.Range(0, document.Pages.Count)])],
+            new MemoryStream(),
+            options,
+            new OperationMonitor(null, TestContext.Current.CancellationToken),
+            AssemblySettings.For(options) with { Reads = reads });
+
+        written.Report.Contains(PdfOperationCode.ResourcesKept).Should().Be(kept);
+    }
+
+    [Fact]
+    public void What_ends_the_search_of_a_part_ends_no_other()
+    {
+        // The first page draws a form that does not decode.
+        var file = new StringBuilder("%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 3 /MediaBox [0 0 9 9] /Kids [3 0 R 4 0 R 5 0 R] >>\nendobj\n");
+
+        for (var page = 0; page < 3; page++)
+        {
+            _ = file.Append(page + 3).Append(" 0 obj\n<< /Type /Page /Parent 2 0 R /Contents ").Append(page == 0 ? 6 : 7)
+                .Append(" 0 R /Resources << /XObject << /X 8 0 R >> /Font << /F 9 0 R >> >> >>\nendobj\n");
+        }
+
+        _ = file.Append("6 0 obj\n<< /Length 5 >>\nstream\n/X Do\nendstream\nendobj\n7 0 obj\n<< /Length 1 >>\nstream\nn\nendstream\nendobj\n")
+            .Append("8 0 obj\n<< /Type /XObject /Subtype /Form /BBox [0 0 9 9] /Filter /FlateDecode /Length 4 >>\nstream\nnone\nendstream\nendobj\n")
+            .Append("9 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj\ntrailer\n<< /Root 1 0 R /Size 10 >>\n%%EOF\n");
+        using var document = new PdfReader().Open(Encoding.ASCII.GetBytes(file.ToString()));
+        var splitter = new PdfSplitter(options => options.SplitBySize(1));
+
+        var result = splitter.Write(splitter.Analyze(document), PdfSplitOutput.To(_ => new MemoryStream()));
+
+        result.Parts.Select(part => part.Report.Contains(PdfOperationCode.ResourcesKept)).Should().Equal(true, false, false);
+    }
+
+    [Fact]
+    public void A_part_measured_without_the_resources_its_pages_do_not_use_is_written_without_them()
+    {
+        using var document = new PdfReader().Open(Corpus.PathOf("vendor/lu-legilux/fop22-legilux-memorial-seal-renewed-timestamps.pdf"));
+        var pruned = new PdfSplitter(options => options.SplitBySize(100_000).TakeCertifiedParts());
+        var kept = new PdfSplitter(options => options.SplitBySize(100_000).TakeCertifiedParts().KeepUnusedResources());
+
+        var fewer = pruned.Analyze(document);
+        var more = kept.Analyze(document);
+        var result = pruned.Write(fewer, PdfSplitOutput.To(_ => new MemoryStream()));
+
+        fewer.Parts.Should().HaveCountLessThan(more.Parts.Count);
+        result.Parts.Should().OnlyContain(part => part.BytesWritten <= 100_000 && !part.Report.Contains(PdfOperationCode.ResourcesKept));
+        Lengths(kept, more).Should().OnlyContain(length => length <= 100_000);
     }
 
     [Theory]
@@ -78,7 +221,7 @@ public class SplitBySizeTests
         using var document = new PdfReader().Open(source, ownsSource: false);
         opened = true;
 
-        FluentActions.Invoking(() => new PdfSplitter(options => options.SplitBySize(150_000)).Analyze(document))
+        FluentActions.Invoking(() => new PdfSplitter(options => options.SplitBySize(150_000).KeepUnusedResources()).Analyze(document))
             .Should().Throw<IOException>().WithMessage("The disk is gone.");
     }
 

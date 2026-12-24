@@ -103,6 +103,25 @@ internal static class FlateFilter
         int maxLength,
         PdfLimitGuard.DecodingCount? count = null)
     {
+        var before = count?.Inflated ?? 0;
+        var read = TryRead(data, discard, out decoded, out length, out repaired, out ending, out faultAt, out edit, out limited, maxLength, count);
+        count?.AddRepeated(count.Inflated - before - data.Length - length);
+        return read;
+    }
+
+    private static bool TryRead(
+        ReadOnlyMemory<byte> data,
+        bool discard,
+        out byte[] decoded,
+        out int length,
+        out bool repaired,
+        out FlateEnding ending,
+        out int faultAt,
+        out LineEndingEdit edit,
+        out bool limited,
+        int maxLength,
+        PdfLimitGuard.DecodingCount? count)
+    {
         length = 0;
         repaired = false;
         ending = FlateEnding.Whole;

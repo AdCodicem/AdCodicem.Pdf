@@ -37,6 +37,9 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
     signature-dictionaries PATH...
                        for each document, how many signature dictionaries its objects hold, direct ones included, whatever
                        reaches them
+    unreferenced PATH...
+                       for each document, the fonts and XObjects of its pages, and of the forms they give, that qpdf's
+                       remove_unreferenced_resources takes out, and how many it leaves
     remote-links PATH... for each document, every link annotation whose action opens another file: its page, the file and
                        the name it opens there; the page each name of the document's own name tree opens; and the problems
 """
@@ -730,6 +733,39 @@ def signature_dictionaries(paths):
     return {"documents": [_signature_dictionaries_of(path) for path in paths]}
 
 
+def _resource_names(pdf):
+    """The names of the fonts and XObjects each page gives, and each form reached from one, once: what qpdf may take out."""
+    names, seen = set(), set()
+    stack = [(f"page {index}", page.obj) for index, page in enumerate(pdf.pages)]
+    while stack:
+        holder, value = stack.pop()
+        resources = value.get("/Resources")
+        if not isinstance(resources, pikepdf.Dictionary):
+            continue
+        for category in ("/Font", "/XObject"):
+            entries = resources.get(category)
+            if not isinstance(entries, pikepdf.Dictionary):
+                continue
+            for name, entry in entries.items():
+                names.add(f"{holder} {category}{name}")
+                if isinstance(entry, pikepdf.Stream) and entry.get("/Subtype") == pikepdf.Name.Form and entry.objgen not in seen:
+                    seen.add(entry.objgen)
+                    stack.append((f"form {entry.objgen[0]}", entry))
+    return names
+
+
+def unreferenced(paths):
+    """What qpdf finds no content to use, by taking it out: an extraction that prunes leaves it nothing."""
+    documents = []
+    for path in paths:
+        with pikepdf.open(path) as pdf:
+            before = _resource_names(pdf)
+            pdf.remove_unreferenced_resources()
+            after = _resource_names(pdf)
+            documents.append({"removed": sorted(before - after), "kept": len(after), "warnings": pdf.get_warnings()})
+    return {"documents": documents}
+
+
 def _remote_links_of(path):
     pdf, said = open_saying(path)
     with pdf:
@@ -786,6 +822,8 @@ def main(arguments):
         answer = navigation(arguments[1:])
     elif command == "signature-dictionaries":
         answer = signature_dictionaries(arguments[1:])
+    elif command == "unreferenced":
+        answer = unreferenced(arguments[1:])
     elif command == "remote-links":
         answer = remote_links(arguments[1:])
     else:

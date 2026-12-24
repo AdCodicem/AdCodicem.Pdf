@@ -48,7 +48,8 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
     /// Gives the guards at the same bounds, which neither throw nor report anywhere but where an operation is told to: for a
     /// decoding made apart to learn whether it reaches one.
     /// </summary>
-    public PdfLimitGuard Apart() => new(limits, throwOnLimit: false, decoded: _decoded);
+    /// <param name="count">What counts the decoding, for a stream built in memory, which has none; the document's own by default.</param>
+    public PdfLimitGuard Apart(DecodingCount? count = null) => new(limits, throwOnLimit: false, decoded: count ?? _decoded);
 
     /// <summary>
     /// Gives the guards <see cref="Apart"/> gives, a filter's output bounded by <paramref name="maxDecodedLength"/> where that
@@ -247,11 +248,27 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         /// <summary>Gets the bytes counted.</summary>
         public long Bytes { get; private set; }
 
+        /// <summary>Gets the bytes every reading of deflate data took and gave, unweighed.</summary>
+        public long Inflated { get; private set; }
+
+        /// <summary>
+        /// Gets what the readings of deflate data took and gave beyond the first of each: damaged data read again, and the search for an
+        /// end-of-line edit that repairs it.
+        /// </summary>
+        public long Repeated { get; private set; }
+
         /// <summary>Counts <paramref name="length"/> bytes read or produced.</summary>
         public void Add(long length) => Bytes += length;
 
         /// <summary>Counts a reading of deflate data: the <paramref name="read"/> bytes it took, and the <paramref name="produced"/> it gave.</summary>
-        public void AddInflated(long read, long produced) => Bytes += WeighInflated(read, produced);
+        public void AddInflated(long read, long produced)
+        {
+            Bytes += WeighInflated(read, produced);
+            Inflated += read + produced;
+        }
+
+        /// <summary>Counts <paramref name="length"/> bytes as read or given again; less than none, where a reading stopped early, as none.</summary>
+        public void AddRepeated(long length) => Repeated += Math.Max(0, length);
 
         /// <summary>Gives what a reading of deflate data weighs, in bytes.</summary>
         internal static long WeighInflated(long read, long produced) => InflaterWeight + (read * InflatedWeight) + produced;

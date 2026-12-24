@@ -300,6 +300,20 @@ public sealed class PdfSplitOptionsBuilder
         return this;
     }
 
+    /// <summary>
+    /// Sets <see cref="PdfSaveOptions.PruneResources"/> of <see cref="PdfSplitOptions.SaveOptions"/> to true: each part leaves
+    /// behind the fonts, images and other resources its pages do not use.
+    /// </summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfSplitOptionsBuilder PruneResources() => SaveWith(static save => save.PruneResources());
+
+    /// <summary>
+    /// Sets <see cref="PdfSaveOptions.PruneResources"/> of <see cref="PdfSplitOptions.SaveOptions"/> to false: each part carries every
+    /// resource its pages were given.
+    /// </summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfSplitOptionsBuilder KeepUnusedResources() => SaveWith(static save => save.KeepUnusedResources());
+
     /// <summary>Changes <see cref="PdfSplitOptions.SaveOptions"/>, from those this builder holds.</summary>
     /// <param name="configure">Sets the save options to change.</param>
     /// <returns>This builder, to chain another call.</returns>
