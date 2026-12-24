@@ -37,7 +37,7 @@ internal sealed class ImagesCommand(Func<PdfAssemblyOptions, IPdfAssembler> asse
 
     /// <inheritdoc/>
     public IReadOnlyList<ToolOption> Options { get; } =
-        [Output, OutputFile.Overwrite, Size, Margin, Resolution, IgnoreExif, StripMetadata, NoRewrites, ToolOption.NoLimits, ToolOption.Json];
+        [Output, OutputFile.OverwriteBut("an IMAGE given is never replaced"), Size, Margin, Resolution, IgnoreExif, StripMetadata, NoRewrites, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)

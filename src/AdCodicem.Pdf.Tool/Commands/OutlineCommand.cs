@@ -47,7 +47,7 @@ internal sealed class OutlineCommand(IDocumentOpener opener) : IToolCommand
     public string Synopsis => "outline FILE export [-o OUT] | import JSON -o OUT";
 
     /// <inheritdoc/>
-    public IReadOnlyList<ToolOption> Options { get; } = [Output, OutputFile.Overwrite, Incremental, AllowInvalidating, NoLimits, ToolOption.Json];
+    public IReadOnlyList<ToolOption> Options { get; } = [Output, OutputFile.OverwriteBut("import: FILE needs no asking, JSON is never replaced; export: FILE is never replaced"), Incremental, AllowInvalidating, NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
