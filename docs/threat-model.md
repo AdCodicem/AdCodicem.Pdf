@@ -874,7 +874,8 @@ the packet edit found only `XmlException` ([#642]). A save as a target is [M23]'
   (`PdfVersionRequirements`, `PdfDeveloperExtensions`): the version the document declares, one digit, a period and one
   digit, a version ISO 32000 does not define read as the nearest it does, so that no header names one the file invented;
   the catalog's `/Extensions`, one entry for each dictionary the parser read, each reference resolved once, nothing
-  recursed into, an entry of another shape ignored and written as read; and the change set's values, the caller's, walked
+  recursed into, a value references name again and again read again for ten dictionaries in all (`MaxReadAgain`, internal:
+  a valid file's are direct objects), an entry of another shape ignored and written as read; and the change set's values, the caller's, walked
   with a stack and a visited set by identity, references not followed. `OutputVersionTests`, `DeveloperExtensionsTests`
   and `CorpusVersionTests` hold it; not fuzzed.
 - **The XMP packet a save reads is XML from the file** (`XmpPacketReader`), the first the library parses: the metadata
