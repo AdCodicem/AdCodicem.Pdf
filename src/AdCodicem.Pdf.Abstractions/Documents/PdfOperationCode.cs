@@ -493,7 +493,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// (<see cref="PdfImageMetadataPolicy.Strip"/>), its data not being read otherwise; a PNG file by its chunks, and, where its
     /// samples were encoded otherwise, by its data, cut or damaged where it no longer decodes: the samples it lacks are zero, black, or transparent where each pixel
     /// has an opacity, or the first color of the palette. A TIFF file is told by what its
-    /// directories say: the page is blank where a strip or a tile is missing or damaged, and the rest of one cut short is
+    /// directories say, and, where its samples were decoded to be compressed again, by their data: those it lacks are zero. The page is blank where a strip or a tile is missing or damaged, and the rest of one cut short is
     /// blank, black or gray, by how it is coded and by the viewer; a frame that does not read becomes no page, and a chain of frames that leaves the file, or comes
     /// back to one already read, ends there. Strips or tiles past the size a frame says it has are left out under this code too.
     /// </summary>
@@ -511,9 +511,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// An image PDF cannot hold as its file encodes it was encoded otherwise, without loss, as
-    /// <see cref="PdfImagePageOptions.AllowLosslessRewrites"/> lets it: every pixel is the file's. The message says why, or how. The
-    /// samples of a TIFF file compressed again are decoded as they are saved: damage inside their data becomes zeros, which no
-    /// report tells.
+    /// <see cref="PdfImagePageOptions.AllowLosslessRewrites"/> lets it: every pixel is the file's. The message says why, or how.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ImageRewritten = Known(PdfOperationCodes.ImageRewritten);

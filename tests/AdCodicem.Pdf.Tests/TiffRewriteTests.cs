@@ -149,6 +149,7 @@ public class TiffRewriteTests
 
         using var made = ImagePage.Of(One(data, true, Shorts(Width, 300), Shorts(Height, 200), Shorts(Bits, 16), Shorts(Compression, compression)));
 
+        made.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ImageDataTruncated).Which.Message.Should().Contain("1 strip or tile is cut short, damaged or missing");
         var decoded = made.Image.Decode().ToArray();
         decoded.Should().HaveCount(120_000);
 
@@ -168,6 +169,91 @@ public class TiffRewriteTests
         using var made = ImagePage.Of(One(data, true, Shorts(Width, 100), Shorts(Height, 60), Shorts(Bits, 16), Shorts(Compression, 8)));
 
         made.Image.Decode().ToArray().Should().Equal(Big(samples));
+        made.Codes.Should().NotContain(PdfOperationCode.ImageDataTruncated);
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(8)]
+    public void Samples_two_bytes_short_are_said_and_those_past_the_last_row_are_not(int compression)
+    {
+        ushort[] samples = [1, 2, 3, 4, 5, 6];
+        PdfOperationCode[] Codes(ushort[] held) =>
+            [.. ImagePage.Of(One(Coded(compression, Little(held)), true, Shorts(Bits, 16), Shorts(Compression, compression))).Codes];
+
+        Codes(samples[..5]).Should().Contain(PdfOperationCode.ImageDataTruncated);
+        Codes(samples).Should().Equal(PdfOperationCode.ImageRewritten);
+        Codes([.. samples, 7, 8]).Should().Equal(PdfOperationCode.ImageRewritten);
+    }
+
+    [Fact]
+    public void Damaged_samples_are_said_of_the_frame_that_holds_them_once()
+    {
+        // Two frames, of two strips each, the second strip of the second frame cut.
+        var file = new TiffFile(little: true);
+        var sound = Coded(5, Little([1, 2, 3]));
+
+        for (var i = 0; i < 2; i++)
+        {
+            var (one, other) = (file.Put(sound), file.Put(i == 0 ? sound : sound[..3]));
+            _ = file.Directory(
+                Shorts(Width, 3), Shorts(Height, 2), Shorts(Bits, 16), Shorts(Compression, 5), Shorts(Photometric, 1), Longs(273, one, other), Shorts(278, 1), Longs(279, sound.Length, i == 0 ? sound.Length : 3));
+        }
+
+        using var assembled = new MemoryStream();
+        var assembler = new PdfAssembler();
+        var report = assembler.Write(assembler.Analyze([PdfAssemblyPart.FromImage(() => new MemoryStream(file.ToArray()))]), assembled);
+
+        var said = report.Entries.Where(entry => entry.Code == PdfOperationCode.ImageDataTruncated).Should().ContainSingle().Subject;
+        said.Message.Should().Contain("1 strip or tile is");
+        said.PageIndex.Should().Be((PdfPageIndex)1);
+    }
+
+    [Fact]
+    public void The_check_of_the_samples_can_be_canceled()
+    {
+        using var canceling = new CancellationTokenSource();
+        var noise = new byte[600 * 600 * 2];
+        new Random(7).NextBytes(noise);
+        var data = Coded(8, noise);
+        var bytes = One(data, true, Shorts(Width, 600), Shorts(Height, 600), Shorts(Bits, 16), Shorts(Compression, 8));
+
+        // Canceled by the first read of the strip, some ninety long: the headers have been read by then.
+        var file = new CancelingStream(bytes, canceling);
+        FluentActions.Invoking(() => ImageDocument.Open(PdfImageSource.FromStream(() => file), PdfImagePageOptions.Default, PdfReaderLimits.Default, canceling.Token))
+            .Should().Throw<OperationCanceledException>();
+        file.Reads.Should().BeInRange(3, 12);
+    }
+
+    [Fact]
+    public void A_file_opened_again_is_not_checked_again()
+    {
+        var bytes = One(Coded(5, Little([1, 2, 3, 4, 5])), true, Shorts(Bits, 16), Shorts(Compression, 5));
+        PdfOperationCode[] Codes(bool check)
+        {
+            var image = ImageDocument.Open(PdfImageSource.FromStream(() => new MemoryStream(bytes)), PdfImagePageOptions.Default, PdfReaderLimits.Default, TestContext.Current.CancellationToken, check);
+            using var document = image.Document;
+            return [.. image.Findings.Select(finding => finding.Code)];
+        }
+
+        Codes(check: true).Should().Contain(PdfOperationCode.ImageDataTruncated);
+        Codes(check: false).Should().NotContain(PdfOperationCode.ImageDataTruncated);
+    }
+
+    /// <summary>A file whose third read cancels: that of the strip, after those of its header and of its directory.</summary>
+    private sealed class CancelingStream(byte[] bytes, CancellationTokenSource canceling) : MemoryStream(bytes)
+    {
+        public int Reads { get; private set; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (++Reads == 3)
+            {
+                canceling.Cancel();
+            }
+
+            return base.Read(buffer, offset, count);
+        }
     }
 
     /// <summary>Gives how much of <paramref name="data"/>, cut halfway, decodes: noise does not compress, so as much as is left.</summary>

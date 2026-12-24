@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
@@ -44,10 +45,16 @@ internal sealed class TiffContainer
     /// </summary>
     private const int UsualExpansion = 16;
 
+    /// <summary>How much of the samples is decoded at once to check them.</summary>
+    private const int CheckLength = 32 * 1024;
+
+    private readonly PdfFileSource _file;
     private readonly ImageCursor _cursor;
     private readonly ImagePieceBudget _budget;
     private readonly bool _strip;
     private readonly bool _rewrites;
+    private readonly bool _check;
+    private readonly CancellationToken _cancellationToken;
     private readonly List<ImageFinding> _findings;
     private readonly bool _little;
     private readonly List<ImageFrame> _frames = [];
@@ -67,8 +74,12 @@ internal sealed class TiffContainer
     /// <summary>Where the first directory starts.</summary>
     private long _first;
 
-    private TiffContainer(ImageCursor cursor, ImagePieceBudget budget, PdfImagePageOptions options, bool little, List<ImageFinding> findings)
+    private TiffContainer(
+        PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, PdfImagePageOptions options, bool check, bool little, List<ImageFinding> findings, CancellationToken cancellationToken)
     {
+        _file = file;
+        _check = check;
+        _cancellationToken = cancellationToken;
         _cursor = cursor;
         _budget = budget;
         _strip = options.Metadata == PdfImageMetadataPolicy.Strip;
@@ -82,14 +93,19 @@ internal sealed class TiffContainer
         start is [(byte)'I', (byte)'I', 42 or 43, 0, ..] or [(byte)'M', (byte)'M', 0, 42 or 43, ..];
 
     /// <summary>Reads the file <paramref name="cursor"/> walks.</summary>
-    /// <param name="cursor">The file.</param>
+    /// <param name="file">The file.</param>
+    /// <param name="cursor">What walks it.</param>
     /// <param name="budget">What its pieces are counted against.</param>
     /// <param name="options">Whether the metadata a JPEG strip can hold is left out of its data, and whether that can be written otherwise.</param>
+    /// <param name="check">Whether samples the save decodes are decoded once here, so that those the data lacks are reported.</param>
     /// <param name="findings">Where what the pages take otherwise than the file says goes.</param>
+    /// <param name="cancellationToken">Cancels that decoding.</param>
     /// <returns>The file's frames, one at least.</returns>
     /// <exception cref="PdfImageException">No frame reads, or one is an image PDF cannot hold without decoding it.</exception>
     /// <exception cref="PdfLimitExceededException">The frames take more pieces than the guard.</exception>
-    public static IReadOnlyList<ImageFrame> Read(ImageCursor cursor, ImagePieceBudget budget, PdfImagePageOptions options, List<ImageFinding> findings)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public static IReadOnlyList<ImageFrame> Read(
+        PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, PdfImagePageOptions options, bool check, List<ImageFinding> findings, CancellationToken cancellationToken)
     {
         Span<byte> start = stackalloc byte[4];
         cursor.Position = 0;
@@ -101,7 +117,7 @@ internal sealed class TiffContainer
             throw new PdfImageException(PdfImageFault.Unsupported, "The TIFF file is a BigTIFF: save it as a TIFF of less than 4 GB.");
         }
 
-        var container = new TiffContainer(cursor, budget, options, little, findings);
+        var container = new TiffContainer(file, cursor, budget, options, check, little, findings, cancellationToken);
         container.Walk();
         return container._frames;
     }
@@ -624,7 +640,7 @@ internal sealed class TiffContainer
     /// </param>
     /// <param name="LeftOut">How many of its bytes were left out as metadata.</param>
     /// <param name="Rewritten">How its data differs from the file's otherwise, as a report says it; null where it does not.</param>
-    /// <param name="Cut">Whether its plain samples end before its last row.</param>
+    /// <param name="Cut">Whether its plain samples end before its last row does.</param>
     private readonly record struct Strip(
         ImageData Data, int Width = 0, int Height = 0, bool Subsampled = false, long LeftOut = 0, string? Rewritten = null, bool Cut = false);
 
@@ -765,16 +781,16 @@ internal sealed class TiffContainer
         RefuseOldLzw(offset, compression, coding.Reversed);
         data.Add(offset, compression == Compression.None ? made : length);
 
-        Stream Open(PdfFileSource file)
+        Stream Open(PdfFileSource file) => wide ? new WideSampleStream(Decoded(file), rows, made, coding.Differenced) : Decoded(file);
+
+        Stream Decoded(PdfFileSource file)
         {
-            Stream stream = compression switch
+            return compression switch
             {
                 Compression.None => Stored(),
                 Compression.Lzw => new LzwStream(Stored()),
                 _ => new InflatedStream(Stored, made),
             };
-
-            return wide ? new WideSampleStream(stream, rows, made, coding.Differenced) : stream;
 
             Stream Stored()
             {
@@ -790,7 +806,32 @@ internal sealed class TiffContainer
             width,
             kept,
             Rewritten: Rewrite(true, coding.Reversed ? $"{how}, and {BitsReversed}" : how),
-            Cut: kept < height);
+            Cut: kept < height || (_check && compression != Compression.None && !IsWhole(Decoded(_file), made)));
+    }
+
+    /// <summary>Tells whether <paramref name="samples"/>, which this closes, go on for <paramref name="length"/> bytes: what the zeros put after them do not say.</summary>
+    /// <exception cref="OperationCanceledException">The caller canceled.</exception>
+    private bool IsWhole(Stream samples, long length)
+    {
+        using (samples)
+        {
+            var buffer = ArrayPool<byte>.Shared.Rent(CheckLength);
+
+            try
+            {
+                while (length > 0 && samples.Read(buffer) is > 0 and var read)
+                {
+                    _cancellationToken.ThrowIfCancellationRequested();
+                    length -= read;
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+
+            return length <= 0;
+        }
     }
 
     /// <summary>Gives <paramref name="how"/> where data is <paramref name="rewritten"/>; null where it is not.</summary>

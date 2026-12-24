@@ -84,10 +84,12 @@ PDF has no filter for some of what a TIFF file holds either. No sample changes, 
 - the JPEG tables that strips share are put in each;
 - PackBits data loses the bytes that do nothing, which would end it in a PDF.
 
-The samples of a TIFF file compressed again are decoded as they are saved: damage inside their data becomes zeros, which no
-report tells.
+Where the data of samples decoded so no longer decodes, what comes before is kept, the rest is zeros, and the report says so
+(`image.data-truncated`). Damage that still decodes to as many samples, as a changed bit often does, is not told, nor is
+that of data copied as it is.
 
-Encoding an image otherwise takes the time of decoding and compressing it, where any other file is copied. An image, or a
+Encoding an image otherwise takes the time of decoding it, once to check it and once to save it, and of compressing it, where
+any other file is copied. An image, or a
 strip of a TIFF file, whose samples pass `PdfReaderLimits.MaxDecodedStreamLength`, 256 MB unless you set it, is refused with
 `PdfLimitExceededException`, and so is a PNG file whose rows are some millions of pixels long.
 

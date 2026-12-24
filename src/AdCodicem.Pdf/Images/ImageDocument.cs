@@ -26,7 +26,7 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
     /// <param name="cancellationToken">Cancels the walk of the file's headers, and the writing of its pages.</param>
     /// <param name="check">
     /// Whether data whose samples are made anew is read to its end first, so that what it lacks is among the findings: false for a
-    /// file opened again, whose findings are known. That of a TIFF file never is.
+    /// file opened again, whose findings are known.
     /// </param>
     /// <returns>The document, to dispose of.</returns>
     /// <exception cref="PdfImageException">The file cannot become a page.</exception>
@@ -90,7 +90,7 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
         if (TiffContainer.Matches(start))
         {
             // Its tags stay behind whatever becomes of the metadata: a page holds what its frame's strips do.
-            return TiffContainer.Read(cursor, budget, options, findings);
+            return TiffContainer.Read(file, cursor, budget, options, check, findings, cancellationToken);
         }
 
         // Its chunks are no part of its data: what of them is lost is its container's to say.
