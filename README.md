@@ -115,7 +115,7 @@ planned, in the order `docs/roadmap.md` gives.
 |---|---|---|
 | `AdCodicem.Pdf.Abstractions` | The core's contracts: the service interfaces, the object model, the options, the reports and the diagnostics | Published as previews, with `AdCodicem.Pdf` |
 | `AdCodicem.Pdf` | Object model, lazy reader, validation, streaming writer, revisions, pages, assembly, fonts, logical structure, security, extraction, redaction | Published as previews |
-| `AdCodicem.Pdf.Tool` | The command-line tool, `adpdf`: `info`, `validate`, `repair`, `pages`, `merge`, `collate`, `images`, `outline` and `attachments` | Published as previews since M06 |
+| `AdCodicem.Pdf.Tool` | The command-line tool, `adpdf`: `info`, `validate`, `repair`, `pages`, `merge`, `collate`, `images`, `outline`, `split`, `unpack` and `attachments` | Published as previews since M06 |
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono — as WOFF2 | Planned, M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes | Planned, M10 |
 | `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF | Planned, M12 |

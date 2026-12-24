@@ -1,12 +1,12 @@
 ---
 title: Use the command-line tool
-description: Describe a received PDF, validate it in a script, repair it, edit its pages and bookmarks, merge or collate files, make a PDF of images and take out or attach files, reading the exit code and the JSON.
+description: Describe a received PDF, validate it in a script, repair it, edit its pages and bookmarks, merge or collate files, split one, unpack a portfolio, make a PDF of images and take out or attach files, reading the exit code and the JSON.
 ---
 
 # Use the command-line tool
 
 This guide puts `adpdf` to the tasks it has today: looking at a file, deciding in a script whether
-to accept it, repairing it, editing its pages and its bookmarks, merging or collating files, making a PDF of images, and taking out or attaching files. [The adpdf command](../reference/tool/index.md) lists every option, exit code and schema.
+to accept it, repairing it, editing its pages and its bookmarks, merging or collating files, splitting one, unpacking a portfolio, making a PDF of images, and taking out or attaching files. [The adpdf command](../reference/tool/index.md) lists every option, exit code and schema.
 
 [Install the tool](installing-the-tool.md) first; `adpdf --version` says it is there.
 
@@ -155,6 +155,31 @@ Each image is a page, and each frame of a TIFF file one, at its true size up to 
 data goes in the document, metadata included: **a photograph's location stays in the PDF file unless you add
 `--strip-metadata`**. The text counts by code what was assumed or changed, such as a resolution no file states, for which
 `--resolution` gives yours.
+
+## Split a file
+
+```bash
+adpdf split case-file.pdf --by 'ranges=1-8;9-20;21-z' --dry-run
+adpdf split case-file.pdf --by 'ranges=1-8;9-20;21-z' -o exhibits
+adpdf split case-file.pdf --by outline -o chapters
+adpdf split statements.pdf --by count=2 -o statements.zip --name 'statement-{index}'
+```
+
+`--dry-run` shows the parts, their names and their pages, and writes nothing. `-o` names a folder, or a zip archive where it
+ends in `.zip`; no file already there is replaced. `--by outline` starts a part at each top
+bookmark, and `--by labels` where the page numbering changes its style or its prefix. Keep the parts together, under their
+names: a link from one to another finds it by its name; `--links drop` removes such links. [Split a document](splitting.md) says what each part carries.
+
+## Unpack a portfolio
+
+```bash
+adpdf unpack received.pdf --dry-run
+adpdf unpack received.pdf -o volume.pdf
+```
+
+A portfolio carries files and shows a page asking for a recent reader. `unpack` makes one document of its PDF members, a
+bookmark for each; the others stay attached to it, and the text says why. A signed member's pages lose its signature, so its
+original is attached to them: keep the portfolio received as well. [Unpack a portfolio](portfolios.md) describes the volume.
 
 ## Edit its bookmarks
 

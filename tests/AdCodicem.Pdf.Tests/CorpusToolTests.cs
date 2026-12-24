@@ -21,6 +21,8 @@ public class CorpusToolTests
     private static readonly Lazy<JsonSchema> CollateSchema = new(() => LoadSchema("adpdf-collate-1.json"));
     private static readonly Lazy<JsonSchema> ImagesSchema = new(() => LoadSchema("adpdf-images-1.json"));
     private static readonly Lazy<JsonSchema> OutlineSchema = new(() => LoadSchema("adpdf-outline-1.json"));
+    private static readonly Lazy<JsonSchema> SplitSchema = new(() => LoadSchema("adpdf-split-1.json"));
+    private static readonly Lazy<JsonSchema> UnpackSchema = new(() => LoadSchema("adpdf-unpack-1.json"));
     private static readonly Lazy<JsonSchema> MergeSchema = new(() => LoadSchema("adpdf-merge-1.json"));
     /// <summary>The page every document of the corpus is given by <c>pages insert</c>: Word's tagged invoice, as wide as A4.</summary>
     private const string InsertedInvoice = "documents/invoice/word-invoice-fr.pdf";
@@ -411,6 +413,86 @@ public class CorpusToolTests
     }
 
     [Theory]
+    [InlineData("vendor/us-federal/distiller6-cdc-west-nile-chinese-traditional.pdf", "count=3")]
+    [InlineData("vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf", "labels")]
+    [InlineData("vendor/us-federal/distiller6-cdc-west-nile-chinese-traditional.pdf", "ranges=1-2;z")]
+    [InlineData("documents/signed/pyhanko-contract-fr-signed.pdf", "ranges=1-2;z")]
+    [InlineData("vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf", "outline")]
+    public void Split_matches_the_api(string file, string by)
+    {
+        using var directory = new TempDirectory();
+        var path = Corpus.PathOf(file);
+        var folder = Path.Combine(directory.Path, "parts");
+
+        var run = ToolRun.Of("split", path, "--by", by, "-o", folder, "--json");
+        var dry = ToolRun.Of("split", path, "--by", by, "--dry-run", "--json");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        var splitter = new PdfSplitter(options => _ = by switch
+        {
+            "count=3" => options.SplitByPageCount(3),
+            "labels" => options.SplitByLabels(),
+            "outline" => options.SplitByOutline(),
+            _ => options.SplitByRanges("1-2", "z"),
+        });
+        using var document = new PdfReader().Open(path);
+        var plan = splitter.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        var written = new Dictionary<string, MemoryStream>();
+        splitter.Write(plan, PdfSplitOutput.To(part => written[part.FileName] = new MemoryStream()), cancellationToken: TestContext.Current.CancellationToken);
+        Directory.GetFiles(folder).Select(Path.GetFileName).Should().BeEquivalentTo(written.Keys);
+
+        foreach (var (name, stream) in written)
+        {
+            File.ReadAllBytes(Path.Combine(folder, name)).AsSpan().SequenceEqual(stream.ToArray()).Should().BeTrue("the tool writes what the splitter writes");
+        }
+
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(SplitSchema.Value, json, by);
+        json.RootElement.GetProperty("parts").EnumerateArray().Select(part => part.GetProperty("file").GetString()).Should().Equal(plan.Parts.Select(part => part.FileName));
+        using var planned = JsonDocument.Parse(dry.Output);
+        Evaluate(SplitSchema.Value, planned, "a dry run");
+        planned.RootElement.GetProperty("dryRun").GetBoolean().Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData]
+    [InlineData("--title-field", "Numero")]
+    [InlineData("--make-image-pages")]
+    [InlineData("--keep-cover-pages")]
+    [InlineData("--no-limits")]
+    public void Unpack_matches_the_api(params string[] arguments)
+    {
+        using var directory = new TempDirectory();
+        var path = Corpus.PathOf("documents/contract/qpdf-portfolio-fr-folders.pdf");
+        var output = Path.Combine(directory.Path, "volume.pdf");
+
+        var run = ToolRun.Of(["unpack", path, "-o", output, .. arguments, "--json"]);
+        var dry = ToolRun.Of(["unpack", path, "--dry-run", .. arguments, "--json"]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        var unpacker = new PdfUnpacker(options => _ = arguments switch
+        {
+            ["--title-field", var field] => options.TitleFrom(field),
+            ["--make-image-pages"] => options.MakeImagePages(),
+            ["--keep-cover-pages"] => options.KeepCoverPages(),
+            _ => options,
+        });
+        using var document = new PdfReader().Open(path);
+        using var plan = unpacker.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        var written = new MemoryStream();
+        var report = unpacker.Write(plan, written, cancellationToken: TestContext.Current.CancellationToken);
+        File.ReadAllBytes(output).AsSpan().SequenceEqual(written.ToArray()).Should().BeTrue("the tool writes what the unpacker writes");
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(UnpackSchema.Value, json, string.Join(' ', arguments));
+        using var worded = JsonDocument.Parse(run.Output.Replace("--keep-cover-pages keeps them.", "PdfCoverPagePolicy.Keep keeps them.", StringComparison.Ordinal));
+        Reported(worded, report);
+        json.RootElement.GetProperty("members").EnumerateArray().Select(member => member.GetProperty("title").GetString()).Should().Equal(plan.Members.Select(member => member.Title));
+        using var planned = JsonDocument.Parse(dry.Output);
+        Evaluate(UnpackSchema.Value, planned, "a dry run");
+        ToolRun.Compact(planned.RootElement.GetProperty("members")).Should().Be(ToolRun.Compact(json.RootElement.GetProperty("members")));
+    }
+
+    [Theory]
     [MemberData(nameof(CarryingDocuments))]
     public void Attachments_lists_extracts_and_removes_the_files_of_every_document_that_carries_some(string file)
     {
@@ -472,6 +554,8 @@ public class CorpusToolTests
     [InlineData("adpdf-collate-1.json", CollateCommand.SchemaUri)]
     [InlineData("adpdf-images-1.json", ImagesCommand.SchemaUri)]
     [InlineData("adpdf-outline-1.json", OutlineCommand.SchemaUri)]
+    [InlineData("adpdf-split-1.json", SplitCommand.SchemaUri)]
+    [InlineData("adpdf-unpack-1.json", UnpackCommand.SchemaUri)]
     [InlineData("adpdf-info-1.json", InfoCommand.SchemaUri)]
     [InlineData("adpdf-repair-1.json", RepairCommand.SchemaUri)]
     [InlineData("adpdf-pages-1.json", PagesCommand.SchemaUri)]

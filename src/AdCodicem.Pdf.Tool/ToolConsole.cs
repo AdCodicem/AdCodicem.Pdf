@@ -40,14 +40,16 @@ internal sealed class ToolConsole : IDisposable
         IndentSize = 2,
         NewLine = "\n",
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        // What is written nests as what was read does, which the limits on reading bound.
+        MaxDepth = int.MaxValue,
     };
 
-    /// <summary>Writes one JSON document to the standard output, as <paramref name="write"/> writes it, then a line feed.</summary>
-    public void WriteJson<TState>(TState state, Action<Utf8JsonWriter, TState> write)
+    /// <summary>Writes one JSON document to the standard output, as <paramref name="write"/> writes it, on one line unless <paramref name="indented"/>, then a line feed.</summary>
+    public void WriteJson<TState>(TState state, Action<Utf8JsonWriter, TState> write, bool indented = true)
     {
         Out.Flush();
 
-        using (var writer = new Utf8JsonWriter(OutputStream, JsonOptions))
+        using (var writer = new Utf8JsonWriter(OutputStream, JsonOptions with { Indented = indented }))
         {
             write(writer, state);
         }

@@ -16,7 +16,7 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
     {
         var opener = new DocumentOpener();
         static PdfAssembler Assembler(PdfAssemblyOptions options) => new(options);
-        return new ToolApplication([new InfoCommand(opener), new ValidateCommand(opener), new RepairCommand(opener), new PagesCommand(opener), new MergeCommand(opener, Assembler), new CollateCommand(opener, Assembler), new ImagesCommand(Assembler), new OutlineCommand(opener), new AttachmentsCommand(opener)]);
+        return new ToolApplication([new InfoCommand(opener), new ValidateCommand(opener), new RepairCommand(opener), new PagesCommand(opener), new MergeCommand(opener, Assembler), new CollateCommand(opener, Assembler), new SplitCommand(opener, options => new PdfSplitter(options)), new ImagesCommand(Assembler), new OutlineCommand(opener), new UnpackCommand(opener, options => new PdfUnpacker(options)), new AttachmentsCommand(opener)]);
     }
 
     /// <summary>The tool's version, as the package carries it.</summary>
@@ -147,6 +147,15 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
     /// </summary>
     internal static string ForTheTool(PdfDiagnostic diagnostic) =>
         diagnostic.Code.Value.StartsWith("limit.", StringComparison.Ordinal) ? WithTheOption(diagnostic.Message) : diagnostic.Message;
+
+    /// <summary>
+    /// Gives <paramref name="entry"/> without the library's policy its message names as what let a certification be voided: the
+    /// tool's user gave an option, or nothing.
+    /// </summary>
+    internal static PdfOperationEntry ForTheTool(PdfOperationEntry entry) => entry with
+    {
+        Message = entry.Message.Replace($", as {nameof(PdfCertifiedPartPolicy)}.{nameof(PdfCertifiedPartPolicy.Insist)} allowed", string.Empty, StringComparison.Ordinal),
+    };
 
     /// <summary>
     /// Gives <paramref name="message"/> with the remedy a guard's message ends with — the property that lifts it, or its

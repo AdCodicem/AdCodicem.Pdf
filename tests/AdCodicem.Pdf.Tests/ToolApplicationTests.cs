@@ -79,6 +79,8 @@ public class ToolApplicationTests
     [InlineData("collate", "Usage: adpdf collate -o OUT IN[:PAGES]... [options]\n")]
     [InlineData("images", "Usage: adpdf images -o OUT IMAGE... [options]\n")]
     [InlineData("outline", "Usage: adpdf outline FILE export [-o OUT] | import JSON -o OUT [options]\n")]
+    [InlineData("split", "Usage: adpdf split FILE --by STRATEGY -o OUT [options]\n")]
+    [InlineData("unpack", "Usage: adpdf unpack FILE -o OUT [options]\n")]
     public void Each_verbs_help_starts_with_its_synopsis(string verb, string synopsis)
     {
         var run = ToolRun.Of(verb, "-h");

@@ -72,10 +72,16 @@ internal static class Utf8JsonWriterExtensions
         public void WriteAssemblyTotals(AssemblyResult result)
         {
             writer.WriteNumber("pages", result.Plan.PageCount);
-            writer.WriteNumber("bytesWritten", result.BytesWritten);
-            writer.WriteOperationEntries("report", result.Report);
-            writer.WriteOperationDiagnostics("diagnostics", result.Report);
-            writer.WriteNumber("suppressedDiagnostics", result.Report.SuppressedCount);
+            writer.WriteWritten(result.BytesWritten, result.Report, result.Report.Entries);
+        }
+
+        /// <summary>Writes the size of a file a service wrote, and what the service reports, its <paramref name="entries"/> as the verb words them.</summary>
+        public void WriteWritten(long bytes, PdfOperationReport report, IEnumerable<PdfOperationEntry> entries)
+        {
+            writer.WriteNumber("bytesWritten", bytes);
+            writer.WriteOperationEntries("report", entries);
+            writer.WriteOperationDiagnostics("diagnostics", report);
+            writer.WriteNumber("suppressedDiagnostics", report.SuppressedCount);
         }
 
         /// <summary>
