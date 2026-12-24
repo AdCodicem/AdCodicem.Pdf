@@ -13,8 +13,11 @@ namespace AdCodicem.Pdf.Images;
 /// <param name="length">The PDF file's length.</param>
 internal sealed class ImageDocumentSource(PdfFileSource file, ReadOnlyMemory<byte> text, ImageDocumentSegment[] segments, long length) : PdfFileSource
 {
-    /// <summary>How much computed data is held open at once: an image's colors and its opacity, read in turn, and as much again.</summary>
-    private const int MostRead = 4;
+    /// <summary>
+    /// How much computed data is held open at once: as many images as the window an object is read through can hold whole, 8 KB of
+    /// some 150 bytes each at least. Fewer, and the data of small ones is made again for each object read before it.
+    /// </summary>
+    private const int MostRead = 64;
 
     /// <summary>The computed data open, the last read last.</summary>
     private readonly List<ComputedReading> _reading = [];

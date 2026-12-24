@@ -23,10 +23,10 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
     /// <param name="source">The file.</param>
     /// <param name="options">How it becomes pages.</param>
     /// <param name="limits">The guards it is read under.</param>
-    /// <param name="cancellationToken">Cancels the walk of the file's headers.</param>
+    /// <param name="cancellationToken">Cancels the walk of the file's headers, and the writing of its pages.</param>
     /// <param name="check">
     /// Whether data whose samples are made anew is read to its end first, so that what it lacks is among the findings: false for a
-    /// file opened again, whose findings are known.
+    /// file opened again, whose findings are known. That of a TIFF file never is.
     /// </param>
     /// <returns>The document, to dispose of.</returns>
     /// <exception cref="PdfImageException">The file cannot become a page.</exception>
@@ -41,12 +41,27 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
         try
         {
             var findings = new List<ImageFinding>();
-            var frame = Read(file, options, new PdfLimitGuard(limits, throwOnLimit: true), check, findings, cancellationToken);
-            var geometry = ImagePageGeometry.Of(frame, 0, options, findings);
+            var budget = new ImagePieceBudget(new PdfLimitGuard(limits, throwOnLimit: true));
+            var frames = Read(file, options, budget, check, findings, cancellationToken);
+            var pages = new ImagePageGeometry[frames.Count];
+            var version = LeastVersion;
 
-            // A page past the units one may have takes a user unit, which PDF 1.6 brought.
-            var builder = new ImageDocumentBuilder(Math.Max(Math.Max(frame.Version, frame.Profile?.Version ?? 0), geometry.UserUnit > 1 ? 16 : LeastVersion));
-            builder.AddPage(frame, geometry);
+            for (var i = 0; i < pages.Length; i++)
+            {
+                pages[i] = ImagePageGeometry.Of(frames[i], i, options, findings);
+
+                // A page past the units one may have takes a user unit, which PDF 1.6 brought.
+                version = Math.Max(Math.Max(version, pages[i].UserUnit > 1 ? 16 : 0), Math.Max(frames[i].Version, frames[i].Profile?.Version ?? 0));
+            }
+
+            var builder = new ImageDocumentBuilder(version, budget);
+
+            for (var i = 0; i < pages.Length; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                builder.AddPage(frames[i], pages[i]);
+            }
+
             owned = builder.Build(file, out var identity);
             return new ImageDocument(new PdfReader(Own).Open(owned, ownsSource: true, cancellationToken: cancellationToken), findings, identity);
         }
@@ -60,7 +75,7 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
     /// <summary>The version of the document written around an image that needs none later: PDF 1.4.</summary>
     private const int LeastVersion = 14;
 
-    private static ImageFrame Read(PdfFileSource file, PdfImagePageOptions options, PdfLimitGuard guard, bool check, List<ImageFinding> findings, CancellationToken cancellationToken)
+    private static IReadOnlyList<ImageFrame> Read(PdfFileSource file, PdfImagePageOptions options, ImagePieceBudget budget, bool check, List<ImageFinding> findings, CancellationToken cancellationToken)
     {
         using var cursor = new ImageCursor(file, cancellationToken);
         Span<byte> start = stackalloc byte[12];
@@ -72,18 +87,24 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
             start = [];
         }
 
+        if (TiffContainer.Matches(start))
+        {
+            // Its tags stay behind whatever becomes of the metadata: a page holds what its frame's strips do.
+            return TiffContainer.Read(cursor, budget, options, findings);
+        }
+
         // Its chunks are no part of its data: what of them is lost is its container's to say.
         if (PngContainer.Matches(start))
         {
-            return PngContainer.Read(file, cursor, guard, options.AllowLosslessRewrites, check, findings, cancellationToken);
+            return [PngContainer.Read(file, cursor, budget, options.AllowLosslessRewrites, check, findings, cancellationToken)];
         }
 
         var frame =
-            JpegContainer.Matches(start) ? JpegContainer.Read(cursor, guard, strip, findings)
-            : Jpeg2000Container.Matches(start) ? Jpeg2000Container.Read(cursor, guard, strip, findings)
-            : throw new PdfImageException(PdfImageFault.UnknownFormat, "The file is no image the library makes a page of: its first bytes are those of none of a JPEG, a JPEG 2000 and a PNG file.");
+            JpegContainer.Matches(start) ? JpegContainer.Read(cursor, budget, strip, findings)
+            : Jpeg2000Container.Matches(start) ? Jpeg2000Container.Read(cursor, budget, strip, findings)
+            : throw new PdfImageException(PdfImageFault.UnknownFormat, "The file is no image the library makes a page of: its first bytes are those of no JPEG, JPEG 2000, TIFF or PNG file.");
 
-        if (frame.Data is ImagePieces data && data.Length < cursor.Length)
+        if (frame.Tiles is [{ Data: ImagePieces data }] && data.Length < cursor.Length)
         {
             findings.Add(new ImageFinding(
                 0,
@@ -91,7 +112,7 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
                 string.Create(CultureInfo.InvariantCulture, $"{CountText.Bytes(cursor.Length - data.Length)} of the image file that its pixels do not need, its metadata among them, were left out of the image's stream.")));
         }
 
-        return frame;
+        return [frame];
     }
 
     private static PdfFileSource OpenFile(PdfImageSource source) => source switch

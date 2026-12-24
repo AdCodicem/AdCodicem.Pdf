@@ -160,6 +160,14 @@ public class JpegPageTests
         made["ColorSpace"].Should().Be("/DeviceGray");
     }
 
+    [Fact]
+    public void The_first_of_two_jfif_segments_counts()
+    {
+        using var made = ImagePage.Of(ImageFiles.Jpeg(144, 72, 1, ImageFiles.Jfif(1, 144, 144), ImageFiles.Jfif(1, 72, 72)), TrueSize);
+
+        made.Page.MediaBox.Should().Be(new PdfRectangle(0, 0, 72, 36));
+    }
+
     [Theory]
     [InlineData(1, 144, 144, 72, 36)]
     [InlineData(1, 144, 72, 72, 72)]

@@ -21,7 +21,7 @@ internal sealed class ImagePieceStream(PdfFileSource file, ImagePieces pieces) :
 
         while (_piece < pieces.Count && total < buffer.Length)
         {
-            var (offset, length, _) = pieces[_piece];
+            var (offset, length, written) = pieces[_piece];
 
             if (_into == length)
             {
@@ -30,11 +30,21 @@ internal sealed class ImagePieceStream(PdfFileSource file, ImagePieces pieces) :
                 continue;
             }
 
-            var read = file.Read(offset + _into, buffer.Slice(total, (int)Math.Min(buffer.Length - total, length - _into)));
+            var part = buffer.Slice(total, (int)Math.Min(buffer.Length - total, length - _into));
+            var read = part.Length;
+
+            if (written is not null)
+            {
+                written.AsSpan((int)_into, read).CopyTo(part);
+            }
+            else
+            {
+                read = file.Read(offset + _into, part);
+            }
 
             if (read == 0)
             {
-                break;
+                throw new EndOfStreamException("The image file ends before the data read from it when it was opened: it was cut since.");
             }
 
             _into += read;

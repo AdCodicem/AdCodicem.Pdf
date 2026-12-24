@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Images;
 /// </summary>
 internal sealed class PngRows : IDisposable
 {
-    private readonly PngInflater _inflater;
+    private readonly InflatedStream _inflater;
     private readonly int _length;
     private readonly int _pixel;
     private byte[] _row;
@@ -20,7 +20,7 @@ internal sealed class PngRows : IDisposable
     /// <summary>Opens the rows of <paramref name="pass"/>, one of <paramref name="image"/>'s, over the image file.</summary>
     public PngRows(PdfFileSource file, PngImage image, PngPass pass)
     {
-        _inflater = new PngInflater(file, image.Data);
+        _inflater = InflatedStream.Over(file, image.Data);
         _length = checked((int)(pass.RowLength + 1));
         _pixel = image.BytesPerPixel;
         _skip = pass.Start;
@@ -64,7 +64,7 @@ internal sealed class PngRows : IDisposable
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public static bool AreWhole(PdfFileSource file, PngImage image, CancellationToken cancellationToken)
     {
-        using var inflater = new PngInflater(file, image.Data);
+        using var inflater = InflatedStream.Over(file, image.Data);
         var left = image.DecodedLength;
 
         while (left > 0)

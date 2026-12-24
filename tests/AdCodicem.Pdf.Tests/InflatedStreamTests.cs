@@ -4,8 +4,8 @@ using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Tests;
 
-/// <summary>What <see cref="PngInflater"/> gives of data that is damaged, wherever the inflater's own reads end, and of a file that changes under it.</summary>
-public class PngInflaterTests
+/// <summary>What <see cref="InflatedStream"/> gives of data that is damaged, wherever the inflater's own reads end, and of a file that changes under it.</summary>
+public class InflatedStreamTests
 {
     [Theory]
     [InlineData(1)]
@@ -70,11 +70,11 @@ public class PngInflaterTests
     private static byte[] Stored(int length) =>
         [0x78, 0x01, 0, (byte)length, (byte)(length >> 8), (byte)~length, (byte)(~length >> 8), .. Enumerable.Repeat((byte)7, length), 0xFF, 0xFF, 0xFF, 0xFF];
 
-    private static PngInflater Over(PdfFileSource file)
+    private static InflatedStream Over(PdfFileSource file)
     {
-        var pieces = new ImagePieces(new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: true));
+        var pieces = new ImagePieces(new ImagePieceBudget(PdfLimitGuard.Default));
         pieces.Add(0, file.Length);
-        return new PngInflater(file, pieces);
+        return InflatedStream.Over(file, pieces);
     }
 
     private static List<byte> Read(PdfFileSource file, Action<int>? each = null)

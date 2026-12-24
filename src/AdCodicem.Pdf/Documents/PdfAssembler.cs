@@ -492,7 +492,10 @@ public sealed class PdfAssembler : IPdfAssembler
         return new PdfOperationReport([.. uneven, .. Images(own), .. result.Report.Entries], diagnostics, suppressed);
     }
 
-    /// <summary>Gives an entry for each finding on a frame <paramref name="plan"/> takes of an image, at its page in the document written.</summary>
+    /// <summary>
+    /// Gives an entry for each finding on a frame <paramref name="plan"/> takes of an image, at its page in the document
+    /// written, and for each on the whole file, at the first page taken of it.
+    /// </summary>
     private static List<PdfOperationEntry> Images(PdfAssemblyPlan plan)
     {
         var entries = new List<PdfOperationEntry>();
@@ -513,7 +516,9 @@ public sealed class PdfAssembler : IPdfAssembler
 
                 foreach (var finding in findings)
                 {
-                    if (written.TryGetValue(finding.Frame, out var page))
+                    var page = start;
+
+                    if (finding.Frame is not { } frame || written.TryGetValue(frame, out page))
                     {
                         entries.Add(new PdfOperationEntry(finding.Code, finding.Message, (PdfPageIndex)page, Part: p));
                     }

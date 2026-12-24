@@ -100,6 +100,98 @@ public class CorpusImagePageTests
         made.Document.Diagnostics.Should().BeEmpty();
     }
 
+    /// <summary>The TIFF files, with the filter and the predictor of their frames' data.</summary>
+    public static TheoryData<string, string, string?> TiffFiles() => new()
+    {
+        { "pillow-drawing-gray-16", "/FlateDecode", "15" },
+        { "pillow-drawing-icc", "/FlateDecode", "2" },
+        { "pillow-drawing-orientation-6", "/FlateDecode", "2" },
+        { "pillow-examiner-guidance-g3-1d", "/CCITTFaxDecode", null },
+        { "pillow-examiner-guidance-g3-2d", "/CCITTFaxDecode", null },
+        { "pillow-examiner-guidance-g4", "/CCITTFaxDecode", null },
+        { "pillow-examiner-guidance-min-is-black", "/CCITTFaxDecode", null },
+        { "pillow-examiner-guidance-modified-huffman", "/CCITTFaxDecode", null },
+        { "tiffcp-drawing-big-endian", "/LZWDecode", "2" },
+        { "tiffcp-drawing-cmyk", "/FlateDecode", "2" },
+        { "tiffcp-drawing-deflate-one-strip", "/FlateDecode", null },
+        { "tiffcp-drawing-deflate-predictor", "/FlateDecode", "2" },
+        { "tiffcp-drawing-jpeg-rgb", "/DCTDecode", null },
+        { "tiffcp-drawing-jpeg-ycbcr", "/DCTDecode", null },
+        { "tiffcp-drawing-lzw", "/LZWDecode", null },
+        { "tiffcp-drawing-lzw-predictor", "/LZWDecode", "2" },
+        { "tiffcp-drawing-packbits", "/RunLengthDecode", null },
+        { "tiffcp-drawing-palette", "/LZWDecode", null },
+        { "tiffcp-drawing-tiles", "/FlateDecode", "2" },
+        { "tiffcp-drawing-uncompressed", "/FlateDecode", "15" },
+        { "tiffcp-examiner-guidance-g3-fill-bits", "/CCITTFaxDecode", null },
+        { "tiffcp-examiner-guidance-g4-fill-order-2", "/CCITTFaxDecode", null },
+        { "tiffcp-examiner-guidance-g4-strips", "/CCITTFaxDecode", null },
+        { "tiffcp-examiner-guidance-g4-tiles", "/CCITTFaxDecode", null },
+        { "tiffcp-examiner-guidance-lzw", "/LZWDecode", null },
+        { "tiffcp-examiner-guidance-packbits", "/RunLengthDecode", null },
+        { "tiffcp-examiner-guidance-thumbnails", "/CCITTFaxDecode", null },
+    };
+
+    [Theory]
+    [MemberData(nameof(TiffFiles))]
+    public void Every_tiff_frame_becomes_a_page_as_the_table_says(string name, string filter, string? predictor)
+    {
+        var file = Corpus.Files.Single(image => image.File == $"documents/scan/{name}.tif");
+        var frames = file.Expect.Image!.Frames!.Where(frame => frame.Width != 160).ToList();
+
+        using var made = ImagePage.Of(Corpus.Read(file.File), TrueSize);
+
+        made.Document.Pages.Count.Should().Be(frames.Count);
+        made.Codes.Contains(PdfOperationCode.ImageFramesSkipped).Should().Be(file.Features.Contains("reduced-resolution-frame"));
+        made.Codes.Contains(PdfOperationCode.ImageRewritten).Should().Be(file.Features.Intersect(["jpeg-tables", "uncompressed", "16-bit", "fill-order-2"]).Any());
+        made.Codes.Should().NotContain([PdfOperationCode.ImageDataTruncated, PdfOperationCode.ImageResolutionAssumed]);
+        made.Document.Diagnostics.Should().BeEmpty();
+
+        for (var number = 0; number < frames.Count; number++)
+        {
+            var (frame, page) = (frames[number], made.Document.Pages[(PdfPageIndex)number]);
+            var turned = frame.Orientation is >= 5 and <= 8;
+            var (across, down) = (frame.Width * 72 / frame.Resolution![0], frame.Height * 72 / frame.Resolution[1]);
+            page.MediaBox.Width.Should().BeApproximately(turned ? down : across, 0.1);
+            page.MediaBox.Height.Should().BeApproximately(turned ? across : down, 0.1);
+
+            var parts = page.Resources.GetDictionary(PdfName.XObject)!.Select(entry => (PdfStream)entry.Value.Resolve()!).ToList();
+            parts.Should().HaveCountGreaterThanOrEqualTo(1).And.OnlyContain(part => ImagePage.Written(part.Dictionary.Get(PdfName.Filter)) == filter);
+            parts.Select(part => ImagePage.Written(part.Dictionary.GetDictionary(PdfName.Get("DecodeParms"))?.GetRaw(PdfName.Get("Predictor")))).Should().OnlyContain(value => value == predictor);
+        }
+    }
+
+    [Theory]
+    [InlineData("tiffcp-drawing-bigtiff")]
+    [InlineData("tiffcp-drawing-separate-planes")]
+    public void A_tiff_file_the_table_refuses_is_refused(string name)
+    {
+        var make = () => ImagePage.Of(Corpus.Read($"documents/scan/{name}.tif"));
+
+        make.Should().Throw<PdfImageException>().Which.Fault.Should().Be(PdfImageFault.Unsupported);
+    }
+
+    [Fact]
+    public void Every_ccitt_strip_becomes_a_page_without_re_encoding()
+    {
+        var groups = new Dictionary<int, int>();
+
+        foreach (var fax in Committed.SelectMany(EmbeddedImages.Faxes))
+        {
+            groups[fax.Group] = groups.GetValueOrDefault(fax.Group) + 1;
+
+            using var made = ImagePage.Of(fax.Tiff, TrueSize);
+
+            made.Document.Pages.Count.Should().Be(1, fax.Name);
+            made.Image.GetRawBytes().Span.SequenceEqual(fax.Bytes).Should().BeTrue($"{fax.Name}: the stream is the strip byte for byte");
+            made.Document.Diagnostics.Should().BeEmpty(fax.Name);
+        }
+
+        // The 70 of the milestone's table, the 46 of the variants made of two of its documents by damaging them, and the
+        // five of the scans parted by blank sheets.
+        groups.Should().BeEquivalentTo(new Dictionary<int, int> { [4] = 120, [3] = 1 });
+    }
+
     [Fact]
     public void Image_pages_are_deterministic()
     {

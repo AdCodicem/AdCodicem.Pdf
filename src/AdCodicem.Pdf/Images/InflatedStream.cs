@@ -5,7 +5,7 @@ using AdCodicem.Pdf.IO;
 namespace AdCodicem.Pdf.Images;
 
 /// <summary>
-/// Inflates the zlib data of a PNG file's chunks, forward, a block at a time: up to the byte its damage lies in, whatever the
+/// Inflates the zlib data of an image file, forward, a block at a time: up to the byte its damage lies in, whatever the
 /// size of the reads the file is read by.
 /// </summary>
 /// <remarks>
@@ -14,9 +14,8 @@ namespace AdCodicem.Pdf.Images;
 /// platform's inflater with an exception, which loses what the same call had decoded: the data is then inflated again, a byte
 /// at a time from where that call began. A read that throws is this inflater's last: where the data was read to is not kept.
 /// </remarks>
-/// <param name="file">The image file, which this inflater does not own.</param>
-/// <param name="data">The compressed data, each piece in the file.</param>
-internal sealed class PngInflater(PdfFileSource file, ImagePieces data) : IDisposable
+/// <param name="open">Opens the compressed data from its start, the same each time.</param>
+internal sealed class InflatedStream(Func<Stream> open) : ForwardStream
 {
     private const int BlockLength = 32 * 1024;
 
@@ -27,9 +26,12 @@ internal sealed class PngInflater(PdfFileSource file, ImagePieces data) : IDispo
     private long _decoded;
     private bool _ended;
 
+    /// <summary>Gives the inflater of <paramref name="data"/>, pieces of <paramref name="file"/>, which it does not own.</summary>
+    public static InflatedStream Over(PdfFileSource file, ImagePieces data) => new(() => new ImagePieceStream(file, data));
+
     /// <summary>Gives the next bytes the data decodes to, a part of <paramref name="buffer"/> at least; none once it ends, or is damaged.</summary>
     /// <exception cref="IOException">The image file cannot be read.</exception>
-    public int Read(Span<byte> buffer)
+    public override int Read(Span<byte> buffer)
     {
         if (!Fill())
         {
@@ -57,15 +59,17 @@ internal sealed class PngInflater(PdfFileSource file, ImagePieces data) : IDispo
     }
 
     /// <inheritdoc/>
-    public void Dispose()
+    protected override void Dispose(bool disposing)
     {
-        if (_block.Length > 0)
+        if (disposing && _block.Length > 0)
         {
             _inflater?.Dispose();
             ArrayPool<byte>.Shared.Return(_block);
             _block = [];
             (_at, _end, _ended) = (0, 0, true);
         }
+
+        base.Dispose(disposing);
     }
 
     /// <summary>Decodes the next block once the last is given, and tells whether there is anything to give.</summary>
@@ -104,18 +108,19 @@ internal sealed class PngInflater(PdfFileSource file, ImagePieces data) : IDispo
         return _end > 0;
     }
 
-    /// <summary>Opens the data at its start; false where its header is not one of a PNG file's: deflate, and no preset dictionary.</summary>
+    /// <summary>Opens the data at its start; false where its header is none an image file has: deflate, and no preset dictionary.</summary>
     private bool Open()
     {
-        var pieces = new ImagePieceStream(file, data);
+        var data = open();
         Span<byte> header = stackalloc byte[2];
 
-        if (pieces.Read(header) < header.Length || (header[0] & 0x0F) != 8 || header[0] >> 4 > 7 || ((header[0] << 8) | header[1]) % 31 != 0 || (header[1] & 0x20) != 0)
+        if (data.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) < header.Length || (header[0] & 0x0F) != 8 || header[0] >> 4 > 7 || ((header[0] << 8) | header[1]) % 31 != 0 || (header[1] & 0x20) != 0)
         {
+            data.Dispose();
             return false;
         }
 
-        _inflater = new DeflateStream(pieces, CompressionMode.Decompress);
+        _inflater = new DeflateStream(data, CompressionMode.Decompress);
         return true;
     }
 
