@@ -133,12 +133,27 @@ public class PieceLinksMemoryTests
     /// <summary>Gives the most memory an assembly holds as it is written: of the parts <paramref name="before"/>, then of the file at <paramref name="path"/>, <paramref name="parts"/> times.</summary>
     private static long Held(string path, int parts, int every, params PdfDocument[] before)
     {
-        var output = new PeakStream { Every = every };
-        var assembler = new PdfAssembler();
-        var plan = assembler.Analyze([.. before.Select(part => PieceLinksTests.Part(part, "b.pdf")), .. Enumerable.Range(0, parts).Select(_ => PdfAssemblyPart.FromFile(path))]);
-        output.Baseline = GC.GetTotalMemory(forceFullCollection: true);
-        _ = assembler.Write(plan, output);
-        return output.Peak;
+        var gone = 0L;
+
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var output = new PeakStream { Every = every };
+            var assembler = new PdfAssembler();
+            var plan = assembler.Analyze([.. before.Select(part => PieceLinksTests.Part(part, "b.pdf")), .. Enumerable.Range(0, parts).Select(_ => PdfAssemblyPart.FromFile(path))]);
+            output.Baseline = GC.GetTotalMemory(forceFullCollection: true);
+            _ = assembler.Write(plan, output);
+            gone = output.Baseline - GC.GetTotalMemory(forceFullCollection: true);
+            GC.KeepAlive(plan);
+
+            // The shared pool lets go of a buffer it has not lent for 30 seconds, an earlier test's of 16 MB among them: gone
+            // during the measure, it is taken off what the assembly holds, which lets go of nothing it held before.
+            if (gone < 1 << 20)
+            {
+                return output.Peak;
+            }
+        }
+
+        throw new InvalidOperationException($"What the process held before each measure went away during it, {gone} bytes the last time.");
     }
 
     /// <summary>A stream that writes nowhere, and measures the memory alive now and then.</summary>
