@@ -99,7 +99,7 @@ internal sealed class OwnOutline
         }
         else if (item.Target is { } target)
         {
-            var (key, value) = OutlineLayout.Written(target, page => PdfObjectCopier.Own(output.Tree.Page(page.Value)), text => NameOf(text, output, name));
+            var (key, value) = OutlineLayout.Written(target, page => PdfObjectCopier.Own(output.Tree.PageAt(page.Value)), text => NameOf(text, output, name));
             written.Set(key, value);
         }
 
