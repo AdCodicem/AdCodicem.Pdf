@@ -48,16 +48,18 @@ public class SplitPdfUA2Tests
     [Theory]
     [InlineData("14 0 R 15 0 R", "2-3", "14", "an element that begins on the page is taken, the first of them")]
     [InlineData("12 0 R 14 0 R", "2-3", "14", "an element that begins on the page before is passed over")]
+    [InlineData("12 0 R 14 0 R", "1-2", "14", "the page before may be the document's first")]
     [InlineData("12 0 R 14 0 R", "3", "12", "it begins on the page in a part without the page before")]
     [InlineData("12 0 R", "2-3", "12", "one that begins on the page before is better than none")]
     [InlineData("<< /S /P /P 11 0 R /Pg 4 0 R /K 0 >>", "2-3", "11", "an element written in its parent leaves its place to it")]
     public void The_element_a_destination_names_begins_on_its_page_where_one_does(string kids, string pages, string named, string because)
     {
-        // Each element's title is its number; 12 has content on the last two pages, 14 and 15 on the last alone.
+        // Each element's title is its number; the link leads to page 4 0, where all have content, 12 on 8 0 before it as well.
         const string Packet = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\" pdfuaid:part=\"2\"/></rdf:RDF></x:xmpmeta>";
+        var linksLast = pages == "1-2";
         var file = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> /Metadata 9 0 R /StructTreeRoot 10 0 R >>")
-            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 8 0 R 4 0 R] /Count 3 /MediaBox [0 0 100 100] >>")
+            .WithObject(2, $"<< /Type /Pages /Kids [{(linksLast ? "8 0 R 4 0 R 3 0 R" : "3 0 R 8 0 R 4 0 R")}] /Count 3 /MediaBox [0 0 100 100] >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /Annots [7 0 R] >>")
             .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
             .WithObject(7, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest [4 0 R /Fit] >>")
@@ -70,11 +72,11 @@ public class SplitPdfUA2Tests
             .WithObject(15, "<< /S /P /T (15) /P 11 0 R /Pg 4 0 R /K 3 >>")
             .BuildClassic(rootNumber: 1);
 
-        var (part, _) = Last(file, split => split.SplitByRanges("1", pages));
+        var (part, _) = Last(file, split => split.SplitByRanges(linksLast ? "3" : "1", pages));
 
         using (part)
         {
-            var element = Made(part, "page-3").Should().BeOfType<PdfDictionary>().Which.GetArray(PdfName.Get("SD"))![0].AsDictionary()!;
+            var element = Made(part, linksLast ? "page-2" : "page-3").Should().BeOfType<PdfDictionary>().Which.GetArray(PdfName.Get("SD"))![0].AsDictionary()!;
             ((PdfString)element.Get(PdfName.Get("T"))!).ToText().Should().Be(named, because);
         }
     }

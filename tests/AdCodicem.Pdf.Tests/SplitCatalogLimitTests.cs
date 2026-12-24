@@ -57,6 +57,30 @@ public class SplitCatalogLimitTests
             .Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxSplitCatalogEntries));
     }
 
+    [Theory]
+    [InlineData("destinations")]
+    [InlineData("bookmarks")]
+    [InlineData("bookmarks with one written in each")]
+    public void A_part_reads_nothing_of_what_it_leaves_out_past_what_its_report_lists(string list)
+    {
+        // Eleven lead to one page of forty, the eleventh with a text that weighs 400 entries: only that page's part is to go
+        // over it. The last bookmark opens a site, so that every part has one to reach past them.
+        var text = new string('t', 256 * 400);
+        var direct = list == "bookmarks" ? string.Empty : "/First << >>";
+        (string Catalog, (int, string)[] Objects) file = list == "destinations"
+            ? ("/Names << /Dests 90 0 R >>", [(90, $"<< /Names [{string.Concat(Enumerable.Range(1, 12).Select(number => $"(k{number:00}{(number == 11 ? text : "")}) [16 0 R /Fit] "))}] >>")])
+            : ("/Outlines 90 0 R", [
+                (90, "<< /First 100 0 R >>"),
+                .. Enumerable.Range(100, 11).Select(number => (number, $"<< /Title ({(number == 110 ? text : "t")}) /Dest [16 0 R /Fit] {direct} /Next {number + 1} 0 R >>")),
+                (111, "<< /Title (u) /A << /S /URI /URI (u) >> >>")]);
+        using var document = Open(file.Catalog, 8_000, file.Objects, pages: 40);
+        var written = 0;
+
+        _ = new PdfSplitter().Write(new PdfSplitter().Analyze(document), PdfSplitOutput.To(_ => Counted(ref written)));
+
+        written.Should().Be(40);
+    }
+
     [Fact]
     public void What_a_part_goes_over_without_reading_it_again_counts()
     {
@@ -708,9 +732,11 @@ public class SplitCatalogLimitTests
         return string.Create(CultureInfo.InvariantCulture, $"<< /Type /Metadata /Subtype /XML /Length {packet.Length} >>\nstream\n{packet}\nendstream");
     }
 
-    private static PdfDocument Open(string catalog, int bound, params (int Number, string Body)[] objects)
+    private static PdfDocument Open(string catalog, int bound, params (int Number, string Body)[] objects) => Open(catalog, bound, objects, pages: 4);
+
+    private static PdfDocument Open(string catalog, int bound, (int Number, string Body)[] objects, int pages)
     {
-        using var source = PdfSplitterTests.Document(4, catalog, objects);
+        using var source = PdfSplitterTests.Document(pages, catalog, objects);
         var file = new MemoryStream();
         _ = source.Save(file);
         return new PdfReader(reader => reader.Limit(limits => limits.CapSplitCatalogEntries(bound))).Open(file.ToArray());
