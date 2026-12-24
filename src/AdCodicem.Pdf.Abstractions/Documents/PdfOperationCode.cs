@@ -284,9 +284,11 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// them (PDF/A-4f), or attaches a file the claim does not admit — a signed part's original
     /// (<see cref="PdfSignedPartPolicy.AttachOriginal"/>) but under PDF/A-3, 4e and 4f, a portfolio's member that stays
     /// attached; the version written is not the one the standard's part is based on; the caller's document information takes out the title the packet held (PDF/UA); or a link of another
-    /// part of a split leads to a page on which no structure element a destination can name has content (PDF/UA-2). A PDF/UA-2 claim is removed as well where an item of the
-    /// caller's outline leads to a place of the document without naming a structure element, in an assembly
-    /// (<see cref="PdfAssemblyOptions.Outline"/>) and in a document edited (<see cref="IPdfDocument.SetOutline"/>). Where the
+    /// part of a split leads to a page on which no structure element a destination can name has content (PDF/UA-2). A PDF/UA-2 claim is removed as well where
+    /// what the library writes leads to a place of the document without naming a structure element: an item of the caller's outline,
+    /// in an assembly (<see cref="PdfAssemblyOptions.Outline"/>) and in a document edited (<see cref="IPdfDocument.SetOutline"/>),
+    /// the bookmark of a part's title (<see cref="PdfAssemblyPartOptions.Title"/>), or the opening given
+    /// (<see cref="PdfAssemblyOptions.OpenAction"/>). Where the
     /// base's packet does not parse, so that its claim can neither be checked nor taken out, the metadata is left out. A
     /// standard the base claims and the caller's packet claims none of is not carried, reported alike, naming the base. One
     /// entry for each claim removed, naming it, its reason and the part that broke it, if one did.

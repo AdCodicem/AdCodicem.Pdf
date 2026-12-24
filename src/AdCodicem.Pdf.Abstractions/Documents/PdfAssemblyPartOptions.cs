@@ -27,6 +27,10 @@ public sealed record PdfAssemblyPartOptions
     /// (<see cref="PdfStructurePolicy.Nest"/>), and, where several parts order their layers, the name of the group its own go
     /// under.
     /// </summary>
+    /// <remarks>
+    /// The bookmark leads to the part's first page and names no structure element, which breaks a PDF/UA-2 claim: the claim is
+    /// then removed (<see cref="PdfOperationCode.ConformanceClaimRemoved"/>).
+    /// </remarks>
     public string? Title { get; init; }
 
     /// <summary>

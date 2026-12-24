@@ -58,6 +58,12 @@ internal sealed class OutlineAssembly
     private PdfObjectId _root;
 
     /// <summary>
+    /// Gets the page of the document written the first item the merge makes leads to, one that carries the title of a part or of a group of parts; null
+    /// where it makes none. Known once <see cref="Link(CatalogOutput)"/> has run.
+    /// </summary>
+    public PdfPageIndex? Page { get; private set; }
+
+    /// <summary>
     /// Reads the outline of <paramref name="part"/>, and decides what of it stays. A document given as several parts
     /// (<paramref name="document"/>, its parts) has its outline read once, at its first part: each top-level item, with the
     /// items below it, goes with the part that holds the first copy of the page it — or the first item below it that lands —
@@ -350,6 +356,11 @@ internal sealed class OutlineAssembly
             if (!item.Kept)
             {
                 continue;
+            }
+
+            if (Page is null && item.FirstPage >= 0)
+            {
+                Page = (PdfPageIndex)output.Tree.Position(item.FirstPage);
             }
 
             var parent = _items[item.Parent];
