@@ -68,6 +68,9 @@ internal sealed class DocumentReads
     /// <summary>The weight of each object read, by its number, and the last part that read it.</summary>
     private readonly Dictionary<int, (int Part, long Values, long Text)> _objects = new(SeededComparer.Instance);
 
+    /// <summary>What each value a page inherits weighs, by the value itself: as many as the page tree has nodes, at most four each.</summary>
+    private readonly Dictionary<PdfObject, long> _inherited = new(ReferenceEqualityComparer.Instance);
+
     private int _part;
     private long _weight;
     private (DocumentReads? Counting, long Text, long Data) _before;
@@ -147,6 +150,22 @@ internal sealed class DocumentReads
 
         _weight += (known.Part == _part ? AgainWeight + (known.Values / AgainShare) : ObjectWeight + known.Values) + (known.Text / TextPerWeight);
         _objects[number] = known with { Part = _part };
+    }
+
+    /// <summary>
+    /// Counts <paramref name="value"/>, which a node of the page tree holds, looked at or written for a page that inherits it:
+    /// written in the node, it is written again in each page; one an object holds counts as that object's.
+    /// </summary>
+    public void CountInherited(PdfObject value)
+    {
+        if (!_inherited.TryGetValue(value, out var weight))
+        {
+            var (values, text) = Weigh(value);
+            weight = values + (text / TextPerWeight);
+            _inherited[value] = weight;
+        }
+
+        _weight += weight;
     }
 
     /// <summary>Counts <paramref name="count"/> items of a list the parts share, which a part goes over without reading them again.</summary>

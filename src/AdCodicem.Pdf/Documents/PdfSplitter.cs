@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -55,7 +56,7 @@ public sealed class PdfSplitter : IPdfSplitter
     /// Where the analysis reports how far it has gone, or null: <see cref="PdfProgressStage.Analyzing"/>, one unit a page of a
     /// part. It is called on the analysis's thread, in the middle of the work, and must not touch the document.
     /// </param>
-    /// <param name="cancellationToken">Cancels the analysis, checked before each part.</param>
+    /// <param name="cancellationToken">Cancels the analysis, checked before each part, and before each page a split by size looks at.</param>
     /// <returns>The plan.</returns>
     /// <remarks>In the messages of the exceptions, the parts are counted from 0, and the pages from 1.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
@@ -75,6 +76,8 @@ public sealed class PdfSplitter : IPdfSplitter
     /// not; a read reached another of the reader's limits, which throw; or one cut a read of the document's signatures, which
     /// could then have been missed.
     /// </exception>
+    /// <exception cref="PdfWriteException">A split by size cannot write a part it measures.</exception>
+    /// <exception cref="IOException">The document could not be read.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public IPdfSplitPlan Analyze(IPdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -97,14 +100,14 @@ public sealed class PdfSplitter : IPdfSplitter
         }
 
         var entries = new List<PdfOperationEntry>();
-        var found = Find(source, entries);
+        var work = new DocumentReads();
+        var found = Find(source, entries, work, monitor);
         var labels = source.Pages.Labels;
         var names = new SplitFileNames(Options.FileNames, found.Count);
         var parts = new PdfSplitPart[found.Count];
         var preludes = new PageAssemblyWriter.Prelude[found.Count];
         var settings = Settings(attachments: true);
         var reads = new PartSignatures.Reads();
-        var work = new DocumentReads();
         PartSignatures? form = null;
         VersionNeed? needed = null;
         var total = 0L;
@@ -137,8 +140,7 @@ public sealed class PdfSplitter : IPdfSplitter
             needed = version;
             preludes[p] = new PageAssemblyWriter.Prelude([signatures], [version]);
 
-            var label = SplitPages.Label(labels, pages[0]);
-            var (name, changed) = names.Give(p, title, label.Length > 0 ? label : (pages[0] + 1).ToString(CultureInfo.InvariantCulture));
+            var (name, changed) = names.Give(p, title, SplitFileNames.LabelOf(labels, pages[0]));
             parts[p] = new PdfSplitPart(p, title, Array.AsReadOnly(Array.ConvertAll(pages, static page => (PdfPageIndex)page)), name);
 
             if (changed)
@@ -281,7 +283,7 @@ public sealed class PdfSplitter : IPdfSplitter
             foreach (var part in plan.Parts)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var carries = Options.Attachments == PdfSplitAttachments.EveryPart || (Options.Attachments == PdfSplitAttachments.FirstPart && part.Index == 0);
+                var carries = Carries(part.Index);
                 var stream = await target.OpenAsync(part, async, cancellationToken).ConfigureAwait(false);
                 PdfSaveResult written;
 
@@ -363,8 +365,11 @@ public sealed class PdfSplitter : IPdfSplitter
         }
     }
 
-    /// <summary>Finds the pages of each part, reporting what the strategy met into <paramref name="entries"/>.</summary>
-    private List<SplitPages> Find(PdfDocument document, List<PdfOperationEntry> entries)
+    /// <summary>
+    /// Finds the pages of each part, reporting what the strategy met into <paramref name="entries"/>, and counting in
+    /// <paramref name="work"/> what it reads of the document to find them.
+    /// </summary>
+    private List<SplitPages> Find(PdfDocument document, List<PdfOperationEntry> entries, DocumentReads work, OperationMonitor monitor)
     {
         var count = document.Pages.Count;
         return Options.Strategy switch
@@ -373,6 +378,7 @@ public sealed class PdfSplitter : IPdfSplitter
             PdfPageCountSplitStrategy pages => ByPageCount(count, pages.PagesPerPart),
             PdfLabelSplitStrategy => ByLabels(document.Pages.Labels, count, entries),
             PdfOutlineSplitStrategy outline => ByOutline(document.Outline, outline.Level, count, entries),
+            PdfSizeSplitStrategy size => BySize(document, size.MaxPartLength, entries, work, monitor),
         };
     }
 
@@ -485,6 +491,126 @@ public sealed class PdfSplitter : IPdfSplitter
 
         return parts;
     }
+
+    private List<SplitPages> BySize(PdfDocument document, long most, List<PdfOperationEntry> entries, DocumentReads work, OperationMonitor monitor)
+    {
+        var parts = new List<SplitPages>();
+        CrossPartTargets? links = null;
+        LongestFileName? longest = null;
+        var packer = new SplitPacker(document.Pages.Count, most, new PageLengths(document, Check), Measure)
+        {
+            WholeFirst = document.Source.Length <= most,
+            End = Ends(document.Pages.Listed()),
+        };
+
+        // What the estimates read counts as what the measures do, each part's again.
+        work.Start(document);
+
+        try
+        {
+            if (Options.CrossPartLinks == PdfCrossPartLinks.Remote && document.Pages.Count > 1)
+            {
+                (links, longest) = Links();
+            }
+
+            foreach (var (start, end, over) in packer.Pack())
+            {
+                if (over)
+                {
+                    entries.Add(new PdfOperationEntry(
+                        PdfOperationCode.SplitPageOverSize,
+                        Text($"Page {start + 1} alone makes a part of more than {CountText.Bytes(most)}."),
+                        PageIndex: (PdfPageIndex)start,
+                        Part: parts.Count));
+                }
+
+                parts.Add(SplitPages.Numbered(start, end));
+            }
+        }
+        finally
+        {
+            work.End(document);
+        }
+
+        return parts;
+
+        (CrossPartTargets Links, LongestFileName Longest) Links()
+        {
+            List<SplitPages> pages = [.. Enumerable.Range(0, document.Pages.Count).Select(static page => SplitPages.Numbered(page, page + 1))];
+            var targets = new CrossPartTargets(document, pages);
+
+            for (var page = 0; page < pages.Count; page++)
+            {
+                Check();
+                Collect(document, targets, page, pages[page], monitor);
+
+                // Each page may be a part: annotations pages share are looked up for each, and count for each.
+                work.End(document);
+                work.Start(document);
+            }
+
+            return (targets, LongestFileName.Of(Options.FileNames, document.Pages.Count, document.Pages.Labels));
+        }
+
+        void Check()
+        {
+            work.ThrowIfPast(document.Reader.Guard);
+            monitor.Check();
+        }
+
+        long Measure(int start, int end, int part, long stop)
+        {
+            work.End(document);
+            work.Start(document);
+            var measured = new MeasuringStream(stop);
+            PageAssemblyWriter.Part[] pages = [new(document, SplitPages.Numbered(start, end).Pages)];
+
+            try
+            {
+                _ = PageAssemblyWriter.Write(pages, measured, Options.SaveOptions, monitor.WithoutProgress(), Settings(Carries(part)) with
+                {
+                    Reads = work,
+
+                    // Which parts the others are is not known yet: every link to a page left out is taken for one across parts.
+                    CrossPart = end - start < document.Pages.Count && longest is { } name ? links?.ForPages(start, end, name.For) : null,
+                });
+            }
+            catch (IOException) when (measured.Stopped)
+            {
+                // Longer than is worth knowing.
+            }
+
+            return measured.Written;
+        }
+    }
+
+    /// <summary>
+    /// Gives, by the page a part starts with, the page it ends before at the latest: one whose object it holds already, which
+    /// a part cannot hold twice.
+    /// </summary>
+    private static Func<int, int> Ends(PageList list)
+    {
+        var ends = new int[list.Count];
+        var next = new Dictionary<PdfObjectId, int>();
+        var end = list.Count;
+
+        for (var page = list.Count - 1; page >= 0; page--)
+        {
+            if (next.TryGetValue(list[page].Id, out var again))
+            {
+                end = Math.Min(end, again);
+            }
+
+            next[list[page].Id] = page;
+            ends[page] = end;
+        }
+
+        return start => ends[start];
+    }
+
+    /// <summary>Gives whether part <paramref name="part"/> carries the files attached to the document as a whole.</summary>
+    private bool Carries(int part) =>
+        Options.Attachments == PdfSplitAttachments.EveryPart || (Options.Attachments == PdfSplitAttachments.FirstPart && part == 0);
 
     private static List<SplitPages> ByLabels(PdfPageLabels labels, int count, List<PdfOperationEntry> entries)
     {

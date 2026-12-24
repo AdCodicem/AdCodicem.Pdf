@@ -1278,6 +1278,8 @@ namespace AdCodicem.Pdf.Documents
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SplitFrontMatter;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SplitPageOverSize;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SplitPagesLeftOut;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureClassRenamed;
@@ -2348,6 +2350,10 @@ namespace AdCodicem.Pdf.Documents
         AttachOriginal = 1,
         Refuse = 2,
     }
+    public sealed record PdfSizeSplitStrategy : AdCodicem.Pdf.Documents.PdfSplitStrategy, System.IEquatable<AdCodicem.Pdf.Documents.PdfSizeSplitStrategy>
+    {
+        public long MaxPartLength { get; }
+    }
     public enum PdfSplitAttachments
     {
         FirstPart = 0,
@@ -2404,6 +2410,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder SplitByPageCount(int pagesPerPart) { }
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder SplitByRanges([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Documents.PdfPageSelection> selections) { }
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder SplitByRanges([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<string> selections) { }
+        public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder SplitBySize(long maxPartLength) { }
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder TakeCertifiedParts() { }
     }
     [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
@@ -2442,7 +2449,8 @@ namespace AdCodicem.Pdf.Documents
             typeof(AdCodicem.Pdf.Documents.PdfLabelSplitStrategy),
             typeof(AdCodicem.Pdf.Documents.PdfOutlineSplitStrategy),
             typeof(AdCodicem.Pdf.Documents.PdfPageCountSplitStrategy),
-            typeof(AdCodicem.Pdf.Documents.PdfRangeSplitStrategy)})]
+            typeof(AdCodicem.Pdf.Documents.PdfRangeSplitStrategy),
+            typeof(AdCodicem.Pdf.Documents.PdfSizeSplitStrategy)})]
     public abstract record PdfSplitStrategy : System.IEquatable<AdCodicem.Pdf.Documents.PdfSplitStrategy>
     {
         protected PdfSplitStrategy() { }
@@ -2450,6 +2458,7 @@ namespace AdCodicem.Pdf.Documents
         public static AdCodicem.Pdf.Documents.PdfOutlineSplitStrategy ByOutline(int level = 1) { }
         public static AdCodicem.Pdf.Documents.PdfPageCountSplitStrategy ByPageCount(int pagesPerPart) { }
         public static AdCodicem.Pdf.Documents.PdfRangeSplitStrategy ByRanges([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Documents.PdfPageSelection> selections) { }
+        public static AdCodicem.Pdf.Documents.PdfSizeSplitStrategy BySize(long maxPartLength) { }
     }
     public sealed record PdfStreamFactory : System.IEquatable<AdCodicem.Pdf.Documents.PdfStreamFactory>
     {
@@ -3730,6 +3739,13 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfSequentialPageOrder.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfSequentialPageOrder.op_Equality(AdCodicem.Pdf.Documents.PdfSequentialPageOrder left, AdCodicem.Pdf.Documents.PdfSequentialPageOrder right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfSequentialPageOrder.op_Inequality(AdCodicem.Pdf.Documents.PdfSequentialPageOrder left, AdCodicem.Pdf.Documents.PdfSequentialPageOrder right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfSizeSplitStrategy.Equals(AdCodicem.Pdf.Documents.PdfSizeSplitStrategy other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfSizeSplitStrategy.Equals(AdCodicem.Pdf.Documents.PdfSplitStrategy other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfSizeSplitStrategy.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfSizeSplitStrategy.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfSizeSplitStrategy.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfSizeSplitStrategy.op_Equality(AdCodicem.Pdf.Documents.PdfSizeSplitStrategy left, AdCodicem.Pdf.Documents.PdfSizeSplitStrategy right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfSizeSplitStrategy.op_Inequality(AdCodicem.Pdf.Documents.PdfSizeSplitStrategy left, AdCodicem.Pdf.Documents.PdfSizeSplitStrategy right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfSplitOptions.Equals(AdCodicem.Pdf.Documents.PdfSplitOptions other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfSplitOptions.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfSplitOptions.GetHashCode() : System.Int32

@@ -34,6 +34,13 @@ internal sealed class SplitFileNames(string pattern, int count)
 
     private readonly string _digits = "D" + count.ToString(CultureInfo.InvariantCulture).Length.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>Gives what a name says of the page a part starts with: its label, or its number where it has none.</summary>
+    public static string LabelOf(PdfPageLabels labels, int page)
+    {
+        var label = SplitPages.Label(labels, page);
+        return label.Length > 0 ? label : (page + 1).ToString(CultureInfo.InvariantCulture);
+    }
+
     /// <summary>Gives the name of a part, and whether it is not what the pattern gave as it stands.</summary>
     /// <param name="index">The part's index, from 0.</param>
     /// <param name="title">The part's title, as the document gave it.</param>

@@ -157,7 +157,26 @@ internal sealed class CrossPartTargets
     }
 
     /// <summary>Gives what part <paramref name="part"/> is written with, its files named by <paramref name="files"/>.</summary>
-    public View For(int part, IReadOnlyList<PdfSplitPart> files) => new(this, part, files);
+    public View For(int part, IReadOnlyList<PdfSplitPart> files) =>
+        new(this, _created.GetValueOrDefault(part) ?? [], page => files[_holders[page]].FileName);
+
+    /// <summary>
+    /// Gives what the pages from <paramref name="start"/> up to <paramref name="end"/>, excluded, are written with as one part,
+    /// of targets collected with a part for each page, to measure them before the parts are known: every name another page may need
+    /// of them, and each file under the name <paramref name="file"/> gives for the page a link leads to. The part they make in the
+    /// end holds no more names, and none longer.
+    /// </summary>
+    public View ForPages(int start, int end, Func<int, string> file)
+    {
+        var created = new List<(PdfString Name, PdfDestination Destination)>();
+
+        for (var page = start; page < end; page++)
+        {
+            created.AddRange(_created.GetValueOrDefault(page) ?? []);
+        }
+
+        return new View(this, created, file);
+    }
 
     /// <summary>
     /// Gives where an annotation leads within its document: a link's <c>/Dest</c>, or a go-to action's <c>/D</c>; null for
@@ -272,10 +291,13 @@ internal sealed class CrossPartTargets
     private readonly record struct Place(PdfDestination Destination, bool IsNamed);
 
     /// <summary>What one part is written with.</summary>
-    internal sealed class View(CrossPartTargets targets, int part, IReadOnlyList<PdfSplitPart> files)
+    /// <param name="targets">Where the links of every part lead.</param>
+    /// <param name="created">The destinations created that the part holds.</param>
+    /// <param name="fileOf">Gives the name of the file that holds a page, by the page.</param>
+    internal sealed class View(CrossPartTargets targets, IReadOnlyList<(PdfString Name, PdfDestination Destination)> created, Func<int, string> fileOf)
     {
         /// <summary>Gets the destinations the other parts' links lead to that this part is to hold, by the names created for them.</summary>
-        public IReadOnlyList<(PdfString Name, PdfDestination Destination)> Created => targets._created.GetValueOrDefault(part) ?? [];
+        public IReadOnlyList<(PdfString Name, PdfDestination Destination)> Created => created;
 
         /// <summary>
         /// Finds where <paramref name="destination"/>, whose page this part does not hold, leads: the action that opens it in the
@@ -307,7 +329,7 @@ internal sealed class CrossPartTargets
                 return false;
             }
 
-            file = files[targets._holders[targets._firsts[read.Page.Value]]].FileName;
+            file = fileOf(targets._firsts[read.Page.Value]);
             action = OutlineLayout.GoToRemote(file, key);
             return true;
         }
