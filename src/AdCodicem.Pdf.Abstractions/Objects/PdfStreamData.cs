@@ -41,6 +41,13 @@ public abstract class PdfStreamData
     internal virtual bool EndHidden => false;
 
     /// <summary>
+    /// Gets or sets a value indicating whether nothing in the file proves where the data ends, which the parser that reads the
+    /// stream says: it found no <c>endstream</c> after it, or ended it before the one it found, streams whose data overlap having
+    /// kept as much of the file as they may. The data may then lack what followed it.
+    /// </summary>
+    internal bool EndUnproven { get; set; }
+
+    /// <summary>
     /// Gets a value indicating whether the data starts past spaces or tabs between the <c>stream</c> keyword and its end of
     /// line, which the declared length, confirmed from there, says are not the data's
     /// (<see cref="Diagnostics.PdfDiagnosticCode.StreamKeywordWhiteSpace"/>). False for data that never came from a document.

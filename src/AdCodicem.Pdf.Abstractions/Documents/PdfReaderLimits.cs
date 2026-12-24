@@ -700,7 +700,7 @@ public sealed record PdfReaderLimits
     /// <para>
     /// The work is counted in entries: a bookmark, a named destination, a form field or a structure element takes one or two
     /// where it is read, once for all the parts, and a field a quarter each time a part goes over it;
-    /// 256 bytes of objects parsed again take one, and so do 64 bytes of metadata and a kilobyte of data decoded, hashed or
+    /// 256 bytes of objects parsed again take one, and so do 64 bytes of metadata, or of the page content a split at blank pages reads, and a kilobyte of data decoded, hashed or
     /// copied, or 64 bytes of compressed data each time they are inflated. A document of 10,000 pages split a page at a time is so allowed about 10,000 a part.
     /// </para>
     /// <para>

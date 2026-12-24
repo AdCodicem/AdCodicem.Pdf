@@ -112,6 +112,7 @@ internal static class PdfOptionsBinder
         new(nameof(PdfSplitOptions.FrontMatter), static (options, section) => options with { FrontMatter = Named<PdfSplitFrontMatter>(section) }),
         new(nameof(PdfSplitOptions.CrossPartLinks), static (options, section) => options with { CrossPartLinks = Named<PdfCrossPartLinks>(section) }),
         new(nameof(PdfSplitOptions.Attachments), static (options, section) => options with { Attachments = Named<PdfSplitAttachments>(section) }),
+        new(nameof(PdfSplitOptions.Separators), static (options, section) => options with { Separators = Named<PdfSplitSeparators>(section) }),
         new(nameof(PdfSplitOptions.SignedParts), static (options, section) => options with { SignedParts = Named<PdfSignedPartPolicy>(section) }),
         new(nameof(PdfSplitOptions.CertifiedParts), static (options, section) => options with { CertifiedParts = Named<PdfCertifiedPartPolicy>(section) }),
         new(nameof(PdfSplitOptions.Structure), static (options, section) => options with { Structure = Named<PdfStructurePolicy>(section) }),

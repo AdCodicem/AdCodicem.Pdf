@@ -73,6 +73,17 @@ public sealed record PdfSplitOptions
         init => field = Defined(value, nameof(Attachments));
     }
 
+    /// <summary>
+    /// Gets what a split by separator (<see cref="PdfSeparatorSplitStrategy"/>) does with the separators;
+    /// <see cref="PdfSplitSeparators.Drop"/> by default. No other strategy has any.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfSplitSeparators"/>'s.</exception>
+    public PdfSplitSeparators Separators
+    {
+        get;
+        init => field = Defined(value, nameof(Separators));
+    }
+
     /// <summary>Gets how each part's pages are labeled; <see cref="PdfPageLabelPlan.Keep"/> by default, each page its own label.</summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
     public PdfPageLabelPlan PageLabels

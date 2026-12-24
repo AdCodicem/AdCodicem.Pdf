@@ -272,6 +272,7 @@ public class OptionsConfigurationTests
             FrontMatter = PdfSplitFrontMatter.FirstPart,
             CrossPartLinks = PdfCrossPartLinks.Drop,
             Attachments = PdfSplitAttachments.EveryPart,
+            Separators = PdfSplitSeparators.Keep,
             SignedParts = PdfSignedPartPolicy.AttachOriginal,
             CertifiedParts = PdfCertifiedPartPolicy.Insist,
             Structure = PdfStructurePolicy.Drop,
@@ -282,6 +283,7 @@ public class OptionsConfigurationTests
             ["FrontMatter"] = "FirstPart",
             ["CrossPartLinks"] = "drop",
             ["Attachments"] = "everypart",
+            ["Separators"] = "keep",
             ["SignedParts"] = "AttachOriginal",
             ["CertifiedParts"] = "Insist",
             ["Structure"] = "DROP",
@@ -297,6 +299,7 @@ public class OptionsConfigurationTests
             nameof(PdfSplitOptions.FrontMatter),
             nameof(PdfSplitOptions.CrossPartLinks),
             nameof(PdfSplitOptions.Attachments),
+            nameof(PdfSplitOptions.Separators),
             nameof(PdfSplitOptions.SignedParts),
             nameof(PdfSplitOptions.CertifiedParts),
             nameof(PdfSplitOptions.Structure),
@@ -304,7 +307,7 @@ public class OptionsConfigurationTests
             nameof(PdfSplitOptions.PageLabels),
             nameof(PdfSplitOptions.SaveOptions));
         Refusal(services => services.AddPdfSplitter(Configuration(new() { ["Strategy"] = "ByLabels" })))
-            .Should().Contain("'Strategy' is not an option of PdfSplitOptions").And.Contain("FileNames, FrontMatter, CrossPartLinks, Attachments, SignedParts, CertifiedParts, Structure");
+            .Should().Contain("'Strategy' is not an option of PdfSplitOptions").And.Contain("FileNames, FrontMatter, CrossPartLinks, Attachments, Separators, SignedParts, CertifiedParts, Structure");
         Refusal(services => services.AddPdfSplitter(Configuration(new() { ["FileNames"] = "{name}" }))).Should().Contain("{name}");
     }
 

@@ -158,7 +158,7 @@ public class SplitCatalogLimitTests
         thrown.Code.Should().Be(PdfDiagnosticCode.LimitSplitCatalog);
         thrown.LimitName.Should().Be(nameof(PdfReaderLimits.MaxSplitCatalogEntries));
         thrown.Message.Should().Be(
-            "The parts of a split read more than 300 entries of the document, each going over the lists its catalog holds. Raise PdfReaderLimits.MaxSplitCatalogEntries to read past it.");
+            "The parts of a split read more than 300 entries of the document: the content of its pages, or the lists its catalog holds, which each part goes over. Raise PdfReaderLimits.MaxSplitCatalogEntries to read past it.");
     }
 
     [Theory]

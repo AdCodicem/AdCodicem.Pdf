@@ -1097,7 +1097,7 @@ internal ref struct PdfObjectParser
                     // The endstream that confirmed the length follows another object's data: where this one ends is unknown.
                     _endObjAfterStream = null;
                     _endObjUnknown = true;
-                    return Finish(dictionary, dataStart, taken, span.Length);
+                    return Unproven(Finish(dictionary, dataStart, taken, span.Length));
                 }
             }
 
@@ -1126,7 +1126,7 @@ internal ref struct PdfObjectParser
             // did not read the end of: its length is weighed as a confirmed one is (#280).
             if (reused && TakeSearched(declared, dataStart, found, out var cut, found: found))
             {
-                return Finish(dictionary, dataStart, cut, span.Length);
+                return Unproven(Finish(dictionary, dataStart, cut, span.Length));
             }
 
             // A length read once the chain is, or one a guard left out of the index or cut, is not judged: nothing is said
@@ -1161,7 +1161,13 @@ internal ref struct PdfObjectParser
             return Finish(dictionary, dataStart, found, span.Length, endHidden: endHidden);
         }
 
-        return FinishWithoutEndStream(dictionary, declared, dataStart, length, settled, reused);
+        return Unproven(FinishWithoutEndStream(dictionary, declared, dataStart, length, settled, reused));
+
+        static PdfStream Unproven(PdfStream stream)
+        {
+            stream.Data.EndUnproven = true;
+            return stream;
+        }
     }
 
     /// <summary>

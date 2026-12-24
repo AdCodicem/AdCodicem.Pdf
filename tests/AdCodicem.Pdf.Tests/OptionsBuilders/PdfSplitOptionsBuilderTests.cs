@@ -13,6 +13,10 @@ public sealed class PdfSplitOptionsBuilderTests() : OptionsBuilderTests<PdfSplit
     new("LinkAcrossParts", builder => builder.LinkAcrossParts(), options => options with { CrossPartLinks = PdfCrossPartLinks.Remote }),
     new("DropCrossPartLinks", builder => builder.DropCrossPartLinks(), options => options with { CrossPartLinks = PdfCrossPartLinks.Drop }),
     new("SplitBySize", builder => builder.SplitBySize(10_000_000), options => options with { Strategy = PdfSplitStrategy.BySize(10_000_000) }),
+    new("SplitBySeparator", builder => builder.SplitBySeparator(), options => options with { Strategy = PdfSplitStrategy.BySeparator() }),
+    new("SplitBySeparator", builder => builder.SplitBySeparator(IsFirst), options => options with { Strategy = PdfSplitStrategy.BySeparator(IsFirst) }),
+    new("DropSeparators", builder => builder.DropSeparators(), options => options with { Separators = PdfSplitSeparators.Drop }),
+    new("KeepSeparators", builder => builder.KeepSeparators(), options => options with { Separators = PdfSplitSeparators.Keep }),
     new("NameFiles", builder => builder.NameFiles("{label}"), options => options with { FileNames = "{label}" }),
     new("AttachFilesToFirstPart", builder => builder.AttachFilesToFirstPart(), options => options with { Attachments = PdfSplitAttachments.FirstPart }),
     new("AttachFilesToEveryPart", builder => builder.AttachFilesToEveryPart(), options => options with { Attachments = PdfSplitAttachments.EveryPart }),
@@ -31,6 +35,8 @@ public sealed class PdfSplitOptionsBuilderTests() : OptionsBuilderTests<PdfSplit
     new("TakeCertifiedParts", builder => builder.TakeCertifiedParts(), options => options with { CertifiedParts = PdfCertifiedPartPolicy.Insist }),
     new("SaveWith", builder => builder.SaveWith(save => save.WritePdf20()), options => options with { SaveOptions = options.SaveOptions with { Version = PdfOutputVersion.Pdf20 } }))
 {
+    private static bool IsFirst(PdfPage page) => page.Index == 0;
+
     protected override PdfSplitOptionsBuilder Create() => PdfSplitOptions.CreateBuilder();
 
     protected override PdfSplitOptions Defaults => PdfSplitOptions.Default;

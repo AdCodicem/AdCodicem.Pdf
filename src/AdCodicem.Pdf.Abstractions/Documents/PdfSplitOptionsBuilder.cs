@@ -127,6 +127,45 @@ public sealed class PdfSplitOptionsBuilder
         return this;
     }
 
+    /// <summary>
+    /// Sets <see cref="PdfSplitOptions.Strategy"/> to a <see cref="PdfSeparatorSplitStrategy"/>: a part after each blank page.
+    /// </summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfSplitOptionsBuilder SplitBySeparator()
+    {
+        _options = _options with { Strategy = PdfSplitStrategy.BySeparator() };
+        return this;
+    }
+
+    /// <summary>
+    /// Sets <see cref="PdfSplitOptions.Strategy"/> to a <see cref="PdfSeparatorSplitStrategy"/>: a part after each page
+    /// <paramref name="isSeparator"/> takes for a separator.
+    /// </summary>
+    /// <param name="isSeparator">Gives whether a page is a separator, as <see cref="PdfSplitStrategy.BySeparator(Func{PdfPage, bool})"/> says.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="isSeparator"/> is null.</exception>
+    public PdfSplitOptionsBuilder SplitBySeparator(Func<PdfPage, bool> isSeparator)
+    {
+        _options = _options with { Strategy = PdfSplitStrategy.BySeparator(isSeparator) };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfSplitOptions.Separators"/> to <see cref="PdfSplitSeparators.Drop"/>.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfSplitOptionsBuilder DropSeparators()
+    {
+        _options = _options with { Separators = PdfSplitSeparators.Drop };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfSplitOptions.Separators"/> to <see cref="PdfSplitSeparators.Keep"/>.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfSplitOptionsBuilder KeepSeparators()
+    {
+        _options = _options with { Separators = PdfSplitSeparators.Keep };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfSplitOptions.FileNames"/>.</summary>
     /// <param name="pattern">The pattern the parts' files are named by, without their extension.</param>
     /// <returns>This builder, to chain another call.</returns>
