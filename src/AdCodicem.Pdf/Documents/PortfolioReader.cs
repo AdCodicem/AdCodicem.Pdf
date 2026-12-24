@@ -117,7 +117,6 @@ internal sealed class PortfolioReader
         {
             _document.Reader.Guard.Reach(
                 PdfLimit.PortfolioLength,
-                null,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"The portfolio's fields, folders and values hold more than {CountText.Of(_bound, "character", "characters")}: they are read up to there, the rest left out, and every member is listed."),
@@ -249,7 +248,7 @@ internal sealed class PortfolioReader
             return null;
         }
 
-        var root = new PdfPortfolioFolder(string.Empty, null) { Folders = new List<PdfPortfolioFolder>() };
+        var root = new PdfPortfolioFolder(string.Empty) { Folders = new List<PdfPortfolioFolder>() };
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         var entered = new HashSet<PdfObjectId>();
         var pending = new Stack<(PdfObject? Raw, PdfPortfolioFolder Parent)>();

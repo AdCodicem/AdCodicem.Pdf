@@ -1314,7 +1314,6 @@ internal sealed class ChangeClassifier
                 _budget = -1;
                 guard.Reach(
                     PdfLimit.Object,
-                    null,
                     string.Create(CultureInfo.InvariantCulture, $"The names of the changed fields the field locks are matched against cost more in all, in bytes and links once for each lock and the prefixes the locks look up, than the {bound} bytes one object may take: every changed field from here on is taken as locked."),
                     position);
             }

@@ -57,10 +57,10 @@ internal sealed class PdfAssemblyPlan : IPdfAssemblyPlan
     /// <param name="From">The diagnostics a document held had when the analysis took it; 0 for a part opened again.</param>
     /// <param name="Suppressed">The diagnostics it had counted and not kept by then; for a part opened again, all it counted.</param>
     /// <param name="ChangeVersion">The version of a document held's edits; 0 for a part opened again.</param>
-    /// <param name="File">What identifies the bytes of a part opened again; null for a document held.</param>
     /// <param name="Raised">What the reading of a part opened again raised; empty for a document held.</param>
     /// <param name="Findings">What the pages of an image could not take from its file, or took otherwise; empty for another part.</param>
-    internal sealed record Analyzed(int From, int Suppressed, int ChangeVersion, Fingerprint? File, PdfDiagnostic[] Raised, IReadOnlyList<ImageFinding> Findings);
+    /// <param name="File">What identifies the bytes of a part opened again; none for a document held.</param>
+    internal sealed record Analyzed(int From, int Suppressed, int ChangeVersion, PdfDiagnostic[] Raised, IReadOnlyList<ImageFinding> Findings, Fingerprint? File = null);
 
     /// <summary>
     /// What identifies a file's bytes, cheaply: its length, the offset its last <c>startxref</c> gives, and a hash of its

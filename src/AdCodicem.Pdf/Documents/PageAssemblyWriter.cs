@@ -59,7 +59,12 @@ internal static class PageAssemblyWriter
         string? Title = null,
         PdfOutlinePlacement Outline = PdfOutlinePlacement.Keep,
         PartOpener? Open = null,
-        int Origin = -1);
+        int Origin = -1)
+    {
+        /// <summary>Gives a part whose document <paramref name="open"/> opens again for each pass, the first part of that document being <paramref name="origin"/>.</summary>
+        public static Part Reopened(PartOpener open, int[] pages, string? title, PdfOutlinePlacement outline, int origin) =>
+            new() { Open = open, Pages = pages, Title = title, Outline = outline, Origin = origin };
+    }
 
     /// <summary>A part's document opened again, and what closes it: the document, then the stream it reads.</summary>
     internal readonly record struct PartLease(PdfDocument Document, IDisposable Owner);
@@ -74,7 +79,7 @@ internal static class PageAssemblyWriter
     internal sealed record Prelude(PartSignatures[] Signatures, VersionNeed[] Versions);
 
     /// <summary>A part taken for a pass, and what closes it: null for a document held throughout.</summary>
-    private readonly record struct Taken(PdfDocument Document, IDisposable? Owner);
+    private readonly record struct Taken(PdfDocument Document, IDisposable? Owner = null);
 
     /// <summary>Writes the pages of <paramref name="parts"/>, in order, as a new document into <paramref name="output"/>.</summary>
     /// <exception cref="ArgumentException">
@@ -116,7 +121,7 @@ internal static class PageAssemblyWriter
         Prelude? prelude = null,
         int[]? places = null)
     {
-        var task = Run(parts, output, options, monitor, settings, merges, prelude, places ?? [], async: false, default);
+        var task = Run(parts, output, options, monitor, settings, prelude, places ?? [], async: false, default, merges);
 
         // A synchronous write awaits nothing: its task is complete, its result or its exception there to take.
         Debug.Assert(task.IsCompleted, "A synchronous write awaits nothing.");
@@ -145,7 +150,7 @@ internal static class PageAssemblyWriter
         Prelude? prelude,
         int[] places,
         CancellationToken cancellationToken) =>
-        Run(parts, output, options, monitor, settings, null, prelude, places, async: true, cancellationToken);
+        Run(parts, output, options, monitor, settings, prelude, places, async: true, cancellationToken);
 
     private static async ValueTask<PdfSaveResult> Run(
         IReadOnlyList<Part> parts,
@@ -153,11 +158,11 @@ internal static class PageAssemblyWriter
         PdfSaveOptions? options,
         OperationMonitor monitor,
         AssemblySettings? settings,
-        CatalogMerge[]? merges,
         Prelude? prelude,
         int[] places,
         bool async,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        CatalogMerge[]? merges = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         options ??= PdfSaveOptions.Default;
@@ -291,7 +296,7 @@ internal static class PageAssemblyWriter
     /// </summary>
     /// <exception cref="PdfSignatureInvalidationException">The part is certified, or signed, and its policy refuses it.</exception>
     public static (PartSignatures Signatures, VersionNeed Version) Inspect(
-        PdfDocument document, int[] pages, PartSignatures? form, PartSignatures.Reads reads, int index, bool several, VersionNeed? version, AssemblySettings settings, OperationMonitor monitor)
+        PdfDocument document, int[] pages, PartSignatures.Reads reads, int index, bool several, AssemblySettings settings, OperationMonitor monitor, PartSignatures? form = null, VersionNeed? version = null)
     {
         var started = 0;
         var walked = 0;
@@ -380,7 +385,7 @@ internal static class PageAssemblyWriter
     {
         if (part.Document is { } held)
         {
-            return new Taken(held, null);
+            return new Taken(held);
         }
 
         var lease = part.Open!();
@@ -615,7 +620,7 @@ internal static class PageAssemblyWriter
             }
 
             DocumentRewriter.ThrowIfCut(document.Reader, document.Reader.WalkCutsAtBegin);
-            Report(built.Entries, copier, null);
+            Report(built.Entries, copier);
         }
     }
 
@@ -867,8 +872,7 @@ internal static class PageAssemblyWriter
                                 PdfOperationCode.BlankPageWritten,
                                 string.Create(CultureInfo.InvariantCulture, $"Page {source} is a kid the page tree names that the file lacks, or that is no page: page {tree.Position(written)} was written blank, of US Letter size."),
                                 (PdfPageIndex)tree.Position(written),
-                                null,
-                                several ? p : null));
+                                Part: several ? p : null));
                         }
                         else
                         {
@@ -1007,7 +1011,7 @@ internal static class PageAssemblyWriter
     }
 
     /// <summary>Reports the pages of a part not copied that what was copied of it referred to.</summary>
-    internal static void Report(List<PdfOperationEntry> entries, PdfObjectCopier copier, int? part)
+    internal static void Report(List<PdfOperationEntry> entries, PdfObjectCopier copier, int? part = null)
     {
         if (copier.DroppedPageReferences > 0)
         {
@@ -1016,9 +1020,7 @@ internal static class PageAssemblyWriter
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"{copier.DroppedPageReferences} {(copier.DroppedPageReferences == 1 ? "page" : "pages")} not copied {(copier.DroppedPageReferences == 1 ? "was" : "were")} referred to: each reference was written as nothing."),
-                null,
-                null,
-                part));
+                Part: part));
         }
     }
 }

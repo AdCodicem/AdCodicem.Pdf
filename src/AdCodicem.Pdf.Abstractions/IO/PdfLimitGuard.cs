@@ -96,6 +96,13 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
     }
 
     /// <summary>
+    /// Reports that <paramref name="limit"/> was reached, as <see cref="Reach(PdfLimit, PdfDiagnostics?, string, long)"/> does,
+    /// to the document's diagnostics.
+    /// </summary>
+    /// <exception cref="PdfLimitExceededException">The document was opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>.</exception>
+    public void Reach(PdfLimit limit, string what, long position) => Reach(limit, documentDiagnostics, what, position);
+
+    /// <summary>
     /// Gives the message that <paramref name="limit"/>'s report makes: <paramref name="what"/> followed by the property that
     /// lifts it, or by its standing at the most the reader can hold.
     /// </summary>

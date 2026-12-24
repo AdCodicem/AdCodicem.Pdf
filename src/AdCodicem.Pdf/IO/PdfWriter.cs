@@ -622,7 +622,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
     /// <exception cref="Diagnostics.PdfWriteException">The dictionary holds a value no file holds.</exception>
     public void WriteStream(PdfObjectId id, PdfDictionary dictionary, ReadOnlySpan<byte> data)
     {
-        var body = BeginStream(id, dictionary, data.Length, compress: false);
+        var body = BeginStream(id, dictionary, data.Length);
         body.Write(data);
         EndStream();
     }
@@ -680,10 +680,8 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
     /// <param name="id">The stream's number, reserved.</param>
     /// <param name="dictionary">The stream's dictionary, written with its <c>/Length</c> replaced by the writer's.</param>
     /// <param name="length">The data's length, as the file holds it.</param>
-    /// <param name="compress">Refused: data compressed as it comes has no length known before it.</param>
     /// <param name="map">What gives each reference the dictionary holds its identifier in the file written; none to write them as they are.</param>
     /// <returns>The data, write-only, forward-only, until <see cref="EndStream"/>.</returns>
-    /// <exception cref="ArgumentException"><paramref name="compress"/> is asked for.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
     /// <exception cref="InvalidOperationException">
     /// <paramref name="id"/> was not reserved, or is written already; a stream is open; the file is finished; or an earlier
@@ -691,15 +689,10 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
     /// </exception>
     /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
     /// <exception cref="Diagnostics.PdfWriteException">The dictionary holds a value no file holds.</exception>
-    public Stream BeginStream(PdfObjectId id, PdfDictionary dictionary, long length, bool compress, IPdfReferenceMap? map = null)
+    public Stream BeginStream(PdfObjectId id, PdfDictionary dictionary, long length, IPdfReferenceMap? map = null)
     {
         ArgumentNullException.ThrowIfNull(dictionary);
         ArgumentOutOfRangeException.ThrowIfNegative(length);
-
-        if (compress)
-        {
-            throw new ArgumentException("A stream compressed on the fly is given its length after its data, which the compressor writes.", nameof(length));
-        }
 
         CheckObject(id);
         return StartStream(id, dictionary, compress: false, map, length);
@@ -782,7 +775,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
     /// when the length is indirect.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// No stream is open; an earlier write failed; or the data's length is not the one <see cref="BeginStream(PdfObjectId, PdfDictionary, long, bool, IPdfReferenceMap?)"/> was given.
+    /// No stream is open; an earlier write failed; or the data's length is not the one <see cref="BeginStream(PdfObjectId, PdfDictionary, long, IPdfReferenceMap?)"/> was given.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
     public void EndStream()

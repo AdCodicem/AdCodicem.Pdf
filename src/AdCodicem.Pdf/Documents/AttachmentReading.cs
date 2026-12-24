@@ -61,7 +61,7 @@ internal static class AttachmentReading
             return new InflatingStream(document, stream.Data, reported);
         }
 
-        var decoded = PdfFilterPipeline.Decode(stream, diagnostics: null);
+        var decoded = PdfFilterPipeline.Decode(stream);
 
         return MemoryMarshal.TryGetArray(decoded, out var segment)
             ? new MemoryStream(segment.Array!, segment.Offset, segment.Count, writable: false)

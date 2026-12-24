@@ -234,7 +234,6 @@ internal sealed class UriBaseRewriter : ICopyRewriter
             Bounded = true;
             _guard.Reach(
                 PdfLimit.Object,
-                null,
                 string.Create(CultureInfo.InvariantCulture, $"The relative URI actions made absolute against the part's base URI may write, with the next one, more than the {bound} bytes one object may take: it and the part's relative URI actions after it are carried as written."),
                 -1);
             return false;

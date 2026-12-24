@@ -87,7 +87,7 @@ internal sealed class UnpackAnalysis : IDisposable
         _weigher = new PdfReader(assembler.Options.ReaderOptions with { ThrowOnLimit = false });
         _parts = new PdfAssembler.Analysis(assembler, new OperationMonitor(progress, cancellationToken), several: true, "document");
         _scratch = new ScratchSpace(options.ScratchStorage, options.MaxScratchLength);
-        _monitor = new OperationMonitor(null, cancellationToken);
+        _monitor = new OperationMonitor(cancellationToken);
         _signing = AssemblySettings.Default with { SignedParts = assembler.Options.SignedParts, CertifiedParts = assembler.Options.CertifiedParts };
         _cancellationToken = cancellationToken;
     }
@@ -159,7 +159,7 @@ internal sealed class UnpackAnalysis : IDisposable
     private PdfUnpackedMember[] Unpack(PdfDocument document, PdfPortfolio portfolio)
     {
         var pending = new Stack<Frame>();
-        pending.Push(Enter(document, portfolio, null, string.Empty, null, null));
+        pending.Push(Enter(document, portfolio));
 
         while (true)
         {
@@ -195,7 +195,7 @@ internal sealed class UnpackAnalysis : IDisposable
     }
 
     /// <summary>Begins the portfolio <paramref name="document"/> is, its bookmark <paramref name="group"/>: what it alone reports, and its pages where they are kept.</summary>
-    private Frame Enter(PdfDocument document, PdfPortfolio portfolio, PdfPortfolioMember? member, string title, OutlineGroup? group, PartSignatures? signatures)
+    private Frame Enter(PdfDocument document, PdfPortfolio portfolio, PdfPortfolioMember? member = null, string title = "", OutlineGroup? group = null, PartSignatures? signatures = null)
     {
         var frame = new Frame(document, portfolio, member, title, group, _parts.Count) { Signatures = signatures };
         _frames.Add(frame);
@@ -305,7 +305,7 @@ internal sealed class UnpackAnalysis : IDisposable
 
     /// <summary>Finds the signatures of a portfolio's document, refused where <paramref name="settings"/> refuse them.</summary>
     private PartSignatures Signatures(PdfDocument document, AssemblySettings settings) =>
-        PageAssemblyWriter.Inspect(document, [.. Enumerable.Range(0, document.Pages.Count)], form: null, new PartSignatures.Reads(), 0, several: false, version: null, settings, _monitor).Signatures;
+        PageAssemblyWriter.Inspect(document, [.. Enumerable.Range(0, document.Pages.Count)], new PartSignatures.Reads(), 0, several: false, settings, _monitor).Signatures;
 
     /// <summary>Makes a portfolio's own pages a part; false for one that has none, and for a nested one whose pages cannot be, which is reported.</summary>
     private bool Cover(Frame frame)
@@ -421,7 +421,7 @@ internal sealed class UnpackAnalysis : IDisposable
         {
             if (content.MakesPages)
             {
-                var pages = PdfAssemblyPart.FromImage(content.File.Open, null, PdfAssemblyPartOptions.Default with { Title = title });
+                var pages = PdfAssemblyPart.FromImage(content.File.Open, options: PdfAssemblyPartOptions.Default with { Title = title });
                 var image = ImageDocument.Open(PdfImageSource.FromStream(content.File.Open), PdfImagePageOptions.Default, _reader.Options.Limits, _cancellationToken, cost: cost);
                 opened = image.Document;
 
@@ -454,7 +454,7 @@ internal sealed class UnpackAnalysis : IDisposable
 
             if (content.Nested is null)
             {
-                opened = _reader.Open(content.Source!, ownsSource: false, null, _cancellationToken);
+                opened = _reader.Open(content.Source!, ownsSource: false, cancellationToken: _cancellationToken);
 
                 if (opened.IsEncrypted)
                 {
@@ -579,7 +579,7 @@ internal sealed class UnpackAnalysis : IDisposable
     /// </summary>
     private long CountOf(SourceWindow source)
     {
-        using var document = _weigher.Open(source, ownsSource: false, null, _cancellationToken);
+        using var document = _weigher.Open(source, ownsSource: false, cancellationToken: _cancellationToken);
         var held = HeldEntries.Count(document, (_options.MaxMembers + 1L) * EntriesPerMember, ref _monitor);
         return Math.Max(document.Pages.Count, Math.Max(held / EntriesPerMember, document.ObjectCount / ObjectsPerMember));
     }
@@ -719,7 +719,7 @@ internal sealed class UnpackAnalysis : IDisposable
 
         if (result == ScratchSpace.Result.PastMember)
         {
-            guard.Reach(PdfLimit.DecodedStream, null, $"An embedded file decodes to more than {PdfLimitGuard.FormatLength(bound)}: it is not unpacked.", data.Position);
+            guard.Reach(PdfLimit.DecodedStream, $"An embedded file decodes to more than {PdfLimitGuard.FormatLength(bound)}: it is not unpacked.", data.Position);
             return new Content(Kind.Unreadable) { Fault = "decodes to more than PdfReaderLimits.MaxDecodedStreamLength admits", PastLimit = true };
         }
 
