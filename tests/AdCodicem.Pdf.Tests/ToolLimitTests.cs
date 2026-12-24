@@ -60,6 +60,9 @@ public class ToolLimitTests
     [InlineData("pages")]
     [InlineData("merge")]
     [InlineData("attachments")]
+    [InlineData("collate")]
+    [InlineData("images")]
+    [InlineData("outline")]
     public void Every_verb_takes_the_option(string verb)
     {
         ToolRun.Of(verb, "--help").Output.Should().Contain("  --no-limits ");

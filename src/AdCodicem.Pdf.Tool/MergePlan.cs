@@ -162,16 +162,16 @@ internal sealed partial class MergePlan
     /// </summary>
     /// <param name="file">The file, opened.</param>
     /// <param name="path">Its path, which a refusal names.</param>
-    /// <param name="most">The most bytes it may hold: <see cref="MaxLength"/> for a plan, <see cref="MaxMetadataLength"/> for a packet.</param>
-    /// <param name="what">What it is, as a refusal names it: <c>plan</c>, <c>packet</c>.</param>
+    /// <param name="most">The most bytes it may hold: <see cref="MaxLength"/> for a plan, <see cref="MaxMetadataLength"/> for a packet, <see cref="OutlineCommand.MaxLength"/> for an outline.</param>
+    /// <param name="what">What it is, as a refusal names it: <c>plan</c>, <c>packet</c>, <c>outline</c>.</param>
     /// <exception cref="ToolInputException">The file is longer than <paramref name="most"/>.</exception>
-    internal static ReadOnlyMemory<byte> ReadAll(Stream file, string path, int most, string what)
+    internal static ReadOnlyMemory<byte> ReadAll(Stream file, string path, int most, string what, string remedy = "")
     {
         if (file.CanSeek)
         {
             if (file.Length > most)
             {
-                throw new ToolInputException($"{path}: the {what} is {file.Length} bytes long, past the {most} a {what} may take.");
+                throw new ToolInputException($"{path}: the {what} is {file.Length} bytes long, past the {most} it may take.{remedy}");
             }
 
             var bytes = new byte[file.Length];
@@ -188,10 +188,10 @@ internal sealed partial class MergePlan
             {
                 if (count > most)
                 {
-                    throw new ToolInputException($"{path}: the {what} is longer than the {most} bytes a {what} may take.");
+                    throw new ToolInputException($"{path}: the {what} is longer than the {most} bytes it may take.{remedy}");
                 }
 
-                Array.Resize(ref buffer, Math.Min(buffer.Length * 2, most + 1));
+                Array.Resize(ref buffer, Grown(buffer.Length, most));
             }
 
             var read = file.Read(buffer, count, buffer.Length - count);
@@ -204,6 +204,9 @@ internal sealed partial class MergePlan
             count += read;
         }
     }
+
+    /// <summary>The length a buffer of <paramref name="length"/> bytes grows to: twice as long, one byte past <paramref name="most"/> at most.</summary>
+    internal static int Grown(int length, int most) => (int)Math.Min(length * 2L, most + 1L);
 
     private static MergePlan Of(string path, Reader reader, JsonElement root, string? folder)
     {

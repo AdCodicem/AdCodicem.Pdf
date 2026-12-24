@@ -17,16 +17,9 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
     /// <summary>The schema the JSON follows.</summary>
     public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-pages-1.json";
 
-    private const double PointsPerMillimeter = 72 / 25.4;
-
-    // ISO 32000-2's annex C: a page is at most 14,400 units on a side.
-    private const double MaxSide = 14400;
-
     // A default repair, an update, derives a tree listed twice again but leaves a catalog that names no tree, and numbers
     // nothing again; a rebuild does both.
     private const string RepairFirst = "Run adpdf repair first, with --mode rebuild where the default repair is not enough.";
-
-    private static readonly PdfRectangle A4 = new(0, 0, Math.Round(210 * PointsPerMillimeter, 2), Math.Round(297 * PointsPerMillimeter, 2));
 
     private static readonly ToolOption Output = new("--output", "The file to write; it may be the input.", "OUT", "-o");
     private static readonly ToolOption Degrees = new("--degrees", "rotate: a multiple of 90, clockwise, negative counterclockwise; 90 by default.", "N");
@@ -65,7 +58,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         var output = arguments.Required(Output);
         RefuseStrayOptions(arguments, action);
         var degrees = action == PageAction.Rotate ? DegreesOf(arguments.Value(Degrees.Name)) : 0;
-        var size = action == PageAction.InsertBlank ? SizeOf(arguments.Value(Size.Name)) : null;
+        PdfRectangle? size = action == PageAction.InsertBlank && arguments.Value(Size.Name) is { } sized ? PageSizes.Parse(sized) : null;
         var allowInvalidating = arguments.Has(AllowInvalidating.Name);
         var unbounded = arguments.Has(ToolOption.NoLimits.Name);
         var options = new PdfSaveOptions
@@ -88,7 +81,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
             var named = source is null
                 ? Edit(document, action, selection, arguments.Value(To.Name), degrees, size, input)
                 : Insert(pages, source, from!, selection, arguments.Value(To.Name), allowInvalidating, unbounded, input);
-            var saved = Save(document, file.WritePath, options, input, cancellationToken);
+            var saved = DocumentSaver.Save(document, file.WritePath, options, input, cancellationToken);
             result = new PagesResult(action, named, before, pages.Count, saved);
         }
 
@@ -329,29 +322,11 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         for (var at = places.Length - 1; at >= 0; at--)
         {
             var place = places[at];
-            var blank = size ?? (count == 0 ? A4 : pages[(PdfPageIndex)(place < count ? place : count - 1)].MediaBox);
+            var blank = size ?? (count == 0 ? PageSizes.A4 : pages[(PdfPageIndex)(place < count ? place : count - 1)].MediaBox);
             pages.InsertBlank((PdfPageIndex)place, blank);
         }
 
         return places.Length;
-    }
-
-    private static PdfSaveResult Save(IPdfDocument document, string output, PdfSaveOptions options, string input, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return document.Save(output, options, cancellationToken: cancellationToken);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PdfWriteException)
-        {
-            throw new ToolOutputException($"{output}: {exception.Message}", exception);
-        }
-        // An update that must number an object of its own where the input names the last number there is: a full rewrite
-        // numbers the objects again. The tool saves from no callback, so no other save or read can be running.
-        catch (InvalidOperationException exception)
-        {
-            throw new ToolInputException($"{input}: {exception.Message} Save without --incremental, which numbers the objects again.", exception);
-        }
     }
 
     private static void RefuseStrayOptions(ToolArguments arguments, PageAction action)
@@ -418,33 +393,6 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number >= 1 && number <= count + 1
             ? number - 1
             : throw new ToolUsageException($"Invalid place '{value!.Printable()}': a page number from 1 to {count + 1}, one past the last page.");
-
-    private static PdfRectangle? SizeOf(string? value)
-    {
-        if (value is null)
-        {
-            return null;
-        }
-
-        if (string.Equals(value, "a4", StringComparison.OrdinalIgnoreCase))
-        {
-            return A4;
-        }
-
-        if (string.Equals(value, "letter", StringComparison.OrdinalIgnoreCase))
-        {
-            return PdfRectangle.Letter;
-        }
-
-        var times = value.IndexOf('x', StringComparison.OrdinalIgnoreCase);
-
-        return times > 0
-            && double.TryParse(value.AsSpan(0, times), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var width)
-            && double.TryParse(value.AsSpan(times + 1), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var height)
-            && width is > 0 and <= MaxSide && height is > 0 and <= MaxSide
-            ? new PdfRectangle(0, 0, width, height)
-            : throw new ToolUsageException($"Invalid size '{value.Printable()}': a4, letter, or WIDTHxHEIGHT in points, each up to {MaxSide}.");
-    }
 
     private static void WriteText(TextWriter writer, PagesResult result, string output)
     {

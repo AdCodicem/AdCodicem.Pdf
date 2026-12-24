@@ -36,6 +36,27 @@ public class ToolAttachmentsTests
         AttachmentsCommand.SafeFileName(fileName, 4).Should().Be(written);
     }
 
+    [Theory]
+    [InlineData("real/note.txt")]
+    [InlineData("alias/note.txt")]
+    public void A_file_to_attach_is_never_replaced_by_the_document(string output)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows lets only some users make a link.");
+        using var directory = new TempDirectory();
+        var input = ToolPagesTests.Write(directory, "five.pdf", ToolPagesTests.FivePages);
+        var note = Path.Combine(Directory.CreateDirectory(Path.Combine(directory.Path, "real")).FullName, "note.txt");
+        File.WriteAllText(note, "note");
+        Directory.CreateSymbolicLink(Path.Combine(directory.Path, "alias"), "real");
+
+        var refused = ToolRun.Of("attachments", input, "add", note, "-o", Path.Combine(directory.Path, output));
+        var itself = ToolRun.Of("attachments", input, "add", input, "-o", input);
+
+        refused.ExitCode.Should().Be(ToolExitCode.Usage);
+        refused.Error.Should().Contain("is a file to attach");
+        File.ReadAllText(note).Should().Be("note");
+        itself.ExitCode.Should().Be(ToolExitCode.Success, itself.Error);
+    }
+
     [Fact]
     public void A_long_file_name_is_cut_to_240_bytes_and_keeps_its_extension()
     {

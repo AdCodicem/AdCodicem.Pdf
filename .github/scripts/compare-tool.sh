@@ -18,18 +18,20 @@ trap 'rm -rf "$work"' EXIT
 
 compared=0
 while IFS= read -r -d '' file; do
-  for verb in info validate repair pages merge attachments; do
+  for verb in info validate repair pages merge attachments outline; do
     extra=()
     [[ "$verb" == repair ]] && extra=(-o "$work/aot.pdf")
     [[ "$verb" == pages ]] && extra=(-o "$work/aot.pdf" select "z,1" --incremental)
     [[ "$verb" == merge ]] && extra=(-o "$work/aot.pdf" "$file:1")
     [[ "$verb" == attachments ]] && extra=(list)
+    [[ "$verb" == outline ]] && extra=(export)
     set +e
     "$aot" "$verb" "$file" --json ${extra[@]+"${extra[@]}"} >"$work/aot.out" 2>"$work/aot.err"; aot_code=$?
     [[ "$verb" == repair ]] && extra=(-o "$work/dll.pdf")
     [[ "$verb" == pages ]] && extra=(-o "$work/dll.pdf" select "z,1" --incremental)
     [[ "$verb" == merge ]] && extra=(-o "$work/dll.pdf" "$file:1")
     [[ "$verb" == attachments ]] && extra=(list)
+    [[ "$verb" == outline ]] && extra=(export)
     dotnet "$dll" "$verb" "$file" --json ${extra[@]+"${extra[@]}"} >"$work/dll.out" 2>"$work/dll.err"; dll_code=$?
     set -e
     if [[ "$aot_code" != "$dll_code" ]] || ! cmp -s "$work/aot.out" "$work/dll.out" || ! cmp -s "$work/aot.err" "$work/dll.err"; then
@@ -62,5 +64,35 @@ if ! cmp -s "$work/aot.out" "$work/dll.out" || ! cmp -s "$work/aot.pdf" "$work/d
   exit 1
 fi
 compared=$((compared + 1))
+
+# Runs both with the arguments given, @ in them the name each writes to, and holds the two to the same answer and file.
+same() {
+  local args=() arg
+  for arg in "$@"; do args+=("${arg/#@/$work/aot}"); done
+  set +e
+  "$aot" "${args[@]}" >"$work/aot.out" 2>"$work/aot.err"; aot_code=$?
+  args=()
+  for arg in "$@"; do args+=("${arg/#@/$work/dll}"); done
+  dotnet "$dll" "${args[@]}" >"$work/dll.out" 2>"$work/dll.err"; dll_code=$?
+  set -e
+  if [[ "$aot_code" != "$dll_code" ]] || ! cmp -s "$work/aot.out" "$work/dll.out" || ! cmp -s "$work/aot.err" "$work/dll.err" \
+    || { [[ "$aot_code" == 0 ]] && ! cmp -s "$work/aot.pdf" "$work/dll.pdf"; }; then
+    echo "::error::adpdf $*: the AOT binary ($aot_code) and the dotnet tool ($dll_code) differ." >&2
+    diff "$work/dll.out" "$work/aot.out" | head -20 >&2 || true
+    diff "$work/dll.err" "$work/aot.err" | head -20 >&2 || true
+    exit 1
+  fi
+  compared=$((compared + 1))
+}
+
+# M07's verbs that write from other inputs than one PDF file: every image of the corpus, refused or not, a collation, and an
+# outline put in another document.
+while IFS= read -r -d '' file; do
+  same images -o @.pdf "$file" --json
+done < <(find "$corpus/documents" "$corpus/vendor" \( -name '*.jpg' -o -name '*.jp2' -o -name '*.tif' -o -name '*.png' \) -print0 | LC_ALL=C sort -z)
+
+same collate -o @.pdf "${contract[0]}" "${contract[3]}" --by duplex --json
+"$aot" outline "$corpus/documents/report/libreoffice-report-fr.pdf" export -o "$work/outline.json" >/dev/null
+same outline "$corpus/documents/report/libreoffice-report-fr.pdf" import "$work/outline.json" -o @.pdf --json
 
 echo "The AOT binary and the dotnet tool agree on $compared runs."

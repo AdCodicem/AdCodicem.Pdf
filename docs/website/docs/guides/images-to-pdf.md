@@ -44,6 +44,8 @@ holds what it appends in memory, the image with it: for a large one, save to a p
 document.Pages.InsertImage((PdfPageIndex)2, PdfImageSource.FromFile("photograph.jpg"));
 ```
 
+From a shell, [`adpdf images`](use-the-command-line-tool.md#make-a-pdf-of-images) does the same with the options below.
+
 ## Know which files are taken
 
 | File | What the page holds | Refused |
