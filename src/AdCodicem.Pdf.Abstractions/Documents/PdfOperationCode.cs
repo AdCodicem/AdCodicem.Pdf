@@ -616,15 +616,16 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode ImageCalibrationIgnored = Known(PdfOperationCodes.ImageCalibrationIgnored);
 
     /// <summary>
-    /// Pages of the document are in none of the parts a split makes, as the ranges given leave them out. One entry for the
-    /// split, counting them, on the first.
+    /// Pages of the document are in none of the parts a split makes: the ranges given leave them out, or they are the separators
+    /// of a split by separator. One entry for the split, counting them, on the first.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode SplitPagesLeftOut = Known(PdfOperationCodes.SplitPagesLeftOut);
 
     /// <summary>
     /// The strategy found nowhere to split a document of several pages — its pages have no labels, or labels whose style and
-    /// prefix never change; no bookmark of the level leads to a page of it —: one part holds them all.
+    /// prefix never change; no bookmark of the level leads to a page of it; no separator lies between two pages of it, or every page is
+    /// one —: one part holds them all, but the separators left out (<see cref="SplitPagesLeftOut"/>).
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode SplitBoundaryMissing = Known(PdfOperationCodes.SplitBoundaryMissing);

@@ -3,8 +3,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <summary>
 /// Where a split starts each part (<see cref="PdfSplitOptions.Strategy"/>): at the pages the caller names
 /// (<see cref="PdfRangeSplitStrategy"/>), every so many pages (<see cref="PdfPageCountSplitStrategy"/>), where the page
-/// labels change (<see cref="PdfLabelSplitStrategy"/>), where the bookmarks lead (<see cref="PdfOutlineSplitStrategy"/>), or
-/// before a part is too long a file (<see cref="PdfSizeSplitStrategy"/>). Immutable.
+/// labels change (<see cref="PdfLabelSplitStrategy"/>), where the bookmarks lead (<see cref="PdfOutlineSplitStrategy"/>),
+/// before a part is too long a file (<see cref="PdfSizeSplitStrategy"/>), or after a page that separates two documents
+/// (<see cref="PdfSeparatorSplitStrategy"/>). Immutable.
 /// </summary>
 public closed record PdfSplitStrategy
 {
@@ -62,5 +63,22 @@ public closed record PdfSplitStrategy
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(level, 1);
         return new PdfOutlineSplitStrategy(level);
+    }
+
+    /// <summary>Gives the strategy that starts a part after each page blank by its content.</summary>
+    /// <returns>The strategy.</returns>
+    public static PdfSeparatorSplitStrategy BySeparator() => new(new PdfBlankPageSeparator());
+
+    /// <summary>Gives the strategy that starts a part after each page <paramref name="isSeparator"/> takes for a separator.</summary>
+    /// <param name="isSeparator">
+    /// Gives whether a page is a separator. The analysis calls it once for each page, in order, on its own thread. It may read the
+    /// document, and must not edit it. What it throws ends the analysis, and reaches the caller as it is.
+    /// </param>
+    /// <returns>The strategy.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="isSeparator"/> is null.</exception>
+    public static PdfSeparatorSplitStrategy BySeparator(Func<PdfPage, bool> isSeparator)
+    {
+        ArgumentNullException.ThrowIfNull(isSeparator);
+        return new PdfSeparatorSplitStrategy(new PdfChosenPageSeparator(isSeparator));
     }
 }

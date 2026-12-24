@@ -62,6 +62,9 @@ internal sealed class DocumentReads
     /// <summary>The bytes of metadata parsed as XML that weigh 1.</summary>
     private const int MetadataPerWeight = 4;
 
+    /// <summary>The bytes of page content read token by token that weigh 1.</summary>
+    private const int ContentPerWeight = 4;
+
     /// <summary>The bytes of data decoded, hashed or copied that weigh 1.</summary>
     private const int DataPerWeight = 64;
 
@@ -183,6 +186,9 @@ internal sealed class DocumentReads
     /// <summary>Counts <paramref name="length"/> bytes of metadata parsed.</summary>
     public void CountMetadata(long length) => _weight += length / MetadataPerWeight;
 
+    /// <summary>Counts <paramref name="length"/> bytes of page content read token by token, and a fixed cost for the stream.</summary>
+    public void CountContent(long length) => _weight += ObjectWeight + (length / ContentPerWeight);
+
     /// <summary>Counts <paramref name="length"/> bytes of data decoded, hashed or copied.</summary>
     public void CountData(long length) => _weight += length / DataPerWeight;
 
@@ -194,7 +200,7 @@ internal sealed class DocumentReads
 
         if (bound != int.MaxValue && Entries > bound)
         {
-            throw guard.Refusal(PdfLimit.SplitCatalog, $"The parts of a split read more than {CountText.Of(bound, "entry", "entries")} of the document, each going over the lists its catalog holds.");
+            throw guard.Refusal(PdfLimit.SplitCatalog, $"The parts of a split read more than {CountText.Of(bound, "entry", "entries")} of the document: the content of its pages, or the lists its catalog holds, which each part goes over.");
         }
     }
 

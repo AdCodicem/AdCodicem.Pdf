@@ -1,6 +1,6 @@
 ---
 title: Split a document
-description: Make several documents of one — by ranges, by page count, by file size, by bookmark or where the page labels change —, name them, and write them to a folder, a zip archive or your own streams.
+description: Make several documents of one — by ranges, by page count, by file size, by bookmark, at blank pages or where the page labels change —, name them, and write them to a folder, a zip archive or your own streams.
 ---
 
 # Split a document
@@ -35,6 +35,7 @@ written, and do not edit it: the write refuses a plan whose document changed.
 | At pages you name | `SplitByRanges("1-3", "4-r2", "z")`, a [page selection](../reference/page-selection.md) for each part |
 | Before a file is too long | `SplitBySize(10_000_000)`: as many pages in each part as 10,000,000 bytes hold |
 | At each bookmark | `SplitByOutline()` for the top bookmarks, `SplitByOutline(2)` for those a level below |
+| After a page that separates two documents | `SplitBySeparator()`: after each blank page, which is left out |
 | Where the page labels change | `SplitByLabels()`: where their style or their prefix does, as from `i, ii, iii` to `1, 2, 3` |
 
 A selection may also be a value, as `SplitByRanges([0..3], [3..^1])`. With ranges, a page may go into several parts,
@@ -65,6 +66,22 @@ own, which the plan's report names (`split.page-over-size`). Write the plan with
 would give other lengths. The links to other parts are counted under the longest names these may have, so a part with many
 holds a little less than it could. What the parts share, a font or a logo, is in each of them, so together they are longer than the
 document.
+
+### Split a batch at its separators
+
+A page is a separator when it is blank by its content: nothing on it can paint, and it has no annotation a viewer may draw. A page
+that shows only spaces, or whose content the file lost or that cannot be read whole, is not blank. **The scan of a blank sheet is an image, so it is
+not blank either**: tell such sheets yourself, with what you know of them. The function is asked about each page, in
+order, while `Analyze` runs; it may read the document, and must not edit it. What it throws reaches you as it is.
+
+```csharp
+// The scanner's report says which sheets were separators.
+new PdfSplitter(split => split.SplitBySeparator(page => sheets.Contains(page.Index)));
+```
+
+Separators that follow one another separate once, and no part is empty. The plan's report counts the separators left out.
+`KeepSeparators()` keeps them: each opens the part that follows it. Several pages with no separator between them make one part, and so do
+separators alone, whole; the report says so.
 
 ## Name the files
 

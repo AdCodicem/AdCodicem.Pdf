@@ -530,6 +530,8 @@ public class HostileInputTests
         first.Should().BePositive();
         streams[first..^1].Should().OnlyContain(stream => stream.Data.Length == 1 && !stream.Data.CutByGuard, "the last holds no other header");
         streams[^1].Data.Length.Should().Be(0);
+        streams[..first].Should().OnlyContain(stream => !stream.Data.EndUnproven);
+        streams[first..].Should().OnlyContain(stream => stream.Data.EndUnproven);
         var at = streams[first].Data.Position;
         var lastAt = streams[^1].Data.Position;
         var reports = document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).ToList();
@@ -699,6 +701,8 @@ public class HostileInputTests
         (source.BytesRead - opened).Should().BeLessThan(bound, "the data served, and a few windows for each object");
         streams[0].Data.Length.Should().BeGreaterThanOrEqualTo(Filler, "the number that searched read where its data ends");
         streams[^1].Data.Length.Should().Be(0);
+        streams[^1].Data.EndUnproven.Should().BeTrue();
+        streams[0].Data.EndUnproven.Should().Be(!shape.EndsWith("the endstream found", StringComparison.Ordinal));
         document.Reader.IsEndObjMissing(10 + headers - 1, out _).Should().BeFalse("where the object ends is unknown");
         var reports = document.Diagnostics.Where(d => d.Position == streams[0].Data.Position).ToList();
         reports.Should().HaveCount(guarded ? 1 : 2, "what the search found is said, but of a length a guard hid, and so is the first data read empty");

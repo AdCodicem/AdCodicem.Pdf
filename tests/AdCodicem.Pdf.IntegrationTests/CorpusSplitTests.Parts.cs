@@ -92,6 +92,40 @@ public partial class CorpusSplitTests
         Split(file, PdfSplitStrategy.BySize(most), $"again-{most}").Select(part => part.Part.Pages.Count).Should().Equal(parts.Select(part => part.Part.Pages.Count));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Splitting_at_separators_drops_them(bool kept)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        const string file = "documents/scan/qpdf-scan-batch-blank-separators.pdf";
+        using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+        var splitter = new PdfSplitter(options => _ = kept ? options.SplitBySeparator().KeepSeparators() : options.SplitBySeparator());
+        var plan = splitter.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        var paths = plan.Parts.Select(part => output.PathOf($"split-separator-{(kept ? "kept" : "dropped")}-{part.Index + 1}.pdf")).ToList();
+        _ = splitter.Write(plan, PdfSplitOutput.To(part => File.Create(paths[part.Index])), cancellationToken: TestContext.Current.CancellationToken);
+
+        plan.Parts.Select(part => string.Join(',', part.Pages.Select(page => (int)page + 1)))
+            .Should().Equal(kept ? ["1,2,3,4", "5,6", "7,8"] : ["1,2,3,4", "6", "8"]);
+
+        foreach (var (part, path) in plan.Parts.Zip(paths))
+        {
+            var written = $"{RefereeOutput.MountPoint}/{Path.GetFileName(path)}";
+            var (exitCode, stdout, stderr) = await referee.RunAsync("qpdf", "--check", written);
+            exitCode.Should().Be(0, stdout + stderr);
+            var (_, text, _) = await referee.RunAsync("pdftotext", written, "-");
+            var expected = string.Empty;
+
+            foreach (var page in part.Pages)
+            {
+                var number = ((int)page + 1).ToString(CultureInfo.InvariantCulture);
+                expected += (await referee.RunAsync("pdftotext", "-f", number, "-l", number, RefereeContainer.PathInContainer(file), "-")).Stdout;
+            }
+
+            text.Should().Be(expected, $"part {part.Index} holds the pages the plan says");
+        }
+    }
+
     /// <summary>What qpdf says of a page's own content, which a copy carries as it is.</summary>
     private static readonly string[] PageDamage = ["(content, ", "error decoding stream data", "errors while decoding content stream"];
 

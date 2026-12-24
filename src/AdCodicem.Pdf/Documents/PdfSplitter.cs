@@ -78,6 +78,7 @@ public sealed class PdfSplitter : IPdfSplitter
     /// </exception>
     /// <exception cref="PdfWriteException">A split by size cannot write a part it measures.</exception>
     /// <exception cref="IOException">The document could not be read.</exception>
+    /// <exception cref="InvalidOperationException">The function that tells separators edited the document.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public IPdfSplitPlan Analyze(IPdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -378,6 +379,7 @@ public sealed class PdfSplitter : IPdfSplitter
             PdfPageCountSplitStrategy pages => ByPageCount(count, pages.PagesPerPart),
             PdfLabelSplitStrategy => ByLabels(document.Pages.Labels, count, entries),
             PdfOutlineSplitStrategy outline => ByOutline(document.Outline, outline.Level, count, entries),
+            PdfSeparatorSplitStrategy separated => BySeparator(document, separated.Separator, entries, work, monitor),
             PdfSizeSplitStrategy size => BySize(document, size.MaxPartLength, entries, work, monitor),
         };
     }
@@ -490,6 +492,80 @@ public sealed class PdfSplitter : IPdfSplitter
         }
 
         return parts;
+    }
+
+    private List<SplitPages> BySeparator(PdfDocument document, PdfPageSeparator separator, List<PdfOperationEntry> entries, DocumentReads work, OperationMonitor monitor)
+    {
+        var count = document.Pages.Count;
+        var separators = Separators(document, separator, work, monitor);
+        var found = separators.Count(static page => page);
+        var kept = Options.Separators == PdfSplitSeparators.Keep;
+        var parts = new List<SplitPages>();
+
+        // Where the pages of the part being put together start, its separators first where they are kept.
+        var start = kept ? 0 : Next(separators, 0, separator: false);
+
+        while (start < count)
+        {
+            var content = Next(separators, start, separator: false);
+            var end = Next(separators, content, separator: true);
+            var next = Next(separators, end, separator: false);
+            parts.Add(SplitPages.Numbered(start, kept && next == count ? count : end));
+            start = kept && next < count ? end : next;
+        }
+
+        if (parts.Count == 0)
+        {
+            parts.Add(SplitPages.Numbered(0, count));
+        }
+        else if (found > 0 && !kept)
+        {
+            entries.Add(new PdfOperationEntry(
+                PdfOperationCode.SplitPagesLeftOut,
+                Text($"{found} {(found == 1 ? "separator is" : "separators are")} in no part, page {Next(separators, 0, separator: true) + 1} the first."),
+                PageIndex: (PdfPageIndex)Next(separators, 0, separator: true)));
+        }
+
+        if (parts.Count == 1 && count > 1)
+        {
+            entries.Add(new PdfOperationEntry(
+                PdfOperationCode.SplitBoundaryMissing,
+                found == count
+                    ? "Every page is a separator: one part holds the whole document."
+                    : "No separator lies between two pages of the document: one part holds all those that are in one."));
+        }
+
+        return parts;
+    }
+
+    /// <summary>Gives the first page from <paramref name="from"/> on that is a separator, or is none; the number of pages where there is no such page.</summary>
+    private static int Next(bool[] separators, int from, bool separator) =>
+        Array.IndexOf(separators, separator, from) is >= 0 and var at ? at : separators.Length;
+
+    /// <summary>Gives whether each page of <paramref name="document"/> is a separator.</summary>
+    private static bool[] Separators(PdfDocument document, PdfPageSeparator separator, DocumentReads work, OperationMonitor monitor)
+    {
+        var separators = new bool[document.Pages.Count];
+        var unedited = document.ChangeVersion;
+        var blank = new BlankPages(document, work);
+
+        for (var page = 0; page < separators.Length; page++)
+        {
+            monitor.Check();
+            var read = document.Pages[(PdfPageIndex)page];
+            separators[page] = separator switch
+            {
+                PdfBlankPageSeparator => blank.IsBlank(read, monitor),
+                PdfChosenPageSeparator chosen => chosen.IsSeparator(read),
+            };
+
+            if (document.ChangeVersion != unedited)
+            {
+                throw new InvalidOperationException("The document was edited while it was analyzed: what tells the separators of a split must not edit it.");
+            }
+        }
+
+        return separators;
     }
 
     private List<SplitPages> BySize(PdfDocument document, long most, List<PdfOperationEntry> entries, DocumentReads work, OperationMonitor monitor)
