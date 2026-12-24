@@ -206,11 +206,11 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <summary>
     /// Inserts the pages made of an image file at <paramref name="index"/>, one for each of its frames, as an assembly makes
     /// them of a part (<see cref="PdfAssemblyPart.FromImage(string, PdfImagePageOptions?, PdfAssemblyPartOptions?)"/>): the
-    /// image's data is the file's own, never decoded. The edit waits in the document's change set for the save, whose report
+    /// image's data is the file's own wherever PDF can hold it (<see cref="PdfImagePageOptions.AllowLosslessRewrites"/>). The edit waits in the document's change set for the save, whose report
     /// says what a page could not take from the file, or took otherwise (<see cref="PdfSaveResult.Report"/>).
     /// </summary>
     /// <remarks>
-    /// The change set holds the image's headers alone: the save, as any read of the pages inserted, reads its data from the file
+    /// The change set holds the image's headers alone, and a few of its rows at most: the save, as any read of the pages inserted, reads its data from the file
     /// or the stream, which this document opens once and closes when it is disposed. Leave the file unchanged until then. The
     /// pages follow the policies <see cref="Insert"/> applies by default. The insertion itself reads the image once, to write
     /// one inserted twice a single time. An incremental save to a stream holds what it appends in memory, the image with it,
@@ -231,7 +231,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <see cref="Insert"/> says. Nothing has changed then.
     /// </exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">
-    /// The image would take more pieces of its file than <see cref="PdfReaderLimits.MaxImagePieces"/>, or a read of the document
+    /// The image would take more pieces of its file than <see cref="PdfReaderLimits.MaxImagePieces"/>, or its samples, encoded otherwise,
+    /// or its color profile past <see cref="PdfReaderLimits.MaxDecodedStreamLength"/>, or a read of the document
     /// was cut by a guard, as <see cref="Insert"/> says. Nothing has changed then.
     /// </exception>
     /// <exception cref="IOException">The file cannot be read.</exception>

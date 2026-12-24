@@ -238,7 +238,7 @@ jobs:
       PYTHON_CLASSES: >-
         *.AttachmentRefereeTests *.ChangeSetRefereeTests *.ClassificationRefereeTests *.DestinationRefereeTests
         *.FormMergeRefereeTests *.InheritedPageRefereeTests *.OutputVersionRefereeTests *.PageEditRefereeTests
-        *.PageInsertPikepdfRefereeTests *.PageTreeRefereeTests
+        *.PageInsertPikepdfRefereeTests *.PageTreeRefereeTests *.PngPageRefereeTests
         *.Pdf20MetadataRefereeTests *.PikepdfRefereeTests *.PikepdfRoundTripTests *.PillowRefereeTests *.PyHankoRefereeTests
         *.PyHankoRepairRefereeTests *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests *.RevisionRefereeTests
         *.SignedPartRefereeTests *.StructurePikepdfRefereeTests *.WriteGuardRefereeTests

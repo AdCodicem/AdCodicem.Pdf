@@ -70,6 +70,11 @@ public sealed record PdfReaderLimits
     /// as it is, is neither charged nor the last. Under a bound of <see cref="Array.MaxLength"/>, the filters before the
     /// last share none.
     /// </para>
+    /// <para>
+    /// An image file made a page is refused, by a <see cref="Diagnostics.PdfLimitExceededException"/> always, where its samples
+    /// must be encoded otherwise (<see cref="PdfImagePageOptions.AllowLosslessRewrites"/>) and take more, or the rows held of them
+    /// do, past 1 MB; and where its compressed color profile decodes to more.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxDecodedStreamLength { get; init => field = Length(value); } = 256 * 1024 * 1024;

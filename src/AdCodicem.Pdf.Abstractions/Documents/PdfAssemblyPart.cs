@@ -101,12 +101,13 @@ public sealed class PdfAssemblyPart
 
     /// <summary>
     /// Gives a part made of the image file at <paramref name="path"/>: a page for each of its frames, the image's data the
-    /// file's own, never decoded.
+    /// file's own wherever PDF can hold it (<see cref="PdfImagePageOptions.AllowLosslessRewrites"/>).
     /// </summary>
     /// <remarks>
-    /// A JPEG file (baseline or progressive) and a JPEG 2000 file (JP2, or a raw codestream) are taken. What the page could not
-    /// take from the file, or took otherwise, is reported by the write under the <c>image.*</c> codes of
-    /// <see cref="PdfOperationCode"/>. The file is read a piece at a time: memory follows its headers, not its pixels.
+    /// A JPEG file (baseline or progressive), a JPEG 2000 file (JP2, or a raw codestream) and a PNG file are taken. What the page
+    /// could not take from the file, or took otherwise, is reported by the write under the <c>image.*</c> codes of
+    /// <see cref="PdfOperationCode"/>. The file is read a piece at a time: memory follows its headers, or a few of its rows, not
+    /// its size.
     /// </remarks>
     /// <param name="path">The image file.</param>
     /// <param name="imageOptions">How it becomes pages; <see cref="PdfImagePageOptions.Default"/> when null.</param>

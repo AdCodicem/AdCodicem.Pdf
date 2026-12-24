@@ -4,18 +4,21 @@ namespace AdCodicem.Pdf.Images;
 
 /// <summary>
 /// The bytes of a PDF file written around an image: the text of its objects, held in memory, and between them the image's data,
-/// read from its file where it lies. The document over it reads as one opened from a file, and what copies its pages copies the
-/// image a piece at a time.
+/// read from its file where it lies, or made of it as it is read. The document over it reads as one opened from a file, and what
+/// copies its pages copies the image a piece at a time.
 /// </summary>
 /// <param name="file">The image file, which this source owns.</param>
 /// <param name="text">The text of the objects, one piece after another.</param>
-/// <param name="segments">
-/// The stretches the PDF file is made of, in order: where each starts, and where its bytes lie, in the image file or, past
-/// <c>-1</c> and complemented, in <paramref name="text"/>.
-/// </param>
+/// <param name="segments">The stretches the PDF file is made of, in order.</param>
 /// <param name="length">The PDF file's length.</param>
-internal sealed class ImageDocumentSource(PdfFileSource file, ReadOnlyMemory<byte> text, (long Start, long Offset)[] segments, long length) : PdfFileSource
+internal sealed class ImageDocumentSource(PdfFileSource file, ReadOnlyMemory<byte> text, ImageDocumentSegment[] segments, long length) : PdfFileSource
 {
+    /// <summary>How much computed data is held open at once: an image's colors and its opacity, read in turn, and as much again.</summary>
+    private const int MostRead = 4;
+
+    /// <summary>The computed data open, the last read last.</summary>
+    private readonly List<ComputedReading> _reading = [];
+
     /// <inheritdoc/>
     public override long Length => length;
 
@@ -26,35 +29,46 @@ internal sealed class ImageDocumentSource(PdfFileSource file, ReadOnlyMemory<byt
     /// <remarks>A read stops where its segment does, and the reader asks again for the rest.</remarks>
     public override int Read(long offset, Span<byte> buffer)
     {
-        var (at, left) = Locate(offset);
+        var (index, into, left) = Locate(offset);
         var part = buffer[..(int)Math.Min(buffer.Length, left)];
 
-        if (at >= 0)
+        switch (segments[index].Origin)
         {
-            return file.Read(at, part);
+            case ImageSegmentOrigin.File:
+                return file.Read(segments[index].Offset + into, part);
+            case ImageSegmentOrigin.Computed:
+                return ReadComputed(index, into, part);
+            default:
+                text.Span.Slice((int)(segments[index].Offset + into), part.Length).CopyTo(part);
+                return part.Length;
         }
+    }
 
-        text.Span.Slice((int)~at, part.Length).CopyTo(part);
-        return part.Length;
+    /// <inheritdoc/>
+    internal override SampleRows? SamplesAt(long offset)
+    {
+        var (index, into, _) = Locate(offset);
+        return into == 0 ? segments[index].Data?.Samples : null;
     }
 
     /// <inheritdoc/>
     private protected override bool TryGetMemory(long offset, int length, out ReadOnlyMemory<byte> memory)
     {
-        var (at, left) = Locate(offset);
+        var (index, into, left) = Locate(offset);
+        var (_, origin, start, _) = segments[index];
 
-        if (length > left)
+        if (length > left || origin == ImageSegmentOrigin.Computed)
         {
             memory = default;
             return false;
         }
 
-        if (at >= 0)
+        if (origin == ImageSegmentOrigin.File)
         {
-            return file.TryLend(at, length, out memory);
+            return file.TryLend(start + into, length, out memory);
         }
 
-        memory = text.Slice((int)~at, length);
+        memory = text.Slice((int)(start + into), length);
         return true;
     }
 
@@ -63,14 +77,47 @@ internal sealed class ImageDocumentSource(PdfFileSource file, ReadOnlyMemory<byt
     {
         if (disposing)
         {
+            foreach (var reading in _reading)
+            {
+                reading.Dispose();
+            }
+
+            _reading.Clear();
             file.Dispose();
         }
 
         base.Dispose(disposing);
     }
 
-    /// <summary>Finds where the byte at <paramref name="offset"/> lies, and how many follow it there, itself counted.</summary>
-    private (long At, long Left) Locate(long offset)
+    /// <summary>Reads computed data from <paramref name="offset"/> on, from what is open of it or else opened now.</summary>
+    private int ReadComputed(int index, long offset, Span<byte> buffer)
+    {
+        var at = _reading.Count - 1;
+
+        while (at >= 0 && _reading[at].Segment != index)
+        {
+            at--;
+        }
+
+        var reading = at >= 0 ? _reading[at] : new ComputedReading(index, segments[index].Data!, file);
+
+        if (at >= 0)
+        {
+            _reading.RemoveAt(at);
+        }
+        else if (_reading.Count == MostRead)
+        {
+            _reading[0].Dispose();
+            _reading.RemoveAt(0);
+        }
+
+        // Last in line to be closed, and held before it is read: a file that fails under it leaves nothing open past this source.
+        _reading.Add(reading);
+        return reading.Read(offset, buffer);
+    }
+
+    /// <summary>Finds the segment the byte at <paramref name="offset"/> lies in, how far into it, and how many follow it there, itself counted.</summary>
+    private (int Index, long Into, long Left) Locate(long offset)
     {
         var (low, high) = (0, segments.Length - 1);
 
@@ -88,9 +135,7 @@ internal sealed class ImageDocumentSource(PdfFileSource file, ReadOnlyMemory<byt
             }
         }
 
-        var (start, at) = segments[low];
-        var into = offset - start;
         var end = low + 1 < segments.Length ? segments[low + 1].Start : length;
-        return (at >= 0 ? at + into : ~(~at + into), end - offset);
+        return (low, offset - segments[low].Start, end - offset);
     }
 }

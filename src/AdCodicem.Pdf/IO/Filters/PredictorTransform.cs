@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Runtime.Intrinsics;
+
 namespace AdCodicem.Pdf.IO.Filters;
 
 /// <summary>
@@ -176,55 +179,11 @@ internal static class PredictorTransform
             var filter = data[source];
             Array.Copy(data, source + 1, current, 0, length);
 
-            switch (filter)
+            // A filter type PNG does not define: the row is read as unfiltered rather than the stream abandoned.
+            if (!UndoPngRow(filter, current.AsSpan(0, length), previous, bytesPerPixel) && unknown++ == 0)
             {
-                case 0:
-                    break;
-
-                case 1:
-                    for (var i = bytesPerPixel; i < length; i++)
-                    {
-                        current[i] += current[i - bytesPerPixel];
-                    }
-
-                    break;
-
-                case 2:
-                    for (var i = 0; i < length; i++)
-                    {
-                        current[i] += previous[i];
-                    }
-
-                    break;
-
-                case 3:
-                    for (var i = 0; i < length; i++)
-                    {
-                        var left = i >= bytesPerPixel ? current[i - bytesPerPixel] : 0;
-                        current[i] += (byte)((left + previous[i]) / 2);
-                    }
-
-                    break;
-
-                case 4:
-                    for (var i = 0; i < length; i++)
-                    {
-                        var left = i >= bytesPerPixel ? current[i - bytesPerPixel] : (byte)0;
-                        var upLeft = i >= bytesPerPixel ? previous[i - bytesPerPixel] : (byte)0;
-                        current[i] += Paeth(left, previous[i], upLeft);
-                    }
-
-                    break;
-
-                default:
-                    // A filter type PNG does not define: the row is read as unfiltered rather than the stream abandoned.
-                    if (unknown++ == 0)
-                    {
-                        firstUnknown = row + 1;
-                        firstTag = filter;
-                    }
-
-                    break;
+                firstUnknown = row + 1;
+                firstTag = filter;
             }
 
             Array.Copy(current, 0, output, row * width, length);
@@ -241,7 +200,65 @@ internal static class PredictorTransform
         return output;
     }
 
-    private static byte Paeth(byte left, byte up, byte upLeft)
+    /// <summary>
+    /// Undoes the filter of a PNG row in place, each byte predicted from the one <paramref name="bytesPerPixel"/> before it and
+    /// from the row above; false, the row left as it is, for a type PNG does not define.
+    /// </summary>
+    /// <param name="filter">The row's filter type, 0 to 4.</param>
+    /// <param name="current">The row, without the byte that names its filter.</param>
+    /// <param name="previous">The row above, its filter undone, as long as <paramref name="current"/> at least; zeros above the first.</param>
+    /// <param name="bytesPerPixel">How many bytes a pixel takes, one at least.</param>
+    internal static bool UndoPngRow(int filter, Span<byte> current, ReadOnlySpan<byte> previous, int bytesPerPixel)
+    {
+        previous = previous[..current.Length];
+
+        switch (filter)
+        {
+            case 0:
+                return true;
+
+            case 1:
+                for (var i = bytesPerPixel; i < current.Length; i++)
+                {
+                    current[i] += current[i - bytesPerPixel];
+                }
+
+                return true;
+
+            case 2:
+                for (var i = 0; i < current.Length; i++)
+                {
+                    current[i] += previous[i];
+                }
+
+                return true;
+
+            case 3:
+                for (var i = 0; i < current.Length; i++)
+                {
+                    var left = i >= bytesPerPixel ? current[i - bytesPerPixel] : 0;
+                    current[i] += (byte)((left + previous[i]) / 2);
+                }
+
+                return true;
+
+            case 4:
+                for (var i = Vector128.IsHardwareAccelerated && bytesPerPixel is 3 or 4 or 6 or 8 ? UndoPaeth(current, previous, bytesPerPixel) : 0; i < current.Length; i++)
+                {
+                    var left = i >= bytesPerPixel ? current[i - bytesPerPixel] : (byte)0;
+                    var upLeft = i >= bytesPerPixel ? previous[i - bytesPerPixel] : (byte)0;
+                    current[i] += Paeth(left, previous[i], upLeft);
+                }
+
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Gives the nearest to <c>left + up - upLeft</c> of the three bytes, the first of them where two are as near.</summary>
+    internal static byte Paeth(byte left, byte up, byte upLeft)
     {
         var estimate = left + up - upLeft;
         var distanceLeft = Math.Abs(estimate - left);
@@ -254,5 +271,60 @@ internal static class PredictorTransform
         }
 
         return distanceUp <= distanceUpLeft ? up : upLeft;
+    }
+
+    /// <summary>Gives what <see cref="Paeth(byte, byte, byte)"/> gives, for eight bytes at once.</summary>
+    internal static Vector128<short> Paeth(Vector128<short> left, Vector128<short> up, Vector128<short> upLeft)
+    {
+        var distance = Vector128.Abs(up - upLeft);
+        var toUp = Vector128.Abs(left - upLeft);
+        var toUpLeft = Vector128.Abs(left + up - upLeft - upLeft);
+        var nearest = Vector128.ConditionalSelect(Vector128.LessThan(toUp, distance), up, left);
+        return Vector128.ConditionalSelect(Vector128.LessThan(toUpLeft, Vector128.Min(toUp, distance)), upLeft, nearest);
+    }
+
+    /// <summary>
+    /// Undoes the Paeth filter of the pixels of a row that eight bytes can be read at, a pixel of three to eight bytes at a time,
+    /// and returns how many bytes that is.
+    /// </summary>
+    /// <remarks>
+    /// Which byte is nearest is noise on a photograph, which no branch is predicted on: a byte at a time took some 8 ns each on
+    /// one, and 3 so (<c>PngPageBenchmarks</c>). A pixel is written alone, not the bytes after it the reads take in, so that the
+    /// next read waits for no write that covers it in part.
+    /// </remarks>
+    private static int UndoPaeth(Span<byte> current, ReadOnlySpan<byte> previous, int bytesPerPixel)
+    {
+        var (left, upLeft) = (Vector128<short>.Zero, Vector128<short>.Zero);
+        var low = Vector128.Create((short)0xFF);
+        var i = 0;
+
+        for (; i <= current.Length - sizeof(ulong); i += bytesPerPixel)
+        {
+            var up = Vector128.WidenLower(Vector128.CreateScalar(BinaryPrimitives.ReadUInt64LittleEndian(previous[i..])).AsByte()).AsInt16();
+            var filtered = Vector128.WidenLower(Vector128.CreateScalar(BinaryPrimitives.ReadUInt64LittleEndian(current[i..])).AsByte()).AsInt16();
+            left = (filtered + Paeth(left, up, upLeft)) & low;
+            upLeft = up;
+            var pixel = Vector128.Narrow(left.AsUInt16(), left.AsUInt16()).AsUInt64().ToScalar();
+
+            switch (bytesPerPixel)
+            {
+                case 3:
+                    BinaryPrimitives.WriteUInt16LittleEndian(current[i..], (ushort)pixel);
+                    current[i + 2] = (byte)(pixel >> 16);
+                    break;
+                case 4:
+                    BinaryPrimitives.WriteUInt32LittleEndian(current[i..], (uint)pixel);
+                    break;
+                case 6:
+                    BinaryPrimitives.WriteUInt32LittleEndian(current[i..], (uint)pixel);
+                    BinaryPrimitives.WriteUInt16LittleEndian(current[(i + 4)..], (ushort)(pixel >> 32));
+                    break;
+                default:
+                    BinaryPrimitives.WriteUInt64LittleEndian(current[i..], pixel);
+                    break;
+            }
+        }
+
+        return i;
     }
 }

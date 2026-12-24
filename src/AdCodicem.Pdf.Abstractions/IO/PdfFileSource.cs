@@ -67,6 +67,12 @@ public abstract class PdfFileSource : IDisposable
     internal virtual string? FilePath => null;
 
     /// <summary>
+    /// Gives the shape of the samples that start at <paramref name="offset"/>, where the source makes them as they are read and a
+    /// save compresses them (<see cref="SampleRows"/>); null for bytes a save copies as they are.
+    /// </summary>
+    internal virtual SampleRows? SamplesAt(long offset) => null;
+
+    /// <summary>
     /// Creates a source over a stream that holds a whole file: from its start when it can seek, whatever its position,
     /// and from where it stands when it cannot.
     /// </summary>

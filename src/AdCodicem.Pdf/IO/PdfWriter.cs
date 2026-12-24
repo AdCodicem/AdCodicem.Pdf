@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO.Filters;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.IO;
@@ -669,9 +670,9 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
             throw new ArgumentOutOfRangeException(nameof(length), length, "A stream's length is 0 or more.");
         }
 
-        if (compress && (dictionary.ContainsKey(Filter) || dictionary.ContainsKey(DecodeParms)))
+        if (compress)
         {
-            throw new ArgumentException("A stream compressed on the fly names no filter and no filter parameters of its own: its data would be decoded with filters it was not encoded with.", nameof(dictionary));
+            ThrowIfFiltered(dictionary);
         }
 
         if (compress && length is not null)
@@ -681,6 +682,20 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
 
         // Every refusal comes before the length's number is reserved, so that a refused call reserves nothing.
         CheckObject(id);
+        return StartStream(id, dictionary, length, compress, map);
+    }
+
+    private static void ThrowIfFiltered(PdfDictionary dictionary)
+    {
+        if (dictionary.ContainsKey(Filter) || dictionary.ContainsKey(DecodeParms))
+        {
+            throw new ArgumentException("A stream compressed on the fly names no filter and no filter parameters of its own: its data would be decoded with filters it was not encoded with.", nameof(dictionary));
+        }
+    }
+
+    /// <summary>Starts a stream whose arguments were checked, its rows predicted as <paramref name="predicted"/> shapes them where they are.</summary>
+    private Stream StartStream(PdfObjectId id, PdfDictionary dictionary, long? length, bool compress, IPdfReferenceMap? map, SampleRows? predicted = null)
+    {
         var direct = length is not null;
         var lengthId = direct ? default : Reserve();
         StartObject(id);
@@ -696,9 +711,50 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
 
         var body = new PdfStreamBody(_output);
         Stream data = compress ? new ZLibStream(body, CompressionLevel.Optimal, leaveOpen: true) : body;
+
+        if (predicted is { } rows)
+        {
+            data = new PngPredictorStream(data, rows);
+        }
+
         _open = new OpenStream(id, body, data, length, lengthId);
         _faulted = false;
         return data;
+    }
+
+    /// <summary>
+    /// Starts the stream of an image whose plain samples are given next: compressed with Flate as they come, each row predicted
+    /// where its samples are bytes (<see cref="PngPredictorStream"/>), under an indirect length.
+    /// </summary>
+    /// <param name="id">The stream's identifier, reserved.</param>
+    /// <param name="dictionary">The image's dictionary, which names no filter and no filter parameters.</param>
+    /// <param name="samples">The shape of the rows.</param>
+    /// <param name="map">What gives each reference the dictionary holds its identifier in the file written; null to write them as they are.</param>
+    /// <returns>The samples, write-only, forward-only, until <see cref="EndStream"/>.</returns>
+    /// <exception cref="ArgumentException">The dictionary names a filter or filter parameters.</exception>
+    public Stream BeginSamples(PdfObjectId id, PdfDictionary dictionary, SampleRows samples, IPdfReferenceMap? map = null)
+    {
+        if (!samples.Predicted)
+        {
+            return BeginStream(id, dictionary, length: null, compress: true, map);
+        }
+
+        ThrowIfFiltered(dictionary);
+        CheckObject(id);
+        var predicted = new PdfDictionary(dictionary.Count + 1);
+
+        foreach (var (key, value) in dictionary)
+        {
+            predicted.Set(key, value);
+        }
+
+        var parameters = new PdfDictionary(4);
+        parameters.Set(PdfName.Get("Predictor"), PdfInteger.Create(15));
+        parameters.Set(PdfName.Get("Colors"), PdfInteger.Create(samples.Colors));
+        parameters.Set(PdfName.Get("BitsPerComponent"), PdfInteger.Create(samples.BitsPerComponent));
+        parameters.Set(PdfName.Get("Columns"), PdfInteger.Create(samples.Columns));
+        predicted.Set(DecodeParms, parameters);
+        return StartStream(id, predicted, length: null, compress: true, map, samples);
     }
 
     /// <summary>

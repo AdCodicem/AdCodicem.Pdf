@@ -55,6 +55,12 @@ public abstract class PdfStreamData
     /// </summary>
     internal virtual bool MayBeEncrypted => false;
 
+    /// <summary>
+    /// Gets the shape of the data where it is an image's plain samples, made as they are read: a save compresses them as it
+    /// writes them, the stream naming no filter until then. Null for data a save copies as it is encoded.
+    /// </summary>
+    internal virtual IO.SampleRows? Samples => null;
+
     /// <summary>Returns the encoded bytes, as they appear in the file, up to the reader's bound.</summary>
     /// <remarks>
     /// Data read from a document held in memory is a view of that memory, which keeps it alive and changes as it does. Data

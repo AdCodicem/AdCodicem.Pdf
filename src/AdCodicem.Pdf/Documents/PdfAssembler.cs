@@ -86,7 +86,8 @@ public sealed class PdfAssembler : IPdfAssembler
     /// </exception>
     /// <exception cref="PdfLimitExceededException">A read reached one of the reader's limits, which throw; or cut a read of a
     /// part's signatures, which could then have been missed; or an image takes more pieces of its file than
-    /// <see cref="PdfReaderLimits.MaxImagePieces"/>.</exception>
+    /// <see cref="PdfReaderLimits.MaxImagePieces"/>, or its samples or its color profile, decoded, past
+    /// <see cref="PdfReaderLimits.MaxDecodedStreamLength"/>.</exception>
     /// <exception cref="IOException">A part's file cannot be read.</exception>
     /// <exception cref="UnauthorizedAccessException">A part's path is a directory, or a file the caller may not read.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
@@ -401,7 +402,7 @@ public sealed class PdfAssembler : IPdfAssembler
     private static PageAssemblyWriter.PartLease Reopen(PdfAssemblyPartPlan expected, PdfAssemblyPlan.Analyzed analyzed, PdfReaderOptions options, int index, Read read, string parameter, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var opened = Open(expected.Part, options, index, cancellationToken);
+        var opened = Open(expected.Part, options, index, cancellationToken, again: true);
 
         try
         {
@@ -615,7 +616,7 @@ public sealed class PdfAssembler : IPdfAssembler
     }
 
     /// <summary>Gives the document part <paramref name="index"/> reads, opening it where the part names a file, a stream or an image.</summary>
-    private static Opened Open(PdfAssemblyPart part, PdfReaderOptions options, int index, CancellationToken cancellationToken)
+    private static Opened Open(PdfAssemblyPart part, PdfReaderOptions options, int index, CancellationToken cancellationToken, bool again = false)
     {
         switch (part.Source)
         {
@@ -638,7 +639,7 @@ public sealed class PdfAssembler : IPdfAssembler
             case PdfImagePart from:
                 try
                 {
-                    var image = ImageDocument.Open(from.Source, from.Options, options.Limits, cancellationToken);
+                    var image = ImageDocument.Open(from.Source, from.Options, options.Limits, cancellationToken, check: !again);
                     return new Opened(image.Document, true, Image: image);
                 }
                 catch (PdfImageException exception)

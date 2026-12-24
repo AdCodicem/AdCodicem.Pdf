@@ -1,7 +1,9 @@
+using System.Buffers.Binary;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Images;
 using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -33,6 +35,14 @@ public sealed class FuzzingImageTests
         ImageFiles.Codestream(600, 300, 3, 0x4000, ImageFiles.Segment(0x64, 0, 1, 65)),
     ];
 
+    private static readonly byte[][] Pngs =
+    [
+        PngFiles.File(13, 11, 8, 2, PngFiles.Samples(13, 11, 8, 2), false, PngFiles.Profile(ImageFiles.Icc("RGB")), PngFiles.PhysicalSize(2835, 2835, 1), PngFiles.Chunk("tRNS", new byte[6]), PngFiles.Chunk("tEXt", [65, 0, 66])),
+        PngFiles.File(13, 11, 4, 3, PngFiles.Samples(13, 11, 4, 3), true, PngFiles.Chunk("PLTE", new byte[48]), PngFiles.Chunk("tRNS", [0, 128, 255])),
+        PngFiles.File(13, 11, 16, 6, PngFiles.Samples(13, 11, 16, 6), true, PngFiles.Chunk("eXIf", ImageFiles.Exif(6)[10..])),
+        PngFiles.File(13, 11, 8, 4, PngFiles.Samples(13, 11, 8, 4), false, PngFiles.Chunk("gAMA", new byte[4])),
+    ];
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
@@ -44,13 +54,49 @@ public sealed class FuzzingImageTests
     [InlineData(1)]
     public void A_mutated_jpeg_2000_file_becomes_a_sound_page_or_is_refused(int seedFile) => Fuzz(Jpeg2000s[seedFile], $"JPEG 2000 {seedFile}");
 
-    private static void Fuzz(byte[] original, string name)
+    /// <summary>Its checksums are made again: a mutant whose header's disagrees is refused at once.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_mutated_png_file_becomes_a_sound_page_or_is_refused(int seedFile) => Fuzz(Pngs[seedFile], $"PNG {seedFile}", mutated => Checked(mutated), encodedAgain: true);
+
+    /// <summary>Gives each chunk of <paramref name="png"/> the checksum of what it holds, as far as its lengths lead.</summary>
+    private static byte[] Checked(byte[] png)
+    {
+        for (long at = 8; at + 12 <= png.Length;)
+        {
+            var length = BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan((int)at));
+
+            if (at + 12 + length > png.Length)
+            {
+                break;
+            }
+
+            BinaryPrimitives.WriteUInt32BigEndian(png.AsSpan((int)(at + 8 + length)), PngFiles.Crc32(png.AsSpan((int)at + 4, (int)length + 4)));
+            at += 12 + length;
+        }
+
+        return png;
+    }
+
+    private static void Fuzz(byte[] original, string name, Func<byte[], byte[]>? repair = null, bool encodedAgain = false)
     {
         var (made, refused) = (0, 0);
+
+        // A header that asks for many blank rows is a time to wait, not a defect to look for.
+        var limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 4 * 1024 * 1024 };
 
         for (var seed = 0; seed < FuzzingTests.Iterations * Share; seed++)
         {
             var mutated = Mutate(original, seed);
+
+            if (seed % 8 != 0 && repair is not null)
+            {
+                mutated = repair(mutated);
+            }
+
             var options = PdfImagePageOptions.Default with { Metadata = seed % 2 == 0 ? PdfImageMetadataPolicy.Keep : PdfImageMetadataPolicy.Strip };
 
             FuzzingTests.Survives(
@@ -58,17 +104,20 @@ public sealed class FuzzingImageTests
                 {
                     try
                     {
-                        using var image = ImageDocument.Open(PdfImageSource.FromStream(() => new MemoryStream(mutated)), options, PdfReaderLimits.Default, default).Document;
-                        var data = ImagePage.ImageOf(image.Pages[(PdfPageIndex)0]).GetRawBytes().Length;
+                        using var image = ImageDocument.Open(PdfImageSource.FromStream(() => new MemoryStream(mutated)), options, limits, default).Document;
+                        var stream = ImagePage.ImageOf(image.Pages[(PdfPageIndex)0]);
+                        var data = stream.GetRawBytes().Length;
+                        _ = stream.Dictionary.GetStream(PdfName.Get("SMask"))?.GetRawBytes();
 
-                        if (image.Diagnostics.Count != 0 || image.Pages.Count != 1 || data == 0 || data > mutated.Length)
+                        if (image.Diagnostics.Count != 0 || image.Pages.Count != 1 || data == 0 || (data > mutated.Length && !encodedAgain))
                         {
                             throw new InvalidOperationException($"the document around the image is not sound: {string.Join("; ", image.Diagnostics)}");
                         }
 
+                        _ = image.Save(Stream.Null);
                         made++;
                     }
-                    catch (PdfImageException)
+                    catch (Exception refusal) when (refusal is PdfImageException || (encodedAgain && refusal is PdfLimitExceededException))
                     {
                         refused++;
                     }

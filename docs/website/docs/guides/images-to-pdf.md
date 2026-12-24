@@ -6,7 +6,8 @@ description: Turn scans and photographs into pages without re-encoding them, cho
 # Make pages of images
 
 An image file becomes a page as a part of an assembly, or inserted in an open document. Its compressed data is the
-file's own: nothing is decoded, no pixel changes, and memory follows the file's headers rather than its size.
+file's own wherever PDF can hold it, and no pixel changes in any case. Memory follows the file's headers, or a few of its
+rows, rather than its size.
 
 ```csharp
 var assembler = new PdfAssembler();
@@ -49,6 +50,7 @@ document.Pages.InsertImage((PdfPageIndex)2, PdfImageSource.FromFile("photograph.
 |---|---|---|
 | JPEG, baseline or progressive, 8 bits, 1, 3 or 4 components | The file's bytes; gray, RGB or CMYK, or the file's ICC profile. The inverted inks of Adobe's applications are shown as they are meant | Lossless, hierarchical and arithmetic-coded JPEG, JPEG-LS, 12 bits a component |
 | JPEG 2000, a JP2 file or a raw codestream | The file's bytes; the colors the file states, and its transparency | A file that states no colors and has neither 1, 3 nor 4 components of color |
+| PNG, of every color type and depth | The file's compressed data, its palette, its ICC profile and its transparency. An interlaced image, or one with a transparency of its own for each pixel, is [encoded otherwise](#allow-or-refuse-another-encoding), without loss | A damaged header, a missing or damaged palette, no data or far too little for a very large image, first bytes a transfer changed, or a chunk PNG does not define and says must be understood |
 
 A file that cannot become a page throws `PdfImageException`, from `Analyze` or `InsertImage`, before anything is written.
 Its `Fault` says whether the format is unknown, a feature of it is one PDF cannot hold, or the headers are damaged. An image
@@ -61,6 +63,27 @@ reported (`image.extensions-carried`).
 
 The transparency of a JPEG 2000 file is handed to the viewer, and some viewers do not apply it or show the image's colors
 wrong with it: check the ones your readers use, or give such an image as a JPEG.
+
+A PNG file that says what its colors are by a gamma, chromaticities or code points alone has them read as plain gray or RGB,
+which is reported (`image.calibration-ignored`); most viewers of images do the same. The page of an animated one shows its
+default image (`image.frames-skipped`).
+
+## Allow or refuse another encoding
+
+PDF has no interlaced images, and holds the opacity of each pixel apart from its color. A PNG file that is interlaced, or
+that holds an opacity for each pixel, is decoded and compressed again a row at a time: every pixel is the file's, the bytes
+are not, and the report says so (`image.rewritten`). One whose palette has partly transparent colors keeps its data, and gains
+the opacity of its pixels beside it, reported the same. One transparent color needs neither.
+
+Encoding an image otherwise takes the time of decoding and compressing it, where any other file is copied. An image
+whose samples pass `PdfReaderLimits.MaxDecodedStreamLength`, 256 MB unless you set it, or whose rows are some millions of pixels long, is refused with
+`PdfLimitExceededException`.
+
+To have such a file refused instead, with `PdfImageException`, before anything is written:
+
+```csharp
+var options = new PdfImagePageOptions { AllowLosslessRewrites = false };
+```
 
 ## Choose the page's size
 
@@ -97,6 +120,10 @@ asks for. To send the document to someone who must not have it, strip it:
 ```csharp
 var options = new PdfImagePageOptions { Metadata = PdfImageMetadataPolicy.Strip };
 ```
+
+A PNG file's metadata — its texts, its date, its EXIF data — is left out in both cases, and reported: a PDF stream holds the
+samples of a PNG file alone. Attach the file itself where evidence asks for it
+([Attachments](attachments.md)).
 
 The pixels stay the same and the bytes no longer are, which is reported (`image.metadata-stripped`). What decodes the image
 and its colors is kept, the ICC profile among it. In a JPEG 2000 file, comments written inside the coded data, past its main

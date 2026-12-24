@@ -13,10 +13,10 @@ internal sealed record ImageFrame
     public required int Height { get; init; }
 
     /// <summary>Gets the image's data, as the stream holds it.</summary>
-    public required ImagePieces Data { get; init; }
+    public required ImageData Data { get; init; }
 
-    /// <summary>Gets the name of the filter that decodes the data.</summary>
-    public required string Filter { get; init; }
+    /// <summary>Gets the name of the filter that decodes the data; null for plain samples.</summary>
+    public string? Filter { get; init; }
 
     /// <summary>Gets the filter's parameters, as the dictionary writes them; null for none.</summary>
     public string? DecodeParms { get; init; }
@@ -29,6 +29,15 @@ internal sealed record ImageFrame
 
     /// <summary>Gets the ICC profile that says what the components are, over <see cref="ColorSpace"/>; null for none.</summary>
     public IccProfile? Profile { get; init; }
+
+    /// <summary>Gets the palette the components index, three bytes a color of <see cref="ColorSpace"/>; null for none.</summary>
+    public byte[]? Palette { get; init; }
+
+    /// <summary>Gets the range of the components drawn transparent, as the dictionary writes its <c>/Mask</c>; null for none.</summary>
+    public string? ColorKey { get; init; }
+
+    /// <summary>Gets how opaque each pixel is, one component a pixel; null for an image that says no more than its color key.</summary>
+    public ImageSoftMask? SoftMask { get; init; }
 
     /// <summary>Gets the image's <c>/Decode</c> array, as the dictionary writes it; null for the default.</summary>
     public string? Decode { get; init; }

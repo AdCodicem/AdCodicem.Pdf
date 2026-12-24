@@ -15,4 +15,9 @@
     <ProjectReference Include="../../src/AdCodicem.Pdf/AdCodicem.Pdf.csproj" />
   </ItemGroup>
 
+  <!-- The PNG files measured are written by the tests' own encoder. -->
+  <ItemGroup>
+    <Compile Include="../../tests/AdCodicem.Pdf.TestSupport/PngFiles.cs" Link="PngFiles.cs" />
+  </ItemGroup>
+
 </Project>

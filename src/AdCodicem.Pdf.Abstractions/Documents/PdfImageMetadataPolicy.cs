@@ -5,7 +5,8 @@ public enum PdfImageMetadataPolicy
 {
     /// <summary>
     /// It stays in the image's stream, which holds the file's bytes unchanged: what evidence asks for. A photograph's EXIF data
-    /// can hold the camera's serial number and the place it was taken.
+    /// can hold the camera's serial number and the place it was taken. A PNG file's cannot stay, the stream holding its samples
+    /// alone: it is left out and reported, as <see cref="Strip"/> does.
     /// </summary>
     Keep = 0,
 

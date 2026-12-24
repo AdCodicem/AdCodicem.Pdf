@@ -1,11 +1,14 @@
 using System.Globalization;
+using System.IO.Compression;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
 /// M07's acceptance of the pages made of images: the JPEG and JPEG 2000 files the documents of the corpus hold, taken out of
-/// them, become a page each with their bytes untouched.
+/// them, become a page each with their bytes untouched, and its PNG files one as the milestone's table says.
 /// </summary>
 /// <remarks>
 /// What independent tools say of the documents written — qpdf's <c>--check</c>, poppler's <c>pdfimages</c> — is the integration
@@ -110,6 +113,76 @@ public class CorpusImagePageTests
         other.Bytes.Should().Equal(one.Bytes);
     }
 
+    [Fact]
+    public void Every_png_file_becomes_a_page_as_the_table_says()
+    {
+        var files = Corpus.Files.Where(file => file.Format == "png").ToList();
+        var (kept, rewritten) = (0, 0);
+
+        foreach (var file in files)
+        {
+            var bytes = File.ReadAllBytes(Corpus.PathOf(file.File));
+            var part = PdfAssemblyPart.FromImage(() => new MemoryStream(bytes), TrueSize);
+
+            if (file.Expect.Image!.Frames is not [var frame])
+            {
+                FluentActions.Invoking(() => new PdfAssembler().Analyze([part])).Should().Throw<PdfImageException>(file.File);
+                continue;
+            }
+
+            using var made = ImagePage.Of([part]);
+
+            // The type of the colors and the interlacing lie at the same place of every file.
+            var again = bytes[25] is 4 or 6 || bytes[28] == 1 || file.File.EndsWith("/tm3n3p02.png", StringComparison.Ordinal);
+            made["Width"].Should().Be(frame.Width.ToString(CultureInfo.InvariantCulture), file.File);
+            made["Height"].Should().Be(frame.Height.ToString(CultureInfo.InvariantCulture), file.File);
+            made["Filter"].Should().Be("/FlateDecode", file.File);
+            made.Codes.Contains(PdfOperationCode.ImageRewritten).Should().Be(again, file.File);
+            made.Codes.Should().NotContain(PdfOperationCode.ImageDataTruncated, file.File);
+            made.Codes.Contains(PdfOperationCode.ImageFramesSkipped).Should().Be(file.Features.Contains("animated-png"), file.File);
+            made.Document.Diagnostics.Should().BeEmpty(file.File);
+            (kept, rewritten) = again ? (kept, rewritten + 1) : (kept + 1, rewritten);
+
+            if (frame.Resolution is [var across, var down])
+            {
+                var (width, height) = frame.Orientation >= 5 ? (frame.Height / down, frame.Width / across) : (frame.Width / across, frame.Height / down);
+                made.Page.MediaBox.Width.Should().BeApproximately(width * 72, 0.01, file.File);
+                made.Page.MediaBox.Height.Should().BeApproximately(height * 72, 0.01, file.File);
+            }
+        }
+
+        (kept, rewritten, files.Count).Should().Be((112, 47, 172));
+    }
+
+    [Fact]
+    public void An_interlaced_png_shows_the_samples_of_its_twin_that_is_not()
+    {
+        var twins = Corpus.Files.Select(file => file.File).Where(file => file.StartsWith("vendor/pngsuite/basi", StringComparison.Ordinal)).ToList();
+
+        foreach (var file in twins)
+        {
+            using var interlaced = ImagePage.Of(File.ReadAllBytes(Corpus.PathOf(file)));
+            using var plain = ImagePage.Of(File.ReadAllBytes(Corpus.PathOf(file.Replace("/basi", "/basn", StringComparison.Ordinal))));
+
+            interlaced.Image.Decode().ToArray().Should().Equal(plain.Image.Decode().ToArray(), file);
+        }
+
+        twins.Should().HaveCount(15);
+    }
+
+    [Fact]
+    public void Pages_of_png_files_are_deterministic()
+    {
+        var parts = Corpus.Files.Where(file => file.Format == "png" && file.Expect.Image!.Frames is not null)
+            .Select(file => PdfAssemblyPart.FromImage(Corpus.PathOf(file.File))).ToList();
+
+        using var one = ImagePage.Of(parts);
+        using var other = ImagePage.Of(parts);
+
+        one.Document.Pages.Count.Should().Be(parts.Count);
+        other.Bytes.Should().Equal(one.Bytes);
+    }
+
     private static void Holds(ImagePage made, EmbeddedImage image)
     {
         made.Document.Pages.Count.Should().Be(1, image.Name);
@@ -173,6 +246,30 @@ public class CorpusImagePageTests
             {
                 directory.Delete(recursive: true);
             }
+        }
+
+        [Fact]
+        public void An_interlaced_image_made_again_holds_rows_of_it_and_not_its_samples()
+        {
+            // 6,000 by 5,000 pixels of three bytes and an opacity: 120 MB of samples, all of them zero.
+            const int Width = 6000, Height = 5000;
+            using var data = new MemoryStream();
+
+            using (var zlib = new ZLibStream(data, CompressionLevel.Fastest, leaveOpen: true))
+            {
+                // The passes' rows take a byte each beside their pixels: fewer than two rows' for one of the image.
+                zlib.Write(new byte[(Width * Height * 4) + (Height * 2)]);
+            }
+
+            var file = PngFiles.Of(PngFiles.Header(Width, Height, 8, 6, interlace: 1), PngFiles.Chunk("IDAT", data.ToArray()));
+            var assembler = new PdfAssembler();
+            var plan = assembler.Analyze([PdfAssemblyPart.FromImage(() => new MemoryStream(file))]);
+            using var output = new CheckpointStream(long.MaxValue, []);
+            var before = GC.GetTotalAllocatedBytes(precise: true);
+
+            _ = assembler.Write(plan, output);
+
+            (GC.GetTotalAllocatedBytes(precise: true) - before).Should().BeLessThan(8 * 1024 * 1024);
         }
 
         private static void Holds(List<PdfAssemblyPart> parts, long length)

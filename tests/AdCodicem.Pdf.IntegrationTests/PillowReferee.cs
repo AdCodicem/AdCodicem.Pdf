@@ -9,6 +9,9 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// </remarks>
 public sealed class PillowReferee(PythonRefereeContainer container, RefereeOutput output)
 {
+    /// <summary>How many pixels wide and high a pixel of an image is in the renderings compared: the script's own constant.</summary>
+    public const int Scale = 8;
+
     private const string Script = "pillow_referee.py";
 
     /// <summary>
@@ -25,10 +28,18 @@ public sealed class PillowReferee(PythonRefereeContainer container, RefereeOutpu
     public async Task<IReadOnlyList<double>> DifferencesOnceUprightAsync(IReadOnlyList<string> paths) =>
         await RunAsync<double[]>("upright", paths).ConfigureAwait(false);
 
-    private async Task<T> RunAsync<T>(string command, IReadOnlyList<string> paths)
+    /// <summary>
+    /// Compares each image file with a rendering of it on a white page, <see cref="Scale"/> pixels for one of its own: the largest
+    /// difference of a channel at the middle of each pixel, out of 255, and 255 where their sizes differ; null for a file Pillow
+    /// reads no image in. The image is turned as its orientation says and laid on white.
+    /// </summary>
+    public async Task<IReadOnlyList<int?>> DifferencesOnceRenderedAsync(IEnumerable<(string Image, string Rendering)> pairs) =>
+        await RunAsync<int?[]>("rendered", [.. pairs.Select(pair => $"{container.Map(pair.Image)}\t{container.Map(pair.Rendering)}")], mapped: true).ConfigureAwait(false);
+
+    private async Task<T> RunAsync<T>(string command, IReadOnlyList<string> paths, bool mapped = false)
     {
         var listed = output.PathOf($"pillow-{command}.txt");
-        await File.WriteAllLinesAsync(listed, paths.Select(container.Map)).ConfigureAwait(false);
+        await File.WriteAllLinesAsync(listed, mapped ? paths : paths.Select(container.Map)).ConfigureAwait(false);
         var (exitCode, stdout, stderr) = await container.RunScriptAsync(Script, command, container.Map(listed)).ConfigureAwait(false);
 
         return exitCode == 0
