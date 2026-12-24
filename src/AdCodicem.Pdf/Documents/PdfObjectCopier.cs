@@ -321,6 +321,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// </param>
     public void WritePage(PdfObjectId target, PdfPage page, PdfObjectId parent, int index, byte[] buffer, PdfObjectId associated = default)
     {
+        CountInherited(page);
         var written = Flattened(page.Dictionary, page.Values, Own(parent), copy: true);
 
         if (Shadowed.CropBox && PdfPage.Present(written.GetRaw(PdfName.CropBox)) is null)
@@ -1120,6 +1121,28 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         Inherit(written, PdfName.Resources, values.Resources ?? (copy ? new PdfDictionary(0) : null));
         written.Set(PdfName.Parent, parent);
         return written;
+    }
+
+    /// <summary>Counts, for a split, what <paramref name="page"/> is written with that a node of the page tree holds.</summary>
+    private void CountInherited(PdfPage page)
+    {
+        if (_document.SplitReads is not { } reads)
+        {
+            return;
+        }
+
+        Count(PdfName.Resources, page.Values.Resources);
+        Count(PdfName.MediaBox, page.Values.MediaBox);
+        Count(PdfName.CropBox, page.Values.CropBox);
+        Count(PdfName.Rotate, page.Values.Rotate);
+
+        void Count(PdfName key, PdfObject? value)
+        {
+            if (value is not null && !ReferenceEquals(page.Dictionary.GetRaw(key), value))
+            {
+                reads.CountInherited(value);
+            }
+        }
     }
 
     /// <summary>Gives <paramref name="page"/> the value <paramref name="inherited"/> where it has none of its own.</summary>

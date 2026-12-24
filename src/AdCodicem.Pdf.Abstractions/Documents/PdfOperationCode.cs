@@ -643,6 +643,14 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode SplitAttachmentsLeftOut = Known(PdfOperationCodes.SplitAttachmentsLeftOut);
 
     /// <summary>
+    /// A page is longer by itself than a split by size allows a part to be (<see cref="PdfSizeSplitStrategy.MaxPartLength"/>):
+    /// it is a part of its own, longer than that, but for a few bytes its links to other parts, counted with the longest name
+    /// these may have, take less in the end. One entry for each such page.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode SplitPageOverSize = Known(PdfOperationCodes.SplitPageOverSize);
+
+    /// <summary>
     /// Pages come before the first bookmark a split starts a part at: they are a part of their own, or start the first part, as
     /// <see cref="PdfSplitOptions.FrontMatter"/> says. One entry for the split, on the part that holds them.
     /// </summary>

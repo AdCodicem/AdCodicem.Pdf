@@ -3,8 +3,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <summary>
 /// Where a split starts each part (<see cref="PdfSplitOptions.Strategy"/>): at the pages the caller names
 /// (<see cref="PdfRangeSplitStrategy"/>), every so many pages (<see cref="PdfPageCountSplitStrategy"/>), where the page
-/// labels change (<see cref="PdfLabelSplitStrategy"/>), or where the bookmarks lead (<see cref="PdfOutlineSplitStrategy"/>).
-/// Immutable.
+/// labels change (<see cref="PdfLabelSplitStrategy"/>), where the bookmarks lead (<see cref="PdfOutlineSplitStrategy"/>), or
+/// before a part is too long a file (<see cref="PdfSizeSplitStrategy"/>). Immutable.
 /// </summary>
 public closed record PdfSplitStrategy
 {
@@ -43,6 +43,16 @@ public closed record PdfSplitStrategy
     /// <summary>Gives the strategy that starts a part wherever the style or the prefix of the page labels changes.</summary>
     /// <returns>The strategy.</returns>
     public static PdfLabelSplitStrategy ByLabels() => PdfLabelSplitStrategy.Instance;
+
+    /// <summary>Gives the strategy that puts in each part the pages a file of <paramref name="maxPartLength"/> bytes holds.</summary>
+    /// <param name="maxPartLength">How many bytes each part's file has at most, unless it is of one page.</param>
+    /// <returns>The strategy.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxPartLength"/> is less than 1.</exception>
+    public static PdfSizeSplitStrategy BySize(long maxPartLength)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxPartLength, 1);
+        return new PdfSizeSplitStrategy(maxPartLength);
+    }
 
     /// <summary>Gives the strategy that starts a part at each page a bookmark of <paramref name="level"/> leads to.</summary>
     /// <param name="level">The level of the bookmarks, counted from 1, the top one, the default.</param>
