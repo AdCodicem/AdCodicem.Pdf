@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-split-1.json",
+  "title": "adpdf split --json, version 1",
+  "description": "What 'adpdf split --json' writes: the strategy, each part the split makes and, unless --dry-run was given, what the write of each did, a PdfSplitPartResult. Nothing in it depends on the time, the machine or the paths given. Members may be added within version 1, none removed or given another meaning, so a reader ignores what it does not know.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "by",
+    "dryRun",
+    "parts",
+    "report"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-split-1.json"
+    },
+    "by": {
+      "description": "PdfSplitOptions.Strategy.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "pages"
+          ],
+          "properties": {
+            "kind": {
+              "const": "count"
+            },
+            "pages": {
+              "description": "PdfPageCountSplitStrategy.PagesPerPart.",
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "labels"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "ranges"
+          ],
+          "properties": {
+            "kind": {
+              "const": "ranges"
+            },
+            "ranges": {
+              "description": "PdfRangeSplitStrategy.Selections: the pages of each part, as the command line writes them.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dryRun": {
+      "description": "Whether nothing was written: the parts then have no bytesWritten, report, diagnostics nor suppressedDiagnostics.",
+      "type": "boolean"
+    },
+    "parts": {
+      "description": "The parts, in the order they are written.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "file",
+          "title",
+          "pages"
+        ],
+        "dependentRequired": {
+          "bytesWritten": [
+            "report",
+            "diagnostics",
+            "suppressedDiagnostics"
+          ]
+        },
+        "properties": {
+          "file": {
+            "description": "PdfSplitPart.FileName: its name in the folder or the archive.",
+            "type": "string"
+          },
+          "title": {
+            "description": "PdfSplitPart.Title.",
+            "type": "string"
+          },
+          "pages": {
+            "description": "The document's pages it holds, in order, counted from 1, as the command line counts them; a report's pageIndex counts from 0.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "bytesWritten": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "report": {
+            "description": "The entries of the part's PdfOperationReport, in their order.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "description": "A code of PdfOperationCode: a family, assembly., image. or outline., and a kebab-case name.",
+                  "type": "string",
+                  "pattern": "^[a-z]+\\.[a-z0-9]+(-[a-z0-9]+)*$"
+                },
+                "part": {
+                  "description": "The part of the split the entry concerns, counted from 0.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "pageIndex": {
+                  "description": "The page the entry concerns, counted from 0 in the document split.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "object": {
+                  "$ref": "#/$defs/objectId"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "diagnostics": {
+            "description": "PdfOperationReport.Diagnostics, in their order: what reading the parts raised, each with the part it was read from, then what the write raised, with none.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "severity",
+                "code",
+                "message"
+              ],
+              "properties": {
+                "severity": {
+                  "enum": [
+                    "information",
+                    "repair",
+                    "warning",
+                    "conformanceLoss"
+                  ]
+                },
+                "code": {
+                  "description": "A code of PdfDiagnosticCode.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "part": {
+                  "description": "The part whose write raised it, counted from 0, where it is known.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "position": {
+                  "description": "The byte offset in the part's file, or in the file written, the diagnostic concerns.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "suppressedDiagnostics": {
+            "description": "PdfOperationReport.SuppressedCount: the diagnostics raised past what a record keeps, counted and not listed.",
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "report": {
+      "description": "The entries of the plan's PdfOperationReport, in their order: what the strategy met that its caller may not expect.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "description": "A code of PdfOperationCode: a family, assembly., image. or outline., and a kebab-case name.",
+            "type": "string",
+            "pattern": "^[a-z]+\\.[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "part": {
+            "description": "The part of the split the entry concerns, counted from 0.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "pageIndex": {
+            "description": "The page the entry concerns, counted from 0 in the document split.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "object": {
+            "$ref": "#/$defs/objectId"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "dryRun": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parts": {
+            "items": {
+              "required": [
+                "bytesWritten"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

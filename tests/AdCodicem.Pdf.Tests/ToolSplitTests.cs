@@ -1,0 +1,185 @@
+using System.IO.Compression;
+using System.Text.Json;
+using AdCodicem.Pdf.Cli;
+using AdCodicem.Pdf.Documents;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>The verb <c>split</c> in-process (M07, slice 13): its strategies, its two outputs, its text, its JSON and its exit codes.</summary>
+public class ToolSplitTests
+{
+    [Fact]
+    public void Split_writes_the_parts_in_a_folder_it_makes()
+    {
+        using var directory = new TempDirectory();
+        var five = ToolPagesTests.Write(directory, "five.pdf", ToolPagesTests.FivePages);
+        var folder = Path.Combine(directory.Path, "new", "parts");
+
+        var run = ToolRun.Of("split", five, "--by", "ranges=1-2,4;5-3", "-o", folder, "--name", "part {index}");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        var first = Path.Combine(folder, "part 1.pdf");
+        var second = Path.Combine(folder, "part 2.pdf");
+        run.Output.Should().StartWith($"Split {five} into 2 parts in {folder}:\n  part 1.pdf: pages 1-2,4, {new FileInfo(first).Length} bytes\n  part 2.pdf: pages 5,4,3, {new FileInfo(second).Length} bytes\n");
+        using var part = new PdfReader().Open(first);
+        part.Pages.Count.Should().Be(3);
+    }
+
+    [Theory]
+    [InlineData("parts.zip")]
+    [InlineData("PARTS.ZIP")]
+    public void An_output_that_ends_in_zip_is_an_archive(string name)
+    {
+        using var directory = new TempDirectory();
+        var five = ToolPagesTests.Write(directory, "five.pdf", ToolPagesTests.FivePages);
+        var output = Path.Combine(directory.Path, name);
+
+        var run = ToolRun.Of("split", five, "--by", "count=2", "-o", output, "--name", "{index}");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var archive = ZipFile.OpenRead(output);
+        archive.Entries.Select(entry => entry.FullName).Should().Equal("1.pdf", "2.pdf", "3.pdf");
+    }
+
+    [Fact]
+    public void A_dry_run_shows_the_parts_and_the_plans_report_and_writes_nothing()
+    {
+        using var directory = new TempDirectory();
+        var five = ToolPagesTests.Write(directory, "five.pdf", ToolPagesTests.FivePages);
+        var folder = Path.Combine(directory.Path, "parts");
+
+        var text = ToolRun.Of("split", five, "--by", "ranges=1;2-3", "--name", "{index}", "--dry-run", "-o", folder);
+        var json = ToolRun.Of("split", five, "--by", "ranges=1;2-3", "--dry-run", "--json");
+
+        text.ExitCode.Should().Be(ToolExitCode.Success, text.Error);
+        text.Output.Should().Be($"Would split {five} into 2 parts:\n  1.pdf: page 1\n  2.pdf: pages 2-3\n  split.pages-left-out: 1\n");
+        Directory.Exists(folder).Should().BeFalse();
+        using var document = JsonDocument.Parse(json.Output);
+        ToolRun.Compact(document.RootElement.GetProperty("by")).Should().Be("""{"kind":"ranges","ranges":["1","2-3"]}""");
+        ToolRun.Compact(document.RootElement.GetProperty("parts")[1].GetProperty("pages")).Should().Be("[2,3]");
+        document.RootElement.GetProperty("parts")[0].TryGetProperty("bytesWritten", out _).Should().BeFalse();
+        document.RootElement.GetProperty("report")[0].GetProperty("code").GetString().Should().Be("split.pages-left-out");
+    }
+
+    [Theory]
+    [InlineData("parts")]
+    [InlineData("parts.zip")]
+    public void A_file_already_there_is_never_replaced(string name)
+    {
+        using var directory = new TempDirectory();
+        var five = ToolPagesTests.Write(directory, "five.pdf", ToolPagesTests.FivePages);
+        var output = Path.Combine(directory.Path, name);
+        string[] command = ["split", five, "--by", "count=2", "-o", output, "--name", "{index}"];
+        ToolRun.Of(command).ExitCode.Should().Be(ToolExitCode.Success);
+
+        if (Directory.Exists(output))
+        {
+            File.Delete(Path.Combine(output, "1.pdf"));
+        }
+
+        var again = ToolRun.Of(command);
+
+        again.ExitCode.Should().Be(ToolExitCode.OutputFailed);
+        again.Error.Should().StartWith($"adpdf: {output}: ").And.Contain("exists already: nothing was written.");
+        File.Exists(Path.Combine(output, "1.pdf")).Should().BeFalse("every name is checked before a part is written");
+    }
+
+    [Fact]
+    public void A_part_that_would_take_the_place_of_the_document_is_refused()
+    {
+        using var directory = new TempDirectory();
+        var one = ToolPagesTests.Write(directory, "1.pdf", ToolPagesTests.FivePages);
+        var before = File.ReadAllBytes(one);
+
+        var run = ToolRun.Of("split", one, "--by", "count=2", "-o", directory.Path, "--name", "{index}");
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith($"adpdf: {directory.Path}: ").And.NotContain("(Parameter");
+        File.ReadAllBytes(one).Should().Equal(before);
+    }
+
+    [Fact]
+    public void A_certified_document_is_refused_unless_allowed()
+    {
+        using var directory = new TempDirectory();
+        var certified = Corpus.PathOf("documents/signed/pyhanko-contract-certified-p2-annotated.pdf");
+        var folder = Path.Combine(directory.Path, "parts");
+
+        var refused = ToolRun.Of("split", certified, "--by", "count=1", "-o", folder);
+        Directory.Exists(folder).Should().BeFalse();
+        var allowed = ToolRun.Of("split", certified, "--by", "count=1", "-o", folder, "--allow-invalidating-signatures");
+
+        refused.ExitCode.Should().Be(ToolExitCode.Refused);
+        allowed.ExitCode.Should().Be(ToolExitCode.Success, allowed.Error);
+    }
+
+    [Theory]
+    [InlineData("first", 1)]
+    [InlineData("every", 2)]
+    [InlineData("none", 0)]
+    public void The_attached_files_go_to_the_parts_named(string value, int carrying)
+    {
+        using var directory = new TempDirectory();
+        var five = ToolPagesTests.Write(directory, "five.pdf", ToolPagesTests.FivePages);
+        var note = ToolRun.WriteFile(directory, "note"u8.ToArray(), "note.txt");
+        var with = Path.Combine(directory.Path, "with.pdf");
+        ToolRun.Of("attachments", five, "add", note, "-o", with).ExitCode.Should().Be(ToolExitCode.Success);
+        var folder = Path.Combine(directory.Path, "parts");
+
+        var run = ToolRun.Of("split", with, "--by", "count=3", "-o", folder, "--attachments", value);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        Directory.GetFiles(folder).Count(file =>
+        {
+            using var part = new PdfReader().Open(file);
+            return part.Attachments.Count > 0;
+        }).Should().Be(carrying);
+    }
+
+    [Theory]
+    [InlineData("Missing argument: FILE.", "--by", "labels", "-o", "out")]
+    [InlineData("Missing option: --by STRATEGY.", "FIVE", "-o", "out")]
+    [InlineData("Missing option: -o OUT.", "FIVE", "--by", "labels")]
+    [InlineData("Invalid strategy 'count=0': count=N, N from 1, labels, or ranges=PAGES;PAGES...", "FIVE", "--by", "count=0", "-o", "out")]
+    [InlineData("Invalid strategy 'outline'", "FIVE", "--by", "outline", "-o", "out")]
+    [InlineData("Invalid pages ''", "FIVE", "--by", "ranges=1;", "-o", "out")]
+    [InlineData("Invalid pages '9'", "FIVE", "--by", "ranges=1;9", "--dry-run")]
+    [InlineData("Invalid pages '1,1': page 1 is named twice.", "FIVE", "--by", "ranges=1,1", "--dry-run")]
+    [InlineData("Invalid pages 'label:a\\;b'", "FIVE", "--by", "ranges=label:a\\;b;2", "--dry-run")]
+    [InlineData("Invalid value 'some' of --attachments: first, every or none.", "FIVE", "--by", "labels", "--dry-run", "--attachments", "some")]
+    [InlineData("Invalid value '{page}' of --name: ", "FIVE", "--by", "labels", "--dry-run", "--name", "{page}")]
+    public void A_command_line_split_cannot_act_on_ends_with_the_usage_code(string message, params string[] arguments)
+    {
+        using var directory = new TempDirectory();
+        var five = ToolPagesTests.Write(directory, "five.pdf", ToolPagesTests.FivePages);
+
+        var run = ToolRun.Of(["split", .. arguments.Select(argument => argument == "FIVE" ? five : argument)]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith($"adpdf: {message}").And.NotContain("(Parameter");
+    }
+
+    [Fact]
+    public void A_file_that_stops_being_read_while_it_is_analyzed_is_unreadable()
+    {
+        using var directory = new TempDirectory();
+        var five = ToolPagesTests.Write(directory, "five.pdf", ToolPagesTests.FivePages);
+        var application = new ToolApplication([new SplitCommand(new DocumentOpener(), options => new Failing(options))]);
+
+        var run = ToolRun.Of(application, "split", five, "--by", "labels", "--dry-run");
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Error.Should().Be($"adpdf: {five}: It failed.\n");
+    }
+
+    private sealed class Failing(PdfSplitOptions options) : IPdfSplitter
+    {
+        public PdfSplitOptions Options => options;
+
+        public IPdfSplitPlan Analyze(IPdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) => throw new IOException("It failed.");
+
+        public PdfSplitResult Write(IPdfSplitPlan plan, PdfSplitOutput output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public ValueTask<PdfSplitResult> WriteAsync(IPdfSplitPlan plan, PdfSplitOutput output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+}

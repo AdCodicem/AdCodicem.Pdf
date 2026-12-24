@@ -156,6 +156,18 @@ data goes in the document, metadata included: **a photograph's location stays in
 `--strip-metadata`**. The text counts by code what was assumed or changed, such as a resolution no file states, for which
 `--resolution` gives yours.
 
+## Split a file
+
+```bash
+adpdf split case-file.pdf --by 'ranges=1-8;9-20;21-z' --dry-run
+adpdf split case-file.pdf --by 'ranges=1-8;9-20;21-z' -o exhibits
+adpdf split statements.pdf --by count=2 -o statements.zip --name 'statement-{index}'
+```
+
+`--dry-run` shows the parts, their names and their pages, and writes nothing. `-o` names a folder, or a zip archive where it
+ends in `.zip`; no file already there is replaced. `--by labels` starts a part where the page numbering changes its style or
+its prefix. [Split a document](splitting.md) says what each part carries.
+
 ## Edit its bookmarks
 
 ```bash

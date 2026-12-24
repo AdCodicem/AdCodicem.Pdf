@@ -62,7 +62,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 
 | Actor | What it does | With what rights |
 |---|---|---|
-| A person or a script that runs `adpdf` | Runs a verb over files it names — `info`, `validate`, `repair`, `pages`, `merge`, `collate`, `images`, `outline`, `attachments` — and reads the exit code, the text or the JSON | Its own: the tool reads the files it is given, writes only the output it is told to — a file, or for `attachments extract` the files in a directory —, and opens no socket |
+| A person or a script that runs `adpdf` | Runs a verb over files it names — `info`, `validate`, `repair`, `pages`, `merge`, `collate`, `images`, `outline`, `split`, `attachments` — and reads the exit code, the text or the JSON | Its own: the tool reads the files it is given, writes only the output it is told to — a file, or for `attachments extract` the files in a directory —, and opens no socket |
 | An application that references a package | Calls the public API: opens, validates and reads documents, in its own process | Its own: the library starts no process, opens no socket and reads no file it was not given |
 | The maintainer, [@AdCodicem](https://github.com/AdCodicem) | Reviews and merges pull requests, approves stable releases, owns the settings | Repository admin; the `nuget-stable` reviewer ([GOVERNANCE.md](GOVERNANCE.md)) |
 | A contributor | Opens issues, discussions and pull requests, signed off (DCO) | Read access; a fork's pull request runs CI with a read-only token and no secret |

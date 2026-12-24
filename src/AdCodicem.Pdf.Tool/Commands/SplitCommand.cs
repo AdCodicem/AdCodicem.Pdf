@@ -1,0 +1,289 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+
+namespace AdCodicem.Pdf.Cli;
+
+/// <summary>
+/// <c>adpdf split FILE --by STRATEGY -o OUT</c>: M07's split — several documents of one, in a folder or a zip archive, or the plan
+/// alone.
+/// </summary>
+internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions, IPdfSplitter> splitters) : IToolCommand
+{
+    /// <summary>The schema the JSON follows.</summary>
+    public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-split-1.json";
+
+    private const string CountPrefix = "count=";
+    private const string RangesPrefix = "ranges=";
+
+    private static readonly ToolOption By =
+        new("--by", null, "STRATEGY", "Where a part starts: count=N, every N pages; labels, where the style or the prefix of the page labels changes; or 'ranges=1-3;4-z', a part for each selection of pages.");
+    private static readonly ToolOption Output = new("--output", "-o", "OUT", "The folder to write the parts in, made if missing, or a zip archive where OUT ends in .zip. No file is replaced.");
+    private static readonly ToolOption FileNames = new("--name", null, "PATTERN", "The names of the parts, of {index}, {title} and {label}; {index}-{title} by default.");
+    private static readonly ToolOption Attachments = new("--attachments", null, "PARTS", "Which parts carry the document's attached files: first, the default, every or none.");
+    private static readonly ToolOption AllowInvalidating =
+        new("--allow-invalidating-signatures", null, null, "Split a certified document even though the parts carry no certification.");
+    private static readonly ToolOption DryRun = new("--dry-run", null, null, "Show the parts, and write nothing; no OUT is needed.");
+
+    /// <inheritdoc/>
+    public string Name => "split";
+
+    /// <inheritdoc/>
+    public string Summary => "Make several documents of one.";
+
+    /// <inheritdoc/>
+    public string Synopsis => "split FILE --by STRATEGY -o OUT";
+
+    /// <inheritdoc/>
+    public IReadOnlyList<ToolOption> Options { get; } =
+        [By, Output, FileNames, Attachments, AllowInvalidating, DryRun, ToolOption.NoLimits, ToolOption.Json];
+
+    /// <inheritdoc/>
+    public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
+    {
+        var input = arguments.Single("FILE");
+        var strategy = StrategyOf(arguments.Required(By));
+        var output = arguments.Has(DryRun.Name) ? null : arguments.Required(Output);
+        var splitter = splitters(OptionsOf(arguments, strategy));
+        using var document = opener.Open(input, allowEncrypted: false, arguments.Has(ToolOption.NoLimits.Name));
+
+        // The splitter refuses such a selection as it analyzes, by its part's number: named here as the command line wrote it.
+        if (strategy is PdfRangeSplitStrategy ranges)
+        {
+            foreach (var selection in ranges.Selections)
+            {
+                selection.ResolveIn(document, refuseRepeats: true);
+            }
+        }
+
+        var plan = Analyze(splitter, document, input, cancellationToken);
+        var result = output is null ? null : Write(splitter, plan, output, cancellationToken);
+
+        if (arguments.Has(ToolOption.Json.Name))
+        {
+            console.WriteJson((strategy, plan, result), WriteJson);
+        }
+        else
+        {
+            WriteText(console.Out, input, output, plan, result);
+        }
+
+        return ToolExitCode.Success;
+    }
+
+    private static PdfSplitOptions OptionsOf(ToolArguments arguments, PdfSplitStrategy strategy)
+    {
+        var options = new PdfSplitOptions
+        {
+            Strategy = strategy,
+            Attachments = arguments.Value(Attachments.Name) switch
+            {
+                null or "first" => PdfSplitAttachments.FirstPart,
+                "every" => PdfSplitAttachments.EveryPart,
+                "none" => PdfSplitAttachments.None,
+                var value => throw new ToolUsageException($"Invalid value '{value.Printable()}' of {Attachments.Name}: first, every or none."),
+            },
+            SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = arguments.Has(AllowInvalidating.Name) },
+        };
+
+        if (arguments.Value(FileNames.Name) is not { } pattern)
+        {
+            return options;
+        }
+
+        try
+        {
+            return options with { FileNames = pattern };
+        }
+        catch (ArgumentException exception)
+        {
+            throw new ToolUsageException($"Invalid value '{pattern.Printable()}' of {FileNames.Name}: {exception.WithoutParameter()}");
+        }
+    }
+
+    private static PdfSplitStrategy StrategyOf(string value)
+    {
+        if (value == "labels")
+        {
+            return PdfSplitStrategy.ByLabels();
+        }
+
+        if (value.StartsWith(CountPrefix, StringComparison.Ordinal)
+            && int.TryParse(value.AsSpan(CountPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var count) && count > 0)
+        {
+            return PdfSplitStrategy.ByPageCount(count);
+        }
+
+        return value.StartsWith(RangesPrefix, StringComparison.Ordinal)
+            ? PdfSplitStrategy.ByRanges([.. Selections(value[RangesPrefix.Length..]).Select(PageSelections.Parse)])
+            : throw new ToolUsageException($"Invalid strategy '{value.Printable()}': count=N, N from 1, labels, or ranges=PAGES;PAGES...");
+    }
+
+    /// <summary>Cuts <paramref name="text"/> at its semicolons, but for one a backslash gives as it is, in a label or a title.</summary>
+    private static List<string> Selections(string text)
+    {
+        var selections = new List<string>();
+        var start = 0;
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\\')
+            {
+                i++;
+            }
+            else if (text[i] == ';')
+            {
+                selections.Add(text[start..i]);
+                start = i + 1;
+            }
+        }
+
+        selections.Add(text[start..]);
+        return selections;
+    }
+
+    private static IPdfSplitPlan Analyze(IPdfSplitter splitter, IPdfDocument document, string input, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return splitter.Analyze(document, cancellationToken: cancellationToken);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new ToolInputException($"{input}: {exception.WithoutParameter()}", exception);
+        }
+        catch (IOException exception)
+        {
+            throw new ToolInputException($"{input}: {exception.Message}", exception);
+        }
+    }
+
+    private static PdfSplitResult Write(IPdfSplitter splitter, IPdfSplitPlan plan, string output, CancellationToken cancellationToken)
+    {
+        var archive = output.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+
+        try
+        {
+            return splitter.Write(plan, archive ? PdfSplitOutput.ToZip(output) : PdfSplitOutput.ToFolder(output), cancellationToken: cancellationToken);
+        }
+        // The document is open and the plan its own: only the output is left to be refused, for a file the document is read from.
+        catch (ArgumentException exception)
+        {
+            throw new ToolUsageException($"{output}: {exception.WithoutParameter()}");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            throw new ToolOutputException($"{output}: {exception.Message}", exception);
+        }
+    }
+
+    private static void WriteText(TextWriter writer, string input, string? output, IPdfSplitPlan plan, PdfSplitResult? result)
+    {
+        var parts = $"{plan.Parts.Count} {(plan.Parts.Count == 1 ? "part" : "parts")}";
+        writer.WriteLine(result is null
+            ? $"Would split {input.Printable()} into {parts}:"
+            : $"Split {input.Printable()} into {parts} in {output!.Printable()}:");
+
+        for (var i = 0; i < plan.Parts.Count; i++)
+        {
+            var part = plan.Parts[i];
+            var size = result is null ? string.Empty : $", {result.Parts[i].BytesWritten} bytes";
+            writer.WriteLine($"  {part.FileName.Printable()}: {(part.Pages.Count == 1 ? "page" : "pages")} {Runs(part.Pages)}{size}");
+        }
+
+        writer.WriteCountsByCode([plan.Report, .. result?.Parts.Select(part => part.Report) ?? []]);
+    }
+
+    /// <summary>Writes <paramref name="pages"/> as the command line does: numbers counted from 1, a run by its two ends.</summary>
+    private static string Runs(IReadOnlyList<PdfPageIndex> pages)
+    {
+        var text = new StringBuilder();
+
+        for (var i = 0; i < pages.Count; i++)
+        {
+            var first = (int)pages[i] + 1;
+            var last = first;
+
+            while (i + 1 < pages.Count && (int)pages[i + 1] == last)
+            {
+                last++;
+                i++;
+            }
+
+            text.Append(text.Length == 0 ? string.Empty : ",").Append(CultureInfo.InvariantCulture, $"{first}");
+
+            if (last > first)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"-{last}");
+            }
+        }
+
+        return text.ToString();
+    }
+
+    private static void WriteJson(Utf8JsonWriter writer, (PdfSplitStrategy Strategy, IPdfSplitPlan Plan, PdfSplitResult? Result) state)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("$schema", SchemaUri);
+        writer.WriteStartObject("by");
+
+        switch (state.Strategy)
+        {
+            case PdfPageCountSplitStrategy count:
+                writer.WriteString("kind", "count");
+                writer.WriteNumber("pages", count.PagesPerPart);
+                break;
+            case PdfLabelSplitStrategy:
+                writer.WriteString("kind", "labels");
+                break;
+            case PdfRangeSplitStrategy ranges:
+                writer.WriteString("kind", "ranges");
+                writer.WriteStartArray("ranges");
+
+                foreach (var selection in ranges.Selections)
+                {
+                    writer.WriteStringValue(selection.ToString());
+                }
+
+                writer.WriteEndArray();
+                break;
+        }
+
+        writer.WriteEndObject();
+        writer.WriteBoolean("dryRun", state.Result is null);
+        writer.WriteStartArray("parts");
+
+        for (var i = 0; i < state.Plan.Parts.Count; i++)
+        {
+            WritePart(writer, state.Plan.Parts[i], state.Result?.Parts[i]);
+        }
+
+        writer.WriteEndArray();
+        writer.WriteOperationEntries("report", state.Plan.Report);
+        writer.WriteEndObject();
+    }
+
+    private static void WritePart(Utf8JsonWriter writer, PdfSplitPart part, PdfSplitPartResult? written)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("file", part.FileName);
+        writer.WriteString("title", part.Title);
+        writer.WriteStartArray("pages");
+
+        foreach (var page in part.Pages)
+        {
+            writer.WriteNumberValue((int)page + 1);
+        }
+
+        writer.WriteEndArray();
+
+        if (written is not null)
+        {
+            writer.WriteWritten(written.BytesWritten, written.Report);
+        }
+
+        writer.WriteEndObject();
+    }
+}

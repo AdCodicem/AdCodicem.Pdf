@@ -94,5 +94,8 @@ done < <(find "$corpus/documents" "$corpus/vendor" \( -name '*.jpg' -o -name '*.
 same collate -o @.pdf "${contract[0]}" "${contract[3]}" --by duplex --json
 "$aot" outline "$corpus/documents/report/libreoffice-report-fr.pdf" export -o "$work/outline.json" >/dev/null
 same outline "$corpus/documents/report/libreoffice-report-fr.pdf" import "$work/outline.json" -o @.pdf --json
+for by in count=2 labels 'ranges=1;z'; do
+  same split "${contract[0]}" --by "$by" -o @.zip --json
+done
 
 echo "The AOT binary and the dotnet tool agree on $compared runs."
