@@ -219,7 +219,24 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             }
         }
 
-        var tree = FormFieldTree.Read(document, form, shared.Excluded, reader);
+        FormFieldTree tree;
+
+        if (settings.Reads is { } counting && shared.Tree is { } known)
+        {
+            tree = known;
+            counting.CountNodes(tree.Nodes.Count);
+
+            foreach (var node in tree.Nodes)
+            {
+                node.Forget();
+            }
+        }
+        else
+        {
+            tree = FormFieldTree.Read(document, form, shared.Excluded, reader);
+            shared.Tree = settings.Reads is null ? null : tree;
+        }
+
         analyzed.Tree = tree;
 
         if (tree.Nodes.Count > 0)
@@ -740,12 +757,10 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         }
 
         // Where each node lies: 0 on no page, 1 only on pages left out, 2 on a page copied.
-        var index = new Dictionary<PdfObjectId, int>(tree.Nodes.Count);
         var placed = new byte[tree.Nodes.Count];
 
         for (var i = 0; i < tree.Nodes.Count; i++)
         {
-            index[tree.Nodes[i].Id] = i;
             placed[i] = placements.OnAPage.Contains(tree.Nodes[i].Id) ? (byte)1 : (byte)0;
         }
 
@@ -761,7 +776,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
             foreach (var annotation in placements.Annotations[at])
             {
-                if (index.TryGetValue(annotation, out var node))
+                if (tree.Places.TryGetValue(annotation, out var node))
                 {
                     placed[node] = 2;
                 }
@@ -1336,11 +1351,14 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     /// <summary>
     /// Reports the topmost fields and widgets of the part left out, and its fields renamed. A document given as several parts
     /// (<paramref name="keptByDocument"/>, what any of them keeps) has a field or widget left out reported once, at its first
-    /// part, and only where no part of it keeps it (#976).
+    /// part, and only where no part of it keeps it (#976). A part of a split reports the first fields left out, and counts the
+    /// others.
     /// </summary>
     private static void ReportChanges(Part part, FormFieldTree tree, CatalogOutput output, HashSet<PdfObjectId>? keptByDocument)
     {
         var first = keptByDocument is null || part.Origin == part.Index;
+        var reads = output.Settings.Reads;
+        var (listed, unlisted) = (0, 0);
 
         for (var i = 0; i < tree.Nodes.Count; i++)
         {
@@ -1356,9 +1374,17 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                 continue;
             }
 
+            var isWidget = node.IsWidget && node.Partial is null && node.Parent >= 0;
+
+            if (reads is not null && !isWidget && listed++ >= DocumentReads.MaxListed)
+            {
+                unlisted++;
+                continue;
+            }
+
             var name = Quote(tree.FullName(i));
 
-            if (node.IsWidget && node.Partial is null && node.Parent >= 0)
+            if (isWidget)
             {
                 output.Report(PdfOperationCode.WidgetRemoved, $"A widget of the field {name} lay on a page not copied: it was left out.", part.Reported, id: node.Id);
             }
@@ -1367,6 +1393,8 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                 output.Report(PdfOperationCode.FieldRemoved, $"The field {name} had no widget on a page copied: it was left out, with its value.", part.Reported, id: node.Id);
             }
         }
+
+        reads?.CountUnlisted(PdfOperationCode.FieldRemoved, unlisted);
 
         if (tree.Repaired > 0)
         {
@@ -1788,16 +1816,9 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             return;
         }
 
-        var index = new Dictionary<PdfObjectId, int>(tree.Nodes.Count);
-
-        for (var i = 0; i < tree.Nodes.Count; i++)
-        {
-            index[tree.Nodes[i].Id] = i;
-        }
-
         foreach (var entry in order)
         {
-            if (entry is PdfReference reference && index.TryGetValue(reference.Id, out var at) &&
+            if (entry is PdfReference reference && tree.Places.TryGetValue(reference.Id, out var at) &&
                 tree.Nodes[at] is { Kept: true, Role: FormFieldRole.Carried or FormFieldRole.Parted } node)
             {
                 _calculation.Add(PdfObjectCopier.Own(node.FieldTarget));
@@ -1889,7 +1910,10 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     private static string Quote(string name) =>
         name.Length <= FormFieldTree.QuotedCharacters ? $"“{name}”" : $"“…{name.AsSpan(name.Length - FormFieldTree.QuotedCharacters)}”";
 
-    /// <summary>What the parts of one document share: what is no field, its pages' indexes and its annotations' places.</summary>
+    /// <summary>
+    /// What the parts of one document share: what is no field, its pages' indexes and its annotations' places, and, in a split,
+    /// its field tree.
+    /// </summary>
     internal sealed class Shared
     {
         public Shared(PdfDocument document, PdfObject form) => Excluded = FormFieldTree.Excluded(document, form, Pages);
@@ -1902,6 +1926,13 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
         /// <summary>Gets or sets where the document's annotations lie, read at the first part whose tree has a node.</summary>
         public Placements? Placements { get; set; }
+
+        /// <summary>
+        /// Gets or sets the field tree, for a split alone, which writes a part before it reads the next: each part lets go of
+        /// what the one before decided of it (<see cref="FormField.Forget"/>). It holds as many nodes as the document has
+        /// objects at most, whose number <see cref="PdfReaderLimits.MaxIndexEntries"/> bounds.
+        /// </summary>
+        public FormFieldTree? Tree { get; set; }
     }
 
     /// <summary>

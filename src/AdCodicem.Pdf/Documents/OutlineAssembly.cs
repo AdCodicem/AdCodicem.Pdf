@@ -91,6 +91,13 @@ internal sealed class OutlineAssembly
             top = Add(new Item(default, top) { Title = part.Title ?? string.Empty, FirstPage = part.Pages.Length > 0 ? part.FirstPage : -1 });
         }
 
+        if (output.Settings is { OutlineItems: null, Reads: { } reads })
+        {
+            Take(part, map, output, reads);
+            _parts.Add((start, _items.Count));
+            return;
+        }
+
         if (output.Settings.OutlineItems is { } items)
         {
             Walk(part.Document, items.Roots, top, map, part.Reported, output, items);
@@ -113,6 +120,118 @@ internal sealed class OutlineAssembly
 
         Decide(start, part.Reported, output);
         _parts.Add((start, _items.Count));
+    }
+
+    /// <summary>
+    /// Takes in the items a part of a split keeps, and reports those that lose something: what <see cref="Walk"/> and
+    /// <see cref="Decide"/> would, the outline walked once for all the parts. Of the items left out, the first are reported, and
+    /// the others counted.
+    /// </summary>
+    private void Take(in CatalogSource part, DestinationMap map, CatalogOutput output, DocumentReads reads)
+    {
+        var index = reads.Outline ??= Index(part, reads.Destinations!, output);
+        output.Entries.AddRange(index.Met);
+        var kept = index.Of(map.Shared.Pages.Keys);
+        var start = _items.Count;
+        var listed = index.Met.Length;
+        var left = index.Items.Length - 1 - kept.Count;
+
+        for (int at = 1, next = 0; next < kept.Count || (left > 0 && listed < DocumentReads.MaxListed); at++)
+        {
+            part.Document.Reader.Monitor.Check();
+            var isKept = next < kept.Count && kept[next] == at;
+
+            if (!isKept && (left == 0 || listed == DocumentReads.MaxListed))
+            {
+                // Every item left out is listed that will be: those between here and the next one kept are passed over.
+                at = kept[next] - 1;
+                continue;
+            }
+
+            var (source, parent, open, hasDestination) = index.Items[at];
+            var item = new Item(source, parent == 0 ? 0 : start + kept.BinarySearch(parent))
+            {
+                Open = open,
+                HasDestination = hasDestination,
+                Kept = isKept,
+            };
+
+            if (hasDestination)
+            {
+                Lead(item, part.Document.GetObject(source) as PdfDictionary ?? new PdfDictionary(), map);
+            }
+
+            if (isKept)
+            {
+                _ = Add(item);
+                next++;
+            }
+            else
+            {
+                left--;
+                listed++;
+            }
+
+            Settle(item, part.Reported, output);
+        }
+
+        reads.CountUnlisted(PdfOperationCode.OutlineItemDropped, left + index.Unlisted);
+    }
+
+    /// <summary>Walks the outline of a document split, through a map of the whole of it, for all the parts.</summary>
+    private OutlineIndex Index(in CatalogSource part, DestinationIndex destinations, CatalogOutput output)
+    {
+        var walked = new List<Item> { new(default, -1) };
+        var reported = output.Entries.Count;
+
+        switch (part.Catalog.GetDictionary(PdfName.Outlines)?.GetRaw(PdfName.First))
+        {
+            case PdfReference reference:
+                var list = part.Document.Pages.Listed();
+                var whole = new DestinationMap(part.Document.Reader, list, destinations.Whole, [], null);
+                var held = _items;
+                _items = walked;
+
+                try
+                {
+                    Walk(part.Document, First(reference, whole), 0, whole, part.Reported, output);
+                }
+                finally
+                {
+                    _items = held;
+                }
+
+                break;
+            case PdfDictionary:
+                ReportDirect(part.Reported, output);
+                break;
+        }
+
+        // What the walk reported is each part's to report, the first of it listed.
+        var met = output.Entries.GetRange(reported, output.Entries.Count - reported);
+        output.Entries.RemoveRange(reported, met.Count);
+        var listed = Math.Min(met.Count, DocumentReads.MaxListed);
+        var pages = new PageEntries(destinations.Whole.Indexes, part.Document.Pages.Count);
+        var items = new OutlineIndex.Item[walked.Count];
+
+        for (var i = 0; i < items.Length; i++)
+        {
+            var item = walked[i];
+            items[i] = new OutlineIndex.Item(item.Source, item.Parent, item.Open, item.HasDestination);
+
+            if (i > 0 && item.HasDestination && item.Landing.Target.Number > 0)
+            {
+                pages.Add(item.Landing.Target);
+            }
+            else
+            {
+                // An item that leads somewhere of its own, or nowhere and has no item below it, stays in every part; any other
+                // stays with an item below it alone.
+                pages.Add(kept: i > 0 && item.Landing.Fate == DestinationFate.Kept && (item.HasDestination || (item.FirstChild < 0 && !item.LostChildren)));
+            }
+        }
+
+        return new OutlineIndex(pages, items, [.. met.Take(listed)], met.Count - listed);
     }
 
     /// <summary>
@@ -438,17 +557,7 @@ internal sealed class OutlineAssembly
 
             var item = new Item(next.Id, next.Parent) { Open = Opens(source.GetRaw(PdfName.Count), counts, map.Chain) };
 
-            if (source.GetRaw(Dest) is { } dest)
-            {
-                item.HasDestination = true;
-                item.Landing = map.Resolve(dest);
-            }
-            else if (source.GetRaw(A) is { } action)
-            {
-                item.HasDestination = true;
-                item.Landing = map.ResolveAction(action);
-            }
-
+            Lead(item, source, map);
             var index = Add(item);
 
             // The next item is pushed first, so that the items below this one come before it.
@@ -473,6 +582,21 @@ internal sealed class OutlineAssembly
                     ReportDirect(reported, output);
                     break;
             }
+        }
+    }
+
+    /// <summary>Gives <paramref name="item"/>, which <paramref name="source"/> holds, where it leads.</summary>
+    private static void Lead(Item item, PdfDictionary source, DestinationMap map)
+    {
+        if (source.GetRaw(Dest) is { } dest)
+        {
+            item.HasDestination = true;
+            item.Landing = map.Resolve(dest);
+        }
+        else if (source.GetRaw(A) is { } action)
+        {
+            item.HasDestination = true;
+            item.Landing = map.ResolveAction(action);
         }
     }
 
@@ -549,52 +673,50 @@ internal sealed class OutlineAssembly
 
         for (var i = start; i < _items.Count; i++)
         {
-            var item = _items[i];
+            Settle(_items[i], reported, output);
+        }
+    }
 
-            if (item.Source.Number == 0)
-            {
-                if (item.Kept)
-                {
-                    item.Target = output.Writer.Reserve();
-                }
+    /// <summary>Reserves the number of <paramref name="item"/> where it stays, and reports it where it loses something.</summary>
+    private static void Settle(Item item, int? reported, CatalogOutput output)
+    {
+        if (item.Kept)
+        {
+            item.Target = output.Writer.Reserve();
+        }
 
-                continue;
-            }
+        if (item.Source.Number == 0)
+        {
+            return;
+        }
 
-            var lands = Lands(item, output);
+        var lands = Lands(item, output);
 
-            if (item.Kept)
-            {
-                item.Target = output.Writer.Reserve();
-
-                if (lands && item.Landing.Fate == DestinationFate.Remote)
-                {
-                    output.Report(
-                        PdfOperationCode.LinkMadeRemote,
-                        $"An outline item went {DestinationMap.Where(item.Landing)}: it opens that page in the part '{item.Landing.File}'.",
-                        reported,
-                        id: item.Source);
-                }
-
-                if (!lands)
-                {
-                    output.Report(
-                        PdfOperationCode.OutlineDestinationRemoved,
-                        $"An outline item went {DestinationMap.Where(item.Landing)}: it stays, without a destination, for the items below it.",
-                        reported,
-                        id: item.Source);
-                }
-            }
-            else
-            {
-                output.Report(
-                    PdfOperationCode.OutlineItemDropped,
-                    lands
-                        ? "An outline item led to no page of its own, and every item below it was left out: it was left out."
-                        : $"An outline item went {DestinationMap.Where(item.Landing)}, and no item below it stays: it was left out.",
-                    reported,
-                    id: item.Source);
-            }
+        if (!item.Kept)
+        {
+            output.Report(
+                PdfOperationCode.OutlineItemDropped,
+                lands
+                    ? "An outline item led to no page of its own, and every item below it was left out: it was left out."
+                    : $"An outline item went {DestinationMap.Where(item.Landing)}, and no item below it stays: it was left out.",
+                reported,
+                id: item.Source);
+        }
+        else if (!lands)
+        {
+            output.Report(
+                PdfOperationCode.OutlineDestinationRemoved,
+                $"An outline item went {DestinationMap.Where(item.Landing)}: it stays, without a destination, for the items below it.",
+                reported,
+                id: item.Source);
+        }
+        else if (item.Landing.Fate == DestinationFate.Remote)
+        {
+            output.Report(
+                PdfOperationCode.LinkMadeRemote,
+                $"An outline item went {DestinationMap.Where(item.Landing)}: it opens that page in the part '{item.Landing.File}'.",
+                reported,
+                id: item.Source);
         }
     }
 

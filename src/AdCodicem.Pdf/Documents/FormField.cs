@@ -70,7 +70,7 @@ internal sealed class FormField(PdfObjectId id, int parent)
     /// <summary>Gets or sets a value indicating whether it or a node above it has a partial name.</summary>
     public bool Named { get; set; }
 
-    // ---- What a merge decides ----
+    // ---- What a merge decides, which Forget lets go of ----
 
     /// <summary>Gets or sets a value indicating whether the merge keeps it: a widget on a page copied, or a field with one.</summary>
     public bool Kept { get; set; }
@@ -110,4 +110,19 @@ internal sealed class FormField(PdfObjectId id, int parent)
     /// until a join tests it.
     /// </summary>
     public bool? Terminal { get; set; }
+
+    /// <summary>Lets go of what a merge decided, for the merge of the next part of a split, which reads the same tree.</summary>
+    public void Forget()
+    {
+        Kept = false;
+        KeepsKid = false;
+        Target = default;
+        Role = default;
+        Split = default;
+        NewParent = default;
+        JoinedTo = null;
+        Joined = null;
+        NewName = null;
+        Terminal = null;
+    }
 }

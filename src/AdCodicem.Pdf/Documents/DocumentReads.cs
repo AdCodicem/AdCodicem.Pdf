@@ -15,12 +15,16 @@ namespace AdCodicem.Pdf.Documents;
 /// rather than in each walk, so that a structure no one thought of counts as well: an object is weighed once a part by the
 /// values it holds, whatever walks them, and each time it is read again by a share of them and by the text it holds, which a merge may decode again.
 /// The weights follow the time each kind of work takes, so that a bound on the entries bounds the time.
-/// What no read of an object shows — an object parsed again, data decoded, hashed or copied — is counted by its length.
+/// What no read of an object shows — an object parsed again, data decoded, hashed or copied — is counted by its length, and what a
+/// part goes over of what they share, by the entry.
 /// </remarks>
 internal sealed class DocumentReads
 {
     /// <summary>What an entry of <see cref="PdfReaderLimits.MaxSplitCatalogEntries"/> weighs.</summary>
     internal const int EntryWeight = 16;
+
+    /// <summary>The most entries a part's report lists of each code that says what of the document's catalog the part does not hold.</summary>
+    internal const int MaxListed = 10;
 
     /// <summary>What an object weighs the first time a part reads it, and what a dictionary or an array written in it weighs.</summary>
     private const int ObjectWeight = 8;
@@ -48,6 +52,9 @@ internal sealed class DocumentReads
     /// where a document has a few.
     /// </summary>
     private const int SignatureWeight = 1000 * EntryWeight;
+
+    /// <summary>What a field of the tree the parts share weighs each time a part goes over it, deciding whether it keeps it.</summary>
+    private const int NodeWeight = 4;
 
     /// <summary>The bytes of objects parsed, or of an object's text, that weigh 1.</summary>
     private const int TextPerWeight = 16;
@@ -80,6 +87,18 @@ internal sealed class DocumentReads
     /// </summary>
     public StructureIndex? Structure { get; set; }
 
+    /// <summary>Gets or sets the named destinations, by the page each leads to.</summary>
+    public DestinationIndex? Destinations { get; set; }
+
+    /// <summary>Gets or sets the outline's items, by the page each leads to; null for a split whose parts are each given their own.</summary>
+    public OutlineIndex? Outline { get; set; }
+
+    /// <summary>
+    /// Gets how many entries of each code the part's report has besides those it lists, of what the document's catalog holds and
+    /// the part does not: a merge lists <see cref="MaxListed"/> of a code, and counts the others without reading what they say.
+    /// </summary>
+    public Dictionary<PdfOperationCode, int> Unlisted { get; } = [];
+
     /// <summary>
     /// Gets or sets the catalog's metadata as it reads, the one value kept that is no number: its bytes and its text, which
     /// <see cref="PdfReaderLimits.MaxDecodedStreamLength"/> bounds, and which each part held as it read them.
@@ -93,6 +112,7 @@ internal sealed class DocumentReads
     public void Start(PdfDocument document)
     {
         _part++;
+        Unlisted.Clear();
         _before = (document.SplitReads, document.Reader.TextRead, document.Reader.Guard.Decoded);
         document.SplitReads = this;
     }
@@ -103,6 +123,15 @@ internal sealed class DocumentReads
         CountParsed(document.Reader.TextRead - _before.Text);
         CountData(document.Reader.Guard.Decoded - _before.Data);
         document.SplitReads = _before.Counting;
+    }
+
+    /// <summary>Counts <paramref name="count"/> entries of <paramref name="code"/> the part's report has besides those it lists.</summary>
+    public void CountUnlisted(PdfOperationCode code, int count)
+    {
+        if (count > 0)
+        {
+            Unlisted[code] = count;
+        }
     }
 
     /// <summary>Counts <paramref name="count"/> signatures a part's pages hold that the form does not.</summary>
@@ -119,6 +148,15 @@ internal sealed class DocumentReads
         _weight += (known.Part == _part ? AgainWeight + (known.Values / AgainShare) : ObjectWeight + known.Values) + (known.Text / TextPerWeight);
         _objects[number] = known with { Part = _part };
     }
+
+    /// <summary>Counts <paramref name="count"/> fields of the tree the parts share, which a part goes over without reading them again.</summary>
+    public void CountNodes(int count) => _weight += (long)count * NodeWeight;
+
+    /// <summary>
+    /// Counts a named destination of those the parts share, whose key and value hold <paramref name="text"/> bytes, as a part takes
+    /// it in: it keys it, writes it or reports it, without reading it again.
+    /// </summary>
+    public void CountDestination(long text) => _weight += KeyWeight + (text / TextPerWeight);
 
     /// <summary>Counts <paramref name="length"/> bytes of objects parsed.</summary>
     public void CountParsed(long length) => _weight += length / TextPerWeight;
@@ -142,7 +180,7 @@ internal sealed class DocumentReads
     }
 
     /// <summary>Gives what the values written in <paramref name="value"/> weigh, and how many bytes of text, a name's or a string's, they hold.</summary>
-    private static (long Values, long Text) Weigh(PdfObject value)
+    internal static (long Values, long Text) Weigh(PdfObject value)
     {
         long values = 0;
         long text = 0;

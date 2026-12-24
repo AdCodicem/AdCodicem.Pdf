@@ -154,8 +154,16 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
         if (catalog.Get(PdfName.Metadata) is PdfStream stream)
         {
             // The parts of a split are each a write of its own, of the one document: the first reads the packet for them all.
-            var read = output.Settings.Reads?.Metadata ?? Read.Of(part.Document, stream);
-            output.Settings.Reads?.Metadata = read;
+            var reads = output.Settings.Reads;
+
+            if (reads?.Metadata is { } shared)
+            {
+                // Read once, and gone over again: a part settles the packet, and may write it anew.
+                reads.CountData(shared.Bytes.Length);
+            }
+
+            var read = reads?.Metadata ?? Read.Of(part.Document, stream);
+            reads?.Metadata = read;
 
             if (read.Packet is { } packet)
             {
