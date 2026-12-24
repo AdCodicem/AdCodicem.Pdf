@@ -100,7 +100,7 @@ internal sealed class DocumentReads
     public Dictionary<PdfOperationCode, int> Unlisted { get; } = [];
 
     /// <summary>
-    /// Gets or sets the catalog's metadata as it reads, the one value kept that is no number: its bytes and its text, which
+    /// Gets or sets the catalog's metadata as it reads: its bytes and its text, which
     /// <see cref="PdfReaderLimits.MaxDecodedStreamLength"/> bounds, and which each part held as it read them.
     /// </summary>
     public MetadataMerge.Read? Metadata { get; set; }

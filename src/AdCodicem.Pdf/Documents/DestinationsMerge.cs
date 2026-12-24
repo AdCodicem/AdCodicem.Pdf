@@ -14,7 +14,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// <para>
 /// <b>Analysis.</b> Each part's named destinations are read — the name tree's strings, then <c>/Dests</c>'s names, a key met
-/// twice kept at its first —, and each lands through the part's page map (<see cref="DestinationMap"/>): one whose page is not
+/// twice kept at its first; once for all the parts of a split (<see cref="DestinationIndex"/>) —, and each lands through the part's page map (<see cref="DestinationMap"/>): one whose page is not
 /// copied is left out and reported. Once every part is analyzed, every key kept is given the key it is written under
 /// (<see cref="NameKeys"/>): the first part in plan order keeps its own, whatever the base, a later key whose text collides
 /// with one given is renamed in its own
@@ -305,12 +305,13 @@ internal sealed class DestinationsMerge : CatalogMerge
 
     /// <summary>
     /// Gives <paramref name="value"/>, that of a destination made for the links of a split's other parts, as a part that claims
-    /// PDF/UA-2 is to hold it: with a structure destination (<c>/SD</c>) to the first element that has content on its page. Where
-    /// none has, the claim does not hold (<see cref="PdfUA2Break"/>).
+    /// PDF/UA-2 is to hold it: with a structure destination (<c>/SD</c>) to an element that has content on its page. Where
+    /// there is none it can name, the claim does not hold (<see cref="PdfUA2Break"/>).
     /// </summary>
     /// <remarks>
     /// ISO 14289-2, 8.8, as veraPDF's PDF/UA-2 profile states it — the standard itself was not at hand —: "All destinations whose
-    /// target lies within the current document shall be structure destinations". A link that opens another file is not one.
+    /// target lies within the current document shall be structure destinations". The profile's tests follow links, bookmarks and the open action, not a name that nothing in
+    /// its own file uses, so that veraPDF passes a part without this. A link that opens another file is not one.
     /// </remarks>
     private PdfObject Structural(in CatalogPart part, PdfDestination created, PdfObject value, CatalogOutput output)
     {
@@ -324,7 +325,7 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         if (!_elements.TryGetValue(created.Page.Value, out var element))
         {
-            element = reads?.Structure is { } structure ? ElementOn(part, structure, created.Page) : null;
+            element = reads?.Structure is { } structure ? ElementOn(part, structure, created.Page, reads) : null;
             _elements.Add(created.Page.Value, element);
         }
 
@@ -336,26 +337,43 @@ internal sealed class DestinationsMerge : CatalogMerge
             return entry;
         }
 
-        PdfUA2Break ??= string.Create(CultureInfo.InvariantCulture, $"a link of another part leads to page {created.Page.Value} of the document, which no structure element has content on (ISO 14289-2, 8.8)");
+        PdfUA2Break ??= string.Create(CultureInfo.InvariantCulture, $"a link of another part leads to page {created.Page.Value} of the document, on which no structure element a destination can name has content (ISO 14289-2, 8.8)");
         return value;
     }
 
-    /// <summary>Gives the first element written that has content on page <paramref name="page"/>; null for none.</summary>
-    private static PdfObjectId? ElementOn(in CatalogPart part, StructureIndex structure, PdfPageIndex page)
+    /// <summary>
+    /// Gives the element a destination to page <paramref name="page"/> names: the first that has content there and none on the page
+    /// before, where a viewer that follows it would open the document; or else the first that has some; null for none.
+    /// </summary>
+    private static PdfObjectId? ElementOn(in CatalogPart part, StructureIndex structure, PdfPageIndex page, DocumentReads reads)
     {
-        foreach (var item in structure.ContentOn(part.Source.Document.Pages.Listed()[page.Value].Id))
+        var pages = part.Source.Document.Pages.Listed();
+        var items = structure.ContentOn(pages[page.Value].Id);
+        var before = page.Value > 0 ? structure.ContentOn(pages[page.Value - 1].Id) : [];
+        var begun = new HashSet<int>(SeededComparer.Instance);
+        PdfObjectId? first = null;
+        reads.CountNodes(items.Count + before.Count);
+
+        foreach (var item in before)
         {
-            // An element written in its parent has no number a destination could name: the parent stands for it.
-            for (var node = item.Node; node >= 0; node = structure.ParentOf(node))
+            _ = begun.Add(item.Node);
+        }
+
+        foreach (var item in items)
+        {
+            if (part.Copier.WritesElement(structure.IdOf(item.Node)) && !begun.Contains(item.Node))
             {
-                if (part.Copier.WritesElement(structure.IdOf(node)))
-                {
-                    return structure.IdOf(node);
-                }
+                return structure.IdOf(item.Node);
+            }
+
+            // An element written in its parent has no number a destination could name: the parent stands for it.
+            for (var node = item.Node; first is null && node >= 0; node = structure.ParentOf(node))
+            {
+                first = part.Copier.WritesElement(structure.IdOf(node)) ? structure.IdOf(node) : null;
             }
         }
 
-        return null;
+        return first;
     }
 
     /// <summary>The value <paramref name="candidate"/> had when analyzed, as read again: refused when the part changed since.</summary>
@@ -577,7 +595,7 @@ internal sealed class DestinationsMerge : CatalogMerge
     /// <summary>Gives every named destination kept the key it is written under, once every part is analyzed.</summary>
     private void Give(CatalogOutput output)
     {
-        var keys = new NameKeys(_held);
+        var keys = new NameKeys(_held, output.Settings.Reads);
 
         // The keys of the document pages are inserted into stay its own: what it holds names them as they are.
         foreach (var text in _keptKeys)

@@ -21,8 +21,9 @@ namespace AdCodicem.Pdf.Documents;
 /// for PDF/UA and PDF/A's level <c>a</c>, when every part is tagged — a
 /// structure tree and <c>/MarkInfo /Marked true</c> — and the output carries a structure too, pages inserted in place
 /// whose structure the policy leaves out counting as untagged, as the document keeps its own; when the version written is
-/// one the standard's part admits: PDF 1.7 at most for PDF/A-1 to PDF/A-3 and for PDF/UA-1; and for PDF/UA, when the
-/// settling of the two forms leaves the packet the title it held. A claim removed takes all the properties of its schema
+/// one the standard's part admits: PDF 1.7 at most for PDF/A-1 to PDF/A-3 and for PDF/UA-1; for PDF/UA, when the
+/// settling of the two forms leaves the packet the title it held; and for PDF/UA-2, when every destination a split made for
+/// another part's links names an element (<see cref="DestinationsMerge.PdfUA2Break"/>). A claim removed takes all the properties of its schema
 /// with it. M06 never repairs conformance: a claim the input already broke is kept while the merge breaks nothing more. A
 /// standard the base claims and the caller's packet claims none of is not carried, reported alike — a claim a scan finds in
 /// a base's packet that does not parse included.
@@ -432,7 +433,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
 
     /// <summary>
     /// Records the first reason the packet's claims no longer hold for the output, where the parts left them standing: its
-    /// output intents, its layers, its structure, its embedded files, the version it is written in; for PDF/UA, the packet's title the settling
+    /// output intents, its layers, its structure, its embedded files, a destination a split made, the version it is written in; for PDF/UA, the packet's title the settling
     /// of the two forms takes out (ISO 14289-1, 7.1), <paramref name="removed"/> and <paramref name="added"/> its edits.
     /// </summary>
     private void Settle(CatalogOutput output, XmpPacket packet, List<XmpSpan> removed, IReadOnlyList<XmpEdit> added)

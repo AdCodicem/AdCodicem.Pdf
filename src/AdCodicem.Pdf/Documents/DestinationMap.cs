@@ -20,7 +20,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// <b>A named destination</b> is looked up in the part's own names, which the merge of the name trees filled
-/// (<see cref="DestinationsMerge"/>): a name object and a string are two keys, as the catalog's <c>/Dests</c> and the
+/// (<see cref="DestinationsMerge"/>), then, in a split, in the whole document's, whose page the part lacks: a name object and a string are two keys, as the catalog's <c>/Dests</c> and the
 /// <c>/Dests</c> name tree hold them, each looked up by its bytes among its kind's keys, then among the other kind's, then —
 /// where no key has its bytes — by the text it reads as, as viewers compare keys (#933): a link naming <c>(chapter)</c> lands
 /// on a key held as <c>&lt;FEFF0063…&gt;</c>, and is written as the merged tree names it. Every name lands in the merged name

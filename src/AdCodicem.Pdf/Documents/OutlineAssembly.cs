@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The walk.</b> A part's items are read once, before any page is copied, from <c>/First</c> and <c>/Next</c> — never
+/// <b>The walk.</b> A part's items are read once — for all the parts of a split (<see cref="OutlineIndex"/>) —, before any page is copied, from <c>/First</c> and <c>/Next</c> — never
 /// <c>/Parent</c>, <c>/Prev</c> or <c>/Last</c> —, with a stack of its own and a set of the items entered: an outline whose
 /// links loop, or that lists an item twice, ends, the item kept where it was met first. Each item is an object of its own,
 /// so the walk enters at most as many items as the file has objects, which the reader's index bounds.

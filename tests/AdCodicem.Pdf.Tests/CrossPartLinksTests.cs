@@ -70,6 +70,19 @@ public class CrossPartLinksTests
     }
 
     [Fact]
+    public void A_broken_link_of_the_other_part_does_not_land_on_the_name_the_split_makes_there()
+    {
+        using var document = PdfSplitterTests.Document(2, "", (10, "/Annots [90 0 R]"), (12, "/Annots [91 0 R]"),
+            (90, Link("/Dest [12 0 R /Fit]")), (91, Link("/Dest (page-2)")));
+
+        var (parts, _) = Split(document);
+
+        Led(parts[0], 0).Should().Equal("2-Page 2.pdf#page-2");
+        Named(parts[1], "page-2").Should().NotBeNull();
+        parts[1].Pages[(PdfPageIndex)0].Dictionary.ContainsKey(PdfName.Annots).Should().BeFalse("the document has no page-2: its link led nowhere before the split");
+    }
+
+    [Fact]
     public void A_link_that_leads_nowhere_or_to_a_page_in_no_part_is_removed_as_before()
     {
         using var document = PdfSplitterTests.Document(3, "", (10, "/Annots [90 0 R 91 0 R 92 0 R]"),

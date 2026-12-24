@@ -1369,6 +1369,9 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
         {
             var array = new PdfArray(items.Length);
 
+            // The index is read once for a split's parts, and every page may name one array: each part writes it whole.
+            _output.Settings.Reads?.CountNodes(items.Length);
+
             // An item that refers to no object reads as default, which no element is: no object has number 0.
             foreach (var item in items)
             {

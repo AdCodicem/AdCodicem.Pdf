@@ -283,7 +283,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// where the claim asks for one (PDF/A level <c>a</c>, PDF/UA); the output has no embedded files where the claim asks for
     /// them (PDF/A-4f); the version written is not the one the standard's
     /// part is based on; the caller's document information takes out the title the packet held (PDF/UA); or a link of another
-    /// part of a split leads to a page no structure element has content on (PDF/UA-2). Where the
+    /// part of a split leads to a page on which no structure element a destination can name has content (PDF/UA-2). Where the
     /// base's packet does not parse, so that its claim can neither be checked nor taken out, the metadata is left out. A
     /// standard the base claims and the caller's packet claims none of is not carried, reported alike, naming the base. One
     /// entry for each claim removed, naming it, its reason and the part that broke it, if one did.

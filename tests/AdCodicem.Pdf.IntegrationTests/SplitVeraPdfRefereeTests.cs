@@ -3,8 +3,9 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
-/// The parts of a PDF/UA-2 document held to veraPDF's profile of it (#1161): a link from one page to the other opens the other's
-/// file once split, by a destination made there.
+/// The parts of a PDF/UA-2 document held to veraPDF's profile of it: a link from one page to the other opens the other's file
+/// once split, by a destination made there. The profile asks nothing of that destination, which nothing in its file uses: that it
+/// names an element (#1161) is <c>SplitPdfUA2Tests</c>'s to hold, and that it breaks no other rule this one's.
 /// </summary>
 [Collection(VeraPdfCollection.Name)]
 public class SplitVeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutput output)

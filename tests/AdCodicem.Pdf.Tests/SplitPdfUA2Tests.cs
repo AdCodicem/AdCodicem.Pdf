@@ -41,7 +41,39 @@ public class SplitPdfUA2Tests
             Made(part).Should().BeOfType<PdfArray>();
             Claims(part).Should().BeFalse();
             report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved)
-                .Which.Message.Should().Contain("PDF/UA-2").And.Contain("a link of another part leads to page 1 of the document, which no structure element has content on");
+                .Which.Message.Should().Contain("PDF/UA-2").And.Contain("a link of another part leads to page 1 of the document, on which no structure element a destination can name has content");
+        }
+    }
+
+    [Theory]
+    [InlineData("14 0 R 15 0 R", "14", "an element that begins on the page is taken, the first of them")]
+    [InlineData("12 0 R 14 0 R", "14", "an element that begins on the page before is passed over")]
+    [InlineData("12 0 R", "12", "one that begins on the page before is better than none")]
+    [InlineData("<< /S /P /P 11 0 R /Pg 4 0 R /K 0 >>", "11", "an element written in its parent leaves its place to it")]
+    public void The_element_a_destination_names_begins_on_its_page_where_one_does(string kids, string named, string because)
+    {
+        // Each element's title is its number; 12 has content on both pages, 14 and 15 on the second alone.
+        const string Packet = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\" pdfuaid:part=\"2\"/></rdf:RDF></x:xmpmeta>";
+        var file = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> /Metadata 9 0 R /StructTreeRoot 10 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 100 100] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Annots [7 0 R] >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(7, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest [4 0 R /Fit] >>")
+            .WithObject(9, $"<< /Type /Metadata /Subtype /XML /Length {Packet.Length} >>\nstream\n{Packet}\nendstream")
+            .WithObject(10, "<< /Type /StructTreeRoot /K 11 0 R >>")
+            .WithObject(11, $"<< /S /Document /T (11) /P 10 0 R /K [{kids}] >>")
+            .WithObject(12, "<< /S /P /T (12) /P 11 0 R /K [<< /Type /MCR /Pg 3 0 R /MCID 0 >> << /Type /MCR /Pg 4 0 R /MCID 1 >>] >>")
+            .WithObject(14, "<< /S /P /T (14) /P 11 0 R /Pg 4 0 R /K 2 >>")
+            .WithObject(15, "<< /S /P /T (15) /P 11 0 R /Pg 4 0 R /K 3 >>")
+            .BuildClassic(rootNumber: 1);
+
+        var (part, _) = Second(file);
+
+        using (part)
+        {
+            var element = Made(part).Should().BeOfType<PdfDictionary>().Which.GetArray(PdfName.Get("SD"))![0].AsDictionary()!;
+            ((PdfString)element.Get(PdfName.Get("T"))!).ToText().Should().Be(named, because);
         }
     }
 
