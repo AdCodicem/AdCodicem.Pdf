@@ -92,7 +92,7 @@ internal sealed class DocumentReads
 
     /// <summary>
     /// Gets or sets how far the pages of the part being written leave unused resources behind, as when it was measured; null
-    /// where the search finds how far it goes, within its bound. A part pruned further than when it was measured may be longer:
+    /// where the search finds how far it goes. A part pruned further than when it was measured may be longer:
     /// each page pruned is written with resources of its own.
     /// </summary>
     public PruneExtent? PruneUntil { get; set; }

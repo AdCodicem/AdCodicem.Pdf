@@ -17,7 +17,7 @@ internal readonly record struct SplitPages(int[] Pages, string Title)
 
     /// <summary>
     /// Gets how far the part's pages leave unused resources behind, as when the part was measured; null where it was not
-    /// measured to its end: the write then finds how far to go.
+    /// measured: the write then finds how far to go.
     /// </summary>
     public PruneExtent? PruneUntil { get; init; }
 

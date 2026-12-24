@@ -8,6 +8,6 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="Id">The object that did, if one.</param>
 internal sealed record PruneExtent(int Pages, string Why, PdfObjectId? Id)
 {
-    /// <summary>Every page did, and the part was measured to its end: writing it searches no more than that.</summary>
+    /// <summary>Nothing ended it before the measure did.</summary>
     public static readonly PruneExtent Whole = new(int.MaxValue, "nothing ended it", null);
 }

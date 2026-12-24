@@ -103,8 +103,11 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     /// </summary>
     private long _reloading = copier.ReloadingCost;
 
-    /// <summary>Without end where how far to go is known: a measure searched those pages to the last within the bound.</summary>
-    private readonly long _bound = reads?.PruneUntil is not null ? long.MaxValue : guard.Bound(PdfLimit.ContentCheck) is var bound and < int.MaxValue ? bound : long.MaxValue;
+    /// <summary>
+    /// The bound, and twice that where how far to go is known: a measure searched those pages within the bound, and the cache
+    /// may have let go of more since.
+    /// </summary>
+    private readonly long _bound = guard.Bound(PdfLimit.ContentCheck) is var bound and < int.MaxValue ? bound * (reads?.PruneUntil is null ? 1L : 2L) : long.MaxValue;
 
     /// <summary>Where the last content scanned lies.</summary>
     private long _position;
@@ -166,13 +169,6 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
 
         Kept.Prune();
         _pruned++;
-
-        // Ended while the page was being pruned, which it is all the same.
-        if (reads?.PrunedUntil is { } ended)
-        {
-            reads.PrunedUntil = ended with { Pages = _pruned };
-        }
-
         return root.Pruned();
     }
 

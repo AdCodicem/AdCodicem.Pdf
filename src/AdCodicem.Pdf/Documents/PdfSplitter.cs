@@ -501,7 +501,7 @@ public sealed class PdfSplitter : IPdfSplitter
         LongestFileName? longest = null;
 
         // By the page a measure of the part ends before.
-        var pruned = new Dictionary<int, PruneExtent?>();
+        var pruned = new Dictionary<int, PruneExtent>(SeededComparer.Instance);
         var packer = new SplitPacker(document.Pages.Count, most, new PageLengths(document, Check), Measure)
         {
             WholeFirst = document.Source.Length <= most,
@@ -587,9 +587,7 @@ public sealed class PdfSplitter : IPdfSplitter
                 // Longer than is worth knowing.
             }
 
-
-            // A measure stopped may not have come to the search, whose bound is then the write's to keep: such a part is a page alone, longer than the bound.
-            pruned[end] = work.PrunedUntil ?? (measured.Stopped ? null : PruneExtent.Whole);
+            pruned[end] = work.PrunedUntil ?? PruneExtent.Whole;
             return measured.Written;
         }
     }
