@@ -19,6 +19,18 @@ public class InflatedStreamTests
         Read(PdfFileSource.FromMemory(Stored(length))).Should().Equal(Enumerable.Repeat((byte)7, length));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(255)]
+    [InlineData(256)]
+    [InlineData(257)]
+    [InlineData(32_767)]
+    [InlineData(32_768)]
+    [InlineData(33_025)]
+    [InlineData(40_000)]
+    public void Every_byte_before_the_damage_is_given_wherever_it_lies_in_a_block(int length) =>
+        Read(PdfFileSource.FromMemory(Stored(length))).Should().Equal(Enumerable.Repeat((byte)7, length));
+
     [Fact]
     public void Data_that_no_longer_decodes_at_the_second_reading_adds_nothing()
     {
@@ -47,7 +59,7 @@ public class InflatedStreamTests
     [InlineData(1, 1)]
     [InlineData(32 * 1024, 1)]
     [InlineData(39_999, 1)]
-    [InlineData(40_000, 2)] // The inflater reads the start of the block after the last byte: damage there is reached, and costs the bytes asked for.
+    [InlineData(40_000, 3)] // The inflater reads the start of the block after the last byte: damage there is reached, and costs the bytes asked for.
     public void Damage_past_what_is_asked_for_is_not_reached(int length, int openings)
     {
         // Decoded, it would have the data read again, a byte at a time, for a strip of a sample or two.

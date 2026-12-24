@@ -645,7 +645,7 @@ public class TiffRewriteTests
         using var stream = new InflatedStream(() => new MemoryStream(opened++ == 0 ? data : []), long.MaxValue);
 
         Drained(stream, 1000).Length.Should().BeLessThan(200_000);
-        opened.Should().Be(2);
+        opened.Should().Be(3);
     }
 
     [Fact]

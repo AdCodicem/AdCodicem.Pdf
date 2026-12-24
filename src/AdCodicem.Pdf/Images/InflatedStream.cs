@@ -11,8 +11,8 @@ namespace AdCodicem.Pdf.Images;
 /// <remarks>
 /// The zlib header is read here and the checksum after the data is not: a wrong one says that some byte changed, not which, and
 /// the samples are there. It is not reported, no more than for data copied as it is. Damage in the data is told by the
-/// platform's inflater with an exception, which loses what the same call had decoded: the data is then inflated again, a byte
-/// at a time from where that call began. A read that throws is this inflater's last: where the data was read to is not kept.
+/// platform's inflater with an exception, which loses what the same call had decoded: the data is then inflated again, twice at
+/// most, a byte at a time at the last. A read that throws is this inflater's last: where the data was read to is not kept.
 /// </remarks>
 /// <param name="open">Opens the compressed data from its start, the same each time.</param>
 /// <param name="length">
@@ -22,6 +22,9 @@ namespace AdCodicem.Pdf.Images;
 internal sealed class InflatedStream(Func<Stream> open, long length) : ForwardStream
 {
     private const int BlockLength = 32 * 1024;
+
+    /// <summary>How many bytes at a time damage is come near by: the calls of a block are the fewest near its square root.</summary>
+    private const int StepLength = 256;
 
     private byte[] _block = ArrayPool<byte>.Shared.Rent(BlockLength);
     private DeflateStream? _inflater;
@@ -136,12 +139,20 @@ internal sealed class InflatedStream(Func<Stream> open, long length) : ForwardSt
     }
 
     /// <summary>
-    /// Decodes again what the call that found the damage lost, <paramref name="most"/> bytes at most, and gives how many that is: none where the file no longer
-    /// decodes as it did, another having changed it since.
+    /// Decodes again what the call that found the damage lost, <paramref name="most"/> bytes at most, and gives how many that is:
+    /// by steps first, to near the damage, then a byte at a time over the last step alone, a call of the inflater for each byte of
+    /// a block being what costs.
     /// </summary>
-    private int DecodeToDamage(int most)
+    private int DecodeToDamage(int most) => DecodeAgain(most > StepLength ? DecodeAgain(0, most, StepLength) : 0, most, 1);
+
+    /// <summary>
+    /// Decodes the block again from the start of the data: its first <paramref name="sound"/> bytes, then <paramref name="step"/> at
+    /// a time up to the damage or to <paramref name="most"/>. Gives how many bytes that is: none where the file no longer decodes as
+    /// it did, another having changed it since.
+    /// </summary>
+    private int DecodeAgain(int sound, int most, int step)
     {
-        _inflater!.Dispose();
+        _inflater?.Dispose();
         _inflater = null;
         var (count, counting) = (0, false);
 
@@ -169,20 +180,21 @@ internal sealed class InflatedStream(Func<Stream> open, long length) : ForwardSt
             while (count < most)
             {
                 _block[count] = 0;
+                var read = _inflater!.Read(_block, count, count < sound ? sound - count : Math.Min(step, most - count));
 
-                if (_inflater!.Read(_block, count, 1) == 0)
+                if (read == 0)
                 {
                     break;
                 }
 
-                count++;
+                count += read;
             }
         }
         catch (InvalidDataException)
         {
             // The inflater may have written the byte asked for before it went on to the damage: one it did not write is a zero, as
             // what follows is taken to be.
-            if (counting && _block[count] != 0)
+            if (counting && step == 1 && _block[count] != 0)
             {
                 count++;
             }
