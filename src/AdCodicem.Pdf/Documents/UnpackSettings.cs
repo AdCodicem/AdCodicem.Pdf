@@ -7,11 +7,13 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="Names">The name of each part's file, by the part's index, which the original of a signed one is attached under.</param>
 /// <param name="Covers">The parts that are the pages of a portfolio itself: their members are unpacked, or attached, as parts and files of their own.</param>
 /// <param name="Files">The files attached to the volume, in order.</param>
+/// <param name="Left">The members no part is made of, each with its folder, which the links of the others may mean (<see cref="PieceNames.AddOutside"/>).</param>
 internal sealed record UnpackSettings(
     IReadOnlyList<OutlineGroup?> Groups,
     IReadOnlyList<string> Names,
     IReadOnlySet<int> Covers,
-    IReadOnlyList<UnpackSettings.File> Files)
+    IReadOnlyList<UnpackSettings.File> Files,
+    IReadOnlyList<(OutlineGroup? Group, PdfPortfolioMember Member)> Left)
 {
     /// <summary>A file attached to the volume, copied from the portfolio that holds it.</summary>
     /// <param name="Document">The portfolio's document, held throughout.</param>

@@ -7,6 +7,8 @@ public sealed class PdfAssemblyPartOptionsBuilderTests() : OptionsBuilderTests<P
     new("TakeEveryPage", builder => builder.TakeEveryPage(), options => options with { Pages = null }),
     new("Titled", builder => builder.Titled("T"), options => options with { Title = "T" }),
     new("WithoutTitle", builder => builder.WithoutTitle(), options => options with { Title = null }),
+    new("KnownAs", builder => builder.KnownAs("a.pdf", "set/b.pdf"), options => options with { Names = ["a.pdf", "set/b.pdf"] }),
+    new("WithoutOtherNames", builder => builder.WithoutOtherNames(), options => options with { Names = [] }),
     new("NestOutline", builder => builder.NestOutline(), options => options with { Outline = PdfOutlinePlacement.Nest }),
     new("KeepOutline", builder => builder.KeepOutline(), options => options with { Outline = PdfOutlinePlacement.Keep }),
     new("DropOutline", builder => builder.DropOutline(), options => options with { Outline = PdfOutlinePlacement.Drop }),
@@ -26,6 +28,20 @@ public sealed class PdfAssemblyPartOptionsBuilderTests() : OptionsBuilderTests<P
         PdfAssemblyPartOptions.CreateBuilder().Take(0..3).Build().Pages.Should().Be(range);
         PdfAssemblyPartOptions.CreateBuilder().Take(^1).Build().Pages.Should().Be(last);
         PdfAssemblyPartOptions.CreateBuilder().Take(PdfPageSelection.Parse("1-3,6,z")).Build().Pages.Should().Be(PdfPageSelection.Parse("1-3,6,z"));
+    }
+
+    [Fact]
+    public void The_names_of_a_part_are_its_own_copy_and_compared_by_value()
+    {
+        string[] names = ["a.pdf", "b.pdf"];
+        var options = PdfAssemblyPartOptions.CreateBuilder().KnownAs(names).Build();
+        names[0] = "c.pdf";
+
+        options.Names.Should().Equal("a.pdf", "b.pdf");
+        options.Should().Be(new PdfAssemblyPartOptions { Names = ["a.pdf", "b.pdf"] });
+        options.GetHashCode().Should().Be(new PdfAssemblyPartOptions { Names = ["a.pdf", "b.pdf"] }.GetHashCode());
+        options.Should().NotBe(new PdfAssemblyPartOptions { Names = ["b.pdf", "a.pdf"] });
+        options.Should().NotBe(PdfAssemblyPartOptions.Default);
     }
 
     protected override PdfAssemblyPartOptionsBuilder Create() => PdfAssemblyPartOptions.CreateBuilder();

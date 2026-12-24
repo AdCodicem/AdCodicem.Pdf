@@ -59,6 +59,26 @@ public sealed class PdfAssemblyPartOptionsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfAssemblyPartOptions.Names"/>, in place of any given before.</summary>
+    /// <param name="names">The names the part was known by, beside its own file name: file names, or relative paths.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="names"/> is null.</exception>
+    /// <exception cref="ArgumentException"><see cref="PdfAssemblyPartOptions.Names"/> refuses a name.</exception>
+    public PdfAssemblyPartOptionsBuilder KnownAs(params IReadOnlyList<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        _options = _options with { Names = names };
+        return this;
+    }
+
+    /// <summary>Empties <see cref="PdfAssemblyPartOptions.Names"/>: the part answers to its own file name alone.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfAssemblyPartOptionsBuilder WithoutOtherNames()
+    {
+        _options = _options with { Names = [] };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfAssemblyPartOptions.Outline"/> to <see cref="PdfOutlinePlacement.Nest"/>.</summary>
     /// <returns>This builder, to chain another call.</returns>
     public PdfAssemblyPartOptionsBuilder NestOutline()

@@ -138,6 +138,8 @@ that the volume always has one.
 ### Set how the volume is written
 
 The volume is written by an assembly, whose options are the unpacker's too: metadata, page labels, form fields, structure.
+A link from one member to another leads into the volume: each answers to its file's name, or to its place in the folders where
+[whole paths are compared](../concepts/links-between-pieces.md).
 
 ```csharp
 var unpacker = new PdfUnpacker(options => options

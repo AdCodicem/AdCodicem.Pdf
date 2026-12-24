@@ -97,6 +97,7 @@ const sidebars = {
         'concepts/repair',
         'concepts/pages',
         'concepts/merge-fidelity',
+        'concepts/links-between-pieces',
       ],
     },
   ],

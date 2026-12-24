@@ -602,12 +602,14 @@ public sealed class PdfAssembler : IPdfAssembler
     {
         var prefixes = new string[plan.Parts.Count];
         var groups = new string?[plan.Parts.Count];
+        var names = new IReadOnlyList<string>[plan.Parts.Count];
 
         for (var p = 0; p < prefixes.Length; p++)
         {
             var options = plan.Parts[p].Part.Options;
             prefixes[p] = options.LabelPrefix ?? string.Empty;
             groups[p] = options.FieldGroupName;
+            names[p] = plan.Parts[p].Part.Source is PdfFilePath file ? [file.Path, .. options.Names] : options.Names;
         }
 
         return new AssemblySettings
@@ -622,6 +624,11 @@ public sealed class PdfAssembler : IPdfAssembler
             PageLayout = Options.PageLayout,
             OpenAction = Options.OpenAction,
             Outline = Options.Outline,
+            PieceLinks = Options.PieceLinks switch
+            {
+                PdfInternalPieceLinks links => (links, names),
+                PdfUntouchedPieceLinks => null,
+            },
             Information = Options.Information,
             Metadata = _metadata is null ? null : (_metadata, Options.Metadata),
             BasePart = Options.BasePart,

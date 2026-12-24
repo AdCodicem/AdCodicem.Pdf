@@ -59,9 +59,9 @@
         ],
         "properties": {
           "code": {
-            "description": "A code of PdfOperationCodes: assembly. and a kebab-case name.",
+            "description": "A code of PdfOperationCodes: assembly. or link. and a kebab-case name.",
             "type": "string",
-            "pattern": "^assembly\\.[a-z0-9]+(-[a-z0-9]+)*$"
+            "pattern": "^(assembly|link)\\.[a-z0-9]+(-[a-z0-9]+)*$"
           },
           "part": {
             "description": "The part the entry concerns, counted from 0 in the order given.",
