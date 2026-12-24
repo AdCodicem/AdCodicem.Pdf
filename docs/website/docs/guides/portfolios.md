@@ -86,6 +86,9 @@ var unpacker = new PdfUnpacker(options => options.TitleFrom("Title"));
 
 A member that gives nothing for the field keeps the default title, reported under `portfolio.title-missing`.
 
+These bookmarks lead to pages and name no structure element, which PDF/UA-2 asks for: a volume of members that all claim
+PDF/UA-2 does not claim it, and the report says so ([`assembly.conformance-claim-removed`](../reference/assembly-report-codes.md)). A PDF/UA-1 claim stays.
+
 ### Know what stayed attached
 
 A member that gives no page is never lost: it stays attached to the volume, with its bytes as they were. The plan says why

@@ -7,6 +7,30 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-24 — M07 closed: what its review found, paid as one group
+
+- **Twelve issues, one pull request, a commit each** (ADR 71): the eight the review filed ([#1209] to [#1216]) and the three
+  found while paying them ([#1223], [#1225], [#1226]), and one the group's own checks found ([#1232]). Four parallel sessions
+  wrote the first eleven; each commit had its own review rounds and mutations, and the group one more review for what the
+  commits do to each other.
+- **The maintainer** named the two public additions: `PdfReaderLimits.MaxResourceSearchMemory` (128 MiB, one total for the
+  search of unused resources, `limit.resource-search`, [#1213]), and one code, `assembly.page-repeated`, for a split and an
+  unpacking alike ([#1214]).
+- **A signed part's original follows the rule of any attached file** ([#1209]): the claim goes under PDF/A-1, -2 and -4. Keeping it
+  where the part itself claims PDF/A was tried and refused: a byte after the original's `%%EOF`, which the copy of its pages
+  mends, makes veraPDF refuse the volume.
+- **The fix an issue proposes is a hypothesis** ([#1210]): reading the stream found again still reported members as empty in 282
+  to 320 of 846 damaged variants. The index is settled before the members are listed: 0.
+- **The closing run of the mutation campaign paid for itself** ([#1232]): the target of page content, merged the same day, failed
+  on its first run at 20,000 iterations, where the suite's share had passed. A split judged pages blank, and a merge listed them,
+  before a damaged index was rebuilt; both settle it first now, as [#1210]'s unpacking does. The review of that fix found it lost the pages
+  inserted into such a file, and that an edit of the attachments lost files or crashed there, on `main` too: a cache that is read
+  again calls for every edit to settle first.
+- **A title repeated multiplies** ([#1214]): a bookmark's title of 1 MB given to each part a repeated page starts cost 15 GB over
+  2,000 parts; such a part takes 200 characters of it.
+- **The closing run on the branch, before the pull request**, as M06's was: the merge by rebase keeps the tree, so one CI is enough.
+- **Left under M23**: [#1224], [#1227] to [#1231], [#1233].
+
 ## 2026-12-24 — M07's adversarial review ([#1123], `docs/reviews/M07.md`)
 
 - **30 candidates, 29 kept**: five blind agents and four refuters. 15 fixed with the review, 8 filed under M07 ([#1209] to
@@ -7079,3 +7103,12 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1216]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1216
 [#1217]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1217
 [#1221]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1221
+[#1213]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1213
+[#1223]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1223
+[#1224]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1224
+[#1225]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1225
+[#1226]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1226
+[#1227]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1227
+[#1231]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1231
+[#1232]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1232
+[#1233]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1233

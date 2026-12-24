@@ -432,7 +432,7 @@ second pass, once a name alone no longer disqualified a file.
 
 ## In the remote corpus
 
-242 documents are used without being redistributed ([ADR 32](adr/0032-documents-that-cannot-be-redistributed-are-fetched-on-demand.md)):
+251 documents are used without being redistributed ([ADR 32](adr/0032-documents-that-cannot-be-redistributed-are-fetched-on-demand.md)):
 the manifest pins each one, with origin `remote`, to an immutable URL, a SHA-256 and a size — or, for 88 of
 them, to a member of a pinned archive ([ADR 33](adr/0033-a-remote-document-may-be-a-member-of-a-pinned-archive.md)) —,
 and the `Remote corpus` workflow fetches them — some 500 MB, nearly a third of it one scan — and runs both

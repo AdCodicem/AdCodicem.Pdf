@@ -10,7 +10,7 @@ ReportLab and qpdf — three office writers driven on Windows — Word's Save as
 PDF driver and the PDF24 printer — and 146 third-party files found in public sources under attribution-only
 licenses: conformance fixtures from veraPDF and BFO, government documents from five countries and the EU,
 specimen invoices from ERP and invoicing tools, regression files from other PDF libraries, and the Open
-Preservation Foundation's own test files. Another 242 that we may use but not redistribute are fetched on
+Preservation Foundation's own test files. Another 251 that we may use but not redistribute are fetched on
 demand and tested every night — 88 of them the iPRES 2017 hand-built set, copied out of its authors' archive.
 `docs/corpus-sources.md` says where each came from, which other libraries' corpora were examined, and why
 most of them could not be used.
