@@ -142,8 +142,12 @@ public class ToolSplitTests
     [InlineData("Missing argument: FILE.", "--by", "labels", "-o", "out")]
     [InlineData("Missing option: --by STRATEGY.", "FIVE", "-o", "out")]
     [InlineData("Missing option: -o OUT.", "FIVE", "--by", "labels")]
-    [InlineData("Invalid strategy 'count=0': count=N, N from 1, labels, or ranges=PAGES;PAGES...", "FIVE", "--by", "count=0", "-o", "out")]
-    [InlineData("Invalid strategy 'outline'", "FIVE", "--by", "outline", "-o", "out")]
+    [InlineData("Invalid strategy 'count=0': count=N or outline=N, N from 1, outline, labels, or ranges=PAGES;PAGES...", "FIVE", "--by", "count=0", "-o", "out")]
+    [InlineData("Invalid strategy 'outline=0'", "FIVE", "--by", "outline=0", "-o", "out")]
+    [InlineData("Invalid strategy 'outlines'", "FIVE", "--by", "outlines", "-o", "out")]
+    [InlineData("--front-matter takes --by outline", "FIVE", "--by", "count=2", "--front-matter", "own", "--dry-run")]
+    [InlineData("Invalid value 'none' of --front-matter: own or first.", "FIVE", "--by", "outline", "--front-matter", "none", "--dry-run")]
+    [InlineData("Invalid value 'keep' of --links: remote or drop.", "FIVE", "--by", "labels", "--links", "keep", "--dry-run")]
     [InlineData("Invalid pages ''", "FIVE", "--by", "ranges=1;", "-o", "out")]
     [InlineData("Invalid pages '9'", "FIVE", "--by", "ranges=1;9", "--dry-run")]
     [InlineData("Invalid pages '1,1': page 1 is named twice.", "FIVE", "--by", "ranges=1,1", "--dry-run")]
@@ -223,6 +227,27 @@ public class ToolSplitTests
 
         run.ExitCode.Should().Be(ToolExitCode.Usage);
         run.Error.Should().StartWith("adpdf: Invalid pages '9'");
+    }
+
+    [Theory]
+    [InlineData("outline", "", 1, PdfSplitFrontMatter.OwnPart, PdfCrossPartLinks.Remote)]
+    [InlineData("outline=2", "--front-matter own --links remote", 2, PdfSplitFrontMatter.OwnPart, PdfCrossPartLinks.Remote)]
+    [InlineData("outline=1", "--front-matter first --links drop", 1, PdfSplitFrontMatter.FirstPart, PdfCrossPartLinks.Drop)]
+    public void A_split_by_bookmark_hands_its_options_over(string by, string options, int level, PdfSplitFrontMatter frontMatter, PdfCrossPartLinks links)
+    {
+        PdfSplitOptions? given = null;
+        var application = new ToolApplication([new SplitCommand(new DocumentOpener(), split =>
+        {
+            given = split;
+            return new PdfSplitter(split);
+        })]);
+
+        var run = ToolRun.Of(application, ["split", Corpus.PathOf("vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf"), "--by", by, .. options.Split(' ', StringSplitOptions.RemoveEmptyEntries), "--dry-run"]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        given!.Strategy.Should().BeOfType<PdfOutlineSplitStrategy>().Which.Level.Should().Be(level);
+        given.FrontMatter.Should().Be(frontMatter);
+        given.CrossPartLinks.Should().Be(links);
     }
 
     [Fact]

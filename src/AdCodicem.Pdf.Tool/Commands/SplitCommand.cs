@@ -16,12 +16,17 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
     public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-split-1.json";
 
     private const string CountPrefix = "count=";
+    private const string OutlinePrefix = "outline=";
     private const string RangesPrefix = "ranges=";
 
     private static readonly ToolOption By =
-        new("--by", "Where a part starts: count=N, every N pages; labels, where the style or the prefix of the page labels changes; or 'ranges=1-3;4-z', a part for each selection of pages.", "STRATEGY");
+        new("--by", "Where a part starts: count=N, every N pages; labels, where the style or the prefix of the page labels changes; outline, at each top bookmark, or outline=N, at each of level N; or 'ranges=1-3;4-z', a part for each selection of pages.", "STRATEGY");
     private static readonly ToolOption Output = new("--output", "The folder to write the parts in, made if missing, or a zip archive where OUT ends in .zip. No file is replaced.", "OUT", "-o");
     private static readonly ToolOption FileNames = new("--name", "The names of the parts, of {index}, {title} and {label}; {index}-{title} by default.", "PATTERN");
+    private static readonly ToolOption FrontMatter =
+        new("--front-matter", "With --by outline, where the pages before the first bookmark go: own, a part of their own, the default, or first, the first bookmark's part.", "PART");
+    private static readonly ToolOption Links =
+        new("--links", "What a link to a page of another part becomes: remote, the default, which opens that part's file, kept beside, or drop, removed.", "POLICY");
     private static readonly ToolOption Attachments = new("--attachments", "Which parts carry the document's attached files: first, the default, every or none.", "PARTS");
     private static readonly ToolOption AllowInvalidating =
         new("--allow-invalidating-signatures", "Split a certified document even though the parts carry no certification.");
@@ -38,7 +43,7 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
 
     /// <inheritdoc/>
     public IReadOnlyList<ToolOption> Options { get; } =
-        [By, Output, FileNames, Attachments, AllowInvalidating, DryRun, ToolOption.NoLimits, ToolOption.Json];
+        [By, Output, FileNames, FrontMatter, Links, Attachments, AllowInvalidating, DryRun, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -76,9 +81,26 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
 
     private static PdfSplitOptions OptionsOf(ToolArguments arguments, PdfSplitStrategy strategy)
     {
+        if (arguments.Has(FrontMatter.Name) && strategy is not PdfOutlineSplitStrategy)
+        {
+            throw new ToolUsageException($"{FrontMatter.Name} takes {By.Name} outline: no other strategy has pages before the first part.");
+        }
+
         var options = new PdfSplitOptions
         {
             Strategy = strategy,
+            FrontMatter = arguments.Value(FrontMatter.Name) switch
+            {
+                null or "own" => PdfSplitFrontMatter.OwnPart,
+                "first" => PdfSplitFrontMatter.FirstPart,
+                var value => throw new ToolUsageException($"Invalid value '{value.Printable()}' of {FrontMatter.Name}: own or first."),
+            },
+            CrossPartLinks = arguments.Value(Links.Name) switch
+            {
+                null or "remote" => PdfCrossPartLinks.Remote,
+                "drop" => PdfCrossPartLinks.Drop,
+                var value => throw new ToolUsageException($"Invalid value '{value.Printable()}' of {Links.Name}: remote or drop."),
+            },
             Attachments = arguments.Value(Attachments.Name) switch
             {
                 null or "first" => PdfSplitAttachments.FirstPart,
@@ -111,15 +133,30 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
             return PdfSplitStrategy.ByLabels();
         }
 
-        if (value.StartsWith(CountPrefix, StringComparison.Ordinal)
-            && int.TryParse(value.AsSpan(CountPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var count) && count > 0)
+        if (value == "outline")
+        {
+            return PdfSplitStrategy.ByOutline();
+        }
+
+        if (NumberAfter(CountPrefix) is { } count)
         {
             return PdfSplitStrategy.ByPageCount(count);
         }
 
+        if (NumberAfter(OutlinePrefix) is { } level)
+        {
+            return PdfSplitStrategy.ByOutline(level);
+        }
+
         return value.StartsWith(RangesPrefix, StringComparison.Ordinal)
             ? PdfSplitStrategy.ByRanges([.. Selections(value[RangesPrefix.Length..]).Select(PageSelections.Parse)])
-            : throw new ToolUsageException($"Invalid strategy '{value.Printable()}': count=N, N from 1, labels, or ranges=PAGES;PAGES...");
+            : throw new ToolUsageException($"Invalid strategy '{value.Printable()}': count=N or outline=N, N from 1, outline, labels, or ranges=PAGES;PAGES...");
+
+        int? NumberAfter(string prefix) =>
+            value.StartsWith(prefix, StringComparison.Ordinal)
+            && int.TryParse(value.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0
+                ? number
+                : null;
     }
 
     /// <summary>Cuts <paramref name="text"/> at its semicolons, but for one a backslash gives as it is, in a label or a title.</summary>
@@ -252,6 +289,10 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
                 break;
             case PdfLabelSplitStrategy:
                 writer.WriteString("kind", "labels");
+                break;
+            case PdfOutlineSplitStrategy outline:
+                writer.WriteString("kind", "outline");
+                writer.WriteNumber("level", outline.Level);
                 break;
             case PdfRangeSplitStrategy ranges:
                 writer.WriteString("kind", "ranges");
