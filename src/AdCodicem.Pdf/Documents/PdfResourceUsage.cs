@@ -125,11 +125,12 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     /// are; what the holders it leads to are written with is asked for as they are (<see cref="PrunedOf"/>).
     /// </summary>
     /// <param name="page">The page, what it inherits made its own.</param>
+    /// <param name="annotations">The annotations the copy writes of the page's: none it leaves out is read.</param>
     /// <param name="index">The page's index in the document written, for the report.</param>
     /// <exception cref="PdfLimitExceededException">
     /// A read was cut by a guard, or the bound was spent and the document asked to throw there.
     /// </exception>
-    public PdfDictionary? Prune(PdfDictionary page, int index)
+    public PdfDictionary? Prune(PdfDictionary page, PdfObject annotations, int index)
     {
         if (_stopped)
         {
@@ -142,7 +143,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
         var root = Hold(default, page);
         Contents(root, Raw(page, PdfName.Contents));
         Space(Load(Raw(page, Group), out _) is PdfDictionary group ? Raw(group, CS) : PdfNull.Instance);
-        Annotations(Raw(page, PdfName.Annots));
+        Annotations(annotations);
         Follow();
 
         if (_stopped)
@@ -723,7 +724,9 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
 
         for (var hop = 0; value is PdfReference reference; hop++)
         {
-            if (hop == MaxChain || !copier.OfSource(reference) || (once is not null && !Kept.Meet(once, reference.Id)))
+            // What the copy writes as nothing is not read for it, but where a field above the annotation gives its default
+            // appearance: the merge of the forms may write that on the annotation itself.
+            if (hop == MaxChain || !copier.OfSource(reference) || (once != DA && copier.WritesNothing(reference.Id)) || (once is not null && !Kept.Meet(once, reference.Id)))
             {
                 id = default;
                 return PdfNull.Instance;

@@ -345,20 +345,10 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         MapStructureKey(written, StructParent);
         Associate(written, associated);
 
-        if (Resources?.Prune(written, index) is { } pruned)
-        {
-            written.Set(PdfName.Resources, pruned);
-        }
+        var annotations = written.GetRaw(PdfName.Annots) ?? PdfNull.Instance;
 
-        if (written.GetRaw(PdfName.Resources) is { } resources)
-        {
-            MapShared(resources);
-        }
-
-        _shared = false;
-
-        if (Destinations is { } destinations && written.GetRaw(PdfName.Annots) is { } annotations &&
-            destinations.FilterLinks(annotations, index) is { } kept)
+        // Before the search, which reads what the copy writes and nothing it leaves out.
+        if (Destinations is { } destinations && annotations is not PdfNull && destinations.FilterLinks(annotations, index, out annotations) is { } kept)
         {
             if (kept is PdfNull)
             {
@@ -370,6 +360,17 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             }
         }
 
+        if (Resources?.Prune(written, annotations, index) is { } pruned)
+        {
+            written.Set(PdfName.Resources, pruned);
+        }
+
+        if (written.GetRaw(PdfName.Resources) is { } resources)
+        {
+            MapShared(resources);
+        }
+
+        _shared = false;
         _writer.WriteObject(target, Rewritten(written), this, _objectStreams);
         Drain(buffer);
     }
@@ -703,6 +704,14 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// </summary>
     public bool OfSource(PdfReference reference) => ReferenceEquals(reference.Source, _document.ObjectSource);
 
+    /// <summary>
+    /// Tells whether a reference to object <paramref name="id"/> is written as nothing though the source has it: left out by the
+    /// caller, a page not copied, a node of the page tree.
+    /// </summary>
+    public bool WritesNothing(PdfObjectId id) =>
+        _omitted.Contains(id) || Excluded(id) ||
+        (_allPages.Contains(id) && !_pages.ContainsKey(id) && Elsewhere?.ContainsKey(id) != true);
+
     /// <inheritdoc/>
     public bool TryMap(PdfReference reference, out PdfObjectId mapped)
     {
@@ -820,6 +829,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     {
         _keys.Dispose();
         EndCountingReloads();
+
+        // What it kept is let go with the part, whatever still refers to its copier.
+        Resources = null;
     }
 
     /// <summary>

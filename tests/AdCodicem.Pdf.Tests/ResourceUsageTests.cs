@@ -628,7 +628,7 @@ public class ResourceUsageTests
     }
 
     [Fact]
-    public void A_form_pruned_for_an_annotation_left_out_is_let_go_and_a_later_page_that_draws_it_has_it_whole()
+    public void A_form_an_annotation_left_out_gives_is_pruned_for_the_later_page_that_draws_it()
     {
         // The first page's link goes to the third, not extracted, so that the link and its appearance are not written.
         var builder = new TestPdfBuilder().WithObject(1, Catalog).WithObject(5, Font)
@@ -647,7 +647,44 @@ public class ResourceUsageTests
         using var extracted = new PdfReader().Open(output.ToArray());
         Names(Resources(extracted, 1)).Should().Be("XObject/F");
         var form = (PdfStream)((PdfDictionary)Resources(extracted, 1).Get(PdfName.XObject)!).Get(PdfName.Get("F"))!;
-        Names((PdfDictionary)form.Dictionary.Get(PdfName.Resources)!).Should().Be("Font/A Font/B");
+        Names((PdfDictionary)form.Dictionary.Get(PdfName.Resources)!).Should().Be("Font/A");
+    }
+
+    /// <summary>A link that goes to a page not copied is left out: its appearance, which the reader's cache would hold, is not read.</summary>
+    [Theory]
+    [InlineData("[7 0 R]", true, 0)]
+    [InlineData("8 0 R", true, 0)]
+    [InlineData("[7 0 R 9 0 R]", true, 0)]
+    [InlineData("8 0 R", false, 1)]
+    public void The_appearance_of_a_link_left_out_is_not_read(string annotations, bool leavesOut, int read)
+    {
+        // The appearance is damaged, so that reading it says so.
+        var builder = new TestPdfBuilder().WithObject(1, Catalog).WithObject(5, Font)
+            .WithObject(2, "<< /Type /Pages /Count 3 /MediaBox [0 0 9 9] /Kids [10 0 R 11 0 R 12 0 R] >>")
+            .WithObject(6, "<< /N (unread) ] >>")
+            .WithObject(7, $"<< /Subtype /Link /Rect [0 0 1 1] /Dest [{(leavesOut ? 12 : 11)} 0 R /Fit] /AP 6 0 R >>")
+            .WithObject(8, "[7 0 R]")
+            .WithObject(9, "<< /Subtype /Stamp /Rect [0 0 1 1] /AP << /N 13 0 R >> >>")
+            .WithObject(10, $"<< /Type /Page /Parent 2 0 R /Annots {annotations} /Resources << /Font << /A 5 0 R >> >> >>")
+            .WithObject(11, $"<< /Type /Page /Parent 2 0 R /Annots {annotations} /Resources << /Font << /A 5 0 R >> >> >>")
+            .WithObject(12, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(13, Form("/A 1 Tf", "/Font << /A 5 0 R /B 5 0 R >>"));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        var output = new MemoryStream();
+
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0, (PdfPageIndex)1]);
+
+        document.Diagnostics.Should().HaveCount(read, "only what is written is read");
+        using var extracted = new PdfReader().Open(output.ToArray());
+        Resources(extracted).ContainsKey(PdfName.Font).Should().BeFalse();
+
+        if (annotations.Contains('9', StringComparison.Ordinal))
+        {
+            // The annotation that stays is followed.
+            var stamp = (PdfDictionary)((PdfArray)extracted.Pages[(PdfPageIndex)0].Dictionary.Get(PdfName.Annots)!)[0].Resolve();
+            var form = (PdfStream)((PdfDictionary)stamp.Get(PdfName.Get("AP"))!).Get(PdfName.Get("N"))!;
+            Names((PdfDictionary)form.Dictionary.Get(PdfName.Resources)!).Should().Be("Font/A");
+        }
     }
 
     /// <summary>
