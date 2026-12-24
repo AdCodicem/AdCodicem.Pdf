@@ -11,7 +11,7 @@ using AdCodicem.Pdf.TestSupport;
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// <see cref="PdfReaderLimits.MaxSplitCatalogEntries"/>: each part of a split reads the document's catalog whole, so what the
+/// <see cref="PdfReaderLimits.MaxSplitCatalogEntries"/>: each part of a split goes over lists of the document's catalog, so what the
 /// parts read of it is bounded all together, whatever the catalog holds many of.
 /// </summary>
 public class SplitCatalogLimitTests
@@ -99,7 +99,7 @@ public class SplitCatalogLimitTests
         thrown.Code.Should().Be(PdfDiagnosticCode.LimitSplitCatalog);
         thrown.LimitName.Should().Be(nameof(PdfReaderLimits.MaxSplitCatalogEntries));
         thrown.Message.Should().Be(
-            "The parts of a split read more than 300 entries of the document, whose catalog each part reads whole. Raise PdfReaderLimits.MaxSplitCatalogEntries to read past it.");
+            "The parts of a split read more than 300 entries of the document, each going over the lists its catalog holds. Raise PdfReaderLimits.MaxSplitCatalogEntries to read past it.");
     }
 
     [Theory]

@@ -6,9 +6,9 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// What the parts of a split share, which makes many copies of pages of one document unchanged between them
-/// (<see cref="AssemblySettings.Reads"/>): what a copy reads of every page, and what it reads of the structure and of the metadata,
-/// read once for them all; and how much of the document they read, each part reading its catalog whole, which
-/// <see cref="PdfReaderLimits.MaxSplitCatalogEntries"/> bounds.
+/// (<see cref="AssemblySettings.Reads"/>): what a copy reads of every page, and of the outline, the named
+/// destinations, the form's fields, the structure and the metadata, read once for them all; and how much of the document they
+/// read, each part reading the rest of its catalog whole, which <see cref="PdfReaderLimits.MaxSplitCatalogEntries"/> bounds.
 /// </summary>
 /// <remarks>
 /// The work is counted where every read of an object passes, the document's <see cref="PdfDocument.GetObject(PdfObjectId)"/>,
@@ -175,7 +175,7 @@ internal sealed class DocumentReads
 
         if (bound != int.MaxValue && Entries > bound)
         {
-            throw guard.Refusal(PdfLimit.SplitCatalog, $"The parts of a split read more than {CountText.Of(bound, "entry", "entries")} of the document, whose catalog each part reads whole.");
+            throw guard.Refusal(PdfLimit.SplitCatalog, $"The parts of a split read more than {CountText.Of(bound, "entry", "entries")} of the document, each going over the lists its catalog holds.");
         }
     }
 
