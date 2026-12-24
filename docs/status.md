@@ -15,15 +15,13 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   - **On `main`**: page selection and collation ([#1110]), the splits by ranges, page count and labels ([#1112]), by
     bookmark, with the links across parts ([#1113]), and by file size and separator pages ([#1114]), outlines and their JSON
     ([#1115]), the links between pieces ([#1116]), the corpus's formats beyond PDF ([#1117]), image pages for JPEG and
-    JPEG 2000 ([#1118]), TIFF ([#1119]) and PNG ([#1120]), portfolios ([#1121]), the pruning of what copied pages do not use
-    ([#1111]), and the signature values a copy still carried ([#925], [#1014]). One index of the catalog serves all the parts
-    of a split ([#1151]). `adpdf` has `images`, `collate`, `outline`, `split` and `unpack`.
-  - **In flight**, for a second group: the pruning of pages inserted in place ([#1130]), a page cut by the end of the file
-    taken for a separator ([#1193]), and the rest of the tool's options ([#1122]), with what `-o` does to a file that exists
-    ([#1196]) and to a pipe or a device ([#1189]).
-  - **Left open until the last slice is in**: the builders of M07's own options ([#1126]) and the last bare nulls of the
-    internal code ([#1140]).
-  - Then the adversarial review ([#1123]), in a session of its own, whose triage the maintainer sees first.
+    JPEG 2000 ([#1118]), TIFF ([#1119]) and PNG ([#1120]), portfolios ([#1121]), the pruning of what pages copied
+    ([#1111]) or inserted ([#1130]) do not use, and the signature values a copy still carried ([#925], [#1014]). One index of
+    the catalog serves all the parts of a split ([#1151]). `adpdf` has `images`, `collate`, `outline`, `split` and `unpack`,
+    replaces a file only with `--overwrite` and writes into a pipe or a device ([#1122], [#1189], [#1196]). Every options
+    type has its builder ([#1126]), and the internal code passes no bare null but two, kept on purpose ([#1140]).
+  - **Next**: the adversarial review ([#1123]), in a session of its own, whose triage the maintainer sees first; then the exit
+    criteria, with a green `Remote corpus` run on the code that closes the milestone.
   - `help wanted` under the milestone: [#63], [#65], [#66], [#70], [#72], [#81] and [#88].
 - **Performance comparison** ([#1066], in [#1070], 2026-12-18, the maintainer's request): the comparison benchmarks
   measure merging, splitting, editing in full and incrementally, rewriting and repairing against PdfPig, PDFsharp and
@@ -1547,11 +1545,10 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 M07 — case-file completion (`docs/milestones/M07.md`), in this order:
 
-1. What is in flight above: the split by size, then by separator [#1114];
-   pruning [#1111] and [#1130]; the tool's verbs [#1122]; the links between pieces [#1116].
-2. The last pull request of [#1140], once pruning is in.
-3. The review [#1123], then what it files under M07.
-4. The closing: the exit criteria, the remote rows on a green `Remote corpus` run, and the `help wanted` issues moved to M08.
+1. The review [#1123], once it is the only issue left under the milestone: every slice is in, and the `help wanted` issues
+   move to M08. Its triage goes to the maintainer before anything is filed or fixed.
+2. What it files under M07.
+3. The closing: the exit criteria, and the remote rows on a green `Remote corpus` run.
 
 M06 — pages and case-file assembly (`docs/milestones/M06.md`), closed on 2026-12-18: its slices [#880] to [#891]; the
 debts filed under it, [#815] and [#869] first, then those of its slices and of the stopped review; the adversarial review
