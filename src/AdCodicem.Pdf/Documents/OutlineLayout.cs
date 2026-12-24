@@ -110,7 +110,7 @@ internal static class OutlineLayout
     {
         PdfPageTarget held => (Dest, OpenActionReader.Written(held.Destination, page(held.Destination.Page))),
         PdfNamedDestinationTarget held => (Dest, name(held.Name)),
-        PdfRemoteTarget held => (A, Action("GoToR", (F, FileOf(held.File)), (D, Remote(held.Destination)))),
+        PdfRemoteTarget held => (A, GoToRemote(held.File, Remote(held.Destination))),
         PdfEmbeddedTarget held => (A, Action("GoToE", (T, Child(held.Attachment)), (D, Remote(held.Destination)))),
         PdfUriTarget held => (A, Action("URI", (Uri, new PdfString(System.Text.Encoding.ASCII.GetBytes(held.Uri))))),
         PdfOtherTarget held => (A, held.Reference is { } reference ? reference : held.Action.Clone()),
@@ -129,6 +129,9 @@ internal static class OutlineLayout
 
     /// <summary>Gives the style of <paramref name="item"/>, over the bits of <paramref name="held"/> an item does not say.</summary>
     public static long StyleOf(PdfOutlineItem item, long held = 0) => (held & ~3L) | (item.IsItalic ? 1L : 0) | (item.IsBold ? 2L : 0);
+
+    /// <summary>Gives the action that opens <paramref name="file"/> at <paramref name="destination"/>.</summary>
+    public static PdfDictionary GoToRemote(string file, PdfObject destination) => Action("GoToR", (F, FileOf(file)), (D, destination));
 
     private static PdfDictionary Action(string type, params ReadOnlySpan<(PdfName Key, PdfObject Value)> entries)
     {

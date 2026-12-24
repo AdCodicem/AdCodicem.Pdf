@@ -111,6 +111,7 @@ public sealed class PdfSplitter : IPdfSplitter
         PartSignatures? form = null;
         VersionNeed? needed = null;
         var total = 0L;
+        var links = Options.CrossPartLinks == PdfCrossPartLinks.Remote && found.Count > 1 ? new CrossPartTargets(source, found) : null;
 
         for (var p = 0; p < parts.Length; p++)
         {
@@ -127,6 +128,7 @@ public sealed class PdfSplitter : IPdfSplitter
             try
             {
                 (signatures, version) = PageAssemblyWriter.Inspect(source, pages, form, reads, p, found.Count > 1, needed, settings, monitor);
+                Collect(source, links, p, found[p], monitor);
             }
             finally
             {
@@ -155,7 +157,39 @@ public sealed class PdfSplitter : IPdfSplitter
         }
 
         monitor.End(total);
-        return new PdfSplitPlan(source, parts, preludes, new PdfOperationReport(entries)) { DiagnosticsFrom = diagnosticsFrom, SuppressedFrom = suppressedFrom };
+        return new PdfSplitPlan(source, parts, preludes, new PdfOperationReport(entries))
+        {
+            DiagnosticsFrom = diagnosticsFrom,
+            SuppressedFrom = suppressedFrom,
+            Links = links,
+            Outlines = OutlineItems.Of([.. found.Select(static part => part.Outline)]),
+        };
+    }
+
+    /// <summary>
+    /// Reads where the links of part <paramref name="part"/> lead, under an operation and a walk of their own, so that a read a
+    /// limit cut is refused rather than leave out a destination the part's file would then name.
+    /// </summary>
+    private static void Collect(PdfDocument document, CrossPartTargets? links, int part, SplitPages pages, OperationMonitor monitor)
+    {
+        if (links is null)
+        {
+            return;
+        }
+
+        var started = 0;
+        var walked = 0;
+
+        try
+        {
+            PageAssemblyWriter.Begin(document, monitor.WithoutProgress(), ref started, ref walked);
+            links.Collect(part, pages);
+            DocumentRewriter.ThrowIfCut(document.Reader, document.Reader.WalkCutsAtBegin);
+        }
+        finally
+        {
+            PageAssemblyWriter.End([document], started, walked);
+        }
     }
 
     /// <summary>Writes the parts of <paramref name="plan"/> into <paramref name="output"/>, one at a time.</summary>
@@ -170,8 +204,10 @@ public sealed class PdfSplitter : IPdfSplitter
     /// <returns>What the write of each part did.</returns>
     /// <remarks>
     /// Each part is what <see cref="IPdfPageCollection.Extract"/> writes of its pages, under this splitter's options: the pages'
-    /// labels, their form fields, their logical structure, the named destinations and bookmarks that lead to them. A link to a
-    /// page of another part is removed, and reported. The memory a write holds follows the heaviest page, not the number of
+    /// labels, their form fields, their logical structure, the named destinations and bookmarks that lead to them — or, in a
+    /// split by bookmark, the bookmarks that open the part, with those below them. A link to a page of another part opens that
+    /// part's file or is removed, as <see cref="PdfSplitOptions.CrossPartLinks"/> says of the splitter that made the plan, and
+    /// is reported. The memory a write holds follows the heaviest page, not the number of
     /// parts.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="plan"/> or <paramref name="output"/> is null.</exception>
@@ -258,7 +294,12 @@ public sealed class PdfSplitter : IPdfSplitter
                     _ = Own(plan, output);
                     PageAssemblyWriter.Part[] pages = [new(plan.Document, Numbers(part.Pages))];
                     var monitor = new OperationMonitor(share, cancellationToken);
-                    var under = settings with { DocumentAttachments = carries };
+                    var under = settings with
+                    {
+                        DocumentAttachments = carries,
+                        CrossPart = plan.Links?.For(part.Index, plan.Parts),
+                        OutlineItems = plan.Outlines[part.Index],
+                    };
                     reads.Start(plan.Document);
 
                     try
@@ -334,7 +375,77 @@ public sealed class PdfSplitter : IPdfSplitter
             PdfRangeSplitStrategy ranges => ByRanges(document, ranges, entries),
             PdfPageCountSplitStrategy pages => ByPageCount(count, pages.PagesPerPart),
             PdfLabelSplitStrategy => ByLabels(document.Pages.Labels, count, entries),
+            PdfOutlineSplitStrategy outline => ByOutline(document.Outline, outline.Level, count, entries),
         };
+    }
+
+    private List<SplitPages> ByOutline(PdfOutline outline, int level, int count, List<PdfOperationEntry> entries)
+    {
+        var (found, left, reordered) = OutlineSplit.Find(outline, level, count, joined: Options.FrontMatter == PdfSplitFrontMatter.FirstPart);
+        var parts = new List<SplitPages>(found.Count);
+
+        if (outline.IsCut)
+        {
+            entries.Add(new PdfOperationEntry(
+                PdfOperationCode.OutlineCut,
+                $"A limit of the reader stopped the reading of the outline: the items past it start no part{(found is [{ Mark: < 0 }] ? string.Empty : ", and are in none")}."));
+        }
+
+        var front = found[0].Mark < 0 ? found[0].End : found[0].Mark;
+
+        if (found is [{ Mark: < 0 }])
+        {
+            if (count > 1)
+            {
+                entries.Add(new PdfOperationEntry(
+                    PdfOperationCode.SplitBoundaryMissing,
+                    Text($"No bookmark of level {level} leads to a page of the document: one part holds it whole.")));
+            }
+
+            return [SplitPages.Numbered(0, count)];
+        }
+
+        if (front > 0)
+        {
+            entries.Add(new PdfOperationEntry(
+                PdfOperationCode.SplitFrontMatter,
+                Text($"{CountText.Of(front, "page comes", "pages come")} before the first bookmark of level {level}: {(found[0].Mark < 0 ? "a part holds what precedes it" : "the part it opens starts there")}."),
+                PageIndex: (PdfPageIndex)0,
+                Part: 0));
+        }
+
+        foreach (var part in found)
+        {
+            if (part.Openers.Count > 1)
+            {
+                entries.Add(new PdfOperationEntry(
+                    PdfOperationCode.SplitBoundariesJoined,
+                    Text($"{part.Openers.Count} bookmarks of level {level} lead to page {part.Mark + 1}: they open one part."),
+                    PageIndex: (PdfPageIndex)part.Mark,
+                    Part: parts.Count));
+            }
+
+            var pages = part.Openers is [var first, ..] && !string.IsNullOrWhiteSpace(first.Title)
+                ? SplitPages.Titled(part.First, part.End, first.Title)
+                : SplitPages.Numbered(part.First, part.End);
+            parts.Add(pages with { Outline = part.Outline() });
+        }
+
+        if (reordered > 0)
+        {
+            entries.Add(new PdfOperationEntry(
+                PdfOperationCode.SplitBoundariesReordered,
+                Text($"{CountText.Of(reordered, "bookmark leads", "bookmarks lead")} to a page before one an earlier bookmark leads to: the parts are in the order of the pages.")));
+        }
+
+        if (left > 0)
+        {
+            entries.Add(new PdfOperationEntry(
+                PdfOperationCode.OutlineItemDropped,
+                Text($"{CountText.Of(left, "outline item is", "outline items are")} in no part's outline: above level {level}, or leading to no page.")));
+        }
+
+        return parts;
     }
 
     private static List<SplitPages> ByRanges(PdfDocument document, PdfRangeSplitStrategy strategy, List<PdfOperationEntry> entries)

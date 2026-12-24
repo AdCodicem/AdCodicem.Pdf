@@ -68,7 +68,7 @@ service's options, under the names of their properties; a section you leave out 
 options that describe an application's policy — the reader's options its parts are opened under, and what becomes of
 signed and certified parts, colliding fields and the structure —; those that describe the documents it makes, such as the
 save options or the page labels, are set in code. The `Splitter` section likewise sets the names of the files, the
-attachments, the structure and the signed and certified documents' policies; where a part starts is set in code. The assembler opens its parts under its own `ReaderOptions`, never under
+attachments, the structure, the front matter, the links across parts and the signed and certified documents' policies; where a part starts is set in code. The assembler opens its parts under its own `ReaderOptions`, never under
 the `Reader` section's: give the limits in both where both read untrusted files.
 
 ```json

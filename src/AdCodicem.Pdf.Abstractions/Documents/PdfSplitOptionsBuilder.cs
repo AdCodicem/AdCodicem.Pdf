@@ -70,6 +70,51 @@ public sealed class PdfSplitOptionsBuilder
         return this;
     }
 
+    /// <summary>
+    /// Sets <see cref="PdfSplitOptions.Strategy"/> to a <see cref="PdfOutlineSplitStrategy"/>: a part at each page a bookmark
+    /// of <paramref name="level"/> leads to.
+    /// </summary>
+    /// <param name="level">The level of the bookmarks, counted from 1, the top one, the default.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is less than 1.</exception>
+    public PdfSplitOptionsBuilder SplitByOutline(int level = 1)
+    {
+        _options = _options with { Strategy = PdfSplitStrategy.ByOutline(level) };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfSplitOptions.FrontMatter"/> to <see cref="PdfSplitFrontMatter.OwnPart"/>.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfSplitOptionsBuilder KeepFrontMatterApart()
+    {
+        _options = _options with { FrontMatter = PdfSplitFrontMatter.OwnPart };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfSplitOptions.FrontMatter"/> to <see cref="PdfSplitFrontMatter.FirstPart"/>.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfSplitOptionsBuilder JoinFrontMatter()
+    {
+        _options = _options with { FrontMatter = PdfSplitFrontMatter.FirstPart };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfSplitOptions.CrossPartLinks"/> to <see cref="PdfCrossPartLinks.Remote"/>.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfSplitOptionsBuilder LinkAcrossParts()
+    {
+        _options = _options with { CrossPartLinks = PdfCrossPartLinks.Remote };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfSplitOptions.CrossPartLinks"/> to <see cref="PdfCrossPartLinks.Drop"/>.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfSplitOptionsBuilder DropCrossPartLinks()
+    {
+        _options = _options with { CrossPartLinks = PdfCrossPartLinks.Drop };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfSplitOptions.FileNames"/>.</summary>
     /// <param name="pattern">The pattern the parts' files are named by, without their extension.</param>
     /// <returns>This builder, to chain another call.</returns>

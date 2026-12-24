@@ -241,7 +241,8 @@ of section 3.2 is its only output:
 - **`PdfSplitter`** plans and writes the documents one is split into ([ADR 68](adr/0068-the-case-file-operations-of-m07.md)): `Analyze` has the strategy
   give each part's pages, names the parts and reads what each loses; `Write` hands each to `PageAssemblyWriter` as an
   assembly of one part, in turn, into the stream a `SplitTarget` opens. What a copy reads of every page of the document is
-  read once and kept from a part to the next (`DocumentReads`); the catalog — the outline, the names, the form, the
+  read once and kept from a part to the next (`DocumentReads`); where each part's links lead in the others is found before any
+  is written (`CrossPartTargets`), for a part may be written before one that links to it; the catalog — the outline, the names, the form, the
   structure — is read whole for each part, what the parts read of it all together under `MaxSplitCatalogEntries`.
 - **`PageAssemblyWriter`** reserves every number the catalog and the page tree need before a page is copied — the
   catalog, then a fresh `BalancedPageTree` of at most 32 kids a node, then the pages in order —: that reservation is the

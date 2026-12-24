@@ -46,6 +46,12 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
     /// <summary>The keys of the <c>/Dests</c> name tree, by their bytes.</summary>
     private Dictionary<string, PdfObject>? _strings;
 
+    /// <summary>
+    /// The key of each text the document's names read as, null for a text several of them read as; null until one is asked
+    /// for.
+    /// </summary>
+    private Dictionary<string, PdfString?>? _sole;
+
     /// <summary>The same two by the text each key reads as, the key whose bytes come first where several read as one text.</summary>
     private Dictionary<string, (string Key, PdfObject Value)>? _namesByText;
 
@@ -106,6 +112,33 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
 
         _namesByText ??= ByText(_names ??= Names());
         return _namesByText.TryGetValue(text, out read) ? PdfName.Get(read.Key) : PdfString.FromText(text);
+    }
+
+    /// <summary>
+    /// Gives the key of the one name that reads as <paramref name="text"/>, as a string of its bytes, which a copy that holds
+    /// its page writes as it is (<see cref="DestinationsMerge"/>); null where the document has none, or several.
+    /// </summary>
+    public PdfString? SoleKey(string text) => Sole().GetValueOrDefault(text);
+
+    /// <summary>Tells whether a name of the document reads as <paramref name="text"/>.</summary>
+    public bool Holds(string text) => Sole().ContainsKey(text);
+
+    private Dictionary<string, PdfString?> Sole()
+    {
+        if (_sole is not null)
+        {
+            return _sole;
+        }
+
+        _sole = new Dictionary<string, PdfString?>(StringComparer.Ordinal);
+
+        foreach (var key in (_strings ??= Strings()).Keys.Concat((_names ??= Names()).Keys))
+        {
+            var text = NameKeys.TextOf(key);
+            _sole[text] = _sole.ContainsKey(text) ? null : new PdfString(System.Text.Encoding.Latin1.GetBytes(key));
+        }
+
+        return _sole;
     }
 
     /// <summary>

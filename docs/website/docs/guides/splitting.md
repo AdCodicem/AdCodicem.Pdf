@@ -1,6 +1,6 @@
 ---
 title: Split a document
-description: Make several documents of one — by ranges, by page count or where the page labels change —, name them, and write them to a folder, a zip archive or your own streams.
+description: Make several documents of one — by ranges, by page count, by bookmark or where the page labels change —, name them, and write them to a folder, a zip archive or your own streams.
 ---
 
 # Split a document
@@ -33,16 +33,33 @@ written, and do not edit it: the write refuses a plan whose document changed.
 | At each page, the default | `SplitByPageCount(1)` |
 | Every *n* pages | `SplitByPageCount(n)`; the last part may be shorter |
 | At pages you name | `SplitByRanges("1-3", "4-r2", "z")`, a [page selection](../reference/page-selection.md) for each part |
+| At each bookmark | `SplitByOutline()` for the top bookmarks, `SplitByOutline(2)` for those a level below |
 | Where the page labels change | `SplitByLabels()`: where their style or their prefix does, as from `i, ii, iii` to `1, 2, 3` |
 
 A selection may also be a value, as `SplitByRanges([0..3], [3..^1])`. With ranges, a page may go into several parts,
-or into none: the plan's report says how many pages are left out. Where the labels never change, the document makes one part,
-and the report says that too.
+or into none: the plan's report says how many pages are left out. Where the labels never change, or no bookmark leads to a
+page, the document makes one part, and the report says that too.
+
+### Split by bookmark
+
+Each part is titled by the bookmark that opens it, runs to the page before the next one's, and keeps that bookmark and those
+below it as its own outline. Real outlines are not always so tidy, and the plan's report says what it met:
+
+- **Pages before the first bookmark** make a part of their own. `JoinFrontMatter()` puts them at the start of the first
+  bookmark's part.
+- **Bookmarks on one page** open one part together, which has them all.
+- **Bookmarks out of page order** open their parts in the order of the pages.
+- **A bookmark that leads to no page** opens nothing, and goes with the part of the first bookmark below it that does; with none, it
+  is in no part.
+
+```csharp
+var splitter = new PdfSplitter(split => split.SplitByOutline().JoinFrontMatter().NameFiles("{index}-{title}"));
+```
 
 ## Name the files
 
-`NameFiles` takes a pattern, `{index}-{title}` by default: `{index}` is the part's number, `{title}` says which pages it holds,
-and `{label}` is its first page's label.
+`NameFiles` takes a pattern, `{index}-{title}` by default: `{index}` is the part's number, `{title}` is the bookmark
+that opens it, or says which pages it holds, and `{label}` is its first page's label.
 
 ```csharp
 new PdfSplitter(split => split.SplitByLabels().NameFiles("volume-2 {label}"));
@@ -74,8 +91,11 @@ document you trust, raise the limit where you open it ([Reader limits](../refere
 ## Choose what each part keeps
 
 Each part is a document of its own, as `document.Pages.Extract` writes one: its pages keep their labels, their form fields,
-their part of the logical structure, and the bookmarks and named destinations that lead to them. A link to a page of another
-part is removed, and reported.
+their part of the logical structure, and the bookmarks and named destinations that lead to them.
+
+- **A link, a button or a bookmark to a page of another part** opens that part's file, at a named destination the part holds, and is reported. Keep
+  the files together under the names the plan gives them: a link finds the other file by its name, beside its own.
+  `DropCrossPartLinks()` removes such links instead.
 
 - **Files attached to the document as a whole** go with the first part. `AttachFilesToEveryPart()` gives them to every
   part, and `LeaveFilesOut()` to none; a part they are left out of says so.

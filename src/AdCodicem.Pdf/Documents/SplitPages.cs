@@ -9,6 +9,12 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="Title">The title.</param>
 internal readonly record struct SplitPages(int[] Pages, string Title)
 {
+    /// <summary>
+    /// Gets the items of the document's outline that are the part's own, each with those below it; null where no bookmark cut
+    /// the document, whose parts carry the items that lead to their pages.
+    /// </summary>
+    public IReadOnlyList<PdfOutlineItem>? Outline { get; init; }
+
     /// <summary>The most characters of a page's label a title takes: a label may be as long as the reader's limit.</summary>
     private const int MaxLabel = 100;
 
@@ -17,7 +23,10 @@ internal readonly record struct SplitPages(int[] Pages, string Title)
 
     /// <summary>Gives the pages from <paramref name="start"/> up to <paramref name="end"/>, excluded, titled by their numbers.</summary>
     public static SplitPages Numbered(int start, int end) =>
-        new(Run(start, end), end - start == 1 ? Text($"Page {start + 1}") : Text($"Pages {start + 1}-{end}"));
+        Titled(start, end, end - start == 1 ? Text($"Page {start + 1}") : Text($"Pages {start + 1}-{end}"));
+
+    /// <summary>Gives the pages from <paramref name="start"/> up to <paramref name="end"/>, excluded, titled <paramref name="title"/>.</summary>
+    public static SplitPages Titled(int start, int end, string title) => new(Run(start, end), title);
 
     /// <summary>
     /// Gives <paramref name="pages"/> titled by their numbers, a run of pages that follow one another as its first and its last:
