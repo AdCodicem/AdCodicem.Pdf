@@ -13,7 +13,7 @@ namespace AdCodicem.Pdf.Documents;
 public sealed class PdfSignatureChanges
 {
     internal PdfSignatureChanges(
-        PdfSignatureInfo signature, PdfChangeVerdict verdict, PdfNotAnalyzedReason? notAnalyzedReason, IReadOnlyList<PdfObjectChange> changes)
+        PdfSignatureInfo signature, PdfChangeVerdict verdict, IReadOnlyList<PdfObjectChange> changes, PdfNotAnalyzedReason? notAnalyzedReason = null)
     {
         Signature = signature;
         Verdict = verdict;

@@ -807,7 +807,7 @@ internal static class MetadataPlanner
 
             if (!settled.EditsPacket)
             {
-                return settled.InfoReplaced ? new MetadataPlan(true, settled.Info, null, default, unwritten) : MetadataPlan.None;
+                return settled.InfoReplaced ? new MetadataPlan(true, settled.Info, unwritten) : MetadataPlan.None;
             }
 
             var bytes = packet is null ? XmpPacketWriter.Create(settled.Added) : XmpPacketWriter.Edit(packet, settled.Removed, settled.Added);
@@ -833,7 +833,7 @@ internal static class MetadataPlanner
                 _ = unwritten.Add(length.Id.Number);
             }
 
-            return new MetadataPlan(settled.InfoReplaced, settled.Info, new PdfStream(dictionary, PdfStreamData.FromMemory(bytes)), target, unwritten);
+            return new MetadataPlan(settled.InfoReplaced, settled.Info, unwritten, new PdfStream(dictionary, PdfStreamData.FromMemory(bytes)), target);
         }
 
         /// <summary>

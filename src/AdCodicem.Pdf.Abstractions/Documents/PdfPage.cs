@@ -34,7 +34,7 @@ public sealed class PdfPage
     // Read-only: every stand-in page of every document holds it, so that no caller's change reaches another's (invariant 8).
     private static readonly PdfDictionary NoEntries = PdfDictionary.CreateReadOnly();
 
-    internal PdfPage(int index, PdfObjectId? id, PdfDictionary dictionary, Inherited inherited)
+    internal PdfPage(int index, PdfDictionary dictionary, Inherited inherited, PdfObjectId? id = null)
     {
         Index = PdfPageIndex.Create(index);
         Id = id;
@@ -109,7 +109,7 @@ public sealed class PdfPage
     internal Inherited Values { get; }
 
     /// <summary>Makes the page that stands for a kid that is no page, at <paramref name="index"/>.</summary>
-    internal static PdfPage StandIn(int index) => new(index, null, NoEntries, default);
+    internal static PdfPage StandIn(int index) => new(index, NoEntries, default);
 
     /// <summary>Gives <paramref name="value"/>, or null when it is absent: missing, or <c>null</c>.</summary>
     internal static PdfObject? Present(PdfObject? value) =>

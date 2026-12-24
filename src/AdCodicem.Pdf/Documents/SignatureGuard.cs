@@ -111,7 +111,7 @@ internal static class SignatureGuard
 
             if (added.Count > 0)
             {
-                (broken ??= []).Add(new PdfSignatureChanges(signature, PdfChangeVerdict.ForbiddenChanges, null, added.AsReadOnly())
+                (broken ??= []).Add(new PdfSignatureChanges(signature, PdfChangeVerdict.ForbiddenChanges, added.AsReadOnly())
                 {
                     // The bound reached before the update can only add to what was broken already, and so take nothing from
                     // what the update breaks: only the bound reached after it can make a change read as newly broken.

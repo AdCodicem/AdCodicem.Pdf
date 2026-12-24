@@ -307,7 +307,7 @@ internal sealed partial class PdfFileReader
 
         bool Parse(ReadOnlyMemory<byte> bytes, long at, bool endsData, out PdfObject value)
         {
-            var parser = new PdfObjectParser(bytes, at, _referenceSource, null, endsData: endsData, fileEdge: this, readsStreams: false, maxDepth: MaxNestingDepth);
+            var parser = new PdfObjectParser(bytes, at, _referenceSource, endsData: endsData, fileEdge: this, readsStreams: false, maxDepth: MaxNestingDepth);
             value = parser.ParseObject();
             return !parser.IsTruncated || endsData;
         }

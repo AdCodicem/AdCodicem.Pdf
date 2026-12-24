@@ -556,7 +556,7 @@ public sealed partial class PdfDocument : IPdfDocument
         ThrowIfInvalidId(id);
         var changes = StartEdit();
         NoteLetGo(changes, id);
-        Record(changes, new PdfChange(id, PdfChangeKind.Removed, null));
+        Record(changes, new PdfChange(id, PdfChangeKind.Removed));
     }
 
     /// <summary>
@@ -596,7 +596,7 @@ public sealed partial class PdfDocument : IPdfDocument
     public void RemoveInfo()
     {
         _ = StartEdit();
-        SetTrailerInfo(null);
+        SetTrailerInfo();
     }
 
     /// <summary>
@@ -1034,8 +1034,8 @@ public sealed partial class PdfDocument : IPdfDocument
         }
     }
 
-    /// <summary>Records the trailer's new <c>/Info</c>, or its removal, and lets go of the trailer made with the old one.</summary>
-    private void SetTrailerInfo(PdfReference? info)
+    /// <summary>Records the trailer's new <c>/Info</c>, or its removal where none is given, and lets go of the trailer made with the old one.</summary>
+    private void SetTrailerInfo(PdfReference? info = null)
     {
         _changes!.SetInfo(info);
         Changed();
