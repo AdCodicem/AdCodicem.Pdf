@@ -989,12 +989,15 @@ public class SetOutlineTests
         document.PendingReport.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.OutlineActionDropped);
     }
 
-    [Fact]
-    public void Items_that_trade_their_actions_run_each_other_s()
+    [Theory]
+    [InlineData("<< /S /Named /N /Print >>")]
+    [InlineData("9 0 R")]
+    public void Items_that_trade_their_actions_run_each_other_s(string first)
     {
         using var document = Document(
-            "<< /Title (A) /Parent 6 0 R /Next 8 0 R /A << /S /Named /N /Print >> >>",
-            "<< /Title (B) /Parent 6 0 R /Prev 7 0 R /A << /S /Named /N /NextPage >> >>");
+            $"<< /Title (A) /Parent 6 0 R /Next 8 0 R /A {first} >>",
+            "<< /Title (B) /Parent 6 0 R /Prev 7 0 R /A << /S /Named /N /NextPage >> >>",
+            "<< /S /Named /N /Print >>");
         var items = document.Outline.Items;
 
         document.SetOutline(new PdfOutline([items[0] with { Target = items[1].Target }, items[1] with { Target = items[0].Target }]));
