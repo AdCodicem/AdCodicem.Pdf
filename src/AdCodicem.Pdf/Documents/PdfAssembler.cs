@@ -511,12 +511,12 @@ public sealed class PdfAssembler : IPdfAssembler
 
                 for (var i = 0; i < pages.Length; i++)
                 {
-                    _ = written.TryAdd(pages[i], plan.Places is { Length: > 0 } places ? places[start + i] : start + i);
+                    _ = written.TryAdd(pages[i], Place(start + i));
                 }
 
                 foreach (var finding in findings)
                 {
-                    var page = start;
+                    var page = Place(start);
 
                     if (finding.Frame is not { } frame || written.TryGetValue(frame, out page))
                     {
@@ -529,6 +529,8 @@ public sealed class PdfAssembler : IPdfAssembler
         }
 
         return entries;
+
+        int Place(int taken) => plan.Places is { Length: > 0 } places ? places[taken] : taken;
     }
 
     /// <summary>Gives where a part's outline goes: one with no title to nest under keeps its outline at the top level.</summary>

@@ -411,6 +411,20 @@ public class TiffPageTests
     }
 
     [Fact]
+    public void What_is_said_of_a_whole_file_a_collation_moves_is_at_the_first_page_taken_of_it()
+    {
+        // Two frames and a smaller copy, after a document of two pages, a page of each in turn.
+        var file = new TiffFile();
+        var fields = Fields(file);
+        var bytes = file.Directory(fields).Directory(fields).Directory(Fields(file, Longs(NewSubfileType, 1))).ToArray();
+        using var pages = ImagePage.Of([PdfAssemblyPart.FromImage(() => new MemoryStream(bytes))]);
+
+        using var made = ImagePage.Of([PdfAssemblyPart.FromDocument(pages.Document), PdfAssemblyPart.FromImage(() => new MemoryStream(bytes))], new PdfAssemblyOptions { PageOrder = PdfPageOrder.Collate() });
+
+        made.Report.Entries.Select(entry => (entry.Code, (int?)entry.PageIndex, entry.Part)).Should().Equal((PdfOperationCode.ImageFramesSkipped, 1, 1));
+    }
+
+    [Fact]
     public void A_smaller_copy_made_a_page_is_held_to_the_guard()
     {
         var file = One(Longs(NewSubfileType, 1));
