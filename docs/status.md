@@ -14,11 +14,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   journal follow in one pull request per wave.
   - **On `main`**: page selection and collation ([#1110]), the splits by ranges, page count and labels ([#1112]) and by
     bookmark, with the links across parts ([#1113]), outlines and their JSON ([#1115]), the corpus's formats beyond PDF
-    ([#1117]), image pages for JPEG and JPEG 2000 ([#1118]), TIFF ([#1119]) and PNG ([#1120]), and portfolios ([#1121]).
+    ([#1117]), image pages for JPEG and JPEG 2000 ([#1118]), TIFF ([#1119]) and PNG ([#1120]), portfolios ([#1121]), and
+    the signature values a copy still carried ([#925], [#1014]).
     One index of the catalog serves all the parts of a split ([#1151]).
   - **In flight**: pruning ([#1111]) and what it settles for pages inserted in place ([#1130]), the split by size and by
-    separator ([#1114]), the links between pieces ([#1116]), the tool's verbs ([#1122]), and the signature values [#925]
-    and [#1014].
+    separator ([#1114]), the links between pieces ([#1116]), and the tool's verbs ([#1122]).
   - **Left open until the last slice is in**: the builders of M07's own options ([#1126]) and the last bare nulls of the
     internal code ([#1140]).
   - Then the adversarial review ([#1123]), in a session of its own, whose triage the maintainer sees first.
@@ -280,8 +280,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     version need raises the output's, the part named in the report. pyHanko validates every attached original as intact
     and finds no signature in the merged volume; `pdfdetach` takes each original out byte for byte. Its debt [#928] is
     paid (a signed widget the form does not reach is found on the part's pages, left out, reported and refused as a
-    field is), and with it most of [#925], under M07: a direct kid that inherits `/FT /Sig` still keeps its direct value,
-    and a field that inherits it, which only an action on a copied page names, its value ([#1014], under M07).
+    field is), and with it most of [#925]; M07 paid the rest: the value of a direct kid that inherits `/FT /Sig`, and that of
+    a field that inherits it, which only an action on a copied page names ([#1014]), are left out and reported too.
   - **Slice 11** ([#890]), done. Its first pull request: `IPdfAssembler` and `PdfAssembler` — `Analyze` reads each
     part (a file, a stream a factory gives, or an open document; `PdfAssemblyPartOptions.Pages` takes `PdfPageRange`s) and
     returns an `IPdfAssemblyPlan`, `Write` writes it through `PageAssemblyWriter` and returns its `PdfOperationReport`;
@@ -1545,7 +1545,7 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 M07 — case-file completion (`docs/milestones/M07.md`), in this order:
 
-1. What is in flight above: the split by size, then by separator [#1114]; the signature values [#925] and [#1014], then
+1. What is in flight above: the split by size, then by separator [#1114];
    pruning [#1111] and [#1130]; the tool's verbs [#1122]; the links between pieces [#1116].
 2. The last pull request of [#1140], once pruning is in.
 3. The review [#1123], then what it files under M07.
