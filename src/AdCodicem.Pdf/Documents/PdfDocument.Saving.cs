@@ -105,6 +105,8 @@ public sealed partial class PdfDocument
             }
         }
 
+        OutputPaths.RefuseNoFile(target, nameof(path));
+
         // A name of its own length, whatever the target's: a target whose name nears the file system's bound still saves.
         return Path.Combine(Path.GetDirectoryName(target) ?? ".", $".{Guid.NewGuid():N}.tmp");
     }

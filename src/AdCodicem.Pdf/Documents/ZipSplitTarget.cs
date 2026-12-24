@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -23,6 +24,7 @@ internal sealed class ZipSplitTarget : SplitTarget
     {
         _path = Path.GetFullPath(place.Path);
         _overwrite = place.Overwrite;
+        OutputPaths.RefuseNoFile(_path, parameter);
         Free(_path, _overwrite, document, parameter);
         _temporary = Temporary(Path.GetDirectoryName(_path) ?? ".");
     }

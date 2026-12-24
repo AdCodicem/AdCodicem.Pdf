@@ -20,16 +20,16 @@ compared=0
 while IFS= read -r -d '' file; do
   for verb in info validate repair pages merge attachments outline; do
     extra=()
-    [[ "$verb" == repair ]] && extra=(-o "$work/aot.pdf")
-    [[ "$verb" == pages ]] && extra=(-o "$work/aot.pdf" select "z,1" --incremental)
-    [[ "$verb" == merge ]] && extra=(-o "$work/aot.pdf" "$file:1")
+    [[ "$verb" == repair ]] && extra=(-o "$work/aot.pdf" --overwrite)
+    [[ "$verb" == pages ]] && extra=(-o "$work/aot.pdf" --overwrite select "z,1" --incremental)
+    [[ "$verb" == merge ]] && extra=(-o "$work/aot.pdf" --overwrite "$file:1")
     [[ "$verb" == attachments ]] && extra=(list)
     [[ "$verb" == outline ]] && extra=(export)
     set +e
     "$aot" "$verb" "$file" --json ${extra[@]+"${extra[@]}"} >"$work/aot.out" 2>"$work/aot.err"; aot_code=$?
-    [[ "$verb" == repair ]] && extra=(-o "$work/dll.pdf")
-    [[ "$verb" == pages ]] && extra=(-o "$work/dll.pdf" select "z,1" --incremental)
-    [[ "$verb" == merge ]] && extra=(-o "$work/dll.pdf" "$file:1")
+    [[ "$verb" == repair ]] && extra=(-o "$work/dll.pdf" --overwrite)
+    [[ "$verb" == pages ]] && extra=(-o "$work/dll.pdf" --overwrite select "z,1" --incremental)
+    [[ "$verb" == merge ]] && extra=(-o "$work/dll.pdf" --overwrite "$file:1")
     [[ "$verb" == attachments ]] && extra=(list)
     [[ "$verb" == outline ]] && extra=(export)
     dotnet "$dll" "$verb" "$file" --json ${extra[@]+"${extra[@]}"} >"$work/dll.out" 2>"$work/dll.err"; dll_code=$?
@@ -56,8 +56,8 @@ contract=(
   "$corpus/vendor/pdf-association/indesign13-pdfua1-german-book-chapter.pdf"
   "$corpus/documents/report/chromium-report-fr.pdf"
 )
-"$aot" merge -o "$work/aot.pdf" "${contract[@]}" --json >"$work/aot.out"
-dotnet "$dll" merge -o "$work/dll.pdf" "${contract[@]}" --json >"$work/dll.out"
+"$aot" merge -o "$work/aot.pdf" --overwrite "${contract[@]}" --json >"$work/aot.out"
+dotnet "$dll" merge -o "$work/dll.pdf" --overwrite "${contract[@]}" --json >"$work/dll.out"
 if ! cmp -s "$work/aot.out" "$work/dll.out" || ! cmp -s "$work/aot.pdf" "$work/dll.pdf"; then
   echo "::error::adpdf merge of the contract set: the AOT binary and the dotnet tool differ." >&2
   diff "$work/dll.out" "$work/aot.out" | head -20 >&2 || true
@@ -92,17 +92,40 @@ same() {
 # M07's verbs that write from other inputs than one PDF file: every image of the corpus, refused or not, a collation, and an
 # outline put in another document.
 while IFS= read -r -d '' file; do
-  same images -o @.pdf "$file" --json
+  same images -o @.pdf --overwrite "$file" --json
 done < <(find "$corpus/documents" "$corpus/vendor" \( -name '*.jpg' -o -name '*.jp2' -o -name '*.tif' -o -name '*.png' \) -print0 | LC_ALL=C sort -z)
 
-same collate -o @.pdf "${contract[0]}" "${contract[3]}" --by duplex --json
+same collate -o @.pdf --overwrite "${contract[0]}" "${contract[3]}" --by duplex --json
 "$aot" outline "$corpus/documents/report/libreoffice-report-fr.pdf" export -o "$work/outline.json" >/dev/null
-same outline "$corpus/documents/report/libreoffice-report-fr.pdf" import "$work/outline.json" -o @.pdf --json
+same outline "$corpus/documents/report/libreoffice-report-fr.pdf" import "$work/outline.json" -o @.pdf --overwrite --json
 # An archive for each strategy, as split replaces none; the guide has bookmarks, and links from one part to another.
-for by in count=20 outline 'ranges=1;z'; do
+for by in count=20 outline size=100KB 'ranges=1;z'; do
   same split "$corpus/vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf" --by "$by" -o "@-${by%%=*}.zip" --json
 done
 same split "$corpus/vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf" --by labels -o @-labels.zip --json
-same unpack "$corpus/documents/contract/qpdf-portfolio-fr-folders.pdf" -o @.pdf --json
+same split "$corpus/documents/scan/qpdf-scan-batch-blank-separators.pdf" --by blank --keep-separators -o @-blank.zip --json
+same merge -o @.pdf --overwrite "${contract[0]}" "${contract[3]}:1" --links keep --json
+same split "$corpus/vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf" --by count=20 --keep-unused-resources -o @-unused.zip --json
+# A file that exists, refused and then replaced.
+echo there >"$work/there.pdf"
+same repair "${contract[0]}" -o "$work/there.pdf"
+same repair "${contract[0]}" -o @.pdf --overwrite --json
+same unpack "$corpus/documents/contract/qpdf-portfolio-fr-folders.pdf" -o @.pdf --overwrite --json
+
+# A document on the standard output, its report on the standard error: a descriptor .NET opens otherwise than a file. Windows
+# has no such name, and Git Bash would hand the tool the path of a file for it.
+same_piped() {
+  "$aot" "$@" -o /dev/stdout 2>"$work/aot.err" | cat >"$work/aot.pdf"
+  dotnet "$dll" "$@" -o /dev/stdout 2>"$work/dll.err" | cat >"$work/dll.pdf"
+  if ! cmp -s "$work/aot.pdf" "$work/dll.pdf" || ! cmp -s "$work/aot.err" "$work/dll.err"; then
+    echo "::error::adpdf $* into a pipe: the AOT binary and the dotnet tool differ." >&2
+    exit 1
+  fi
+  compared=$((compared + 1))
+}
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*) ;;
+  *) same_piped repair "${contract[0]}" --mode rebuild --json ;;
+esac
 
 echo "The AOT binary and the dotnet tool agree on $compared runs."

@@ -29,10 +29,10 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `validate` | `adpdf validate FILE [--profile NAME] [--no-content] [--no-limits] [--json]` | Validates the file and lists every finding, as [`PdfValidator`](../validation.md) reports it. |
 | `repair` | `adpdf repair IN -o OUT [--mode MODE] [--allow-invalidating-signatures] [--no-content] [--no-limits] [--json]` | Repairs the file as [`PdfRepairer`](../../guides/repairing-a-document.md) does and writes it to `OUT`, which may be `IN`. |
 | `pages` | `adpdf pages IN -o OUT ACTION PAGES [options] [--no-limits] [--json]` | Edits the pages as [`PdfDocument.Pages`](../../guides/edit-pages.md) does and writes the result to `OUT`, which may be `IN`. `ACTION` is one of the actions below. |
-| `merge` | `adpdf merge -o OUT [--plan PLAN] IN[:PAGES]... [--no-limits] [--json]` | Makes one document of the parts, in the order given, as [`IPdfAssembler`](../../guides/assemble-documents.md) does: each part a file, whole or the pages `PAGES` names, and writes it to `OUT`, which may be one of the parts. A plan gives the parts and the assembly's options, or the options alone. |
+| `merge` | `adpdf merge -o OUT [--plan PLAN] IN[:PAGES]... [--links POLICY] [--keep-unused-resources] [--no-limits] [--json]` | Makes one document of the parts, in the order given, as [`IPdfAssembler`](../../guides/assemble-documents.md) does: each part a file, whole or the pages `PAGES` names, and writes it to `OUT`, which may be one of the parts. A plan gives the parts and the assembly's options, or the options alone. |
 | `attachments` | `adpdf attachments FILE list\|extract\|add\|remove [ARGS] [options] [--no-limits] [--json]` | Lists the files the document carries at every level, writes them out, attaches files or removes them, as [`PdfDocument.Attachments`](../../guides/attachments.md) does. `add` and `remove` write the result to `-o OUT`, which may be `FILE`. |
-| `collate` | `adpdf collate -o OUT IN[:PAGES]... [--by ORDER] [--allow-invalidating-signatures] [--no-limits] [--json]` | Makes one document of the parts, as `merge` does, their pages interleaved or put back in order from the fronts and the backs of a scan, as [`PdfPageOrder`](../../guides/assemble-documents.md#collate-the-pages-of-the-parts) does. |
-| `split` | `adpdf split FILE --by STRATEGY -o OUT [--name PATTERN] [--front-matter PART] [--links POLICY] [--attachments PARTS] [--allow-invalidating-signatures] [--dry-run] [--no-limits] [--json]` | Makes several documents of one, as [`IPdfSplitter`](../../guides/splitting.md) does, in a folder or a zip archive. |
+| `collate` | `adpdf collate -o OUT IN[:PAGES]... [--by ORDER] [--links POLICY] [--keep-unused-resources] [--allow-invalidating-signatures] [--no-limits] [--json]` | Makes one document of the parts, as `merge` does, their pages interleaved or put back in order from the fronts and the backs of a scan, as [`PdfPageOrder`](../../guides/assemble-documents.md#collate-the-pages-of-the-parts) does. |
+| `split` | `adpdf split FILE --by STRATEGY -o OUT [--name PATTERN] [--front-matter PART] [--keep-separators] [--links POLICY] [--attachments PARTS] [--keep-unused-resources] [--allow-invalidating-signatures] [--dry-run] [--no-limits] [--json]` | Makes several documents of one, as [`IPdfSplitter`](../../guides/splitting.md) does, in a folder or a zip archive. |
 | `unpack` | `adpdf unpack FILE -o OUT [--title-field KEY] [--make-image-pages] [--keep-cover-pages] [--refuse-signed-members] [--dry-run] [--no-limits] [--json]` | Makes one document of a portfolio, a bookmark for each member, as [`IPdfUnpacker`](../../guides/portfolios.md) does; a member that gives no page stays attached. |
 | `images` | `adpdf images -o OUT IMAGE... [options] [--no-limits] [--json]` | Makes one document of image files — JPEG, JPEG 2000, TIFF and PNG —, a page for each, or for each frame of a TIFF file, in the order given, as [an image part](../../guides/images-to-pdf.md) does. |
 | `outline` | `adpdf outline FILE export [-o OUT] [--no-limits] [--json]`<br />`adpdf outline FILE import JSON -o OUT [options] [--no-limits] [--json]` | Writes the document's bookmarks as JSON, or replaces them by those of such a file, as [`PdfDocument.Outline`](../../guides/outlines.md) does. An import writes the document to `OUT`, which may be `FILE`. |
@@ -43,24 +43,27 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 |---|---|---|
 | every verb | `--json` | Writes the result as the JSON document described below, instead of text. |
 | every verb | `-h`, `--help` | Shows the verb's options. |
+| the verbs that write one file | `--overwrite` | Replaces `OUT` where it is a file that exists, as [the output](#the-output) says. |
 | every verb | `--no-limits` | Reads the files under [`PdfReaderLimits.Unbounded`](../api/AdCodicem.Pdf.Documents.PdfReaderLimits.md#AdCodicem_Pdf_Documents_PdfReaderLimits_Unbounded): without the reader's guards, for a file you trust that reaches one. Without it, a guard reached is reported among the diagnostics and the run goes on with what the guard kept, unless the library cannot go on — a write that would lose what the guard cut —, which ends the run with exit code 3. A guard's message, among the diagnostics or in the error, names this option rather than a property of the library's options. |
 | `validate` | `--profile NAME` | The profile to validate against. This version has `structural`, the default; the name is read without regard to case. |
 | `validate` | `--no-content` | Leaves out the content rules, which decode the streams: the validation reads objects and nothing more ([`IncludeContentRules`](../validation.md)). |
-| `repair` | `-o`, `--output OUT` | The file to write. Required. It is written beside its final place and moved into it, so that a failure leaves it as it was; where it is a link, the file takes the place of the link, and what the link leads to stays as it is. |
+| `repair` | `-o`, `--output OUT` | The file to write. Required; it may be `IN`. [The output](#the-output) says the rest. |
 | `repair` | `--mode MODE` | `conservative`, the default, an incremental update that leaves the original bytes as they are; or `rebuild`, a full rewrite. |
 | `repair` | `--allow-invalidating-signatures` | Writes a repair that voids a signature — a rebuild of a signed file, or a remedy a certification forbids —, which is otherwise refused with exit code 4. |
 | `repair` | `--no-content` | Leaves the content rules out of the analysis: faster, the plan answering the findings it keeps as it would, but neither a stream whose data does not decode nor a change made after a signature is reported, and the report says the content was not checked ([`IncludeContentRules`](../api/AdCodicem.Pdf.Repair.PdfRepairOptions.md#AdCodicem_Pdf_Repair_PdfRepairOptions_IncludeContentRules)). A stream lost that way is then no fault, so the exit code can be 0 where the default gives 1. |
-| `merge` | `-o`, `--output OUT` | The file to write. Required. Always written beside its final place and moved into it once whole, so that a failure leaves it as it was. |
+| `merge` | `-o`, `--output OUT` | The file to write. Required; it may be one of the parts. [The output](#the-output) says the rest. |
 | `merge` | `--plan PLAN` | A JSON file giving the assembly's policies, and the parts with theirs, as [the plan](#merge-plan) below says. A plan that names its parts takes no `IN`; one that names none takes them from the command line. |
+| `merge` | `--links POLICY` | What becomes of a link, a button or a bookmark that opens another part's file, found by its name: `internal`, the default, leads to that part's pages in `OUT`; `keep` leaves it as it is. A link made internal is reported, and so is one to a PDF file that is no part, which is kept. [Links between pieces](../../concepts/links-between-pieces.md) says which links count and where each leads. |
+| `merge` | `--keep-unused-resources` | Keeps the fonts, images and other resources the pages do not use, which a part that takes only some of its document's pages otherwise leaves behind. |
 | `merge` | `--allow-invalidating-signatures` | Merges a certified part, whose certification the copy of its pages voids, which is otherwise refused with exit code 4. A part's signatures are never carried, with the option or without: each is left out and reported. |
-| `pages` | `-o`, `--output OUT` | The file to write. Required. Written beside its final place and moved into it, as for `repair`. |
+| `pages` | `-o`, `--output OUT` | The file to write. Required; it may be `IN`. [The output](#the-output) says the rest. |
 | `pages` | `--degrees N` | `rotate` only: a multiple of 90, clockwise, or counterclockwise when negative. 90 by default. |
 | `pages` | `--to N` | `move` and `insert`, and required: the page number the pages go before, or the page count plus one to put them last. |
 | `pages` | `--from FILE` | `insert` only, and required: the file the pages named come from. It is read until the output is written, and may be `OUT`. |
 | `pages` | `--size SIZE` | `insert-blank` only: `a4`, `letter`, or `WIDTHxHEIGHT` in points, each side up to 14,400. By default the size of the page the blank goes before, or of the last page. |
 | `pages` | `--incremental` | Saves as an incremental update, which leaves the original bytes — and a signature over them — as they are. A full rewrite by default. |
 | `pages` | `--allow-invalidating-signatures` | Writes an edit that voids a signature — any edit of a signed file saved as a full rewrite, any page edit of a certified one, an insertion of a certified file's pages, whose copy voids its certification —, which is otherwise refused with exit code 4. |
-| `attachments` | `-o`, `--output OUT` | `extract`: the directory to write the files in, created if missing. `add`, `remove`: the file to write, required, written beside its final place and moved into it, as for `repair`. `add` refuses, with exit code 2, an `OUT` that is one of the files to attach. |
+| `attachments` | `-o`, `--output OUT` | `extract`: the directory to write the files in, created if missing. `add`, `remove`: the file to write, required; it may be `FILE`, and `add` refuses, with exit code 2, one of the files to attach. [The output](#the-output) says the rest. |
 | `attachments` | `--key KEY` | `add`, one file only: the file's key in the document's embedded files. Its name by default. |
 | `attachments` | `--rename` | `add`: where the key is taken, takes the first free one, `name~2`, `name~3`; refused with exit code 2 otherwise. |
 | `attachments` | `--mime TYPE` | `add`: the file's media type, as `text/xml`. None by default: the tool does not guess it. A document that claims PDF/A-3 or PDF/A-4 asks for one, and for `--relationship`. |
@@ -69,28 +72,32 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `attachments` | `--pdfa` | `add`: vouches that the files are PDF/A themselves, which a document that claims PDF/A-2 or PDF/A-4 asks; the tool reads none of them. |
 | `attachments` | `--page N` | `add`: attaches the files to page `N`, in its `/AF`, rather than to the document; a page's files have no key, so `--key` and `--rename` go without it. |
 | `attachments` | `--incremental`, `--allow-invalidating-signatures` | `add`, `remove`: as for `pages`. |
-| `collate` | `-o`, `--output OUT` | The file to write. Required. Written as `merge` writes it; it may be one of the parts. |
+| `collate` | `-o`, `--output OUT` | As for `merge`. |
 | `collate` | `--by ORDER` | `pages=N`, `N` pages of each part in turn, `pages=1` by default; `duplex`, a front then its back, of two parts, the backs scanned from the last sheet to the first; `duplex=in-order`, the same with the backs in the order of the sheets. |
+| `collate` | `--links POLICY` | As for `merge`. |
+| `collate` | `--keep-unused-resources` | As for `merge`. |
 | `collate` | `--allow-invalidating-signatures` | As for `merge`. |
-| `images` | `-o`, `--output OUT` | The file to write. Required. Written as `merge` writes it; it is refused, with exit code 2, where it is one of the images, or any file that exists, is not empty and does not read as a PDF file, its header within its first 1,024 bytes: a shell runs `-o *.jpg` with the first image as `OUT`. |
+| `images` | `-o`, `--output OUT` | The file to write. Required; refused, with exit code 2, where it is one of the images. [The output](#the-output) says the rest. |
 | `images` | `--size SIZE` | `up-to-a4`, the default: the image's true size, scaled down where it is larger than an A4 sheet, upright or on its side. `true`: its true size. `a4`, `letter`, or `WIDTHxHEIGHT` in points: a page of that size, which does not turn to follow the image, the image drawn as large as it holds. |
 | `images` | `--margin POINTS` | The margin on each side of the image; 0 by default. With a page of a given size only. |
 | `images` | `--resolution DPI` | The resolution of an image whose file states none, from 10 to 20,000; 96 by default. Its use is reported. |
 | `images` | `--ignore-exif` | Draws each image as it is stored, whatever its EXIF orientation says. |
 | `images` | `--strip-metadata` | Leaves out each file's metadata. **Without it, a photograph's location, its date and its camera stay in the PDF file.** |
 | `images` | `--no-rewrites` | Refuses, with exit code 4, an image that must be encoded otherwise, without loss, to be held by a page, as some PNG and TIFF files must. |
-| `outline` | `-o`, `--output OUT` | `export`: the JSON file to write, refused where it is `FILE`; the standard output without it. `import`: the PDF file to write, required, refused where it is the JSON. Both are written beside their final place and moved into it, as for `repair`. |
+| `outline` | `-o`, `--output OUT` | `export`: the JSON file to write, refused where it is `FILE`; the standard output without it. `import`: the PDF file to write, required, refused where it is the JSON. [The output](#the-output) says the rest. |
 | `outline` | `--incremental`, `--allow-invalidating-signatures` | `import`: as for `pages`. |
 | `outline` | `--no-limits` | As for every verb, and for `import` it also lifts the bounds of the JSON: 64 MiB, 1,000 levels, a million bookmarks and 65,536 characters a title. |
-| `split` | `--by STRATEGY` | Where a part starts. Required. `count=N`: every `N` pages. `labels`: where the style or the prefix of the page labels changes. `outline`: at each page a top bookmark leads to; `outline=N`: at each a bookmark of level `N` leads to. `'ranges=1-3;4-z'`: a part for each [page selection](../page-selection.md), separated by semicolons; a backslash before a semicolon keeps it in a label or a title. |
-| `split` | `-o`, `--output OUT` | The folder to write the parts in, made if missing; or a zip archive where `OUT` ends in `.zip`. Required, but with `--dry-run`. A file already there under a part's name, or the archive, is never replaced: nothing is written, and the exit code is 7. A split that fails halfway leaves the parts already written in the folder, each whole, and no archive. Where the standard output alone cannot be written, with exit code 7 as well, the parts are there. |
+| `split` | `--by STRATEGY` | Where a part starts. Required. `count=N`: every `N` pages. `labels`: where the style or the prefix of the page labels changes. `outline`: at each page a top bookmark leads to; `outline=N`: at each a bookmark of level `N` leads to. `size=32MB`: before a part's file is longer than that — a number of bytes, or of `KB`, `MB` or `GB`, a thousand, a million and a billion bytes —; a page longer by itself makes a longer part, reported as `split.page-over-size`, and the exit code is 0. `blank`: after each page blank by its content, which is left out; the scan of a blank sheet is an image, and so [no such page](../../guides/splitting.md#split-a-batch-at-its-separators). `'ranges=1-3;4-z'`: a part for each [page selection](../page-selection.md), separated by semicolons; a backslash before a semicolon keeps it in a label or a title. |
+| `split` | `-o`, `--output OUT` | The folder to write the parts in, made if missing; or a zip archive where `OUT` ends in `.zip`. Required, but with `--dry-run`. A file already there under a part's name, or the archive, is never replaced: nothing is written, and the exit code is 7. Where `OUT` is a pipe, a device or a descriptor, as [the output](#the-output) says, it is given the archive. A split that fails halfway leaves the parts already written in the folder, each whole, and no archive. Where the standard output alone cannot be written, with exit code 7 as well, the parts are there. |
 | `split` | `--name PATTERN` | The parts' file names, without their extension, of `{index}`, `{title}` and `{label}`; `{index}-{title}` by default ([`FileNames`](../api/AdCodicem.Pdf.Documents.PdfSplitOptions.md#AdCodicem_Pdf_Documents_PdfSplitOptions_FileNames)). |
 | `split` | `--front-matter PART` | Where the pages before the first bookmark go: `own`, the default, a part of their own, or `first`, the part of the first bookmark. With `--by outline` alone; refused with any other strategy. |
+| `split` | `--keep-separators` | Keeps the blank pages: each opens the part that follows it, or ends the last. With `--by blank` alone; refused with any other strategy. |
 | `split` | `--links POLICY` | What becomes of a link, a button or a bookmark that leads to a page of another part: `remote`, the default, opens that part's file, which is to stay beside its own under the name it has; `drop` removes it. Either is reported. |
 | `split` | `--attachments PARTS` | Which parts carry the files attached to the document: `first`, the default, `every` or `none`. A file a page holds follows its page. A portfolio's members are attached to no part, which is reported: `unpack` makes pages of them. |
+| `split` | `--keep-unused-resources` | Keeps the fonts, images and other resources the pages do not use, which each part otherwise leaves behind. |
 | `split` | `--allow-invalidating-signatures` | Splits a certified document, which is otherwise refused with exit code 4. The parts of a signed one never carry its signatures, which is reported. |
 | `split` | `--dry-run` | Shows the parts, and writes nothing. |
-| `unpack` | `-o`, `--output OUT` | The file to write. Required, but with `--dry-run`. Written beside its final place and moved into it, as for `repair`; refused, with exit code 2, where it is `FILE`, which the volume does not hold whole, or a file there that is no PDF. |
+| `unpack` | `-o`, `--output OUT` | The file to write. Required, but with `--dry-run`; refused, with exit code 2, where it is `FILE`, which the volume does not hold whole. [The output](#the-output) says the rest. |
 | `unpack` | `--title-field KEY` | The key of the portfolio's field that titles the bookmarks. Each member's description by default, or its file name. A key no field has is refused with exit code 2, naming the fields. |
 | `unpack` | `--make-image-pages` | Makes pages of the images, which stay attached by default. |
 | `unpack` | `--keep-cover-pages` | Keeps the portfolio's own pages, which are dropped by default, and reported. |
@@ -152,7 +159,7 @@ after `IN:`. `pageOrder` is `sequential`, `collate`, `duplex`, or an object givi
 `reverseBacks`; a relative `file` is found from the plan's folder, or from the working directory for a plan piped in or read from standard input. `pageLabels` is `keep`, `continuous`, `perPart`, or the
 ranges of an explicit plan, in the shape `adpdf info --json` gives a document's; a page mode, a layout and the viewer
 preferences' names are written as PDF writes them; `printPageRange` holds `[first, last]` pairs counted from 1. The reader
-and save options are the tool's, as without a plan, `allowInvalidatingSignatures` aside. A plan is UTF-8, a byte order
+and save options are the tool's, as without a plan, `allowInvalidatingSignatures` aside. What the parts' links to one another become is `--links`' to say, with a plan too. A plan is UTF-8, a byte order
 mark ignored; it may be piped in, as `--plan <(jq …)`.
 
 ```json
@@ -198,6 +205,25 @@ diagnostics go to the standard error. A document without bookmarks gives an outl
 the bookmarks. An import replaces every bookmark, and reports by code what the JSON names without holding it, such as a
 script.
 
+## The output
+
+For `repair`, `pages`, `merge`, `collate`, `images`, `outline`, `unpack` and the `add` and `remove` of `attachments`:
+
+- **A file** is written beside its final place and moved into it once whole, so that a failure leaves what was there as it
+  was. Where `OUT` is a link, the file takes the place of the link, and what the link leads to stays as it is.
+- **A file that exists** is refused, with exit code 2, unless `--overwrite` is given: a shell runs `merge -o *.pdf` with the
+  first file it finds as `OUT`. The document a verb edits, a part of an assembly and the file `pages insert` takes pages
+  from need no option: naming one after `-o` is an edit in place.
+- **A named pipe, a character device or a descriptor**, such as `/dev/stdout`, `/dev/fd/3` or what a shell gives for
+  `>(command)`, is written into, and `--overwrite` is not asked. The document goes out as it is made: a run that fails
+  midway leaves the reader with the start of one, and only the exit code says so. Opening a named pipe waits for its reader,
+  and a reader that leaves before the end ends the run with exit code 7. A block device is refused, with exit code 2.
+  An empty file you may not write cannot be told from a pipe: it is refused, with exit code 7, `--overwrite` or not.
+- **The standard output**, named so, holds the document alone: what the verb reports, `--json` included, goes to the
+  standard error. In a pipeline, the shell gives the last command's exit code unless `set -o pipefail` is on.
+
+Windows names its pipes and devices otherwise, `\\.\pipe\name` or `NUL`: they are refused, and nothing is written.
+
 ## Exit codes
 
 One table for every verb. A later verb uses it and never gives a code a second meaning.
@@ -206,12 +232,12 @@ One table for every verb. A later verb uses it and never gives a code a second m
 |---|---|
 | 0 | The verb did what it was asked, and found nothing at error severity. |
 | 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored. |
-| 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder or, for `images`, `outline`, `split`, `unpack` and `attachments add`, the file it would destroy — for `images`, `unpack` and `attachments add`, any file there that is no PDF, as `-o *.jpg` names the first photograph —, or JSON `outline import` is given that is no outline, leads to a page the document lacks, or passes a bound on its levels, items or titles, which `--no-limits` lifts. |
+| 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder, a block device, a file that exists without `--overwrite`, or, whatever the options, a file `images`, `outline`, `split`, `unpack` or `attachments add` reads and would destroy, the plan of `merge` or the packet it names, or JSON `outline import` is given that is no outline, leads to a page the document lacks, or passes a bound on its levels, items or titles, which `--no-limits` lifts. |
 | 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge`, `collate`, `split`, `unpack`, `outline` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` and `outline` cannot, an edit `pages`, `attachments` or `outline`, or a conservative `repair`, cannot number its objects in — the input naming the last number there is —, a part `merge` or the file `pages insert` takes from finds no page in, pages of that file no copy can take — one page object its tree lists twice, named twice, or a value nesting past what the document reads back —, a file to attach that does not exist, a document `split` is given that has no page, a file `images` is given that is no image it reads or is damaged, a document `unpack` is given that is no portfolio, JSON to import that is missing or longer than its bound, or a file that reaches one of the reader's guards where the library cannot go on past it — a write that would lose what the guard cut —, which `--no-limits` lifts. |
 | 4 | Refused by policy: a repair, a page edit, an attachment edit or an import of bookmarks that would void a signature, or a merge, a collation, a split or an insertion of a certified file's pages, without `--allow-invalidating-signatures`; or an attachment, or a removal, that would break the document's PDF/A claim; or an image that must be encoded otherwise, with `--no-rewrites`; or a signed member of a portfolio, with `--refuse-signed-members`. |
 | 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run. No verb answers it yet. |
 | 6 | Done at a lower level than asked, as the caller allowed. No verb answers it yet. |
-| 7 | The input was read, and the output, a file or the standard output, could not be written, or `unpack` could not write a member to the temporary folder. |
+| 7 | The output, a file, a pipe, a device or the standard output, could not be written whole, or `unpack` could not write a member to the temporary folder. |
 
 ## JSON
 

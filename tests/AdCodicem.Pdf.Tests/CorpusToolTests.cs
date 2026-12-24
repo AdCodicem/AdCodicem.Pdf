@@ -418,6 +418,8 @@ public class CorpusToolTests
     [InlineData("vendor/us-federal/distiller6-cdc-west-nile-chinese-traditional.pdf", "ranges=1-2;z")]
     [InlineData("documents/signed/pyhanko-contract-fr-signed.pdf", "ranges=1-2;z")]
     [InlineData("vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf", "outline")]
+    [InlineData("vendor/us-federal/distiller6-cdc-west-nile-chinese-traditional.pdf", "size=100KB")]
+    [InlineData("documents/scan/qpdf-scan-batch-blank-separators.pdf", "blank")]
     public void Split_matches_the_api(string file, string by)
     {
         using var directory = new TempDirectory();
@@ -433,6 +435,8 @@ public class CorpusToolTests
             "count=3" => options.SplitByPageCount(3),
             "labels" => options.SplitByLabels(),
             "outline" => options.SplitByOutline(),
+            "blank" => options.SplitBySeparator(),
+            "size=100KB" => options.SplitBySize(100_000),
             _ => options.SplitByRanges("1-2", "z"),
         });
         using var document = new PdfReader().Open(path);

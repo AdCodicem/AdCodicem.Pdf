@@ -24,7 +24,8 @@ public closed record PdfSplitOutput
     /// <summary>Gives the output that writes the parts into a zip archive, the file <paramref name="path"/>.</summary>
     /// <param name="path">The archive's path.</param>
     /// <param name="overwrite">
-    /// Whether a file already there is replaced; false by default: the write refuses it before it writes anything.
+    /// Whether a file already there is replaced; false by default: the write refuses it before it writes anything. It refuses a
+    /// pipe or a device either way, with an <see cref="ArgumentException"/>: give <see cref="ToZip(Stream)"/> its stream.
     /// </param>
     /// <returns>The output.</returns>
     /// <exception cref="ArgumentException"><paramref name="path"/> is empty.</exception>

@@ -419,7 +419,8 @@ public interface IPdfDocument : IDisposable
     /// <exception cref="ArgumentException">
     /// <paramref name="path"/> is empty, or names the file the document reads, which it holds open, or one a document whose pages
     /// were inserted into it reads — spelled alike, or by case alone on a volume that ignores case, which the file system is
-    /// asked, not guessed by OS; a link is not seen —;
+    /// asked, not guessed by OS; a link is not seen —, or a pipe, a device or a descriptor of the process, which a file moved into its
+    /// place would replace: open it, and save to the stream;
     /// or <paramref name="options"/> ask for what the save cannot write, as <see cref="PdfSaveOptions.CrossReference"/> and
     /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
@@ -495,7 +496,8 @@ public interface IPdfDocument : IDisposable
     /// <exception cref="ArgumentException">
     /// <paramref name="path"/> is empty, or names the file the document reads, which it holds open, or one a document whose pages
     /// were inserted into it reads — spelled alike, or by case alone on a volume that ignores case, which the file system is
-    /// asked, not guessed by OS; a link is not seen —;
+    /// asked, not guessed by OS; a link is not seen —, or a pipe, a device or a descriptor of the process, which a file moved into its
+    /// place would replace: open it, and save to the stream;
     /// or <paramref name="options"/> ask for what the save cannot write, as <see cref="PdfSaveOptions.CrossReference"/> and
     /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
