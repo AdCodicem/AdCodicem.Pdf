@@ -29,12 +29,15 @@ step() {
   fi
 }
 
-# Subjects only: a conventional type, an optional scope, an optional '!', at most 100 characters, no issue number.
+# Subjects only: a conventional type, an optional scope, an optional '!', at most 100 characters, no issue number. A
+# pull request's own number at the end, as GitHub and a group (ADR 71) write it, is none.
 check_subjects() {
   local bad=0
   while IFS= read -r subject; do
+    local own="$subject"
+    [[ "$subject" =~ ^(.*)\ \(#[0-9]+\)$ ]] && own="${BASH_REMATCH[1]}"
     if ! [[ "$subject" =~ ^(feat|fix|perf|docs|test|refactor|build|ci|chore|style|revert)(\([a-z0-9-]+\))?!?:\ .+ ]] \
-      || (( ${#subject} > 100 )) || [[ "$subject" =~ \#[0-9]+ ]]; then
+      || (( ${#subject} > 100 )) || [[ "$own" =~ \#[0-9]+ ]]; then
       echo "refused: $subject"
       bad=1
     fi
