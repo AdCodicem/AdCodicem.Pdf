@@ -62,6 +62,36 @@ public partial class CorpusSplitTests
         }
     }
 
+    [Theory]
+    [InlineData(128 * 1024)]
+    [InlineData(256 * 1024)]
+    public async Task Splitting_by_size_respects_the_cap(int most)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        const string file = "documents/stress/reportlab-journal-1000-pages.pdf";
+        var parts = Split(file, PdfSplitStrategy.BySize(most), $"size-{most}");
+        var poppler = new PopplerReferee(referee);
+        var first = 1;
+
+        foreach (var (part, path) in parts)
+        {
+            new FileInfo(path).Length.Should().BeLessThanOrEqualTo(most);
+            var (exitCode, stdout, stderr) = await referee.RunAsync("qpdf", "--check", $"{RefereeOutput.MountPoint}/{Path.GetFileName(path)}");
+            exitCode.Should().Be(0, stdout + stderr);
+            (await poppler.PageCountAsync(path)).Value.Should().Be(part.Pages.Count);
+
+            var last = first + part.Pages.Count - 1;
+            var (_, expected, _) = await referee.RunAsync(
+                "pdftotext", "-f", first.ToString(CultureInfo.InvariantCulture), "-l", last.ToString(CultureInfo.InvariantCulture), RefereeContainer.PathInContainer(file), "-");
+            var (_, text, _) = await referee.RunAsync("pdftotext", $"{RefereeOutput.MountPoint}/{Path.GetFileName(path)}", "-");
+            text.Should().Be(expected, $"part {part.Index} holds pages {first} to {last}");
+            first = last + 1;
+        }
+
+        first.Should().Be(1001, "every page is in a part");
+        Split(file, PdfSplitStrategy.BySize(most), $"again-{most}").Select(part => part.Part.Pages.Count).Should().Equal(parts.Select(part => part.Part.Pages.Count));
+    }
+
     /// <summary>What qpdf says of a page's own content, which a copy carries as it is.</summary>
     private static readonly string[] PageDamage = ["(content, ", "error decoding stream data", "errors while decoding content stream"];
 
