@@ -195,5 +195,8 @@ internal static class OutlineLayout
 
         /// <summary>Gets or sets what the object becomes (<see cref="OutlineEditor"/>).</summary>
         public EditedDictionary? Edited { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether an edit writes the item with the action its own object holds.</summary>
+        public bool KeepsAction { get; set; }
     }
 }

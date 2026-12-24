@@ -37,8 +37,13 @@ after each: a case file of a hundred documents holds one open. A document you gi
 
 `PdfAssemblyPartOptions.Pages` takes a [page selection](../reference/page-selection.md), as a C# collection — `[0..5, 9]`,
 counted from 0, the end excluded — or as text, counted from 1: `PdfPageSelection.Parse("1-5,10")`,
-`PdfPageSelection.Parse("label:A-1..A-9,!label:A-4")`. Left null, the part gives every page. `Analyze` refuses a part that names a page its document lacks, or one page twice: give the document as two parts to
+`PdfPageSelection.Parse("label:A-1..A-9,!label:A-4")`, `PdfPageSelection.Parse("outline:Annexes/Exhibit 3")` for the pages of
+a bookmark. Left null, the part gives every page. `Analyze` refuses a part that names a page its document lacks, or one page twice: give the document as two parts to
 repeat a page.
+
+A bookmark's pages end where the next bookmark of its level starts, whatever that one lies under. The last exhibit of a
+section so takes in the next chapter when that chapter has no bookmark of the exhibits' level: take the chapter's pages out,
+`"outline:Annexes/Exhibit 3,!outline:Conclusions"`, or name the pages by number or label.
 
 Parts that name the same document — the same `IPdfDocument`, the same file path, or the same stream factory — are one
 document given in pieces. Its outline and named destinations are read once, through its first part, and land on the

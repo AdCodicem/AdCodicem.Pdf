@@ -23,6 +23,12 @@ public sealed record PdfOtherTarget : PdfOutlineTarget
     /// <summary>Gets the reference to the action where the document holds it as an object of its own; null for one an item holds.</summary>
     internal PdfReference? Reference { get; init; }
 
+    /// <summary>
+    /// Gets the item that holds the action, where it is no object of its own; none, numbered 0, otherwise. The document may read
+    /// the item again as another instance, once its cache let the first go: the number is what tells that the action is the same.
+    /// </summary>
+    internal PdfObjectId Item { get; init; }
+
     /// <summary>Tells whether <paramref name="other"/> runs the same action, the same object.</summary>
     /// <param name="other">The target to compare with.</param>
     /// <returns>Whether the two are equal.</returns>

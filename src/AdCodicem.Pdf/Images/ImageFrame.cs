@@ -12,14 +12,11 @@ internal sealed record ImageFrame
     /// <summary>Gets how many rows the file stores.</summary>
     public required int Height { get; init; }
 
-    /// <summary>Gets the image's data, as the stream holds it.</summary>
-    public required ImageData Data { get; init; }
+    /// <summary>Gets the images the frame is drawn from, one at least: a single one but where the file cuts its pictures.</summary>
+    public required IReadOnlyList<ImageTile> Tiles { get; init; }
 
     /// <summary>Gets the name of the filter that decodes the data; null for plain samples.</summary>
     public string? Filter { get; init; }
-
-    /// <summary>Gets the filter's parameters, as the dictionary writes them; null for none.</summary>
-    public string? DecodeParms { get; init; }
 
     /// <summary>Gets the bits of each component; null where the data says it.</summary>
     public int? BitsPerComponent { get; init; }
@@ -27,11 +24,14 @@ internal sealed record ImageFrame
     /// <summary>Gets the name of the device color space of the components; null where the data says its colors.</summary>
     public string? ColorSpace { get; init; }
 
+    /// <summary>
+    /// Gets the colors the samples are numbers of, three bytes each, over <see cref="ColorSpace"/> or <see cref="Profile"/>:
+    /// null where the samples are colors themselves.
+    /// </summary>
+    public byte[]? Palette { get; init; }
+
     /// <summary>Gets the ICC profile that says what the components are, over <see cref="ColorSpace"/>; null for none.</summary>
     public IccProfile? Profile { get; init; }
-
-    /// <summary>Gets the palette the components index, three bytes a color of <see cref="ColorSpace"/>; null for none.</summary>
-    public byte[]? Palette { get; init; }
 
     /// <summary>Gets the range of the components drawn transparent, as the dictionary writes its <c>/Mask</c>; null for none.</summary>
     public string? ColorKey { get; init; }

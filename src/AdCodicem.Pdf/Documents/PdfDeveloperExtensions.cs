@@ -15,14 +15,25 @@ namespace AdCodicem.Pdf.Documents;
 /// untouched.
 /// </para>
 /// <para>
-/// Everything is read from a file, hence hostile: the model holds one entry for each dictionary the parser already read,
-/// resolving each reference once, and recurses nowhere.
+/// Everything is read from a file, hence hostile: the model holds an entry for each dictionary the parser already read,
+/// resolving each reference once, and recurses nowhere. A value references name several times is read again for no
+/// more than <see cref="MaxReadAgain"/> dictionaries in all.
 /// </para>
 /// </remarks>
 internal sealed class PdfDeveloperExtensions
 {
     private static readonly PdfName BaseVersionKey = PdfName.Get("BaseVersion");
     private static readonly PdfName ExtensionLevelKey = PdfName.Get("ExtensionLevel");
+
+    /// <summary>
+    /// How many dictionaries, or items of arrays, are read again in all, under another prefix or at another item of an array;
+    /// past it, a value a reference already gave is left out. Shared by thousands of prefixes, or named by an array millions of
+    /// times, one makes a file of a few kilobytes hold millions of extensions, and a merge copies each whole, however much it
+    /// holds. So few, where a tool that shares equal objects may have two or three prefixes name one. An internal constant, not
+    /// a guard (ADR 34): the values of <c>/Extensions</c> are direct objects (ISO 32000-1, 7.12.1), which nothing shares, so no
+    /// valid file reaches it.
+    /// </summary>
+    internal const int MaxReadAgain = 10;
 
     private PdfDeveloperExtensions(List<PdfDeveloperExtension> extensions) => Extensions = extensions;
 
@@ -48,6 +59,9 @@ internal sealed class PdfDeveloperExtensions
         }
 
         var read = new List<PdfDeveloperExtension>(extensions.Count);
+        var ends = new ChainEnds();
+        var met = new HashSet<PdfObjectId>();
+        var again = 0L;
 
         foreach (var (prefix, value) in extensions)
         {
@@ -56,7 +70,14 @@ internal sealed class PdfDeveloperExtensions
                 continue;
             }
 
-            switch (value.Resolved())
+            var held = value.Resolved();
+
+            if (IsReadEnough(value, held is PdfArray { Count: > 1 } shared ? shared.Count : 1))
+            {
+                continue;
+            }
+
+            switch (held)
             {
                 case PdfDictionary dictionary:
                     Add(read, prefix, dictionary, inArray: false);
@@ -64,7 +85,7 @@ internal sealed class PdfDeveloperExtensions
                 case PdfArray array:
                     for (var i = 0; i < array.Count; i++)
                     {
-                        if (array.Resolved(i) is PdfDictionary item)
+                        if (!IsReadEnough(array[i], 1) && array.Resolved(i) is PdfDictionary item)
                         {
                             Add(read, prefix, item, inArray: true);
                         }
@@ -75,6 +96,10 @@ internal sealed class PdfDeveloperExtensions
         }
 
         return read.Count == 0 ? Empty : new PdfDeveloperExtensions(read);
+
+        // Whether a value a reference already gave is one too many, once the items it holds count among those read again.
+        bool IsReadEnough(PdfObject value, int items) =>
+            value is PdfReference named && !met.Add(ends.Of(named)) && (again += items) > MaxReadAgain;
     }
 
     /// <summary>

@@ -644,10 +644,12 @@ public sealed record PdfReaderLimits
     } = 128 * 1024 * 1024;
 
     /// <summary>
-    /// Gets how many pieces of one image file a page made of it may be put together from. Defaults to 262,144. An image's data
-    /// is read where it lies, and a piece is one stretch of the file it lies in: a JPEG or JPEG 2000 file is one, and a few
-    /// more once its metadata is stripped (<see cref="PdfImageMetadataPolicy.Strip"/>), while a file made to can cut itself into
-    /// a piece every few bytes, each held in memory.
+    /// Gets how many pieces of one image file the pages made of it may be put together from. Defaults to 262,144. An image's data
+    /// is read where it lies, and a piece is one stretch of the file it lies in, held in memory: a JPEG or JPEG 2000 file is one,
+    /// and a few more once its metadata is stripped (<see cref="PdfImageMetadataPolicy.Strip"/>). A TIFF file has one for each
+    /// strip or tile, two where the strips are PackBits or share JPEG tables, and eight for each frame; what its pages repeat of
+    /// the file, a strip that two frames read otherwise or those tables, counts for
+    /// one more each 1,024 bytes, and so do those of samples the save compresses past sixteen times the file's length.
     /// </summary>
     /// <remarks>
     /// Reaching it refuses the image, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says, since half an image is none:

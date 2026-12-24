@@ -13,6 +13,9 @@ internal ref struct PageSelectionParser
     /// <summary>What a label's item starts with.</summary>
     public const string Label = "label:";
 
+    /// <summary>What a bookmark's item starts with.</summary>
+    public const string Outline = "outline:";
+
     /// <summary>What an item that keeps its odd pages ends with.</summary>
     public const string Odd = ":odd";
 
@@ -38,7 +41,7 @@ internal ref struct PageSelectionParser
         return items is not null;
     }
 
-    /// <summary>Gives the text a written label stands for: each character after a backslash taken as it is.</summary>
+    /// <summary>Gives the text a written label or title stands for: each character after a backslash taken as it is.</summary>
     public static string Unescape(ReadOnlySpan<char> escaped)
     {
         if (!escaped.Contains('\\'))
@@ -59,6 +62,21 @@ internal ref struct PageSelectionParser
         }
 
         return text.ToString();
+    }
+
+    /// <summary>Gives the titles a bookmark's path holds, from the outline's top level down.</summary>
+    public static List<string> Titles(ReadOnlySpan<char> path)
+    {
+        var titles = new List<string>();
+
+        while (IndexOfUnescaped(path, "/") is var slash and >= 0)
+        {
+            titles.Add(Unescape(path[..slash]));
+            path = path[(slash + 1)..];
+        }
+
+        titles.Add(Unescape(path));
+        return titles;
     }
 
     /// <summary>Gives where <paramref name="value"/> first stands in <paramref name="text"/>, its first character not escaped; -1 for nowhere.</summary>
@@ -128,14 +146,17 @@ internal ref struct PageSelectionParser
             _at++;
         }
 
-        var item = _text[_at..].StartsWith(Label) ? Labels() : Pages();
+        var rest = _text[_at..];
+        var item = rest.StartsWith(Label) ? Named(PageSelectionTarget.Label, Label.Length)
+            : rest.StartsWith(Outline) ? Named(PageSelectionTarget.Outline, Outline.Length)
+            : Pages();
         return item is { } read ? read with { Excluded = excluded } : null;
     }
 
-    /// <summary>Reads a label or a run of labels, which goes to the next comma not escaped.</summary>
-    private PdfPageSelectionItem? Labels()
+    /// <summary>Reads a label, a run of labels or a bookmark's path, which goes to the next comma not escaped.</summary>
+    private PdfPageSelectionItem? Named(PageSelectionTarget target, int prefix)
     {
-        _at += Label.Length;
+        _at += prefix;
         var start = _at;
 
         while (_at < _text.Length && _text[_at] != ',')
@@ -152,6 +173,11 @@ internal ref struct PageSelectionParser
         var parity = Suffix(name);
         name = name[..^(parity switch { PageSelectionParity.Odd => Odd.Length, PageSelectionParity.Even => Even.Length, _ => 0 })];
 
+        return target == PageSelectionTarget.Label ? Labels(start, name, parity) : Path(start, name, parity);
+    }
+
+    private PdfPageSelectionItem? Labels(int start, ReadOnlySpan<char> name, PageSelectionParity parity)
+    {
         var dots = IndexOfUnescaped(name, "..");
         var last = dots < 0 ? default : name[(dots + 2)..];
         var label = dots < 0 ? name : name[..dots];
@@ -159,6 +185,27 @@ internal ref struct PageSelectionParser
         return label.IsEmpty ? Fail(start, "a label is expected.")
             : dots >= 0 && last.IsEmpty ? Fail(start + name.Length, "the run's last label is expected.")
             : new PdfPageSelectionItem { Target = PageSelectionTarget.Label, Name = label.ToString(), LastName = dots < 0 ? null : last.ToString(), Parity = parity };
+    }
+
+    /// <summary>Checks each title of a bookmark's path where it stands, for the error to say where one is missing.</summary>
+    private PdfPageSelectionItem? Path(int start, ReadOnlySpan<char> path, PageSelectionParity parity)
+    {
+        for (var at = 0; ;)
+        {
+            var slash = IndexOfUnescaped(path[at..], "/");
+
+            if (slash == 0 || at == path.Length)
+            {
+                return Fail(start + at, "a bookmark's title is expected.");
+            }
+
+            if (slash < 0)
+            {
+                return new PdfPageSelectionItem { Target = PageSelectionTarget.Outline, Name = path.ToString(), Parity = parity };
+            }
+
+            at += slash + 1;
+        }
     }
 
     /// <summary>Gives the parity <paramref name="name"/> ends with, its colon not escaped.</summary>
@@ -241,7 +288,7 @@ internal ref struct PageSelectionParser
         {
             _ = Fail(start, number > int.MaxValue
                 ? string.Create(CultureInfo.InvariantCulture, $"a page number is at most {int.MaxValue}.")
-                : "a page is expected: a number from 1, z for the last page, r2 for the one before it, or label: and a label.");
+                : "a page is expected: a number from 1, z for the last page, r2 for the one before it, or label: or outline: and a name.");
             return null;
         }
 

@@ -14,6 +14,12 @@ namespace AdCodicem.Pdf.Documents;
 /// item takes an object of its own, the keys of the one it was read from kept.
 /// </para>
 /// <para>
+/// What an edit took out from under an item's object is not looked for: the action the object still leads to, and its structure
+/// element, stay as they are, their references to what was taken out null as every other the document holds, and an item placed
+/// again is given both as that object has them. An action the item's object does not lead to, or no longer does, and the
+/// element of an item whose object is gone, are looked through: the item loses what names an object taken out, reported.
+/// </para>
+/// <para>
 /// Everything is read, and every number taken, before the first change, so that a refusal leaves the document as it was. The
 /// items an earlier call added that nothing reaches any longer are let go (<see cref="PdfDocument.ForgetItems"/>).
 /// </para>
@@ -37,6 +43,11 @@ internal sealed class OutlineEditor
 
     /// <summary>Whether each action the document held still refers to objects it has: read once however many items share it.</summary>
     private readonly Dictionary<PdfDictionary, bool> _whole = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Whether each object an action or an item names leads to one taken out: found once however many name it.</summary>
+    private readonly Dictionary<PdfObjectId, bool> _gone = [];
+
+    private readonly ReferenceChain _chain = new();
 
     private OutlineEditor(PdfDocument document, PdfOutline outline)
     {
@@ -162,7 +173,7 @@ internal sealed class OutlineEditor
         if (source is null && item.Origin is { HasStructure: true } origin)
         {
             // The item's own object may be gone, let go by a later edit, and the element it named still there.
-            if (origin.Structure is { } element && ReferenceEquals(origin.Document, _document.Identity) && !_document.IsTakenOut(element))
+            if (origin.Structure is { } element && ReferenceEquals(origin.Document, _document.Identity) && !IsGone(_document.ReferenceTo(element)))
             {
                 edited.Set(OutlineReader.Se, _document.ReferenceTo(element));
             }
@@ -198,14 +209,17 @@ internal sealed class OutlineEditor
             }
         }
 
-        Lead(edited, item, read);
+        Lead(node, item, read);
     }
 
-    /// <summary>Has <paramref name="edited"/> lead where <paramref name="item"/> does: as it did, where that is where its object leads.</summary>
-    private void Lead(EditedDictionary edited, PdfOutlineItem item, PdfOutlineItem? read = null)
+    /// <summary>Has <paramref name="node"/> lead where <paramref name="item"/> does: as it did, where that is where its object leads.</summary>
+    private void Lead(OutlineLayout.Node node, PdfOutlineItem item, PdfOutlineItem? read = null)
     {
+        var edited = node.Edited!;
+
         if (read is null ? item.Target is null && item.Origin is not { HoldsMore: true } : Same(read.Target, item.Target))
         {
+            node.KeepsAction = read?.Target is PdfOtherTarget held && _document.HoldsItsAction(held.Item);
             return;
         }
 
@@ -254,7 +268,7 @@ internal sealed class OutlineEditor
 
         if (!_whole.TryGetValue(target.Action, out var whole))
         {
-            whole = (target.Reference is not { } reference || !_document.IsTakenOut(reference.Id)) && IsWhole(target.Action);
+            whole = (target.Reference is not { } reference || !IsGone(reference)) && IsWhole(target.Action);
             _whole.Add(target.Action, whole);
         }
 
@@ -273,14 +287,14 @@ internal sealed class OutlineEditor
             {
                 foreach (var (_, entry) in dictionary)
                 {
-                    whole &= Follow(entry);
+                    whole = whole && Follow(entry);
                 }
             }
             else
             {
                 foreach (var entry in (PdfArray)container)
                 {
-                    whole &= Follow(entry);
+                    whole = whole && Follow(entry);
                 }
             }
         }
@@ -291,8 +305,23 @@ internal sealed class OutlineEditor
         bool Follow(PdfObject entry)
         {
             _walk.Push(entry);
-            return entry is not PdfReference held || !_document.IsTakenOut(held.Id);
+            return entry is not PdfReference held || !IsGone(held);
         }
+    }
+
+    /// <summary>
+    /// Tells whether <paramref name="reference"/> is to an object taken out since, or leads to one through objects that hold a
+    /// reference each, which no valid file writes: followed as far as a reference is resolved, each read once.
+    /// </summary>
+    private bool IsGone(PdfReference reference)
+    {
+        if (!_gone.TryGetValue(reference.Id, out var gone))
+        {
+            gone = _document.Changes is { Count: > 0 } && _chain.Holder(reference) is { } holder && _document.IsTakenOut(holder);
+            _gone.Add(reference.Id, gone);
+        }
+
+        return gone;
     }
 
     private PdfObject NameOf(string text)
@@ -305,10 +334,15 @@ internal sealed class OutlineEditor
         return name;
     }
 
-    /// <summary>Tells whether an object that leads to <paramref name="read"/> leads where an item does, one action the document holds being itself.</summary>
-    private static bool Same(PdfOutlineTarget? read = null, PdfOutlineTarget? target = null) =>
-        read == target || (read is PdfOtherTarget { Reference: { } held } && target is PdfOtherTarget { Reference: { } given } other
-            && held.Id == given.Id && ReferenceEquals(other.Document, ((PdfOtherTarget)read).Document));
+    /// <summary>
+    /// Tells whether an object that leads to <paramref name="read"/> leads where an item does, one action the document holds being
+    /// itself however often it was read: named by one reference, or held by one item whose action no edit has changed since.
+    /// </summary>
+    private bool Same(PdfOutlineTarget? read = null, PdfOutlineTarget? target = null) =>
+        read == target || (read is PdfOtherTarget held && target is PdfOtherTarget given && ReferenceEquals(held.Document, given.Document)
+            && (held.Reference is { } reference
+                ? given.Reference?.Id == reference.Id
+                : held.Item == given.Item && _document.HoldsItsAction(held.Item)));
 
     /// <summary>Gives the page at <paramref name="index"/>, or the index itself for one the file lacks, which no reference leads to.</summary>
     private PdfObject PageAt(PdfPageIndex index) =>
@@ -370,6 +404,11 @@ internal sealed class OutlineEditor
             if (edited.Changed is { } written)
             {
                 _document.RecordWritten(node.Id, written, given.Contains(node.Id));
+
+                if (node.KeepsAction)
+                {
+                    _document.KeepAction(node.Id);
+                }
             }
         }
 

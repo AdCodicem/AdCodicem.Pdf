@@ -689,6 +689,356 @@ public class SetOutlineTests
         ((PdfArray)((PdfDictionary)document.GetObject(document.Outline.Items[0].Origin!.Id)).GetRaw(Dest)!)[0].Should().BeOfType<PdfInteger>().Which.Value.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData("/A << /S /Named /N /Print /Next [6 0 R 100 0 R] >>")]
+    [InlineData("/A << /S /JavaScript /JS 100 0 R >>")]
+    [InlineData("/A 101 0 R")]
+    [InlineData("/SE 100 0 R")]
+    public void An_unchanged_item_keeps_what_it_names_whatever_was_taken_out_and_the_cache_let_go(string names)
+    {
+        // More items than the smallest cache keeps, 64: the first is read again as another instance.
+        string[] items = [.. Enumerable.Range(7, 93).Select(number => $"<< /Title (S) /Parent 6 0 R {(number < 99 ? $"/Next {number + 1} 0 R" : "")} {(number == 7 ? names : "")} >>")];
+        using var document = Open(
+            new PdfReaderOptions { ObjectCacheCapacity = 64 },
+            "/Outlines 6 0 R",
+            ["<< /Type /Outlines /First 7 0 R /Last 99 0 R /Count 93 >>", .. items, "(code)", "<< /S /JavaScript /JS 100 0 R >>"]);
+        var outline = document.Outline;
+        document.RemoveObject(new PdfObjectId(100, 0));
+
+        document.SetOutline(outline.Replace(0, outline.Items[0] with { Title = "Other" }));
+
+        document.PendingReport.Entries.Should().BeEmpty();
+        var written = (PdfDictionary)document.GetObject(new PdfObjectId(7, 0));
+        document.Outline.Items[0].Title.Should().Be("Other");
+        written.ContainsKey(names[1] == 'A' ? A : PdfName.Get("SE")).Should().BeTrue();
+    }
+
+    [Fact]
+    public void An_action_an_edit_put_in_place_of_an_item_s_own_gives_way_to_it_when_the_outline_is_put_back()
+    {
+        using var document = Document("<< /Title (S) /Parent 6 0 R /A << /S /Named /N /Print >> >>");
+        var outline = document.Outline;
+        var hide = new PdfDictionary();
+        hide.Set(PdfName.Get("S"), PdfName.Get("Hide"));
+        var item = new PdfDictionary();
+        item.Set(PdfName.Get("Title"), PdfString.FromText("S"));
+        item.Set(PdfName.Parent, document.ReferenceTo(new PdfObjectId(6, 0)));
+        item.Set(A, hide);
+        document.SetObject(new PdfObjectId(7, 0), item);
+
+        document.SetOutline(outline);
+
+        document.Outline.Items[0].Target.Should().BeOfType<PdfOtherTarget>().Which.Action.GetName(PdfName.Get("S"))!.Value.Should().Be("Named");
+    }
+
+    [Theory]
+    [InlineData("/A << /S /JavaScript /JS 8 0 R >>", "9 0 R", true)]
+    [InlineData("/A << /S /JavaScript /JS 8 0 R >>", "8 0 R", false)]
+    [InlineData("/A << /S /JavaScript /JS 8 0 R >>", "(code)", false)]
+    public void An_object_taken_out_is_found_through_the_references_that_lead_to_it(string names, string link, bool dropped)
+    {
+        using var document = Document($"<< /Title (S) /Parent 6 0 R {names} >>", link, "(code)");
+        var target = document.Outline.Items[0].Target;
+        document.RemoveObject(new PdfObjectId(9, 0));
+
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("New", target)]));
+
+        (document.Outline.Items[0].Target is null).Should().Be(dropped);
+        document.PendingReport.Entries.Should().HaveCount(dropped ? 1 : 0);
+    }
+
+    [Fact]
+    public void Removing_an_object_the_file_lacks_takes_nothing_out()
+    {
+        using var document = Document("<< /Title (S) /Parent 6 0 R /A << /S /JavaScript /JS (code) /Win 99 0 R /Mac 8 0 R >> >>", "null");
+        var target = document.Outline.Items[0].Target;
+        var added = document.AddObject(new PdfDictionary()).Id;
+
+        foreach (var id in (PdfObjectId[])[new(99, 0), new(99, 0), new(8, 0), added])
+        {
+            document.RemoveObject(id);
+        }
+
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("New", target)]));
+
+        document.Outline.Items[0].Target.Should().BeOfType<PdfOtherTarget>();
+        document.PendingReport.Entries.Should().BeEmpty();
+        document.IsTakenOut(added).Should().BeTrue("an edit made it, and another took it out");
+        Bare().IsTakenOut(added).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_object_an_edit_gave_and_took_back_is_taken_out_though_the_file_lacks_it()
+    {
+        using var document = Document("<< /Title (S) /Parent 6 0 R /A << /S /JavaScript /JS 99 0 R >> >>");
+        document.SetObject(new PdfObjectId(99, 0), PdfString.FromText("code"));
+        var target = document.Outline.Items[0].Target;
+        document.RemoveObject(new PdfObjectId(99, 0));
+
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("New", target)]));
+
+        document.Outline.Items[0].Target.Should().BeNull();
+        document.PendingReport.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.OutlineActionDropped);
+    }
+
+    [Fact]
+    public void An_edit_undone_leaves_an_item_the_action_it_kept_until_another_edit_writes_the_item()
+    {
+        using var document = Document("<< /Title (S) /Parent 6 0 R /A << /S /Named /N /Print /Next 8 0 R >> >>", "<< /S /Named /N /NextPage >>");
+        var outline = document.Outline;
+        document.RemoveObject(new PdfObjectId(8, 0));
+
+        document.SetOutline(outline.Add(new PdfOutlineItem("Last")));
+        document.SetOutline(outline.Replace(0, outline.Items[0] with { Title = "Other" }));
+        document.SetOutline(outline);
+
+        document.Outline.Items[0].Target.Should().BeOfType<PdfOtherTarget>().Which.Action.ContainsKey(PdfName.Get("Next")).Should().BeTrue();
+        document.PendingReport.Entries.Should().BeEmpty();
+
+        document.SetObject(new PdfObjectId(7, 0), ((PdfDictionary)document.GetObject(new PdfObjectId(7, 0))).Clone());
+        document.SetOutline(outline);
+
+        document.PendingReport.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.OutlineActionDropped, "the edit may have given the item another action");
+    }
+
+    [Fact]
+    public void What_was_taken_out_is_told_without_a_scan_of_the_file()
+    {
+        // Two object streams of 17 MB whose members take turns: a scan of the numbers the file names is cut, and refused.
+        using var document = Heavy("/JS 7 0 R");
+        var items = document.Outline.Items;
+        document.RemoveObject(new PdfObjectId(7, 0));
+
+        document.SetOutline(new PdfOutline([items[0] with { Target = null }, items[1] with { Target = items[0].Target }]));
+
+        document.PendingReport.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.OutlineActionDropped);
+        FluentActions.Invoking(() => document.AddObject(new PdfDictionary())).Should().Throw<PdfLimitExceededException>("the scan is cut");
+    }
+
+    [Fact]
+    public void Where_nothing_was_edited_what_an_action_names_is_not_read()
+    {
+        // The objects named take turns between two streams of 17 MB: reading them all is refused.
+        using var document = Heavy($"/Held [{Named(Enumerable.Range(20, 28))}]");
+        var items = document.Outline.Items;
+
+        document.SetOutline(new PdfOutline([items[0] with { Target = null }, items[1] with { Target = items[0].Target }]));
+
+        document.Outline.Items[1].Target.Should().BeOfType<PdfOtherTarget>();
+        document.PendingReport.Entries.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_an_action_names_is_not_read_past_the_first_object_taken_out(bool array)
+    {
+        using var document = Heavy(array
+            ? $"/Held [7 0 R {Named(Enumerable.Range(20, 28))}]"
+            : $"/Gone 7 0 R {string.Join(' ', Enumerable.Range(20, 28).Select(number => $"/K{number} {number} 0 R"))}");
+        var items = document.Outline.Items;
+        document.RemoveObject(new PdfObjectId(7, 0));
+
+        document.SetOutline(new PdfOutline([items[0] with { Target = null }, items[1] with { Target = items[0].Target }]));
+
+        document.PendingReport.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.OutlineActionDropped);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void An_object_let_go_then_removed_is_taken_out(bool changed, bool nulled)
+    {
+        using var source = Document("<< /Title (T) /Parent 6 0 R /A << /S /JavaScript /JS 8 0 R >> >>", "(code)");
+        using var document = Document("<< /Title (S) /Parent 6 0 R >>");
+        document.Pages.Insert((PdfPageIndex)0, source);
+        var target = (PdfOtherTarget)document.Outline.Items.Single(item => item.Target is PdfOtherTarget).Target!;
+        var code = ((PdfReference)target.Action.GetRaw(PdfName.Get("JS"))!).Id;
+
+        if (changed)
+        {
+            document.SetObject(code, PdfString.FromText("other code"));
+        }
+
+        document.SetOutline(new PdfOutline([]));
+        document.Pages.Insert((PdfPageIndex)0, source);
+        document.GetObject(code).Should().BeOfType<PdfNull>("the second insertion let go of what the first copied");
+
+        if (nulled)
+        {
+            document.SetObject(code, PdfNull.Instance);
+        }
+        else
+        {
+            document.RemoveObject(code);
+        }
+
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("New", target)]));
+
+        document.Outline.Items[0].Target.Should().BeNull();
+        document.PendingReport.Entries.Should().Contain(entry => entry.Code == PdfOperationCode.OutlineActionDropped);
+    }
+
+    [Fact]
+    public void A_null_an_insertion_copied_is_not_an_object_taken_out()
+    {
+        using var source = Document("<< /Title (T) /Parent 6 0 R /A << /S /Named /N /Print /Next [8 0 R 99 0 R] >> >>", "<< /S /Named /N /NextPage >>");
+        using var document = Document("<< /Title (S) /Parent 6 0 R >>");
+        document.Pages.Insert((PdfPageIndex)0, source);
+        var target = document.Outline.Items.Single(item => item.Target is PdfOtherTarget).Target;
+        var before = document.PendingReport.Entries.Count;
+
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("New", target)]));
+
+        document.Outline.Items[0].Target.Should().BeOfType<PdfOtherTarget>();
+        document.PendingReport.Entries.Should().HaveCount(before);
+    }
+
+    [Fact]
+    public void Removing_an_object_again_does_not_read_it()
+    {
+        using var document = Document("<< /Title (S) /Parent 6 0 R >>", "<< /Broken (");
+        var before = document.Diagnostics.Count;
+
+        document.RemoveObject(new PdfObjectId(8, 0));
+        document.RemoveObject(new PdfObjectId(8, 0));
+
+        document.Diagnostics.Count.Should().Be(before);
+        using var read = Document("<< /Title (S) /Parent 6 0 R >>", "<< /Broken (");
+        _ = read.GetObject(new PdfObjectId(8, 0));
+        read.Diagnostics.Count.Should().BeGreaterThan(before, "reading it says what is wrong with it");
+    }
+
+    [Fact]
+    public void An_object_taken_out_that_many_items_name_is_looked_up_once()
+    {
+        // Objects of two streams of 17 MB, more than the cache keeps, each named again and again: read each time, the edit is refused.
+        const int Members = 100;
+        const int First = 1000;
+        const int Count = 10 * 2 * Members;
+        var file = new HandWrittenFile(version: "1.5");
+        var at = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R >>"),
+            [4] = file.Object(4, $"<< /Type /Outlines /First {First} 0 R /Last {First + Count - 1} 0 R /Count {Count} >>"),
+        };
+
+        for (var item = 0; item < Count; item++)
+        {
+            var next = item < Count - 1 ? $"/Next {First + item + 1} 0 R" : "";
+            at[First + item] = file.Object(First + item, $"<< /Title (I) /Parent 4 0 R {next} /A << /S /JavaScript /JS {20 + (item % (2 * Members))} 0 R >> >>");
+        }
+
+        at[10] = file.PaddedObjectStream(10, [.. Enumerable.Range(20, Members).Select(number => (number, "(m)"))], 17 * 1024 * 1024);
+        at[11] = file.PaddedObjectStream(11, [.. Enumerable.Range(20 + Members, Members).Select(number => (number, "(m)"))], 17 * 1024 * 1024);
+        file.CompressedCrossReferenceStream(12, First + Count, number => at.TryGetValue(number, out var offset) ? (1, (int)offset, 0) : number is >= 20 and < 20 + (2 * Members) ? (2, 10 + ((number - 20) / Members), (number - 20) % Members) : (0, 0, 0), "/Root 1 0 R");
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(file.Bytes);
+        var items = document.Outline.Items;
+
+        foreach (var number in Enumerable.Range(20, 2 * Members))
+        {
+            document.RemoveObject(new PdfObjectId(number, 0));
+        }
+
+        document.SetOutline(new PdfOutline(items.Select(item => new PdfOutlineItem("New", item.Target))));
+
+        document.PendingReport.Entries.Should().HaveCount(Count).And.OnlyContain(entry => entry.Code == PdfOperationCode.OutlineActionDropped);
+    }
+
+    [Fact]
+    public void An_object_changed_is_not_one_taken_out()
+    {
+        using var document = Document("<< /Title (S) /Parent 6 0 R /A << /S /JavaScript /JS 8 0 R >> >>", "(code)");
+        var target = document.Outline.Items[0].Target;
+        document.SetObject(new PdfObjectId(8, 0), PdfString.FromText("other code"));
+
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("New", target)]));
+
+        document.Outline.Items[0].Target.Should().BeOfType<PdfOtherTarget>();
+        document.PendingReport.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void What_edits_left_is_known_once_later_ones_are_undone()
+    {
+        using var document = Document("<< /Title (S) /Parent 6 0 R /A << /S /JavaScript /JS 8 0 R >> >>", "(code)");
+        var outline = document.Outline;
+        document.SetObject(new PdfObjectId(99, 0), PdfString.FromText("given"));
+        document.RemoveObject(new PdfObjectId(99, 0));
+        document.SetOutline(outline.Replace(0, outline.Items[0] with { Title = "Other" }));
+
+        document.RestoreChanges(document.MarkChanges());
+
+        document.IsTakenOut(new PdfObjectId(99, 0)).Should().BeTrue();
+        document.HoldsItsAction(new PdfObjectId(7, 0)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void An_action_of_another_document_is_not_the_item_s_own_though_its_numbers_are()
+    {
+        using var other = Document("<< /Title (S) /Parent 6 0 R /A 8 0 R >>", "<< /S /Named /N /NextPage >>");
+        using var document = Document("<< /Title (S) /Parent 6 0 R /A 8 0 R >>", "<< /S /Named /N /Print >>");
+        var outline = document.Outline;
+
+        document.SetOutline(outline.Replace(0, outline.Items[0] with { Target = other.Outline.Items[0].Target }));
+
+        document.Outline.Items[0].Target.Should().BeNull();
+        document.PendingReport.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.OutlineActionDropped);
+    }
+
+    [Theory]
+    [InlineData("<< /S /Named /N /Print >>")]
+    [InlineData("9 0 R")]
+    public void Items_that_trade_their_actions_run_each_other_s(string first)
+    {
+        using var document = Document(
+            $"<< /Title (A) /Parent 6 0 R /Next 8 0 R /A {first} >>",
+            "<< /Title (B) /Parent 6 0 R /Prev 7 0 R /A << /S /Named /N /NextPage >> >>",
+            "<< /S /Named /N /Print >>");
+        var items = document.Outline.Items;
+
+        document.SetOutline(new PdfOutline([items[0] with { Target = items[1].Target }, items[1] with { Target = items[0].Target }]));
+
+        document.Outline.Items.Select(item => ((PdfOtherTarget)item.Target!).Action.GetName(PdfName.Get("N"))!.Value).Should().Equal("NextPage", "Print");
+    }
+
+    [Fact]
+    public void An_action_an_edit_put_in_place_gives_way_to_the_first_though_a_later_edit_kept_it()
+    {
+        using var document = Document("<< /Title (S) /Parent 6 0 R /A << /S /Named /N /Print >> >>");
+        var outline = document.Outline;
+        var hide = new PdfDictionary();
+        hide.Set(PdfName.Get("S"), PdfName.Get("Hide"));
+        var item = ((PdfDictionary)document.GetObject(new PdfObjectId(7, 0))).Clone();
+        item.Set(A, hide);
+        document.SetObject(new PdfObjectId(7, 0), item);
+        var changed = document.Outline;
+        document.SetOutline(changed.Replace(0, changed.Items[0] with { Title = "Other" }));
+
+        document.SetOutline(outline);
+
+        document.Outline.Items[0].Target.Should().BeOfType<PdfOtherTarget>().Which.Action.GetName(PdfName.Get("S"))!.Value.Should().Be("Named");
+    }
+
+    [Fact]
+    public void An_item_placed_twice_keeps_its_action_in_both_places_whatever_was_taken_out_since()
+    {
+        using var document = Document("<< /Title (S) /Parent 6 0 R /A << /S /JavaScript /JS 8 0 R >> >>", "(code)");
+        var item = document.Outline.Items[0];
+        document.SetOutline(new PdfOutline([item, item]));
+        var outline = document.Outline;
+        document.RemoveObject(new PdfObjectId(8, 0));
+
+        document.SetOutline(outline.Replace(0, outline.Items[0] with { Title = "Other" }));
+        document.SetOutline(outline.Replace(1, outline.Items[1] with { Title = "Another" }));
+
+        document.Outline.Items.Should().OnlyContain(placed => placed.Target is PdfOtherTarget);
+        document.PendingReport.Entries.Should().BeEmpty();
+    }
+
     [Fact]
     public void An_action_found_wanting_says_nothing_of_the_next()
     {
@@ -965,6 +1315,31 @@ public class SetOutlineTests
             PdfReaderOptions.Default,
             "/Outlines 6 0 R",
             [string.Create(CultureInfo.InvariantCulture, $"<< /Type /Outlines /First 7 0 R /Last {7 + last} 0 R /Count {top} >>"), .. items]);
+    }
+
+    private static string Named(IEnumerable<int> numbers) => string.Join(' ', numbers.Select(number => $"{number} 0 R"));
+
+    /// <summary>
+    /// Opens a document of two items, the first running an action that holds <paramref name="action"/>, with object 7 and, from
+    /// 20 to 47, objects that take turns between two object streams of 17 MB, each decoded again whenever the other was.
+    /// </summary>
+    private static PdfDocument Heavy(string action)
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var at = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R >>"),
+            [4] = file.Object(4, "<< /Type /Outlines /First 5 0 R /Last 6 0 R /Count 2 >>"),
+            [5] = file.Object(5, $"<< /Title (A) /Parent 4 0 R /Next 6 0 R /A << /S /JavaScript {action} >> >>"),
+            [6] = file.Object(6, "<< /Title (B) /Parent 4 0 R /Prev 5 0 R >>"),
+            [7] = file.Object(7, "(code)"),
+            [10] = file.PaddedObjectStream(10, [.. Enumerable.Range(0, 14).Select(member => (20 + (2 * member), "(m)"))], 17 * 1024 * 1024),
+            [11] = file.PaddedObjectStream(11, [.. Enumerable.Range(0, 14).Select(member => (21 + (2 * member), "(m)"))], 17 * 1024 * 1024),
+        };
+        file.CompressedCrossReferenceStream(12, 48, number => at.TryGetValue(number, out var offset) ? (1, (int)offset, 0) : number is >= 20 ? (2, 10 + (number % 2), (number - 20) / 2) : (0, 0, 0), "/Root 1 0 R");
+        return new PdfReader().Open(file.Bytes);
     }
 
     private static PdfDocument Open(PdfReaderOptions options, string entries, params string[] objects) => new PdfReader(options).Open(Bytes(entries, objects));
