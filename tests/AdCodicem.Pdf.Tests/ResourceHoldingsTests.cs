@@ -175,7 +175,7 @@ public class ResourceHoldingsTests
     }
 
     [Fact]
-    public void What_was_pruned_is_let_go_once_written_or_with_its_page()
+    public void What_was_pruned_is_let_go_with_its_page()
     {
         var holdings = Holdings();
         var resources = Entries(Entries(PdfInteger.Zero), "ExtGState");
@@ -188,12 +188,11 @@ public class ResourceHoldingsTests
 
         holdings.PrunedOf(default).Should().BeNull("a font written direct has no number to be written under");
         holdings.PrunedOf(new PdfObjectId(1, 0)).Should().NotBeNull().And.BeEmpty();
-        holdings.Written(new PdfObjectId(1, 0));
-        holdings.PrunedOf(new PdfObjectId(1, 0)).Should().BeNull();
         holdings.PrunedOf(new PdfObjectId(2, 0)).Should().NotBeNull();
 
         holdings.BeginPage();
 
+        holdings.PrunedOf(new PdfObjectId(1, 0)).Should().BeNull();
         holdings.PrunedOf(new PdfObjectId(2, 0)).Should().BeNull();
     }
 

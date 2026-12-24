@@ -162,9 +162,6 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     /// </summary>
     public PdfDictionary? PrunedOf(PdfObjectId id) => _holdings?.PrunedOf(id);
 
-    /// <summary>Records that object <paramref name="id"/> is written, or stands for one written already.</summary>
-    public void Written(PdfObjectId id) => _holdings?.Written(id);
-
     /// <summary>Follows what is kept until nothing more is: a name that reaches further, met late, keeps entries of holders scanned before.</summary>
     private void Follow()
     {

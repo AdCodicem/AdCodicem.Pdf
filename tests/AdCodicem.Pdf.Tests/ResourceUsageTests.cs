@@ -926,6 +926,82 @@ public class ResourceUsageTests
     }
 
     [Fact]
+    public void Content_whose_filters_a_limit_ends_keeps_every_resource_and_is_reported()
+    {
+        var encoded = Convert.ToHexString(Encoding.ASCII.GetBytes(Convert.ToHexString("/A 1 Tf"u8) + ">")) + ">";
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxFilterChainLength = 1 } }).Open(Builder(
+            Catalog,
+            Tree,
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 4 0 R /Resources << /Font << /A 5 0 R /B 5 0 R >> >> >>",
+            Stream("/Filter [/ASCIIHexDecode /ASCIIHexDecode]", encoded),
+            Font).BuildClassic(rootNumber: 1));
+
+        using var extracted = Extract(document, out var report);
+
+        report.Count(PdfOperationCode.ResourcesKept).Should().Be(1);
+        Names(Resources(extracted)).Should().Be("Font/A Font/B");
+    }
+
+    [Fact]
+    public void Forms_equal_once_pruned_are_written_once_though_one_was_written_before()
+    {
+        // Forms 12 and 13 draw the equal forms 10 and 11; the page names 10 itself, which is then written before 12 is compared.
+        const string Entries = "/Type /XObject /Subtype /Form /BBox [0 0 1 1]";
+        const string Stamp = "<< /Type /Annot /Subtype /Stamp /Rect [0 0 1 1] /AP << /N {0} 0 R >> >>";
+        const string Page = "/Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 5 0 R /Resources << >>";
+        var builder = new TestPdfBuilder().WithObject(1, Catalog)
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+            .WithObject(3, $"<< {Page} /X 10 0 R /Annots [14 0 R] >>")
+            .WithObject(4, $"<< {Page} /Annots [15 0 R] >>")
+            .WithObject(5, Stream("", "q Q"))
+            .WithObject(6, Font)
+            .WithObject(10, Form("/A 1 Tf", "/Font << /A 6 0 R /B 6 0 R >>"))
+            .WithObject(11, Form("/A 1 Tf", "/Font << /A 6 0 R /B 6 0 R >>"))
+            .WithObject(12, Stream(Entries + " /Resources << /XObject << /F 10 0 R >> >>", "/F Do"))
+            .WithObject(13, Stream(Entries + " /Resources << /XObject << /F 11 0 R >> >>", "/F Do"))
+            .WithObject(14, Stamp.Replace("{0}", "12", StringComparison.Ordinal))
+            .WithObject(15, Stamp.Replace("{0}", "13", StringComparison.Ordinal));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        using var extracted = Extract(document);
+
+        Drawn(0).Should().Be(Drawn(1));
+
+        PdfObjectId Drawn(int page) => ((PdfReference)((PdfDictionary)extracted.Pages[(PdfPageIndex)page].Dictionary.GetArray(PdfName.Annots)!.Resolved(0))
+            .GetDictionary(PdfName.Get("AP"))!.GetRaw(PdfName.Get("N"))!).Id;
+    }
+
+    [Fact]
+    public void An_object_its_stream_lacks_costs_nothing_each_time_it_is_loaded()
+    {
+        // Eight pages each name object 20, which the object stream's header does not, after 21, a hundred kilobytes long, and
+        // enough objects of their own for the cache to let both go.
+        const int Pages = 8;
+        var builder = new TestPdfBuilder().WithObject(1, Catalog)
+            .WithObject(2, $"<< /Type /Pages /Count {Pages} /Kids [{string.Join(' ', Enumerable.Range(1_000, Pages).Select(i => $"{i} 0 R"))}] >>")
+            .WithObject(5, Stream("", "/A 1 Tf")).WithObject(6, Font)
+            .WithObject(20, "<< /S /Transparency >>").WithObject(21, $"({new string('x', 100_000)})");
+
+        for (var page = 0; page < Pages; page++)
+        {
+            var own = Enumerable.Range(100 + (page * 80), 80).ToArray();
+            builder.WithObject(1_000 + page, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 5 0 R /Group 20 0 R /Big 21 0 R /V [{string.Join(' ', own.Select(i => $"{i} 0 R"))}] /Resources << /Font << /A 6 0 R /B 6 0 R >> >> >>");
+
+            foreach (var number in own)
+            {
+                builder.WithObject(number, $"({number})");
+            }
+        }
+
+        var file = builder.BuildWithXRefStream(1, [20, 21], header => header.Replace("20 0", "99 0", StringComparison.Ordinal));
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = new PdfReaderLimits { MaxContentCheckLength = 2_000_000 } }).Open(file);
+
+        using var extracted = Extract(document, out var report);
+
+        report.Count(PdfOperationCode.ResourcesKept).Should().Be(0);
+    }
+
+    [Fact]
     public void A_page_another_part_copies_is_read_as_one_the_copy_writes()
     {
         using var document = Two("/Contents [6 0 R 4 0 R]");

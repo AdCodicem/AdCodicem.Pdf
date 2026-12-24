@@ -93,7 +93,10 @@ internal sealed class ResourceHoldings(Func<int> tables, Action<string> full)
 
     private Dictionary<(PdfName Name, PdfObjectId Id, PdfDictionary? Direct), Category> _listedBefore = [];
 
-    /// <summary>What the holders the page led to are written with, until they are, or the next page is begun.</summary>
+    /// <summary>
+    /// What the holders the page led to are written with, until the next page is begun: kept once they are written, as an object
+    /// that refers to one is compared by what it leads to as written.
+    /// </summary>
     private readonly Dictionary<PdfObjectId, PdfDictionary> _pruned = [];
 
     /// <summary>The direct values left to measure.</summary>
@@ -326,9 +329,6 @@ internal sealed class ResourceHoldings(Func<int> tables, Action<string> full)
     /// it has: an object pruned for an earlier page and not written then is written whole.
     /// </summary>
     public PdfDictionary? PrunedOf(PdfObjectId id) => _pruned.GetValueOrDefault(id);
-
-    /// <summary>Lets go of what object <paramref name="id"/> was to be written with: it is written.</summary>
-    public void Written(PdfObjectId id) => _ = _pruned.Remove(id);
 
     /// <summary>
     /// Gives what writing <paramref name="value"/> weighs and what it takes in memory, what it holds direct included.

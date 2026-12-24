@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -66,7 +67,7 @@ public class ResourceUsageBoundTests
             "pieces" => (null, "", $"/Contents [{references}]", $"S:{wide}", "S:q Q"),
             "glyphs" => ("/T 1 Tf", $"/Font << /T << /Subtype /Type3 /CharProcs << {named} >> >> >>", "", $"S:{wide}", "S:q Q"),
             "appearances" => ("q Q", "", $"/Annots [<< /Subtype /Stamp /Rect [0 0 1 1] /AP << /N << {entries} >> {named} >> >>]", "F:q Q", "F:q Q"),
-            _ => ("q Q", $"/Vendor [{string.Join(' ', Enumerable.Range(16, Many - 6).Select(i => $"{i} 0 R"))}] /ExtGState << {entries} >> /Pattern 11 0 R /Shading 12 0 R /XObject 13 0 R /Font 14 0 R /Properties 15 0 R", "", "null", "<< /A 1 >>"),
+            _ => ("q Q", $"/ExtGState << {entries} >> /Pattern 11 0 R /Shading 12 0 R /XObject 13 0 R /Font 14 0 R /Properties 15 0 R /Vendor [{string.Join(' ', Enumerable.Range(16, Many - 6).Select(i => $"{i} 0 R"))}]", "", "null", "<< /A 1 >>"),
         };
         var objects = new string[First - 5 + Many];
         Array.Fill(objects, other);
@@ -132,6 +133,61 @@ public class ResourceUsageBoundTests
         var report = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]).Report;
 
         report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept).Which.Message.Should().Contain("MaxContentCheckLength");
+    }
+
+    [Fact]
+    public void The_filters_of_content_met_past_the_bound_are_not_read_ahead_of_the_copy()
+    {
+        // The filters and the fonts each hold a name of their own damaged: the copy meets the fonts first.
+        using var document = Open(Bodies(null, "/Font 7 0 R", "/Contents 6 0 R", Font, "<< /Length 4 /Filter 8 0 R >>\nstream\n2F41\nendstream", "<< /A 5 0 R /Bad#zz 1 >>", "[/ASCIIHexDecode << /Worse#zz 1 >>]"), 1);
+
+        _ = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        document.Diagnostics.Select(entry => entry.Message).Where(message => message.Contains("#23zz", StringComparison.Ordinal)).Should().SatisfyRespectively(
+            first => first.Should().Contain("Bad"),
+            second => second.Should().Contain("Worse"));
+    }
+
+    [Fact]
+    public void Names_are_not_read_past_the_bound()
+    {
+        // Ten thousand names too long for the buffer on the stack, each a string once read: the first alone fit in the bound.
+        const int Names = 10_000;
+        const int Length = 1_000;
+        var data = string.Concat(Enumerable.Repeat("/" + new string('x', Length - 1), Names));
+        using var document = Open(Bodies(null, "/Font << /A 5 0 R >>", "/Contents 6 0 R", Font, "S:" + data), data.Length + 10_000);
+        var output = new MemoryStream(2 * data.Length);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var report = document.Pages.Extract(output, [(PdfPageIndex)0]).Report;
+
+        report.Count(PdfOperationCode.ResourcesKept).Should().Be(1);
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan((3L * data.Length) / 2, "the names left would take twice what the data does");
+    }
+
+    /// <summary>Content in pieces that each cut a name: every resource is kept, listed again for none of them.</summary>
+    [Collection(TimingCollection.Name)]
+    public class Budgets
+    {
+        [Fact]
+        public void Pieces_that_each_cut_a_name_list_what_is_kept_once()
+        {
+            var names = string.Concat(Enumerable.Range(0, 100_000).Select(i => string.Create(CultureInfo.InvariantCulture, $"/F{i} 5 0 R ")));
+            var pieces = string.Concat(Enumerable.Repeat("6 0 R ", 20_000));
+
+            var whole = Time("a b");
+            var cut = Time("a/b");
+
+            cut.Should().BeLessThan((3 * whole) + TimeSpan.FromSeconds(1));
+
+            TimeSpan Time(string piece)
+            {
+                using var document = Open(Bodies(null, $"/Font << {names} >>", $"/Contents [{pieces}]", Font, "S:" + piece), null);
+                var started = Stopwatch.GetTimestamp();
+                _ = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+                return Stopwatch.GetElapsedTime(started);
+            }
+        }
     }
 
     [Fact]

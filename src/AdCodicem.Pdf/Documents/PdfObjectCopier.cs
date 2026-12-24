@@ -785,7 +785,6 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         {
             if (_index.TryGetValue(key, out mapped))
             {
-                Resources?.Written(id);
                 _targets.Add(id, mapped);
                 return true;
             }
@@ -875,11 +874,6 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             _monitor.Monitor.Check();
             _shared = item.Shared;
             var value = item.Direct ?? ReadPruned(item.Source);
-
-            if (item.Direct is null)
-            {
-                Resources?.Written(item.Source);
-            }
 
             switch (value)
             {

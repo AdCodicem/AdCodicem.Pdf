@@ -508,8 +508,6 @@ internal sealed partial class PdfFileReader
                 }
                 else if (!parser.TryReadIndirectObject(out var found, out parsed))
                 {
-                    CountParsed(parser.Position, dataLength: 0);
-
                     // An object header the window's edge cut is read again in a larger one; anything else
                     // that is not an object header is not the object.
                     if (!parser.IsTruncated || !cut)
