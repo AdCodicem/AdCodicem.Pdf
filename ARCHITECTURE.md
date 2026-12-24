@@ -205,7 +205,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   `packaging/container/Dockerfile`, which Renovate moves, its release never. Grype (Apache-2.0) scans the image, in its
   own image, pinned by digest (`container-image-check.sh`); nothing of Grype is distributed.
 - **The release tooling and the documentation site** are npm packages pinned by `package-lock.json` and installed
-  with `npm ci --ignore-scripts`. GitHub Actions are pinned by commit SHA.
+  with `npm ci --ignore-scripts`. GitHub Actions are pinned by commit SHA. The pre-commit hooks are pinned by tag, and
+  commitlint, the one from npm, by exact version, without a lock: it runs where a commit is written, never in a release.
 - **Updates come from Renovate**, self-hosted, configured in `renovate.json`: a version is proposed once it has been
   public for seven days, grouped by ecosystem, and a major is left to a person
   ([ADR 55](docs/adr/0055-renovate-replaces-dependabot-for-dependency-updates.md)). Dependabot raises security alerts
