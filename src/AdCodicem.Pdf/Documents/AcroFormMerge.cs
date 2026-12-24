@@ -1720,7 +1720,8 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
         foreach (var key in FieldKeys)
         {
-            if (key != PdfName.Kids && source.GetRaw(key) is { } value)
+            // A signature's value is left out where the widget is written, and reported as this field's.
+            if (key != PdfName.Kids && source.GetRaw(key) is { } value && !(key == V && part.Copier.LeavesSignatureOut(source)))
             {
                 field.Set(key, value);
             }

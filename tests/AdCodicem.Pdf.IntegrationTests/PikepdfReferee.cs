@@ -180,6 +180,15 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
     }
 
     /// <summary>
+    /// Gives how many signature dictionaries the objects of each document hold, whatever reaches them.
+    /// </summary>
+    public async Task<IReadOnlyList<int>> SignatureDictionariesAsync(params IReadOnlyList<string> paths)
+    {
+        using var answer = await RunAsync(["signature-dictionaries", .. paths.Select(container.Map)]).ConfigureAwait(false);
+        return Numbers(answer.RootElement.GetProperty("documents"));
+    }
+
+    /// <summary>
     /// Reads each document's links to another file — the page each is on, the file, and the name it opens there — and the page
     /// each name of the document's own name tree opens, as qpdf resolves them, with how many problems and warnings it has.
     /// </summary>

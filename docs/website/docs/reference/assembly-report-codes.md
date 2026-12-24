@@ -96,7 +96,7 @@ unsigned, and copies a certified document's only when
 
 | Code | Raised when |
 |---|---|
-| `assembly.signature-not-carried` | A signature field of a part, or a signature widget its pages hold that the form does not reach, held a value, which the copy leaves out; one entry per field or widget ([`SignatureNotCarried`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SignatureNotCarried)) |
+| `assembly.signature-not-carried` | A signature field of a part, a signature widget its pages hold that the form does not reach, or a field only an action names, held a value, which the copy leaves out; one entry per field or widget ([`SignatureNotCarried`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SignatureNotCarried)) |
 | `assembly.certification-voided` | A certified part was copied because the caller insisted: its certification does not survive ([`CertificationVoided`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_CertificationVoided)) |
 | `assembly.signature-material-dropped` | The catalog's `/DSS` or `/Legal` belonged to signatures no longer carried, and was left out ([`SignatureMaterialDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SignatureMaterialDropped)) |
 | `assembly.portfolio-cover-only` | A part was a portfolio: its cover pages are carried, its members not unpacked ([`PortfolioCoverOnly`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioCoverOnly)) |

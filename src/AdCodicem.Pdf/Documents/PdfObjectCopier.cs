@@ -80,6 +80,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     private static readonly PdfName FT = PdfName.Get("FT");
     private static readonly PdfName Sig = PdfName.Get("Sig");
     private static readonly PdfName V = PdfName.Get("V");
+    private static readonly PdfName ByteRange = PdfName.Get("ByteRange");
+    private static readonly PdfName DocTimeStamp = PdfName.Get("DocTimeStamp");
+    private static readonly PdfName Widget = PdfName.Get("Widget");
 
     private readonly PdfDocument _document;
     private readonly PdfFileReader _reader;
@@ -117,6 +120,37 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
     /// <summary>The entries replaced in dictionaries of the source when they are written (<see cref="Replace"/>).</summary>
     private readonly Dictionary<PdfObjectId, Dictionary<PdfName, PdfObject?>> _replaced = [];
+
+    /// <summary>The signatures written direct the policy reports that the copy did not meet yet (<see cref="ExpectDirectSignatures"/>).</summary>
+    private int _directSignatures;
+
+    /// <summary>What a field's type says of its value.</summary>
+    private enum FieldType
+    {
+        /// <summary>No field gives one.</summary>
+        None,
+
+        /// <summary><c>/Sig</c>.</summary>
+        Signature,
+
+        /// <summary>Any other.</summary>
+        Other,
+    }
+
+    /// <summary>Where the references read for the fields' values and types end.</summary>
+    private readonly ChainEnds _ends = new();
+
+    /// <summary>The type each field climbed through gives those under it (<see cref="FieldTypeOf"/>).</summary>
+    private readonly Dictionary<PdfObjectId, FieldType> _fieldTypes = [];
+
+    /// <summary>The name each object a <c>/Type</c> or a <c>/Subtype</c> names is, or <see cref="PdfNull"/> where it is none.</summary>
+    private readonly Dictionary<PdfObjectId, PdfObject> _names = [];
+
+    /// <summary>The type each object an <c>/FT</c> names is.</summary>
+    private readonly Dictionary<PdfObjectId, FieldType> _typeObjects = [];
+
+    /// <summary>Whether each object a <c>/V</c> names is a signature dictionary.</summary>
+    private readonly Dictionary<PdfObjectId, bool> _signatureValues = [];
 
     private readonly Queue<Item> _queue = new();
 
@@ -205,6 +239,20 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
     /// <summary>Gets the pages of the source the copy writes, by their numbers.</summary>
     public IReadOnlyCollection<PdfObjectId> SourcePages => _pages.Keys;
+
+    /// <summary>
+    /// Gets the signature fields and widgets whose value the copy left out though the search of the part's signatures did not
+    /// find them, each by the object it is, null for one written direct: a field an action alone names, which is not of the
+    /// form (ISO 32000-1, 12.7.2).
+    /// </summary>
+    public List<PdfObjectId?> SignaturesLeftOut { get; } = [];
+
+    /// <summary>
+    /// Says how many of the signatures found for the part are written direct in a widget written direct: so many the copy
+    /// leaves out that <see cref="SignaturesLeftOut"/> does not tell, the policy reporting them.
+    /// </summary>
+    /// <param name="count">How many.</param>
+    public void ExpectDirectSignatures(int count) => _directSignatures = count;
 
     /// <summary>Gets how many pages of the source that are not copied were referred to, each reference written as nothing.</summary>
     public int DroppedPageReferences => _droppedPages.Count;
@@ -509,7 +557,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             if (source is PdfDictionary dictionary)
             {
                 var into = (PdfDictionary)target;
-                var signature = !InPlace && HoldsSignatureValue(dictionary);
+                var signature = LeavesValueOut(dictionary);
 
                 if (_structureKeys is not null && HoldsStructureKey(dictionary))
                 {
@@ -861,7 +909,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
                         _shared = false;
                     }
 
-                    var replaced = Replaced(rewritten, item.Direct is null && _replaced.Remove(item.Source, out var given) ? given : null);
+                    var replaced = Replaced(rewritten, item.Direct is null ? item.Source : null, item.Direct is null && _replaced.Remove(item.Source, out var given) ? given : null);
 
                     if (replaced.Length > 0)
                     {
@@ -886,7 +934,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// is a popup whose markup the copy has given its number; no signature value; and its keys into the parent tree mapped or
     /// left out, unless the caller gives them.
     /// </summary>
-    private ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> Replaced(PdfDictionary dictionary, Dictionary<PdfName, PdfObject?>? given)
+    private ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> Replaced(PdfDictionary dictionary, PdfObjectId? id, Dictionary<PdfName, PdfObject?>? given)
     {
         if (given is null)
         {
@@ -902,7 +950,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
                     _targets.TryGetValue(markup.Id, out var written) ? Own(written) : null);
             }
 
-            if (!InPlace && HoldsSignatureValue(dictionary))
+            if (LeavesValueOut(dictionary, id))
             {
                 _entries[count++] = new(V, null);
             }
@@ -925,7 +973,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             entries[at++] = new(PdfName.Parent, null);
         }
 
-        if (!given.ContainsKey(V) && !InPlace && HoldsSignatureValue(dictionary))
+        if (!given.ContainsKey(V) && LeavesValueOut(dictionary, id))
         {
             entries[at++] = new(V, null);
         }
@@ -936,26 +984,35 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
     /// <inheritdoc/>
     /// <remarks>
-    /// What only an invalid file writes direct: a signature field's value left out, and the keys into the parent tree mapped
-    /// or left out, of an annotation or a field written in an array of its page or its parent rather than as an object of its
-    /// own (ISO 32000-1, 12.7.4.5 and Table 30). Any other dictionary costs a lookup or three, and is written as it is.
+    /// What only an invalid file writes direct: a signature field's value and a widget's <c>/Parent</c> left out, and the keys
+    /// into the parent tree mapped or left out, of an annotation or a field written in an array of its page or its parent
+    /// rather than as an object of its own (ISO 32000-1, 12.7.4.5 and Table 30). Any other dictionary costs a lookup or three, and is written as it is.
     /// </remarks>
     public KeyValuePair<PdfName, PdfObject?>[]? Replacing(PdfDictionary dictionary)
     {
-        var signature = !InPlace && HoldsSignatureValue(dictionary);
+        var signature = LeavesValueOut(dictionary);
+
+        // As of a widget that is an object of its own (Replaced): a field the form does not give would be written for it.
+        var parent = !InPlace && dictionary.GetRaw(PdfName.Parent) is { } above && Widget.Equals(NameOf(dictionary, PdfName.Subtype)) &&
+            !(above is PdfReference field && _reserved.ContainsKey(_ends.Of(field)));
         var structure = _structureKeys is not null && HoldsStructureKey(dictionary) && _carriedKeys?.Contains(dictionary) != true;
 
-        if (!signature && !structure)
+        if (!signature && !structure && !parent)
         {
             return null;
         }
 
-        var entries = new KeyValuePair<PdfName, PdfObject?>[3];
+        var entries = new KeyValuePair<PdfName, PdfObject?>[4];
         var count = 0;
 
         if (signature)
         {
             entries[count++] = new(V, null);
+        }
+
+        if (parent)
+        {
+            entries[count++] = new(PdfName.Parent, null);
         }
 
         if (structure)
@@ -966,11 +1023,179 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     }
 
     /// <summary>
-    /// Gets a value indicating whether <paramref name="dictionary"/> is a signature field — its own <c>/FT</c> the name
-    /// <c>/Sig</c> — that holds a value, which no copy carries (#928): read from the dictionary alone, nothing resolved.
+    /// Tells whether the value of <paramref name="dictionary"/> is a signature's, which no copy carries (#925, #928, #1014):
+    /// its <c>/V</c>, where its field type, its own or that of a field above it, is <c>/Sig</c>, or where no field gives one and
+    /// the value reads as a signature dictionary. One the search of the part's signatures did not find, as it reaches neither
+    /// the form nor a page's annotation, is told in <see cref="SignaturesLeftOut"/>.
     /// </summary>
-    internal static bool HoldsSignatureValue(PdfDictionary dictionary) =>
-        dictionary.GetRaw(FT) is PdfName type && type == Sig && dictionary.ContainsKey(V);
+    /// <param name="dictionary">The dictionary written.</param>
+    /// <param name="id">The object it is; none for one written direct.</param>
+    private bool LeavesValueOut(PdfDictionary dictionary, PdfObjectId? id = null)
+    {
+        if (InPlace || dictionary.GetRaw(V) is not { } value)
+        {
+            return false;
+        }
+
+        var target = value is PdfReference reference ? _ends.Of(reference) : (PdfObjectId?)null;
+
+        if (target is { } known && _omitted.Contains(known))
+        {
+            // Found by the search, or left out for a field before this one: reported once, and not read again.
+            return true;
+        }
+
+        var type = FieldTypeOf(dictionary);
+
+        if (type == FieldType.Other)
+        {
+            return false;
+        }
+
+        var signature = ReadsAsSignature(value, target);
+
+        if (type == FieldType.None && !signature)
+        {
+            return false;
+        }
+
+        // The search reports a value written direct in a page's widget written direct, which has no number to leave out: any
+        // dictionary in a signature field's.
+        if (type == FieldType.Signature && value is PdfDictionary && id is null && _directSignatures > 0)
+        {
+            _directSignatures--;
+        }
+        else if (signature)
+        {
+            SignaturesLeftOut.Add(id);
+
+            if (target is { } left)
+            {
+                _ = _omitted.Add(left);
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Tells whether <paramref name="field"/>, whose type is its own or that of a field above it, is a signature field whose
+    /// value the copy leaves out: never where the source is kept in place (<see cref="InPlace"/>).
+    /// </summary>
+    public bool LeavesSignatureOut(PdfDictionary field) => !InPlace && FieldTypeOf(field) == FieldType.Signature;
+
+    /// <summary>
+    /// Gives the name <paramref name="dictionary"/> holds under <paramref name="key"/>, <see cref="PdfNull"/> for none: an object many
+    /// dictionaries name is read once, however large it is and however soon the reader's cache lets it go.
+    /// </summary>
+    private PdfObject NameOf(PdfDictionary dictionary, PdfName key)
+    {
+        if (dictionary.GetRaw(key) is not PdfReference reference)
+        {
+            return dictionary.GetRaw(key) as PdfName ?? (PdfObject)PdfNull.Instance;
+        }
+
+        var id = _ends.Of(reference);
+
+        if (!_names.TryGetValue(id, out var name))
+        {
+            name = reference.Resolve() as PdfName ?? (PdfObject)PdfNull.Instance;
+            _names.Add(id, name);
+        }
+
+        return name;
+    }
+
+    /// <summary>
+    /// Tells whether <paramref name="value"/>, the object <paramref name="target"/> when it has a number, is a signature
+    /// dictionary: each object read once.
+    /// </summary>
+    private bool ReadsAsSignature(PdfObject value, PdfObjectId? target)
+    {
+        if (target is { } id && _signatureValues.TryGetValue(id, out var known))
+        {
+            return known;
+        }
+
+        var signature = value.Resolve() is PdfDictionary dictionary &&
+            (dictionary.ContainsKey(ByteRange) || (NameOf(dictionary, PdfName.Type) is PdfName type && (type == Sig || type == DocTimeStamp)));
+
+        if (target is { } read)
+        {
+            _signatureValues.Add(read, signature);
+        }
+
+        return signature;
+    }
+
+    /// <summary>
+    /// Gives the type of <paramref name="field"/>, its own or that of the nearest field above it that has one. Each field
+    /// climbed through is read once for the part; a climb that comes back to one gives <see cref="FieldType.None"/>.
+    /// </summary>
+    private FieldType FieldTypeOf(PdfDictionary field)
+    {
+        List<PdfObjectId>? climbed = null;
+        var type = FieldType.None;
+
+        for (var at = field; at is not null;)
+        {
+            type = OwnFieldType(at);
+
+            if (type != FieldType.None)
+            {
+                break;
+            }
+
+            var above = at.GetRaw(PdfName.Parent);
+
+            if (above is PdfReference reference)
+            {
+                var id = _ends.Of(reference);
+
+                if (_fieldTypes.TryGetValue(id, out type))
+                {
+                    break;
+                }
+
+                _fieldTypes.Add(id, FieldType.None);
+                (climbed ??= []).Add(id);
+            }
+
+            at = above?.Resolve() as PdfDictionary;
+        }
+
+        if (climbed is not null)
+        {
+            foreach (var id in climbed)
+            {
+                _fieldTypes[id] = type;
+            }
+        }
+
+        return type;
+    }
+
+    /// <summary>Gives the type <paramref name="field"/> writes itself, an <c>/FT</c> many fields name read once.</summary>
+    private FieldType OwnFieldType(PdfDictionary field)
+    {
+        if (field.GetRaw(FT) is not PdfReference reference)
+        {
+            return Of(field.GetRaw(FT));
+        }
+
+        var id = _ends.Of(reference);
+
+        if (!_typeObjects.TryGetValue(id, out var type))
+        {
+            type = Of(reference.Resolve());
+            _typeObjects.Add(id, type);
+        }
+
+        return type;
+
+        static FieldType Of(PdfObject? type) =>
+            type is null or PdfNull ? FieldType.None : Sig.Equals(type) ? FieldType.Signature : FieldType.Other;
+    }
 
     /// <summary>Gets a value indicating whether <paramref name="dictionary"/> holds a key into a parent tree.</summary>
     internal static bool HoldsStructureKey(PdfDictionary dictionary) =>

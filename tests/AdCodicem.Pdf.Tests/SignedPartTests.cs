@@ -89,8 +89,8 @@ public partial class SignedPartTests
         "A signature field written direct (Loose) held an approval signature, which the copy leaves out.")]
     [InlineData(
         "<< /FT /Sig /T (Loose) /Kids [<< /T (Kid) /V {0} >>] >>",
-        "A signature field written direct (Loose.Kid) held an approval signature, written direct in a field itself written direct, which ISO 32000 forbids: the copy could not leave it out, and it covers none of the bytes written.")]
-    public void A_signature_value_written_direct_in_a_field_written_direct_is_left_out_where_the_field_writes_its_type(string field, string message)
+        "A signature field written direct (Loose.Kid) held an approval signature, which the copy leaves out.")]
+    public void A_signature_value_written_direct_in_a_field_written_direct_is_left_out(string field, string message)
     {
         using var document = Open(
             $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [{string.Format(CultureInfo.InvariantCulture, field, Signature)}] >> >>",
