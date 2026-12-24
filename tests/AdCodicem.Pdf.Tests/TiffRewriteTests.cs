@@ -188,7 +188,7 @@ public class TiffRewriteTests
         var samples = Enumerable.Range(0, 60_000).Select(value => (ushort)(value * 31)).ToArray();
         var data = Coded(8, Little(samples));
         var bytes = One(data, true, Shorts(Width, 300), Shorts(Height, 200), Shorts(Bits, 16), Shorts(Compression, 8));
-        using var stream = new InflatedStream(() => new ImagePieceStream(new Failing(bytes), Pieces(8, data.Length)));
+        using var stream = new InflatedStream(() => new ImagePieceStream(new Failing(bytes), Pieces(8, data.Length)), long.MaxValue);
 
         FluentActions.Invoking(() => Drained(stream, 4096)).Should().Throw<IOException>().WithMessage("the disk is gone");
     }
@@ -505,7 +505,7 @@ public class TiffRewriteTests
         data = random.Next(4) == 0 ? data[..at] : data;
         var reads = 0;
 
-        using var stream = new InflatedStream(() => new Slow(data, int.MaxValue, () => reads++));
+        using var stream = new InflatedStream(() => new Slow(data, int.MaxValue, () => reads++), long.MaxValue);
         var inflated = Drained(stream, 1 + (split * 100));
 
         inflated.Should().Equal(ByteByByte(data));
@@ -556,7 +556,7 @@ public class TiffRewriteTests
         random.NextBytes(data.AsSpan(data.Length / 2));
         var opened = 0;
 
-        using var stream = new InflatedStream(() => new MemoryStream(opened++ == 0 ? data : []));
+        using var stream = new InflatedStream(() => new MemoryStream(opened++ == 0 ? data : []), long.MaxValue);
 
         Drained(stream, 1000).Length.Should().BeLessThan(200_000);
         opened.Should().Be(2);

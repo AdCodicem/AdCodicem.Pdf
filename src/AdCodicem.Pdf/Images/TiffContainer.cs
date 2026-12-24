@@ -771,7 +771,7 @@ internal sealed class TiffContainer
             {
                 Compression.None => Stored(),
                 Compression.Lzw => new LzwStream(Stored()),
-                _ => new InflatedStream(Stored),
+                _ => new InflatedStream(Stored, made),
             };
 
             return wide ? new WideSampleStream(stream, rows, made, coding.Differenced) : stream;

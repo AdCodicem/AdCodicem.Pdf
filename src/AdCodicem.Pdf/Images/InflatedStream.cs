@@ -15,7 +15,11 @@ namespace AdCodicem.Pdf.Images;
 /// at a time from where that call began. A read that throws is this inflater's last: where the data was read to is not kept.
 /// </remarks>
 /// <param name="open">Opens the compressed data from its start, the same each time.</param>
-internal sealed class InflatedStream(Func<Stream> open) : ForwardStream
+/// <param name="length">
+/// The most bytes to give, past which nothing is decoded: damage a few bytes of samples do not reach would otherwise cost a whole
+/// block, a byte at a time, for each strip of a file made of such.
+/// </param>
+internal sealed class InflatedStream(Func<Stream> open, long length) : ForwardStream
 {
     private const int BlockLength = 32 * 1024;
 
@@ -26,8 +30,8 @@ internal sealed class InflatedStream(Func<Stream> open) : ForwardStream
     private long _decoded;
     private bool _ended;
 
-    /// <summary>Gives the inflater of <paramref name="data"/>, pieces of <paramref name="file"/>, which it does not own.</summary>
-    public static InflatedStream Over(PdfFileSource file, ImagePieces data) => new(() => new ImagePieceStream(file, data));
+    /// <summary>Gives the inflater of <paramref name="data"/>, pieces of <paramref name="file"/>, which it does not own, for <paramref name="length"/> bytes at most.</summary>
+    public static InflatedStream Over(PdfFileSource file, ImagePieces data, long length) => new(() => new ImagePieceStream(file, data), length);
 
     /// <summary>Gives the next bytes the data decodes to, a part of <paramref name="buffer"/> at least; none once it ends, or is damaged.</summary>
     /// <exception cref="IOException">The image file cannot be read.</exception>
@@ -86,6 +90,13 @@ internal sealed class InflatedStream(Func<Stream> open) : ForwardStream
         }
 
         (_at, _end) = (0, 0);
+        var most = (int)Math.Min(BlockLength, length - _decoded);
+
+        if (most == 0)
+        {
+            _ended = true;
+            return false;
+        }
 
         if (_inflater is null && !Open())
         {
@@ -95,12 +106,12 @@ internal sealed class InflatedStream(Func<Stream> open) : ForwardStream
 
         try
         {
-            _end = _inflater!.Read(_block, 0, BlockLength);
+            _end = _inflater!.Read(_block, 0, most);
             _ended = _end == 0;
         }
         catch (InvalidDataException)
         {
-            _end = DecodeToDamage();
+            _end = DecodeToDamage(most);
             _ended = true;
         }
 
@@ -125,10 +136,10 @@ internal sealed class InflatedStream(Func<Stream> open) : ForwardStream
     }
 
     /// <summary>
-    /// Decodes again what the call that found the damage lost, and gives how many bytes that is: none where the file no longer
+    /// Decodes again what the call that found the damage lost, <paramref name="most"/> bytes at most, and gives how many that is: none where the file no longer
     /// decodes as it did, another having changed it since.
     /// </summary>
-    private int DecodeToDamage()
+    private int DecodeToDamage(int most)
     {
         _inflater!.Dispose();
         _inflater = null;
@@ -155,7 +166,7 @@ internal sealed class InflatedStream(Func<Stream> open) : ForwardStream
 
             counting = true;
 
-            while (count < BlockLength)
+            while (count < most)
             {
                 _block[count] = 0;
 

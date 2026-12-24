@@ -551,7 +551,8 @@ internal sealed class PngContainer
     /// <returns>How many bytes of the header were read, and how many bytes the profile has.</returns>
     private (int Header, long Length) Inflate(ImagePieces data, Span<byte> header, CancellationToken cancellationToken)
     {
-        using var inflater = InflatedStream.Over(_file, data);
+        // How long the profile is, its own header says.
+        using var inflater = InflatedStream.Over(_file, data, long.MaxValue);
         var read = 0;
 
         while (read < header.Length && inflater.Read(header[read..]) is > 0 and var count)
