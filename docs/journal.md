@@ -22,6 +22,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   answer: where forgetting it would compile and lose data, the copier has two constructors, or a method with its own name.
 - **Every options type has its builder** ([#1126]), held by a test that finds the types itself.
 - **The batch check** refused any branch based on a group, for the number a commit's subject carries: it accepts it now.
+- **The remote documents** failed two of M07's tests on the night of the first group: one opened an encrypted document, the
+  other expected an outline to go into a document with no catalog, which the tool refuses. The tests were wrong, not the code.
 - **Filed**: [#1202] under M23, no test holding the refusal of a block device.
 
 ## 2026-12-24 — M07's second wave, landed as one group (ADR 71)

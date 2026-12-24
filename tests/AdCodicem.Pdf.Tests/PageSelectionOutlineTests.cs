@@ -147,7 +147,8 @@ public class PageSelectionOutlineTests
     {
         var covered = 0;
 
-        foreach (var path in Corpus.PathsWithFeature("outlines"))
+        // Encrypted documents wait for M16, which reads what their encryption hides.
+        foreach (var path in Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Features.Contains("outlines")))
         {
             using var document = new PdfReader().Open(Corpus.Read(path));
 

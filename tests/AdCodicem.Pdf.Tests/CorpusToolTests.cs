@@ -404,6 +404,14 @@ public class CorpusToolTests
         File.ReadAllText(exported).TrimEnd('\n').Should().Be(document.Outline.ToJson(document.Pages.Labels).ReplaceLineEndings("\n").TrimEnd('\n'), file);
         piped.Output.Should().Be(File.ReadAllText(exported), file);
 
+        if (!Corpus.Get(file).Expect.CatalogRecoverable)
+        {
+            import.ExitCode.Should().Be(ToolExitCode.Unreadable, file);
+            import.Error.Should().Contain("The document has no catalog, which holds its outline", file);
+            File.Exists(output).Should().BeFalse(file);
+            return;
+        }
+
         import.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {import.Error}");
         using var saved = JsonDocument.Parse(import.Output);
         Evaluate(OutlineSchema.Value, saved, file);

@@ -302,10 +302,6 @@ public static class Corpus
     /// <summary>Gets the relative path of every PDF document, for use as test data.</summary>
     public static IReadOnlyList<string> Paths => [.. Documents.Select(document => document.File)];
 
-    /// <summary>Gets the paths of the PDF documents carrying any of the given features.</summary>
-    public static IReadOnlyList<string> PathsWithFeature(params string[] features) =>
-        [.. Documents.Where(document => features.Any(document.Features.Contains)).Select(document => document.File)];
-
     /// <summary>Gets the paths of the PDF documents matching a predicate.</summary>
     public static IReadOnlyList<string> PathsWhere(Func<CorpusDocument, bool> predicate) =>
         [.. Documents.Where(predicate).Select(document => document.File)];

@@ -344,6 +344,24 @@ public class ToolOutlineTests
     }
 
     [Fact]
+    public void A_document_with_no_catalog_is_given_no_outline()
+    {
+        using var directory = new TempDirectory();
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Pages /Count 1 /Kids [2 0 R] >>")
+            .WithObject(2, "<< /Type /Page /Parent 1 0 R /MediaBox [0 0 100 100] >>");
+        var input = ToolRun.WriteFile(directory, builder.BuildClassic(rootNumber: 9), "in.pdf");
+        var json = Json(directory, """{"version":1,"items":[]}""");
+        var output = Path.Combine(directory.Path, "out.pdf");
+
+        var run = ToolRun.Of("outline", input, "import", json, "-o", output);
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Error.Should().StartWith($"adpdf: {input}: The document has no catalog, which holds its outline: it cannot be given one.");
+        File.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
     public void A_document_whose_outline_cannot_be_put_ends_with_the_unreadable_code_and_the_remedy()
     {
         // The input names the last object number there is: an update has none left for the outline's own objects.
