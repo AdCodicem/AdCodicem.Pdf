@@ -8,12 +8,21 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: M07 — Case-file completion (`docs/milestones/M07.md`), opened on 2026-12-23: its thirteen slices
-  are [#1110] to [#1122] and its adversarial review [#1123], beside the debts filed under the
-  [M07 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/8) — [#39], [#925], [#1001], [#1005], [#1014],
-  [#1020], [#1056], [#1058] and [#1059] — and the `help wanted` [#63], [#65], [#66], [#70], [#72], [#81] and [#88]. The
-  maintainer settled its public API that day (ADR 68). The slices run in parallel sessions, whose pull requests carry
-  their own journal entry in their body; this file and the journal follow in one pull request per wave.
+- **Current milestone**: M07 — Case-file completion (`docs/milestones/M07.md`), opened on 2026-12-23. The maintainer settled
+  its public API that day (ADR 68), then its options' builders (ADR 69) and that an invalid state is not written (ADR 70).
+  Its slices run in parallel sessions, whose pull requests carry their own journal entry in their body; this file and the
+  journal follow in one pull request per wave.
+  - **On `main`**: page selection and collation ([#1110]), the splits by ranges, page count and labels ([#1112]) and by
+    bookmark, with the links across parts ([#1113]), outlines and their JSON ([#1115]), the corpus's formats beyond PDF
+    ([#1117]), image pages for JPEG and JPEG 2000 ([#1118]), TIFF ([#1119]) and PNG ([#1120]), and portfolios ([#1121]).
+    One index of the catalog serves all the parts of a split ([#1151]).
+  - **In flight**: pruning ([#1111]) and what it settles for pages inserted in place ([#1130]), the split by size and by
+    separator ([#1114]), the links between pieces ([#1116]), the tool's verbs ([#1122]), and the signature values [#925]
+    and [#1014].
+  - **Left open until the last slice is in**: the builders of M07's own options ([#1126]) and the last bare nulls of the
+    internal code ([#1140]).
+  - Then the adversarial review ([#1123]), in a session of its own, whose triage the maintainer sees first.
+  - `help wanted` under the milestone: [#63], [#65], [#66], [#70], [#72], [#81] and [#88].
 - **Performance comparison** ([#1066], in [#1070], 2026-12-18, the maintainer's request): the comparison benchmarks
   measure merging, splitting, editing in full and incrementally, rewriting and repairing against PdfPig, PDFsharp and
   iText, AdCodicem.Pdf under the JIT and Native AOT, and `adpdf` against qpdf, `mutool`, pdfcpu, pdftk and `pdfunite`, with
@@ -1331,6 +1340,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 | Rebuilding an index by scanning for object headers, each with a comment between its tokens, each object delimited, a medium job | generated, 4 MB, 100,000 headers | 82 ms | 17.8 MB |
 | Parsing one object, a medium job | Word's page dictionary | 6.0 µs | 4.6 KB |
 | Serializing one object, every object of the document in turn | ReportLab's 1000-page journal; Word's invoice | 394 to 448 ns; 349 to 431 ns | 0 B |
+| Splitting into parts of 1, 10 and 100 pages (`SplitBenchmarks`, 2026-12-24) | real ReportLab document, 1000 pages | 24.8, 7.5 and 5.6 ms | 24.7, 4.6 and 2.7 MB |
+| Extracting the same parts one by one | the same | 311, 34.4 and 7.1 ms | 433, 44.8 and 6.1 MB |
+| Making a volume of 100 images, planned and written, metadata kept (`ImagePageBenchmarks`, 2026-12-24) | JPEG files of 80 KB, then of 5 MB | 23 ms, then 833 ms | 10.0 MB for both |
+| The same, metadata stripped | the same | 25 ms, then 783 ms | 10.1 MB for both |
+| Making a page of a PNG file whose data is copied (`PngPageBenchmarks`, 2026-12-24) | generated, 3000 × 2000 | 13 ms | 110 KB |
+| The same, its opacity split off, then interlaced as well | generated, 3000 × 2000, RGBA | 1.6 s, then 2.1 s | 170 KB, then 188 KB |
 
 The gap between the first two rows is the library's promise: opening a document does not read its content. The
 validation rows are slice 3's thirty-eight rules. The first measures the rules alone on a document whose objects the
@@ -1530,13 +1545,11 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 M07 — case-file completion (`docs/milestones/M07.md`), in this order:
 
-1. In parallel: page selection and collation [#1110], pruning [#1111] with [#925] and [#1014], outlines and their JSON
-   [#1115] with [#1001], the corpus's formats beyond PDF [#1117], JPEG and JPEG 2000 pages [#1118], and the debts [#1005],
-   [#1020], [#1056], [#1058] and [#1059]; and, asked by the maintainer that day, a fluent builder for every options type
-   (ADR 69, [#1126]), and no invalid state written (ADR 70, [#1139], [#1140]).
-2. Then the splits [#1112], [#1113] and [#1114], the links between pieces [#1116], TIFF [#1119] and PNG [#1120], and
-   portfolios [#1121].
-3. Then the tool's verbs [#1122] and what is left of [#39], and the review [#1123].
+1. What is in flight above: the split by size, then by separator [#1114]; the signature values [#925] and [#1014], then
+   pruning [#1111] and [#1130]; the tool's verbs [#1122]; the links between pieces [#1116].
+2. The last pull request of [#1140], once pruning is in.
+3. The review [#1123], then what it files under M07.
+4. The closing: the exit criteria, the remote rows on a green `Remote corpus` run, and the `help wanted` issues moved to M08.
 
 M06 — pages and case-file assembly (`docs/milestones/M06.md`), closed on 2026-12-18: its slices [#880] to [#891]; the
 debts filed under it, [#815] and [#869] first, then those of its slices and of the stopped review; the adversarial review
@@ -2792,3 +2805,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1126]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1126
 [#1139]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1139
 [#1140]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1140
+[#1130]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1130
+[#1151]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1151
