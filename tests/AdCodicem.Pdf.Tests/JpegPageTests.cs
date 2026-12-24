@@ -268,6 +268,36 @@ public class JpegPageTests
         made.Matrix.Should().Equal(100, 0, 0, 50, 0, 0);
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(3, true)]
+    [InlineData(4, true)]
+    [InlineData(8, true)]
+    [InlineData(9, true)]
+    [InlineData(2, false)]
+    [InlineData(7, false)]
+    [InlineData(13, false)]
+    public void An_orientation_and_a_unit_of_any_integer_type_are_read(int type, bool read)
+    {
+        foreach (var little in (bool[])[false, true])
+        {
+            // 254 dots a centimeter where the unit is read, 254 an inch where it is not.
+            using var made = ImagePage.Of(ImageFiles.Jpeg(127, 254, 1, ImageFiles.Exif(6, (254, 1), (254, 1), 3, little, type)));
+
+            made.Page.MediaBox.Should().Be(read ? new PdfRectangle(0, 0, 28.3465, 14.1732) : new PdfRectangle(0, 0, 36, 72));
+        }
+    }
+
+    [Theory]
+    [InlineData(8, 0xFFFE)]
+    [InlineData(9, -6)]
+    public void A_negative_orientation_is_none(int type, int orientation)
+    {
+        using var made = ImagePage.Of(ImageFiles.Jpeg(100, 50, 1, ImageFiles.Jfif(1, 72, 72), ImageFiles.Exif(orientation, whole: type)));
+
+        made.Matrix.Should().Equal(100, 0, 0, 50, 0, 0);
+    }
+
     [Fact]
     public void An_orientation_exif_does_not_have_leaves_the_one_before_it()
     {
