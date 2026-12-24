@@ -72,7 +72,7 @@ the whole document, and each measure counts. Past it, the parts left keep every 
 ### Split a batch at its separators
 
 A page is a separator when it is blank by its content: nothing on it can paint, and it has no annotation a viewer may draw. A page
-that shows only spaces, or whose content the file lost or that cannot be read whole, is not blank. **The scan of a blank sheet is an image, so it is
+that shows only spaces, or whose content the file lost or that cannot be read whole, or that a file cut short does not describe whole, is not blank. **The scan of a blank sheet is an image, so it is
 not blank either**: tell such sheets yourself, with what you know of them. The function is asked about each page, in
 order, while `Analyze` runs; it may read the document, and must not edit it. What it throws reaches you as it is.
 

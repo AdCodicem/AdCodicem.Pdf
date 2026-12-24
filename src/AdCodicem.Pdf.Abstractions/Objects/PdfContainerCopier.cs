@@ -71,7 +71,9 @@ internal static class PdfContainerCopier
     /// <summary>Makes an empty writable copy of a container, remembers it, and leaves it to be filled.</summary>
     private static PdfObject Start(PdfObject source, Dictionary<PdfObject, PdfObject> copies, Stack<(PdfObject, PdfObject)> pending)
     {
-        PdfObject copy = source is PdfDictionary dictionary ? new PdfDictionary(dictionary.Count) : new PdfArray(((PdfArray)source).Count);
+        PdfObject copy = source is PdfDictionary dictionary
+            ? new PdfDictionary(dictionary.Count) { IsCut = dictionary.IsCut }
+            : new PdfArray(((PdfArray)source).Count) { IsCut = ((PdfArray)source).IsCut };
         copies.Add(source, copy);
         pending.Push((source, copy));
         return copy;
