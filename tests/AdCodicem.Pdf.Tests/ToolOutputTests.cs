@@ -69,6 +69,24 @@ public class ToolOutputTests
     }
 
     [Fact]
+    public void The_standard_output_is_only_written_to()
+    {
+        using var system = new MemoryStream();
+        using var output = new StandardOutput(system);
+
+        (output.CanWrite, output.CanRead, output.CanSeek).Should().Be((true, false, false));
+
+        foreach (var refused in (Action[])
+            [
+                () => _ = output.Length, () => _ = output.Position, () => output.Position = 0, () => output.SetLength(0),
+                () => output.Seek(0, SeekOrigin.Begin), () => output.ReadAtLeast(new byte[1], 1),
+            ])
+        {
+            refused.Should().Throw<NotSupportedException>();
+        }
+    }
+
+    [Fact]
     public void A_name_as_long_as_a_file_system_takes_is_written()
     {
         using var directory = new TempDirectory();

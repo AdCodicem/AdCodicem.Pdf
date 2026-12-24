@@ -88,11 +88,9 @@ internal sealed class CollateCommand(IDocumentOpener opener, Func<PdfAssemblyOpt
         writer.WriteString("$schema", SchemaUri);
         writer.WriteStartObject("order");
 
+        // OrderOf gives no sequential order.
         switch (state.Order)
         {
-            case PdfSequentialPageOrder:
-                writer.WriteString("kind", "sequential");
-                break;
             case PdfCollatedPageOrder collated:
                 writer.WriteString("kind", "collate");
                 writer.WriteNumber("groupSize", collated.GroupSize);
