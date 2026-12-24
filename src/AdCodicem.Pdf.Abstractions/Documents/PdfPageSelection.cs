@@ -23,13 +23,15 @@ namespace AdCodicem.Pdf.Documents;
 /// <item><description><c>label:iv</c>, <c>label:iv..xii</c>: the first page that shows a label
 /// (<see cref="IPdfPageCollection.Labels"/>), or the run from it to the next page that shows the second label — to the
 /// first page that shows it, backward, where none follows;</description></item>
+/// <item><description><c>outline:Annexes/Exhibit 3</c>: the pages of a bookmark (<see cref="IPdfDocument.Outline"/>), named by
+/// the titles that lead to it, from its page to the page before the next one a bookmark of its level leads to;</description></item>
 /// <item><description><c>:odd</c> and <c>:even</c> after an item keep its pages of odd or even number, counted from 1 in the
 /// document;</description></item>
 /// <item><description><c>!</c> before an item takes its pages out of those the items before it named.</description></item>
 /// </list>
 /// <para>
-/// In a label, a backslash gives the character after it as it is: a comma, a <c>..</c>, or the colon of a final
-/// <c>:odd</c>.
+/// In a label or a title, a backslash gives the character after it as it is: a comma, a <c>..</c> in a label, a <c>/</c> in
+/// a title, or the colon of a final <c>:odd</c>.
 /// </para>
 /// </remarks>
 [CollectionBuilder(typeof(PdfPageSelection), nameof(Create))]
@@ -90,7 +92,7 @@ public sealed class PdfPageSelection : IEquatable<PdfPageSelection>
     /// <returns>The pages, each once, where it is first named: at most the document's.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An item names a page the document does not have.</exception>
-    /// <exception cref="ArgumentException">An item names a label no page shows.</exception>
+    /// <exception cref="ArgumentException">An item names a label no page shows, or a bookmark the outline lacks or that leads to no page.</exception>
     public IReadOnlyList<PdfPageIndex> Resolve(IPdfDocument document) => Resolve(document, out _);
 
     /// <summary>
@@ -102,7 +104,7 @@ public sealed class PdfPageSelection : IEquatable<PdfPageSelection>
     /// <returns>The pages, each once, where it is first named: at most the document's.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An item names a page the document does not have.</exception>
-    /// <exception cref="ArgumentException">An item names a label no page shows.</exception>
+    /// <exception cref="ArgumentException">An item names a label no page shows, or a bookmark the outline lacks or that leads to no page.</exception>
     public IReadOnlyList<PdfPageIndex> Resolve(IPdfDocument document, out PdfPageIndex? repeated)
     {
         ArgumentNullException.ThrowIfNull(document);

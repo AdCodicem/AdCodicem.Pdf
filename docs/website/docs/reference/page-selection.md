@@ -1,6 +1,6 @@
 ---
 title: Page selection
-description: The text that names pages of a document — runs, pages from the end, labels, odd and even, exclusions —, its C# form, and what is refused.
+description: The text that names pages of a document — runs, pages from the end, labels, bookmarks, odd and even, exclusions —, its C# form, and what is refused.
 ---
 
 # Page selection
@@ -16,6 +16,7 @@ selection  = item { "," item }
 item       = [ "!" ] target [ ":" parity ]
 target     = page [ "-" page ]
            | "label:" label [ ".." label ]
+           | "outline:" title { "/" title }
 page       = integer | "z" | "r" integer
 parity     = "odd" | "even"
 ```
@@ -31,16 +32,23 @@ Pages count from 1, and no space is allowed around an item.
 | `3-1`, `z-1` | A run backward: `z-1` is the whole document, reversed |
 | `label:iv` | The first page whose [label](../concepts/pages.md) is `iv` |
 | `label:iv..xii` | From the first page labeled `iv` to the next one labeled `xii`; where none follows, back to the first page labeled `xii` |
+| `outline:Annexes` | From the page the bookmark `Annexes`, of the outline's top level, opens to the page before the next one a bookmark of its level opens, or to the last page |
+| `outline:Annexes/Exhibit 3` | The same for the bookmark `Exhibit 3` under `Annexes`: up to the next bookmark two levels down, under `Annexes` or another, so past the end of `Annexes` where the bookmarks after it have none below them |
 | `1-z:odd`, `1-z:even` | The pages of the item whose number in the document is odd, or even: `6-9:odd` is pages 7 and 9, where qpdf counts places in the range and takes 6 and 8 |
 | `!4`, `!label:iv` | None: takes these pages out of what the items before it named |
 
 Items apply from left to right, so `1-9,!4,4` names page 4 last. An exclusion cannot come first.
 
-A document without labels shows its page numbers, so `label:3` is its page 3. Labels are compared character by
-character, case included.
+A document without labels shows its page numbers, so `label:3` is its page 3. Labels and titles are compared
+character by character, case included. Where two bookmarks have the same titles, the first in the outline is the one named.
+Bookmarks may be in any order: the next one is the next by its page. Those of one level that open
+the same page name the same pages. A bookmark with no title, and those below it, cannot be named. In an outline
+[`MaxOutlineLength`](reader-limits.md) cut, only the bookmarks read are looked for, and the last of a level names the pages
+to the last one of the document.
 
-A backslash in a label gives the character after it as it is. It is needed before a comma, before a `..`, before a final
-`:odd` or `:even` that belongs to the label, before a period that ends the first label of a run, and before a backslash: `label:Annex A\, 1`.
+A backslash in a label or a title gives the character after it as it is. It is needed before a comma, before a final `:odd`
+or `:even` that belongs to the text, and before a backslash; in a label, before a `..` and before a period that ends the
+first label of a run; in a title, before a `/`: `label:Annex A\, 1`, `outline:Terms\, conditions`.
 
 ## The collection expression
 
@@ -54,7 +62,7 @@ PdfPageSelection run = [new PdfPageRange((PdfPageIndex)2, (PdfPageIndex)4)];   /
 PdfPageSelection more = [.. same, 7];                         // the items of another, then page 8
 ```
 
-Labels, parities, exclusions and backward runs are written as text; `[.. PdfPageSelection.Parse("z-1"), 0..2]`
+Labels, bookmarks, parities, exclusions and backward runs are written as text; `[.. PdfPageSelection.Parse("z-1"), 0..2]`
 mixes both.
 
 ## Resolution
@@ -68,4 +76,4 @@ command's `select`, `move`, `insert` and `merge`, where its place would be ambig
 | A text that is no selection | `Parse` throws a [`PdfPageSelectionException`](api/AdCodicem.Pdf.Documents.PdfPageSelectionException.md), whose `Error` gives the position, counted from 0, and the reason; `TryParse` returns false and the same error; the command ends with exit code 2 |
 | A text over 65,536 characters or 10,000 items, or a page number over 2,147,483,647 | The same: no document needs one |
 | A page the document does not have | `ArgumentOutOfRangeException`; exit code 2 |
-| A label no page shows | `ArgumentException`; exit code 2 |
+| A label no page shows, a bookmark the outline does not hold, or one that leads to no page of the document | `ArgumentException`; exit code 2 |
