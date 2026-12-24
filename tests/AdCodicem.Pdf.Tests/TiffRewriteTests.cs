@@ -240,6 +240,19 @@ public class TiffRewriteTests
         Codes(check: false).Should().NotContain(PdfOperationCode.ImageDataTruncated);
     }
 
+    [Fact]
+    public void Samples_that_are_not_compressed_are_not_read_before_the_page_is_written()
+    {
+        // Their file holds them or it does not: there is no damage to look for.
+        using var canceling = new CancellationTokenSource();
+        var bytes = One(new byte[600 * 600 * 2], true, Shorts(Width, 600), Shorts(Height, 600), Shorts(Bits, 16));
+        var file = new CancelingStream(bytes, canceling);
+
+        using var document = ImageDocument.Open(PdfImageSource.FromStream(() => file), PdfImagePageOptions.Default, PdfReaderLimits.Default, TestContext.Current.CancellationToken).Document;
+
+        file.Reads.Should().BeLessThan(12);
+    }
+
     /// <summary>A file whose third read cancels: that of the strip, after those of its header and of its directory.</summary>
     private sealed class CancelingStream(byte[] bytes, CancellationTokenSource canceling) : MemoryStream(bytes)
     {
