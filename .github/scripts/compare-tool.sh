@@ -97,5 +97,6 @@ same outline "$corpus/documents/report/libreoffice-report-fr.pdf" import "$work/
 for by in count=2 labels outline 'ranges=1;z'; do
   same split "${contract[0]}" --by "$by" -o @.zip --json
 done
+same unpack "$corpus/documents/contract/qpdf-portfolio-fr-folders.pdf" -o @.pdf --json
 
 echo "The AOT binary and the dotnet tool agree on $compared runs."

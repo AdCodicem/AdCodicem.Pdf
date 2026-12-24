@@ -16,7 +16,7 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
     {
         var opener = new DocumentOpener();
         static PdfAssembler Assembler(PdfAssemblyOptions options) => new(options);
-        return new ToolApplication([new InfoCommand(opener), new ValidateCommand(opener), new RepairCommand(opener), new PagesCommand(opener), new MergeCommand(opener, Assembler), new CollateCommand(opener, Assembler), new SplitCommand(opener, options => new PdfSplitter(options)), new ImagesCommand(Assembler), new OutlineCommand(opener), new AttachmentsCommand(opener)]);
+        return new ToolApplication([new InfoCommand(opener), new ValidateCommand(opener), new RepairCommand(opener), new PagesCommand(opener), new MergeCommand(opener, Assembler), new CollateCommand(opener, Assembler), new SplitCommand(opener, options => new PdfSplitter(options)), new ImagesCommand(Assembler), new OutlineCommand(opener), new UnpackCommand(opener, options => new PdfUnpacker(options)), new AttachmentsCommand(opener)]);
     }
 
     /// <summary>The tool's version, as the package carries it.</summary>

@@ -170,6 +170,17 @@ ends in `.zip`; no file already there is replaced. `--by outline` starts a part 
 bookmark, and `--by labels` where the page numbering changes its style or its prefix. Keep the parts together, under their
 names: a link from one to another finds it by its name; `--links drop` removes such links. [Split a document](splitting.md) says what each part carries.
 
+## Unpack a portfolio
+
+```bash
+adpdf unpack received.pdf --dry-run
+adpdf unpack received.pdf -o volume.pdf
+```
+
+A portfolio carries files and shows a page asking for a recent reader. `unpack` makes one document of its PDF members, a
+bookmark for each; the others stay attached to it, and the text says why. A signed member's pages lose its signature, so its
+original is attached to them: keep the portfolio received as well. [Unpack a portfolio](portfolios.md) describes the volume.
+
 ## Edit its bookmarks
 
 ```bash

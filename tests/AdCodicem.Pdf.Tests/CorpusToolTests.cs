@@ -21,6 +21,7 @@ public class CorpusToolTests
     private static readonly Lazy<JsonSchema> ImagesSchema = new(() => LoadSchema("adpdf-images-1.json"));
     private static readonly Lazy<JsonSchema> OutlineSchema = new(() => LoadSchema("adpdf-outline-1.json"));
     private static readonly Lazy<JsonSchema> SplitSchema = new(() => LoadSchema("adpdf-split-1.json"));
+    private static readonly Lazy<JsonSchema> UnpackSchema = new(() => LoadSchema("adpdf-unpack-1.json"));
     private static readonly Lazy<JsonSchema> MergeSchema = new(() => LoadSchema("adpdf-merge-1.json"));
     /// <summary>The page every document of the corpus is given by <c>pages insert</c>: Word's tagged invoice, as wide as A4.</summary>
     private const string InsertedInvoice = "documents/invoice/word-invoice-fr.pdf";
@@ -423,6 +424,43 @@ public class CorpusToolTests
     }
 
     [Theory]
+    [InlineData]
+    [InlineData("--title-field", "Numero")]
+    [InlineData("--make-image-pages")]
+    [InlineData("--keep-cover-pages")]
+    [InlineData("--no-limits")]
+    public void Unpack_matches_the_api(params string[] arguments)
+    {
+        using var directory = new TempDirectory();
+        var path = Corpus.PathOf("documents/contract/qpdf-portfolio-fr-folders.pdf");
+        var output = Path.Combine(directory.Path, "volume.pdf");
+
+        var run = ToolRun.Of(["unpack", path, "-o", output, .. arguments, "--json"]);
+        var dry = ToolRun.Of(["unpack", path, "--dry-run", .. arguments, "--json"]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        var unpacker = new PdfUnpacker(options => _ = arguments switch
+        {
+            ["--title-field", var field] => options.TitleFrom(field),
+            ["--make-image-pages"] => options.MakeImagePages(),
+            ["--keep-cover-pages"] => options.KeepCoverPages(),
+            _ => options,
+        });
+        using var document = new PdfReader().Open(path);
+        using var plan = unpacker.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        var written = new MemoryStream();
+        var report = unpacker.Write(plan, written, cancellationToken: TestContext.Current.CancellationToken);
+        File.ReadAllBytes(output).AsSpan().SequenceEqual(written.ToArray()).Should().BeTrue("the tool writes what the unpacker writes");
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(UnpackSchema.Value, json, string.Join(' ', arguments));
+        Reported(json, report);
+        json.RootElement.GetProperty("members").EnumerateArray().Select(member => member.GetProperty("title").GetString()).Should().Equal(plan.Members.Select(member => member.Title));
+        using var planned = JsonDocument.Parse(dry.Output);
+        Evaluate(UnpackSchema.Value, planned, "a dry run");
+        ToolRun.Compact(planned.RootElement.GetProperty("members")).Should().Be(ToolRun.Compact(json.RootElement.GetProperty("members")));
+    }
+
+    [Theory]
     [MemberData(nameof(CarryingDocuments))]
     public void Attachments_lists_extracts_and_removes_the_files_of_every_document_that_carries_some(string file)
     {
@@ -485,6 +523,7 @@ public class CorpusToolTests
     [InlineData("adpdf-images-1.json", ImagesCommand.SchemaUri)]
     [InlineData("adpdf-outline-1.json", OutlineCommand.SchemaUri)]
     [InlineData("adpdf-split-1.json", SplitCommand.SchemaUri)]
+    [InlineData("adpdf-unpack-1.json", UnpackCommand.SchemaUri)]
     [InlineData("adpdf-info-1.json", InfoCommand.SchemaUri)]
     [InlineData("adpdf-repair-1.json", RepairCommand.SchemaUri)]
     [InlineData("adpdf-pages-1.json", PagesCommand.SchemaUri)]
