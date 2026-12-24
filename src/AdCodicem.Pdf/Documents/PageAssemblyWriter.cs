@@ -1022,5 +1022,15 @@ internal static class PageAssemblyWriter
                     $"{copier.DroppedPageReferences} {(copier.DroppedPageReferences == 1 ? "page" : "pages")} not copied {(copier.DroppedPageReferences == 1 ? "was" : "were")} referred to: each reference was written as nothing."),
                 Part: part));
         }
+
+        foreach (var field in copier.SignaturesLeftOut)
+        {
+            entries.Add(new PdfOperationEntry(
+                PdfOperationCode.SignatureNotCarried,
+                $"{(field is { } id ? $"The signature field {id}" : "A signature field written direct")}, which is not of the form, held a signature, which the copy leaves out.",
+                null,
+                field,
+                part));
+        }
     }
 }

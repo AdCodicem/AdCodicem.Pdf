@@ -212,6 +212,15 @@ internal sealed class PartSignaturePolicy
             copier.Replace(widget, V, null);
         }
 
+        var direct = 0;
+
+        foreach (var widget in signatures.Widgets)
+        {
+            direct += widget.Object is null ? 1 : 0;
+        }
+
+        copier.ExpectDirectSignatures(direct);
+
         if (_settings.SignedPart(index) != PdfSignedPartPolicy.AttachOriginal || !signatures.IsSigned)
         {
             return default;
@@ -273,25 +282,23 @@ internal sealed class PartSignaturePolicy
 
         foreach (var field in signatures.Fields)
         {
-            ReportNotCarried(field, "field", attached, firstPage, reported, output);
+            ReportNotCarried(field, attached, firstPage, reported, output);
         }
 
         foreach (var widget in signatures.Widgets)
         {
-            ReportNotCarried(widget, "widget", attached, firstPage, reported, output);
+            ReportNotCarried(widget, attached, firstPage, reported, output);
         }
     }
 
-    /// <summary>Reports that <paramref name="found"/>, a signature of a <paramref name="holder"/>, is not carried.</summary>
-    private static void ReportNotCarried(PartSignatures.Signature found, string holder, bool attached, int firstPage, int? reported, CatalogOutput output)
+    /// <summary>Reports that <paramref name="found"/>, a signature, is not carried.</summary>
+    private static void ReportNotCarried(PartSignatures.Signature found, bool attached, int firstPage, int? reported, CatalogOutput output)
     {
         var name = found.Name is { } text ? $" ({text})" : string.Empty;
         var what = $"{char.ToUpperInvariant(found.Where[0])}{found.Where.AsSpan(1)}{name} held {Describe(found)}";
-        var message = !found.Removed
-            ? $"{what}, written direct in a {holder} itself written direct, which ISO 32000 forbids: the copy could not leave it out, and it covers none of the bytes written."
-            : attached && found.Signed
-                ? string.Create(CultureInfo.InvariantCulture, $"{what}, which the copy leaves out; the part's original file, which the signature covers, is attached to page {firstPage} as an associated file.")
-                : $"{what}, which the copy leaves out.";
+        var message = attached && found.Signed
+            ? string.Create(CultureInfo.InvariantCulture, $"{what}, which the copy leaves out; the part's original file, which the signature covers, is attached to page {firstPage} as an associated file.")
+            : $"{what}, which the copy leaves out.";
         output.Report(PdfOperationCode.SignatureNotCarried, message, reported, id: found.Object);
     }
 

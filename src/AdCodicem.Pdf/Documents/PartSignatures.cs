@@ -16,9 +16,8 @@ namespace AdCodicem.Pdf.Documents;
 /// it is then written as nothing, its field's <c>/V</c> and any other —, one written direct in its field by that field's
 /// <c>/V</c>. A value written direct in a field itself written direct, which ISO 32000 forbids twice — a signature field's
 /// value and a kid are both indirect references (ISO 32000-1, 12.7.3.1 and 12.7.4.5) —, has no object the copy could
-/// rebuild: the copy leaves it out where the field writes its own <c>/FT</c> as the name <c>/Sig</c>, as it leaves out every
-/// such field's value (<see cref="PdfObjectCopier"/>); where the field inherits its type, the value stays, covering no byte
-/// of the document written, and its entry says so (<see cref="Signature.Removed"/>).
+/// rebuild: the merge of the forms writes no such field, and the copy leaves out the value of every other it meets, its type
+/// its own or inherited, as that of a field an action alone reaches (<see cref="PdfObjectCopier.SignaturesLeftOut"/>).
 /// </para>
 /// <para>
 /// The form's field tree is the document's, found once for every part that gives it (<see cref="Find"/>). The signature
@@ -210,7 +209,6 @@ internal sealed class PartSignatures : SignatureSink
     public override void Take(FoundSignature signature, PdfDictionary dictionary)
     {
         var reads = _search!;
-        var removed = true;
 
         if (signature.Reference is { } reference)
         {
@@ -227,13 +225,8 @@ internal sealed class PartSignatures : SignatureSink
             // The object the chain of references to the field ends at, which the copy writes with the value (#925).
             DirectHolders.Add(field.Target());
         }
-        else
-        {
-            // A direct entry of /Perms goes with the catalog key, which no copy carries; a direct value in a direct field goes
-            // where the field writes its type for the copy to see.
-            removed = !signature.InField || signature.TypedByName;
-        }
 
+        // A direct entry of /Perms goes with the catalog key, which no copy carries; a direct value in a direct field, with it.
         if (signature.Holder is { } holder)
         {
             _ = reads.Known.Add(holder.Target());
@@ -244,7 +237,6 @@ internal sealed class PartSignatures : SignatureSink
             signature.Holder?.Id ?? signature.Reference?.Id,
             SignatureDescriber.KindOf(signature, reads.NameOf(dictionary.GetRaw(PdfName.Type)), reads.NameOf(dictionary.GetRaw(SubFilter))),
             reads.Ranges.IsSigned(dictionary),
-            removed,
             signature.Describe());
 
         if (signature.InField)
@@ -316,8 +308,7 @@ internal sealed class PartSignatures : SignatureSink
             return;
         }
 
-        var removed = true;
-
+        // A direct value in a direct widget, which no object holds, the copier leaves out as it writes the widget.
         if (valueReference is not null)
         {
             WidgetValues.Add(valueId);
@@ -326,11 +317,6 @@ internal sealed class PartSignatures : SignatureSink
         {
             WidgetHolders.Add(id);
         }
-        else
-        {
-            // A direct value in a direct widget, which no object holds: the copy leaves it out where the widget writes its type.
-            removed = PdfObjectCopier.HoldsSignatureValue(annotation);
-        }
 
         var name = annotation.GetRaw(PartialName) is { } partial ? new FieldNameLink(reads.Partial(partial), above.Name) : above.Name;
         Widgets.Add(new Signature(
@@ -338,7 +324,6 @@ internal sealed class PartSignatures : SignatureSink
             id != default ? id : valueReference is null ? null : valueId,
             kind,
             signed,
-            removed,
             id != default ? $"the signature widget {id}" : "a signature widget written direct"));
     }
 
@@ -590,7 +575,6 @@ internal sealed class PartSignatures : SignatureSink
     /// <param name="Object">Its field or widget, when indirect, else its dictionary, when indirect; null otherwise.</param>
     /// <param name="Kind">What it is for.</param>
     /// <param name="Signed">Whether it signed bytes, rather than being a placeholder.</param>
-    /// <param name="Removed">Whether the copy leaves it out: all but a value written direct in a field or widget written direct the copy does not see as one.</param>
     /// <param name="Where">Where it stands, for a message that names no string of the file: <c>the signature field 4 0 R</c>.</param>
-    internal readonly record struct Signature(string? Name, PdfObjectId? Object, PdfSignatureKind Kind, bool Signed, bool Removed, string Where);
+    internal readonly record struct Signature(string? Name, PdfObjectId? Object, PdfSignatureKind Kind, bool Signed, string Where);
 }
