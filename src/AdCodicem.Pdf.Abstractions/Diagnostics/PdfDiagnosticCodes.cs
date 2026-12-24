@@ -63,6 +63,7 @@ internal static class PdfDiagnosticCodes
     internal const string LimitPortfolio = "limit.portfolio";
     internal const string LimitImagePieces = "limit.image-pieces";
     internal const string LimitSplitCatalog = "limit.split-catalog";
+    internal const string LimitResourceSearch = "limit.resource-search";
     internal const string WriteCatalogVersionDropped = "write.catalog-version-dropped";
     internal const string WriteVersionRaised = "write.version-raised";
     internal const string WriteVersionUnknown = "write.version-unknown";

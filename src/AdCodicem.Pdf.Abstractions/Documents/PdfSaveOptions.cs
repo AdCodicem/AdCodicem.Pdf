@@ -129,7 +129,8 @@ public sealed record PdfSaveOptions
     /// What is read, decoded and listed to find the names is bounded, for each part of an assembly and for a split as a whole, by
     /// <see cref="PdfReaderLimits.MaxContentCheckLength"/>. Finding them decodes the pages' content, which a copy that keeps every
     /// resource never does: a small stream that decodes to hundreds of megabytes then takes that memory, up to
-    /// <see cref="PdfReaderLimits.MaxDecodedStreamLength"/>, held about twice.
+    /// <see cref="PdfReaderLimits.MaxDecodedStreamLength"/>, held about twice, beside what is kept to find the names, up to
+    /// <see cref="PdfReaderLimits.MaxResourceSearchMemory"/>.
     /// </remarks>
     public bool PruneResources { get; init; } = true;
 

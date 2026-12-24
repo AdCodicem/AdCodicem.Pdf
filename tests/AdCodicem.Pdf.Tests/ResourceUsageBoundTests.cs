@@ -21,21 +21,21 @@ public class ResourceUsageBoundTests
     /// weighed twice, moves it: change a figure only with the cost it follows from.
     /// </summary>
     [Theory]
-    [InlineData("a name", 3_859, "/A 1 Tf", "/Font << /A 5 0 R /B 5 0 R >>", Font)]
-    [InlineData("an array of filters", 7_908, "/F Do", "/XObject << /F 5 0 R >>", "<< /Subtype /Form /BBox [0 0 1 1] /Filter [/ASCIIHexDecode /ASCIIHexDecode] /Length 5 >>\nstream\n3E3E>\nendstream")]
-    [InlineData("a direct value", 4_149, "/A gs", "/ExtGState << /A << /Font [5 0 R 1] /X (abc) >> >> /Vendor [1 2 3]", Font)]
-    [InlineData("glyphs", 11_080, "/T 1 Tf", "/Font << /T 5 0 R >>", "<< /Type /Font /Subtype /Type3 /CharProcs << /a 6 0 R /b 6 0 R /c 6 0 R >> >>", "S:q Q")]
-    [InlineData("a form drawn and painted with", 7_566, "/F Do /F scn", "/XObject << /F 5 0 R >> /Pattern << /F 5 0 R >>", "F:q Q")]
-    [InlineData("names that reach further, fewer than the entries", 7_935, "/F Do", "/Font << /A 6 0 R /B 6 0 R /C 6 0 R /D 6 0 R /E 6 0 R /G 6 0 R >> /XObject << /F 5 0 R >>", "F:/A 1 Tf", Font)]
-    [InlineData("names that reach further, more than the entries", 7_747, "/F Do", "/Font << /A 6 0 R >> /XObject << /F 5 0 R >>", "F:/A 1 Tf /B 1 Tf /C 1 Tf /D 1 Tf /E 1 Tf /G 1 Tf", Font)]
+    [InlineData("a name", 3_861, "/A 1 Tf", "/Font << /A 5 0 R /B 5 0 R >>", Font)]
+    [InlineData("an array of filters", 7_909, "/F Do", "/XObject << /F 5 0 R >>", "<< /Subtype /Form /BBox [0 0 1 1] /Filter [/ASCIIHexDecode /ASCIIHexDecode] /Length 5 >>\nstream\n3E3E>\nendstream")]
+    [InlineData("a direct value", 4_150, "/A gs", "/ExtGState << /A << /Font [5 0 R 1] /X (abc) >> >> /Vendor [1 2 3]", Font)]
+    [InlineData("glyphs", 11_081, "/T 1 Tf", "/Font << /T 5 0 R >>", "<< /Type /Font /Subtype /Type3 /CharProcs << /a 6 0 R /b 6 0 R /c 6 0 R >> >>", "S:q Q")]
+    [InlineData("a form drawn and painted with", 7_568, "/F Do /F scn", "/XObject << /F 5 0 R >> /Pattern << /F 5 0 R >>", "F:q Q")]
+    [InlineData("names that reach further, fewer than the entries", 7_969, "/F Do", "/Font << /A 6 0 R /B 6 0 R /C 6 0 R /D 6 0 R /E 6 0 R /G 6 0 R >> /XObject << /F 5 0 R >>", "F:/A 1 Tf", Font)]
+    [InlineData("names that reach further, more than the entries", 7_749, "/F Do", "/Font << /A 6 0 R >> /XObject << /F 5 0 R >>", "F:/A 1 Tf /B 1 Tf /C 1 Tf /D 1 Tf /E 1 Tf /G 1 Tf", Font)]
     public void Each_step_of_the_search_is_weighed(string step, int least, string content, string resources, params string[] objects)
     {
         Least(Bodies(content, resources, "", objects)).Should().Be(least, step);
     }
 
     [Theory]
-    [InlineData("annotations and appearances", 7_177, "/Annots [6 0 R 6 0 R 7 0 R]", "<< /Subtype /Stamp /Rect [0 0 1 1] /DA (/A 1 Tf) /AP << /N 5 0 R /D 5 0 R >> >>", "<< /Subtype /Stamp /Rect [0 0 1 1] >>")]
-    [InlineData("content in pieces", 8_081, "/Contents [6 0 R 6 0 R 6 0 R]", "S:/A 1 Tf", "null")]
+    [InlineData("annotations and appearances", 7_179, "/Annots [6 0 R 6 0 R 7 0 R]", "<< /Subtype /Stamp /Rect [0 0 1 1] /DA (/A 1 Tf) /AP << /N 5 0 R /D 5 0 R >> >>", "<< /Subtype /Stamp /Rect [0 0 1 1] >>")]
+    [InlineData("content in pieces", 8_083, "/Contents [6 0 R 6 0 R 6 0 R]", "S:/A 1 Tf", "null")]
     public void Each_step_of_a_page_s_own_entries_is_weighed(string step, int least, string entries, string sixth, string seventh)
     {
         Least(Bodies(entries.StartsWith("/Contents", StringComparison.Ordinal) ? null : "q Q", "/Font << /A 8 0 R /B 8 0 R >>", entries, "F:q Q", sixth, seventh, Font)).Should().Be(least, step);
@@ -193,12 +193,13 @@ public class ResourceUsageBoundTests
     [Fact]
     public void The_readers_tables_of_objects_far_apart_end_the_search_though_it_met_none_of_them()
     {
-        var pieces = string.Concat(Enumerable.Range(1, (ResourceHoldings.MaxKept / 80) + 1).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i * 64} 0 R ")));
-        using var document = Open(Bodies(null, "/Font << /A 5 0 R >>", $"/Contents [{pieces}]", Font), null);
+        var pieces = string.Concat(Enumerable.Range(1, 2_000).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i * 64} 0 R ")));
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxResourceSearchMemory = 2_000 * 80 } })
+            .Open(Bodies(null, "/Font << /A 5 0 R >>", $"/Contents [{pieces}]", Font).BuildClassic(rootNumber: 1));
 
         var report = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]).Report;
 
-        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept).Which.Message.Should().Contain("numbered further apart");
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept).Which.Message.Should().Contain("PdfReaderLimits.MaxResourceSearchMemory");
     }
 
     /// <summary>A stop is reported once wherever the bound falls, though what the search was reading then cannot be read either.</summary>

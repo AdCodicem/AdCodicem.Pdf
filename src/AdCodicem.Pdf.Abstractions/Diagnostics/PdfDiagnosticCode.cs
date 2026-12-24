@@ -859,6 +859,15 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitSplitCatalog = Known(PdfDiagnosticCodes.LimitSplitCatalog);
 
     /// <summary>
+    /// Finding the resources the pages copied use took more memory than
+    /// <see cref="Documents.PdfReaderLimits.MaxResourceSearchMemory"/> lets it: the pages left keep every resource they had
+    /// (<see cref="Documents.PdfOperationCode.ResourcesKept"/>). Reported once a part, or once a split, and once more as a split by
+    /// size is analyzed, at the content last read.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitResourceSearch = Known(PdfDiagnosticCodes.LimitResourceSearch);
+
+    /// <summary>
     /// A full rewrite removed the catalog's <c>/Version</c>, which named a version lower than the one the header it wrote
     /// names — a reader takes the later of the two (ISO 32000-1, 7.7.2), and a lower one only misleads a tool that reads the
     /// catalog alone (#240) —, or a later one ISO 32000 does not define, which the save read as the version it wrote
