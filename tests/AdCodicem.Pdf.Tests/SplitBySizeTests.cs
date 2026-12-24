@@ -40,11 +40,11 @@ public class SplitBySizeTests
     }
 
     [Theory]
-    [InlineData(458_010, 108_719)]
-    [InlineData(918_466, 163_079)]
-    [InlineData(1_300_639, 163_079)]
-    [InlineData(2_000, 163_079)]
-    public void A_part_measured_with_the_resources_a_guard_kept_is_written_with_them(int limit, int most)
+    [InlineData(458_010, 108_719, true)]
+    [InlineData(918_466, 163_079, true)]
+    [InlineData(1_300_639, 163_079, true)]
+    [InlineData(2_000, 163_079, false)]
+    public void A_part_measured_with_the_resources_a_guard_kept_is_written_with_them(int limit, int most, bool within)
     {
         // A page pruned has resources of its own, where those kept are shared: a part pruned further than when it was measured
         // could be longer than the bound.
@@ -63,7 +63,8 @@ public class SplitBySizeTests
             .Which.Message.Should().Contain("as much as PdfReaderLimits.MaxContentCheckLength lets it");
 
         // Each part stops at the page its measure stopped at.
-        var stops = ((PdfSplitPlan)plan).PruneUntil.Select(extent => extent!.Pages);
+        var stops = ((PdfSplitPlan)plan).PruneUntil.Select(extent => extent!.Pages).ToList();
+        stops.Exists(pages => pages is > 0 and < int.MaxValue).Should().Be(within, "the bound is spent within a part, or before the first page");
         result.Parts.Select(part => (int?)part.Report.Entries.SingleOrDefault(entry => entry.Code == PdfOperationCode.ResourcesKept)?.PageIndex ?? int.MaxValue).Should().Equal(stops);
     }
 

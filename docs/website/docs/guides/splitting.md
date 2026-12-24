@@ -66,7 +66,7 @@ would give other lengths. The links to other parts are counted under the longest
 holds a little less than it could. What the parts share, a font or a logo, is in each of them, so together they are longer than the
 document. Finding the resources the pages do not use is bounded by [`MaxContentCheckLength`](../reference/reader-limits.md) for
 the whole document, and each measure counts. Past it, the parts left keep every resource they had, which the report of each names
-(`assembly.resources-kept`), and are still no longer than you asked. A document of tens of thousands of pages may need the limit raised.
+(`assembly.resources-kept`), and are measured with them. A document of tens of thousands of pages may need the limit raised.
 
 ## Name the files
 

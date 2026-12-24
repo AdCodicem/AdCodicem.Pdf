@@ -516,8 +516,8 @@ public sealed record PdfReaderLimits
     /// writes again, so that it bounds the time a hostile file takes there: once it is spent, the pages left keep every resource they had,
     /// reported as <see cref="PdfOperationCode.ResourcesKept"/>, and the guard once a part, or once a split, at the content last read.
     /// The analysis of a split by size spends the bound on every measure it makes of a part, and the write leaves behind what
-    /// the measures did, no more: once it is spent, the parts keep every resource they had and still are no longer than asked.
-    /// A document of tens of thousands of pages may need it raised.
+    /// the measures did, no more: once it is spent, the parts keep every resource they had, and are measured with them.
+    /// The write has a bound of its own, twice this one. A document of tens of thousands of pages may need it raised.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
