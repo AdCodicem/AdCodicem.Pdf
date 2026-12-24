@@ -188,7 +188,7 @@ public class ToolMergePlanTests
         missing.ExitCode.Should().Be(ToolExitCode.Unreadable);
         missing.Error.Should().Contain("plan.json: metadata: ").And.Contain("missing.xmp");
         tooLong.ExitCode.Should().Be(ToolExitCode.Unreadable);
-        tooLong.Error.Should().Contain("large.xmp: the packet is 16777217 bytes long, past the 16777216 a packet may take.");
+        tooLong.Error.Should().Contain("large.xmp: the packet is 16777217 bytes long, past the 16777216 it may take.");
         broken.ExitCode.Should().Be(ToolExitCode.Unreadable);
         broken.Error.Should().StartWith($"adpdf: {Path.Combine(directory.Path, "broken.xmp")}: PdfAssemblyOptions.Metadata is no XMP packet the library can edit")
             .And.NotContain("(Parameter", "the message is the tool's line, not the runtime's");
@@ -669,7 +669,7 @@ public class ToolMergePlanTests
         MergePlan.ReadAll(new ForwardOnlyStream(longest), "pipe", MergePlan.MaxLength, "plan").Length.Should().Be(MergePlan.MaxLength);
         var refused = () => MergePlan.ReadAll(new ForwardOnlyStream(tooLong), "pipe", MergePlan.MaxLength, "plan");
 
-        refused.Should().Throw<ToolInputException>().WithMessage("pipe: the plan is longer than the 1048576 bytes a plan may take.");
+        refused.Should().Throw<ToolInputException>().WithMessage("pipe: the plan is longer than the 1048576 bytes it may take.");
     }
 
     [Theory]
@@ -712,7 +712,7 @@ public class ToolMergePlanTests
 
         missing.ExitCode.Should().Be(ToolExitCode.Unreadable);
         tooLong.ExitCode.Should().Be(ToolExitCode.Unreadable);
-        tooLong.Error.Should().Contain("is 1048577 bytes long, past the 1048576 a plan may take");
+        tooLong.Error.Should().Contain("is 1048577 bytes long, past the 1048576 it may take");
         File.Exists(output).Should().BeFalse();
     }
 

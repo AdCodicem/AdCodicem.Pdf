@@ -421,7 +421,7 @@ public class TiffRewriteTests
     {
         var file = One([0x80, 1, 2, 3, 4, 5], little, Shorts(Bits, bits), Shorts(Compression, compression), Shorts(FillOrder, order));
 
-        FluentActions.Invoking(() => ImagePage.Of(file, Refusing)).Should().Throw<PdfImageException>().WithMessage("*AllowLosslessRewrites is false*").Which.Fault.Should().Be(PdfImageFault.Unsupported);
+        FluentActions.Invoking(() => ImagePage.Of(file, Refusing)).Should().Throw<PdfImageException>().WithMessage("*AllowLosslessRewrites is false*").Which.Fault.Should().Be(PdfImageFault.RewriteRefused);
     }
 
     [Theory]

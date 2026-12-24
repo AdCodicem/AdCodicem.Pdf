@@ -31,8 +31,11 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `pages` | `adpdf pages IN -o OUT ACTION PAGES [options] [--no-limits] [--json]` | Edits the pages as [`PdfDocument.Pages`](../../guides/edit-pages.md) does and writes the result to `OUT`, which may be `IN`. `ACTION` is one of the actions below. |
 | `merge` | `adpdf merge -o OUT [--plan PLAN] IN[:PAGES]... [--no-limits] [--json]` | Makes one document of the parts, in the order given, as [`IPdfAssembler`](../../guides/assemble-documents.md) does: each part a file, whole or the pages `PAGES` names, and writes it to `OUT`, which may be one of the parts. A plan gives the parts and the assembly's options, or the options alone. |
 | `attachments` | `adpdf attachments FILE list\|extract\|add\|remove [ARGS] [options] [--no-limits] [--json]` | Lists the files the document carries at every level, writes them out, attaches files or removes them, as [`PdfDocument.Attachments`](../../guides/attachments.md) does. `add` and `remove` write the result to `-o OUT`, which may be `FILE`. |
+| `collate` | `adpdf collate -o OUT IN[:PAGES]... [--by ORDER] [--allow-invalidating-signatures] [--no-limits] [--json]` | Makes one document of the parts, as `merge` does, their pages interleaved or put back in order from the fronts and the backs of a scan, as [`PdfPageOrder`](../../guides/assemble-documents.md#collate-the-pages-of-the-parts) does. |
+| `images` | `adpdf images -o OUT IMAGE... [options] [--no-limits] [--json]` | Makes one document of image files — JPEG, JPEG 2000, TIFF and PNG —, a page for each, or for each frame of a TIFF file, in the order given, as [an image part](../../guides/images-to-pdf.md) does. |
+| `outline` | `adpdf outline FILE export [-o OUT] [--no-limits] [--json]`<br />`adpdf outline FILE import JSON -o OUT [options] [--no-limits] [--json]` | Writes the document's bookmarks as JSON, or replaces them by those of such a file, as [`PdfDocument.Outline`](../../guides/outlines.md) does. An import writes the document to `OUT`, which may be `FILE`. |
 
-`split`, `collate`, `images`, `outline` and `unpack` with M07.
+`split` and `unpack` with M07.
 
 ### Options
 
@@ -43,7 +46,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | every verb | `--no-limits` | Reads the files under [`PdfReaderLimits.Unbounded`](../api/AdCodicem.Pdf.Documents.PdfReaderLimits.md#AdCodicem_Pdf_Documents_PdfReaderLimits_Unbounded): without the reader's guards, for a file you trust that reaches one. Without it, a guard reached is reported among the diagnostics and the run goes on with what the guard kept, unless the library cannot go on — a write that would lose what the guard cut —, which ends the run with exit code 3. A guard's message, among the diagnostics or in the error, names this option rather than a property of the library's options. |
 | `validate` | `--profile NAME` | The profile to validate against. This version has `structural`, the default; the name is read without regard to case. |
 | `validate` | `--no-content` | Leaves out the content rules, which decode the streams: the validation reads objects and nothing more ([`IncludeContentRules`](../validation.md)). |
-| `repair` | `-o`, `--output OUT` | The file to write. Required. It is written beside its final place and moved into it, so that a failure leaves it as it was. |
+| `repair` | `-o`, `--output OUT` | The file to write. Required. It is written beside its final place and moved into it, so that a failure leaves it as it was; where it is a link, the file takes the place of the link, and what the link leads to stays as it is. |
 | `repair` | `--mode MODE` | `conservative`, the default, an incremental update that leaves the original bytes as they are; or `rebuild`, a full rewrite. |
 | `repair` | `--allow-invalidating-signatures` | Writes a repair that voids a signature — a rebuild of a signed file, or a remedy a certification forbids —, which is otherwise refused with exit code 4. |
 | `repair` | `--no-content` | Leaves the content rules out of the analysis: faster, the plan answering the findings it keeps as it would, but neither a stream whose data does not decode nor a change made after a signature is reported, and the report says the content was not checked ([`IncludeContentRules`](../api/AdCodicem.Pdf.Repair.PdfRepairOptions.md#AdCodicem_Pdf_Repair_PdfRepairOptions_IncludeContentRules)). A stream lost that way is then no fault, so the exit code can be 0 where the default gives 1. |
@@ -57,7 +60,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `pages` | `--size SIZE` | `insert-blank` only: `a4`, `letter`, or `WIDTHxHEIGHT` in points, each side up to 14,400. By default the size of the page the blank goes before, or of the last page. |
 | `pages` | `--incremental` | Saves as an incremental update, which leaves the original bytes — and a signature over them — as they are. A full rewrite by default. |
 | `pages` | `--allow-invalidating-signatures` | Writes an edit that voids a signature — any edit of a signed file saved as a full rewrite, any page edit of a certified one, an insertion of a certified file's pages, whose copy voids its certification —, which is otherwise refused with exit code 4. |
-| `attachments` | `-o`, `--output OUT` | `extract`: the directory to write the files in, created if missing. `add`, `remove`: the file to write, required, written beside its final place and moved into it, as for `repair`. |
+| `attachments` | `-o`, `--output OUT` | `extract`: the directory to write the files in, created if missing. `add`, `remove`: the file to write, required, written beside its final place and moved into it, as for `repair`. `add` refuses, with exit code 2, an `OUT` that is one of the files to attach. |
 | `attachments` | `--key KEY` | `add`, one file only: the file's key in the document's embedded files. Its name by default. |
 | `attachments` | `--rename` | `add`: where the key is taken, takes the first free one, `name~2`, `name~3`; refused with exit code 2 otherwise. |
 | `attachments` | `--mime TYPE` | `add`: the file's media type, as `text/xml`. None by default: the tool does not guess it. A document that claims PDF/A-3 or PDF/A-4 asks for one, and for `--relationship`. |
@@ -66,6 +69,19 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `attachments` | `--pdfa` | `add`: vouches that the files are PDF/A themselves, which a document that claims PDF/A-2 or PDF/A-4 asks; the tool reads none of them. |
 | `attachments` | `--page N` | `add`: attaches the files to page `N`, in its `/AF`, rather than to the document; a page's files have no key, so `--key` and `--rename` go without it. |
 | `attachments` | `--incremental`, `--allow-invalidating-signatures` | `add`, `remove`: as for `pages`. |
+| `collate` | `-o`, `--output OUT` | The file to write. Required. Written as `merge` writes it; it may be one of the parts. |
+| `collate` | `--by ORDER` | `pages=N`, `N` pages of each part in turn, `pages=1` by default; `duplex`, a front then its back, of two parts, the backs scanned from the last sheet to the first; `duplex=in-order`, the same with the backs in the order of the sheets. |
+| `collate` | `--allow-invalidating-signatures` | As for `merge`. |
+| `images` | `-o`, `--output OUT` | The file to write. Required. Written as `merge` writes it; it is refused, with exit code 2, where it is one of the images, or any file that exists, is not empty and does not read as a PDF file, its header within its first 1,024 bytes: a shell runs `-o *.jpg` with the first image as `OUT`. |
+| `images` | `--size SIZE` | `up-to-a4`, the default: the image's true size, scaled down where it is larger than an A4 sheet, upright or on its side. `true`: its true size. `a4`, `letter`, or `WIDTHxHEIGHT` in points: a page of that size, which does not turn to follow the image, the image drawn as large as it holds. |
+| `images` | `--margin POINTS` | The margin on each side of the image; 0 by default. With a page of a given size only. |
+| `images` | `--resolution DPI` | The resolution of an image whose file states none, from 10 to 20,000; 96 by default. Its use is reported. |
+| `images` | `--ignore-exif` | Draws each image as it is stored, whatever its EXIF orientation says. |
+| `images` | `--strip-metadata` | Leaves out each file's metadata. **Without it, a photograph's location, its date and its camera stay in the PDF file.** |
+| `images` | `--no-rewrites` | Refuses, with exit code 4, an image that must be encoded otherwise, without loss, to be held by a page, as some PNG and TIFF files must. |
+| `outline` | `-o`, `--output OUT` | `export`: the JSON file to write, refused where it is `FILE`; the standard output without it. `import`: the PDF file to write, required, refused where it is the JSON. Both are written beside their final place and moved into it, as for `repair`. |
+| `outline` | `--incremental`, `--allow-invalidating-signatures` | `import`: as for `pages`. |
+| `outline` | `--no-limits` | As for every verb, and for `import` it also lifts the bounds of the JSON: 64 MiB, 1,000 levels, a million bookmarks and 65,536 characters a title. |
 
 ### Page actions and ranges
 
@@ -157,6 +173,15 @@ one name are written `name.ext` and `name~2.ext`. A file the directory holds alr
 extracted, with exit code 7. A file that does not decode whole is written as far as it decodes, and the reader's
 diagnostic says where it stopped.
 
+### Bookmarks as JSON
+
+`outline FILE export` writes the bookmarks as [`outline-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/outline-1.json)
+describes, which `outline FILE import` reads; [Edit bookmarks](../../guides/outlines.md#carry-it-as-json) says what the
+format holds. Without `-o` the standard output is that JSON and nothing more, with `--json` or without, and the reader's
+diagnostics go to the standard error. A document without bookmarks gives an outline without items; importing one removes
+the bookmarks. An import replaces every bookmark, and reports by code what the JSON names without holding it, such as a
+script.
+
 ## Exit codes
 
 One table for every verb. A later verb uses it and never gives a code a second meaning.
@@ -165,12 +190,12 @@ One table for every verb. A later verb uses it and never gives a code a second m
 |---|---|
 | 0 | The verb did what it was asked, and found nothing at error severity. |
 | 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored. |
-| 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder. |
-| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` cannot, an edit `pages` or `attachments`, or a conservative `repair`, cannot number its objects in — the input naming the last number there is —, a part `merge` or the file `pages insert` takes from finds no page in, pages of that file no copy can take — one page object its tree lists twice, named twice, or a value nesting past what the document reads back —, a file to attach that does not exist, or a file that reaches one of the reader's guards where the library cannot go on past it — a write that would lose what the guard cut —, which `--no-limits` lifts. |
-| 4 | Refused by policy: a repair, a page edit or an attachment edit that would void a signature, or a merge or an insertion of a certified file's pages, without `--allow-invalidating-signatures`; or an attachment, or a removal, that would break the document's PDF/A claim. |
+| 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder or, for `images`, `outline` and `attachments add`, the file it would destroy — for `images` and `attachments add`, any file there that is no PDF, as `-o *.jpg` names the first photograph —, or JSON `outline import` is given that is no outline, leads to a page the document lacks, or passes a bound on its levels, items or titles, which `--no-limits` lifts. |
+| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge`, `collate`, `outline` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` and `outline` cannot, an edit `pages`, `attachments` or `outline`, or a conservative `repair`, cannot number its objects in — the input naming the last number there is —, a part `merge` or the file `pages insert` takes from finds no page in, pages of that file no copy can take — one page object its tree lists twice, named twice, or a value nesting past what the document reads back —, a file to attach that does not exist, a file `images` is given that is no image it reads or is damaged, JSON to import that is missing or longer than its bound, or a file that reaches one of the reader's guards where the library cannot go on past it — a write that would lose what the guard cut —, which `--no-limits` lifts. |
+| 4 | Refused by policy: a repair, a page edit, an attachment edit or an import of bookmarks that would void a signature, or a merge, a collation or an insertion of a certified file's pages, without `--allow-invalidating-signatures`; or an attachment, or a removal, that would break the document's PDF/A claim; or an image that must be encoded otherwise, with `--no-rewrites`. |
 | 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run. No verb answers it yet. |
 | 6 | Done at a lower level than asked, as the caller allowed. No verb answers it yet. |
-| 7 | The input was read, and the output could not be written. |
+| 7 | The input was read, and the output, a file or the standard output, could not be written. |
 
 ## JSON
 
@@ -184,6 +209,9 @@ meaning: a reader ignores what it does not know. Each document ends with a line 
 | `validate` | [`validation-report-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/validation-report-1.json), what `PdfValidationReport.WriteJson` writes ([Validation](../validation.md)) |
 | `repair` | [`adpdf-repair-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-repair-1.json), the [`PdfRepairReport`](../api/AdCodicem.Pdf.Repair.PdfRepairReport.md) |
 | `merge` | [`adpdf-merge-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-1.json): each part's page counts, the file's size and the assembly's [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md), its entries under `report`, its diagnostics — what reading each part raised, then what the write did — under `diagnostics`, and those past what a record keeps counted under `suppressedDiagnostics` |
+| `collate` | [`adpdf-collate-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-collate-1.json): the order, as a merge plan's `pageOrder` writes it, then what `merge` writes |
+| `images` | [`adpdf-images-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-images-1.json): each image and the pages it gives, then the pages, the file's size and the report, as `merge` writes them |
+| `outline` | [`adpdf-outline-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-outline-1.json): how many bookmarks were exported to a file or imported and how deep they nest, the file's size and, for an import, the save's numbers and its report |
 | `attachments` | [`adpdf-attachments-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-attachments-1.json): the files listed, written out or edited, and for an edit the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
 | `pages` | [`adpdf-pages-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-pages-1.json): the edit, the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
 

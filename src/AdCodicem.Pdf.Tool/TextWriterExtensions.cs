@@ -8,24 +8,38 @@ internal static class TextWriterExtensions
 {
     extension(TextWriter writer)
     {
+        /// <summary>Writes what an assembly of files gave: <paramref name="verb"/>, the parts, the pages and the size, then the counts by code.</summary>
+        public void WriteAssembly(string verb, AssemblyResult result, string output)
+        {
+            var noun = result.Plan.Parts.Count == 1 ? "part" : "parts";
+            writer.WriteLine($"{verb} {result.Plan.Parts.Count} {noun} into {output.Printable()}: {result.Plan.PageCount} pages, {result.BytesWritten} bytes.");
+            writer.WriteCountsByCode(result.Report);
+        }
+
         /// <summary>
         /// Writes how many entries of an operation's report carry each code, then how many of its diagnostics, one line a code
         /// in the order the codes come: a removal or an assembly reports each reference it dropped, hundreds on a long
         /// document, and a part read with its index rebuilt as many diagnostics, which the JSON lists.
         /// </summary>
-        public void WriteCountsByCode(PdfOperationReport report)
+        public void WriteCountsByCode(PdfOperationReport report) => writer.WriteCountsByCode([report]);
+
+        /// <summary>Writes the counts by code of <paramref name="reports"/> together, the entries of each first.</summary>
+        public void WriteCountsByCode(ReadOnlySpan<PdfOperationReport> reports)
         {
             var codes = new List<string>();
             var counts = new Dictionary<string, int>(StringComparer.Ordinal);
 
-            foreach (var entry in report.Entries)
+            foreach (var report in reports)
             {
-                Count(entry.Code.Value);
-            }
+                foreach (var entry in report.Entries)
+                {
+                    Count(entry.Code.Value);
+                }
 
-            foreach (var (diagnostic, _) in report.Diagnostics)
-            {
-                Count(diagnostic.Code.Value);
+                foreach (var (diagnostic, _) in report.Diagnostics)
+                {
+                    Count(diagnostic.Code.Value);
+                }
             }
 
             foreach (var code in codes)

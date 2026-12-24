@@ -396,7 +396,7 @@ internal sealed class PngContainer
             if (!rewrites)
             {
                 throw new PdfImageException(
-                    PdfImageFault.Unsupported,
+                    PdfImageFault.RewriteRefused,
                     $"The PNG file {why}, which no stream of a PDF document holds: it must be encoded otherwise, without loss, and {nameof(PdfImagePageOptions)}.{nameof(PdfImagePageOptions.AllowLosslessRewrites)} is false.");
             }
 

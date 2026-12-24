@@ -53,7 +53,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         {
             var repairer = new PdfRepairer(options);
             var plan = repairer.Analyze(document, cancellationToken: cancellationToken);
-            report = Apply(repairer, plan, input, file.WritePath, cancellationToken);
+            report = Apply(repairer, plan, input, file, cancellationToken);
         }
 
         file.Commit();
@@ -88,11 +88,11 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         return false;
     }
 
-    private static PdfRepairReport Apply(PdfRepairer repairer, PdfRepairPlan plan, string input, string output, CancellationToken cancellationToken)
+    private static PdfRepairReport Apply(PdfRepairer repairer, PdfRepairPlan plan, string input, OutputFile file, CancellationToken cancellationToken)
     {
         try
         {
-            return repairer.Apply(plan, output, cancellationToken: cancellationToken);
+            return repairer.Apply(plan, file.WritePath, cancellationToken: cancellationToken);
         }
         catch (PdfEncryptedException exception)
         {
@@ -100,7 +100,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PdfWriteException)
         {
-            throw new ToolOutputException($"{output}: {exception.Message}", exception);
+            throw new ToolOutputException($"{file.Output}: {exception.WithoutParameter()}", exception);
         }
         // A conservative repair, an update, that must number an object of its own where the input names the last number there
         // is: a rebuild numbers the objects again. The tool repairs from no callback, so no other save or read can be running.

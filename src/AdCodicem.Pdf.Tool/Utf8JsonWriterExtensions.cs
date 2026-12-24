@@ -8,7 +8,7 @@ namespace AdCodicem.Pdf.Cli;
 /// <summary>The JSON shapes more than one verb writes.</summary>
 /// <remarks>
 /// An operation's report is written here rather than through <see cref="PdfOperationReport.WriteTo"/>, in the same shape:
-/// <c>pages</c>, <c>attachments</c> and <c>merge</c> lay out <c>report</c>, <c>diagnostics</c> and
+/// <c>pages</c>, <c>attachments</c>, <c>outline</c>, <c>merge</c> and its like lay out <c>report</c>, <c>diagnostics</c> and
 /// <c>suppressedDiagnostics</c> side by side in their version 1 schemas, a layout <c>WriteTo</c>'s single object would break
 /// (#967). <c>ToolMergeTests</c> and <c>CorpusToolTests</c> hold <c>merge</c>'s JSON to <c>ToJson</c>, member order included,
 /// so that the two shapes cannot drift apart.
@@ -50,14 +50,46 @@ internal static class Utf8JsonWriterExtensions
         }
 
         /// <summary>
+        /// Writes what an assembly of files gave: each part's page counts under <c>parts</c>, the pages, the size and the report.
+        /// </summary>
+        public void WriteAssembly(AssemblyResult result)
+        {
+            writer.WriteStartArray("parts");
+
+            foreach (var part in result.Plan.Parts)
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("sourcePages", part.SourcePageCount);
+                writer.WriteNumber("pages", part.PageCount);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+            writer.WriteAssemblyTotals(result);
+        }
+
+        /// <summary>Writes what an assembly gave as a whole: the pages, the size and the report.</summary>
+        public void WriteAssemblyTotals(AssemblyResult result)
+        {
+            writer.WriteNumber("pages", result.Plan.PageCount);
+            writer.WriteNumber("bytesWritten", result.BytesWritten);
+            writer.WriteOperationEntries("report", result.Report);
+            writer.WriteOperationDiagnostics("diagnostics", result.Report);
+            writer.WriteNumber("suppressedDiagnostics", result.Report.SuppressedCount);
+        }
+
+        /// <summary>
         /// Writes the entries of an operation's report, in their order: the code, the part an assembly read it from and the
         /// page, both counted from 0, the object, and the message.
         /// </summary>
-        public void WriteOperationEntries(string name, PdfOperationReport report)
+        public void WriteOperationEntries(string name, PdfOperationReport report) => writer.WriteOperationEntries(name, report.Entries);
+
+        /// <summary>Writes <paramref name="entries"/>, as those of an operation's report.</summary>
+        public void WriteOperationEntries(string name, IEnumerable<PdfOperationEntry> entries)
         {
             writer.WriteStartArray(name);
 
-            foreach (var entry in report.Entries)
+            foreach (var entry in entries)
             {
                 writer.WriteStartObject();
                 writer.WriteString("code", entry.Code.Value);

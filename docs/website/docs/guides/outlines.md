@@ -94,6 +94,8 @@ foreach (var entry in report.Entries)
 }
 ```
 
+From a shell, [`adpdf outline`](../reference/tool/index.md#bookmarks-as-json) exports and imports the same JSON.
+
 The format is the one [`outline-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/outline-1.json) describes:
 
 ```json
