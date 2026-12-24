@@ -322,7 +322,7 @@ internal sealed class NavigationWalk
     /// key or index it is under.
     /// </summary>
     private static Holder Here(Pending pending) =>
-        pending.Value is PdfReference reference ? Holder.Of(reference.Target(), null) : pending.Holder.Inside(pending.Path);
+        pending.Value is PdfReference reference ? Holder.Of(reference.Target()) : pending.Holder.Inside(pending.Path);
 
     /// <summary>Judges a destination written as <paramref name="written"/>, held by <paramref name="holder"/> under <paramref name="path"/>.</summary>
     private void Destination(PdfObject written, Holder holder, string path)
@@ -335,7 +335,7 @@ internal sealed class NavigationWalk
         switch (written.Resolve())
         {
             case PdfArray explicitly:
-                Explicit(explicitly, holder, path, named: null);
+                Explicit(explicitly, holder, path);
                 break;
             case PdfName or PdfString when _encrypted:
                 // A string is ciphertext, and so are the name tree's keys.
@@ -378,7 +378,7 @@ internal sealed class NavigationWalk
     /// Judges an explicit destination (12.3.2.2): a page of the page tree, by reference, and a view ISO 32000 defines with
     /// the parameters it takes, each a number or null.
     /// </summary>
-    private void Explicit(PdfArray destination, Holder holder, string path, string? named)
+    private void Explicit(PdfArray destination, Holder holder, string path, string? named = null)
     {
         if (Judge(destination) is { Fault: not Fault.None } verdict)
         {
@@ -838,7 +838,7 @@ internal sealed class NavigationWalk
     /// <summary>The object that holds a value, and what a message calls it, with the path to the value inside it.</summary>
     private readonly record struct Holder(PdfObjectId Id, string? What, string Path = "")
     {
-        public static Holder Of(PdfObjectId id, string? what) => new(id, what);
+        public static Holder Of(PdfObjectId id, string? what = null) => new(id, what);
 
         public Holder Inside(string step) => this with { Path = Path + step };
 

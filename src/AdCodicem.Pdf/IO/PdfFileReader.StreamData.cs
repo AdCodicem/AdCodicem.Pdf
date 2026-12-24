@@ -457,12 +457,12 @@ internal sealed partial class PdfFileReader
         // the file asked otherwise.
         return found
             ? new StreamEndSearch(
-                (int)(dataEnd - absoluteDataStart),
-                stop,
                 endObjHeld is EndObjState.Present or EndObjState.Absent
                     ? endObjHeld
-                    : ((IPdfStreamDataProvider)this).CheckEndStream(dataEnd) ?? EndObjState.Unseen)
-            : new StreamEndSearch(null, stop, EndObjState.Unknown, searched)
+                    : ((IPdfStreamDataProvider)this).CheckEndStream(dataEnd) ?? EndObjState.Unseen,
+                (int)(dataEnd - absoluteDataStart),
+                stop)
+            : new StreamEndSearch(EndObjState.Unknown, NextObject: stop, Searched: searched)
             {
                 EndObjSeen = endObjSeen,
                 ObjectEnd = objectEnd,

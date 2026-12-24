@@ -162,7 +162,7 @@ public sealed class SignatureTests
         catalog.GetDictionary(PdfName.Get("AcroForm"))!.GetArray(PdfName.Get("Fields"))!.Add(second);
         var sink = new CollectingSink();
 
-        SignatureFinder.Search(catalog, sink, monitor: null).Should().Be(3);
+        SignatureFinder.SearchUnmonitored(catalog, sink).Should().Be(3);
 
         sink.Found.Should().ContainSingle().Which.Dictionary.Should().BeSameAs(shared);
         sink.Found[0].Signature.Describe().Should().Be("a signature field written direct");
@@ -212,7 +212,7 @@ public sealed class SignatureTests
         catalog.Set(PdfName.Get("AcroForm"), form);
         var sink = new CollectingSink();
 
-        SignatureFinder.Search(catalog, sink, monitor: null).Should().BeGreaterThan(4, "10 and its kid are entered twice");
+        SignatureFinder.SearchUnmonitored(catalog, sink).Should().BeGreaterThan(4, "10 and its kid are entered twice");
 
         sink.Found.Should().ContainSingle();
         fresh.Resolutions.Should().BeGreaterThan(2);
@@ -269,7 +269,7 @@ public sealed class SignatureTests
         using var document = new PdfReader().Open(bytes);
         var sink = new CollectingSink();
 
-        var entered = SignatureFinder.Search(document.Catalog, sink, monitor: null);
+        var entered = SignatureFinder.SearchUnmonitored(document.Catalog, sink);
 
         sink.Found.Should().ContainSingle();
         entered.Should().BeLessThanOrEqualTo(3 * 6, "six nodes — /Fields, two fields, two arrays, a direct kid —, each entered three times at most");
@@ -358,7 +358,7 @@ public sealed class SignatureTests
         using var document = new PdfReader().Open(SignedFiles.Builder(catalogEntries: string.Empty).BuildClassic(1));
 
         document.GetSignatures().Should().BeEmpty();
-        SignatureFinder.Search(null, new CollectingSink(), monitor: null).Should().Be(0);
+        SignatureFinder.SearchUnmonitored(null, new CollectingSink()).Should().Be(0);
     }
 
     [Fact]

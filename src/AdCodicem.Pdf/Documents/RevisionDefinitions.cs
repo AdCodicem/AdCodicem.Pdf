@@ -497,7 +497,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         bool undecoded;
         var data = apart
             ? PdfFilterPipeline.DecodeApart(stream, out leftEncoded, out undecoded)
-            : PdfFilterPipeline.Decode(stream, null, endHidden: false, reachedBefore: false, out leftEncoded, out _, out undecoded);
+            : PdfFilterPipeline.Decode(stream, stream.Data.LimitGuard.DocumentDiagnostics, endHidden: false, reachedBefore: false, out leftEncoded, out _, out undecoded);
         // Data a guard cut is read as far as it holds, as the chain reads it: the rows it lacks are lost. Data a guard left
         // encoded holds no row the chain reads: every row the stream declares is lost, and one that declares none gives none.
         return !undecoded && ParseStream(stream.Dictionary, leftEncoded ? default : data.Span, reader.HeaderOffset, sink, ref reader.Monitor);

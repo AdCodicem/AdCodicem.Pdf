@@ -38,14 +38,14 @@ internal static class FileQuote
     public static string Name(PdfName name)
     {
         Span<char> buffer = stackalloc char[BufferLength];
-        return new string(buffer[..Write('/', name.Value, WholeOf(name), buffer)]);
+        return new string(buffer[..Write(name.Value, WholeOf(name), buffer, lead: '/')]);
     }
 
     /// <summary>Appends <paramref name="name"/> to <paramref name="text"/> as a PDF writer would, with its solidus.</summary>
     public static void AppendName(StringBuilder text, PdfName name)
     {
         Span<char> buffer = stackalloc char[BufferLength];
-        text.Append(buffer[..Write('/', name.Value, WholeOf(name), buffer)]);
+        text.Append(buffer[..Write(name.Value, WholeOf(name), buffer, lead: '/')]);
     }
 
     /// <summary>
@@ -63,7 +63,7 @@ internal static class FileQuote
         Span<char> shown = stackalloc char[MaxBytes];
         var count = Encoding.Latin1.GetChars(keyword[..Math.Min(keyword.Length, MaxBytes)], shown);
         Span<char> buffer = stackalloc char[BufferLength];
-        return new string(buffer[..Write(null, shown[..count], keyword.Length, buffer, cut)]);
+        return new string(buffer[..Write(shown[..count], keyword.Length, buffer, atLeast: cut)]);
     }
 
     /// <summary>
@@ -77,12 +77,12 @@ internal static class FileQuote
     /// <see cref="MaxBytes"/>, a character never split, and, when the whole is longer, the note that says how long, and
     /// returns how many characters it wrote.
     /// </summary>
-    /// <param name="lead">The solidus of a name, or nothing.</param>
     /// <param name="value">The characters to quote, each up to U+00FF one byte.</param>
     /// <param name="whole">How many bytes the whole holds, or -1 to count them from <paramref name="value"/> on a cut.</param>
     /// <param name="destination">Where the quote is written, <see cref="BufferLength"/> characters long.</param>
+    /// <param name="lead">The solidus of a name, or nothing.</param>
     /// <param name="atLeast">Whether the whole is only known to be at least <paramref name="whole"/> bytes long.</param>
-    private static int Write(char? lead, ReadOnlySpan<char> value, long whole, Span<char> destination, bool atLeast = false)
+    private static int Write(ReadOnlySpan<char> value, long whole, Span<char> destination, char? lead = null, bool atLeast = false)
     {
         var length = 0;
 

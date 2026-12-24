@@ -18,8 +18,11 @@ namespace AdCodicem.Pdf.IO;
 /// Where an operation reports when it was given nowhere to report: a stream read from the document and decoded
 /// without diagnostics reports there what decoding met — a guard reached, damaged data.
 /// </param>
-internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, PdfDiagnostics? documentDiagnostics = null)
+/// <param name="decoded">What counts the document's decodings, for the guards made of another document's; null to start a count.</param>
+internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, PdfDiagnostics? documentDiagnostics = null, PdfLimitGuard.DecodingCount? decoded = null)
 {
+    private readonly DecodingCount? _decoded = decoded ?? (documentDiagnostics is null ? null : new DecodingCount());
+
     /// <summary>The guards in force when a document supplies none: the default bounds, reported as warnings.</summary>
     public static PdfLimitGuard Default { get; } = new(PdfReaderLimits.Default, throwOnLimit: false);
 
@@ -33,17 +36,27 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
     public bool ThrowsOnLimit => throwOnLimit;
 
     /// <summary>
+    /// Gets what the decodings of the document's streams since it was opened took, in bytes read and produced by every filter, each
+    /// reading of deflate data counted: what a split weighs (<see cref="PdfReaderLimits.MaxSplitCatalogEntries"/>). Zero for a stream built in memory.
+    /// </summary>
+    public long Decoded => _decoded?.Bytes ?? 0;
+
+    /// <summary>Gets what counts the work of the document's decodings into <see cref="Decoded"/>; null for a stream built in memory.</summary>
+    public DecodingCount? Decodings => _decoded;
+
+    /// <summary>
     /// Gives the guards at the same bounds, which neither throw nor report anywhere but where an operation is told to: for a
     /// decoding made apart to learn whether it reaches one.
     /// </summary>
-    public PdfLimitGuard Apart() => new(limits, throwOnLimit: false);
+    /// <param name="count">What counts the decoding, for a stream built in memory, which has none; the document's own by default.</param>
+    public PdfLimitGuard Apart(DecodingCount? count = null) => new(limits, throwOnLimit: false, decoded: count ?? _decoded);
 
     /// <summary>
     /// Gives the guards <see cref="Apart"/> gives, a filter's output bounded by <paramref name="maxDecodedLength"/> where that
     /// is below <see cref="PdfReaderLimits.MaxDecodedStreamLength"/>: for a decoding its caller budgets.
     /// </summary>
     public PdfLimitGuard Within(int maxDecodedLength) =>
-        new(limits with { MaxDecodedStreamLength = Math.Min(limits.MaxDecodedStreamLength, maxDecodedLength) }, throwOnLimit: false);
+        new(limits with { MaxDecodedStreamLength = Math.Min(limits.MaxDecodedStreamLength, maxDecodedLength) }, throwOnLimit: false, decoded: _decoded);
 
     /// <summary>Gets the bound <paramref name="limit"/> stands at.</summary>
     public int Bound(PdfLimit limit) => limit switch
@@ -65,6 +78,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.OutlineLength => limits.MaxOutlineLength,
         PdfLimit.ProfileDecode => limits.MaxProfileDecodeLength,
         PdfLimit.ImagePieces => limits.MaxImagePieces,
+        PdfLimit.SplitCatalog => limits.MaxSplitCatalogEntries,
         _ => limits.MaxTrailerLength,
     };
 
@@ -90,7 +104,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         var name = Name(limit);
         var ceiling = limit is PdfLimit.XRefSectionCount or PdfLimit.IndexEntries or PdfLimit.FilterChain or PdfLimit.RebuildReads
             or PdfLimit.ObjectStreamDecodes or PdfLimit.NestingDepth or PdfLimit.NestedLoads or PdfLimit.ContentCheck
-            or PdfLimit.SignatureClassifications or PdfLimit.ProfileDecode or PdfLimit.OutlineLength or PdfLimit.ImagePieces
+            or PdfLimit.SignatureClassifications or PdfLimit.ProfileDecode or PdfLimit.OutlineLength or PdfLimit.ImagePieces or PdfLimit.SplitCatalog
             ? int.MaxValue
             : limit == PdfLimit.PageLabelLength ? PdfPageLabels.MaxStringLength : Array.MaxLength;
         return Bound(limit) >= ceiling
@@ -178,6 +192,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.OutlineLength => PdfDiagnosticCode.LimitOutline,
         PdfLimit.ProfileDecode => PdfDiagnosticCode.LimitProfileDecode,
         PdfLimit.ImagePieces => PdfDiagnosticCode.LimitImagePieces,
+        PdfLimit.SplitCatalog => PdfDiagnosticCode.LimitSplitCatalog,
         _ => PdfDiagnosticCode.LimitTrailer,
     };
 
@@ -200,6 +215,51 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.OutlineLength => nameof(PdfReaderLimits.MaxOutlineLength),
         PdfLimit.ProfileDecode => nameof(PdfReaderLimits.MaxProfileDecodeLength),
         PdfLimit.ImagePieces => nameof(PdfReaderLimits.MaxImagePieces),
+        PdfLimit.SplitCatalog => nameof(PdfReaderLimits.MaxSplitCatalogEntries),
         _ => nameof(PdfReaderLimits.MaxTrailerLength),
     };
+
+    /// <summary>The count of a document's decodings, which the guards made of its own share.</summary>
+    internal sealed class DecodingCount
+    {
+        /// <summary>
+        /// What a byte the inflater reads weighs beside one it produces: a block of deflate data that produces nothing has its
+        /// code tables built all the same, some fifty nanoseconds a byte read, as measured.
+        /// </summary>
+        internal const int InflatedWeight = 16;
+
+        /// <summary>
+        /// What a reading of deflate data weighs whatever its length, as so many bytes: an inflater set up, and the exception it
+        /// throws at a fault, about as long as inflating a few kilobytes, as measured.
+        /// </summary>
+        internal const int InflaterWeight = 4096;
+
+        /// <summary>Gets the bytes counted.</summary>
+        public long Bytes { get; private set; }
+
+        /// <summary>Gets the bytes every reading of deflate data took and gave, unweighed.</summary>
+        public long Inflated { get; private set; }
+
+        /// <summary>
+        /// Gets what the readings of deflate data took and gave beyond the first of each: damaged data read again, and the search for an
+        /// end-of-line edit that repairs it.
+        /// </summary>
+        public long Repeated { get; private set; }
+
+        /// <summary>Counts <paramref name="length"/> bytes read or produced.</summary>
+        public void Add(long length) => Bytes += length;
+
+        /// <summary>Counts a reading of deflate data: the <paramref name="read"/> bytes it took, and the <paramref name="produced"/> it gave.</summary>
+        public void AddInflated(long read, long produced)
+        {
+            Bytes += WeighInflated(read, produced);
+            Inflated += read + produced;
+        }
+
+        /// <summary>Counts <paramref name="length"/> bytes as read or given again; less than none, where a reading stopped early, as none.</summary>
+        public void AddRepeated(long length) => Repeated += Math.Max(0, length);
+
+        /// <summary>Gives what a reading of deflate data weighs, in bytes.</summary>
+        internal static long WeighInflated(long read, long produced) => InflaterWeight + (read * InflatedWeight) + produced;
+    }
 }

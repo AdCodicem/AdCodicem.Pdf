@@ -14,13 +14,13 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
     /// <summary>The schema the JSON follows.</summary>
     public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-repair-1.json";
 
-    private static readonly ToolOption Output = new("--output", "-o", "OUT", "The repaired file to write; it may be the input.");
-    private static readonly ToolOption Mode = new("--mode", null, "MODE", "conservative (the default): an incremental update; rebuild: a full rewrite.");
+    private static readonly ToolOption Output = new("--output", "The repaired file to write; it may be the input.", "OUT", "-o");
+    private static readonly ToolOption Mode = new("--mode", "conservative (the default): an incremental update; rebuild: a full rewrite.", "MODE");
     private static readonly ToolOption AllowInvalidating =
-        new("--allow-invalidating-signatures", null, null, "Write the repair even where it voids a signature.");
+        new("--allow-invalidating-signatures", "Write the repair even where it voids a signature.");
 
     private static readonly ToolOption NoContent =
-        new("--no-content", null, null, "Leave out the content rules, which decode the streams and check the changes made after a signature: faster, but neither is reported.");
+        new("--no-content", "Leave out the content rules, which decode the streams and check the changes made after a signature: faster, but neither is reported.");
 
     /// <inheritdoc/>
     public string Name => "repair";

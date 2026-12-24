@@ -43,7 +43,7 @@ internal static class PdfFilterPipeline
     /// </param>
     /// <param name="guard">Bounds what each filter's output may be and how many filters run, and says what reaching either does.</param>
     public static ReadOnlyMemory<byte> Decode(PdfStream stream, PdfDiagnostics? diagnostics, PdfLimitGuard guard) =>
-        Decode(stream, diagnostics, guard, endHidden: false, reachedBefore: false, discard: false, out _, out _, out _, out _, out _);
+        Decode(stream, diagnostics, guard, endHidden: false, reachedBefore: false, discard: false, out _, out _, out _, out _);
 
     /// <summary>
     /// Decodes a stream's data under its document's guards, and says whether one of them ended decoding — the most filters
@@ -71,7 +71,7 @@ internal static class PdfFilterPipeline
     /// Decoding reaches one of its document's guards, and the document was opened to throw when it does.
     /// </exception>
     public static ReadOnlyMemory<byte> Decode(PdfStream stream, PdfDiagnostics? diagnostics, out bool leftEncoded, out bool cutByGuard) =>
-        Decode(stream, diagnostics, stream.Data.LimitGuard, endHidden: false, reachedBefore: false, discard: false, out leftEncoded, out cutByGuard, out _, out _, out _);
+        Decode(stream, diagnostics, stream.Data.LimitGuard, endHidden: false, reachedBefore: false, discard: false, out leftEncoded, out cutByGuard, out _, out _);
 
     /// <summary>
     /// Decodes a stream's data as <see cref="Decode(PdfStream, PdfDiagnostics?, out bool, out bool)"/> does, its end, with
@@ -120,7 +120,7 @@ internal static class PdfFilterPipeline
         out bool leftEncoded,
         out bool cutByGuard,
         out bool undecoded) =>
-        Decode(stream, diagnostics, stream.Data.LimitGuard, endHidden, reachedBefore, discard: false, out leftEncoded, out cutByGuard, out undecoded, out _, out _);
+        Decode(stream, diagnostics, stream.Data.LimitGuard, endHidden, reachedBefore, discard: false, out leftEncoded, out cutByGuard, out undecoded, out _);
 
     /// <summary>
     /// Decodes a stream's data as the validator's content rules check it (ADR 57): into <paramref name="diagnostics"/>, which
@@ -142,7 +142,7 @@ internal static class PdfFilterPipeline
     public static long Check(PdfStream stream, PdfDiagnostics diagnostics, out bool leftEncoded, out bool cutByGuard)
     {
         _ = Decode(
-            stream, diagnostics, stream.Data.LimitGuard, endHidden: false, reachedBefore: false, discard: true, out leftEncoded, out cutByGuard, out _, out var produced, out _);
+            stream, diagnostics, stream.Data.LimitGuard, endHidden: false, reachedBefore: false, discard: true, out leftEncoded, out cutByGuard, out _, out var produced);
         return produced;
     }
 
@@ -165,7 +165,6 @@ internal static class PdfFilterPipeline
             out leftEncoded,
             out _,
             out undecoded,
-            out _,
             out _);
 
     /// <summary>
@@ -179,19 +178,20 @@ internal static class PdfFilterPipeline
     internal static bool TryDecodeWhole(PdfStream stream, out ReadOnlyMemory<byte> data, out long cost)
     {
         var diagnostics = new PdfDiagnostics();
+        var count = stream.Data.LimitGuard.Decodings ?? new PdfLimitGuard.DecodingCount();
+        var before = count.Repeated;
         data = Decode(
             stream,
             diagnostics,
-            stream.Data.LimitGuard.Apart(),
+            stream.Data.LimitGuard.Apart(count),
             endHidden: false,
             reachedBefore: false,
             discard: false,
             out var leftEncoded,
             out var cutByGuard,
             out var undecoded,
-            out var produced,
-            out var repeated);
-        cost = produced + repeated;
+            out var produced);
+        cost = produced + count.Repeated - before;
 
         if (leftEncoded || cutByGuard || undecoded || stream.HasImageFilter())
         {
@@ -231,12 +231,12 @@ internal static class PdfFilterPipeline
             out leftEncoded,
             out cutByGuard,
             out undecoded,
-            out produced,
-            out _);
+            out produced);
 
     /// <summary>
-    /// Decodes a stream's data as the overloads above do, and tells what every filter decoded, the last one's output or not:
-    /// with <paramref name="repeated"/>, what Flate took beyond that, reading damaged data again (<see cref="FlateFilter"/>), what decoding it took.
+    /// Decodes a stream's data, and counts what the filters read and produced among the document's decodings
+    /// (<see cref="PdfLimitGuard.Decodings"/>), a decoding a guard threw out of included. Flate counts its own work besides, which
+    /// may be far more than what it read and produced.
     /// </summary>
     internal static ReadOnlyMemory<byte> Decode(
         PdfStream stream,
@@ -248,8 +248,37 @@ internal static class PdfFilterPipeline
         out bool leftEncoded,
         out bool cutByGuard,
         out bool undecoded,
-        out long produced,
-        out long repeated)
+        out long produced)
+    {
+        produced = 0;
+
+        try
+        {
+            return DecodeReporting(stream, diagnostics, guard, endHidden, reachedBefore, discard, out leftEncoded, out cutByGuard, out undecoded, out produced);
+        }
+        catch (PdfLimitExceededException limit) when (limit.Code == PdfDiagnosticCode.LimitDecodedStream)
+        {
+            // The filter that reached the bound produced as much before it threw.
+            guard.Decodings?.Add(limit.Limit);
+            throw;
+        }
+        finally
+        {
+            guard.Decodings?.Add(produced);
+        }
+    }
+
+    private static ReadOnlyMemory<byte> DecodeReporting(
+        PdfStream stream,
+        PdfDiagnostics? diagnostics,
+        PdfLimitGuard guard,
+        bool endHidden,
+        bool reachedBefore,
+        bool discard,
+        out bool leftEncoded,
+        out bool cutByGuard,
+        out bool undecoded,
+        out long produced)
     {
         diagnostics ??= guard.DocumentDiagnostics;
 
@@ -257,6 +286,7 @@ internal static class PdfFilterPipeline
         // decodes that stream while this one holds nothing decoded (#165).
         var chain = FilterChain.Resolve(stream.Dictionary, guard.Bound(PdfLimit.FilterChain));
         var data = stream.GetRawBytes();
+        guard.Decodings?.Add(data.Length);
 
         // The document's own diagnostics hold what decoding a stream of the document met once, however often the stream is
         // decoded: the reader decodes an object stream again once its budget let it go, a rebuild and the validator decode
@@ -273,7 +303,7 @@ internal static class PdfFilterPipeline
                 guard.Reach(PdfLimit.StreamLength, diagnostics, guard.DescribeStreamLengthCut(), stream.Data.Position);
             }
 
-            return DecodeChain(stream, chain, data, diagnostics, guard, endHidden, reachedBefore, discard, out leftEncoded, out cutByGuard, out undecoded, out produced, out repeated);
+            return DecodeChain(stream, chain, data, diagnostics, guard, endHidden, reachedBefore, discard, out leftEncoded, out cutByGuard, out undecoded, out produced);
         }
 
         var decodings = diagnostics.Decodings;
@@ -281,7 +311,7 @@ internal static class PdfFilterPipeline
 
         try
         {
-            return DecodeChain(stream, chain, data, decodings, guard, endHidden, reachedBefore, discard, out leftEncoded, out cutByGuard, out undecoded, out produced, out repeated);
+            return DecodeChain(stream, chain, data, decodings, guard, endHidden, reachedBefore, discard, out leftEncoded, out cutByGuard, out undecoded, out produced);
         }
         finally
         {
@@ -303,14 +333,12 @@ internal static class PdfFilterPipeline
         out bool leftEncoded,
         out bool cutByGuard,
         out bool undecoded,
-        out long produced,
-        out long repeated)
+        out long produced)
     {
         leftEncoded = false;
 
         // What every filter decoded, kept or counted, and what a hidden end had decoded again (Check).
         produced = 0;
-        repeated = 0;
 
         // Whether the data a filter is given ends where the file's may not: data the reader cut at one of its limits —
         // MaxStreamLength, or the window a guard stopped at, cut the stream's data, or a filter before it stopped at
@@ -363,11 +391,10 @@ internal static class PdfFilterPipeline
                 hidden = false;
                 silenced = true;
                 var run = HiddenRunStart(data.Span, comments: step.Name != PdfName.ASCII85Decode);
-                var first = new FlateDecoding([], Repaired: false, FlateEnding.Whole, FaultAt: 0, LineEndingEdit.None, Limited: false, Repeated: 0);
+                var first = new FlateDecoding([], Repaired: false, FlateEnding.Whole, FaultAt: 0, LineEndingEdit.None, Limited: false);
                 var clean = false;
 
-                var bodyEnds = step.Name == PdfName.FlateDecode && FlateBodyEnds(data, maxLength, out first, out clean);
-                repeated += first.Repeated;
+                var bodyEnds = step.Name == PdfName.FlateDecode && FlateBodyEnds(data, maxLength, guard.Decodings, out first, out clean);
 
                 if (bodyEnds)
                 {
@@ -384,7 +411,7 @@ internal static class PdfFilterPipeline
                     // has none, and a short one that agrees as far as it goes, or is missing, disagrees with nothing, so
                     // their data is not decoded a third time for an answer nothing reads.
                     var asked = first.Ending == FlateEnding.ChecksumMismatch && run < data.Length;
-                    checksumHidden = asked && !ChecksumDisagrees(data[..run], maxLength, ref repeated);
+                    checksumHidden = asked && !ChecksumDisagrees(data[..run], maxLength, guard.Decodings);
 
                     // That decoding again decodes about as much as the first. The step is given the data the first decoded,
                     // whose outcome it takes rather than decoding it again — the line-ending search the first ran, up to
@@ -423,8 +450,7 @@ internal static class PdfFilterPipeline
                 out var dropped,
                 out var failed,
                 out var ranOut,
-                out var discarded,
-                ref repeated);
+                out var discarded);
 
             // Data a filter could not decode at all comes back as the filters before it left it, as it does at a filter the
             // library does not know: the filters after it would read what it encoded, and each fail on it again.
@@ -518,11 +544,13 @@ internal static class PdfFilterPipeline
     /// <paramref name="clean"/> says whether it is zlib data whose checksum agrees, with nothing to report;
     /// <paramref name="decoding"/> holds what the decoding gave, how the data ended among it.
     /// </summary>
-    private static bool FlateBodyEnds(ReadOnlyMemory<byte> data, int maxLength, out FlateDecoding decoding, out bool clean)
+    private static bool FlateBodyEnds(
+        ReadOnlyMemory<byte> data, int maxLength, PdfLimitGuard.DecodingCount? count, out FlateDecoding decoding, out bool clean)
     {
         var decoded = FlateFilter.TryDecode(
-            data, discard: false, out var output, out _, out var repaired, out var ending, out var faultAt, out var edit, out var limited, out var repeated, maxLength);
-        decoding = new FlateDecoding(output, repaired, ending, faultAt, edit, limited, repeated);
+            data, discard: false, out var output, out _, out var repaired, out var ending, out var faultAt, out var edit, out var limited, maxLength,
+            count);
+        decoding = new FlateDecoding(output, repaired, ending, faultAt, edit, limited);
         var ended = decoded && !limited && ending is FlateEnding.Whole or FlateEnding.ChecksumMismatch or FlateEnding.ChecksumMissing
             or FlateEnding.ChecksumPartial or FlateEnding.LineEndingRepaired;
         clean = ended && !repaired && ending == FlateEnding.Whole;
@@ -533,13 +561,9 @@ internal static class PdfFilterPipeline
     /// Determines whether the checksum of Flate data <paramref name="data"/> disagrees with what it decodes to, as the data
     /// holds it: one an end-of-line edit makes agree disagreed first.
     /// </summary>
-    private static bool ChecksumDisagrees(ReadOnlyMemory<byte> data, int maxLength, ref long repeated)
-    {
-        var decoded = FlateFilter.TryDecode(
-            data, discard: false, out _, out _, out _, out var ending, out _, out _, out _, out var spent, maxLength);
-        repeated += spent;
-        return decoded && ending is FlateEnding.ChecksumMismatch or FlateEnding.LineEndingRepaired;
-    }
+    private static bool ChecksumDisagrees(ReadOnlyMemory<byte> data, int maxLength, PdfLimitGuard.DecodingCount? count) =>
+        FlateFilter.TryDecode(data, discard: false, out _, out _, out _, out var ending, out _, out _, out _, maxLength, count) &&
+        ending is FlateEnding.ChecksumMismatch or FlateEnding.LineEndingRepaired;
 
     /// <summary>
     /// Determines whether a filter produces an image format that should be left encoded.
@@ -585,7 +609,6 @@ internal static class PdfFilterPipeline
     /// data.
     /// </param>
     /// <param name="discarded">How many bytes a step whose output was counted, not kept, decoded to; 0 otherwise.</param>
-    /// <param name="repeated">What Flate took beyond what it gave, added to.</param>
     private static ReadOnlyMemory<byte> ApplyOne(
         in FilterStep step,
         ReadOnlyMemory<byte> data,
@@ -602,8 +625,7 @@ internal static class PdfFilterPipeline
         out int dropped,
         out bool failed,
         out bool ranOut,
-        out int discarded,
-        ref long repeated)
+        out int discarded)
     {
         var name = step.Name;
         var maxLength = bounds.MaxLength;
@@ -629,21 +651,14 @@ internal static class PdfFilterPipeline
 
             if (decodedBefore is { } before)
             {
-                (decoded, repaired, ending, faultAt, edit, limited, _) = before;
+                (decoded, repaired, ending, faultAt, edit, limited) = before;
                 length = decoded.Length;
             }
-            else
+            else if (!FlateFilter.TryDecode(data, counted, out decoded, out length, out repaired, out ending, out faultAt, out edit, out limited, maxLength, guard.Decodings))
             {
-                var read = FlateFilter.TryDecode(
-                    data, counted, out decoded, out length, out repaired, out ending, out faultAt, out edit, out limited, out var spent, maxLength);
-                repeated += spent;
-
-                if (!read)
-                {
-                    diagnostics?.RecordWarning(PdfDiagnosticCode.FilterFailed, "A Flate stream could not be decoded.", position);
-                    failed = true;
-                    return data;
-                }
+                diagnostics?.RecordWarning(PdfDiagnosticCode.FilterFailed, "A Flate stream could not be decoded.", position);
+                failed = true;
+                return data;
             }
 
             if (repaired)
@@ -1044,15 +1059,14 @@ internal static class PdfFilterPipeline
     /// <param name="Shared">Whether the bound the filters before the last share holds it to less than the bound itself.</param>
     private readonly record struct Bounds(int MaxLength, bool Shared);
 
-    /// <summary>What <see cref="FlateFilter.TryDecode(ReadOnlyMemory{byte}, bool, out byte[], out int, out bool, out FlateEnding, out int, out LineEndingEdit, out bool, out long, int)"/> gave for data it decoded and kept.</summary>
+    /// <summary>What <see cref="FlateFilter.TryDecode(ReadOnlyMemory{byte}, bool, out byte[], out int, out bool, out FlateEnding, out int, out LineEndingEdit, out bool, int, PdfLimitGuard.DecodingCount)"/> gave for data it decoded and kept.</summary>
     /// <param name="Decoded">What the data decoded to.</param>
     /// <param name="Repaired">Whether the data was not valid zlib data.</param>
     /// <param name="Ending">How the data ended.</param>
     /// <param name="FaultAt">Where the fault that ended it lies, for an ending that is one.</param>
     /// <param name="Edit">The end-of-line edit that repaired the data, for that ending.</param>
     /// <param name="Limited">Whether decoding stopped at the bound.</param>
-    /// <param name="Repeated">What decoding took beyond what it gave.</param>
-    private readonly record struct FlateDecoding(byte[] Decoded, bool Repaired, FlateEnding Ending, int FaultAt, LineEndingEdit Edit, bool Limited, long Repeated);
+    private readonly record struct FlateDecoding(byte[] Decoded, bool Repaired, FlateEnding Ending, int FaultAt, LineEndingEdit Edit, bool Limited);
 
     /// <summary>
     /// Undoes the predictor of a Flate or LZW step, and reports what its data holds that the predictor's format does not

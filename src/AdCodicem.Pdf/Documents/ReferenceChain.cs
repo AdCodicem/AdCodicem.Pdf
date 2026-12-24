@@ -67,7 +67,8 @@ internal sealed class ReferenceChain
 
     /// <summary>
     /// Gives what <paramref name="reference"/> reaches, read from the object <paramref name="key"/>, which
-    /// <see cref="TryRecall"/> or <see cref="Holder"/> gave, names: null where the chain is cut, as a resolution reads it.
+    /// <see cref="TryRecall"/> or <see cref="Holder"/> gave, names. Where neither gave one, the
+    /// chain is cut: its source is told (<see cref="ReportCut"/>), and the value is the null object, as a resolution reads it.
     /// </summary>
     public PdfObject Value(PdfReference reference, PdfObjectId? key)
     {
@@ -83,9 +84,13 @@ internal sealed class ReferenceChain
             };
         }
 
-        (reference.Source as IPdfReferenceChainObserver)?.ChainCut(reference, LoopsBackTo(reference.Id));
+        ReportCut(reference);
         return PdfNull.Instance;
     }
+
+    /// <summary>Tells the source of <paramref name="reference"/> that its chain, which <see cref="Holder"/> found to reach no value, is cut.</summary>
+    public void ReportCut(PdfReference reference) =>
+        (reference.Source as IPdfReferenceChainObserver)?.ChainCut(reference, LoopsBackTo(reference.Id));
 
     /// <summary>Gives the object holding a value that <paramref name="reference"/> reaches, or null when the chain is cut.</summary>
     public PdfObjectId? Holder(PdfReference reference)

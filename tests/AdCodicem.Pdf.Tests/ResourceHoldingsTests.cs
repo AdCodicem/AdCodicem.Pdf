@@ -24,7 +24,7 @@ public class ResourceHoldingsTests
         fields.Select(field => Nullable.GetUnderlyingType(field.FieldType) ?? field.FieldType).Distinct().Should().BeSubsetOf(
         [
             typeof(int), typeof(long), typeof(bool), typeof(ResourceHoldings), typeof(PdfObjectCopier), typeof(IO.PdfLimitGuard),
-            typeof(PdfObject), typeof(List<PdfOperationEntry>),
+            typeof(PdfObject), typeof(List<PdfOperationEntry>), typeof(DocumentReads),
         ]);
         fields.Count(field => field.FieldType == typeof(List<PdfOperationEntry>)).Should().Be(1, "the report's entries, the caller's");
         fields.Count(field => field.FieldType == typeof(PdfObject)).Should().Be(1, "the document's form");

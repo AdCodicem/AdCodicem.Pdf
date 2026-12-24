@@ -45,7 +45,7 @@ namespace AdCodicem.Pdf.Documents;
 /// Everything kept from one object to the next is kept by <see cref="ResourceHoldings"/>, which counts it: this type has no collection of its own.
 /// </para>
 /// </remarks>
-internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, PdfLimitGuard guard, List<PdfOperationEntry> entries, int? part = null)
+internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, PdfLimitGuard guard, List<PdfOperationEntry> entries, int? part = null, DocumentReads? reads = null)
 {
     private const int NameCost = 16;
 
@@ -95,7 +95,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     private static readonly PdfName[] CategoryNames = [ExtGState, ColorSpace, Pattern, Shading, PdfName.XObject, PdfName.Font, Properties];
 
     /// <summary>What the scan read, decoded and listed, against <see cref="PdfReaderLimits.MaxContentCheckLength"/>.</summary>
-    private long _weighed;
+    private long _weighed = reads?.Searched ?? 0;
 
     /// <summary>
     /// What loading objects again had taken when it was last weighed. What the copy itself loads between two pages counts too:
@@ -690,8 +690,14 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     private void Weigh(long weight)
     {
         var reloading = copier.ReloadingCost;
+        var spent = _weighed >= _bound;
         _weighed += weight + reloading - _reloading;
         _reloading = reloading;
+
+        if (reads is not null)
+        {
+            reads.Searched = _weighed;
+        }
 
         if (_stopped || _weighed < _bound)
         {
@@ -699,7 +705,12 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
         }
 
         Stop($"finding the resources the pages name read, decoded and listed {CountText.Bytes(_weighed)}, as much as PdfReaderLimits.MaxContentCheckLength lets it");
-        guard.Reach(PdfLimit.ContentCheck, diagnostics: null, "The content of the pages copied was not all read for the resources it names: the pages left keep every resource they had.", _position);
+
+        // Reported once for the parts of a split, which spend one bound.
+        if (!spent)
+        {
+            guard.Reach(PdfLimit.ContentCheck, diagnostics: null, "The content of the pages copied was not all read for the resources it names: the pages left keep every resource they had.", _position);
+        }
     }
 
     private void Report(string message, PdfObjectId? id = null) =>

@@ -457,7 +457,7 @@ internal sealed class ValidationContext
     /// Records a finding of <paramref name="rule"/>, under its identifier and at its severity: kept while the report has
     /// room for it, and counted as not kept past it.
     /// </summary>
-    public void Report(IValidationRule rule, PdfValidationLocation location, string message, string? remedy)
+    public void Report(IValidationRule rule, PdfValidationLocation location, string message, string? remedy = null)
     {
         Tally(rule, 1);
 

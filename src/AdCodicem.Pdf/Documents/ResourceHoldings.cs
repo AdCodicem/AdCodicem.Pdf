@@ -94,7 +94,7 @@ internal sealed class ResourceHoldings(Func<int> tables, Action<string> full)
     private Dictionary<(PdfName Name, PdfObjectId Id, PdfDictionary? Direct), Category> _listedBefore = [];
 
     /// <summary>
-    /// What the holders the page led to are written with, until the next page is begun: kept once they are written, as an object
+    /// What the holders the page led to are written with, until the next page is begun: kept once they are written, as an object of the page
     /// that refers to one is compared by what it leads to as written.
     /// </summary>
     private readonly Dictionary<PdfObjectId, PdfDictionary> _pruned = [];

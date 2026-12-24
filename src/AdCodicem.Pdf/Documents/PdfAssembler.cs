@@ -148,13 +148,13 @@ public sealed class PdfAssembler : IPdfAssembler
                     Array.Reverse(pages[p]);
                 }
 
-                Distinct(document, pages[p], p, nameof(parts));
+                RefuseRepeated(document, pages[p], p, nameof(parts));
 
                 // A part its signature policy refuses is refused here, before a byte is written. A document given as several
                 // parts has its form searched once, and what the search of its pages reads shared by its parts; the plan
                 // keeps the signatures found, not what was read.
                 var (form, reads) = !opened.Owned && searches.TryGetValue(document, out var search) ? search : (null, new PartSignatures.Reads());
-                (prelude.Signatures[p], prelude.Versions[p]) = PageAssemblyWriter.Inspect(document, pages[p], form, reads, p, parts.Count > 1, signing, monitor);
+                (prelude.Signatures[p], prelude.Versions[p]) = PageAssemblyWriter.Inspect(document, pages[p], form, reads, p, parts.Count > 1, null, signing, monitor);
 
                 if (!opened.Owned)
                 {
@@ -607,7 +607,7 @@ public sealed class PdfAssembler : IPdfAssembler
     /// Refuses <paramref name="pages"/> where they take one page object twice, which a tree that lists it twice gives two indexes:
     /// copied once each, the two would share their content.
     /// </summary>
-    internal static void Distinct(PdfDocument document, int[] pages, int part, string parameter)
+    internal static void RefuseRepeated(PdfDocument document, int[] pages, int part, string parameter)
     {
         var list = document.Pages.Listed();
         var objects = new HashSet<PdfObjectId>();

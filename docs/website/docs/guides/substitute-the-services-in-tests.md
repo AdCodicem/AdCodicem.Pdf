@@ -10,7 +10,8 @@ your code depends on the service interfaces, and the test hands it substitutes t
 
 The library's operations are services, each an interface and a sealed implementation built with its options
 ([ADR 64](/project/adr/every-service-is-an-interface-and-an-implementation)): `IPdfReader` and `PdfReader`,
-`IPdfValidator` and `PdfValidator`, `IPdfRepairer` and `PdfRepairer`. The interfaces, and the document, the plan, the
+`IPdfValidator` and `PdfValidator`, `IPdfRepairer` and `PdfRepairer`, `IPdfAssembler` and `PdfAssembler`, `IPdfSplitter`
+and `PdfSplitter`. The interfaces, and the document, the plan, the
 options and the reports they exchange, are in the package `AdCodicem.Pdf.Abstractions`, which has no dependency: a
 project that only calls the services references it alone, and the application that registers them references
 `AdCodicem.Pdf`, which brings the abstractions at its own version.

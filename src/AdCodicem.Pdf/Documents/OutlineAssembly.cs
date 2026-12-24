@@ -457,7 +457,7 @@ internal sealed class OutlineAssembly
         }
         else
         {
-            _ = chain.Value(reference, null);
+            chain.ReportCut(reference);
         }
     }
 
@@ -588,7 +588,7 @@ internal sealed class OutlineAssembly
         /// <summary>Gets or sets whether items below it were left out as no items: written inside it, or no dictionary.</summary>
         public bool LostChildren { get; set; }
 
-        public Landing Landing { get; set; } = new(DestinationFate.Kept, null, null, null);
+        public Landing Landing { get; set; } = new(DestinationFate.Kept);
 
         public int FirstChild { get; set; } = -1;
 

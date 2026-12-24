@@ -649,7 +649,7 @@ internal sealed class ChangeClassifier
             }
 
             var skipped = _older.Trailer.GetRaw(PdfName.Root) is PdfReference root ? root.Id.Number : -1;
-            _reachedOutsideTheFormBefore = Reach(roots, through: null, ref monitor, skipped, _olderRoles);
+            _reachedOutsideTheFormBefore = Reach(roots, ref monitor, skipped: skipped, fields: _olderRoles);
         }
 
         return _reachedOutsideTheFormBefore.Contains(number);
@@ -1062,7 +1062,7 @@ internal sealed class ChangeClassifier
                 }
             }
 
-            _referencedByLater = Reach(roots, _defined, ref monitor);
+            _referencedByLater = Reach(roots, ref monitor, _defined);
         }
 
         if (_referencedByLater.Contains(number))
@@ -1100,7 +1100,7 @@ internal sealed class ChangeClassifier
                 }
             }
 
-            _referencedFromStructures = Reach(roots, _defined, ref monitor);
+            _referencedFromStructures = Reach(roots, ref monitor, _defined);
         }
 
         if (_referencedFromStructures.Contains(number))
@@ -1108,7 +1108,7 @@ internal sealed class ChangeClassifier
             return true;
         }
 
-        _reachableNow ??= Reach(_newer, through: null, ref monitor);
+        _reachableNow ??= Reach([_newer.Trailer], ref monitor);
         return _reachableNow.Contains(number);
     }
 
@@ -1118,7 +1118,7 @@ internal sealed class ChangeClassifier
     /// </summary>
     private bool IsPageContentBefore(int number, ref OperationMonitor monitor)
     {
-        _pageContentBefore ??= Reach(_olderRoles.ContentRoots, through: null, ref monitor);
+        _pageContentBefore ??= Reach(_olderRoles.ContentRoots, ref monitor);
         return _pageContentBefore.Contains(number);
     }
 
@@ -1154,7 +1154,7 @@ internal sealed class ChangeClassifier
             // The catalog is entered once, here, without its store: a signature's /Reference /Data that names it again, as
             // Acrobat writes, leads back to nothing but what its entries already reach.
             var skipped = _older.Trailer.GetRaw(PdfName.Root) is PdfReference root ? root.Id.Number : -1;
-            _reachedOutsideTheStoreBefore = Reach(roots, through: null, ref monitor, skipped);
+            _reachedOutsideTheStoreBefore = Reach(roots, ref monitor, skipped: skipped);
         }
 
         return _reachedOutsideTheStoreBefore.Contains(number);
@@ -1162,25 +1162,21 @@ internal sealed class ChangeClassifier
 
     private bool IsReachableBefore(int number, ref OperationMonitor monitor)
     {
-        _reachableBefore ??= Reach(_older, through: null, ref monitor);
+        _reachableBefore ??= Reach([_older.Trailer], ref monitor);
         return _reachableBefore.Contains(number);
     }
 
     /// <summary>
-    /// Gives the numbers referred to from <paramref name="view"/>'s trailer, at any depth, descending only into the objects
+    /// Gives the numbers referred to from <paramref name="roots"/>, at any depth, descending only into the objects
     /// <paramref name="through"/> holds, or into every object where it is null; each object read once, the token checked
     /// before each.
     /// </summary>
-    private static HashSet<int> Reach(PdfDocument view, HashSet<int>? through, ref OperationMonitor monitor) =>
-        Reach([view.Trailer], through, ref monitor);
-
-    /// <summary>Gives the numbers reached from <paramref name="roots"/> as <see cref="Reach(PdfDocument, HashSet{int}?, ref OperationMonitor)"/> does.</summary>
     /// <remarks>
     /// Where <paramref name="fields"/> is given, an object it holds as a field other than a signature field is reached but not
     /// entered: a signature field's appearance and lock are no form's to fill.
     /// </remarks>
     private static HashSet<int> Reach(
-        IReadOnlyList<PdfObject> roots, HashSet<int>? through, ref OperationMonitor monitor, int skipped = -1, ChangeRoles? fields = null)
+        IReadOnlyList<PdfObject> roots, ref OperationMonitor monitor, HashSet<int>? through = null, int skipped = -1, ChangeRoles? fields = null)
     {
         var reached = new HashSet<int>(SeededComparer.Instance);
 
@@ -1279,7 +1275,7 @@ internal sealed class ChangeClassifier
         {
             if (name is null || !restrictions.NamesFields)
             {
-                return restrictions.Locks(null);
+                return restrictions.LocksUnnamed();
             }
 
             // Each lock may read the name once, and making it walks its links: a lock many signatures declare apart, or a
@@ -1306,7 +1302,7 @@ internal sealed class ChangeClassifier
             }
 
             _budget -= lookups;
-            return restrictions.Locks(made);
+            return made is null ? restrictions.LocksUnnamed() : restrictions.Locks(made);
         }
 
         /// <summary>Reports the guard the first time it is reached, and takes the field as locked.</summary>

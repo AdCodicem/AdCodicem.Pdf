@@ -39,6 +39,7 @@ const sidebars = {
         'guides/attachments',
         'guides/assemble-documents',
         'guides/images-to-pdf',
+        'guides/splitting',
         'guides/installing-the-tool',
         'guides/use-the-command-line-tool',
         'guides/substitute-the-services-in-tests',

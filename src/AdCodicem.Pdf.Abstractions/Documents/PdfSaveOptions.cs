@@ -119,13 +119,13 @@ public sealed record PdfSaveOptions
     /// Gets a value indicating whether pages copied into a new document leave behind the resources — fonts, images, color
     /// spaces — their content does not use. Defaults to true. An extraction (<see cref="IPdfPageCollection.Extract"/>) and each
     /// part of an assembly that takes some of its document's pages (<see cref="PdfAssemblyPartOptions.Pages"/>) are written so;
-    /// a part that takes them all is copied as it is, and a save of a document writes its resources whatever this says.
+    /// a part that takes them all is copied as it is. So is each part of a split (<see cref="IPdfSplitter"/>), and a save of a document writes its resources whatever this says.
     /// </summary>
     /// <remarks>
     /// A resource whose name the content writes anywhere is kept, in every category: what a page shows does not change. What is
     /// left behind is not reported. Content that cannot be read whole keeps the resources it may use, reported as
     /// <see cref="PdfOperationCode.ResourcesKept"/>; a page whose content is cut into streams within a name keeps every one.
-    /// What is read, decoded and listed to find the names is bounded, for each part, by
+    /// What is read, decoded and listed to find the names is bounded, for each part of an assembly and for a split as a whole, by
     /// <see cref="PdfReaderLimits.MaxContentCheckLength"/>. Finding them decodes the pages' content, which a copy that keeps every
     /// resource never does: a small stream that decodes to hundreds of megabytes then takes that memory, up to
     /// <see cref="PdfReaderLimits.MaxDecodedStreamLength"/>, held about twice.

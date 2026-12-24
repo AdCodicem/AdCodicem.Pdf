@@ -1,0 +1,45 @@
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// Where a split starts each part (<see cref="PdfSplitOptions.Strategy"/>): at the pages the caller names
+/// (<see cref="PdfRangeSplitStrategy"/>), every so many pages (<see cref="PdfPageCountSplitStrategy"/>), or where the page
+/// labels change (<see cref="PdfLabelSplitStrategy"/>). Immutable.
+/// </summary>
+public closed record PdfSplitStrategy
+{
+    /// <summary>Gives the strategy that makes a part of each of <paramref name="selections"/>, in order.</summary>
+    /// <param name="selections">
+    /// The pages of each part, one part at least. A page may be in several parts, or in none, which the plan's report says.
+    /// </param>
+    /// <returns>The strategy.</returns>
+    /// <exception cref="ArgumentException"><paramref name="selections"/> is empty.</exception>
+    /// <exception cref="ArgumentNullException">A selection is null.</exception>
+    public static PdfRangeSplitStrategy ByRanges(params ReadOnlySpan<PdfPageSelection> selections)
+    {
+        if (selections.IsEmpty)
+        {
+            throw new ArgumentException("No selection is given: a split by ranges makes a part of each, one at least.", nameof(selections));
+        }
+
+        foreach (var selection in selections)
+        {
+            ArgumentNullException.ThrowIfNull(selection, nameof(selections));
+        }
+
+        return new PdfRangeSplitStrategy(selections.ToArray());
+    }
+
+    /// <summary>Gives the strategy that starts a part every <paramref name="pagesPerPart"/> pages; the last may be shorter.</summary>
+    /// <param name="pagesPerPart">How many pages each part has.</param>
+    /// <returns>The strategy.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pagesPerPart"/> is less than 1.</exception>
+    public static PdfPageCountSplitStrategy ByPageCount(int pagesPerPart)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(pagesPerPart, 1);
+        return new PdfPageCountSplitStrategy(pagesPerPart);
+    }
+
+    /// <summary>Gives the strategy that starts a part wherever the style or the prefix of the page labels changes.</summary>
+    /// <returns>The strategy.</returns>
+    public static PdfLabelSplitStrategy ByLabels() => PdfLabelSplitStrategy.Instance;
+}

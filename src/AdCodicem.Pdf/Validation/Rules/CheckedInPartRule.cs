@@ -41,8 +41,7 @@ internal sealed class CheckedInPartRule : IValidationRule
                 location,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The cross-reference chain goes on at offset {context.Document.Reader.DescribeOffset(structure.ChainCutWrittenOffset)}{(inFile ? string.Empty : ", outside the file")}, past the sections PdfReaderLimits.MaxXRefSectionCount lets the reader read: the older sections were not checked."),
-                remedy: null);
+                    $"The cross-reference chain goes on at offset {context.Document.Reader.DescribeOffset(structure.ChainCutWrittenOffset)}{(inFile ? string.Empty : ", outside the file")}, past the sections PdfReaderLimits.MaxXRefSectionCount lets the reader read: the older sections were not checked."));
         }
 
         // The reader's, not the structure's: the index may have filled in a rebuild run after the document opened.
@@ -55,8 +54,7 @@ internal sealed class CheckedInPartRule : IValidationRule
                 PdfValidationLocation.AtPosition(indexFullAt),
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"At offset {indexFullAt} the index reached the most entries PdfReaderLimits.MaxIndexEntries lets the reader hold: the objects past them were not indexed or checked."),
-                remedy: null);
+                    $"At offset {indexFullAt} the index reached the most entries PdfReaderLimits.MaxIndexEntries lets the reader hold: the objects past them were not indexed or checked."));
         }
 
         // A rebuild run after the document opened, as the index filling, is the reader's to say.
@@ -69,8 +67,7 @@ internal sealed class CheckedInPartRule : IValidationRule
                 PdfValidationLocation.AtPosition(readsBoundedAt),
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"At offset {readsBoundedAt} the rebuild's scan for objects had read past streams' direct lengths as much as PdfReaderLimits.MaxRebuildReadPasses lets it: the object headers in the data of the streams it could not confirm from there on were not indexed or checked."),
-                remedy: null);
+                    $"At offset {readsBoundedAt} the rebuild's scan for objects had read past streams' direct lengths as much as PdfReaderLimits.MaxRebuildReadPasses lets it: the object headers in the data of the streams it could not confirm from there on were not indexed or checked."));
         }
 
         // A section's finding is written while the report has room for it, and counted past it (#168): there are as many as
@@ -85,8 +82,7 @@ internal sealed class CheckedInPartRule : IValidationRule
                     PdfValidationLocation.AtPosition(section.Offset),
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"One of the reader's limits stopped it reading the cross-reference section at offset {section.Offset} whole: what lies past the limit was not checked."),
-                    remedy: null);
+                        $"One of the reader's limits stopped it reading the cross-reference section at offset {section.Offset} whole: what lies past the limit was not checked."));
             }
 
             // A hybrid file's /XRefStm names the cross-reference stream of the section's own revision, which a /Prev may
@@ -102,8 +98,7 @@ internal sealed class CheckedInPartRule : IValidationRule
                             $"The cross-reference section at offset {section.Offset} names the cross-reference stream of its revision, but {hidden}: that stream, and any section older than it, were not checked.")
                         : string.Create(
                             CultureInfo.InvariantCulture,
-                            $"The cross-reference section at offset {section.Offset} names older sections, but {hidden}: they were not checked."),
-                    remedy: null);
+                            $"The cross-reference section at offset {section.Offset} names older sections, but {hidden}: they were not checked."));
             }
         }
 
@@ -121,15 +116,14 @@ internal sealed class CheckedInPartRule : IValidationRule
                     ? why + ": 1 reference reachable from the trailer names an object the index the reader rebuilt lacks, which an object stream the rebuild could not decode may hold, that stream being readable only once decrypted; it was not judged."
                     : string.Create(
                         CultureInfo.InvariantCulture,
-                        $"{why}: {unjudged} references reachable from the trailer name objects the index the reader rebuilt lacks, which the object streams the rebuild could not decode may hold, those streams being readable only once decrypted; they were not judged."),
-                remedy: null);
+                        $"{why}: {unjudged} references reachable from the trailer name objects the index the reader rebuilt lacks, which the object streams the rebuild could not decode may hold, those streams being readable only once decrypted; they were not judged."));
         }
 
         var findings = context.Probe.NotChecked;
 
         foreach (var finding in findings)
         {
-            context.Report(this, finding.Location, finding.Message, remedy: null);
+            context.Report(this, finding.Location, finding.Message);
         }
 
         // What the analysis counted past the room the report had when it was made, which it did not write (#168).

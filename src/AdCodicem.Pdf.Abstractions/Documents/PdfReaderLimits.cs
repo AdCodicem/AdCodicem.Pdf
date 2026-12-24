@@ -52,6 +52,7 @@ public sealed record PdfReaderLimits
         MaxProfileDecodeLength = int.MaxValue,
         MaxOutlineLength = int.MaxValue,
         MaxImagePieces = int.MaxValue,
+        MaxSplitCatalogEntries = int.MaxValue,
     };
 
     /// <summary>
@@ -508,10 +509,10 @@ public sealed record PdfReaderLimits
     /// classification it stops; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the validation throws
     /// there (ADR 57).
     /// <para>
-    /// A copy of pages weighs against it, for each part it copies, what it reads and decodes to find the resources the pages use
+    /// A copy of pages weighs against it, for each part it copies — a split, for all of its parts together —, what it reads and decodes to find the resources the pages use
     /// (<see cref="PdfSaveOptions.PruneResources"/>), a fixed cost for each stream, and the resources it lists and
     /// writes again, so that it bounds the time a hostile file takes there: once it is spent, the pages left keep every resource they had,
-    /// reported as <see cref="PdfOperationCode.ResourcesKept"/>, and the guard once a part, at the content last read.
+    /// reported as <see cref="PdfOperationCode.ResourcesKept"/>, and the guard once a part, or once a split, at the content last read.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
@@ -666,6 +667,37 @@ public sealed record PdfReaderLimits
             field = value;
         }
     } = 262_144;
+
+    /// <summary>
+    /// Gets the most entries of a document the parts of a split read, all parts together, as they are analyzed and again as they
+    /// are written. Defaults to 100 million:
+    /// each part reads the catalog whole, so that a document of 100,000 pages and as many bookmarks, split a page at a time,
+    /// would be read for hours. At <see cref="int.MaxValue"/> it bounds nothing.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The work is counted in entries: a bookmark, a named destination, a form field or a structure element takes one or two;
+    /// 256 bytes of objects parsed again take one, and so do 64 bytes of metadata and a kilobyte of data decoded, hashed or
+    /// copied, or 64 bytes of compressed data each time they are inflated. A document of 10,000 pages split a page at a time is so allowed about 10,000 a part.
+    /// </para>
+    /// <para>
+    /// Past it <see cref="IPdfSplitter.Analyze"/> or <see cref="IPdfSplitter.Write"/> throws a
+    /// <see cref="Diagnostics.PdfLimitExceededException"/> under
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitSplitCatalog"/>, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/>
+    /// says; the parts written before stay, but for an archive, which is there only once whole. Larger parts, fewer of them,
+    /// read the catalog fewer times.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxSplitCatalogEntries
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxSplitCatalogEntries));
+            field = value;
+        }
+    } = 100_000_000;
 
     /// <summary>Gives a builder that starts from the defaults.</summary>
     /// <returns>The builder.</returns>

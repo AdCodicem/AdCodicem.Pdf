@@ -329,7 +329,7 @@ public partial class FlateRefereeTests(RefereeContainer referee)
         (filter is PdfArray { Count: 1 } array ? array[0] : filter)
             .Should().Be(PdfName.FlateDecode, $"object {number}'s repair is checked on Flate data alone");
         var raw = stream.GetRawBytes();
-        FlateFilter.TryDecode(raw, discard: false, out _, out _, out _, out var ending, out var editAt, out var edit, out _, out _, int.MaxValue)
+        FlateFilter.TryDecode(raw, discard: false, out _, out _, out _, out var ending, out var editAt, out var edit, out _, int.MaxValue)
             .Should().BeTrue();
         ending.Should().Be(FlateEnding.LineEndingRepaired);
 

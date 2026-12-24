@@ -34,7 +34,11 @@ namespace AdCodicem.Pdf.Documents;
 /// its portfolio, members included.
 /// </para>
 /// </remarks>
-internal sealed class AttachmentsMerge : CatalogMerge
+/// <param name="documentFiles">
+/// Whether the files attached to the parts as a whole are carried; false leaves them out, but for one a page copied holds too,
+/// which stays associated, and those <see cref="Add"/> gives.
+/// </param>
+internal sealed class AttachmentsMerge(bool documentFiles) : CatalogMerge
 {
     private static readonly PdfName AF = PdfName.Get("AF");
     private static readonly PdfName Collection = PdfName.Get("Collection");
@@ -55,6 +59,9 @@ internal sealed class AttachmentsMerge : CatalogMerge
     private readonly HashSet<PdfObjectId> _associatedIds = [];
     private int _associatedParts;
 
+    /// <summary>Gets a value indicating whether the output's tree of embedded files has an entry, once every part is collected.</summary>
+    public bool HoldsFiles => _entries.Count > 0;
+
     /// <inheritdoc/>
     public override bool Owns(PdfName key) => key == AF;
 
@@ -64,6 +71,11 @@ internal sealed class AttachmentsMerge : CatalogMerge
     /// <inheritdoc/>
     public override void Analyze(in CatalogSource part, CatalogOutput output)
     {
+        if (!documentFiles)
+        {
+            return;
+        }
+
         if (part.Catalog.GetArray(AF) is { Count: > 0 })
         {
             _associatedParts++;
@@ -112,7 +124,15 @@ internal sealed class AttachmentsMerge : CatalogMerge
 
         for (var i = 0; i < associated.Count; i++)
         {
+            part.Copier.Check();
+
             if (associated.Resolved(i) is not PdfDictionary)
+            {
+                continue;
+            }
+
+            // A file a page holds, as a FileAttachment annotation does, is copied with its page: PDF/A asks that it stay associated.
+            if (!documentFiles && !(associated[i] is PdfReference held && part.Copier.Copied(held.Id)))
             {
                 continue;
             }
@@ -152,12 +172,11 @@ internal sealed class AttachmentsMerge : CatalogMerge
 
         if (_associatedParts > 1)
         {
-            output.Report(
+            output.ReportWhole(
                 PdfOperationCode.AssociatedFilesCombined,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{_associatedParts} parts have document-level associated files: the catalog's /AF lists them all, where a consumer such as Factur-X expects one."),
-                null);
+                    $"{_associatedParts} parts have document-level associated files: the catalog's /AF lists them all, where a consumer such as Factur-X expects one."));
         }
 
         if (_entries.Count == 0)

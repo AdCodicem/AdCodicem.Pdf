@@ -115,7 +115,10 @@ internal sealed partial class PdfFileReader
                 return;
             }
 
-            FinishRebuild(redefinitions, kept, reached);
+            // The rebuild is finished whatever the scan reached, whose guard is then the first.
+            var finishing = FinishRebuild(redefinitions, kept);
+            reached ??= finishing;
+            reached?.Throw();
         }
         catch (Exception exception) when (exception is not PdfLimitExceededException)
         {
@@ -175,18 +178,17 @@ internal sealed partial class PdfFileReader
     /// </summary>
     /// <param name="redefinitions">The definitions the scan met again.</param>
     /// <param name="kept">The entries a chain a guard cut gave, kept through the rebuild; null when no guard cut it.</param>
-    /// <param name="reached">The exception a guard the scan reached held, for a document opened to throw on one; or null.</param>
     /// <param name="finishing">
     /// Where the document's reports stand as the finish begins, which a round of the expansion of the object streams
     /// withdraws its reports to (<see cref="ExpandEachObjectStream"/>); null for the expansion to record it.
     /// </param>
-    /// <exception cref="PdfLimitExceededException">
-    /// A guard was reached, by the scan or here, and the document was opened to throw on one: the first reached.
-    /// </exception>
-    private void FinishRebuild(Redefinitions redefinitions, PdfXRefTable? kept, ExceptionDispatchInfo? reached, ReportsMark? finishing = null)
+    /// <returns>
+    /// The exception the first guard reached here held, for a document opened to throw on one, which the caller throws once
+    /// the index is whole; or null.
+    /// </returns>
+    private ExceptionDispatchInfo? FinishRebuild(Redefinitions redefinitions, PdfXRefTable? kept, ReportsMark? finishing = null)
     {
-        var expanding = ExpandObjectStreams(ref redefinitions, finishing);
-        reached ??= expanding;
+        var reached = ExpandObjectStreams(ref redefinitions, finishing);
 
         if (kept is not null)
         {
@@ -230,7 +232,7 @@ internal sealed partial class PdfFileReader
         }
 
         ResolveEncryptAfterRebuild(ref reached);
-        reached?.Throw();
+        return reached;
     }
 
     /// <summary>
@@ -312,7 +314,7 @@ internal sealed partial class PdfFileReader
 
         try
         {
-            FinishRebuild(finish.Redefinitions.Copy(), finish.Kept, reached: null, attempt);
+            FinishRebuild(finish.Redefinitions.Copy(), finish.Kept, attempt)?.Throw();
         }
         catch (Exception exception) when (exception is not PdfLimitExceededException)
         {

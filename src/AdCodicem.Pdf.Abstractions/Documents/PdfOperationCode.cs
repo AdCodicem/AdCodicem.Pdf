@@ -280,7 +280,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// or two parts' name two profiles (PDF/A); the merged layers break a rule on optional content that every part kept — a
     /// default configuration with no name (PDF/A-2 and later, PDF/UA), one name for two parts' configurations, or an order
     /// that lists the layers of some parts only (PDF/A-2 and later); a part, or the output, carries no logical structure
-    /// where the claim asks for one (PDF/A level <c>a</c>, PDF/UA); the version written is not the one the standard's
+    /// where the claim asks for one (PDF/A level <c>a</c>, PDF/UA); the output has no embedded files where the claim asks for
+    /// them (PDF/A-4f); the version written is not the one the standard's
     /// part is based on; or the caller's document information takes out the title the packet held (PDF/UA). Where the
     /// base's packet does not parse, so that its claim can neither be checked nor taken out, the metadata is left out. A
     /// standard the base claims and the caller's packet claims none of is not carried, reported alike, naming the base. One
@@ -543,6 +544,34 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ImageCalibrationIgnored = Known(PdfOperationCodes.ImageCalibrationIgnored);
+
+    /// <summary>
+    /// Pages of the document are in none of the parts a split makes, as the ranges given leave them out. One entry for the
+    /// split, counting them, on the first.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode SplitPagesLeftOut = Known(PdfOperationCodes.SplitPagesLeftOut);
+
+    /// <summary>
+    /// The strategy found nowhere to split a document of several pages — its pages have no labels, or labels whose style and
+    /// prefix never change —: one part holds them all.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode SplitBoundaryMissing = Known(PdfOperationCodes.SplitBoundaryMissing);
+
+    /// <summary>
+    /// A part's file name is not what the pattern gave: characters a file system refuses or hides were removed, the name was a
+    /// Windows device's, it was too long, or another part had it. One entry for each such part, the message giving the name.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode SplitFileNameChanged = Known(PdfOperationCodes.SplitFileNameChanged);
+
+    /// <summary>
+    /// The files attached to the document as a whole are not in this part, as <see cref="PdfSplitOptions.Attachments"/> says.
+    /// One entry for each such part, counting them.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode SplitAttachmentsLeftOut = Known(PdfOperationCodes.SplitAttachmentsLeftOut);
 
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>

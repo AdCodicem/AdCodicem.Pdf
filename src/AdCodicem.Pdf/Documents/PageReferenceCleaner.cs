@@ -380,7 +380,7 @@ internal sealed class PageReferenceCleaner
                     dictionary.Remove(Dest);
                     dictionary.Remove(A);
                 });
-                Report(PdfOperationCode.OutlineDestinationRemoved, "An outline item pointed at a page removed: it stays, without a destination.", index, id);
+                Report(PdfOperationCode.OutlineDestinationRemoved, "An outline item pointed at a page removed: it stays, without a destination.", id, index);
             }
         }
     }
@@ -645,7 +645,7 @@ internal sealed class PageReferenceCleaner
                 var message = page >= 0
                     ? string.Create(CultureInfo.InvariantCulture, $"{count} content item(s) of the logical structure lay on a page removed.")
                     : string.Create(CultureInfo.InvariantCulture, $"{count} reference(s) of the logical structure named links removed.");
-                cleaner.Report(PdfOperationCode.StructureContentRemoved, message, page >= 0 ? page : null, (PdfObjectId?)null);
+                cleaner.Report(PdfOperationCode.StructureContentRemoved, message, page: page >= 0 ? page : null);
             }
         }
 
@@ -765,7 +765,7 @@ internal sealed class PageReferenceCleaner
 
             if (lost is not null && array is { } arrayId)
             {
-                cleaner.EditArray(new Place(arrayId, []), null, items => RemoveAll(items, lost));
+                _ = cleaner.EditArray(new Place(arrayId, []), items => RemoveAll(items, lost));
             }
 
             cleaner.Edit(new Place(holder, []), dictionary =>
@@ -1010,8 +1010,8 @@ internal sealed class PageReferenceCleaner
                 Report(
                     field.ContainsKey(T) ? PdfOperationCode.FieldRemoved : PdfOperationCode.WidgetRemoved,
                     "A widget lay on a page removed.",
-                    PageOf(field),
-                    id);
+                    id,
+                    PageOf(field));
             }
 
             // An array of its own is edited where its chain of references ends; one written in the field, in the field, and
@@ -1027,7 +1027,7 @@ internal sealed class PageReferenceCleaner
                     if (emptied && !went)
                     {
                         gone.Add(id.Number);
-                        Report(PdfOperationCode.FieldRemoved, "Every widget of a field lay on pages removed.", null, id);
+                        Report(PdfOperationCode.FieldRemoved, "Every widget of a field lay on pages removed.", id);
                     }
 
                     continue;
@@ -1063,7 +1063,7 @@ internal sealed class PageReferenceCleaner
                 if (!went)
                 {
                     gone.Add(id.Number);
-                    Report(PdfOperationCode.FieldRemoved, "Every widget of a field lay on pages removed.", null, id);
+                    Report(PdfOperationCode.FieldRemoved, "Every widget of a field lay on pages removed.", id);
                 }
             }
             else
@@ -1181,13 +1181,13 @@ internal sealed class PageReferenceCleaner
                 if (moved is { } to)
                 {
                     Edit(new Place(article, []), dictionary => dictionary.Set(F, _document.ReferenceTo(to)));
-                    Report(PdfOperationCode.ThreadShortened, "An article began at a bead on a page removed that another article's ring holds.", null, article);
+                    Report(PdfOperationCode.ThreadShortened, "An article began at a bead on a page removed that another article's ring holds.", article);
                 }
                 else
                 {
                     gone.Add(threadReference.Id.Number);
                     articles[article] = true;
-                    Report(PdfOperationCode.ThreadShortened, "Every bead of an article lay on pages removed: the article goes.", null, article);
+                    Report(PdfOperationCode.ThreadShortened, "Every bead of an article lay on pages removed: the article goes.", article);
                 }
 
                 continue;
@@ -1231,7 +1231,7 @@ internal sealed class PageReferenceCleaner
             {
                 gone.Add(threadReference.Id.Number);
                 articles[article] = true;
-                Report(PdfOperationCode.ThreadShortened, "Every bead of an article lay on pages removed: the article goes.", null, article);
+                Report(PdfOperationCode.ThreadShortened, "Every bead of an article lay on pages removed: the article goes.", article);
                 continue;
             }
 
@@ -1265,7 +1265,7 @@ internal sealed class PageReferenceCleaner
 
             Report(PdfOperationCode.ThreadShortened, string.Create(
                 CultureInfo.InvariantCulture,
-                $"{lost.Count} bead(s) of an article lay on pages removed."), null, article);
+                $"{lost.Count} bead(s) of an article lay on pages removed."), article);
         }
 
         if (gone.Count > 0)
@@ -1494,20 +1494,30 @@ internal sealed class PageReferenceCleaner
     }
 
     /// <summary>
-    /// Changes the array under <paramref name="key"/> of the dictionary at <paramref name="place"/>, or, with no key, the
-    /// array <paramref name="place"/> names, in a writable copy recorded in the change set.
+    /// Changes the array that <paramref name="place"/> names, an object of its own, in a writable copy recorded in the
+    /// change set.
     /// </summary>
-    private void EditArray(Place place, PdfName? key, Action<PdfArray> change)
+    /// <returns>False where the place names no such array, and nothing is changed.</returns>
+    private bool EditArray(Place place, Action<PdfArray> change)
     {
-        if (place.Path.Length == 0 && _document.GetObject(place.Holder) is PdfArray own)
+        if (place.Path.Length > 0 || _document.GetObject(place.Holder) is not PdfArray own)
         {
-            var copy = own.IsReadOnly ? own.Clone() : own;
-            change(copy);
-            _document.SetObject(place.Holder, copy);
-            return;
+            return false;
         }
 
-        if (key is null || place.Path.Length == 0)
+        var copy = own.IsReadOnly ? own.Clone() : own;
+        change(copy);
+        _document.SetObject(place.Holder, copy);
+        return true;
+    }
+
+    /// <summary>
+    /// Changes the array under <paramref name="key"/> of the dictionary at <paramref name="place"/>, or the array that place
+    /// names, in a writable copy recorded in the change set.
+    /// </summary>
+    private void EditArray(Place place, PdfName key, Action<PdfArray> change)
+    {
+        if (EditArray(place, change) || place.Path.Length == 0)
         {
             return;
         }
@@ -1586,6 +1596,6 @@ internal sealed class PageReferenceCleaner
     private void Report(PdfOperationCode code, string message, int? page, PdfObject? owner) =>
         _document.Report(new PdfOperationEntry(code, message, PdfPageIndex.From(page), (owner as PdfReference)?.Id));
 
-    private void Report(PdfOperationCode code, string message, int? page, PdfObjectId? owner) =>
+    private void Report(PdfOperationCode code, string message, PdfObjectId? owner = null, int? page = null) =>
         _document.Report(new PdfOperationEntry(code, message, PdfPageIndex.From(page), owner));
 }

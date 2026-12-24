@@ -169,7 +169,7 @@ internal sealed class OutlineReader
             if (_chain.Holder(next.Reference) is not { } id)
             {
                 // Read as null, which the document is told of.
-                _ = _chain.Value(next.Reference, null);
+                _chain.ReportCut(next.Reference);
                 continue;
             }
 

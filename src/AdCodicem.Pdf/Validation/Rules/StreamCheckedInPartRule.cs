@@ -25,7 +25,7 @@ internal sealed class StreamCheckedInPartRule : IValidationRule
 
         foreach (var finding in findings)
         {
-            context.Report(this, finding.Location, finding.Message, null);
+            context.Report(this, finding.Location, finding.Message);
         }
 
         // What the analysis counted past the room the report had when it was made, which it did not write (#168).

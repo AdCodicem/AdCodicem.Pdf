@@ -235,15 +235,15 @@ internal sealed class PageTreeWalk
     /// Walks the page tree of <paramref name="document"/>, writing of each kind of fault the first <paramref name="room"/>
     /// it finds and counting the rest: the room the report has when the walk is made, or every fault outside a validation.
     /// </summary>
-    public static PageTreeWalk Run(PdfDocument document, int room = int.MaxValue) => Run(document, room, list: null);
+    public static PageTreeWalk Run(PdfDocument document, int room = int.MaxValue) => Start(document, room);
 
     /// <summary>
     /// Walks the page tree of <paramref name="document"/> to materialize its pages into <paramref name="list"/>, each as the
     /// walk counts it, writing no finding: what M06's page API lists (<see cref="PdfPageCollection"/>).
     /// </summary>
-    public static PageTreeWalk Run(PdfDocument document, PageList list) => Run(document, room: 0, list);
+    public static PageTreeWalk Run(PdfDocument document, PageList list) => Start(document, room: 0, list);
 
-    private static PageTreeWalk Run(PdfDocument document, int room, PageList? list)
+    private static PageTreeWalk Start(PdfDocument document, int room, PageList? list = null)
     {
         var walk = new PageTreeWalk(document.Reader, room, list);
 
@@ -319,7 +319,7 @@ internal sealed class PageTreeWalk
         if (!IsNode(node))
         {
             // A catalog whose /Pages is a page: a tree of one page, which the shape rules judge.
-            EnterPage(node, place, parent: null);
+            EnterPage(node, place);
             return;
         }
 
@@ -328,7 +328,7 @@ internal sealed class PageTreeWalk
             JudgedRootIn = place.Holder.Number;
         }
 
-        EnterNode(node, place, parent: null);
+        EnterNode(node, place);
 
         while (_stack.Count > 0)
         {
@@ -630,7 +630,7 @@ internal sealed class PageTreeWalk
         }
     }
 
-    private void EnterNode(PdfDictionary node, Place place, Frame? parent)
+    private void EnterNode(PdfDictionary node, Place place, Frame? parent = null)
     {
         var id = place.Id;
         var cut = IsCut(place);
@@ -858,7 +858,7 @@ internal sealed class PageTreeWalk
         }
     }
 
-    private void EnterPage(PdfDictionary page, Place place, Frame? parent)
+    private void EnterPage(PdfDictionary page, Place place, Frame? parent = null)
     {
         var id = place.Id;
         var cut = IsCut(place);
@@ -1196,7 +1196,7 @@ internal sealed class PageTreeWalk
     /// <param name="Written">Its path from <paramref name="Holder"/>, when it is not a kid placed by its node.</param>
     /// <param name="ListedIn">The frame of the node whose kids it is written among, or null.</param>
     /// <param name="Kid">Its index among the kids of <paramref name="ListedIn"/>.</param>
-    private readonly record struct Place(PdfObjectId Id, PdfObjectId Holder, string? Written, Frame? ListedIn = null, int Kid = 0)
+    private readonly record struct Place(PdfObjectId Id, PdfObjectId Holder, string? Written = null, Frame? ListedIn = null, int Kid = 0)
     {
         /// <summary>
         /// Gets its path from <see cref="Holder"/>, null for an object of its own: <c>/Kids[1]</c>, <c>[1]</c> in an array of
@@ -1206,7 +1206,7 @@ internal sealed class PageTreeWalk
         public string? Path => ListedIn is { } node ? node.KidPath(Kid) : Written;
 
         /// <summary>Gives the place of object <paramref name="id"/>.</summary>
-        public static Place Of(PdfObjectId id) => new(id, id, null);
+        public static Place Of(PdfObjectId id) => new(id, id);
 
         /// <summary>Gives the place of a value written at <paramref name="step"/> inside what lies here.</summary>
         public Place Inside(string step) => new(default, Holder, Path + step);
@@ -1241,7 +1241,7 @@ internal sealed class PageTreeWalk
         /// <c>/Kids</c>. Its path is written when a finding asks for it (<see cref="KidPath"/>).
         /// </remarks>
         public Place KidPlace(int index) =>
-            new(default, KidsArray.Number > 0 ? KidsArray : Place.Holder, null, this, index);
+            new(default, KidsArray.Number > 0 ? KidsArray : Place.Holder, ListedIn: this, Kid: index);
 
         /// <summary>
         /// Writes the path of the kid at <paramref name="index"/> from the object it is written in: <c>[1]</c> in an array of

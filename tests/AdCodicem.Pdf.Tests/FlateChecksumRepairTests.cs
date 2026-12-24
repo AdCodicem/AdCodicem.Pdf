@@ -483,11 +483,12 @@ public class FlateChecksumRepairTests
         var checksum = Adler32.Update(Adler32.Initial, repaired);
         byte[] damaged = [0x78, 0x01, .. body, (byte)(checksum >> 24), (byte)(checksum >> 16), (byte)(checksum >> 8), (byte)checksum];
 
-        FlateFilter.TryDecode(damaged, discard: false, out var decoded, out _, out _, out var ending, out _, out _, out _, out var repeated, int.MaxValue).Should().BeTrue();
+        var count = new PdfLimitGuard.DecodingCount();
+        FlateFilter.TryDecode(damaged, discard: false, out var decoded, out _, out _, out var ending, out _, out _, out _, int.MaxValue, count).Should().BeTrue();
 
         ending.Should().Be(FlateEnding.LineEndingRepaired);
         decoded.Should().Equal(repaired);
-        repeated.Should().BeGreaterThan(2 * 16 * 1024 * 1024, "the run is read as zlib, then as deflate");
+        count.Repeated.Should().BeGreaterThan(2 * 16 * 1024 * 1024, "the run is read as zlib, then as deflate");
 
         static byte[] Lengths(int length) => [(byte)length, (byte)(length >> 8), (byte)~length, (byte)(~length >> 8)];
 
@@ -505,18 +506,20 @@ public class FlateChecksumRepairTests
     [Fact]
     public void Data_read_once_is_told_to_repeat_nothing()
     {
-        FlateFilter.TryDecode(Compress(new byte[100_000], CompressionLevel.Optimal), discard: false, out _, out _, out _, out _, out _, out _, out _, out var repeated, int.MaxValue).Should().BeTrue();
+        var count = new PdfLimitGuard.DecodingCount();
+        FlateFilter.TryDecode(Compress(new byte[100_000], CompressionLevel.Optimal), discard: false, out _, out _, out _, out _, out _, out _, out _, int.MaxValue, count).Should().BeTrue();
 
-        repeated.Should().Be(0);
+        count.Repeated.Should().Be(0);
     }
 
     [Fact]
     public void Data_that_ends_inside_its_checksum_is_told_to_be_read_once_more()
     {
         // Where the deflate data ends is learned from a second reading.
-        FlateFilter.TryDecode(Compress(new byte[100_000], CompressionLevel.Optimal).AsMemory()[..^2], discard: false, out _, out _, out _, out _, out _, out _, out _, out var repeated, int.MaxValue).Should().BeTrue();
+        var count = new PdfLimitGuard.DecodingCount();
+        FlateFilter.TryDecode(Compress(new byte[100_000], CompressionLevel.Optimal).AsMemory()[..^2], discard: false, out _, out _, out _, out _, out _, out _, out _, int.MaxValue, count).Should().BeTrue();
 
-        repeated.Should().Be(100_000);
+        count.Repeated.Should().BeInRange(100_000, 100_500, "what the data decodes to, and its few encoded bytes");
     }
 
     [Fact]
@@ -549,9 +552,10 @@ public class FlateChecksumRepairTests
         var data = Compress([(byte)'\n', .. new byte[1 << 20]], CompressionLevel.NoCompression);
         data[^1] ^= 1;
 
-        LineEndingRepair.TryFind(data, 20, 1 << 20, int.MaxValue, new byte[1024], out _, out _, out var spent).Should().BeFalse();
+        var count = new PdfLimitGuard.DecodingCount();
+        LineEndingRepair.TryFind(data, 20, 1 << 20, int.MaxValue, new byte[1024], out _, out _, count).Should().BeFalse();
 
-        spent.Should().BeGreaterThan(1 << 20);
+        count.Inflated.Should().BeInRange((1 << 20) - (2 * LineEndingRepair.CandidateCost), 1 << 20, "the budget pays its inflater besides");
     }
 
     [Fact]
@@ -565,13 +569,14 @@ public class FlateChecksumRepairTests
         damaged.AsSpan(0, 10).IndexOfAny((byte)0x0A, (byte)0x0D).Should().Be(-1, "no candidate comes before the line feed");
         var spent = LineEndingRepair.CandidateCost + damaged.Length + 1 + plain.Length;
         var buffer = new byte[1024];
+        var count = new PdfLimitGuard.DecodingCount();
 
-        LineEndingRepair.TryFind(damaged, damaged.Length, spent, int.MaxValue, buffer, out var index, out var edit, out var counted).Should().BeTrue();
-        LineEndingRepair.TryFind(damaged, damaged.Length, spent - 1, int.MaxValue, buffer, out var none, out var noEdit, out _).Should().BeFalse();
+        LineEndingRepair.TryFind(damaged, damaged.Length, spent, int.MaxValue, buffer, out var index, out var edit, count).Should().BeTrue();
+        LineEndingRepair.TryFind(damaged, damaged.Length, spent - 1, int.MaxValue, buffer, out var none, out var noEdit).Should().BeFalse();
 
         index.Should().Be(10);
         edit.Should().Be(LineEndingEdit.CarriageReturnInserted);
-        counted.Should().Be(spent);
+        count.Inflated.Should().Be(damaged.Length + 1 + plain.Length);
         none.Should().Be(-1);
         noEdit.Should().Be(LineEndingEdit.None);
     }
@@ -592,7 +597,7 @@ public class FlateChecksumRepairTests
         byte[] damaged = [.. EmptyDynamicBlock];
         damaged[2] = 0x0A;
 
-        var found = LineEndingRepair.TryFind(damaged, damaged.Length, long.MaxValue, int.MaxValue, new byte[1024], out var index, out var edit, out _);
+        var found = LineEndingRepair.TryFind(damaged, damaged.Length, long.MaxValue, int.MaxValue, new byte[1024], out var index, out var edit);
 
         found.Should().BeTrue();
         index.Should().Be(2);
@@ -609,8 +614,8 @@ public class FlateChecksumRepairTests
         damaged[2] = 0x0A;
         var buffer = new byte[1024];
 
-        var withinOne = LineEndingRepair.TryFind(damaged, damaged.Length, LineEndingRepair.CandidateCost, int.MaxValue, buffer, out var index, out _, out _);
-        var withinTwo = LineEndingRepair.TryFind(damaged, damaged.Length, 3L * LineEndingRepair.CandidateCost, int.MaxValue, buffer, out _, out _, out _);
+        var withinOne = LineEndingRepair.TryFind(damaged, damaged.Length, LineEndingRepair.CandidateCost, int.MaxValue, buffer, out var index, out _);
+        var withinTwo = LineEndingRepair.TryFind(damaged, damaged.Length, 3L * LineEndingRepair.CandidateCost, int.MaxValue, buffer, out _, out _);
 
         withinOne.Should().BeFalse();
         index.Should().Be(-1);

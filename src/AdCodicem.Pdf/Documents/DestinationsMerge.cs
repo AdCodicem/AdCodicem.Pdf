@@ -95,9 +95,10 @@ internal sealed class DestinationsMerge : CatalogMerge
         }
 
         var map = part.IsOrigin
-            ? new DestinationMap(document.Reader, list, Pages(part, list, output), output.Entries, part.Reported)
+            ? new DestinationMap(document.Reader, list, new DestinationMap.Document(list, Pages(part, list, output), output.Settings.Reads?.Indexes), output.Entries, part.Reported)
             : new DestinationMap(document.Reader, list, _maps[part.Origin].Shared, output.Entries, part.Reported);
         _maps.Add(map);
+        output.Settings.Reads?.Indexes = map.Shared.Indexes;
         var start = _candidates.Count;
         var considered = new Dictionary<PdfObjectId, (bool Explicitly, Landing Landing)>();
 
@@ -415,7 +416,7 @@ internal sealed class DestinationsMerge : CatalogMerge
             var read = value is PdfReference held ? map.Chain.Value(held, shared) : value;
             var destination = read is PdfDictionary dictionary ? dictionary.GetRaw(D) : read;
             var isExplicit = map.IsExplicit(destination);
-            looked = (isExplicit, isExplicit ? map.Resolve(destination) : new Landing(DestinationFate.Missing, null, null, null));
+            looked = (isExplicit, isExplicit ? map.Resolve(destination) : new Landing(DestinationFate.Missing));
 
             if (value is PdfReference kept)
             {
@@ -429,19 +430,19 @@ internal sealed class DestinationsMerge : CatalogMerge
         {
             // An entry of a /Dests kept as it is: what names it finds it where it did, whether it goes somewhere or not.
             _keptKeys.Add(text);
-            map.Name(nameObject, key, null, null, landing.Target, asItIs: true);
+            map.Name(nameObject, key, target: landing.Target, asItIs: true);
             return;
         }
 
         if (landing.Fate == DestinationFate.Kept)
         {
-            map.Name(nameObject, key, written, null, landing.Target);
+            map.Name(nameObject, key, written, target: landing.Target);
             // A part opened again for its copy reads its value again then: this one leads into a document closed.
             _candidates.Add(new Candidate(part.Index, part.Reported, name, key, text, written, part.Reopened ? null : value, part.InPlace));
             return;
         }
 
-        map.Name(nameObject, key, null, landing.Page);
+        map.Name(nameObject, key, page: landing.Page);
 
         // A key of the document pages are inserted into that goes nowhere is left out, and given to none of the pages': what
         // names it goes nowhere still.
