@@ -70,6 +70,9 @@ public class ImagePageRefereeTests(RefereeContainer referee, RefereeOutput outpu
     [InlineData("vendor/pikepdf/scanner-ccitt-endofline.pdf", 1)]
     [InlineData("vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf", 43)]
     [InlineData("vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf", 6)]
+    [InlineData("vendor/opf-format-corpus/distiller952-pscript5-kb-pdf-risk-inventory.pdf", 6)]
+    [InlineData("vendor/opf-format-corpus/pdfmaker8-word-va-lms-process-reference.pdf", 7)]
+    [InlineData("vendor/uk-ogl/indesign-acrobat-hmcts-n208-form.pdf", 1)]
     public async Task Pdfimages_decodes_a_fax_strip_as_it_does_the_image_it_comes_from(string file, int count)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
@@ -89,9 +92,12 @@ public class ImagePageRefereeTests(RefereeContainer referee, RefereeOutput outpu
 
         for (var i = 0; i < count; i++)
         {
-            // A stencil's bits say where it paints, which pdfimages writes the other way round.
-            var original = originals.First(image => image.Number == faxes[i].Number);
-            var pixels = original.Kind == "stencil" ? Inverted(original.Bitmap) : original.Bitmap;
+            // A stencil's bits, and a mask's, say where paint goes, which pdfimages writes the other way round. It lists a mask
+            // under the number of the image it masks.
+            var original = faxes[i].Masks is { } masked
+                ? originals.First(image => image.Kind == "mask" && image.Number == masked)
+                : originals.First(image => image.Kind != "mask" && image.Number == faxes[i].Number);
+            var pixels = original.Kind == "image" ? original.Bitmap : Inverted(original.Bitmap);
             made[i].Bitmap.AsSpan().SequenceEqual(pixels).Should().BeTrue($"{faxes[i].Name} decodes to the same pixels");
         }
     }
