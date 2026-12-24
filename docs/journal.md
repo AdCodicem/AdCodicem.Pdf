@@ -7,6 +7,34 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-24 — M07's first wave: selection, splits, images, outlines, portfolios
+
+Twenty-one pull requests of parallel sessions. Each has its own journal in its body, with its review rounds, its mutants and
+its reasons.
+
+- **Page selection and collation** ([#1110], in [#1137] and [#1165]). The writer now tells a page's rank among the parts'
+  pages from its place in the volume.
+- **Outlines and their JSON** ([#1115], in [#1145] and [#1154]; [#1001] paid, and [#1150] in [#1168]). Every item is weighed when it is
+  read, whatever it turns out to be: weighing only what was kept left a way around the guard in four review rounds.
+- **Images to pages** ([#1118] in [#1136], [#1120] in [#1155], [#1119] in [#1162] and [#1174]). An image is a small virtual
+  PDF whose data is a window on its file. A file that changes between the analysis and the write is refused.
+- **Splits** ([#1112] in [#1173], [#1113] in [#1175], [#1151] and [#1161] in [#1183]). One guard counts what all the parts
+  read of the catalog. One index then serves them all: a form of a thousand pages of twenty fields, split page by page, goes
+  from 111 s to 3.9 s.
+- **Portfolios** ([#1121], in [#1166]). `SignedMembers` decides in place of the assembly's two policies.
+- **The corpus beyond PDF** ([#1117], in [#1129] and [#1143]): image files, pieces that link to one another, a portfolio and
+  a scan batch.
+- **Options and invalid states**: builders for the options that existed ([#1141]), `PdfPageLabelPlan` a closed record
+  ([#1139], in [#1147]), and the internal code's bare nulls brought down to 23 ([#1170], [#1181]).
+- **Debts of earlier milestones**: [#39] with the PNG files; [#1056], [#1058] and [#1059] in [#1135]; [#1005] and [#1020] in
+  [#1148], with [#1125] found on the way.
+- **What the reviews kept finding**: hand-made files under 2 MB whose shared objects made output, memory or time grow without
+  measure. The pull requests give each case, its bound and its test.
+- **Settled by the maintainer on the way**: the guard on splits rather than a wait for the index; signed members attached or
+  refused; a portfolio's cover kept where no member gives a page; the bounds of an imported outline.
+- **Left under M23**: what one shared `/Annots` ([#1171]) or an attachment behind two Flate filters ([#1176]) still costs, and
+  what each part goes over of a form's fields ([#1182]).
+
 ## 2026-12-23 — An invalid state is not written (ADR 70, [#1139], [#1140])
 
 - **Asked by the maintainer**: no bare null in a parameter unless it is optional, and an evaluation of C# 15's unions over the
@@ -6934,3 +6962,31 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1126]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1126
 [#1139]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1139
 [#1140]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1140
+[#1125]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1125
+[#1129]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1129
+[#1135]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1135
+[#1136]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1136
+[#1137]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1137
+[#1141]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1141
+[#1143]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1143
+[#1145]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1145
+[#1147]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1147
+[#1148]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1148
+[#1150]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1150
+[#1151]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1151
+[#1154]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1154
+[#1155]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1155
+[#1161]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1161
+[#1162]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1162
+[#1165]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1165
+[#1166]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1166
+[#1168]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1168
+[#1170]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1170
+[#1171]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1171
+[#1173]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1173
+[#1174]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1174
+[#1175]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1175
+[#1176]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1176
+[#1181]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1181
+[#1182]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1182
+[#1183]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1183
