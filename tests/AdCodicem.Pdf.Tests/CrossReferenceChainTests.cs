@@ -6932,7 +6932,7 @@ public class CrossReferenceChainTests
         var diagnostics = new PdfDiagnostics();
 
         FluentActions.Invoking(() => new PdfFileReader(
-                source, diagnostics, new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: false), cacheCapacity: 64, ownsSource: false))
+                source, diagnostics, new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: false), cacheCapacity: 64, ownsSource: false).Open())
             .Should().Throw<IOException>().Which.Should().BeSameAs(failure);
 
         diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal((PdfDiagnosticCode.XRefHybridStreamLost, named));

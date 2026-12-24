@@ -138,18 +138,13 @@ internal sealed record LinkedFile(string Text, PdfOpenParameters Opens)
     /// Gives the file the URI <paramref name="value"/> names: a relative one, or one of the <c>file</c> scheme. Null for any
     /// other, and where it names no PDF file.
     /// </summary>
-    /// <param name="value">The URI; null for none.</param>
+    /// <param name="value">The URI.</param>
     /// <param name="onServer">
     /// Whether a relative URI is one of a server's, which the base the document's catalog gives makes it (ISO 32000-1,
     /// 12.6.4.7).
     /// </param>
-    public static LinkedFile? OfUri(PdfString? value, bool onServer = false)
+    public static LinkedFile? OfUri(PdfString value, bool onServer = false)
     {
-        if (value is null)
-        {
-            return null;
-        }
-
         var uri = value.Bytes.Span is [0xFE, 0xFF, ..] or [0xFF, 0xFE, ..] or [0xEF, 0xBB, 0xBF, ..] || !Utf8.IsValid(value.Bytes.Span) ? value.ToText() : Encoding.UTF8.GetString(value.Bytes.Span);
         var hash = uri.IndexOf('#', StringComparison.Ordinal);
         var path = hash < 0 ? uri : uri[..hash];

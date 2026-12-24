@@ -153,7 +153,7 @@ internal sealed class PartSignaturePolicy
     /// </summary>
     /// <exception cref="PdfSignatureInvalidationException">The part is certified, or signed, and its policy refuses it.</exception>
     public static PartSignatures Find(
-        PdfDocument document, int[] pages, PartSignatures? form, PartSignatures.Reads reads, int index, bool several, AssemblySettings settings)
+        PdfDocument document, int[] pages, PartSignatures.Reads reads, int index, bool several, AssemblySettings settings, PartSignatures? form = null)
     {
         var signatures = (form ?? PartSignatures.Find(document, reads)).OnPages(document, pages, reads);
         Refuse(signatures, index, several, settings);
@@ -204,12 +204,12 @@ internal sealed class PartSignaturePolicy
 
         foreach (var field in signatures.DirectHolders)
         {
-            copier.Replace(field, V, null);
+            copier.LeaveOut(field, V);
         }
 
         foreach (var widget in signatures.WidgetHolders)
         {
-            copier.Replace(widget, V, null);
+            copier.LeaveOut(widget, V);
         }
 
         var direct = 0;

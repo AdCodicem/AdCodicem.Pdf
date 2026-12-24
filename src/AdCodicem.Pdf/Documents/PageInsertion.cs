@@ -77,7 +77,7 @@ internal static class PageInsertion
                 "The trailer's /Root is no reference to a catalog dictionary: an insertion could not write the catalog back with what the pages bring.");
         }
 
-        var monitor = new OperationMonitor(null, default);
+        var monitor = new OperationMonitor(CancellationToken.None);
         var depth = Math.Max(2, document.Reader.Guard.Bound(PdfLimit.NestingDepth));
         var sink = new ChangeSetOutput(document, depth);
 
@@ -109,7 +109,7 @@ internal static class PageInsertion
             // The pages are checked against the tree as the settled index gives it, and their signatures against the policy,
             // before anything is written; the search read every page's annotations, so the copy starts a walk of its own.
             PageAssemblyWriter.Check(source, pages, "part");
-            var found = PartSignaturePolicy.Find(source, pages, null, new PartSignatures.Reads(), 1, several: true, settings);
+            var found = PartSignaturePolicy.Find(source, pages, new PartSignatures.Reads(), 1, several: true, settings);
             DocumentRewriter.ThrowIfCut(source.Reader, source.Reader.WalkCutsAtBegin);
             source.Reader.EndWalk();
             source.Reader.BeginWalk("insert");
@@ -184,7 +184,7 @@ internal static class PageInsertion
         }
 
         // The version the document is saved at rises to the one the pages need: the save raises it, and says so.
-        var declared = PdfVersionRequirements.Resolve(document, null, crossReferenceStreams: false, new PdfDiagnostics());
+        var declared = PdfVersionRequirements.Least(document, crossReferenceStreams: false, new PdfDiagnostics(), out _, out _);
         var need = VersionNeed.Of(source);
         var merges = CatalogAssembly.Table(settings);
         var built = new CatalogOutput(sink, objectStreams: false, output, entries, settings, Math.Max(declared, need.Plain))
@@ -343,8 +343,7 @@ internal static class PageInsertion
                     PdfOperationCode.BlankPageWritten,
                     string.Create(CultureInfo.InvariantCulture, $"Page {pages[i]} is a kid the page tree names that the file lacks, or that is no page: page {output.Position(written)} was written blank, of US Letter size."),
                     (PdfPageIndex)output.Position(written),
-                    null,
-                    1));
+                    Part: 1));
             }
             else
             {

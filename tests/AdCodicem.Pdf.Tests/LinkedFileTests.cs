@@ -57,7 +57,6 @@ public sealed class LinkedFileTests
     {
         LinkedFile.OfUri(PdfString.FromText("piece.pdf"), onServer: true).Should().BeNull();
         LinkedFile.OfUri(PdfString.FromText("file:///piece.pdf"), onServer: true).Should().NotBeNull();
-        LinkedFile.OfUri(null).Should().BeNull();
     }
 
     [Theory]

@@ -594,10 +594,10 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
 
     /// <summary>A document's metadata as it reads: what no write changes.</summary>
     /// <param name="Bytes">The packet's bytes, as they decoded.</param>
+    /// <param name="Scanned">What a scan of the bytes finds they claim, where there is no packet.</param>
     /// <param name="Packet">The packet; null where its bytes do not parse, or did not decode whole.</param>
     /// <param name="Reason">Why there is no packet; null where there is one.</param>
-    /// <param name="Scanned">What a scan of the bytes finds they claim, where there is no packet.</param>
-    internal sealed record Read(ReadOnlyMemory<byte> Bytes, XmpPacket? Packet, string? Reason, ConformanceClaims Scanned)
+    internal sealed record Read(ReadOnlyMemory<byte> Bytes, ConformanceClaims Scanned, XmpPacket? Packet = null, string? Reason = null)
     {
         /// <summary>Reads the metadata <paramref name="stream"/> holds, of <paramref name="document"/>'s catalog.</summary>
         public static Read Of(PdfDocument document, PdfStream stream)
@@ -607,8 +607,8 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
             var reason = "its data does not decode whole";
 
             return (whole ? XmpPacketReader.Read(bytes.Span, out reason) : null) is { } packet
-                ? new Read(bytes, packet, null, ConformanceClaims.None)
-                : new Read(bytes, null, reason, new ConformanceClaims(PdfAClaim.Part(bytes.Span), PdfUAPart: PdfAClaim.Part(bytes.Span, PdfAClaim.PdfUANamespace)));
+                ? new Read(bytes, ConformanceClaims.None, Packet: packet)
+                : new Read(bytes, new ConformanceClaims(PdfAClaim.Part(bytes.Span), PdfUAPart: PdfAClaim.Part(bytes.Span, PdfAClaim.PdfUANamespace)), Reason: reason);
         }
     }
 }

@@ -344,7 +344,7 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     {
         // The copier may outlive the part — the write's last part's until the write ends —: it lets go of the part's
         // elements, and through them of the index.
-        part.Copier.UseExclusion(null);
+        part.Copier.ReleaseExclusion();
 
         // A source whose tagging changed since the analysis — it is the caller's to keep unchanged — counted the parts its
         // analysis found tagged: the index goes with the last of those, or with a part the analysis did not count, and a

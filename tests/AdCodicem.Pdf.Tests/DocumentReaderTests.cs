@@ -1390,6 +1390,7 @@ public class DocumentReaderTests
             new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: false),
             cacheCapacity: 64,
             ownsSource: true);
+        reader.Open();
 
         reader.ObjectCount.Should().Be(0);
         reader.WasRepaired.Should().BeTrue();
@@ -1905,6 +1906,7 @@ public class DocumentReaderTests
             new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: false),
             cacheCapacity: 64,
             ownsSource: true);
+        reader.Open();
 
         reader.Close();
         var closed = reader.Source;
@@ -2035,6 +2037,7 @@ public class DocumentReaderTests
             new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: false),
             cacheCapacity: 64,
             ownsSource: true);
+        reader.Open();
         var readerSource = reader.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Subject.Source;
 
         PdfFileReader.Behind(documentSource).Should().BeSameAs(document.Reader);
@@ -3429,6 +3432,7 @@ public class DocumentReaderTests
             new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: false),
             cacheCapacity: 64,
             ownsSource: true);
+        reader.Open();
 
         reader.ObjectCount.Should().Be(0);
         reader.WasRepaired.Should().BeTrue();

@@ -120,7 +120,7 @@ internal sealed class DestinationMap : ICopyRewriter
     /// <param name="pages">The target of each page copied.</param>
     /// <param name="entries">The report's entries, which the links removed are added to.</param>
     /// <param name="part">The part's number in the report; null when the document written has one part.</param>
-    public DestinationMap(PdfFileReader reader, PageList list, IReadOnlyDictionary<PdfObjectId, PdfObjectId> pages, List<PdfOperationEntry> entries, int? part)
+    public DestinationMap(PdfFileReader reader, PageList list, IReadOnlyDictionary<PdfObjectId, PdfObjectId> pages, List<PdfOperationEntry> entries, int? part = null)
         : this(reader, list, new Document(list, pages), entries, part)
     {
     }
@@ -134,7 +134,7 @@ internal sealed class DestinationMap : ICopyRewriter
     /// <param name="document">What the parts of the document share.</param>
     /// <param name="entries">The report's entries, which the links removed are added to.</param>
     /// <param name="part">The part's number in the report; null when the document written has one part.</param>
-    public DestinationMap(PdfFileReader reader, PageList list, Document document, List<PdfOperationEntry> entries, int? part)
+    public DestinationMap(PdfFileReader reader, PageList list, Document document, List<PdfOperationEntry> entries, int? part = null)
     {
         _reader = reader;
         _list = list;
@@ -621,7 +621,7 @@ internal sealed class DestinationMap : ICopyRewriter
             return false;
         }
 
-        named = new Named(null, default, left.Page);
+        named = new Named(Page: left.Page);
         return true;
     }
 
@@ -1002,7 +1002,7 @@ internal sealed class DestinationMap : ICopyRewriter
     /// Where a named destination of the part lands: its key in the merged tree, or nowhere, its page not copied, or where its
     /// document holds it (<see cref="Name"/>).
     /// </summary>
-    internal readonly record struct Named(PdfString? Written, PdfObjectId Target, int? Page = null, bool AsItIs = false);
+    internal readonly record struct Named(PdfString? Written = null, PdfObjectId Target = default, int? Page = null, bool AsItIs = false);
 
     /// <summary>
     /// What the parts of one document share: each page copied and the page of the document written it lands on — the first
