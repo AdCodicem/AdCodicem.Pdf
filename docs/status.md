@@ -22,7 +22,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     type has its builder ([#1126]), and the internal code passes no bare null but two, kept on purpose ([#1140]).
   - **Next**: the adversarial review ([#1123]), in a session of its own, whose triage the maintainer sees first; then the exit
     criteria, with a green `Remote corpus` run on the code that closes the milestone.
-  - `help wanted` under the milestone: [#63], [#65], [#66], [#70], [#72], [#81] and [#88].
+  - The `help wanted` [#63], [#65], [#66], [#70], [#72], [#81] and [#88] moved to M08 on 2026-12-24.
 - **Performance comparison** ([#1066], in [#1070], 2026-12-18, the maintainer's request): the comparison benchmarks
   measure merging, splitting, editing in full and incrementally, rewriting and repairing against PdfPig, PDFsharp and
   iText, AdCodicem.Pdf under the JIT and Native AOT, and `adpdf` against qpdf, `mutool`, pdfcpu, pdftk and `pdfunite`, with
@@ -1545,8 +1545,8 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 M07 — case-file completion (`docs/milestones/M07.md`), in this order:
 
-1. The review [#1123], once it is the only issue left under the milestone: every slice is in, and the `help wanted` issues
-   move to M08. Its triage goes to the maintainer before anything is filed or fixed.
+1. The review [#1123], the only issue left under the milestone. Its triage goes to the maintainer before anything is filed
+   or fixed.
 2. What it files under M07.
 3. The closing: the exit criteria, and the remote rows on a green `Remote corpus` run.
 
