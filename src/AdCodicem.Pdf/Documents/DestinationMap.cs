@@ -781,8 +781,8 @@ internal sealed class DestinationMap : ICopyRewriter
         return kept switch
         {
             null => null,
-            { Count: 0 } => PdfNull.Instance,
-            _ => new PdfArray(kept),
+            { Count: 0 } when !array.IsCut => PdfNull.Instance,
+            _ => new PdfArray(kept) { IsCut = array.IsCut },
         };
     }
 

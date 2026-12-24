@@ -1382,7 +1382,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// </summary>
     internal static PdfDictionary Flattened(PdfDictionary source, PdfPage.Inherited values, PdfReference parent, bool copy)
     {
-        var written = new PdfDictionary(source.Count + 5);
+        var written = new PdfDictionary(source.Count + 5) { IsCut = source.IsCut };
 
         foreach (var (key, value) in source)
         {

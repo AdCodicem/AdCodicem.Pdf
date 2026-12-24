@@ -44,6 +44,12 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
     /// </summary>
     public bool IsReadOnly { get; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the file, the object, or what a limit lets be read of it, ends before the
+    /// <c>&gt;&gt;</c> that closes the dictionary, as the parser that reads it says: it may lack entries.
+    /// </summary>
+    internal bool IsCut { get; set; }
+
     /// <summary>Gets the number of entries.</summary>
     public int Count => _entries.Count;
 

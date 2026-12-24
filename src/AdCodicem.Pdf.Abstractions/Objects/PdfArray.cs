@@ -51,6 +51,12 @@ public sealed class PdfArray : PdfObject, IReadOnlyList<PdfObject>
     /// </summary>
     public bool IsReadOnly { get; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the file, the object, or what a limit lets be read of it, ends before the
+    /// <c>]</c> that closes the array, as the parser that reads it says: it may lack entries.
+    /// </summary>
+    internal bool IsCut { get; set; }
+
     /// <summary>Gets the entry at <paramref name="index"/>, without resolving indirect references.</summary>
     public PdfObject this[int index] => _items[index];
 

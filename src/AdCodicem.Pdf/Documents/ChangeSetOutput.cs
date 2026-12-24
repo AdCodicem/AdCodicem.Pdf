@@ -262,13 +262,13 @@ internal sealed class ChangeSetOutput(PdfDocument document, int maxDepth) : IObj
 
         if (container is PdfDictionary dictionary)
         {
-            target = new PdfDictionary(dictionary.Count);
+            target = new PdfDictionary(dictionary.Count) { IsCut = dictionary.IsCut };
             _frames[depth++] = new Frame(target, dictionary.GetEnumerator(), replaced: replaced);
         }
         else
         {
             var array = (PdfArray)container;
-            target = new PdfArray(array.Count);
+            target = new PdfArray(array.Count) { IsCut = array.IsCut };
             _frames[depth++] = new Frame(target, array: array);
         }
 
