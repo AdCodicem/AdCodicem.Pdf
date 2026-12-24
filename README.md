@@ -56,7 +56,7 @@ need: a fully managed engine whose memory use follows the complexity of a page, 
 | A core with no native dependency, one managed package of 95 KB, and a satellite package for everything that needs more | ✅ Available |
 | MIT license, no revenue threshold, no per-developer fee | ✅ Available |
 
-Every feature, planned ones included, and how the library compares with other PDF libraries: [Features and comparison](https://adcodicem.github.io/AdCodicem.Pdf/docs/features), as of 2026-12-18.
+Every feature, planned ones included, and how the library compares with other PDF libraries: [Features and comparison](https://adcodicem.github.io/AdCodicem.Pdf/docs/features), as of 2026-12-24.
 <!-- features:end -->
 
 ## Install

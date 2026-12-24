@@ -77,7 +77,7 @@ the next preview.
 | JPEG, JPEG 2000, TIFF and PNG images to pages without loss | ✅ Available |
 | Pages named by number, label or bookmark, odd or even, from the end, with exclusions; separately scanned fronts and backs collated | ✅ Available |
 | Bookmarks read, edited and put back, or carried as JSON under a published schema | ✅ Available |
-| Split by bookmark, size, page count or separator page | 📅 Planned — M07 |
+| Split by bookmark, size, page count or separator page | ✅ Available |
 | Links between the files of a case kept: internal once the files are merged, remote again once the volume is split | ✅ Available |
 | PDF portfolios read, and unpacked into one bookmarked volume | ✅ Available |
 | Watermarks, stamps, headers, footers, overlay, N-up and imposition on existing documents | 📅 Planned — M09 |

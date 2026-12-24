@@ -1,6 +1,6 @@
 {
   "$comment": "What the library does and will do, each feature tied to the roadmap milestones that deliver it. The feature tables in README.md and docs/website/docs/features.md are generated from this file and docs/features/comparison.json; FeatureTablesTests holds them to it, and holds each status to its milestones' state in docs/roadmap.md. Regenerate with: ADCODICEM_UPDATE_FEATURE_TABLES=1 dotnet test --project tests/AdCodicem.Pdf.Tests -c Release --filter-class '*FeatureTablesTests'",
-  "asOf": "2026-12-18",
+  "asOf": "2026-12-24",
   "groups": [
     {
       "title": "Reading and validation",
@@ -34,7 +34,7 @@
         { "id": "images-to-pages", "name": "JPEG, JPEG 2000, TIFF and PNG images to pages without loss", "milestones": ["M07"], "status": "available" },
         { "id": "page-selection", "name": "Pages named by number, label or bookmark, odd or even, from the end, with exclusions; separately scanned fronts and backs collated", "milestones": ["M07"], "status": "available" },
         { "id": "outline-editing", "name": "Bookmarks read, edited and put back, or carried as JSON under a published schema", "milestones": ["M07"], "status": "available" },
-        { "id": "split", "name": "Split by bookmark, size, page count or separator page", "milestones": ["M07"], "status": "planned" },
+        { "id": "split", "name": "Split by bookmark, size, page count or separator page", "milestones": ["M07"], "status": "available" },
         { "id": "piece-links", "name": "Links between the files of a case kept: internal once the files are merged, remote again once the volume is split", "milestones": ["M07"], "status": "available" },
         { "id": "portfolios", "name": "PDF portfolios read, and unpacked into one bookmarked volume", "milestones": ["M07"], "status": "available" },
         { "id": "stamps", "name": "Watermarks, stamps, headers, footers, overlay, N-up and imposition on existing documents", "milestones": ["M09"], "status": "planned" },
