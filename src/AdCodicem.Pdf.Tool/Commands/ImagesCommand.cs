@@ -56,11 +56,7 @@ internal sealed class ImagesCommand(Func<PdfAssemblyOptions, IPdfAssembler> asse
             throw new ToolUsageException($"{output}: is one of the images, which the document would replace.");
         }
 
-        // A shell that expands '-o *.jpg' names the first image as the output, and as no image to read.
-        if (OutputFile.IsAnotherFile(output))
-        {
-            throw new ToolUsageException($"{output}: exists and does not read as a PDF file, which the document would replace. Name the PDF file to write after -o, then the images.");
-        }
+        OutputFile.RefuseAnotherFile(output, "Name the PDF file to write after -o, then the images.");
 
         var options = new PdfImagePageOptions
         {

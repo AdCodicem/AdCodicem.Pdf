@@ -118,11 +118,24 @@ internal sealed class OutputFile
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     /// <summary>
+    /// Refuses to write a PDF over a file that is none (<see cref="IsAnotherFile"/>), <paramref name="remedy"/> saying how to
+    /// write the command line: a shell that expands <c>-o *.jpg</c> names the first file as the output, and as none to read.
+    /// </summary>
+    /// <exception cref="ToolUsageException">There is such a file.</exception>
+    internal static void RefuseAnotherFile(string path, string remedy = "Name the PDF file to write after -o.")
+    {
+        if (IsAnotherFile(path))
+        {
+            throw new ToolUsageException($"{path}: exists and does not read as a PDF file, which the document would replace. {remedy}");
+        }
+    }
+
+    /// <summary>
     /// Whether <paramref name="path"/> is a file that holds something, and no PDF header where a reader looks for one, in its first
     /// 1,024 bytes: an image of any format, supported or not, or any file to attach. One that cannot be read counts as such, since replacing a file
     /// asks no right on it.
     /// </summary>
-    internal static bool IsAnotherFile(string path)
+    private static bool IsAnotherFile(string path)
     {
         try
         {

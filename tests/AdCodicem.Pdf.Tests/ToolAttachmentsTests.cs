@@ -344,6 +344,34 @@ public class ToolAttachmentsTests
         run.Output.Should().StartWith($"Extracted 1 attachment into {output}:\n    1  broken.bin, 4 bytes\n  warning          filter.unsupported  The filter /Unknown");
     }
 
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(ArgumentOutOfRangeException))]
+    public void A_file_that_cannot_be_written_whole_is_not_left(Type failure)
+    {
+        // The last is what a file longer than its file system holds gives on Linux.
+        using var directory = new TempDirectory();
+        var path = Path.Combine(directory.Path, "a.txt");
+
+        var write = () => AttachmentsCommand.Write(() => new Broken(ToolOutputTests.Of(failure)), path);
+
+        write.Should().Throw<ToolOutputException>().WithMessage($"{path}: It failed.");
+        Directory.GetFiles(directory.Path).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_file_there_is_neither_written_over_nor_deleted()
+    {
+        using var directory = new TempDirectory();
+        var path = Source(directory, "a.txt", "a");
+
+        var write = () => AttachmentsCommand.Write(() => new MemoryStream([1]), path);
+
+        write.Should().Throw<ToolOutputException>();
+        File.ReadAllText(path).Should().Be("a");
+    }
+
     [Fact]
     public void Add_attaches_a_file_to_the_document_with_what_the_options_say()
     {
@@ -728,5 +756,15 @@ public class ToolAttachmentsTests
     {
         using var reader = new StreamReader(attachment.OpenRead());
         return reader.ReadToEnd();
+    }
+
+    /// <summary>Gives a byte, then fails.</summary>
+    private sealed class Broken(Exception failure) : MemoryStream([1])
+    {
+        public override void CopyTo(Stream destination, int bufferSize)
+        {
+            destination.WriteByte(1);
+            throw failure;
+        }
     }
 }

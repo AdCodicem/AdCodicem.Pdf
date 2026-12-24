@@ -63,6 +63,8 @@ public class ToolLimitTests
     [InlineData("collate")]
     [InlineData("images")]
     [InlineData("outline")]
+    [InlineData("split")]
+    [InlineData("unpack")]
     public void Every_verb_takes_the_option(string verb)
     {
         ToolRun.Of(verb, "--help").Output.Should().Contain("  --no-limits ");

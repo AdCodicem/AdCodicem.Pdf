@@ -235,7 +235,6 @@ internal sealed class OutlineCommand(IDocumentOpener opener) : IToolCommand
     {
         var options = ToolConsole.JsonOptions with
         {
-            MaxDepth = int.MaxValue,
             Indented = outline.Depth <= IndentedDepth && outline.Count <= IndentedCount,
         };
 

@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-unpack-1.json",
+  "title": "adpdf unpack --json, version 1",
+  "description": "What 'adpdf unpack --json' writes: what each member of the portfolio becomes and, unless --dry-run was given, the size of the volume written and the PdfOperationReport of the unpacking. Nothing in it depends on the time, the machine or the paths given. Members may be added within version 1, none removed or given another meaning, so a reader ignores what it does not know.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "dryRun",
+    "members",
+    "pages"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-unpack-1.json"
+    },
+    "dryRun": {
+      "description": "Whether nothing was written: bytesWritten, report, diagnostics and suppressedDiagnostics are then absent.",
+      "type": "boolean"
+    },
+    "members": {
+      "$ref": "#/$defs/members"
+    },
+    "pages": {
+      "description": "IPdfUnpackPlan.PageCount: how many pages the volume has.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "bytesWritten": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "report": {
+      "description": "The PdfOperationReport's entries, in their order: what the assembly changed beyond what was asked of it.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "description": "A code of PdfOperationCode: a family, portfolio., assembly., image. or limit., and a kebab-case name.",
+            "type": "string",
+            "pattern": "^[a-z]+\\.[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "part": {
+            "description": "The part of the volume the entry concerns, a member's part.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "pageIndex": {
+            "description": "The page the entry concerns, counted from 0 in the document of its part.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "object": {
+            "$ref": "#/$defs/objectId"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "description": "PdfOperationReport.Diagnostics, in their order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "information",
+              "repair",
+              "warning",
+              "conformanceLoss"
+            ]
+          },
+          "code": {
+            "description": "A code of PdfDiagnosticCode.",
+            "type": "string",
+            "minLength": 1
+          },
+          "part": {
+            "description": "The part whose reading raised it; absent for what the write raised.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "position": {
+            "description": "The byte offset in the part's file, or in the file written, the diagnostic concerns.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "suppressedDiagnostics": {
+      "description": "PdfOperationReport.SuppressedCount: the diagnostics raised past what a record keeps, counted and not listed.",
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "$defs": {
+    "objectId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "generation"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "members": {
+      "description": "The members, in the volume's order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "file",
+          "title",
+          "outcome"
+        ],
+        "properties": {
+          "file": {
+            "description": "The member's file name.",
+            "type": "string"
+          },
+          "title": {
+            "description": "The title of its bookmark, or the one it would have.",
+            "type": "string"
+          },
+          "folder": {
+            "description": "The name of the folder that holds it, without those of the folders that hold that one; absent for one in no folder.",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "pages",
+              "portfolio",
+              "attached"
+            ]
+          },
+          "pages": {
+            "description": "pages: how many it gives.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "part": {
+            "description": "pages: the part it is in the volume, counted from 0, which the report's entries name.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "members": {
+            "$ref": "#/$defs/members"
+          },
+          "reason": {
+            "description": "attached: PdfKeptAttachmentReason, in camel case.",
+            "enum": [
+              "notPdf",
+              "image",
+              "encrypted",
+              "unreadable",
+              "tooDeep",
+              "pastLimit"
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "outcome": {
+                  "const": "pages"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "pages",
+                "part"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "outcome": {
+                  "const": "portfolio"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "members"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "outcome": {
+                  "const": "attached"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "reason"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "dryRun": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "bytesWritten",
+          "report",
+          "diagnostics",
+          "suppressedDiagnostics"
+        ]
+      }
+    }
+  ]
+}
