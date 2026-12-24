@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for considering a contribution. This project follows GitHub Flow: `main` is always releasable,
-work happens on short-lived branches, and every change lands through a pull request that is squash-merged.
+work happens on short-lived branches, and every change lands through a pull request, squash-merged but for a group.
 
 ## Report a bug or ask for a feature
 
@@ -74,7 +74,8 @@ there that you need one is what moves it into a milestone.
 
 ## Pull request titles and commit messages — Conventional Commits
 
-Pull requests are squash-merged, and the pull request's title and body become the one commit on `main`.
+A pull request is squash-merged, and its title and body become the one commit on `main`. Several that are ready may also
+land as one, rebased, with a commit each ([ADR 71](docs/adr/0071-ready-pull-requests-may-land-as-one-rebased.md)): the maintainer groups them.
 Versions and releases are generated from those commits, so the title must follow
 [Conventional Commits](https://www.conventionalcommits.org/):
 
@@ -101,8 +102,8 @@ feat!: drop the synchronous Open overloads
 ```
 
 The `pr-title` check validates the title of every pull request, and is required before a merge: a malformed title
-does not look untidy, it silently produces no release. The commits inside a branch are checked too (the
-*Conventional commits* check), so write them the same way.
+does not look untidy, it silently produces no release. The commits inside a branch are checked too, by `pre-commit`,
+which is required as well, so write them the same way: a type, a subject, and no line over 100 characters.
 
 An issue a commit advances is named in its footer, `Refs #58`, not in its subject; the pull request says
 `Closes #58` for each issue it completes, one per line, so that the merge closes it.

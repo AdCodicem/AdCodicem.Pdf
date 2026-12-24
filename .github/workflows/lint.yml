@@ -24,8 +24,8 @@ jobs:
     permissions:
       pull-requests: read
     steps:
-      # The title becomes the squash commit, and the squash commit decides the next version (ADR 48): it must be
-      # a Conventional Commit. On a push there is no title, and the job succeeds.
+      # The title of a pull request merged by squash becomes its commit, which decides the next version (ADR 48): it
+      # must be a Conventional Commit. On a push there is no title, and the job succeeds.
       - if: github.event_name == 'pull_request'
         uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
         env:
@@ -56,6 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -72,3 +73,25 @@ jobs:
       - run: pip install "pre-commit==${PRE_COMMIT_VERSION}"
 
       - run: pre-commit run --all-files --show-diff-on-failure --color=always
+
+      # The commits of a pull request merged by rebase land on main as they are (ADR 71), where semantic-release computes
+      # the version and the release notes from them: a malformed one silently produces no release. Not merge commits,
+      # which main's linear history refuses.
+      - name: Check every commit message
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          malformed=0
+          for sha in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            git log -1 --format=%B "$sha" > "$RUNNER_TEMP/message"
+            if ! pre-commit run commitlint --hook-stage commit-msg --commit-msg-filename "$RUNNER_TEMP/message" --all-files --color=always; then
+              echo "::error::$(git log -1 --format='%h %s' "$sha"): the message is not a Conventional Commit, or a line of it is over 100 characters"
+              malformed=1
+            fi
+          done
+          if [ "$malformed" -ne 0 ]; then
+            echo "Reword it with 'git rebase -i origin/main' then push --force-with-lease (CONTRIBUTING.md)."
+            exit 1
+          fi
