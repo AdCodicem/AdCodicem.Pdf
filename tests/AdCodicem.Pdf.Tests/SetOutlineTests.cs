@@ -386,6 +386,24 @@ public class SetOutlineTests
         }
     }
 
+    [Fact]
+    public void A_page_of_an_assembly_s_outline_is_one_of_the_document_written_whatever_its_order()
+    {
+        using var first = Bare();
+        using var second = Bare();
+        var outline = new PdfOutline([.. Enumerable.Range(0, 6).Select(page => new PdfOutlineItem("Page", PdfOutlineTarget.ToPage((PdfPageIndex)page)))]);
+
+        foreach (var order in (PdfPageOrder[])[PdfPageOrder.Sequential, PdfPageOrder.Collate(), PdfPageOrder.Collate(2)])
+        {
+            var (_, merged) = Assemble(new PdfAssemblyOptions { Outline = outline, PageOrder = order }, first, second);
+
+            using (merged)
+            {
+                merged.Outline.Should().Be(outline);
+            }
+        }
+    }
+
     [Theory]
     [InlineData(true, 16)]
     [InlineData(false, 14)]
