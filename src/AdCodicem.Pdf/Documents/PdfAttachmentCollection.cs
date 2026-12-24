@@ -108,6 +108,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     private HashSet<PdfObjectId>? _annotated;
     private HashSet<PdfObjectId>? _arrays;
     private long _state = -1;
+    private bool _rebuilt;
 
     internal PdfAttachmentCollection(PdfDocument document) => _document = document;
 
@@ -436,12 +437,15 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         });
     }
 
-    /// <summary>Gives the attachments, listed again when the document changed since they were.</summary>
+    /// <summary>
+    /// Gives the attachments, listed again when the document changed since they were, or its index was rebuilt, which may find
+    /// the files it had none for.
+    /// </summary>
     internal List<PdfAttachment> List()
     {
         _document.ThrowIfDisposed();
 
-        if (_listed is not null && _state == _document.ChangeState)
+        if (_listed is not null && _state == _document.ChangeState && _rebuilt == _document.Reader.IndexRebuilt)
         {
             return _listed;
         }
@@ -451,6 +455,8 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             throw new PdfEncryptedException("The document is encrypted: its attachments' names and bytes need the file key, which the library cannot use yet.");
         }
 
+        // Taken before the walk, which may set the rebuild off half-way.
+        var rebuilt = _document.Reader.IndexRebuilt;
         var listing = new Listing(this);
         listing.Walk();
         _listed = listing.Attachments;
@@ -458,6 +464,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         _annotated = listing.Annotations;
         _arrays = listing.Arrays;
         _state = _document.ChangeState;
+        _rebuilt = rebuilt;
         return _listed;
     }
 
@@ -493,7 +500,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
 
         return found is not null
             ? (found, _places![found])
-            : throw new ArgumentException("The document no longer lists the attachment: it was removed, or replaced.", nameof(attachment));
+            : throw new ArgumentException("The document no longer lists the attachment: it was removed, or replaced, or the index was rebuilt since, which may list it otherwise.", nameof(attachment));
     }
 
     /// <summary>

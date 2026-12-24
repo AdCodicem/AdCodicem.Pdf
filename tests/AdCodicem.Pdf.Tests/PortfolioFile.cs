@@ -13,6 +13,39 @@ internal sealed class PortfolioFile
     private readonly List<(string Key, string Specification, string Stream, byte[] Data)> _members = [];
     private readonly List<(int Number, string Body)> _objects = [];
 
+    /// <summary>
+    /// A portfolio of a text file, compressed, and a PDF of one page, whose index is damaged so that it lists no object for
+    /// the text until an object it misplaces has it rebuilt: one entry free and another out of the file in a classic table,
+    /// or six bytes missing from the rows of a cross-reference stream. The object misplaced in a table is the PDF's file,
+    /// read with the members, or, where <paramref name="unread"/>, one nothing refers to.
+    /// </summary>
+    public static byte[] FoundOnceRebuilt(bool inStream, bool unread = false)
+    {
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Collection << >> /Names << /EmbeddedFiles << /Names [(a) 4 0 R (b) 5 0 R] >> >> >>")
+            .WithObject(2, "<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] >>")
+            .WithObject(4, "<< /Type /Filespec /F (a.txt) /EF << /F 6 0 R >> >>")
+            .WithObject(5, "<< /Type /Filespec /F (b.pdf) /EF << /F 7 0 R >> >>")
+            .Stream(6, "/Type /EmbeddedFile /Filter /FlateDecode", Deflate("text"u8.ToArray()))
+            .Stream(7, "/Type /EmbeddedFile", Pages(101))
+            .WithObject(8, "<< >>");
+        var file = inStream ? builder.BuildWithXRefStream(1) : builder.BuildClassic(1);
+        var text = Encoding.Latin1.GetString(file);
+
+        if (inStream)
+        {
+            // From the second byte of the sixth row, of seven bytes each.
+            var cut = text.IndexOf("stream\n", text.LastIndexOf("/XRef", StringComparison.Ordinal), StringComparison.Ordinal) + "stream\n".Length + (5 * 7) + 1;
+            return [.. file.AsSpan(0, cut), .. file.AsSpan(cut + 6)];
+        }
+
+        var rows = text.LastIndexOf("0000000000 65535 f", StringComparison.Ordinal);
+        file[rows + (6 * 20) + 17] = (byte)'f';
+        file[rows + ((unread ? 8 : 7) * 20) + 5] = (byte)'9';
+        return file;
+    }
+
     /// <summary>What the catalog's <c>/Collection</c> holds.</summary>
     public string Collection { get; set; } = string.Empty;
 
