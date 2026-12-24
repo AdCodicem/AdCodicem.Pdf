@@ -28,6 +28,7 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentNullException>(() => PdfSplitOptions.CreateBuilder().SplitByRanges(PdfPageSelection.Parse("1"), null!), "selections");
         Refuses<ArgumentOutOfRangeException>(() => PdfSplitOptions.CreateBuilder().SplitByPageCount(0), "pagesPerPart");
         Refuses<ArgumentOutOfRangeException>(() => PdfSplitOptions.CreateBuilder().SplitBySize(0), "maxPartLength");
+        Refuses<ArgumentNullException>(() => PdfSplitOptions.CreateBuilder().SplitBySeparator(null!), "isSeparator");
         Refuses<ArgumentException>(() => PdfSplitOptions.CreateBuilder().NameFiles("{name}"), "FileNames");
         Refuses<ArgumentException>(() => PdfSplitOptions.CreateBuilder().SaveWith(save => save.WriteIncrementally()), "SaveOptions");
         Refuses<ArgumentException>(() => PdfAssemblyPartOptions.CreateBuilder().Take(), "Pages");

@@ -179,7 +179,7 @@ of those together, and 100,000 of the others: past them, each has one entry a co
 
 | Code | Raised when |
 |---|---|
-| `split.pages-left-out` | The ranges put pages of the document in no part; one entry, counting them, its page the first ([`SplitPagesLeftOut`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SplitPagesLeftOut)) |
+| `split.pages-left-out` | Pages of the document are in no part: the ranges leave them out, or they are the separators of a split by separator; one entry, counting them, its page the first ([`SplitPagesLeftOut`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SplitPagesLeftOut)) |
 | `split.boundary-missing` | The strategy found nowhere to split the document, which makes one part ([`SplitBoundaryMissing`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SplitBoundaryMissing)) |
 | `split.front-matter` | Pages come before the first bookmark that opens a part: they are a part of their own, or start the first ([`SplitFrontMatter`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SplitFrontMatter)) |
 | `split.boundaries-joined` | Several bookmarks lead to one page, and open one part together; one entry a part ([`SplitBoundariesJoined`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SplitBoundariesJoined)) |

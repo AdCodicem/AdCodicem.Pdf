@@ -196,7 +196,7 @@ internal static class PdfFilterPipeline
     /// (<see cref="PdfLimitGuard.Decodings"/>), a decoding a guard threw out of included. Flate counts its own work besides, which
     /// may be far more than what it read and produced.
     /// </summary>
-    private static ReadOnlyMemory<byte> Decode(
+    internal static ReadOnlyMemory<byte> Decode(
         PdfStream stream,
         PdfDiagnostics? diagnostics,
         PdfLimitGuard guard,
