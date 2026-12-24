@@ -282,6 +282,7 @@ namespace AdCodicem.Pdf.Diagnostics
         UnknownFormat = 0,
         Unsupported = 1,
         Damaged = 2,
+        RewriteRefused = 3,
     }
     public sealed class PdfLimitExceededException : AdCodicem.Pdf.Diagnostics.PdfException
     {

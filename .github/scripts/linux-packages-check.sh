@@ -68,7 +68,9 @@ case "$1" in
   rpm)
     dnf install -y -q "$package" >/dev/null ;;
 esac
-[ "$(command -v adpdf)" = /usr/bin/adpdf ] || { echo "adpdf is not /usr/bin/adpdf." >&2; exit 1; }
+# Resolved: Fedora has one directory for /usr/bin and /usr/sbin, and its image looks in /usr/sbin first.
+found="$(command -v adpdf || true)"
+[ "$(readlink -f "$found")" = /usr/bin/adpdf ] || { echo "adpdf is ${found:-not found}, not /usr/bin/adpdf." >&2; exit 1; }
 [ "$(sha256sum < /usr/bin/adpdf)" = "$(sha256sum < /release/executable)" ] ||
   { echo "/usr/bin/adpdf is not the release'"'"'s executable." >&2; exit 1; }
 found="$(adpdf --version)"

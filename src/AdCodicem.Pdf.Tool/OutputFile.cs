@@ -1,3 +1,5 @@
+using AdCodicem.Pdf.Diagnostics;
+
 namespace AdCodicem.Pdf.Cli;
 
 /// <summary>
@@ -8,6 +10,9 @@ namespace AdCodicem.Pdf.Cli;
 /// </summary>
 internal sealed class OutputFile
 {
+    /// <summary>How many links a path is followed through: what Linux follows before it refuses a path.</summary>
+    private const int MaxLinks = 40;
+
     /// <summary>Places <paramref name="output"/>, the file a verb writes from <paramref name="input"/>.</summary>
     public OutputFile(string input, string output)
         : this(output, SameFile(input, output))
@@ -27,8 +32,9 @@ internal sealed class OutputFile
 
         Output = output;
         InPlace = beside;
+        // The output's name is not in it: with more around it, one as long as a name may be would be refused.
         WritePath = beside
-            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, $".{Path.GetFileName(output)}.{Path.GetRandomFileName()}")
+            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, $".adpdf.{Path.GetRandomFileName()}")
             : output;
     }
 
@@ -40,6 +46,37 @@ internal sealed class OutputFile
 
     /// <summary>The file the library writes: the output, or a file beside it.</summary>
     public string WritePath { get; }
+
+    /// <summary>
+    /// Writes the output through <paramref name="write"/>, and moves it into its place once whole; whatever stops it, no file is left
+    /// beside the output, which is as it was.
+    /// </summary>
+    /// <exception cref="ToolOutputException">The file cannot be written.</exception>
+    public TResult Write<TResult>(Func<Stream, TResult> write)
+    {
+        TResult result;
+
+        try
+        {
+            using var stream = new FileStream(WritePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            result = write(stream);
+        }
+        catch (Exception exception)
+        {
+            Discard();
+
+            // .NET on Linux throws an ArgumentOutOfRangeException for a file longer than its file system holds.
+            if (exception is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException or NotSupportedException or PdfWriteException)
+            {
+                throw new ToolOutputException($"{Output}: {exception.WithoutParameter()}", exception);
+            }
+
+            throw;
+        }
+
+        Commit();
+        return result;
+    }
 
     /// <summary>Deletes the file written beside the output, after a failure; the output is left as it was.</summary>
     public void Discard()
@@ -71,9 +108,80 @@ internal sealed class OutputFile
         }
     }
 
-    /// <summary>Whether <paramref name="first"/> and <paramref name="second"/> name the same file, as their full paths say.</summary>
+    /// <summary>
+    /// Whether <paramref name="first"/> and <paramref name="second"/> name the same file, as their full paths say once every link
+    /// in them, of a folder or of the file, is followed.
+    /// </summary>
     internal static bool SameFile(string first, string second) => string.Equals(
-        Path.GetFullPath(first),
-        Path.GetFullPath(second),
+        Followed(first),
+        Followed(second),
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether <paramref name="path"/> is a file that holds something, and no PDF header where a reader looks for one, in its first
+    /// 1,024 bytes: an image of any format, supported or not, or any file to attach. One that cannot be read counts as such, since replacing a file
+    /// asks no right on it.
+    /// </summary>
+    internal static bool IsAnotherFile(string path)
+    {
+        try
+        {
+            if (new FileInfo(path) is not { Exists: true, Length: > 0 })
+            {
+                return false;
+            }
+
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            Span<byte> start = stackalloc byte[1024];
+            return start[..file.ReadAtLeast(start, start.Length, throwOnEndOfStream: false)].IndexOf("%PDF-"u8) < 0;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>Gives the full path of <paramref name="path"/> with its links followed: <see cref="MaxLinks"/> at most, since links can turn in a circle.</summary>
+    private static string Followed(string path)
+    {
+        var rest = Path.GetFullPath(path);
+        var followed = Path.GetPathRoot(rest)!;
+        rest = rest[followed.Length..];
+        var links = 0;
+
+        while (rest.Length > 0)
+        {
+            var end = rest.IndexOf(Path.DirectorySeparatorChar);
+            var next = Path.Combine(followed, end < 0 ? rest : rest[..end]);
+            rest = end < 0 ? string.Empty : rest[(end + 1)..];
+
+            if (links < MaxLinks && LinkTarget(next) is { } target)
+            {
+                // The target may hold links of its own: it is walked from its root.
+                links++;
+                rest = Path.GetFullPath(Path.Combine(followed, target, rest));
+                followed = Path.GetPathRoot(rest)!;
+                rest = rest[followed.Length..];
+            }
+            else
+            {
+                followed = next;
+            }
+        }
+
+        return followed;
+    }
+
+    private static string? LinkTarget(string path)
+    {
+        try
+        {
+            return new FileInfo(path).LinkTarget;
+        }
+        // What cannot be looked at is compared by its name.
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 }

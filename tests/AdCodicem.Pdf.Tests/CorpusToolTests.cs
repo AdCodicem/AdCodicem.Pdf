@@ -1,5 +1,6 @@
 using System.Text.Json;
 using AdCodicem.Pdf.Cli;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Validation;
 using Json.Schema;
@@ -16,6 +17,9 @@ public class CorpusToolTests
     private static readonly Lazy<JsonSchema> InfoSchema = new(() => LoadSchema("adpdf-info-1.json"));
     private static readonly Lazy<JsonSchema> RepairSchema = new(() => LoadSchema("adpdf-repair-1.json"));
     private static readonly Lazy<JsonSchema> PagesSchema = new(() => LoadSchema("adpdf-pages-1.json"));
+    private static readonly Lazy<JsonSchema> CollateSchema = new(() => LoadSchema("adpdf-collate-1.json"));
+    private static readonly Lazy<JsonSchema> ImagesSchema = new(() => LoadSchema("adpdf-images-1.json"));
+    private static readonly Lazy<JsonSchema> OutlineSchema = new(() => LoadSchema("adpdf-outline-1.json"));
     private static readonly Lazy<JsonSchema> MergeSchema = new(() => LoadSchema("adpdf-merge-1.json"));
     /// <summary>The page every document of the corpus is given by <c>pages insert</c>: Word's tagged invoice, as wide as A4.</summary>
     private const string InsertedInvoice = "documents/invoice/word-invoice-fr.pdf";
@@ -289,6 +293,93 @@ public class CorpusToolTests
     }
 
     [Theory]
+    [InlineData("pages=1")]
+    [InlineData("pages=3")]
+    [InlineData("duplex")]
+    [InlineData("duplex=in-order")]
+    public void Collate_matches_the_api(string by)
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "collated.pdf");
+        var paths = AssemblyVolumes.Contract.Select(Corpus.PathOf).Take(2).ToList();
+        PdfPageOrder order = by switch
+        {
+            "duplex" => PdfPageOrder.Duplex(),
+            "duplex=in-order" => PdfPageOrder.Duplex(reverseBacks: false),
+            _ => PdfPageOrder.Collate(by[^1] - '0'),
+        };
+
+        var run = ToolRun.Of(["collate", "-o", output, .. paths, "--by", by, "--json"]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        var report = Written([.. paths.Select(path => PdfAssemblyPart.FromFile(path))], new PdfAssemblyOptions { PageOrder = order }, output);
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(CollateSchema.Value, json, by);
+        Reported(json, report);
+    }
+
+    [Fact]
+    public void Images_matches_the_api()
+    {
+        // Every image file of the corpus the library makes a page of, whatever its format, in one document.
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "images.pdf");
+        var paths = Corpus.Files.Where(file => file.Format is "jpeg" or "jp2" or "tiff" or "png").Select(file => Corpus.PathOf(file.File)).Where(IsReadable).ToList();
+        paths.Count.Should().BeGreaterThan(100);
+
+        var run = ToolRun.Of(["images", "-o", output, .. paths, "--json"]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        var report = Written([.. paths.Select(path => PdfAssemblyPart.FromImage(path))], new PdfAssemblyOptions(), output);
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(ImagesSchema.Value, json, "the images");
+        Reported(json, report);
+        json.RootElement.GetProperty("images").EnumerateArray().Select(image => image.GetProperty("file").GetString()).Should().Equal(paths);
+
+        static bool IsReadable(string path)
+        {
+            try
+            {
+                _ = new PdfAssembler().Analyze([PdfAssemblyPart.FromImage(path)], cancellationToken: TestContext.Current.CancellationToken);
+                return true;
+            }
+            catch (PdfImageException)
+            {
+                return false;
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(WritableDocuments))]
+    public void Outline_exports_what_the_api_gives_and_puts_it_back_in_every_document(string file)
+    {
+        using var directory = new TempDirectory();
+        var path = Corpus.PathOf(file);
+        var exported = Path.Combine(directory.Path, "outline.json");
+        var output = Path.Combine(directory.Path, "imported.pdf");
+
+        var export = ToolRun.Of("outline", path, "export", "-o", exported, "--json");
+        var piped = ToolRun.Of("outline", path, "export");
+        var import = ToolRun.Of("outline", path, "import", exported, "-o", output, "--allow-invalidating-signatures", "--json");
+
+        using var document = new PdfReader().Open(path);
+        export.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {export.Error}");
+        using var written = JsonDocument.Parse(export.Output);
+        Evaluate(OutlineSchema.Value, written, file);
+        written.RootElement.GetProperty("items").GetInt32().Should().Be(document.Outline.Count, file);
+        File.ReadAllText(exported).TrimEnd('\n').Should().Be(document.Outline.ToJson(document.Pages.Labels).ReplaceLineEndings("\n").TrimEnd('\n'), file);
+        piped.Output.Should().Be(File.ReadAllText(exported), file);
+
+        import.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {import.Error}");
+        using var saved = JsonDocument.Parse(import.Output);
+        Evaluate(OutlineSchema.Value, saved, file);
+        using var edited = new PdfReader().Open(output);
+        edited.Outline.Count.Should().Be(document.Outline.Count, file);
+        edited.Outline.Depth.Should().Be(document.Outline.Depth, file);
+    }
+
+    [Theory]
     [MemberData(nameof(CarryingDocuments))]
     public void Attachments_lists_extracts_and_removes_the_files_of_every_document_that_carries_some(string file)
     {
@@ -347,6 +438,9 @@ public class CorpusToolTests
 
     [Theory]
     [InlineData("adpdf-attachments-1.json", AttachmentsCommand.SchemaUri)]
+    [InlineData("adpdf-collate-1.json", CollateCommand.SchemaUri)]
+    [InlineData("adpdf-images-1.json", ImagesCommand.SchemaUri)]
+    [InlineData("adpdf-outline-1.json", OutlineCommand.SchemaUri)]
     [InlineData("adpdf-info-1.json", InfoCommand.SchemaUri)]
     [InlineData("adpdf-repair-1.json", RepairCommand.SchemaUri)]
     [InlineData("adpdf-pages-1.json", PagesCommand.SchemaUri)]
@@ -358,6 +452,24 @@ public class CorpusToolTests
 
         MetaSchemas.Draft202012.Evaluate(schema.RootElement).IsValid.Should().BeTrue("the schema is a draft 2020-12 schema");
         schema.RootElement.GetProperty("$id").GetString().Should().Be(uri);
+    }
+
+    /// <summary>Writes <paramref name="parts"/> with the assembly service, and holds <paramref name="output"/> to its bytes.</summary>
+    private static PdfOperationReport Written(IReadOnlyList<PdfAssemblyPart> parts, PdfAssemblyOptions options, string output)
+    {
+        var assembler = new PdfAssembler(options);
+        var written = new MemoryStream();
+        var report = assembler.Write(assembler.Analyze(parts, cancellationToken: TestContext.Current.CancellationToken), written);
+        File.ReadAllBytes(output).AsSpan().SequenceEqual(written.ToArray()).Should().BeTrue("the tool writes what the assembly service writes");
+        return report;
+    }
+
+    private static void Reported(JsonDocument json, PdfOperationReport report)
+    {
+        using var expected = JsonDocument.Parse(report.ToJson());
+        ToolRun.Compact(json.RootElement.GetProperty("report")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("entries")), "the JSON lists the service's report");
+        ToolRun.Compact(json.RootElement.GetProperty("diagnostics")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("diagnostics")), "the JSON lists the service's diagnostics");
+        json.RootElement.GetProperty("suppressedDiagnostics").GetInt32().Should().Be(report.SuppressedCount);
     }
 
     private static void Evaluate(JsonSchema schema, JsonDocument json, string name)

@@ -20,7 +20,7 @@ internal enum ToolExitCode
 
     /// <summary>
     /// The library refused the operation by policy: an edit or a repair that would void a signature, unless allowed, or an edit
-    /// that would break the conformance the document claims.
+    /// that would break the conformance the document claims; or an image that must be encoded otherwise, against the caller's word.
     /// </summary>
     Refused = 4,
 

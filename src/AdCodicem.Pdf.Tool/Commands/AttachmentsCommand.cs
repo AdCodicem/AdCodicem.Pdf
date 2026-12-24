@@ -326,7 +326,8 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
                 return target.Length;
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        // The last is what .NET on Linux throws for a file longer than its file system holds.
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
         {
             // Only a file this run created is deleted: CreateNew refuses one that exists.
             if (target is not null)
@@ -334,7 +335,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
                 File.Delete(path);
             }
 
-            throw new ToolOutputException($"{path}: {exception.Message}", exception);
+            throw new ToolOutputException($"{path}: {exception.WithoutParameter()}", exception);
         }
     }
 
@@ -348,6 +349,22 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         }
 
         var output = arguments.Required(Output);
+
+        // The document may be written over itself, as an edit; a file to attach may not be lost to it.
+        if (action == AttachmentAction.Add && !OutputFile.SameFile(input, output))
+        {
+            if (rest.Any(path => OutputFile.SameFile(path, output)))
+            {
+                throw new ToolUsageException($"{output}: is a file to attach, which the document would replace.");
+            }
+
+            // A shell that expands '-o *.txt' names the first file as the output, and not among those to attach.
+            if (OutputFile.IsAnotherFile(output))
+            {
+                throw new ToolUsageException($"{output}: exists and does not read as a PDF file, which the document would replace. Name the PDF file to write after -o.");
+            }
+        }
+
         var specs = action == AttachmentAction.Add ? Specs(rest, arguments) : [];
         var options = new PdfSaveOptions
         {
@@ -364,7 +381,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
             var edited = action == AttachmentAction.Add
                 ? Add(document.Attachments, specs, page, input)
                 : Remove(document.Attachments, before, Resolve(rest, before.Length));
-            var saved = Save(document, file.WritePath, options, input, cancellationToken);
+            var saved = DocumentSaver.Save(document, file, options, input, cancellationToken);
             result = new EditResult(action, edited, before.Length, document.Attachments.Count, saved);
         }
 
@@ -505,24 +522,6 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         }
 
         return removed;
-    }
-
-    private static PdfSaveResult Save(IPdfDocument document, string output, PdfSaveOptions options, string input, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return document.Save(output, options, cancellationToken: cancellationToken);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PdfWriteException)
-        {
-            throw new ToolOutputException($"{output}: {exception.Message}", exception);
-        }
-        // An update that must number an object of its own where the input names the last number there is: a full rewrite
-        // numbers the objects again. The tool saves from no callback, so no other save or read can be running.
-        catch (InvalidOperationException exception)
-        {
-            throw new ToolInputException($"{input}: {exception.Message} Save without --incremental, which numbers the objects again.", exception);
-        }
     }
 
     private static PdfAttachment[] ListOf(IPdfDocument document)

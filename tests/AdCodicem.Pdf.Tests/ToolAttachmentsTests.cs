@@ -36,6 +36,27 @@ public class ToolAttachmentsTests
         AttachmentsCommand.SafeFileName(fileName, 4).Should().Be(written);
     }
 
+    [Theory]
+    [InlineData("real/note.txt")]
+    [InlineData("alias/note.txt")]
+    public void A_file_to_attach_is_never_replaced_by_the_document(string output)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows lets only some users make a link.");
+        using var directory = new TempDirectory();
+        var input = ToolPagesTests.Write(directory, "five.pdf", ToolPagesTests.FivePages);
+        var note = Path.Combine(Directory.CreateDirectory(Path.Combine(directory.Path, "real")).FullName, "note.txt");
+        File.WriteAllText(note, "note");
+        Directory.CreateSymbolicLink(Path.Combine(directory.Path, "alias"), "real");
+
+        var refused = ToolRun.Of("attachments", input, "add", note, "-o", Path.Combine(directory.Path, output));
+        var itself = ToolRun.Of("attachments", input, "add", input, "-o", input);
+
+        refused.ExitCode.Should().Be(ToolExitCode.Usage);
+        refused.Error.Should().Contain("is a file to attach");
+        File.ReadAllText(note).Should().Be("note");
+        itself.ExitCode.Should().Be(ToolExitCode.Success, itself.Error);
+    }
+
     [Fact]
     public void A_long_file_name_is_cut_to_240_bytes_and_keeps_its_extension()
     {
@@ -346,6 +367,42 @@ public class ToolAttachmentsTests
         added.Relationship.Should().Be(PdfAssociatedFileRelationship.Data);
         added.IsAssociated.Should().BeTrue();
         ReadAll(added).Should().Be("<invoice/>");
+    }
+
+    [Fact]
+    public void Add_does_not_replace_the_first_file_a_shell_expands_after_the_option()
+    {
+        // 'adpdf attachments in.pdf add -o *.txt' is run as 'add -o a.txt b.txt'.
+        using var directory = new TempDirectory();
+        var input = Carrying(directory);
+        var first = Source(directory, "a.txt", "a");
+        var second = Source(directory, "b.txt", "b");
+
+        var run = ToolRun.Of("attachments", input, "add", "-o", first, second);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith($"adpdf: {first}: exists and does not read as a PDF file, which the document would replace.");
+        File.ReadAllText(first).Should().Be("a");
+
+        // The document of an earlier run is replaced.
+        var output = ToolPagesTests.Write(directory, "earlier.pdf", ToolPagesTests.FivePages);
+        ToolRun.Of("attachments", input, "add", "-o", output, second).ExitCode.Should().Be(ToolExitCode.Success);
+        using var document = new PdfReader().Open(output);
+        document.Attachments.Select(attachment => attachment.FileName).Should().Contain("b.txt");
+    }
+
+    [Fact]
+    public void Remove_writes_over_the_file_named_whatever_it_holds()
+    {
+        // It takes numbers, no files: a shell has none to expand into its output.
+        using var directory = new TempDirectory();
+        var input = Carrying(directory);
+        var output = Source(directory, "a.txt", "a");
+
+        ToolRun.Of("attachments", input, "remove", "1", "-o", output).ExitCode.Should().Be(ToolExitCode.Success);
+
+        using var document = new PdfReader().Open(output);
+        document.Attachments.Count.Should().Be(3);
     }
 
     [Fact]
