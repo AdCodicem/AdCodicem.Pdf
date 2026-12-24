@@ -222,7 +222,7 @@ internal sealed class ChangeClassifier
     }
 
     private static PdfSignatureChanges NotAnalyzed(PdfSignatureInfo signature, PdfNotAnalyzedReason reason) =>
-        new(signature, PdfChangeVerdict.NotAnalyzed, [], reason);
+        new(signature, reason);
 
     private static bool HasLimit(PdfDiagnostics diagnostics)
     {

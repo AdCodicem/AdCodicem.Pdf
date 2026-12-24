@@ -397,7 +397,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
         return _output.Pending < PdfOutputBuffer.Capacity ? ValueTask.CompletedTask : _output.FlushAsync(cancellationToken);
     }
 
-    /// <summary>Reserves the next object number, of generation 0, whose body <see cref="WriteObject"/> or <see cref="BeginStream(PdfObjectId, PdfDictionary, bool, IPdfReferenceMap?)"/> writes.</summary>
+    /// <summary>Reserves the next object number, of generation 0, whose body <see cref="WriteObject"/> or <c>BeginStream</c> writes.</summary>
     /// <remarks>
     /// A number may be reserved while a stream is open or an object is being written — for a reference its value holds, as
     /// a map gives them while the value is written —, and after a write failed, which leaves the output as it is. A
@@ -450,7 +450,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
 
     /// <summary>
     /// Declares that a revision writes object <paramref name="id"/>, under its own number and generation: a changed object of
-    /// the file, or one the caller added. <see cref="WriteObject"/> or <see cref="BeginStream(PdfObjectId, PdfDictionary, bool, IPdfReferenceMap?)"/> then writes its body.
+    /// the file, or one the caller added. <see cref="WriteObject"/> or <c>BeginStream</c> then writes its body.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="id"/>'s number is not positive, or its generation is not between 0 and 65,535.
@@ -549,7 +549,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
     /// only for a writer built with object streams. The object is written on its own all the same when it is larger than
     /// a group.
     /// </param>
-    /// <exception cref="ArgumentException"><paramref name="value"/> is a stream, which <see cref="BeginStream(PdfObjectId, PdfDictionary, bool, IPdfReferenceMap?)"/> writes.</exception>
+    /// <exception cref="ArgumentException"><paramref name="value"/> is a stream, which <c>BeginStream</c> writes.</exception>
     /// <exception cref="InvalidOperationException">
     /// <paramref name="id"/> was not reserved, or is written already; a stream is open; the file is finished; an earlier
     /// write failed; or the object is to be compressed by a writer built without object streams.
@@ -771,7 +771,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
     }
 
     /// <summary>
-    /// Ends the stream <see cref="BeginStream(PdfObjectId, PdfDictionary, bool, IPdfReferenceMap?)"/> opened: its data flushed, <c>endstream</c>, and the object giving its length
+    /// Ends the stream <c>BeginStream</c> opened: its data flushed, <c>endstream</c>, and the object giving its length
     /// when the length is indirect.
     /// </summary>
     /// <exception cref="InvalidOperationException">
