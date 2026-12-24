@@ -96,7 +96,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `unpack` | `--keep-cover-pages` | Keeps the portfolio's own pages, which are dropped by default, and reported. |
 | `unpack` | `--refuse-signed-members` | Refuses, with exit code 4, a portfolio with a signed or certified member. By default its pages are carried without the signature, and the signed original is attached to the first of them. |
 | `unpack` | `--dry-run` | Shows what each member becomes, and writes nothing. |
-| `unpack` | `--no-limits` | As for every verb, and it also lifts the bounds of an unpacking, 10,000 members and 8 GiB of temporary files, and raises that of nested portfolios from 8 levels to 400. |
+| `unpack` | `--no-limits` | As for every verb, and it also lifts the bounds of an unpacking: 10,000 members, 8 GiB of temporary files and 8 levels of nested portfolios. The JSON then nests as deep as the portfolios do, two levels for each, which its reader may bound. |
 
 ### Page actions and ranges
 

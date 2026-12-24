@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using AdCodicem.Pdf.Cli;
 using AdCodicem.Pdf.Documents;
@@ -65,22 +66,85 @@ public class ToolUnpackTests
     }
 
     [Fact]
-    public void Without_limits_a_portfolio_nested_past_what_the_tool_can_show_stays_attached()
+    public void Without_limits_portfolios_nest_as_deep_as_they_do_on_a_small_stack()
+    {
+        const int Depth = 3000;
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, Nested(Depth), "nested.pdf");
+
+        var text = Stacks.Run(Stacks.Small, () => ToolRun.Of("unpack", input, "--dry-run", "--no-limits"));
+        var json = Stacks.Run(Stacks.Small, () => ToolRun.Of("unpack", input, "--dry-run", "--no-limits", "--json"));
+
+        text.ExitCode.Should().Be(ToolExitCode.Success, text.Error);
+        text.Output.Split('\n').Should().HaveCount(Depth + 2).And.HaveElementAt(Depth, $"{new string(' ', 2 * Depth)}m.pdf: 1 page");
+        json.ExitCode.Should().Be(ToolExitCode.Success, json.Error);
+        json.Output.Count(character => character == '\n').Should().Be(1, "past a depth the JSON is not indented");
+        using var document = JsonDocument.Parse(json.Output, new JsonDocumentOptions { MaxDepth = (2 * Depth) + 1 });
+        document.RootElement.GetProperty("pages").GetInt32().Should().Be(1);
+    }
+
+    [Fact]
+    public void A_member_after_a_nested_portfolio_is_shown_beside_it()
     {
         using var directory = new TempDirectory();
-        var nested = PortfolioFile.Pages(100);
+        var page = PortfolioFile.Pages(100);
+        var input = ToolRun.WriteFile(directory, new PortfolioFile().Stored("a.pdf", new PortfolioFile().Stored("in.pdf", page).Build()).Stored("b.pdf", page).Build(), "nested.pdf");
 
-        for (var depth = 0; depth < 402; depth++)
-        {
-            nested = new PortfolioFile().Stored("m.pdf", nested).Build();
-        }
+        var text = ToolRun.Of("unpack", input, "--dry-run");
+        using var json = JsonDocument.Parse(ToolRun.Of("unpack", input, "--dry-run", "--json").Output);
 
-        var input = ToolRun.WriteFile(directory, nested, "nested.pdf");
+        text.Output.Should().EndWith(".\n  a.pdf: a portfolio of 1\n    in.pdf: 1 page\n  b.pdf: 1 page\n");
+        var members = json.RootElement.GetProperty("members");
+        members.EnumerateArray().Select(member => member.GetProperty("file").GetString()).Should().Equal("a.pdf", "b.pdf");
+        members[0].GetProperty("members")[0].GetProperty("outcome").GetString().Should().Be("pages");
+    }
 
-        var run = ToolRun.Of("unpack", input, "-o", Path.Combine(directory.Path, "volume.pdf"), "--no-limits", "--json");
+    [Fact]
+    public void A_refusal_that_names_no_policy_is_told_whole()
+    {
+        var application = new ToolApplication([new UnpackCommand(new DocumentOpener(), options => new Failing(options, new Diagnostics.PdfSignatureInvalidationException("It failed.")))]);
+
+        var run = ToolRun.Of(application, "unpack", Portfolio, "--dry-run");
+
+        run.ExitCode.Should().Be(ToolExitCode.Refused);
+        run.Error.Should().Contain($"{Portfolio}: It failed.; --refuse-signed-members refuses it.");
+    }
+
+    [Fact]
+    public void An_encrypted_document_is_unreadable()
+    {
+        var encrypted = Corpus.PathOf("documents/secured/qpdf-invoice-aes256.pdf");
+
+        var run = ToolRun.Of("unpack", encrypted, "--dry-run");
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Error.Should().Be($"adpdf: {encrypted}: the document is encrypted, which this version cannot decrypt.\n");
+    }
+
+    [Fact]
+    public void A_write_that_fails_halfway_leaves_the_output_as_it_was()
+    {
+        using var directory = new TempDirectory();
+        var output = ToolRun.WriteFile(directory, [1, 2, 3], "volume.pdf");
+        var application = new ToolApplication([new UnpackCommand(new DocumentOpener(), options => new Reporting(options, null))]);
+
+        var run = ToolRun.Of(application, "unpack", Portfolio, "-o", output);
+
+        run.ExitCode.Should().Be(ToolExitCode.OutputFailed);
+        File.ReadAllBytes(output).Should().Equal(1, 2, 3);
+    }
+
+    [Fact]
+    public void Names_show_no_control_character()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows takes no such name.");
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, new PortfolioFile().Stored("a.pdf", PortfolioFile.Pages(100), "/Desc <FEFF0061001B005B0033>").Build(), "p.pdf");
+
+        var run = ToolRun.Of("unpack", input, "-o", Path.Combine(directory.Path, "vo\u001b[31mlume.pdf"));
 
         run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
-        run.Output.Should().Contain("\"reason\": \"tooDeep\"").And.NotContain("Raise PdfUnpackOptions").And.NotContain("Run with --no-limits");
+        run.Output.Should().Contain("vo\\u001b[31mlume.pdf").And.Contain("a\\u001b[3: 1 page").And.NotContain("\u001b");
     }
 
     [Theory]
@@ -98,7 +162,7 @@ public class ToolUnpackTests
         (unbounded ? ToolRun.Of(application, "unpack", Portfolio, "--dry-run", "--no-limits") : ToolRun.Of(application, "unpack", Portfolio, "--dry-run")).ExitCode.Should().Be(ToolExitCode.Success);
 
         var defaults = PdfUnpackOptions.Default;
-        given!.MaxNestingDepth.Should().Be(unbounded ? 400 : defaults.MaxNestingDepth);
+        given!.MaxNestingDepth.Should().Be(unbounded ? int.MaxValue : defaults.MaxNestingDepth);
         given.MaxMembers.Should().Be(unbounded ? int.MaxValue : defaults.MaxMembers);
         given.MaxScratchLength.Should().Be(unbounded ? long.MaxValue : defaults.MaxScratchLength);
         given.AssemblyOptions.ReaderOptions.Limits.Should().Be(unbounded ? PdfReaderLimits.Unbounded : new PdfReaderLimits());
@@ -127,6 +191,7 @@ public class ToolUnpackTests
     [InlineData("Certified: voided, as PdfCertifiedPartPolicy.Insist allowed.", "Certified: voided.")]
     [InlineData("The member \"Raise PdfReaderLimits.\" stays attached.", "The member \"Raise PdfReaderLimits.\" stays attached.")]
     [InlineData("Raise PdfReaderLimits.", "Raise PdfReaderLimits.")]
+    [InlineData("Raise PdfReaderLimits.MaxObjects to read past it.", "Run with --no-limits to read past it.")]
     public void An_entry_that_names_the_librarys_options_is_worded_for_the_tool(string message, string worded)
     {
         using var directory = new TempDirectory();
@@ -233,8 +298,49 @@ public class ToolUnpackTests
         run.Error.Should().StartWith($"adpdf: {message}\n");
     }
 
-    /// <summary>Unpacks, and reports one entry of the message given.</summary>
-    private sealed class Reporting(PdfUnpackOptions options, string message) : IPdfUnpacker
+    /// <summary>
+    /// A page in as many portfolios, one in the other: each is laid around what it holds, once, where building each whole would
+    /// copy all it holds again.
+    /// </summary>
+    private static byte[] Nested(int depth)
+    {
+        var core = PortfolioFile.Pages(100);
+        var before = new List<byte[]>();
+        var after = new List<byte[]>();
+        var length = core.Length;
+
+        for (var level = 0; level < depth; level++)
+        {
+            string[] objects =
+            [
+                "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Collection << >> /Names << /EmbeddedFiles << /Names [(m.pdf) 4 0 R] >> >> >>\nendobj\n",
+                "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+                "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>\nendobj\n",
+                "4 0 obj\n<< /Type /Filespec /F (m.pdf) /EF << /F 5 0 R >> >>\nendobj\n",
+                $"5 0 obj\n<< /Type /EmbeddedFile /Length {length} >>\nstream\n",
+            ];
+            var head = "%PDF-1.7\n";
+            var table = "xref\n0 6\n0000000000 65535 f \n";
+
+            foreach (var text in objects)
+            {
+                table += $"{head.Length:D10} 00000 n \n";
+                head += text;
+            }
+
+            const string End = "\nendstream\nendobj\n";
+            var tail = $"{End}{table}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{head.Length + length + End.Length}\n%%EOF\n";
+            before.Add(Encoding.ASCII.GetBytes(head));
+            after.Add(Encoding.ASCII.GetBytes(tail));
+            length += head.Length + tail.Length;
+        }
+
+        before.Reverse();
+        return [.. before.SelectMany(bytes => bytes), .. core, .. after.SelectMany(bytes => bytes)];
+    }
+
+    /// <summary>Writes a few bytes, then reports one entry of the message given, or fails without one.</summary>
+    private sealed class Reporting(PdfUnpackOptions options, string? message) : IPdfUnpacker
     {
         private readonly PdfUnpacker _unpacker = new(options);
 
@@ -242,8 +348,11 @@ public class ToolUnpackTests
 
         public IPdfUnpackPlan Analyze(IPdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) => _unpacker.Analyze(document, progress, cancellationToken);
 
-        public PdfOperationReport Write(IPdfUnpackPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
-            new([new PdfOperationEntry(PdfOperationCode.PortfolioMemberUnreadable, message)]);
+        public PdfOperationReport Write(IPdfUnpackPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+        {
+            output.Write([9]);
+            return message is null ? throw new IOException("It failed.") : new([new PdfOperationEntry(PdfOperationCode.PortfolioMemberUnreadable, message)]);
+        }
 
         public ValueTask<PdfOperationReport> WriteAsync(IPdfUnpackPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }

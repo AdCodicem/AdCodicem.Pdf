@@ -13,19 +13,16 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
     /// <summary>The schema the JSON follows.</summary>
     public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-unpack-1.json";
 
-    /// <summary>
-    /// How deep portfolios nest under <c>--no-limits</c>: far past any a person made, and less than the 1,000 levels the JSON holds,
-    /// two for each portfolio, or the stack.
-    /// </summary>
-    private const int UnboundedNesting = 400;
+    /// <summary>How deep portfolios nest in JSON that is indented: past it, the indentation is most of what is written.</summary>
+    private const int IndentedDepth = 32;
 
-    private static readonly ToolOption Output = new("--output", "-o", "OUT", "The file to write; not FILE itself, which the volume does not hold whole.");
-    private static readonly ToolOption TitleField = new("--title-field", null, "KEY", "The portfolio's field that titles the bookmarks; each member's description by default.");
-    private static readonly ToolOption MakeImagePages = new("--make-image-pages", null, null, "Make pages of the images, which stay attached by default.");
-    private static readonly ToolOption KeepCoverPages = new("--keep-cover-pages", null, null, "Keep the portfolio's own pages, which are dropped by default.");
+    private static readonly ToolOption Output = new("--output", "The file to write; not FILE itself, which the volume does not hold whole.", "OUT", "-o");
+    private static readonly ToolOption TitleField = new("--title-field", "The portfolio's field that titles the bookmarks; each member's description by default.", "KEY");
+    private static readonly ToolOption MakeImagePages = new("--make-image-pages", "Make pages of the images, which stay attached by default.");
+    private static readonly ToolOption KeepCoverPages = new("--keep-cover-pages", "Keep the portfolio's own pages, which are dropped by default.");
     private static readonly ToolOption RefuseSignedMembers =
-        new("--refuse-signed-members", null, null, "Refuse a portfolio with a signed member; by default its pages are carried unsigned, and its original attached.");
-    private static readonly ToolOption DryRun = new("--dry-run", null, null, "Show what each member becomes, and write nothing; no OUT is needed.");
+        new("--refuse-signed-members", "Refuse a portfolio with a signed member; by default its pages are carried unsigned, and its original attached.");
+    private static readonly ToolOption DryRun = new("--dry-run", "Show what each member becomes, and write nothing; no OUT is needed.");
     private static readonly ToolOption NoLimits =
         ToolOption.NoLimits with { Description = "Read without the reader's limits, nor those of the nesting, members and scratch files of an unpacking, for a file you trust." };
 
@@ -77,12 +74,12 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
             : new OutputFile(output, beside: true).Write(stream =>
             {
                 var report = unpacker.Write(plan, stream, cancellationToken: cancellationToken);
-                return new Volume(stream.Length, report, [.. report.Entries.Select(entry => ForTheTool(entry, unbounded))]);
+                return new Volume(stream.Length, report, [.. report.Entries.Select(entry => ForTheTool(entry))]);
             });
 
         if (arguments.Has(ToolOption.Json.Name))
         {
-            console.WriteJson((plan, written), WriteJson);
+            console.WriteJson((plan, written), WriteJson, indented: Walk(plan.Members).All(member => member.Depth <= IndentedDepth));
         }
         else
         {
@@ -104,7 +101,7 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
         };
 
         return unbounded
-            ? options with { MaxNestingDepth = UnboundedNesting, MaxMembers = int.MaxValue, MaxScratchLength = long.MaxValue }
+            ? options with { MaxNestingDepth = int.MaxValue, MaxMembers = int.MaxValue, MaxScratchLength = long.MaxValue }
             : options;
     }
 
@@ -139,18 +136,18 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
 
     /// <summary>
     /// Gives <paramref name="entry"/>, its message with the members of the library's options it names turned into the tool's
-    /// options; a remedy already taken is left out.
+    /// options.
     /// </summary>
-    private static PdfOperationEntry ForTheTool(PdfOperationEntry entry, bool unbounded) =>
-        ToolApplication.ForTheTool(entry with { Message = Worded(entry.Message, unbounded) });
+    private static PdfOperationEntry ForTheTool(PdfOperationEntry entry) =>
+        ToolApplication.ForTheTool(entry with { Message = Worded(entry.Message) });
 
-    private static string Worded(string message, bool unbounded)
+    private static string Worded(string message)
     {
         var raise = message.LastIndexOf($" Raise {nameof(PdfUnpackOptions)}.", StringComparison.Ordinal);
 
         if (raise >= 0)
         {
-            return unbounded ? message[..raise] : $"{message[..raise]} Run with {NoLimits.Name} to unpack past it, for a file you trust.";
+            return $"{message[..raise]} Run with {NoLimits.Name} to unpack past it, for a file you trust.";
         }
 
         // The reader's own remedy, quoted in the middle of the sentence that says why a member gives no page.
@@ -178,7 +175,7 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
             ? $"Would unpack {members}: {pages}."
             : $"Unpacked {members} into {output!.Printable()}: {pages}, {written.BytesWritten} bytes.");
 
-        WriteMembers(writer, plan.Members, "  ");
+        WriteMembers(writer, plan.Members);
 
         if (written is not null)
         {
@@ -186,9 +183,9 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
         }
     }
 
-    private static void WriteMembers(TextWriter writer, IReadOnlyList<PdfUnpackedMember> members, string indent)
+    private static void WriteMembers(TextWriter writer, IReadOnlyList<PdfUnpackedMember> members)
     {
-        foreach (var member in members)
+        foreach (var (member, depth) in Walk(members))
         {
             var outcome = member.Outcome switch
             {
@@ -197,11 +194,32 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
                 PdfKeptAttachment kept => $"attached, {Words(kept.Reason)}",
             };
 
-            writer.WriteLine($"{indent}{member.Title.Printable()}: {outcome}");
+            writer.WriteLine($"{new string(' ', 2 * depth)}{member.Title.Printable()}: {outcome}");
+        }
+    }
+
+    /// <summary>
+    /// Gives each member, then those of the portfolio it is, with its depth, 1 for the first ones: with a stack of its own, as
+    /// portfolios nest without end under <c>--no-limits</c>.
+    /// </summary>
+    private static IEnumerable<(PdfUnpackedMember Member, int Depth)> Walk(IReadOnlyList<PdfUnpackedMember> members)
+    {
+        var levels = new Stack<(IReadOnlyList<PdfUnpackedMember> Members, int Next)>([(members, 0)]);
+
+        while (levels.TryPop(out var level))
+        {
+            if (level.Next == level.Members.Count)
+            {
+                continue;
+            }
+
+            levels.Push(level with { Next = level.Next + 1 });
+            var member = level.Members[level.Next];
+            yield return (member, levels.Count);
 
             if (member.Outcome is PdfUnpackedPortfolio portfolio)
             {
-                WriteMembers(writer, portfolio.Members, indent + "  ");
+                levels.Push((portfolio.Members, 0));
             }
         }
     }
@@ -235,10 +253,12 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
 
     private static void WriteMembers(Utf8JsonWriter writer, IReadOnlyList<PdfUnpackedMember> members)
     {
+        var open = 1;
         writer.WriteStartArray("members");
 
-        foreach (var member in members)
+        foreach (var (member, depth) in Walk(members))
         {
+            CloseTo(depth);
             writer.WriteStartObject();
             writer.WriteString("file", member.Member.ToString());
             writer.WriteString("title", member.Title);
@@ -255,10 +275,11 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
                     writer.WriteNumber("pages", pages.PageCount);
                     writer.WriteNumber("part", pages.Part);
                     break;
-                case PdfUnpackedPortfolio nested:
+                case PdfUnpackedPortfolio:
                     writer.WriteString("outcome", "portfolio");
-                    WriteMembers(writer, nested.Members);
-                    break;
+                    writer.WriteStartArray("members");
+                    open++;
+                    continue;
                 case PdfKeptAttachment kept:
                     writer.WriteString("outcome", "attached");
                     writer.WriteString("reason", kept.Reason.ToCamelCase());
@@ -268,7 +289,18 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
             writer.WriteEndObject();
         }
 
+        CloseTo(1);
         writer.WriteEndArray();
+
+        // Ends the nested portfolios whose members are all written.
+        void CloseTo(int depth)
+        {
+            for (; open > depth; open--)
+            {
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
+        }
     }
 
     /// <summary>What the write gave: the size of the volume, the service's report, and its entries in the tool's words.</summary>
