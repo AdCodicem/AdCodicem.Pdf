@@ -213,6 +213,8 @@ over 2 MB, described in `tests/corpus/manifest.json` with origin `remote`, fetch
   number (ADR 48, ADR 49), so a malformed message produces no release rather than an untidy log. Pull requests are
   squash-merged with their title, which the `pr-title` check lints; `build(pack)` and `docs(readme)` release a patch.
 - **Sign off every commit** (`git commit -s`): the `DCO` check refuses a pull request with an unsigned one.
+- **A `commit-msg` hook runs commitlint** before each commit (`.claude/scripts/setup-commit-hook.sh`, which `SessionStart`
+  runs): what it refuses, a body line over 100 characters most often, is rewritten, never skipped with `--no-verify`.
 - Never bump a version or edit `CHANGELOG.md` by hand: semantic-release owns both.
 - Merging publishes nothing: previews go out weekly (`preview.yml`), a stable release only by a dispatch of
   `release.yml` approved in `nuget-stable`.
