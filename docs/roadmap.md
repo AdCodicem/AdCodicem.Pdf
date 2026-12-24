@@ -31,7 +31,7 @@ pull requests use is at the end of this file. What the library deliberately does
 | M04 | Revisions and signature coverage | M | M03 | done |
 | M05 | Repair | M | M02, M03, M04 | done |
 | M06 | Pages and case-file assembly | L | M03, M04 | done |
-| M07 | Case-file completion | M | M06 | in progress |
+| M07 | Case-file completion | M | M06 | done |
 | M08 | Fonts, text and content streams | L | M03 | to do |
 | M09 | Content on existing documents | L | M06, M07, M08 | to do |
 | M10 | Barcodes | M | M08, M09 | to do |

@@ -182,7 +182,7 @@ var assembler = new PdfAssembler(options => options
 
 To write a packet of your own — your own schemas, an identifier your system assigns —, give its bytes as `Metadata`: it
 stands in for the base part's, the document information follows it, and its PDF/A and PDF/UA claims are kept only where
-every part makes them. The assembler refuses, as it is built, a packet the library cannot edit. What the document written
+every part makes them and the document written holds to them ([`assembly.conformance-claim-removed`](../reference/assembly-report-codes.md)). The assembler refuses, as it is built, a packet the library cannot edit. What the document written
 does with the two forms is reported among the diagnostics (`write.metadata-*`):
 [`PdfAssemblyOptions.Information`](../reference/api/AdCodicem.Pdf.Documents.PdfAssemblyOptions.md) and `Metadata` say
 which form leads where they differ, and
