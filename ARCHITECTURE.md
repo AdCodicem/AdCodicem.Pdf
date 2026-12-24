@@ -117,7 +117,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   `pack-native.yml` pulls AlmaLinux 8's image from quay.io and installs its compiler from AlmaLinux's mirrors, and pulls
   the .NET SDK's Alpine image for Native AOT from mcr.microsoft.com, with packages from Alpine's mirrors. To build and
   check `adpdf`'s `.deb` and `.rpm`, `ci.yml`, `preview.yml` and `release.yml` pull nFPM's image from ghcr.io, Debian's
-  images from Docker Hub, AlmaLinux 8's and Fedora's from quay.io, and the packages each installs from those
+  and Fedora's images from Docker Hub, AlmaLinux 8's from quay.io, and the packages each installs from those
   distributions' mirrors. To build and check `adpdf`'s container image, the same workflows pull Alpine's image and
   Grype's from Docker Hub, packages from Alpine's mirrors, and Grype's vulnerability database from Anchore; `preview.yml`
   and `release.yml` push it to ghcr.io. The comparison
