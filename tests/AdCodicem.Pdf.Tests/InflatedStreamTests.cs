@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Images;
 using AdCodicem.Pdf.IO;
@@ -30,6 +31,38 @@ public class InflatedStreamTests
     [InlineData(40_000)]
     public void Every_byte_before_the_damage_is_given_wherever_it_lies_in_a_block(int length) =>
         Read(PdfFileSource.FromMemory(Stored(length))).Should().Equal(Enumerable.Repeat((byte)7, length));
+
+    [Fact]
+    public void A_last_byte_of_zero_before_the_damage_is_given_and_none_that_is_not_there()
+    {
+        foreach (var length in (ReadOnlySpan<int>)[1, 2, 100, 255, 256, 257, 300, 511, 512, 513, 5_000, 32_767, 32_768, 32_769, 40_000])
+        {
+            foreach (var last in (ReadOnlySpan<byte>)[0, 1, 0xFF])
+            {
+                // Compressed up to the last byte, all of it, then a block of a type there is none of.
+                var samples = PngFiles.Samples(length, 1, 8, 0);
+                samples[^1] = last;
+                byte[] data = [.. Flushed(samples), 0xFF, 0xFF, 0xFF, 0xFF];
+
+                Read(PdfFileSource.FromMemory(data)).Should().Equal(samples, $"{length} bytes end in {last}");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 99)]
+    [InlineData(200, 100)]
+    public void Data_changed_before_its_last_byte_is_told_from_none_costs_none_before_it_and_adds_none_past_it(int then, int given)
+    {
+        // A hundred bytes, the last one zero, then damage: read, read again by steps then by bytes, and once more for that byte.
+        var opened = 0;
+        byte[] data = [.. Flushed(new byte[100]), 0xFF, 0xFF, 0xFF, 0xFF];
+        using var inflater = new InflatedStream(() => new MemoryStream(opened++ < 3 ? data : Flushed(new byte[then])), long.MaxValue);
+
+        inflater.Read(new byte[1_000]).Should().Be(given);
+        inflater.Read(new byte[1_000]).Should().Be(0);
+        opened.Should().Be(4);
+    }
 
     [Fact]
     public void Data_that_no_longer_decodes_at_the_second_reading_adds_nothing()
@@ -99,6 +132,16 @@ public class InflatedStreamTests
 
         inflater.Read(new byte[1]).Should().Be(0);
         inflater.Skip(1).Should().Be(0);
+    }
+
+    /// <summary>Gives <paramref name="bytes"/> compressed up to the last of them, the data not ended.</summary>
+    private static byte[] Flushed(byte[] bytes)
+    {
+        var compressed = new MemoryStream();
+        using var compressor = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true);
+        compressor.Write(bytes);
+        compressor.Flush();
+        return compressed.ToArray();
     }
 
     /// <summary>Data of one block of sevens, stored as they are, then a block of a type there is none of.</summary>
