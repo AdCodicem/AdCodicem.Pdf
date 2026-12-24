@@ -40,6 +40,12 @@ internal sealed class PieceLinks
     /// <summary>The page written for each page of a document that a link named one of, by the document's first part.</summary>
     private readonly Dictionary<int, Dictionary<int, int>> _pages = new(SeededComparer.Instance);
 
+    /// <summary>The destinations links named, by the text of their key: as many as the parts have at most.</summary>
+    private readonly Dictionary<string, Name> _named = new(StringComparer.Ordinal);
+
+    /// <summary>The same, by the key a part's map holds, looked at once: a long key may read as a short name.</summary>
+    private readonly Dictionary<PdfString, Name> _byKey = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>Builds the links of a volume's parts.</summary>
     /// <param name="options">What the caller chose.</param>
     /// <param name="names">The names each part answers to, by part.</param>
@@ -64,6 +70,43 @@ internal sealed class PieceLinks
         {
             _names.AddOutside(member.Name, group);
         }
+    }
+
+    /// <summary>Gets a value indicating whether a link made internal, written, leads to a page, and so names no structure element.</summary>
+    public bool LeadsToPage { get; private set; }
+
+    /// <summary>Tells whether a link made internal, written, leads to the destination of the document written whose key is <paramref name="key"/>.</summary>
+    public bool LeadsTo(PdfString key) =>
+        _named.Count > 0 && _named.TryGetValue(NameKeys.TextOf(DestinationMap.Key(key)), out var name) && name.IsLed;
+
+    /// <summary>Gives the destination whose key is <paramref name="key"/>, <paramref name="shared"/> where a part's map holds it for every link.</summary>
+    private Name NameOf(PdfString key, bool shared)
+    {
+        if (shared && _byKey.TryGetValue(key, out var known))
+        {
+            return known;
+        }
+
+        var text = NameKeys.TextOf(DestinationMap.Key(key));
+
+        if (!_named.TryGetValue(text, out var name))
+        {
+            _named.Add(text, name = new Name());
+        }
+
+        if (shared)
+        {
+            _byKey.Add(key, name);
+        }
+
+        return name;
+    }
+
+    /// <summary>A named destination a link of another part named.</summary>
+    internal sealed class Name
+    {
+        /// <summary>Gets or sets a value indicating whether a link that leads to it was written.</summary>
+        public bool IsLed { get; set; }
     }
 
     /// <summary>Gives what an action that opens <paramref name="landing"/>'s file did, after what holds it, for a report, and its code.</summary>
@@ -135,7 +178,7 @@ internal sealed class PieceLinks
     /// Where in a part a link leads, what it named that the document written lacks (<see cref="PieceInside.Lost"/>), and how its
     /// page was read where it does not say it plainly (<see cref="PieceInside.Read"/>).
     /// </summary>
-    private sealed record Place(PdfObject Destination, string? Lost = null, string? Read = null);
+    private sealed record Place(PdfObject Destination, string? Lost = null, string? Read = null, Name? Name = null);
 
     /// <summary>What is kept of a PDF file a string of the source names.</summary>
     /// <param name="Name">The file's name; null where none is known.</param>
@@ -240,8 +283,18 @@ internal sealed class PieceLinks
         }
 
         /// <summary>Makes <paramref name="action"/>, one that leads to <paramref name="landing"/>, a go-to that does, in place; what runs after it stays.</summary>
-        public static void Lead(PdfDictionary action, PieceInside landing)
+        public void Lead(PdfDictionary action, PieceInside landing)
         {
+            // Its /SD, an element of the other file, goes with the keys that open it: PDF/UA-2 asks for one.
+            if (landing.Name is { } name)
+            {
+                name.IsLed = true;
+            }
+            else
+            {
+                links.LeadsToPage = true;
+            }
+
             foreach (var key in Opening)
             {
                 _ = action.Remove(key);
@@ -285,7 +338,7 @@ internal sealed class PieceLinks
                 place = PlaceOf(destination, origin, first);
             }
 
-            return new PieceInside(opened.Name, origin, place.Destination, place.Lost, place.Read);
+            return new PieceInside(opened.Name, origin, place.Destination, place.Lost, place.Read) { Name = place.Name };
         }
 
         /// <summary>Gives the file that <paramref name="action"/>, a go-to of an embedded file, opens; one with no name is told as unnamed.</summary>
@@ -466,7 +519,9 @@ internal sealed class PieceLinks
 
             // The part's own key is one object of its map; a name written as the link has it is the link's, or one several share.
             var lands = landing.Written is { } key ? map.Repeated(key) : landing.Name ?? name;
-            return new Place(lands is PdfString { Bytes.Length: > DestinationMap.MaxRepeated } ? map.WriteOnce(lands) : lands);
+            return new Place(
+                lands is PdfString { Bytes.Length: > DestinationMap.MaxRepeated } ? map.WriteOnce(lands) : lands,
+                Name: links.NameOf((PdfString)(landing.Written ?? landing.Name ?? name), shared: landing.Written is not null));
         }
 
         /// <summary>

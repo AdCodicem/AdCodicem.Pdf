@@ -917,7 +917,7 @@ internal sealed class DestinationMap : ICopyRewriter
                     return true;
                 }
 
-                PieceLinks.View.Lead(dictionary, inside);
+                Pieces.Lead(dictionary, inside);
                 changed = true;
 
                 // Its destination is of the document written already: only what runs after it is left to rewrite.

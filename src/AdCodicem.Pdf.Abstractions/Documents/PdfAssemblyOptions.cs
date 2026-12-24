@@ -112,6 +112,11 @@ public sealed record PdfAssemblyOptions
     /// Gets what becomes of the parts' links to one another's files; <see cref="PdfPieceLinks.Internal"/> by default, which
     /// makes them lead into the document written.
     /// </summary>
+    /// <remarks>
+    /// A link made internal that leads to a page, or to a named destination that names no structure element, breaks a PDF/UA-2
+    /// claim, which is then removed (<see cref="PdfOperationCode.ConformanceClaimRemoved"/>); <see cref="PdfPieceLinks.Untouched"/>
+    /// leaves both as they are.
+    /// </remarks>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
     public PdfPieceLinks PieceLinks
     {

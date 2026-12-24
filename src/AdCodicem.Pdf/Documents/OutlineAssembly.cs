@@ -58,8 +58,8 @@ internal sealed class OutlineAssembly
     private PdfObjectId _root;
 
     /// <summary>
-    /// Gets the page of the document written the first item the merge makes leads to, one that carries the title of a part or of a group of parts; null
-    /// where it makes none. Known once <see cref="Link(CatalogOutput)"/> has run.
+    /// Gets the page of the document written that the first item the merge makes leads to, one that carries the title of a part
+    /// or of a group of parts; null where it makes none. Known once <see cref="Link(CatalogOutput)"/> has run.
     /// </summary>
     public PdfPageIndex? Page { get; private set; }
 
