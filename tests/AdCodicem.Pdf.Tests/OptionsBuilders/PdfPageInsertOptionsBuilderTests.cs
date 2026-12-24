@@ -17,7 +17,9 @@ public sealed class PdfPageInsertOptionsBuilderTests() : OptionsBuilderTests<Pdf
     new("DropStructure", builder => builder.DropStructure(), options => options with { Structure = PdfStructurePolicy.Drop }),
     new("KeepPageLabels", builder => builder.KeepPageLabels(), options => options with { PageLabels = PdfPageLabelPlan.Keep }),
     new("NumberContinuously", builder => builder.NumberContinuously(), options => options with { PageLabels = PdfPageLabelPlan.Continuous }),
-    new("LabelPages", builder => builder.LabelPages(PdfPageLabels.None), options => options with { PageLabels = PdfPageLabelPlan.Explicit(PdfPageLabels.None) }))
+    new("LabelPages", builder => builder.LabelPages(PdfPageLabels.None), options => options with { PageLabels = PdfPageLabelPlan.Explicit(PdfPageLabels.None) }),
+    new("PruneResources", builder => builder.PruneResources(), options => options with { PruneResources = true }),
+    new("KeepUnusedResources", builder => builder.KeepUnusedResources(), options => options with { PruneResources = false }))
 {
     /// <summary>The record refuses it.</summary>
     protected override IReadOnlyCollection<(string Property, object Value)> LeftToTheRecord =>

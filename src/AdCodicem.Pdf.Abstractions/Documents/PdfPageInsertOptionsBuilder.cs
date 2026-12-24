@@ -154,6 +154,22 @@ public sealed class PdfPageInsertOptionsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfPageInsertOptions.PruneResources"/> to true.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfPageInsertOptionsBuilder PruneResources()
+    {
+        _options = _options with { PruneResources = true };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfPageInsertOptions.PruneResources"/> to false.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfPageInsertOptionsBuilder KeepUnusedResources()
+    {
+        _options = _options with { PruneResources = false };
+        return this;
+    }
+
     /// <summary>Gives the options as this builder holds them; a later call on the builder changes nothing in them.</summary>
     /// <returns>The immutable record.</returns>
     public PdfPageInsertOptions Build() => _options;

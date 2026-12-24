@@ -125,6 +125,9 @@ document.Pages.Insert(
 
 To set the policies alone, name the argument: `options: insertion => insertion.NestFields()`.
 
+An insertion that takes some of the other document's pages leaves behind the fonts, images and other resources those
+pages do not use; `insertion => insertion.KeepUnusedResources()` brings them all.
+
 Each policy and its default are in [`PdfPageInsertOptions`](../reference/api/AdCodicem.Pdf.Documents.PdfPageInsertOptions.md).
 What the pages brought, and what a policy renamed or left out, is in `result.Report`
 ([Assembly report codes](../reference/assembly-report-codes.md)).

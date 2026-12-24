@@ -469,6 +469,47 @@ public class ResourceUsageTests
         Names(Resources(assembled)).Should().Be(kept);
     }
 
+    [Theory]
+    [InlineData(true, false, "Font/A")]
+    [InlineData(true, true, "Font/A Font/B")]
+    [InlineData(false, false, "Font/A Font/B")]
+    public void An_insertion_is_pruned_where_it_takes_some_of_its_documents_pages(bool prune, bool all, string kept)
+    {
+        using var document = Page("/B 1 Tf", "/Font << /A 5 0 R /B 5 0 R >>", Font);
+        using var inserted = Three(new PdfReaderOptions());
+        var output = new MemoryStream();
+
+        document.Pages.Insert(
+            (PdfPageIndex)0,
+            inserted,
+            new PdfAssemblyPartOptions { Pages = [new PdfPageRange((PdfPageIndex)0, (PdfPageIndex)(all ? 2 : 1))] },
+            new PdfPageInsertOptions { PruneResources = prune });
+        var report = document.Save(output).Report;
+
+        using var written = new PdfReader().Open(output.ToArray());
+        Names(Resources(written)).Should().Be(kept);
+        Names(Resources(written, all ? 3 : 2)).Should().Be("Font/A Font/B", "the document's own page keeps what it was given");
+        report.Count(PdfOperationCode.ResourcesKept).Should().Be(0, "what is left behind is not reported");
+    }
+
+    [Fact]
+    public void An_insertion_whose_pages_cannot_be_read_within_the_bound_keeps_their_resources_and_says_so()
+    {
+        using var document = Page("/B 1 Tf", "/Font << /A 5 0 R /B 5 0 R >>", Font);
+        using var inserted = Three(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 1 } });
+        var output = new MemoryStream();
+
+        document.Pages.Insert((PdfPageIndex)1, inserted, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)0)] });
+        var report = document.Save(output).Report;
+
+        using var written = new PdfReader().Open(output.ToArray());
+        Names(Resources(written, 1)).Should().Be("Font/A Font/B");
+        var said = report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept).Which;
+        said.PageIndex.Should().Be((PdfPageIndex)1);
+        said.Part.Should().Be(1, "the pages inserted are the second part");
+        inserted.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitContentCheck);
+    }
+
     [Fact]
     public async Task An_asynchronous_assembly_writes_the_same_bytes()
     {

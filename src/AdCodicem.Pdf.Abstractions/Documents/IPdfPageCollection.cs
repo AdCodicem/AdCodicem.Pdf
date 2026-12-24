@@ -135,7 +135,7 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
 
     /// <summary>
     /// Inserts pages of <paramref name="source"/> at <paramref name="index"/>, as an assembly of two parts — this document,
-    /// kept in place, and the pages inserted — writes them: the pages copied with everything they reach, what two pages share
+    /// kept in place, and the pages inserted — writes them: the pages copied with everything they use, what two pages share
     /// written once, and every policy an assembler applies carried with them (<paramref name="options"/>). The edit waits in
     /// the document's change set for the save, in either mode, its report carried by the save's result
     /// (<see cref="PdfSaveResult.Report"/>).
@@ -159,7 +159,11 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// own.
     /// </para>
     /// <para>
-    /// The content of the pages is not read: the change set holds their streams as <paramref name="source"/> holds them, and
+    /// Where some pages of <paramref name="source"/> are inserted, the resources their content does not use are left behind,
+    /// unreported, unless <see cref="PdfPageInsertOptions.PruneResources"/> is false: their content is decoded for it.
+    /// </para>
+    /// <para>
+    /// The content of the pages is not kept: the change set holds their streams as <paramref name="source"/> holds them, and
     /// the save, as any read of the pages inserted, reads them from it. Keep <paramref name="source"/> open, and its file
     /// unchanged, for as long as this document is used; a save refuses once it is disposed.
     /// </para>
