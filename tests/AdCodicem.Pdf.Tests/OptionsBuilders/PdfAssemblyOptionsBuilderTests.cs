@@ -23,6 +23,8 @@ public sealed class PdfAssemblyOptionsBuilderTests() : OptionsBuilderTests<PdfAs
     new("FollowParts", builder => builder.FollowParts(), options => options with { PageOrder = PdfPageOrder.Sequential }),
     new("CollateParts", builder => builder.CollateParts(2), options => options with { PageOrder = PdfPageOrder.Collate(2) }),
     new("InterleaveBacks", builder => builder.InterleaveBacks(reversed: false), options => options with { PageOrder = PdfPageOrder.Duplex(reverseBacks: false) }),
+    new("LinkPieces", builder => builder.LinkPieces(PdfPieceLinkMatching.RelativePath, PdfUnresolvedPieceLinks.Remove), options => options with { PieceLinks = PdfPieceLinks.Internal(PdfPieceLinkMatching.RelativePath, PdfUnresolvedPieceLinks.Remove) }),
+    new("LeavePieceLinks", builder => builder.LeavePieceLinks(), options => options with { PieceLinks = PdfPieceLinks.Untouched }),
     new("NumberEachPart", builder => builder.NumberEachPart(), options => options with { PageLabels = PdfPageLabelPlan.PerPart }),
     new("OpenWithOutlines", builder => builder.OpenWithOutlines(), options => options with { PageMode = PdfPageMode.UseOutlines }),
     new("OpenWithThumbnails", builder => builder.OpenWithThumbnails(), options => options with { PageMode = PdfPageMode.UseThumbs }),
@@ -57,6 +59,13 @@ public sealed class PdfAssemblyOptionsBuilderTests() : OptionsBuilderTests<PdfAs
     {
         PdfAssemblyOptions.CreateBuilder().InterleaveBacks().Build().PageOrder.Should().Be(PdfPageOrder.Duplex());
         PdfAssemblyOptions.CreateBuilder().CollateParts().Build().PageOrder.Should().Be(PdfPageOrder.Collate());
+    }
+
+    [Fact]
+    public void Pieces_are_linked_by_file_name_and_what_leads_elsewhere_kept_by_default()
+    {
+        PdfAssemblyOptions.Default.PieceLinks.Should().Be(PdfPieceLinks.Internal(PdfPieceLinkMatching.FileName, PdfUnresolvedPieceLinks.Keep));
+        PdfAssemblyOptions.CreateBuilder().LeavePieceLinks().LinkPieces().Build().Should().Be(PdfAssemblyOptions.Default);
     }
 
     protected override PdfAssemblyOptionsBuilder Create() => PdfAssemblyOptions.CreateBuilder();

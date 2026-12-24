@@ -58,6 +58,7 @@ internal sealed class DestinationMap : ICopyRewriter
     private static readonly PdfName GoTo = PdfName.Get("GoTo");
     private static readonly PdfName Link = PdfName.Get("Link");
     private static readonly PdfName NextAction = PdfName.Get("Next");
+    private static readonly PdfName Pa = PdfName.Get("PA");
     private static readonly PdfName S = PdfName.Get("S");
     private static readonly PdfName Sd = PdfName.Get("SD");
 
@@ -152,6 +153,42 @@ internal sealed class DestinationMap : ICopyRewriter
     /// <summary>Gets where the destinations of pages other parts of a split hold lead; null for a copy that is no part of one.</summary>
     public CrossPartTargets.View? CrossPart { get; init; }
 
+    /// <summary>Gets or sets the part's links to the files of the volume's parts; null where they are left as they are.</summary>
+    public PieceLinks.View? Pieces { get; set; }
+
+    /// <summary>Gives a reference to <paramref name="value"/>, written once by the part's copier for what names it.</summary>
+    public PdfReference WriteOnce(PdfObject value)
+    {
+        Debug.Assert(_copier is not null, "What a part holds is rewritten as it is copied, once the map is attached.");
+        return _copier!.WriteOnce(value);
+    }
+
+    /// <summary>The longest name of a destination written again for each value that names it, in bytes; a longer one is written once.</summary>
+    internal const int MaxRepeated = 512;
+
+    /// <summary>The object each long key is written as, by the key, which the maps hold one of.</summary>
+    private readonly Dictionary<PdfObject, PdfReference> _repeated = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Gives <paramref name="written"/>, what a part's map holds for a destination, as each value that names the destination is written: as it is, or, for a key longer than
+    /// <see cref="MaxRepeated"/>, the reference to the one object it is written as. A short name may name a long key, one that
+    /// reads as the same text (<see cref="ByText"/>).
+    /// </summary>
+    public PdfObject Repeated(PdfObject written)
+    {
+        if (written is not PdfString { Bytes.Length: > MaxRepeated })
+        {
+            return written;
+        }
+
+        if (!_repeated.TryGetValue(written, out var reference))
+        {
+            _repeated.Add(written, reference = WriteOnce(written));
+        }
+
+        return reference;
+    }
+
     /// <summary>Gets how many go-to actions copied had their named destination go nowhere, their <c>/D</c> written as null.</summary>
     public int ActionsLost { get; private set; }
 
@@ -211,6 +248,7 @@ internal sealed class DestinationMap : ICopyRewriter
         Chain = new();
         _resolved.Clear();
         _actions.Clear();
+        Pieces?.Clear();
     }
 
     /// <summary>
@@ -230,6 +268,8 @@ internal sealed class DestinationMap : ICopyRewriter
         _links.Clear();
         _annotations.Clear();
         _written.Clear();
+        _repeated.Clear();
+        Pieces?.Clear();
     }
 
     /// <summary>
@@ -397,7 +437,7 @@ internal sealed class DestinationMap : ICopyRewriter
         switch (landing.Fate)
         {
             case DestinationFate.Kept when landing.Written is { } written:
-                return destination is PdfReference reference ? Once(reference, written) : written;
+                return destination is PdfReference reference ? Once(reference, written) : Repeated(written);
             case DestinationFate.Kept:
                 return null;
 
@@ -677,9 +717,17 @@ internal sealed class DestinationMap : ICopyRewriter
             var element = array[at];
             var (landing, link, isLink) = LinkOf(element);
 
-            if (landing.Fate is DestinationFate.Kept or DestinationFate.Remote)
+            var removed = isLink && landing.Piece is PieceElsewhere { IsEmbedded: false } && Pieces!.RemovesUnresolved;
+
+            if (landing.Fate is DestinationFate.Kept or DestinationFate.Remote && !removed)
             {
                 kept?.Add(element);
+
+                if (landing.Piece is { } piece && (link is not { } opening || (reported ??= []).Add(opening)))
+                {
+                    var (code, message) = PieceLinks.Told($"{(isLink ? "A link" : "An annotation")} on page {page.ToString(CultureInfo.InvariantCulture)}", piece);
+                    _entries.Add(new PdfOperationEntry(code, message, (PdfPageIndex)page, link, _part));
+                }
 
                 if (landing.Fate == DestinationFate.Remote && (link is not { } led || (reported ??= []).Add(led)))
                 {
@@ -708,7 +756,7 @@ internal sealed class DestinationMap : ICopyRewriter
             {
                 _entries.Add(new PdfOperationEntry(
                     PdfOperationCode.LinkRemoved,
-                    $"A link on page {page.ToString(CultureInfo.InvariantCulture)} went {Where(landing)}: it was left out.",
+                    $"A link on page {page.ToString(CultureInfo.InvariantCulture)} went {(removed ? $"to {PieceLinks.Named(landing.Piece!)}, none of the parts" : Where(landing))}: it was left out.",
                     (PdfPageIndex)page,
                     link,
                     _part));
@@ -749,10 +797,15 @@ internal sealed class DestinationMap : ICopyRewriter
     {
         var annotation = element.AsDictionary();
         isLink = annotation?.GetRaw(PdfName.Subtype) is PdfName subtype && subtype == Link;
-        return isLink && annotation!.GetRaw(Dest) is { } dest ? Resolve(dest)
-            : isLink ? ResolveAction(annotation!.GetRaw(A))
-            : annotation is not null && Across(annotation) is { } across ? across
-            : Landing.AsItIs;
+
+        if (isLink && annotation!.GetRaw(Dest) is { } dest)
+        {
+            return Resolve(dest);
+        }
+
+        // An action opens a file, or leads to a place: one that leads nowhere opens none.
+        var landing = isLink ? ResolveAction(annotation!.GetRaw(A)) : annotation is not null && Across(annotation) is { } across ? across : Landing.AsItIs;
+        return Pieces is { } pieces && annotation?.GetRaw(A) is { } action && pieces.Of(action) is { } piece ? landing with { Piece = piece } : landing;
     }
 
     /// <summary>
@@ -842,6 +895,25 @@ internal sealed class DestinationMap : ICopyRewriter
                 continue;
             }
 
+            if (Pieces?.Read(dictionary) is PieceInside inside)
+            {
+                if (!apply)
+                {
+                    return true;
+                }
+
+                PieceLinks.View.Lead(dictionary, inside);
+                changed = true;
+
+                // Its destination is of the document written already: only what runs after it is left to rewrite.
+                if (dictionary.GetRaw(NextAction) is { } after)
+                {
+                    _walk.Push(after);
+                }
+
+                continue;
+            }
+
             var key = dictionary.GetRaw(S) is PdfName type && type == GoTo ? D
                 : dictionary.GetRaw(PdfName.Subtype) is PdfName subtype && subtype == Link ? Dest
                 : null;
@@ -897,9 +969,14 @@ internal sealed class DestinationMap : ICopyRewriter
                 changed = true;
             }
 
-            foreach (var (_, entry) in dictionary)
+            foreach (var (name, entry) in dictionary)
             {
-                _walk.Push(entry);
+                // A link's /PA is the address it had, which ISO 32000 has be one: no viewer runs it. One held as an object of
+                // its own is copied without what holds it, and is written as any action is.
+                if (name != Pa)
+                {
+                    _walk.Push(entry);
+                }
             }
         }
 

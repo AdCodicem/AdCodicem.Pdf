@@ -81,4 +81,8 @@ internal static class PdfOperationCodes
     internal const string SplitBoundariesJoined = "split.boundaries-joined";
     internal const string SplitBoundariesReordered = "split.boundaries-reordered";
     internal const string LinkMadeRemote = "link.made-remote";
+    internal const string LinkMadeInternal = "link.made-internal";
+    internal const string LinkDestinationMissing = "link.destination-missing";
+    internal const string LinkAmbiguous = "link.ambiguous";
+    internal const string LinkUnresolved = "link.unresolved";
 }

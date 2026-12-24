@@ -671,6 +671,34 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfOperationCode LinkMadeRemote = Known(PdfOperationCodes.LinkMadeRemote);
 
+    /// <summary>
+    /// A link, another annotation — a button —, or a bookmark, of a part opened the file of a part: it leads to it in the
+    /// document written (<see cref="PdfInternalPieceLinks"/>). The entry names the page the annotation is on, none for a
+    /// bookmark, and the object. An action run after another, or by an event rather than a click, is made internal likewise,
+    /// without an entry. Where the link named a destination the part does not hold but whose name tells one of its pages, as
+    /// LibreOffice's <c>page3D2</c> tells the second, it leads to that page, and the message says so.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LinkMadeInternal = Known(PdfOperationCodes.LinkMadeInternal);
+
+    /// <summary>
+    /// A link made internal, as <see cref="LinkMadeInternal"/> has it, named a page the volume does not hold, or a named
+    /// destination its part does not: it leads to the part's first page.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LinkDestinationMissing = Known(PdfOperationCodes.LinkDestinationMissing);
+
+    /// <summary>A link, another annotation, or a bookmark, opens a file whose name several files have, parts or members of a portfolio left attached: it is left as it is.</summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LinkAmbiguous = Known(PdfOperationCodes.LinkAmbiguous);
+
+    /// <summary>
+    /// A link, another annotation, or a bookmark, opens a PDF file that is none of the parts: it is left as it is
+    /// (<see cref="PdfUnresolvedPieceLinks.Keep"/>).
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LinkUnresolved = Known(PdfOperationCodes.LinkUnresolved);
+
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>
     /// <returns>Success, or an invalid-format failure.</returns>

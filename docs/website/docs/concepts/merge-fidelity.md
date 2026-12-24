@@ -119,8 +119,7 @@ An assembly copies pages and merges what documents hold; it changes nothing a pa
 later milestones.
 
 - [M07](/project/milestones/M07) completes the work on a case file's pages: splitting a volume, the full grammar of page
-  selection, editing bookmarks, links between documents (`GoToR`, `GoToE`) rewritten once their documents are one —
-  the renames an assembly reports are what it rewrites them from —, resources no page uses pruned, and images made into
+  selection, editing bookmarks, resources no page uses pruned, and images made into
   pages. A portfolio given as a part carries its own pages alone;
   [unpacking it](../guides/portfolios.md) makes a volume of its members.
 - [M09](/project/milestones/M09) acts on what pages show: stamps, headers and footers, page numbers and Bates numbers

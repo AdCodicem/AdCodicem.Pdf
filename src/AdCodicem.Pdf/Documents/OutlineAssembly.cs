@@ -451,6 +451,12 @@ internal sealed class OutlineAssembly
             else if (source.GetRaw(A) is { } action)
             {
                 written.Set(A, action);
+
+                if (map.Pieces?.Of(action) is { } piece)
+                {
+                    var (code, message) = PieceLinks.Told("A bookmark", piece);
+                    output.Report(code, message, part.Source.Reported, id: item.Source);
+                }
             }
         }
 

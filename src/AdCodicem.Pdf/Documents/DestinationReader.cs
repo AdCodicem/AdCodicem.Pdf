@@ -27,6 +27,9 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
 {
     private static readonly PdfName D = PdfName.Get("D");
 
+    /// <summary>The longest name whose answer is held, in bytes.</summary>
+    private const int MaxHeld = 512;
+
     /// <summary>Where each name asked for leads, a name object's key apart from a string's.</summary>
     private readonly Dictionary<(bool Name, string Key), PdfDestination?> _landed = [];
 
@@ -76,12 +79,26 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
     /// </summary>
     public PdfDestination? Explicit(PdfArray array, bool remote = false)
     {
-        if (array.Count < 2 || array[1] is not PdfName name || !PdfDestinationFit.TryCreate(name.Value, out var fit)
-            || !Fits(fit.Value, array) || (remote ? RemotePage(array[0]) : PageOf(array[0])) is not { } page)
+        if (!HasFit(array, out var fit) || (remote ? RemotePage(array[0]) : PageOf(array[0])) is not { } page)
         {
             return null;
         }
 
+        return Viewed(array, page, fit);
+    }
+
+    /// <summary>Gives the explicit destination <paramref name="array"/> of another file, as <see cref="Explicit"/> does, where no document is at hand.</summary>
+    public static PdfDestination? Remote(PdfArray array) =>
+        HasFit(array, out var fit) && RemotePage(array[0]) is { } page ? Viewed(array, page, fit) : null;
+
+    private static bool HasFit(PdfArray array, out PdfDestinationFit fit)
+    {
+        fit = default;
+        return array.Count >= 2 && array[1] is PdfName name && PdfDestinationFit.TryCreate(name.Value, out fit) && Fits(fit.Value, array);
+    }
+
+    private static PdfDestination Viewed(PdfArray array, PdfPageIndex page, PdfDestinationFit fit)
+    {
         var read = new PdfDestination(page) { Fit = fit };
         return fit.Value switch
         {
@@ -153,7 +170,12 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
             landed = Value(key.Item1, key.Item2) is { } named
                 ? Memoized(named, _values, static (reader, value) => value is PdfDictionary dictionary ? reader.OfDictionary(dictionary) : reader.ExplicitOf(value))
                 : null;
-            _landed.Add(key, landed);
+
+            // A long name is looked up again rather than held: a file compresses thousands of them to nothing.
+            if (key.Item2.Length <= MaxHeld)
+            {
+                _landed.Add(key, landed);
+            }
         }
 
         return landed;

@@ -25,6 +25,9 @@ internal readonly record struct Landing(DestinationFate Fate, PdfObject? Written
     /// <summary>Gets a value indicating whether what opens another part's file (<see cref="File"/>) named its page as an object, which a copy writes as nothing.</summary>
     public bool OfPageObject { get; init; }
 
+    /// <summary>Gets what the PDF file it opens is to the volume (<see cref="PieceLinks"/>); null where it opens none, or none is looked for.</summary>
+    public PieceLanding? Piece { get; init; }
+
     /// <summary>Gets the landing of a destination written as the source holds it.</summary>
     public static Landing AsItIs => default;
 }

@@ -30,6 +30,29 @@ public sealed record PdfAssemblyPartOptions
     public string? Title { get; init; }
 
     /// <summary>
+    /// Gets the names the part was known by before the assembly, beside its own file name: file names, or relative paths, by
+    /// which the other parts' links find it (<see cref="PdfAssemblyOptions.PieceLinks"/>). Empty by default.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    /// <exception cref="ArgumentException">A name is null or blank.</exception>
+    public IReadOnlyList<string> Names
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value, nameof(Names));
+            string[] names = [.. value];
+
+            if (Array.Exists(names, string.IsNullOrWhiteSpace))
+            {
+                throw new ArgumentException("A name is null or blank: a link finds a part by the name of a file.", nameof(Names));
+            }
+
+            field = new NameList(names);
+        }
+    } = NameList.Empty;
+
+    /// <summary>
     /// Gets where the part's outline goes; <see cref="PdfOutlinePlacement.Nest"/> by default, under a bookmark of the part's
     /// <see cref="Title"/> leading to its first page, as a case file opens. A part with no title has no bookmark to go under:
     /// its outline stays at the top level, as under <see cref="PdfOutlinePlacement.Keep"/>.

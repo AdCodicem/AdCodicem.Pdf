@@ -10,6 +10,7 @@ public class OptionsBuilderCoverageTests
     private static readonly Type[] NoOptions =
     [
         typeof(PdfDestination),
+        typeof(PdfOpenParameters),
         typeof(PdfOutlineItem),
 
         // What a portfolio holds, which a file gives and no caller sets.

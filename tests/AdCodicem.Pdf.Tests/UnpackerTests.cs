@@ -65,6 +65,160 @@ public sealed class UnpackerTests
         written.Attachments.Should().ContainSingle().Which.Key.Should().Be("note.txt");
     }
 
+    /// <summary>A member is found by its file's name, and by its folders where whole paths are compared; the pages of a nested portfolio among its own members too.</summary>
+    [Theory]
+    [InlineData(PdfPieceLinkMatching.FileName, "twin.pdf", null)]
+    [InlineData(PdfPieceLinkMatching.FileName, "../Beta/two.pdf", 401)]
+    [InlineData(PdfPieceLinkMatching.FileName, "sub.pdf", 601)]
+    [InlineData(PdfPieceLinkMatching.RelativePath, "twin.pdf", 201)]
+    [InlineData(PdfPieceLinkMatching.RelativePath, "../Beta/twin.pdf", 301)]
+    [InlineData(PdfPieceLinkMatching.RelativePath, "../Beta/two.pdf", 401)]
+    [InlineData(PdfPieceLinkMatching.RelativePath, "two.pdf", null)]
+    [InlineData(PdfPieceLinkMatching.RelativePath, "../sub.pdf", 601)]
+    [InlineData(PdfPieceLinkMatching.RelativePath, "../sub.pdf/inner.pdf", 701)]
+    public void The_links_between_the_members_lead_into_the_volume(PdfPieceLinkMatching matching, string link, int? leads)
+    {
+        static string Links(string file) => $"/Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << /S /GoToR /F ({file}) /D [0 /Fit] >> >>]";
+        var nested = new PortfolioFile { Covers = [601], PageEntries = Links("inner.pdf") }.Stored("inner.pdf", PortfolioFile.Pages(701)).Build();
+        using var document = Open(new PortfolioFile { Collection = "/Folders << /ID 0 /Child 300 0 R >>", PageEntries = Links("sub.pdf") }
+            .WithObject(300, "<< /ID 1 /Name (Alpha) /Next 301 0 R >>")
+            .WithObject(301, "<< /ID 2 /Name (Beta) >>")
+            .Stored("<1>one.pdf", new PortfolioFile { Covers = [101], Collection = null!, PageEntries = Links(link) }.Build())
+            .Stored("<1>twin.pdf", PortfolioFile.Pages(201))
+            .Stored("<2>twin.pdf", PortfolioFile.Pages(301))
+            .Stored("<2>two.pdf", PortfolioFile.Pages(401))
+            .Stored("sub.pdf", nested));
+
+        var (volume, _, plan) = Unpack(document, options => options.KeepCoverPages().AssembleWith(assembly => assembly.LinkPieces(matching)));
+        using var _ = plan;
+        using var written = volume;
+
+        int? Leads(int width)
+        {
+            var annotation = written.Pages.Single(page => page.MediaBox.Width == width).Dictionary.Get(PdfName.Get("Annots")).AsArray()![0].AsDictionary()!;
+            var action = annotation.Get(PdfName.Get("A")).AsDictionary()!;
+            return action.Get(PdfName.Get("D")) is PdfArray { Count: > 0 } array && array[0] is PdfReference page
+                ? (int)written.Pages.Single(candidate => candidate.Id == page.Id).MediaBox.Width
+                : null;
+        }
+
+        Leads(101).Should().Be(leads);
+        Leads(900).Should().Be(601);
+        Leads(601).Should().Be(701);
+    }
+
+    /// <summary>A key names one member, by a folder's number a link's name does not keep: where two have the name, none is chosen.</summary>
+    [Theory]
+    [InlineData("/T << /R /C /N (<2>b.pdf) >>", "/T << /R /P /T << /R /C /N (<2>b.pdf) >> >>", "link.ambiguous")]
+    [InlineData("/T << /R /C /N (<2>only.pdf) >>", "/T << /R /P /T << /R /C /N (<2>only.pdf) >> >>", "link.made-internal")]
+    public void A_link_through_the_portfolio_never_leads_to_another_member_of_the_name(string cover, string sibling, string code)
+    {
+        static string Link(string target) => $"/Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << /S /GoToE {target} >> >>]";
+        using var document = Open(new PortfolioFile { Collection = "/Folders << /ID 0 /Child 300 0 R >>", PageEntries = Link(cover) }
+            .WithObject(300, "<< /ID 1 /Name (Alpha) /Next 301 0 R >>")
+            .WithObject(301, "<< /ID 2 /Name (Beta) >>")
+            .Stored("<1>one.pdf", new PortfolioFile { Covers = [101], Collection = null!, PageEntries = Link(sibling) }.Build())
+            .Stored("<1>b.pdf", PortfolioFile.Pages(201))
+            .Stored("b.pdf", PortfolioFile.Pages(301))
+            .Stored("<2>b.pdf", PortfolioFile.Pages(401))
+            .Stored("<2>only.pdf", PortfolioFile.Pages(501)));
+
+        var (volume, report, plan) = Unpack(document, options => options.KeepCoverPages().AssembleWith(assembly => assembly.LinkPieces(PdfPieceLinkMatching.RelativePath)));
+        using var _ = plan;
+        using var written = volume;
+
+        LinkCodes(report).Should().Equal(code, code);
+    }
+
+    /// <summary>A member no page is made of is still the file a link means: its name leads to no other member that has it.</summary>
+    [Theory]
+    [InlineData("/S /GoToE /T << /R /P /T << /R /C /N (<2>b.pdf) >> >>", "link.ambiguous")]
+    [InlineData("/S /GoToE /T << /R /P /T << /R /C /N (<2>only.pdf) >> >>", "link.unresolved")]
+    [InlineData("/S /GoToE /T << /R /P /T << /R /C /N (<2>sub.pdf) >> >>", "link.ambiguous")]
+    [InlineData("/S /GoToR /F (../Beta/b.pdf)", "link.unresolved", "link.ambiguous")]
+    [InlineData("/S /GoToR /F (../Beta/sub.pdf)", "link.unresolved", "link.ambiguous")]
+    [InlineData("/S /GoToR /F (b.pdf)", "link.made-internal", "link.ambiguous")]
+    public void A_link_to_a_member_left_out_of_the_pages_never_leads_to_another_of_its_name(string action, string byPath, string? byName = null)
+    {
+        foreach (var (matching, code) in new[] { (PdfPieceLinkMatching.RelativePath, byPath), (PdfPieceLinkMatching.FileName, byName ?? byPath) })
+        {
+            var annotation = $"/Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << {action} >> >>]";
+            using var document = Open(new PortfolioFile { Collection = "/Folders << /ID 0 /Child 300 0 R >>" }
+                .WithObject(300, "<< /ID 1 /Name (Alpha) /Next 301 0 R >>")
+                .WithObject(301, "<< /ID 2 /Name (Beta) >>")
+                .Stored("<1>one.pdf", new PortfolioFile { Covers = [101], Collection = null!, PageEntries = annotation }.Build())
+                .Stored("<1>b.pdf", PortfolioFile.Pages(201))
+                .Stored("<1>sub.pdf", PortfolioFile.Pages(301))
+                .Stored("<2>b.pdf", "%PDF-1.7 cut"u8.ToArray())
+                .Stored("<2>only.pdf", "no PDF"u8.ToArray())
+                .Stored("<2>sub.pdf", new PortfolioFile().Stored("inner.pdf", PortfolioFile.Pages(401)).Build()));
+
+            var (volume, report, plan) = Unpack(document, options => options.AssembleWith(assembly => assembly.LinkPieces(matching)));
+            using var _ = plan;
+            using var written = volume;
+
+            LinkCodes(report).Should().Equal([code], matching.ToString());
+        }
+    }
+
+    /// <summary>A folder is one, whatever its name, a nested portfolio's members are in its file, whatever its title, and a path no system extracts a file under names nothing.</summary>
+    [Theory]
+    [InlineData("Annexes 12/2026", 1, "link.made-internal")]
+    [InlineData("a\\\\b", 1, "link.made-internal")]
+    [InlineData("..", 1, "link.made-internal")]
+    [InlineData("x", 2_030, "link.made-internal")]
+    [InlineData("x", 2_060, "link.unresolved")]
+    [InlineData("x", 1, "link.made-internal", 255)]
+    [InlineData("x", 1, "link.unresolved", 256)]
+    public void A_member_is_found_from_one_nested_deeper_whatever_the_folders_and_the_title(string name, int depth, string code, int width = 0)
+    {
+        const string annotation = "/Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << /S /GoToR /F (../out.pdf) >> >>]";
+        var nested = new PortfolioFile().Stored("inner.pdf", new PortfolioFile { Covers = [101], Collection = null!, PageEntries = annotation }.Build()).Build();
+        var file = new PortfolioFile { Collection = "/Folders << /ID 0 /Child 3000 0 R >>" };
+
+        for (var i = 1; i <= depth; i++)
+        {
+            file.WithObject(2999 + i, $"<< /ID {i} /Name ({name.PadRight(width, 'x')}) {(i < depth ? $"/Child {3000 + i} 0 R" : "")} >>");
+        }
+
+        using var document = Open(file
+            .Stored($"<{depth}>out.pdf", PortfolioFile.Pages(201))
+            .Stored($"<{depth}>sub.pdf", nested, "/Desc (Annexes 12/2026)"));
+
+        var (volume, report, plan) = Unpack(document, options => options.AssembleWith(assembly => assembly.LinkPieces(PdfPieceLinkMatching.RelativePath)));
+        using var _ = plan;
+        using var written = volume;
+
+        LinkCodes(report).Should().Equal(code);
+    }
+
+    /// <summary>1,363 folders of two letters and a name of seven are a path of 4,096 characters, the longest a system opens a file by.</summary>
+    [Theory]
+    [InlineData("two.pdf", "link.made-internal")]
+    [InlineData("two2.pdf", "link.unresolved")]
+    public void A_member_is_found_by_the_longest_path_a_system_opens(string target, string code)
+    {
+        const int Depth = 1_363;
+        var file = new PortfolioFile { Collection = "/Folders << /ID 0 /Child 3000 0 R >>" };
+
+        for (var i = 1; i <= Depth; i++)
+        {
+            file.WithObject(2999 + i, $"<< /ID {i} /Name (xx) {(i < Depth ? $"/Child {3000 + i} 0 R" : "")} >>");
+        }
+
+        using var document = Open(file
+            .Stored($"<{Depth}>one.pdf", new PortfolioFile { Covers = [101], Collection = null!, PageEntries = $"/Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << /S /GoToR /F ({target}) >> >>]" }.Build())
+            .Stored($"<{Depth}>{target}", PortfolioFile.Pages(201)));
+
+        var (volume, report, plan) = Unpack(document, options => options.AssembleWith(assembly => assembly.LinkPieces(PdfPieceLinkMatching.RelativePath)));
+        using var _ = plan;
+        using var written = volume;
+
+        LinkCodes(report).Should().Equal(code);
+    }
+
+    private static IEnumerable<string> LinkCodes(PdfOperationReport report) => Codes(report).Select(code => code.Value).Where(code => code.StartsWith("link.", StringComparison.Ordinal));
+
     [Fact]
     public void A_member_that_is_no_pdf_stays_attached_with_its_bytes_and_without_its_values()
     {
