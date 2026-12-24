@@ -16,8 +16,8 @@ internal sealed class ToolConsole : IDisposable
     /// <summary>Creates a console over <paramref name="output"/> and <paramref name="error"/>, which it leaves open.</summary>
     public ToolConsole(Stream output, Stream error)
     {
-        OutputStream = output;
-        Out = new StreamWriter(output, Utf8, bufferSize: 4096, leaveOpen: true) { NewLine = "\n" };
+        OutputStream = new StandardOutput(output);
+        Out = new StreamWriter(OutputStream, Utf8, bufferSize: 4096, leaveOpen: true) { NewLine = "\n" };
         Error = new StreamWriter(error, Utf8, bufferSize: 1024, leaveOpen: true) { NewLine = "\n", AutoFlush = true };
     }
 

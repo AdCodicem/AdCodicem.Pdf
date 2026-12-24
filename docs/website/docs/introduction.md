@@ -25,8 +25,8 @@ covers, what it allows after it and what later revisions changed, without any cr
 document written sound, with what was changed and what was lost — and a document's pages — turned, removed, moved and
 extracted — and assembly — several documents made one, with their bookmarks, labels, forms, layers, attachments and
 structure, and a report of whatever could not be carried — are built and tested, and the command-line tool,
-[`adpdf`](reference/tool/index.md), describes, validates, repairs and merges files, and edits their pages and
-attachments, from a shell; the HTML engine is ahead, and any minor version may still change the API. The
+[`adpdf`](reference/tool/index.md), describes, validates, repairs, merges and collates files, makes them of images, and edits
+their pages, bookmarks and attachments, from a shell; the HTML engine is ahead, and any minor version may still change the API. The
 [roadmap](/project/roadmap) says what exists and what does not, and [status](/project/status) says where the work
 actually stands today.
 

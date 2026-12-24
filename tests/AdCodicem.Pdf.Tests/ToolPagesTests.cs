@@ -63,6 +63,30 @@ public class ToolPagesTests
         FluentActions.Invoking(() => PageSelections.Parse(text)).Should().Throw<ToolUsageException>().WithMessage($"Invalid pages '{text}', at character *: a page is expected*");
     }
 
+    [Theory]
+    [InlineData("alias/p.pdf", true)]
+    [InlineData("real/link.pdf", false)]
+    public void An_edit_written_over_its_input_through_a_link_is_whole(string output, bool replaced)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows lets only some users make a link.");
+        using var directory = new TempDirectory();
+        var real = Directory.CreateDirectory(Path.Combine(directory.Path, "real")).FullName;
+        var input = Path.Combine(real, "p.pdf");
+        File.WriteAllBytes(input, File.ReadAllBytes(Write(directory, "five.pdf", FivePages)));
+        Directory.CreateSymbolicLink(Path.Combine(directory.Path, "alias"), "real");
+        File.CreateSymbolicLink(Path.Combine(real, "link.pdf"), "p.pdf");
+        var written = Path.Combine(directory.Path, output);
+
+        var run = ToolRun.Of("pages", input, "-o", written, "remove", "1");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var result = new PdfReader().Open(written);
+        result.Pages.Count.Should().Be(4);
+        using var read = new PdfReader().Open(input);
+        read.Pages.Count.Should().Be(replaced ? 4 : 5);
+        new FileInfo(written).LinkTarget.Should().BeNull("the file written takes the place of a link");
+    }
+
     [Fact]
     public void Page_selections_stop_at_the_last_page_or_the_place_after_it()
     {

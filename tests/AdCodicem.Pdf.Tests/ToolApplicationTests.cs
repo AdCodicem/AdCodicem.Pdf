@@ -11,6 +11,24 @@ namespace AdCodicem.Pdf.Tests;
 public class ToolApplicationTests
 {
     [Fact]
+    public void The_refusal_of_a_signed_document_shows_no_control_character_of_its_field()
+    {
+        var run = ToolRun.Of(new ToolApplication([new Refusing()]), "refuse");
+
+        run.ExitCode.Should().Be(ToolExitCode.Refused);
+        run.Error.Should().Be("adpdf: refused: The field a\\u001b[31m signs it.\nPass --allow-invalidating-signatures to write it anyway.\n");
+    }
+
+    [Fact]
+    public void A_usage_error_shows_no_control_character_of_the_command_line()
+    {
+        var run = ToolRun.Of("in\u001b[31mfo");
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().Contain("in\\u001b[31mfo").And.NotContain("\u001b");
+    }
+
+    [Fact]
     public void The_exit_codes_are_the_documented_table()
     {
         Enum.GetValues<ToolExitCode>().Select(code => ((int)code, code.ToString())).Should().Equal(
@@ -58,12 +76,52 @@ public class ToolApplicationTests
     [InlineData("info", "Usage: adpdf info FILE [options]\n")]
     [InlineData("validate", "Usage: adpdf validate FILE [options]\n")]
     [InlineData("merge", "Usage: adpdf merge -o OUT [--plan PLAN] IN[:PAGES]... [options]\n")]
+    [InlineData("collate", "Usage: adpdf collate -o OUT IN[:PAGES]... [options]\n")]
+    [InlineData("images", "Usage: adpdf images -o OUT IMAGE... [options]\n")]
+    [InlineData("outline", "Usage: adpdf outline FILE export [-o OUT] | import JSON -o OUT [options]\n")]
     public void Each_verbs_help_starts_with_its_synopsis(string verb, string synopsis)
     {
         var run = ToolRun.Of(verb, "-h");
 
         run.ExitCode.Should().Be(ToolExitCode.Success);
         run.Output.Should().StartWith(synopsis).And.Contain("  --json ");
+    }
+
+    [Theory]
+    [InlineData(false, "--version")]
+    [InlineData(false, "info", "FILE")]
+    [InlineData(false, "info", "FILE", "--json")]
+    [InlineData(false, "outline", "FILE", "export")]
+    [InlineData(true, "info", "FILE")]
+    [InlineData(true, "outline", "FILE", "export")]
+    public void A_standard_output_that_cannot_be_written_ends_with_the_output_code(bool closed, params string[] arguments)
+    {
+        var file = Corpus.PathOf("documents/report/libreoffice-report-fr.pdf");
+        using var error = new MemoryStream();
+        ToolExitCode code;
+
+        using (var console = new ToolConsole(new Unwritable(closed ? new UnauthorizedAccessException("No space left.") : new IOException("No space left.")), error))
+        {
+            code = ToolApplication.CreateDefault().Run([.. arguments.Select(argument => argument == "FILE" ? file : argument)], console, TestContext.Current.CancellationToken);
+        }
+
+        code.Should().Be(ToolExitCode.OutputFailed);
+        System.Text.Encoding.UTF8.GetString(error.ToArray()).Should().Be("adpdf: The standard output cannot be written: No space left.\n");
+    }
+
+    [Fact]
+    public void A_run_that_failed_keeps_its_exit_code_where_its_text_cannot_be_written()
+    {
+        using var error = new MemoryStream();
+        ToolExitCode code;
+
+        using (var console = new ToolConsole(new Unwritable(new IOException("No space left.")), error))
+        {
+            code = new ToolApplication([new TalkingThenFailing()]).Run(["talk"], console, TestContext.Current.CancellationToken);
+        }
+
+        code.Should().Be(ToolExitCode.Unreadable);
+        System.Text.Encoding.UTF8.GetString(error.ToArray()).Should().Be("adpdf: It failed.\n");
     }
 
     [Fact]
@@ -254,5 +312,43 @@ public class ToolApplicationTests
             run?.Invoke();
             return ToolExitCode.Undecided;
         }
+    }
+
+    /// <summary>A verb that writes text, then finds its input unreadable.</summary>
+    private sealed class TalkingThenFailing : IToolCommand
+    {
+        public string Name => "talk";
+
+        public string Summary => "Talk, then fail.";
+
+        public string Synopsis => "talk";
+
+        public IReadOnlyList<ToolOption> Options => [];
+
+        public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
+        {
+            console.Out.WriteLine("Talking.");
+            throw new ToolInputException("It failed.");
+        }
+    }
+
+    /// <summary>A stream every write to fails, as one redirected to a full disk does, or one closed.</summary>
+    private sealed class Unwritable(Exception failure) : MemoryStream
+    {
+        public override void Write(ReadOnlySpan<byte> buffer) => throw failure;
+    }
+
+    private sealed class Refusing : IToolCommand
+    {
+        public string Name => "refuse";
+
+        public string Summary => string.Empty;
+
+        public string Synopsis => string.Empty;
+
+        public IReadOnlyList<ToolOption> Options => [];
+
+        public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken) =>
+            throw new Diagnostics.PdfSignatureInvalidationException("The field a\u001b[31m signs it.");
     }
 }

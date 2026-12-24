@@ -136,7 +136,7 @@ public class PngPageTests
         mask.Decode().ToArray().Should().Equal(
             Enumerable.Range(0, 13 * 11).Select(i => PngFiles.Get(samples.AsSpan(i / 13 * 7, 7), i % 13, 4)).Select(index => index < opacities.Length ? opacities[index] : (byte)255));
         made.Report.Entries[0].Code.Should().Be(PdfOperationCode.ImageRewritten);
-        Refused(file, PdfImageFault.Unsupported, nameof(PdfImagePageOptions.AllowLosslessRewrites), Untouched);
+        Refused(file, PdfImageFault.RewriteRefused, nameof(PdfImagePageOptions.AllowLosslessRewrites), Untouched);
     }
 
     [Theory]
@@ -158,8 +158,8 @@ public class PngPageTests
     {
         var file = File(13, 11, 8, type, PngFiles.Samples(13, 11, 8, type), interlaced);
 
-        Refused(file, PdfImageFault.Unsupported, named, Untouched);
-        Refused(file, PdfImageFault.Unsupported, nameof(PdfImagePageOptions.AllowLosslessRewrites), Untouched);
+        Refused(file, PdfImageFault.RewriteRefused, named, Untouched);
+        Refused(file, PdfImageFault.RewriteRefused, nameof(PdfImagePageOptions.AllowLosslessRewrites), Untouched);
     }
 
     [Fact]
