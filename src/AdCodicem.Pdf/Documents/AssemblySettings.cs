@@ -45,6 +45,18 @@ internal sealed record AssemblySettings
     /// </summary>
     public bool Deduplicate { get; init; } = true;
 
+    /// <summary>
+    /// Gets a value indicating whether the parts' document-level files are carried (<see cref="AttachmentsMerge"/>): true by
+    /// default; false leaves them out, as a split does of the parts its options say, and a page's own files still follow it.
+    /// </summary>
+    public bool DocumentAttachments { get; init; } = true;
+
+    /// <summary>
+    /// Gets what the copies of one document's pages read of the whole of it, for the next to take, where the write is of one part
+    /// and another of the same document, unchanged, follows; null to read it for this write alone.
+    /// </summary>
+    public DocumentReads? Reads { get; init; }
+
     /// <summary>Gets the viewer preferences that replace the base's, each one set; null to keep the base's as they are.</summary>
     public PdfViewerPreferences? ViewerPreferences { get; init; }
 

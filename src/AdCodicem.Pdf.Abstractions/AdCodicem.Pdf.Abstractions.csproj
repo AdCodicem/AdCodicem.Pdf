@@ -6,7 +6,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <IsTrimmable>true</IsTrimmable>
     <PackageId>AdCodicem.Pdf.Abstractions</PackageId>
-    <Description>The abstractions of AdCodicem.Pdf, depending on AdCodicem.ValueObjects.Abstractions alone: the service interfaces (IPdfReader, IPdfValidator, IPdfRepairer, IPdfAssembler), IPdfDocument and its pages and attachments, the PDF object model, the options, reports and diagnostics. Reference it to depend on the services without their implementation, and AdCodicem.Pdf to use them. Previews carry no compatibility guarantee.</Description>
+    <Description>The abstractions of AdCodicem.Pdf, depending on AdCodicem.ValueObjects.Abstractions alone: the service interfaces (IPdfReader, IPdfValidator, IPdfRepairer, IPdfAssembler, IPdfSplitter), IPdfDocument and its pages and attachments, the PDF object model, the options, reports and diagnostics. Reference it to depend on the services without their implementation, and AdCodicem.Pdf to use them. Previews carry no compatibility guarantee.</Description>
     <PackageTags>pdf;pdf-reader;pdf-validation;abstractions;aot;trimming</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>

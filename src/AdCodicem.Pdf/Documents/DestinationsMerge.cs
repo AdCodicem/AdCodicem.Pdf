@@ -95,9 +95,10 @@ internal sealed class DestinationsMerge : CatalogMerge
         }
 
         var map = part.IsOrigin
-            ? new DestinationMap(document.Reader, list, Pages(part, list, output), output.Entries, part.Reported)
+            ? new DestinationMap(document.Reader, list, new DestinationMap.Document(list, Pages(part, list, output), output.Settings.Reads?.Indexes), output.Entries, part.Reported)
             : new DestinationMap(document.Reader, list, _maps[part.Origin].Shared, output.Entries, part.Reported);
         _maps.Add(map);
+        output.Settings.Reads?.Indexes = map.Shared.Indexes;
         var start = _candidates.Count;
         var considered = new Dictionary<PdfObjectId, (bool Explicitly, Landing Landing)>();
 

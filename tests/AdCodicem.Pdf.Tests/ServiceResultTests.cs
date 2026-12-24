@@ -233,4 +233,19 @@ public class ServiceResultTests
         report.WriteJson(output);
         return System.Text.Encoding.UTF8.GetString(output.ToArray());
     }
+
+    [Fact]
+    public void A_split_s_result_is_built_by_a_caller_and_keeps_its_own_copy()
+    {
+        var pages = new List<PdfPageIndex> { (PdfPageIndex)0 };
+        var part = new PdfSplitPart(0, "Page 1", pages, "1.pdf");
+        var written = new List<PdfSplitPartResult> { new(part, 12, new PdfOperationReport([])) };
+
+        var result = new PdfSplitResult(written);
+        written.Clear();
+
+        result.Parts.Should().ContainSingle().Which.Should().Match<PdfSplitPartResult>(one => one.Part == part && one.BytesWritten == 12);
+        FluentActions.Invoking(() => new PdfSplitResult(null!)).Should().Throw<ArgumentNullException>().WithParameterName("parts");
+        FluentActions.Invoking(() => new PdfSplitResult([null!])).Should().Throw<ArgumentNullException>().WithParameterName("parts");
+    }
 }

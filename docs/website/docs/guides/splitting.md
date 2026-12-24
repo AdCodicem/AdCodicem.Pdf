@@ -1,0 +1,103 @@
+---
+title: Split a document
+description: Make several documents of one — by ranges, by page count or where the page labels change —, name them, and write them to a folder, a zip archive or your own streams.
+---
+
+# Split a document
+
+`IPdfSplitter` makes several documents of one: a volume into its exhibits, a batch into its invoices. It works in two
+steps: `Analyze` finds the parts without writing a byte; `Write` writes them, one at a time. `PdfSplitter` implements it,
+built with its options; register it as a singleton ([Register the services](register-the-services.md)).
+
+```csharp
+using var volume = new PdfReader().Open("volume.pdf");
+var splitter = new PdfSplitter(split => split.SplitByPageCount(50));
+
+var plan = splitter.Analyze(volume);
+
+foreach (var part in plan.Parts)
+{
+    Console.WriteLine($"{part.FileName}: {part.Pages.Count} pages");
+}
+
+var result = splitter.Write(plan, PdfSplitOutput.ToFolder("parts"));
+```
+
+The plan is exact: the write makes these parts, of these pages, under these names. Keep the document open until the plan is
+written, and do not edit it: the write refuses a plan whose document changed.
+
+## Choose where a part starts
+
+| To start a part | Call |
+|---|---|
+| At each page, the default | `SplitByPageCount(1)` |
+| Every *n* pages | `SplitByPageCount(n)`; the last part may be shorter |
+| At pages you name | `SplitByRanges("1-3", "4-r2", "z")`, a [page selection](../reference/page-selection.md) for each part |
+| Where the page labels change | `SplitByLabels()`: where their style or their prefix does, as from `i, ii, iii` to `1, 2, 3` |
+
+A selection may also be a value, as `SplitByRanges([0..3], [3..^1])`. With ranges, a page may go into several parts,
+or into none: the plan's report says how many pages are left out. Where the labels never change, the document makes one part,
+and the report says that too.
+
+## Name the files
+
+`NameFiles` takes a pattern, `{index}-{title}` by default: `{index}` is the part's number, `{title}` says which pages it holds,
+and `{label}` is its first page's label.
+
+```csharp
+new PdfSplitter(split => split.SplitByLabels().NameFiles("volume-2 {label}"));
+```
+
+A label is the document's own text, and a name made of it is made safe: what a file system refuses, or what would mislead a
+reader, is taken out, and two parts never have one name. `Analyze` reports each name that is not what the pattern gave.
+
+## Choose where the parts go
+
+| To write | Give |
+|---|---|
+| Files of a folder, made if needed | `PdfSplitOutput.ToFolder("parts")` |
+| A zip archive | `PdfSplitOutput.ToZip("parts.zip")`, or a stream such as a response's body: `PdfSplitOutput.ToZip(stream)` |
+| Your own streams | `PdfSplitOutput.To(part => OpenBlob(part.FileName))`; the write closes each |
+
+A file already there stops the write before anything is written; pass `overwrite: true` to replace it. A folder split that
+fails or is canceled keeps the parts written before, each whole; an archive is there only once it is whole. Check that your
+own code does the same with your streams: the one being written when a split fails is closed like the others.
+
+Each part reads the document's bookmarks, names, form and structure whole, so splitting a long tagged document a page at a
+time costs a lot. Past `PdfReaderLimits.MaxSplitCatalogEntries`, which a dense tagged document reaches from about 500 pages
+split so, `Analyze` or `Write` throws
+`PdfLimitExceededException`, and the parts written before stay as for any other failure; make larger parts, or, for a
+document you trust, raise the limit where you open it ([Reader limits](../reference/reader-limits.md)).
+
+`WriteAsync` writes the same bytes through asynchronous writes.
+
+## Choose what each part keeps
+
+Each part is a document of its own, as `document.Pages.Extract` writes one: its pages keep their labels, their form fields,
+their part of the logical structure, and the bookmarks and named destinations that lead to them. A link to a page of another
+part is removed, and reported.
+
+- **Files attached to the document as a whole** go with the first part. `AttachFilesToEveryPart()` gives them to every
+  part, and `LeaveFilesOut()` to none; a part they are left out of says so.
+- **A signed document** is split without its signatures, which no part could keep valid. `RefuseSignedParts()` refuses it, and
+  `AttachSignedOriginals()` attaches the original to each part that loses a signature.
+- **A certified document** is refused; `TakeCertifiedParts()` splits it.
+- **Labels, structure and the file's format** have the verbs of an
+  [assembly](assemble-documents.md): `NumberContinuously()`, `NestStructure()`, `SaveWith(…)`.
+
+## Read what was left out
+
+`result.Parts` gives, for each part, its length and its report:
+
+```csharp
+foreach (var written in result.Parts)
+{
+    foreach (var entry in written.Report.Entries)
+    {
+        Console.WriteLine($"{written.Part.FileName}: {entry.Code} {entry.Message}");
+    }
+}
+```
+
+The [report codes](../reference/assembly-report-codes.md#codes-a-split-reports) say what each entry means. An encrypted
+document is refused, as everywhere the library writes.

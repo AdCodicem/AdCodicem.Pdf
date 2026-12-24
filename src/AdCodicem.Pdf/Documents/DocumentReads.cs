@@ -1,0 +1,187 @@
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// What the parts of a split share, which makes many copies of pages of one document unchanged between them
+/// (<see cref="AssemblySettings.Reads"/>): what a copy reads of every page, read once for them all, in numbers only; and how
+/// much of the document they read, each part reading its catalog whole, which
+/// <see cref="PdfReaderLimits.MaxSplitCatalogEntries"/> bounds.
+/// </summary>
+/// <remarks>
+/// The work is counted where every read of an object passes, the document's <see cref="PdfDocument.GetObject(PdfObjectId)"/>,
+/// rather than in each walk, so that a structure no one thought of counts as well: an object is weighed once a part by the
+/// values it holds, whatever walks them, and each time it is read again by a share of them and by the text it holds, which a merge may decode again.
+/// The weights follow the time each kind of work takes, so that a bound on the entries bounds the time.
+/// What no read of an object shows — an object parsed again, data decoded, hashed or copied — is counted by its length.
+/// </remarks>
+internal sealed class DocumentReads
+{
+    /// <summary>What an entry of <see cref="PdfReaderLimits.MaxSplitCatalogEntries"/> weighs.</summary>
+    internal const int EntryWeight = 16;
+
+    /// <summary>What an object weighs the first time a part reads it, and what a dictionary or an array written in it weighs.</summary>
+    private const int ObjectWeight = 8;
+
+    /// <summary>What an object read again by the same part weighs, besides its text.</summary>
+    private const int AgainWeight = 4;
+
+    /// <summary>What share of the values an object holds weighs when the same part reads it again: they may be walked again, no more.</summary>
+    private const int AgainShare = 16;
+
+    /// <summary>What the values written in an object weigh together before they count: more than a structure element's or a field's do.</summary>
+    private const int FreeWeight = 128;
+
+    /// <summary>How many entries of a dictionary weigh as an array's items do.</summary>
+    private const int FewKeys = 16;
+
+    /// <summary>What each entry of a dictionary weighs past the first few: a merge keys it, and may rename and report it.</summary>
+    private const int KeyWeight = 16;
+
+    /// <summary>What each item of an array weighs.</summary>
+    private const int ItemWeight = 2;
+
+    /// <summary>
+    /// What a signature a part's pages alone hold weighs, a thousand entries: the plan keeps it for each part that shows it,
+    /// where a document has a few.
+    /// </summary>
+    private const int SignatureWeight = 1000 * EntryWeight;
+
+    /// <summary>The bytes of objects parsed, or of an object's text, that weigh 1.</summary>
+    private const int TextPerWeight = 16;
+
+    /// <summary>The bytes of metadata parsed as XML that weigh 1.</summary>
+    private const int MetadataPerWeight = 4;
+
+    /// <summary>The bytes of data decoded, hashed or copied that weigh 1.</summary>
+    private const int DataPerWeight = 64;
+
+    /// <summary>The weight of each object read, by its number, and the last part that read it.</summary>
+    private readonly Dictionary<int, (int Part, long Values, long Text)> _objects = new(SeededComparer.Instance);
+
+    private int _part;
+    private long _weight;
+    private (DocumentReads? Counting, long Text, long Data) _before;
+
+    /// <summary>Gets or sets the pages, which a copy does not follow into, and the page tree's nodes and catalog, which it never copies.</summary>
+    public (HashSet<PdfObjectId> All, HashSet<PdfObjectId> Structural)? Sets { get; set; }
+
+    /// <summary>Gets or sets what the form's merge reads of the document: what is no field, and where the annotations lie.</summary>
+    public AcroFormMerge.Shared? Form { get; set; }
+
+    /// <summary>Gets or sets each page's index, which a destination is looked up by.</summary>
+    public Dictionary<PdfObjectId, int>? Indexes { get; set; }
+
+    /// <summary>Gets how many entries the parts read so far.</summary>
+    internal long Entries => _weight / EntryWeight;
+
+    /// <summary>Starts a part of <paramref name="document"/>, whose reads count until <see cref="End"/>: each object it reads weighs whole again.</summary>
+    public void Start(PdfDocument document)
+    {
+        _part++;
+        _before = (document.SplitReads, document.Reader.TextRead, document.Reader.Guard.Decoded);
+        document.SplitReads = this;
+    }
+
+    /// <summary>Ends the part <see cref="Start"/> started, the reads of <paramref name="document"/> counted again by what counted them before.</summary>
+    public void End(PdfDocument document)
+    {
+        CountParsed(document.Reader.TextRead - _before.Text);
+        CountData(document.Reader.Guard.Decoded - _before.Data);
+        document.SplitReads = _before.Counting;
+    }
+
+    /// <summary>Counts <paramref name="count"/> signatures a part's pages hold that the form does not.</summary>
+    public void CountSignatures(int count) => _weight += (long)count * SignatureWeight;
+
+    /// <summary>Counts a read of object <paramref name="number"/>, which gave <paramref name="value"/>.</summary>
+    public void CountObject(int number, PdfObject value)
+    {
+        if (!_objects.TryGetValue(number, out var known))
+        {
+            (known.Values, known.Text) = Weigh(value);
+        }
+
+        _weight += (known.Part == _part ? AgainWeight + (known.Values / AgainShare) : ObjectWeight + known.Values) + (known.Text / TextPerWeight);
+        _objects[number] = known with { Part = _part };
+    }
+
+    /// <summary>Counts <paramref name="length"/> bytes of objects parsed.</summary>
+    public void CountParsed(long length) => _weight += length / TextPerWeight;
+
+    /// <summary>Counts <paramref name="length"/> bytes of metadata parsed.</summary>
+    public void CountMetadata(long length) => _weight += length / MetadataPerWeight;
+
+    /// <summary>Counts <paramref name="length"/> bytes of data decoded, hashed or copied.</summary>
+    public void CountData(long length) => _weight += length / DataPerWeight;
+
+    /// <summary>Refuses the split once its parts read more than the bound of <paramref name="guard"/>.</summary>
+    /// <exception cref="PdfLimitExceededException">The parts read more than the bound.</exception>
+    public void ThrowIfPast(PdfLimitGuard guard)
+    {
+        var bound = guard.Bound(PdfLimit.SplitCatalog);
+
+        if (bound != int.MaxValue && Entries > bound)
+        {
+            throw guard.Refusal(PdfLimit.SplitCatalog, $"The parts of a split read more than {CountText.Of(bound, "entry", "entries")} of the document, whose catalog each part reads whole.");
+        }
+    }
+
+    /// <summary>Gives what the values written in <paramref name="value"/> weigh, and how many bytes of text, a name's or a string's, they hold.</summary>
+    private static (long Values, long Text) Weigh(PdfObject value)
+    {
+        long values = 0;
+        long text = 0;
+        var pending = new Stack<PdfObject>();
+        Add(value);
+
+        while (pending.TryPop(out var container))
+        {
+            switch (container)
+            {
+                case PdfDictionary dictionary:
+                    values += ObjectWeight + ((long)Math.Min(dictionary.Count, FewKeys) * ItemWeight) + (Math.Max(0L, dictionary.Count - FewKeys) * KeyWeight);
+
+                    foreach (var (key, entry) in dictionary)
+                    {
+                        text += key.Value.Length;
+                        Add(entry);
+                    }
+
+                    break;
+                case PdfArray array:
+                    values += ObjectWeight + ((long)array.Count * ItemWeight);
+
+                    foreach (var item in array)
+                    {
+                        Add(item);
+                    }
+
+                    break;
+            }
+        }
+
+        return (Math.Max(0, values - FreeWeight), text);
+
+        void Add(PdfObject held)
+        {
+            switch (held)
+            {
+                case PdfString written:
+                    text += written.Bytes.Length;
+                    break;
+                case PdfName name:
+                    text += name.Value.Length;
+                    break;
+                case PdfStream stream:
+                    pending.Push(stream.Dictionary);
+                    break;
+                case PdfDictionary or PdfArray:
+                    pending.Push(held);
+                    break;
+            }
+        }
+    }
+}

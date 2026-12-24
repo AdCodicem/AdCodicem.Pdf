@@ -88,6 +88,7 @@ internal static class FlateFilter
     /// then empty, and <paramref name="length"/> says how long it would be — the validator's check of a stream's data, which
     /// reads nothing of what it decodes to (ADR 57). <paramref name="edit"/> says which end-of-line edit repaired data whose
     /// ending is <see cref="FlateEnding.LineEndingRepaired"/>, and is <see cref="LineEndingEdit.None"/> otherwise.
+    /// <paramref name="count"/>, where given, counts the work of every reading of the data.
     /// </summary>
     public static bool TryDecode(
         ReadOnlyMemory<byte> data,
@@ -99,7 +100,8 @@ internal static class FlateFilter
         out int faultAt,
         out LineEndingEdit edit,
         out bool limited,
-        int maxLength)
+        int maxLength,
+        PdfLimitGuard.DecodingCount? count = null)
     {
         length = 0;
         repaired = false;
@@ -114,13 +116,13 @@ internal static class FlateFilter
             return true;
         }
 
-        if (TryInflate(data, zlibHeader: true, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited))
+        if (TryInflate(data, zlibHeader: true, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited, count))
         {
             return true;
         }
 
         // A raw deflate stream, or a zlib header that was mangled.
-        var raw = TryInflate(data, zlibHeader: false, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited);
+        var raw = TryInflate(data, zlibHeader: false, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited, count);
         var skipped = SkipLeadingWhitespace(data);
         repaired = raw;
 
@@ -138,7 +140,7 @@ internal static class FlateFilter
             decoded = [];
             length = 0;
 
-            if (TryInflate(data[skipped..], zlibHeader: true, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited) &&
+            if (TryInflate(data[skipped..], zlibHeader: true, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited, count) &&
                 (!raw || ending != FlateEnding.Corrupt || skipped + faultAt >= rawFault))
             {
                 faultAt = ending == FlateEnding.Corrupt ? skipped + faultAt : 0;
@@ -148,7 +150,7 @@ internal static class FlateFilter
 
             if (raw)
             {
-                _ = TryInflate(data, zlibHeader: false, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited);
+                _ = TryInflate(data, zlibHeader: false, maxLength, discard, out decoded, out length, out ending, out faultAt, out edit, out limited, count);
             }
         }
 
@@ -188,7 +190,8 @@ internal static class FlateFilter
         out FlateEnding ending,
         out int faultAt,
         out LineEndingEdit edit,
-        out bool limited)
+        out bool limited,
+        PdfLimitGuard.DecodingCount? count)
     {
         ending = FlateEnding.Whole;
         faultAt = 0;
@@ -201,7 +204,7 @@ internal static class FlateFilter
         try
         {
             // Data that stops at the bound neither runs out nor faults: its end was never seen.
-            var faulted = !Inflate(input, zlibHeader, output, buffer, out limited);
+            var faulted = !Inflate(input, zlibHeader, output, buffer, out limited, count);
 
             // The inflater returns the end of its input as the end of the data. Having asked for more, it had
             // not reached the end of its last block — or, for zlib, of the checksum after it, which is compared as far as
@@ -211,7 +214,7 @@ internal static class FlateFilter
             {
                 var present = 0;
                 ending = zlibHeader && data.Length > ZlibHeaderLength &&
-                    IsWholeDeflate(data[ZlibHeaderLength..], output.Count, buffer, out present, out var adler)
+                    IsWholeDeflate(data[ZlibHeaderLength..], output.Count, buffer, out present, out var adler, count)
                     ? CompareChecksumPart(data.Span[(data.Length - present)..], adler)
                     : FlateEnding.TailLost;
 
@@ -219,12 +222,12 @@ internal static class FlateFilter
                 // checksum: an edit that inserts one makes it whole again. Fewer, no single edit completes.
                 if (ending == FlateEnding.ChecksumMismatch && present == ChecksumLength - 1)
                 {
-                    ending = RepairLineEnding(data, data.Length, output, maxLength, buffer, out faultAt, out edit);
+                    ending = RepairLineEnding(data, data.Length, output, maxLength, buffer, count, out faultAt, out edit);
                 }
             }
             else if (faulted)
             {
-                ending = Recover(data, zlibHeader, input.LastReadStart, output, maxLength, buffer, out faultAt, out edit, out limited);
+                ending = Recover(data, zlibHeader, input.LastReadStart, output, maxLength, buffer, out faultAt, out edit, out limited, count);
             }
 
             result = output.ToArray();
@@ -256,6 +259,7 @@ internal static class FlateFilter
     /// </param>
     /// <param name="edit">The end-of-line edit that repaired the data, or <see cref="LineEndingEdit.None"/>.</param>
     /// <param name="limited">Whether reading again reached the bound.</param>
+    /// <param name="count">What counts the work of the readings, or null.</param>
     private static FlateEnding Recover(
         ReadOnlyMemory<byte> data,
         bool zlibHeader,
@@ -265,7 +269,8 @@ internal static class FlateFilter
         byte[] buffer,
         out int faultAt,
         out LineEndingEdit edit,
-        out bool limited)
+        out bool limited,
+        PdfLimitGuard.DecodingCount? count)
     {
         faultAt = 0;
         edit = LineEndingEdit.None;
@@ -286,11 +291,11 @@ internal static class FlateFilter
             start = ZlibHeaderLength;
             using var body = new FlateInput(data[start..]);
 
-            if (Inflate(body, zlibHeader: false, output, buffer, out limited))
+            if (Inflate(body, zlibHeader: false, output, buffer, out limited, count))
             {
                 return limited
                     ? FlateEnding.Whole
-                    : RepairLineEnding(data, start + body.BytesRead, output, maxLength, buffer, out faultAt, out edit);
+                    : RepairLineEnding(data, start + body.BytesRead, output, maxLength, buffer, count, out faultAt, out edit);
             }
 
             faultedRead = body.LastReadStart;
@@ -299,7 +304,7 @@ internal static class FlateFilter
         // Once more, one byte at a time through the input the fault was met in: it faults at the same byte
         // again, unless it reaches the bound first, and loses no more than what that byte decoded before it.
         using var input = new FlateInput(data[start..], slowFrom: faultedRead);
-        _ = Inflate(input, zlibHeader: false, output, buffer, out limited);
+        _ = Inflate(input, zlibHeader: false, output, buffer, out limited, count);
 
         if (limited)
         {
@@ -320,15 +325,17 @@ internal static class FlateFilter
     /// <param name="output">What the damaged data decoded to.</param>
     /// <param name="maxLength">The most the data may decode to.</param>
     /// <param name="buffer">A buffer to decode into.</param>
+    /// <param name="count">What counts the work of the search, or null.</param>
     /// <param name="editAt">Where in <paramref name="data"/>, counted from 1, the byte the edit was made at lies; 0 without one.</param>
     /// <param name="edit">The edit, or <see cref="LineEndingEdit.None"/>.</param>
     private static FlateEnding RepairLineEnding(
-        ReadOnlyMemory<byte> data, int bodyRead, PdfBoundedOutput output, int maxLength, byte[] buffer, out int editAt, out LineEndingEdit edit)
+        ReadOnlyMemory<byte> data, int bodyRead, PdfBoundedOutput output, int maxLength, byte[] buffer, PdfLimitGuard.DecodingCount? count,
+        out int editAt, out LineEndingEdit edit)
     {
         // The checksum lies in the four bytes past the deflate data, which ends within what the body's reading was handed.
         var budget = LineEndingRepair.SearchFactor * ((long)data.Length + output.Count);
 
-        if (!LineEndingRepair.TryFind(data, bodyRead + ChecksumLength, budget, maxLength, buffer, out var index, out edit))
+        if (!LineEndingRepair.TryFind(data, bodyRead + ChecksumLength, budget, maxLength, buffer, out var index, out edit, count))
         {
             editAt = 0;
             return FlateEnding.ChecksumMismatch;
@@ -337,7 +344,7 @@ internal static class FlateFilter
         // The edit decoded to its end within the bound, its checksum agreeing: it decodes so again.
         output.Clear();
         using var input = new EditedFlateInput(data, index, edit);
-        _ = Inflate(input, zlibHeader: true, output, buffer, out _);
+        _ = Inflate(input, zlibHeader: true, output, buffer, out _, count);
         editAt = index + 1;
         return FlateEnding.LineEndingRepaired;
     }
@@ -374,7 +381,8 @@ internal static class FlateFilter
     /// False when the inflater met a fault; true when it stopped at the end of the data, at the end of its input,
     /// or, <paramref name="limited"/>, at the bound.
     /// </returns>
-    private static bool Inflate(Stream input, bool zlibHeader, PdfBoundedOutput output, byte[] buffer, out bool limited)
+    private static bool Inflate(
+        Stream input, bool zlibHeader, PdfBoundedOutput output, byte[] buffer, out bool limited, PdfLimitGuard.DecodingCount? count)
     {
         using Stream decompressor = zlibHeader
             ? new ZLibStream(input, CompressionMode.Decompress, leaveOpen: true)
@@ -383,32 +391,31 @@ internal static class FlateFilter
         long decoded = 0;
         limited = false;
 
-        while (true)
+        try
         {
             int read;
 
-            try
+            while ((read = decompressor.Read(buffer, 0, buffer.Length)) > 0)
             {
-                read = decompressor.Read(buffer, 0, buffer.Length);
-            }
-            catch (Exception exception) when (IsInflaterFault(exception))
-            {
-                return false;
+                var skip = (int)Math.Clamp(kept - decoded, 0, read);
+                decoded += read;
+
+                if (!output.TryWrite(buffer.AsSpan(skip, read - skip)))
+                {
+                    limited = true;
+                    return true;
+                }
             }
 
-            if (read == 0)
-            {
-                return true;
-            }
-
-            var skip = (int)Math.Clamp(kept - decoded, 0, read);
-            decoded += read;
-
-            if (!output.TryWrite(buffer.AsSpan(skip, read - skip)))
-            {
-                limited = true;
-                return true;
-            }
+            return true;
+        }
+        catch (Exception exception) when (IsInflaterFault(exception))
+        {
+            return false;
+        }
+        finally
+        {
+            count?.AddInflated(input is EditedFlateInput edited ? edited.BytesRead : ((FlateInput)input).BytesRead, decoded);
         }
     }
 
@@ -444,7 +451,9 @@ internal static class FlateFilter
     /// For a body that is whole, how many of its bytes follow the end of its deflate data, at most three; 0 otherwise.
     /// </param>
     /// <param name="adler">For a body that is whole, the checksum of what it decodes to; 0 otherwise.</param>
-    internal static bool IsWholeDeflate(ReadOnlyMemory<byte> body, int decoded, byte[] buffer, out int after, out uint adler)
+    /// <param name="count">What counts the work of the reading, or null.</param>
+    internal static bool IsWholeDeflate(
+        ReadOnlyMemory<byte> body, int decoded, byte[] buffer, out int after, out uint adler, PdfLimitGuard.DecodingCount? count = null)
     {
         using var input = new FlateInput(body, slowFrom: Math.Max(0, body.Length - ChecksumLength));
         using var decompressor = new DeflateStream(input, CompressionMode.Decompress, leaveOpen: true);
@@ -472,6 +481,10 @@ internal static class FlateFilter
         catch (Exception exception) when (IsInflaterFault(exception))
         {
             return false;
+        }
+        finally
+        {
+            count?.AddInflated(input.BytesRead, total);
         }
 
         if (input.ReadPastEnd || total != decoded)

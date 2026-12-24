@@ -63,6 +63,8 @@ internal sealed class ThreadsMerge : CatalogMerge
 
         for (var at = 0; at < threads.Count; at++)
         {
+            copier.Check();
+
             if (threads[at] is not PdfReference reference || !copier.OfSource(reference) || !visited.Add(reference.Id) ||
                 copier.Read(reference.Id) is not PdfDictionary thread)
             {
@@ -116,6 +118,7 @@ internal sealed class ThreadsMerge : CatalogMerge
 
         while (next is not null && copier.OfSource(next) && seen.Add(next.Id) && copier.Read(next.Id) is PdfDictionary bead)
         {
+            copier.Check();
             count++;
 
             if (bead.GetRaw(P) is PdfReference page && copier.TryMapPage(page, out var mapped))
