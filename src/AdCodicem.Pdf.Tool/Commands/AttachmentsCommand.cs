@@ -57,7 +57,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
 
     /// <inheritdoc/>
     public IReadOnlyList<ToolOption> Options { get; } =
-        [Output, OutputFile.Overwrite, Key, Rename, Mime, Description, Relationship, Page, PdfA, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
+        [Output, OutputFile.OverwriteBut("FILE needs no asking, a file to attach is never replaced", "add, remove: replace"), Key, Rename, Mime, Description, Relationship, Page, PdfA, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)

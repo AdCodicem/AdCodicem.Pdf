@@ -109,6 +109,30 @@ public class ToolOutputPlaceTests
     }
 
     [Theory]
+    [InlineData("repair", "in.pdf", true, "a document the verb reads needs no asking")]
+    [InlineData("pages", "in.pdf", true, "a document the verb reads needs no asking")]
+    [InlineData("merge", "in.pdf", true, "a part needs no asking, the plan and the packet it names are never replaced")]
+    [InlineData("collate", "in.pdf", true, "a document the verb reads needs no asking")]
+    [InlineData("images", "in.jpg", false, "an IMAGE given is never replaced")]
+    [InlineData("unpack", "in.pdf", false, "FILE is never replaced")]
+    [InlineData("outline-import", "in.pdf", true, "import: FILE needs no asking, JSON is never replaced; export: FILE is never replaced")]
+    [InlineData("outline-import", "in.json", false, "import: FILE needs no asking, JSON is never replaced; export: FILE is never replaced")]
+    [InlineData("outline-export", "in.pdf", false, "import: FILE needs no asking, JSON is never replaced; export: FILE is never replaced")]
+    [InlineData("attachments-add", "in.pdf", true, "FILE needs no asking, a file to attach is never replaced")]
+    [InlineData("attachments-add", "in.txt", false, "FILE needs no asking, a file to attach is never replaced")]
+    [InlineData("attachments-remove", "in.pdf", true, "FILE needs no asking, a file to attach is never replaced")]
+    public void The_help_says_which_files_a_verb_reads_it_may_replace(string verb, string read, bool replaced, string said)
+    {
+        using var directory = new TempDirectory();
+        var line = Line(verb, directory);
+        string[] asked = replaced ? [] : ["--overwrite"];
+
+        ToolRun.Of(line[0], "--help").Output.Should().MatchRegex($"\n  --overwrite +(add, remove: r|R)eplace OUT where it is a file that exists; {said}\\.\n");
+
+        ToolRun.Of([.. line, "-o", Path.Combine(directory.Path, read), .. asked]).ExitCode.Should().Be(replaced ? ToolExitCode.Success : ToolExitCode.Usage);
+    }
+
+    [Theory]
     [InlineData("outline", "export")]
     [InlineData("attachments", "list")]
     [InlineData("attachments", "extract", "-o", "out")]

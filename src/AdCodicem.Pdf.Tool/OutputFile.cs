@@ -11,8 +11,15 @@ namespace AdCodicem.Pdf.Cli;
 /// </summary>
 internal abstract class OutputFile(string output) : IDisposable
 {
-    /// <summary>Every such verb's <c>--overwrite</c>.</summary>
-    public static ToolOption Overwrite { get; } = new("--overwrite", "Replace OUT where it is a file that exists; an input of the verb needs no asking.");
+    /// <summary>The <c>--overwrite</c> of a verb that may write over any document it reads.</summary>
+    public static ToolOption Overwrite { get; } = OverwriteBut("a document the verb reads needs no asking");
+
+    /// <summary>
+    /// Gives the <c>--overwrite</c> of a verb whose help says of the files it reads what <paramref name="inputs"/> does, and
+    /// starts with <paramref name="replace"/>, which names the actions that take it where some do not.
+    /// </summary>
+    public static ToolOption OverwriteBut(string inputs, string replace = "Replace") =>
+        new("--overwrite", $"{replace} OUT where it is a file that exists; {inputs}.");
 
     /// <summary>How many links a path is followed through: what Linux follows before it refuses a path.</summary>
     private const int MaxLinks = 40;

@@ -30,7 +30,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
     public string Synopsis => "merge -o OUT [--plan PLAN] IN[:PAGES]...";
 
     /// <inheritdoc/>
-    public IReadOnlyList<ToolOption> Options { get; } = [Output, OutputFile.Overwrite, Plan, AssemblyParts.Links, ToolOption.KeepUnusedResources, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
+    public IReadOnlyList<ToolOption> Options { get; } = [Output, OutputFile.OverwriteBut("a part needs no asking, the plan and the packet it names are never replaced"), Plan, AssemblyParts.Links, ToolOption.KeepUnusedResources, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)

@@ -37,7 +37,7 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
 
     /// <inheritdoc/>
     public IReadOnlyList<ToolOption> Options { get; } =
-        [Output, OutputFile.Overwrite, TitleField, MakeImagePages, KeepCoverPages, RefuseSignedMembers, DryRun, NoLimits, ToolOption.Json];
+        [Output, OutputFile.OverwriteBut("FILE is never replaced"), TitleField, MakeImagePages, KeepCoverPages, RefuseSignedMembers, DryRun, NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
