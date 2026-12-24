@@ -97,7 +97,7 @@ public class ToolOutlineTests
         var exported = Path.Combine(directory.Path, "exported.json");
 
         var text = ToolRun.Of("outline", input, "export", "-o", exported);
-        var json = ToolRun.Of("outline", input, "export", "-o", exported, "--json");
+        var json = ToolRun.Of("outline", input, "export", "-o", exported, "--overwrite", "--json");
 
         var length = new FileInfo(exported).Length;
         text.Output.Should().Be($"Exported 3 bookmarks, 2 levels deep, into {exported}: {length} bytes.\n");
@@ -128,7 +128,7 @@ public class ToolOutlineTests
 
         var piped = ToolRun.Of("outline", broken, "export");
         var written = ToolRun.Of("outline", broken, "export", "-o", exported);
-        var json = ToolRun.Of("outline", broken, "export", "-o", exported, "--json");
+        var json = ToolRun.Of("outline", broken, "export", "-o", exported, "--overwrite", "--json");
 
         using var outline = JsonDocument.Parse(piped.Output);
         outline.RootElement.GetProperty("items").GetArrayLength().Should().Be(2);
@@ -162,7 +162,7 @@ public class ToolOutlineTests
         var output = Path.Combine(directory.Path, "bare.pdf");
 
         var import = ToolRun.Of("outline", input, "import", empty, "-o", output);
-        var export = ToolRun.Of("outline", output, "export", "-o", empty);
+        var export = ToolRun.Of("outline", output, "export", "-o", empty, "--overwrite");
 
         import.Output.Should().StartWith($"Imported no bookmark into {output}: ");
         export.Output.Should().StartWith($"Exported no bookmark into {empty}: ");
@@ -177,8 +177,8 @@ public class ToolOutlineTests
         var (input, _, output) = Files(directory, TwoLevels);
         var json = Json(directory, """{"version":1,"items":[{"title":"Script","action":"JavaScript"},{"title":"Two","action":"Launch"}]}""");
 
-        var text = ToolRun.Of("outline", input, "import", json, "-o", output);
-        var machine = ToolRun.Of("outline", input, "import", json, "-o", output, "--incremental", "--json");
+        var text = ToolRun.Of("outline", input, "import", json, "-o", output, "--overwrite");
+        var machine = ToolRun.Of("outline", input, "import", json, "-o", output, "--overwrite", "--incremental", "--json");
 
         text.Output.Should().StartWith($"Imported 2 bookmarks, 1 level deep, into {output}: ").And.Contain("  outline.action-dropped: 2\n");
         using var document = JsonDocument.Parse(machine.Output);
@@ -204,7 +204,7 @@ public class ToolOutlineTests
         var refused = ToolRun.Of("outline", signed, "import", json, "-o", output);
         File.Exists(output).Should().BeFalse();
         var update = ToolRun.Of("outline", signed, "import", json, "-o", output, "--incremental");
-        var allowed = ToolRun.Of("outline", signed, "import", json, "-o", output, "--allow-invalidating-signatures");
+        var allowed = ToolRun.Of("outline", signed, "import", json, "-o", output, "--overwrite", "--allow-invalidating-signatures");
 
         refused.ExitCode.Should().Be(ToolExitCode.Refused);
         update.Output.Should().Contain(": incremental update, ");
@@ -249,9 +249,9 @@ public class ToolOutlineTests
         }
 
         ToolRun.Of("outline", input, "import", Json(directory, Nested(most.MaxDepth)), "-o", output).ExitCode.Should().Be(ToolExitCode.Success);
-        ToolRun.Of("outline", input, "import", deep, "-o", output, "--no-limits").Output
+        ToolRun.Of("outline", input, "import", deep, "-o", output, "--overwrite", "--no-limits").Output
             .Should().StartWith($"Imported {most.MaxDepth + 1} bookmarks, {most.MaxDepth + 1} levels deep, into ");
-        ToolRun.Of("outline", input, "import", titled, "-o", output, "--no-limits").ExitCode.Should().Be(ToolExitCode.Success);
+        ToolRun.Of("outline", input, "import", titled, "-o", output, "--overwrite", "--no-limits").ExitCode.Should().Be(ToolExitCode.Success);
     }
 
     [Fact]
@@ -278,7 +278,7 @@ public class ToolOutlineTests
         var refused = ToolRun.Of("outline", input, "import", json, "-o", output);
         var lifted = ToolRun.Of("outline", input, "import", json, "-o", output, "--no-limits");
         Pad(json, OutlineCommand.MaxLength);
-        var within = ToolRun.Of("outline", input, "import", json, "-o", output);
+        var within = ToolRun.Of("outline", input, "import", json, "-o", output, "--overwrite");
 
         refused.ExitCode.Should().Be(ToolExitCode.Unreadable);
         refused.Error.Should().StartWith($"adpdf: {json}: ").And.EndWith(" it may take. Run with --no-limits to read past it, for a file you trust.\n");
@@ -303,7 +303,7 @@ public class ToolOutlineTests
 
         foreach (var depth in (int[])[16, 17, 900])
         {
-            ToolRun.Of("outline", input, "import", Json(directory, Nested(depth)), "-o", output).ExitCode.Should().Be(ToolExitCode.Success);
+            ToolRun.Of("outline", input, "import", Json(directory, Nested(depth)), "-o", output, "--overwrite").ExitCode.Should().Be(ToolExitCode.Success);
             using var document = new PdfReader().Open(output);
             var run = ToolRun.Of("outline", output, "export");
             run.Output.Should().Be(document.Outline.ToJson(document.Pages.Labels) + "\n");

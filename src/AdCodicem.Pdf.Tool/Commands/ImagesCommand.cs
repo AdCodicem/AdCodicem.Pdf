@@ -37,7 +37,7 @@ internal sealed class ImagesCommand(Func<PdfAssemblyOptions, IPdfAssembler> asse
 
     /// <inheritdoc/>
     public IReadOnlyList<ToolOption> Options { get; } =
-        [Output, Size, Margin, Resolution, IgnoreExif, StripMetadata, NoRewrites, ToolOption.NoLimits, ToolOption.Json];
+        [Output, OutputFile.Overwrite, Size, Margin, Resolution, IgnoreExif, StripMetadata, NoRewrites, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -56,7 +56,7 @@ internal sealed class ImagesCommand(Func<PdfAssemblyOptions, IPdfAssembler> asse
             throw new ToolUsageException($"{output}: is one of the images, which the document would replace.");
         }
 
-        OutputFile.RefuseAnotherFile(output, "Name the PDF file to write after -o, then the images.");
+        using var file = OutputFile.For(output, arguments, console);
 
         var options = new PdfImagePageOptions
         {
@@ -67,7 +67,7 @@ internal sealed class ImagesCommand(Func<PdfAssemblyOptions, IPdfAssembler> asse
             AllowLosslessRewrites = !arguments.Has(NoRewrites.Name),
         };
         var assembler = assemblers(new PdfAssemblyOptions { ReaderOptions = DocumentOpener.ReaderOptions(arguments.Has(ToolOption.NoLimits.Name)) });
-        var result = assembler.WriteFile(Analyze(assembler, paths, options, cancellationToken), output, cancellationToken);
+        var result = assembler.WriteFile(Analyze(assembler, paths, options, cancellationToken), file, cancellationToken);
 
         if (arguments.Has(ToolOption.Json.Name))
         {

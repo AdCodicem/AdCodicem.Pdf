@@ -142,9 +142,16 @@ public class ToolSplitTests
     [InlineData("Missing argument: FILE.", "--by", "labels", "-o", "out")]
     [InlineData("Missing option: --by STRATEGY.", "FIVE", "-o", "out")]
     [InlineData("Missing option: -o OUT.", "FIVE", "--by", "labels")]
-    [InlineData("Invalid strategy 'count=0': count=N or outline=N, N from 1, outline, labels, or ranges=PAGES;PAGES...", "FIVE", "--by", "count=0", "-o", "out")]
+    [InlineData("Invalid strategy 'count=0': count=N or outline=N, N from 1, outline, labels, size=32MB, blank, or ranges=PAGES;PAGES...", "FIVE", "--by", "count=0", "-o", "out")]
     [InlineData("Invalid strategy 'outline=0'", "FIVE", "--by", "outline=0", "-o", "out")]
     [InlineData("Invalid strategy 'outlines'", "FIVE", "--by", "outlines", "-o", "out")]
+    [InlineData("Invalid size '0'", "FIVE", "--by", "size=0", "-o", "out")]
+    [InlineData("Invalid size '-1'", "FIVE", "--by", "size=-1", "-o", "out")]
+    [InlineData("Invalid size 'MB'", "FIVE", "--by", "size=MB", "-o", "out")]
+    [InlineData("Invalid size '1.5MB'", "FIVE", "--by", "size=1.5MB", "-o", "out")]
+    [InlineData("Invalid size '9223372037GB'", "FIVE", "--by", "size=9223372037GB", "-o", "out")]
+    [InlineData("Invalid strategy 'blank=1'", "FIVE", "--by", "blank=1", "-o", "out")]
+    [InlineData("--keep-separators takes --by blank: no other split has separators.", "FIVE", "--by", "count=2", "--keep-separators", "--dry-run")]
     [InlineData("--front-matter takes --by outline", "FIVE", "--by", "count=2", "--front-matter", "own", "--dry-run")]
     [InlineData("Invalid value 'none' of --front-matter: own or first.", "FIVE", "--by", "outline", "--front-matter", "none", "--dry-run")]
     [InlineData("Invalid value 'keep' of --links: remote or drop.", "FIVE", "--by", "labels", "--links", "keep", "--dry-run")]
@@ -250,6 +257,60 @@ public class ToolSplitTests
         given.CrossPartLinks.Should().Be(links);
         using var json = JsonDocument.Parse(run.Output);
         json.RootElement.GetProperty("by").GetProperty("level").GetInt32().Should().Be(level);
+    }
+
+    [Fact]
+    public void A_scanned_batch_is_split_at_its_blank_pages_left_out_or_kept()
+    {
+        var batch = Corpus.PathOf("documents/scan/qpdf-scan-batch-blank-separators.pdf");
+        using var document = new PdfReader().Open(batch);
+
+        foreach (var (options, separators) in (ReadOnlySpan<(string[], PdfSplitSeparators)>)[([], PdfSplitSeparators.Drop), (["--keep-separators"], PdfSplitSeparators.Keep)])
+        {
+            var plan = new PdfSplitter(new PdfSplitOptions { Strategy = PdfSplitStrategy.BySeparator(), Separators = separators }).Analyze(document);
+
+            var run = ToolRun.Of(["split", batch, "--by", "blank", "--dry-run", "--json", .. options]);
+
+            run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+            using var json = JsonDocument.Parse(run.Output);
+            json.RootElement.GetProperty("by").GetRawText().Should().MatchRegex("^\\{\\s*\"kind\": ?\"blank\"\\s*\\}$");
+            json.RootElement.GetProperty("parts").EnumerateArray().Select(part => part.GetProperty("pages").EnumerateArray().Select(page => page.GetInt32() - 1).ToArray())
+                .Should().BeEquivalentTo(plan.Parts.Select(part => part.Pages.Select(page => (int)page).ToArray()), order => order.WithStrictOrdering());
+        }
+    }
+
+    [Theory]
+    [InlineData("1", 1)]
+    [InlineData("1000", 1_000)]
+    [InlineData("128KB", 128_000)]
+    [InlineData("32MB", 32_000_000)]
+    [InlineData("32mb", 32_000_000)]
+    [InlineData("9223372036GB", 9_223_372_036_000_000_000)]
+    public void A_size_counts_its_units_by_the_thousand(string size, long length)
+    {
+        PdfSplitOptions? given = null;
+        var application = new ToolApplication([new SplitCommand(new DocumentOpener(), split =>
+        {
+            given = split;
+            return new PdfSplitter(split);
+        })]);
+
+        var run = ToolRun.Of(application, "split", Corpus.PathOf("documents/contract/qpdf-portfolio-fr-folders.pdf"), "--by", $"size={size}", "--dry-run");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        given!.Strategy.Should().BeOfType<PdfSizeSplitStrategy>().Which.MaxPartLength.Should().Be(length);
+    }
+
+    [Fact]
+    public void A_page_longer_than_the_size_is_a_part_of_its_own_and_is_told()
+    {
+        using var directory = new TempDirectory();
+        var five = ToolPagesTests.Write(directory, "five.pdf", ToolPagesTests.FivePages);
+
+        var run = ToolRun.Of("split", five, "--by", "size=10", "-o", Path.Combine(directory.Path, "parts"));
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        run.Output.Should().Contain(" into 5 parts in ").And.Contain("  split.page-over-size: 5\n");
     }
 
     [Fact]

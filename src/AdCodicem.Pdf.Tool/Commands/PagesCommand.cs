@@ -40,7 +40,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
     public string Synopsis => "pages IN -o OUT select|remove|rotate|move|insert|insert-blank PAGES";
 
     /// <inheritdoc/>
-    public IReadOnlyList<ToolOption> Options { get; } = [Output, Degrees, To, From, Size, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
+    public IReadOnlyList<ToolOption> Options { get; } = [Output, OutputFile.Overwrite, Degrees, To, From, Size, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -68,9 +68,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         };
 
         var from = action == PageAction.Insert ? arguments.Value(From.Name)! : null;
-        // The pages inserted are read from their file until the save is written: an output that is that file is written beside
-        // it too.
-        var file = new OutputFile(output, OutputFile.SameFile(input, output) || (from is not null && OutputFile.SameFile(from, output)));
+        using var file = from is null ? OutputFile.For(output, arguments, console, input) : OutputFile.For(output, arguments, console, input, from);
         PagesResult result;
 
         using (var document = opener.Open(input, allowEncrypted: false, unbounded))

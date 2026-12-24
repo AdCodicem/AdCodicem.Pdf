@@ -285,7 +285,7 @@ public class ToolCommandTests
         var input = Corpus.PathOf("documents/damaged/invoice-truncated-tail.pdf");
 
         var text = ToolRun.Of("repair", input, "-o", output, "--no-content");
-        var json = ToolRun.Of("repair", input, "-o", output, "--no-content", "--json");
+        var json = ToolRun.Of("repair", input, "-o", output, "--overwrite", "--no-content", "--json");
 
         text.ExitCode.Should().Be(ToolExitCode.Success);
         text.Output.Should().Contain("\nLost:\n  streamData              ", "the stream the file cut short is a fault of its structure, which the analysis still reads")
@@ -430,7 +430,7 @@ public class ToolCommandTests
             .And.Contain("\nLeft alone:\n  needsRebuild            file.header-offset  ")
             .And.EndWith("\n\nThe file still has faults the repair could not mend.\n");
 
-        using var json = JsonDocument.Parse(ToolRun.Of("repair", Corpus.PathOf("documents/damaged/invoice-junk-prefix.pdf"), "-o", output, "--json").Output);
+        using var json = JsonDocument.Parse(ToolRun.Of("repair", Corpus.PathOf("documents/damaged/invoice-junk-prefix.pdf"), "-o", output, "--overwrite", "--json").Output);
         var left = json.RootElement.GetProperty("leftAlone")[0];
         left.GetProperty("reason").GetString().Should().Be("needsRebuild");
         left.GetProperty("ruleId").GetString().Should().Be("file.header-offset");
@@ -448,7 +448,7 @@ public class ToolCommandTests
         ToolRun.Of("repair", Corpus.PathOf("vendor/opf-format-corpus/distiller7-pscript5-census-housing-units-2005.pdf"), "-o", output)
             .ExitCode.Should().Be(ToolExitCode.Findings);
 
-        var run = ToolRun.Of("repair", Corpus.PathOf("documents/damaged/pdfmaker707-word-va-esig-developer-guide-zeroed-block.pdf"), "-o", output, "--json");
+        var run = ToolRun.Of("repair", Corpus.PathOf("documents/damaged/pdfmaker707-word-va-esig-developer-guide-zeroed-block.pdf"), "-o", output, "--overwrite", "--json");
         using var json = JsonDocument.Parse(run.Output);
         var diagnostic = json.RootElement.GetProperty("diagnostics")[0];
         diagnostic.GetProperty("severity").GetString().Should().Be("warning");

@@ -31,7 +31,7 @@ internal sealed class CollateCommand(IDocumentOpener opener, Func<PdfAssemblyOpt
     public string Synopsis => "collate -o OUT IN[:PAGES]...";
 
     /// <inheritdoc/>
-    public IReadOnlyList<ToolOption> Options { get; } = [Output, By, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
+    public IReadOnlyList<ToolOption> Options { get; } = [Output, OutputFile.Overwrite, By, AssemblyParts.Links, ToolOption.KeepUnusedResources, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -43,6 +43,7 @@ internal sealed class CollateCommand(IDocumentOpener opener, Func<PdfAssemblyOpt
 
         var output = arguments.Required(Output);
         var order = arguments.Value(By.Name) is { } by ? OrderOf(by) : PdfPageOrder.Collate();
+        var links = AssemblyParts.LinksOf(arguments);
         var inputs = AssemblyParts.Named(arguments.Positionals);
 
         // The assembler refuses it as it analyzes: named here, before any part is read.
@@ -52,14 +53,16 @@ internal sealed class CollateCommand(IDocumentOpener opener, Func<PdfAssemblyOpt
         }
 
         var unbounded = arguments.Has(ToolOption.NoLimits.Name);
+        using var file = OutputFile.For(output, arguments, console, [.. inputs.Select(part => part.Path)]);
         var parts = AssemblyParts.From(inputs, opener, unbounded);
         var assembler = assemblers(new PdfAssemblyOptions
         {
             PageOrder = order,
+            PieceLinks = links,
             ReaderOptions = DocumentOpener.ReaderOptions(unbounded),
-            SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = arguments.Has(AllowInvalidating.Name) },
+            SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = arguments.Has(AllowInvalidating.Name), PruneResources = !arguments.Has(ToolOption.KeepUnusedResources.Name) },
         });
-        var result = assembler.WriteFile(assembler.AnalyzeParts(parts, cancellationToken), output, cancellationToken);
+        var result = assembler.WriteFile(assembler.AnalyzeParts(parts, cancellationToken), file, cancellationToken);
 
         if (arguments.Has(ToolOption.Json.Name))
         {

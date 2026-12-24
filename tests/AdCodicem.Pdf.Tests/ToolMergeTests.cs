@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using AdCodicem.Pdf.Cli;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -98,7 +99,7 @@ public class ToolMergeTests
         var again = ToolRun.WriteFile(directory, bytes, "again.pdf");
 
         var json = ToolRun.Of("merge", "-o", output, five, broken, again, "--json");
-        var text = ToolRun.Of("merge", "-o", output, five, broken, again);
+        var text = ToolRun.Of("merge", "-o", output, "--overwrite", five, broken, again);
 
         var assembler = new PdfAssembler();
         var parts = new[] { PdfAssemblyPart.FromFile(five), PdfAssemblyPart.FromFile(broken), PdfAssemblyPart.FromFile(again) };
@@ -265,7 +266,7 @@ public class ToolMergeTests
         File.WriteAllText(output, "before");
         var application = new ToolApplication([new MergeCommand(new DocumentOpener(), _ => new FailingAssembler())]);
 
-        var run = ToolRun.Of(application, "merge", "-o", output, five, two);
+        var run = ToolRun.Of(application, "merge", "-o", output, "--overwrite", five, two);
 
         run.ExitCode.Should().Be(ToolExitCode.OutputFailed);
         File.ReadAllText(output).Should().Be("before");
@@ -295,5 +296,68 @@ public class ToolMergeTests
 
         public ValueTask<PdfOperationReport> WriteAsync(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("The tool writes synchronously.");
+    }
+
+    [Theory]
+    [InlineData("merge")]
+    [InlineData("collate")]
+    public void A_link_to_another_part_leads_into_the_document_unless_it_is_kept(string verb)
+    {
+        using var directory = new TempDirectory();
+        var a = ToolPagesTests.Write(directory, "a.pdf",
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 800] /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A << /S /GoToR /F (b.pdf) /D [1 /Fit] >> >>",
+        ]);
+        var b = ToolPagesTests.Write(directory, "b.pdf", ToolPagesTests.FivePages);
+        var output = Path.Combine(directory.Path, "out.pdf");
+
+        Made().Should().Be(1);
+        Made("--links", "internal").Should().Be(1);
+        Made("--links", "keep").Should().Be(0);
+
+        var refused = ToolRun.Of(verb, "-o", output, "--overwrite", a, b, "--links", "drop");
+        refused.ExitCode.Should().Be(ToolExitCode.Usage);
+        refused.Error.Should().Contain("Invalid value 'drop' of --links: internal or keep.");
+
+        int Made(params string[] options)
+        {
+            var run = ToolRun.Of([verb, "-o", output, "--overwrite", a, b, "--json", .. options]);
+            run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+            using var json = JsonDocument.Parse(run.Output);
+            return json.RootElement.GetProperty("report").EnumerateArray().Count(entry => entry.GetProperty("code").GetString() == "link.made-internal");
+        }
+    }
+
+    [Theory]
+    [InlineData("merge", ":1")]
+    [InlineData("collate", ":1")]
+    [InlineData("split", "")]
+    public void What_the_pages_taken_do_not_use_is_left_behind_unless_it_is_kept(string verb, string pages)
+    {
+        using var directory = new TempDirectory();
+        var input = ToolPagesTests.Write(directory, "in.pdf",
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /Resources << /Font << /F1 5 0 R >> >> >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 800] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 800] >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        ]);
+
+        KeepsTheFont().Should().BeFalse();
+        KeepsTheFont("--keep-unused-resources").Should().BeTrue();
+
+        bool KeepsTheFont(params string[] options)
+        {
+            var output = Path.Combine(directory.Path, verb == "split" ? $"out{options.Length}" : "out.pdf");
+            string[] own = verb == "split" ? ["--by", "count=1", "--name", "{index}"] : ["--overwrite"];
+            var run = ToolRun.Of([verb, input + pages, "-o", output, .. own, .. options]);
+            run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+            using var document = new PdfReader().Open(verb == "split" ? Directory.GetFiles(output)[0] : output);
+            return document.Pages[(PdfPageIndex)0].Resources.GetDictionary(PdfName.Get("Font")).GetDictionary(PdfName.Get("F1")) is not null;
+        }
     }
 }

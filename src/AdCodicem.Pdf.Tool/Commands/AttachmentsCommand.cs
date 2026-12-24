@@ -37,7 +37,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
 
     private static readonly ToolOption[] AddOptions = [Key, Rename, Mime, Description, Relationship, Page, PdfA];
 
-    private static readonly ToolOption[] EditOptions = [Incremental, AllowInvalidating];
+    private static readonly ToolOption[] EditOptions = [OutputFile.Overwrite, Incremental, AllowInvalidating];
 
     private static readonly string[] ReservedNames =
     [
@@ -57,7 +57,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
 
     /// <inheritdoc/>
     public IReadOnlyList<ToolOption> Options { get; } =
-        [Output, Key, Rename, Mime, Description, Relationship, Page, PdfA, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
+        [Output, OutputFile.Overwrite, Key, Rename, Mime, Description, Relationship, Page, PdfA, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -352,14 +352,9 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         var output = arguments.Required(Output);
 
         // The document may be written over itself, as an edit; a file to attach may not be lost to it.
-        if (action == AttachmentAction.Add && !OutputFile.SameFile(input, output))
+        if (action == AttachmentAction.Add && !OutputFile.SameFile(input, output) && rest.Any(path => OutputFile.SameFile(path, output)))
         {
-            if (rest.Any(path => OutputFile.SameFile(path, output)))
-            {
-                throw new ToolUsageException($"{output}: is a file to attach, which the document would replace.");
-            }
-
-            OutputFile.RefuseAnotherFile(output);
+            throw new ToolUsageException($"{output}: is a file to attach, which the document would replace.");
         }
 
         var specs = action == AttachmentAction.Add ? Specs(rest, arguments) : [];
@@ -368,7 +363,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
             Mode = arguments.Has(Incremental.Name) ? PdfSaveMode.Incremental : PdfSaveMode.FullRewrite,
             AllowInvalidatingSignatures = arguments.Has(AllowInvalidating.Name),
         };
-        var file = new OutputFile(input, output);
+        using var file = OutputFile.For(output, arguments, console, input);
         EditResult result;
 
         using (var document = opener.Open(input, allowEncrypted: false, arguments.Has(ToolOption.NoLimits.Name)))

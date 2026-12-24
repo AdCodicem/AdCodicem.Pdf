@@ -47,7 +47,7 @@ internal sealed class OutlineCommand(IDocumentOpener opener) : IToolCommand
     public string Synopsis => "outline FILE export [-o OUT] | import JSON -o OUT";
 
     /// <inheritdoc/>
-    public IReadOnlyList<ToolOption> Options { get; } = [Output, Incremental, AllowInvalidating, NoLimits, ToolOption.Json];
+    public IReadOnlyList<ToolOption> Options { get; } = [Output, OutputFile.Overwrite, Incremental, AllowInvalidating, NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -95,17 +95,23 @@ internal sealed class OutlineCommand(IDocumentOpener opener) : IToolCommand
     {
         var output = arguments.Value(Output.Name);
 
+        if (output is null && arguments.Has(OutputFile.Overwrite.Name))
+        {
+            throw new ToolUsageException($"Option '{OutputFile.Overwrite.Name}' goes with {Output.Name} only.");
+        }
+
         // The JSON of a PDF's bookmarks is no edit of it: written over it, the document would be lost.
         if (output is not null && OutputFile.SameFile(input, output))
         {
             throw new ToolUsageException($"{output}: is the document itself, which the JSON of its bookmarks would replace.");
         }
 
+        using var file = output is null ? null : OutputFile.For(output, arguments, console);
         using var document = opener.Open(input, allowEncrypted: false, arguments.Has(ToolOption.NoLimits.Name));
         var outline = document.Outline;
         var labels = document.Pages.Labels;
 
-        if (output is null)
+        if (file is null)
         {
             console.Out.Flush();
             WriteOutline(console.OutputStream, outline, labels);
@@ -115,11 +121,12 @@ internal sealed class OutlineCommand(IDocumentOpener opener) : IToolCommand
             return ToolExitCode.Success;
         }
 
-        var bytes = new OutputFile(output, beside: true).Write(stream =>
+        var bytes = file.Write(stream =>
         {
             WriteOutline(stream, outline, labels);
             return stream.Length;
         });
+        file.Commit();
 
         if (arguments.Has(ToolOption.Json.Name))
         {
@@ -133,7 +140,7 @@ internal sealed class OutlineCommand(IDocumentOpener opener) : IToolCommand
         }
         else
         {
-            console.Out.WriteLine($"Exported {Count(outline)} into {output.Printable()}: {bytes} bytes.");
+            console.Out.WriteLine($"Exported {Count(outline)} into {file.Output.Printable()}: {bytes} bytes.");
             console.Out.WriteDiagnosticLines(document.Diagnostics);
         }
 
@@ -156,7 +163,7 @@ internal sealed class OutlineCommand(IDocumentOpener opener) : IToolCommand
             Mode = arguments.Has(Incremental.Name) ? PdfSaveMode.Incremental : PdfSaveMode.FullRewrite,
             AllowInvalidatingSignatures = arguments.Has(AllowInvalidating.Name),
         };
-        var file = new OutputFile(input, output);
+        using var file = OutputFile.For(output, arguments, console, input);
         PdfSaveResult saved;
 
         using (var document = opener.Open(input, allowEncrypted: false, unbounded))

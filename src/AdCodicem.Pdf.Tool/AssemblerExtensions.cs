@@ -28,15 +28,18 @@ internal static class AssemblerExtensions
         }
 
         /// <summary>
-        /// Writes the document <paramref name="plan"/> makes to a file beside <paramref name="output"/>, moved into its place once
-        /// whole.
+        /// Writes the document <paramref name="plan"/> makes to <paramref name="output"/>, and puts it in its place once whole.
         /// </summary>
-        /// <exception cref="ToolOutputException">The file cannot be written; <paramref name="output"/> is left as it was.</exception>
-        public AssemblyResult WriteFile(IPdfAssemblyPlan plan, string output, CancellationToken cancellationToken) =>
-            new OutputFile(output, beside: true).Write(stream =>
+        /// <exception cref="ToolOutputException">The output cannot be written.</exception>
+        public AssemblyResult WriteFile(IPdfAssemblyPlan plan, OutputFile output, CancellationToken cancellationToken)
+        {
+            var result = output.Write(stream =>
             {
                 var report = assembler.Write(plan, stream, cancellationToken: cancellationToken);
                 return new AssemblyResult(plan, stream.Length, report);
             });
+            output.Commit();
+            return result;
+        }
     }
 }

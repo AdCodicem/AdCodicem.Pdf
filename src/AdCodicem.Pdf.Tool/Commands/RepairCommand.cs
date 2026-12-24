@@ -32,7 +32,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
     public string Synopsis => "repair IN -o OUT";
 
     /// <inheritdoc/>
-    public IReadOnlyList<ToolOption> Options { get; } = [Output, Mode, AllowInvalidating, NoContent, ToolOption.NoLimits, ToolOption.Json];
+    public IReadOnlyList<ToolOption> Options { get; } = [Output, OutputFile.Overwrite, Mode, AllowInvalidating, NoContent, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -46,7 +46,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
             IncludeContentRules = !arguments.Has(NoContent.Name),
         };
 
-        var file = new OutputFile(input, output);
+        using var file = OutputFile.For(output, arguments, console, input);
         PdfRepairReport report;
 
         using (var document = opener.Open(input, allowEncrypted: false, arguments.Has(ToolOption.NoLimits.Name)))
@@ -92,15 +92,13 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
     {
         try
         {
-            return repairer.Apply(plan, file.WritePath, cancellationToken: cancellationToken);
+            return file.Write(
+                path => repairer.Apply(plan, path, cancellationToken: cancellationToken),
+                stream => repairer.Apply(plan, stream, cancellationToken: cancellationToken));
         }
         catch (PdfEncryptedException exception)
         {
             throw new ToolInputException($"{input}: the document is encrypted, which this version cannot write back.", exception);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PdfWriteException)
-        {
-            throw new ToolOutputException($"{file.Output}: {exception.WithoutParameter()}", exception);
         }
         // A conservative repair, an update, that must number an object of its own where the input names the last number there
         // is: a rebuild numbers the objects again. The tool repairs from no callback, so no other save or read can be running.

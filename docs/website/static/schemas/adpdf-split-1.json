@@ -49,6 +49,18 @@
         {
           "type": "object",
           "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "description": "PdfSplitStrategy.BySeparator(): after each page blank by its content.",
+              "const": "blank"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
             "kind",
             "level"
           ],
@@ -58,6 +70,23 @@
             },
             "level": {
               "description": "PdfOutlineSplitStrategy.Level: the level of the bookmarks that start parts, 1 for the top ones.",
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "maxBytes"
+          ],
+          "properties": {
+            "kind": {
+              "const": "size"
+            },
+            "maxBytes": {
+              "description": "PdfSizeSplitStrategy.MaxPartLength: how many bytes a part's file has at most, unless it is of one page.",
               "type": "integer",
               "minimum": 1
             }

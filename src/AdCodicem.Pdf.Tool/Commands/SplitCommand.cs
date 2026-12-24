@@ -18,13 +18,15 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
     private const string CountPrefix = "count=";
     private const string OutlinePrefix = "outline=";
     private const string RangesPrefix = "ranges=";
+    private const string SizePrefix = "size=";
 
     private static readonly ToolOption By =
-        new("--by", "Where a part starts: count=N, every N pages; labels, where the style or the prefix of the page labels changes; outline, at each top bookmark, or outline=N, at each of level N; or 'ranges=1-3;4-z', a part for each selection of pages.", "STRATEGY");
+        new("--by", "Where a part starts: count=N, every N pages; labels, where the style or the prefix of the page labels changes; outline, at each top bookmark, or outline=N, at each of level N; size=32MB, before a part's file is longer than that, a page longer by itself making a longer part; blank, after each blank page, which is left out; or 'ranges=1-3;4-z', a part for each selection of pages.", "STRATEGY");
     private static readonly ToolOption Output = new("--output", "The folder to write the parts in, made if missing, or a zip archive where OUT ends in .zip. No file is replaced.", "OUT", "-o");
     private static readonly ToolOption FileNames = new("--name", "The names of the parts, of {index}, {title} and {label}; {index}-{title} by default.", "PATTERN");
     private static readonly ToolOption FrontMatter =
         new("--front-matter", "With --by outline, where the pages before the first bookmark go: own, a part of their own, the default, or first, the first bookmark's part.", "PART");
+    private static readonly ToolOption KeepSeparators = new("--keep-separators", "With --by blank, keep the blank pages: each opens the part that follows it, or ends the last.");
     private static readonly ToolOption Links =
         new("--links", "What a link to a page of another part becomes: remote, the default, which opens that part's file, kept beside, or drop, removed.", "POLICY");
     private static readonly ToolOption Attachments = new("--attachments", "Which parts carry the document's attached files: first, the default, every or none.", "PARTS");
@@ -43,7 +45,7 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
 
     /// <inheritdoc/>
     public IReadOnlyList<ToolOption> Options { get; } =
-        [By, Output, FileNames, FrontMatter, Links, Attachments, AllowInvalidating, DryRun, ToolOption.NoLimits, ToolOption.Json];
+        [By, Output, FileNames, FrontMatter, KeepSeparators, Links, Attachments, ToolOption.KeepUnusedResources, AllowInvalidating, DryRun, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -52,6 +54,8 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
         var strategy = StrategyOf(arguments.Required(By));
         var output = arguments.Has(DryRun.Name) ? null : arguments.Required(Output);
         var splitter = splitters(OptionsOf(arguments, strategy));
+        // A pipe or a device holds one file: the archive. Opened last, as a pipe waits for its reader.
+        using var piped = output is null ? null : OutputFile.Streamed(output, console);
         using var document = opener.Open(input, allowEncrypted: false, arguments.Has(ToolOption.NoLimits.Name));
 
         // The splitter refuses such a selection as it analyzes, by its part's number: named here as the command line wrote it. A document
@@ -65,7 +69,7 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
         }
 
         var plan = Analyze(splitter, document, input, cancellationToken);
-        var result = output is null ? null : Write(splitter, plan, input, output, cancellationToken);
+        var result = output is null ? null : piped is null ? Write(splitter, plan, input, output, cancellationToken) : Write(splitter, plan, input, piped, cancellationToken);
 
         if (arguments.Has(ToolOption.Json.Name))
         {
@@ -86,6 +90,11 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
             throw new ToolUsageException($"{FrontMatter.Name} takes {By.Name} outline: only a split by bookmark has front matter.");
         }
 
+        if (arguments.Has(KeepSeparators.Name) && strategy is not PdfSeparatorSplitStrategy)
+        {
+            throw new ToolUsageException($"{KeepSeparators.Name} takes {By.Name} blank: no other split has separators.");
+        }
+
         var options = new PdfSplitOptions
         {
             Strategy = strategy,
@@ -95,6 +104,7 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
                 "first" => PdfSplitFrontMatter.FirstPart,
                 var value => throw new ToolUsageException($"Invalid value '{value.Printable()}' of {FrontMatter.Name}: own or first."),
             },
+            Separators = arguments.Has(KeepSeparators.Name) ? PdfSplitSeparators.Keep : PdfSplitSeparators.Drop,
             CrossPartLinks = arguments.Value(Links.Name) switch
             {
                 null or "remote" => PdfCrossPartLinks.Remote,
@@ -108,7 +118,7 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
                 "none" => PdfSplitAttachments.None,
                 var value => throw new ToolUsageException($"Invalid value '{value.Printable()}' of {Attachments.Name}: first, every or none."),
             },
-            SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = arguments.Has(AllowInvalidating.Name) },
+            SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = arguments.Has(AllowInvalidating.Name), PruneResources = !arguments.Has(ToolOption.KeepUnusedResources.Name) },
         };
 
         if (arguments.Value(FileNames.Name) is not { } pattern)
@@ -133,6 +143,11 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
             return PdfSplitStrategy.ByLabels();
         }
 
+        if (value == "blank")
+        {
+            return PdfSplitStrategy.BySeparator();
+        }
+
         if (value == "outline")
         {
             return PdfSplitStrategy.ByOutline();
@@ -148,15 +163,45 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
             return PdfSplitStrategy.ByOutline(level);
         }
 
+        if (value.StartsWith(SizePrefix, StringComparison.Ordinal))
+        {
+            return LengthOf(value.AsSpan(SizePrefix.Length)) is { } length
+                ? PdfSplitStrategy.BySize(length)
+                : throw new ToolUsageException($"Invalid size '{value[SizePrefix.Length..].Printable()}': a number of bytes from 1, or of KB, MB or GB, as in size=32MB.");
+        }
+
         return value.StartsWith(RangesPrefix, StringComparison.Ordinal)
             ? PdfSplitStrategy.ByRanges([.. Selections(value[RangesPrefix.Length..]).Select(PageSelections.Parse)])
-            : throw new ToolUsageException($"Invalid strategy '{value.Printable()}': count=N or outline=N, N from 1, outline, labels, or ranges=PAGES;PAGES...");
+            : throw new ToolUsageException($"Invalid strategy '{value.Printable()}': count=N or outline=N, N from 1, outline, labels, size=32MB, blank, or ranges=PAGES;PAGES...");
 
         int? NumberAfter(string prefix) =>
             value.StartsWith(prefix, StringComparison.Ordinal)
             && int.TryParse(value.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0
                 ? number
                 : null;
+    }
+
+    /// <summary>
+    /// Reads a size: a whole number of bytes, or of KB, MB or GB of a thousand, a million and a billion bytes, the shorter reading
+    /// of a unit some count by 1,024, so that a part of 10 MB is taken by whoever takes 10 MB. Null when it is none, or 0.
+    /// </summary>
+    private static long? LengthOf(ReadOnlySpan<char> text)
+    {
+        var unit = 1L;
+
+        foreach (var (suffix, bytes) in (ReadOnlySpan<(string, long)>)[("KB", 1_000), ("MB", 1_000_000), ("GB", 1_000_000_000)])
+        {
+            if (text.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                text = text[..^suffix.Length];
+                unit = bytes;
+                break;
+            }
+        }
+
+        return long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 && number <= long.MaxValue / unit
+            ? number * unit
+            : null;
     }
 
     /// <summary>Cuts <paramref name="text"/> at its semicolons, but for one a backslash gives as it is, in a label or a title.</summary>
@@ -195,6 +240,20 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
         catch (IOException exception)
         {
             throw new ToolInputException($"{input}: {exception.Message}", exception);
+        }
+    }
+
+    private static PdfSplitResult Write(IPdfSplitter splitter, IPdfSplitPlan plan, string input, StreamedOutput output, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = output.Write(stream => splitter.Write(plan, PdfSplitOutput.ToZip(stream), cancellationToken: cancellationToken));
+            output.Commit();
+            return result;
+        }
+        catch (PdfLimitExceededException exception)
+        {
+            throw new ToolInputException($"{input}: {ToolApplication.ForTheTool(exception)}", exception);
         }
     }
 
@@ -293,6 +352,14 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
             case PdfOutlineSplitStrategy outline:
                 writer.WriteString("kind", "outline");
                 writer.WriteNumber("level", outline.Level);
+                break;
+            case PdfSizeSplitStrategy size:
+                writer.WriteString("kind", "size");
+                writer.WriteNumber("maxBytes", size.MaxPartLength);
+                break;
+            // StrategyOf gives no separator but a blank page.
+            case PdfSeparatorSplitStrategy:
+                writer.WriteString("kind", "blank");
                 break;
             case PdfRangeSplitStrategy ranges:
                 writer.WriteString("kind", "ranges");

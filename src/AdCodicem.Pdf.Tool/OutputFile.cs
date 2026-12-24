@@ -1,110 +1,163 @@
+using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
+using Microsoft.Win32.SafeHandles;
 
 namespace AdCodicem.Pdf.Cli;
 
 /// <summary>
-/// Where a verb that writes a file puts it. The library will not replace the file a document reads while it holds it
-/// open: an output that is the input is written beside it, under a hidden name, and moved over it by
-/// <see cref="Commit"/> once the document is closed. A verb that writes the stream itself has every output written
-/// beside, so that a failure halfway leaves no truncated file in its place.
+/// Where a verb that writes one file puts it: a file, written beside its place and moved into it once whole
+/// (<see cref="ReplacedOutput"/>), or a pipe, a device or a descriptor of the process, which is written into
+/// (<see cref="StreamedOutput"/>). Disposed without <see cref="Commit"/>, it leaves no file.
 /// </summary>
-internal sealed class OutputFile
+internal abstract class OutputFile(string output) : IDisposable
 {
+    /// <summary>Every such verb's <c>--overwrite</c>.</summary>
+    public static ToolOption Overwrite { get; } = new("--overwrite", "Replace OUT where it is a file that exists; an input of the verb needs no asking.");
+
     /// <summary>How many links a path is followed through: what Linux follows before it refuses a path.</summary>
     private const int MaxLinks = 40;
 
-    /// <summary>Places <paramref name="output"/>, the file a verb writes from <paramref name="input"/>.</summary>
-    public OutputFile(string input, string output)
-        : this(output, SameFile(input, output))
-    {
-    }
+    /// <summary>What the caller named.</summary>
+    public string Output { get; } = output;
 
-    /// <summary>Places <paramref name="output"/>, written beside its place when <paramref name="beside"/> is set.</summary>
-    /// <exception cref="ToolUsageException"><paramref name="output"/> names a folder: a root, a path ending in a separator, or one that exists.</exception>
-    public OutputFile(string output, bool beside)
-    {
-        // A root, a path ending in a separator, in . or .., or a folder that exists: no file to write there, nor a name to
-        // write beside — newname/. would otherwise write newname.
-        if (Path.GetFileName(output) is "" or "." or ".." || Directory.Exists(output))
-        {
-            throw new ToolUsageException($"{output}: names a folder, not a file to write.");
-        }
-
-        Output = output;
-        InPlace = beside;
-        // The output's name is not in it: with more around it, one as long as a name may be would be refused.
-        WritePath = beside
-            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, $".adpdf.{Path.GetRandomFileName()}")
-            : output;
-    }
-
-    /// <summary>The file the caller named.</summary>
-    public string Output { get; }
-
-    /// <summary>Whether the output is written beside its place, then moved into it.</summary>
-    public bool InPlace { get; }
-
-    /// <summary>The file the library writes: the output, or a file beside it.</summary>
-    public string WritePath { get; }
+    /// <summary>Where a save holds what is too long for memory.</summary>
+    public abstract string TemporaryDirectory { get; }
 
     /// <summary>
-    /// Writes the output through <paramref name="write"/>, and moves it into its place once whole; whatever stops it, no file is left
-    /// beside the output, which is as it was.
+    /// Places <paramref name="output"/>. A file that exists is refused unless it is one of <paramref name="inputs"/>, an edit
+    /// in place, or <paramref name="arguments"/> hold <see cref="Overwrite"/>. Where it is the standard output, what
+    /// <paramref name="console"/> reports goes to the standard error from now on. A named pipe is opened here, which waits for
+    /// its reader.
     /// </summary>
-    /// <exception cref="ToolOutputException">The file cannot be written.</exception>
-    public TResult Write<TResult>(Func<Stream, TResult> write)
+    /// <exception cref="ToolUsageException"><paramref name="output"/> names a folder, a block device, or a file it may not replace.</exception>
+    /// <exception cref="ToolOutputException">What is there cannot be opened to be written.</exception>
+    public static OutputFile For(string output, ToolArguments arguments, ToolConsole console, params ReadOnlySpan<string> inputs)
     {
-        TResult result;
+        if (Streamed(output, console) is { } streamed)
+        {
+            return streamed;
+        }
 
+        ReplacedOutput.RefuseFolder(output);
+        var overwrite = arguments.Has(Overwrite.Name);
+
+        foreach (var input in inputs)
+        {
+            overwrite = overwrite || SameFile(input, output);
+        }
+
+        // A link to nothing exists too: .NET says so of an entry of the folder, which the document would replace.
+        return overwrite || !File.Exists(output)
+            ? new ReplacedOutput(output, overwrite)
+            : throw new ToolUsageException($"{output}: exists. Pass {Overwrite.Name} to replace it, or name another file after -o.");
+    }
+
+    /// <summary>
+    /// Opens <paramref name="output"/> where it is no file of a folder but a descriptor, a pipe or a device, and gives null
+    /// otherwise.
+    /// </summary>
+    /// <exception cref="ToolUsageException"><paramref name="output"/> names a block device.</exception>
+    /// <exception cref="ToolOutputException">What is there cannot be opened to be written.</exception>
+    public static StreamedOutput? Streamed(string output, ToolConsole console)
+    {
         try
         {
-            using var stream = new FileStream(WritePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            result = write(stream);
-        }
-        catch (Exception exception)
-        {
-            Discard();
+            var descriptor = DescriptorOf(output);
 
-            // .NET on Linux throws an ArgumentOutOfRangeException for a file longer than its file system holds.
-            if (exception is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException or NotSupportedException or PdfWriteException)
+            if (descriptor is { } number && !IsInherited(number))
             {
-                throw new ToolOutputException($"{Output}: {exception.WithoutParameter()}", exception);
+                throw new ToolOutputException($"{output}: no such descriptor is open.");
             }
 
-            throw;
-        }
+            // Windows refuses to write beside a pipe or a device, before anything is lost.
+            if (descriptor is null && (OperatingSystem.IsWindows() || !IsPerhapsNoFile(output)))
+            {
+                return null;
+            }
 
-        Commit();
-        return result;
+            // Opened once, and kept: a reader that waits at a named pipe is let go when the first writer closes it.
+            var stream = descriptor switch
+            {
+                1 => console.TakeOutput(),
+                { } other => Of(other),
+                null => new FileStream(output, FileMode.Open, FileAccess.Write, FileShare.ReadWrite, bufferSize: 1),
+            };
+            var type = stream is FileStream file ? file.SafeFileHandle.Type : FileHandleType.Unknown;
+
+            // An empty file is one to replace; the shell opened a descriptor's to be written into.
+            if (descriptor is null && type == FileHandleType.RegularFile)
+            {
+                stream.Dispose();
+                return null;
+            }
+
+            // A document written over a disk is nobody's intent.
+            if (type == FileHandleType.BlockDevice)
+            {
+                stream.Dispose();
+                throw new ToolUsageException($"{output}: is a block device, which the document would overwrite.");
+            }
+
+            return new StreamedOutput(output, stream);
+        }
+        // A link that leads nowhere: an entry of its folder, as a file is.
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            throw new ToolOutputException($"{output}: {exception.WithoutParameter()}", exception);
+        }
     }
 
-    /// <summary>Deletes the file written beside the output, after a failure; the output is left as it was.</summary>
-    public void Discard()
+    /// <summary>
+    /// The descriptor numbered <paramref name="descriptor"/> as a stream, which leaves it open: written from where it stands, not
+    /// reopened, so that a file the shell opened to append to is appended to.
+    /// </summary>
+    public static FileStream Of(int descriptor) => new(new SafeFileHandle(descriptor, ownsHandle: false), FileAccess.Write, bufferSize: 1);
+
+    /// <summary>Writes the output through <paramref name="write"/>, which the stream tells its length to; <see cref="Commit"/> puts it in its place.</summary>
+    /// <exception cref="ToolOutputException">The output cannot be written.</exception>
+    public TResult Write<TResult>(Func<Stream, TResult> write)
     {
-        // The failure being reported may be that the directory is missing: what was not written is not deleted.
-        if (InPlace && File.Exists(WritePath))
+        return Guarded(() =>
         {
-            File.Delete(WritePath);
-        }
+            using var stream = Open();
+            var result = write(stream);
+            stream.Flush();
+            return result;
+        });
     }
 
-    /// <summary>Moves the file written beside the output into its place, once the input is closed.</summary>
-    /// <exception cref="ToolOutputException">The move failed; the file written is deleted.</exception>
-    public void Commit()
-    {
-        if (!InPlace)
-        {
-            return;
-        }
+    /// <summary>
+    /// Writes the output through <paramref name="toPath"/> where it is a file, and through <paramref name="toStream"/> otherwise:
+    /// for what the library writes in less memory to a path.
+    /// </summary>
+    /// <exception cref="ToolOutputException">The output cannot be written.</exception>
+    public abstract TResult Write<TResult>(Func<string, TResult> toPath, Func<Stream, TResult> toStream);
 
+    /// <summary>Puts what was written in its place, once every input is closed.</summary>
+    /// <exception cref="ToolOutputException">It cannot be put there; what is there is left as it was.</exception>
+    public abstract void Commit();
+
+    /// <inheritdoc/>
+    public abstract void Dispose();
+
+    /// <summary>Opens the stream the output is written to, once, and closes.</summary>
+    protected abstract Stream Open();
+
+    /// <summary>Runs <paramref name="write"/>, what stops the output turned into the exit code's exception.</summary>
+    protected TResult Guarded<TResult>(Func<TResult> write)
+    {
         try
         {
-            File.Move(WritePath, Output, overwrite: true);
+            return write();
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        // .NET on Linux throws an ArgumentOutOfRangeException for a file longer than its file system holds.
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PdfWriteException)
         {
-            File.Delete(WritePath);
-            throw new ToolOutputException($"{Output}: {exception.Message}", exception);
+            throw new ToolOutputException($"{Output}: {exception.WithoutParameter()}", exception);
         }
     }
 
@@ -118,44 +171,81 @@ internal sealed class OutputFile
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     /// <summary>
-    /// Refuses to write a PDF over a file that is none (<see cref="IsAnotherFile"/>), <paramref name="remedy"/> saying how to
-    /// write the command line: a shell that expands <c>-o *.jpg</c> names the first file as the output, and as none to read.
+    /// Whether <paramref name="path"/> may be a pipe or a device: it is there and tells no length, as they do and an empty file
+    /// does. .NET tells the three apart once opened alone.
     /// </summary>
-    /// <exception cref="ToolUsageException">There is such a file.</exception>
-    internal static void RefuseAnotherFile(string path, string remedy = "Name the PDF file to write after -o.")
+    private static bool IsPerhapsNoFile(string path)
     {
-        if (IsAnotherFile(path))
+        // Asked first: the target of what is not there is an exception.
+        if (!File.Exists(path))
         {
-            throw new ToolUsageException($"{path}: exists and does not read as a PDF file, which the document would replace. {remedy}");
+            return false;
         }
+
+        var file = new FileInfo(path);
+        file = file.ResolveLinkTarget(returnFinalTarget: true) as FileInfo ?? file;
+        // What a descriptor of another process is tied to has a name that leads nowhere.
+        return file is { Exists: false } or { Length: 0 };
     }
 
     /// <summary>
-    /// Whether <paramref name="path"/> is a file that holds something, and no PDF header where a reader looks for one, in its first
-    /// 1,024 bytes: an image of any format, supported or not, or any file to attach. One that cannot be read counts as such, since replacing a file
-    /// asks no right on it.
+    /// The number of the descriptor of this process <paramref name="path"/> names, whatever it is tied to, or null:
+    /// <c>/dev/stdout</c>, <c>/dev/fd/3</c>, or what a shell gives for <c>&gt;(command)</c>. Windows has no such name.
     /// </summary>
-    private static bool IsAnotherFile(string path)
+    private static int? DescriptorOf(string path)
     {
-        try
+        if (OperatingSystem.IsWindows())
         {
-            if (new FileInfo(path) is not { Exists: true, Length: > 0 })
-            {
-                return false;
-            }
-
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            Span<byte> start = stackalloc byte[1024];
-            return start[..file.ReadAtLeast(start, start.Length, throwOnEndOfStream: false)].IndexOf("%PDF-"u8) < 0;
+            return null;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+
+        var followed = Followed(path, toDescriptor: true);
+        return IsDescriptor(followed) ? int.Parse(Path.GetFileName(followed.AsSpan()), NumberStyles.None, CultureInfo.InvariantCulture) : null;
+    }
+
+    /// <summary>Whether <paramref name="path"/>, but for its last name its links followed, is where the system lists this process's descriptors.</summary>
+    private static bool IsDescriptor(string path) =>
+        int.TryParse(Path.GetFileName(path.AsSpan()), NumberStyles.None, CultureInfo.InvariantCulture, out _)
+        && Path.GetDirectoryName(path) is { } folder
+        && (folder == "/dev/fd"
+            // /proc/self/fd, or, of one of its threads, /proc/self/task/12/fd.
+            || (folder.EndsWith("/fd", StringComparison.Ordinal) && folder.StartsWith(string.Create(CultureInfo.InvariantCulture, $"/proc/{Environment.ProcessId}/"), StringComparison.Ordinal)));
+
+    /// <summary>
+    /// Whether <paramref name="descriptor"/> was given to the process: .NET opens its own, each closed in what the process would
+    /// run, and takes the first numbers free, the standard output's where that was closed. Only Linux says so.
+    /// </summary>
+    private static bool IsInherited(int descriptor)
+    {
+        const int CloseOnExec = 0x80000;
+        var path = string.Create(CultureInfo.InvariantCulture, $"/proc/self/fdinfo/{descriptor}");
+
+        if (!OperatingSystem.IsLinux())
         {
             return true;
         }
+
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        foreach (var line in File.ReadLines(path))
+        {
+            if (line.StartsWith("flags:", StringComparison.Ordinal))
+            {
+                return (Convert.ToInt32(line["flags:".Length..].Trim(), 8) & CloseOnExec) == 0;
+            }
+        }
+
+        return true;
     }
 
-    /// <summary>Gives the full path of <paramref name="path"/> with its links followed: <see cref="MaxLinks"/> at most, since links can turn in a circle.</summary>
-    private static string Followed(string path)
+    /// <summary>
+    /// Gives the full path of <paramref name="path"/> with its links followed: <see cref="MaxLinks"/> at most, since links can turn in
+    /// a circle; and, <paramref name="toDescriptor"/> set, no further than a descriptor, which is a link to what it is tied to.
+    /// </summary>
+    private static string Followed(string path, bool toDescriptor = false)
     {
         var rest = Path.GetFullPath(path);
         var followed = Path.GetPathRoot(rest)!;
@@ -168,7 +258,7 @@ internal sealed class OutputFile
             var next = Path.Combine(followed, end < 0 ? rest : rest[..end]);
             rest = end < 0 ? string.Empty : rest[(end + 1)..];
 
-            if (links < MaxLinks && LinkTarget(next) is { } target)
+            if (links < MaxLinks && !(toDescriptor && IsDescriptor(next)) && LinkTarget(next) is { } target)
             {
                 // The target may hold links of its own: it is walked from its root.
                 links++;

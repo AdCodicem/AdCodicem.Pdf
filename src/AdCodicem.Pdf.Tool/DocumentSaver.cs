@@ -1,4 +1,3 @@
-using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Cli;
@@ -13,11 +12,8 @@ internal static class DocumentSaver
     {
         try
         {
-            return document.Save(file.WritePath, options, cancellationToken: cancellationToken);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PdfWriteException)
-        {
-            throw new ToolOutputException($"{file.Output}: {exception.WithoutParameter()}", exception);
+            var saved = options with { TemporaryDirectory = file.TemporaryDirectory };
+            return file.Write(stream => document.Save(stream, saved, cancellationToken: cancellationToken));
         }
         // An update that must number an object of its own where the input names the last number there is: a full rewrite
         // numbers the objects again. The tool saves from no callback, so no other save or read can be running.
