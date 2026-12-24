@@ -156,6 +156,8 @@ public class PageLengthsTests
         { "第{index}部", string.Empty }, // Written in UTF-16, in hexadecimal.
         { "{label}", "報" }, // One name alone is.
         { "{label}", new string('(', 30) }, // Each escaped.
+        { "{index}{label}{label}{label}{label}" + new string('x', 33) + "Ω", new string('L', 41) }, // Nor does the longest number.
+        { "CON", string.Empty }, // Which Windows reserves.
         { "{title}" + new string('é', 93) + "中", string.Empty }, // The longest title leaves no room for the last character, a shorter one does.
     };
 
@@ -166,10 +168,18 @@ public class PageLengthsTests
         // The last page has the longest number.
         const int count = 120;
         var labels = new PdfPageLabels([new PdfPageLabelRange((PdfPageIndex)0, PdfPageLabelStyle.None, first), new PdfPageLabelRange((PdfPageIndex)1, PdfPageLabelStyle.Decimal)]);
-        var names = new SplitFileNames(pattern, count);
-        var written = Enumerable.Range(0, count).Select(page => names.Give(page, SplitPages.Numbered(page, page + 1).Title, SplitFileNames.LabelOf(labels, page)).Name);
 
-        var longest = LongestFileName.Of(pattern, count, labels);
+        // Whether the document makes three parts, forty or a part a page.
+        var written = new[] { 3, 40, count }.SelectMany(parts =>
+        {
+            var names = new SplitFileNames(pattern, parts);
+            return Enumerable.Range(0, parts).Select(part => names.Give(part, SplitPages.Numbered(part, part + 1).Title, SplitFileNames.LabelOf(labels, part)).Name);
+        });
+
+        var looked = 0;
+        var longest = LongestFileName.Of(pattern, count, labels, () => looked++);
+
+        looked.Should().Be(count, "the work stops where it is canceled");
 
         longest.For(0).Should().HaveLength(longest.For(99).Length).And.NotBe(longest.For(99)).And.Be(longest.For(0));
         written.Select(Written).Max().Should().BeLessThanOrEqualTo(Written(longest.For(0)));

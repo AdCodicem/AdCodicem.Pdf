@@ -12,13 +12,13 @@ namespace AdCodicem.Pdf.Documents;
 internal sealed class SplitFileNames(string pattern, int count)
 {
     /// <summary>The extension every name ends with.</summary>
-    private const string Extension = ".pdf";
+    internal const string Extension = ".pdf";
 
     /// <summary>
     /// The most bytes a name takes in UTF-8, its extension apart: with it and a collision's suffix, under the 255 of the
     /// common file systems, which Windows counts in UTF-16 units, never more.
     /// </summary>
-    private const int MaxName = 200;
+    internal const int MaxName = 200;
 
     /// <summary>The most bytes a title takes in a name, so that what the pattern sets after it stays.</summary>
     private const int MaxTitle = 120;
@@ -49,11 +49,7 @@ internal sealed class SplitFileNames(string pattern, int count)
     {
         var number = (index + 1).ToString(_digits, CultureInfo.InvariantCulture);
         var asked = FileNamePattern.Expand(pattern, number, title, label, nameof(pattern));
-        var given = FileNamePattern.Expand(pattern, number, Cut(Clean(title), MaxTitle), Cut(Clean(label), MaxLabel), nameof(pattern));
-
-        // The pattern's own text is checked for what no name may hold, but not for what it ends with, nor for its composition.
-        // It is composed before it is cut: composing may make a text longer.
-        var name = Trim(Cut(given.Normalize(NormalizationForm.FormC), MaxName));
+        var name = Trim(Cut(Uncut(pattern, number, title, label), MaxName));
 
         if (name.Length == 0)
         {
@@ -71,6 +67,14 @@ internal sealed class SplitFileNames(string pattern, int count)
 
         return (name + Extension, !string.Equals(name, asked, StringComparison.Ordinal));
     }
+
+    /// <summary>Gives the name <paramref name="pattern"/> makes, before it is cut to <see cref="MaxName"/> bytes and told apart from the others.</summary>
+    /// <remarks>
+    /// The pattern's own text is checked for what no name may hold, but not for what it ends with, nor for its composition. It is
+    /// composed before it is cut: composing may make a text longer.
+    /// </remarks>
+    public static string Uncut(string pattern, string number, string title, string label) =>
+        FileNamePattern.Expand(pattern, number, Cut(Clean(title), MaxTitle), Cut(Clean(label), MaxLabel), nameof(pattern)).Normalize(NormalizationForm.FormC);
 
     private string Suffixed(string name)
     {

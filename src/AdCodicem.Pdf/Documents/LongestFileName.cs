@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
@@ -12,29 +13,31 @@ internal sealed class LongestFileName(int length)
 {
     /// <summary>
     /// Finds how long the longest name <paramref name="pattern"/> gives a part of a document of <paramref name="count"/> pages
-    /// may be, written: a little longer than any where names are cut, never shorter.
+    /// may be, written: never shorter than any, and a few characters longer.
     /// </summary>
     /// <param name="pattern">The pattern (<see cref="FileNamePattern"/>).</param>
     /// <param name="count">How many pages the document has, which it has no more parts than.</param>
     /// <param name="labels">The labels of the pages.</param>
-    public static LongestFileName Of(string pattern, int count, PdfPageLabels labels)
+    /// <param name="check">Called for each page: throws where the work is to stop.</param>
+    public static LongestFileName Of(string pattern, int count, PdfPageLabels labels, Action check)
     {
-        // Given to as many parts as there can be, so that names alike take the longest suffix they may.
-        var names = new SplitFileNames(pattern, count);
-        var untitled = new SplitFileNames(pattern, count);
+        var number = count.ToString(CultureInfo.InvariantCulture);
         var title = SplitPages.Numbered(count - 2, count).Title;
         var (longest, escaped, wide) = (0, 0, false);
 
         for (var page = 0; page < count; page++)
         {
-            // Of the text a name is cut to, the longest title leaves the most characters, and none leaves the most of the
-            // pattern and the label, whose characters say how it is written.
-            var label = SplitFileNames.LabelOf(labels, page);
-            longest = Math.Max(longest, names.Give(count - 1, title, label).Name.Length);
-            var bare = untitled.Give(count - 1, string.Empty, label).Name;
-            escaped = Math.Max(escaped, bare.AsSpan().Count('(') + bare.AsSpan().Count(')'));
-            wide |= PdfString.FromText(bare).IsHexadecimal;
+            check();
+
+            // Before it is cut: what a cut takes away from this name, it may leave to a part of a shorter number or title.
+            var name = SplitFileNames.Uncut(pattern, number, title, SplitFileNames.LabelOf(labels, page));
+            longest = Math.Max(longest, Math.Min(SplitFileNames.MaxName, name.Length));
+            escaped = Math.Max(escaped, name.AsSpan().Count('(') + name.AsSpan().Count(')'));
+            wide |= PdfString.FromText(name).IsHexadecimal;
         }
+
+        // A name may be told apart by an underscore before it, a device's, or by a dash and a number after it.
+        longest += 2 + number.Length + SplitFileNames.Extension.Length;
 
         // In UTF-16 with its mark, two digits a byte, where a character is not in PDFDocEncoding; else a byte a character.
         return new LongestFileName(wide ? 2 * (2 + (2 * longest)) : longest + escaped);

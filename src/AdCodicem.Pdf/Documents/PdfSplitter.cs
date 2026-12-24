@@ -549,7 +549,7 @@ public sealed class PdfSplitter : IPdfSplitter
                 work.Start(document);
             }
 
-            return (targets, LongestFileName.Of(Options.FileNames, document.Pages.Count, document.Pages.Labels));
+            return (targets, LongestFileName.Of(Options.FileNames, document.Pages.Count, document.Pages.Labels, Check));
         }
 
         void Check()
