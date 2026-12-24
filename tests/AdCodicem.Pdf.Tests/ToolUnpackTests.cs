@@ -121,6 +121,44 @@ public class ToolUnpackTests
             .And.NotContain("PdfUnpackOptions").And.NotContain("PdfCoverPagePolicy");
     }
 
+    [Theory]
+    [InlineData("The member gives no page: Too much. Raise PdfReaderLimits.MaxDecodedStreamLength to read past it: it stays attached.", "The member gives no page: Too much. Run with --no-limits to read past it: it stays attached.")]
+    [InlineData("The member decodes to more than PdfReaderLimits.MaxDecodedStreamLength admits: it stays attached.", "The member decodes to more than the reader's limits admit, which --no-limits lifts: it stays attached.")]
+    [InlineData("Certified: voided, as PdfCertifiedPartPolicy.Insist allowed.", "Certified: voided.")]
+    [InlineData("The member \"Raise PdfReaderLimits.\" stays attached.", "The member \"Raise PdfReaderLimits.\" stays attached.")]
+    [InlineData("Raise PdfReaderLimits.", "Raise PdfReaderLimits.")]
+    public void An_entry_that_names_the_librarys_options_is_worded_for_the_tool(string message, string worded)
+    {
+        using var directory = new TempDirectory();
+        var application = new ToolApplication([new UnpackCommand(new DocumentOpener(), options => new Reporting(options, message))]);
+
+        var run = ToolRun.Of(application, "unpack", Portfolio, "-o", Path.Combine(directory.Path, "volume.pdf"), "--json");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var json = JsonDocument.Parse(run.Output);
+        json.RootElement.GetProperty("report")[0].GetProperty("message").GetString().Should().Be(worded);
+    }
+
+    [Theory]
+    [InlineData("alias/portfolio.pdf")]
+    [InlineData("real/link.pdf")]
+    public void The_portfolio_is_never_replaced_through_a_link(string output)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows lets only some users make a link.");
+        using var directory = new TempDirectory();
+        var real = Directory.CreateDirectory(Path.Combine(directory.Path, "real")).FullName;
+        var input = Path.Combine(real, "portfolio.pdf");
+        File.Copy(Portfolio, input);
+        var before = File.ReadAllBytes(input);
+        Directory.CreateSymbolicLink(Path.Combine(directory.Path, "alias"), "real");
+        File.CreateSymbolicLink(Path.Combine(real, "link.pdf"), "portfolio.pdf");
+
+        var run = ToolRun.Of("unpack", input, "-o", Path.Combine(directory.Path, output));
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        File.ReadAllBytes(input).Should().Equal(before);
+    }
+
     [Fact]
     public void A_title_field_the_portfolio_lacks_is_refused_with_those_it_has()
     {
@@ -169,6 +207,7 @@ public class ToolUnpackTests
     [Theory]
     [InlineData(typeof(IOException), ToolExitCode.OutputFailed)]
     [InlineData(typeof(UnauthorizedAccessException), ToolExitCode.OutputFailed)]
+    [InlineData(typeof(ArgumentOutOfRangeException), ToolExitCode.OutputFailed)]
     [InlineData(typeof(ArgumentException), ToolExitCode.Unreadable)]
     [InlineData(typeof(Diagnostics.PdfFormatException), ToolExitCode.Unreadable)]
     internal void What_stops_the_analysis_ends_with_its_code_and_names_the_file(Type failure, ToolExitCode code)
@@ -179,7 +218,7 @@ public class ToolUnpackTests
         var run = ToolRun.Of(application, "unpack", Portfolio, "--dry-run");
 
         run.ExitCode.Should().Be(code);
-        run.Error.Should().StartWith($"adpdf: {Portfolio}: ").And.EndWith("It failed.\n");
+        run.Error.Should().StartWith($"adpdf: {Portfolio}: ").And.Contain(failure == typeof(ArgumentOutOfRangeException) ? "decoded to a temporary file: Specified argument" : "It failed.").And.NotContain("(Parameter");
     }
 
     [Theory]
@@ -192,6 +231,21 @@ public class ToolUnpackTests
 
         run.ExitCode.Should().Be(ToolExitCode.Usage);
         run.Error.Should().StartWith($"adpdf: {message}\n");
+    }
+
+    /// <summary>Unpacks, and reports one entry of the message given.</summary>
+    private sealed class Reporting(PdfUnpackOptions options, string message) : IPdfUnpacker
+    {
+        private readonly PdfUnpacker _unpacker = new(options);
+
+        public PdfUnpackOptions Options => options;
+
+        public IPdfUnpackPlan Analyze(IPdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) => _unpacker.Analyze(document, progress, cancellationToken);
+
+        public PdfOperationReport Write(IPdfUnpackPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
+            new([new PdfOperationEntry(PdfOperationCode.PortfolioMemberUnreadable, message)]);
+
+        public ValueTask<PdfOperationReport> WriteAsync(IPdfUnpackPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class Failing(PdfUnpackOptions options, Exception failure) : IPdfUnpacker

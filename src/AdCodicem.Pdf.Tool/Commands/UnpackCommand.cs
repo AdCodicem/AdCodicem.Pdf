@@ -77,7 +77,7 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
             : new OutputFile(output, beside: true).Write(stream =>
             {
                 var report = unpacker.Write(plan, stream, cancellationToken: cancellationToken);
-                return new Volume(stream.Length, report, [.. report.Entries.Select(entry => entry with { Message = ForTheTool(entry.Message, unbounded) })]);
+                return new Volume(stream.Length, report, [.. report.Entries.Select(entry => ForTheTool(entry, unbounded))]);
             });
 
         if (arguments.Has(ToolOption.Json.Name))
@@ -125,22 +125,26 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
         {
             throw new ToolInputException($"{input}: {ToolApplication.ForTheTool(exception)}", exception);
         }
-        catch (ArgumentException exception)
+        // .NET on Linux throws an ArgumentOutOfRangeException for a file longer than its file system holds.
+        catch (ArgumentException exception) when (exception is not ArgumentOutOfRangeException)
         {
             throw new ToolInputException($"{input}: {exception.WithoutParameter()}", exception);
         }
         // The document is open: what fails now is a compressed member decoded to a scratch file.
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
         {
-            throw new ToolOutputException($"{input}: a member could not be read, or decoded to a temporary file: {exception.Message}", exception);
+            throw new ToolOutputException($"{input}: a member could not be read, or decoded to a temporary file: {(exception is ArgumentException tooLong ? tooLong.WithoutParameter() : exception.Message)}", exception);
         }
     }
 
     /// <summary>
-    /// Gives a report's <paramref name="message"/> with the members of the library's options it names turned into the tool's
+    /// Gives <paramref name="entry"/>, its message with the members of the library's options it names turned into the tool's
     /// options; a remedy already taken is left out.
     /// </summary>
-    private static string ForTheTool(string message, bool unbounded)
+    private static PdfOperationEntry ForTheTool(PdfOperationEntry entry, bool unbounded) =>
+        ToolApplication.ForTheTool(entry with { Message = Worded(entry.Message, unbounded) });
+
+    private static string Worded(string message, bool unbounded)
     {
         var raise = message.LastIndexOf($" Raise {nameof(PdfUnpackOptions)}.", StringComparison.Ordinal);
 
@@ -149,10 +153,20 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
             return unbounded ? message[..raise] : $"{message[..raise]} Run with {NoLimits.Name} to unpack past it, for a file you trust.";
         }
 
+        // The reader's own remedy, quoted in the middle of the sentence that says why a member gives no page.
+        const string Lead = "Raise PdfReaderLimits.";
+        const string End = " to read past it";
+
+        if (message.IndexOf(Lead, StringComparison.Ordinal) is var start and >= 0
+            && message.IndexOf(' ', start + Lead.Length) is var name and >= 0
+            && message.AsSpan(name).StartsWith(End))
+        {
+            message = $"{message[..start]}Run with {NoLimits.Name}{message[name..]}";
+        }
+
         return message
             .Replace($"{nameof(PdfCoverPagePolicy)}.{nameof(PdfCoverPagePolicy.Keep)} keeps", $"{KeepCoverPages.Name} keeps", StringComparison.Ordinal)
-            .Replace($"{nameof(PdfReaderLimits)}.{nameof(PdfReaderLimits.MaxDecodedStreamLength)} admits", $"the reader's limits admit, which {NoLimits.Name} lifts", StringComparison.Ordinal)
-            .Replace($", as {nameof(PdfCertifiedPartPolicy)}.{nameof(PdfCertifiedPartPolicy.Insist)} allowed", string.Empty, StringComparison.Ordinal);
+            .Replace($"{nameof(PdfReaderLimits)}.{nameof(PdfReaderLimits.MaxDecodedStreamLength)} admits", $"the reader's limits admit, which {NoLimits.Name} lifts", StringComparison.Ordinal);
     }
 
     private static void WriteText(TextWriter writer, IPdfUnpackPlan plan, string? output, Volume? written)

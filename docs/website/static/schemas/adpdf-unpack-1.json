@@ -150,7 +150,7 @@
             "type": "string"
           },
           "folder": {
-            "description": "The name of the folder that holds it; absent for one in no folder.",
+            "description": "The name of the folder that holds it, without those of the folders that hold that one; absent for one in no folder.",
             "type": "string"
           },
           "outcome": {
