@@ -536,7 +536,7 @@ public class TiffRewriteTests
 
         opened.Should().OnlyContain(count => count == 1);
 
-        ImageData Counted(int i) => ImageComputedData.OfSamples(new SampleRows(1, 1, 8), 1, _ =>
+        ImageData Counted(int i) => ImageComputedData.OfSamples(new SampleRows(1, 1, 8), 1, new ImagePieces(new ImagePieceBudget(PdfLimitGuard.Default)), _ =>
         {
             opened[i]++;
             return new MemoryStream([1]);

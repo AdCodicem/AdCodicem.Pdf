@@ -273,6 +273,45 @@ public class TiffPageTests
         ImagePage.Content(made.Page).Should().Be("q 72 0 0 12 0 24 cm /Im0 Do Q\nq 72 0 0 12 0 12 cm /Im1 Do Q\nq 72 0 0 12 0 0 cm /Im0 Do Q");
     }
 
+    [Theory]
+    [InlineData(4, 1, 1)] // Copied as they are.
+    [InlineData(4, 1, 2)] // The bits of their bytes reversed.
+    [InlineData(1, 8, 1)] // Compressed.
+    public void Strips_exchanged_between_the_analysis_and_the_write_are_refused(int compression, int bits, int order)
+    {
+        var current = Strips(compression, bits, order, 0, 1);
+        var assembler = new PdfAssembler();
+        var plan = assembler.Analyze([PdfAssemblyPart.FromImage(() => new MemoryStream(current))]);
+
+        _ = assembler.Write(plan, new MemoryStream());
+        current = Strips(compression, bits, order, 1, 0);
+
+        FluentActions.Invoking(() => assembler.Write(plan, new MemoryStream())).Should().Throw<ArgumentException>().WithMessage("*not the one analyzed*");
+    }
+
+    [Theory]
+    [InlineData(4, 1, 1)]
+    [InlineData(4, 1, 2)]
+    [InlineData(1, 8, 1)]
+    public void Strips_two_files_hold_in_another_order_are_written_once(int compression, int bits, int order)
+    {
+        PdfAssemblyPart Part(int first, int second) => PdfAssemblyPart.FromImage(() => new MemoryStream(Strips(compression, bits, order, first, second)));
+
+        using var made = ImagePage.Of([Part(0, 1), Part(0, 1), Part(1, 0)]);
+
+        made.Document.Pages.SelectMany(page => page.Resources!.GetDictionary(PdfName.XObject)!.Select(entry => entry.Value.Resolve())).Distinct().Should().HaveCount(2);
+    }
+
+    /// <summary>A frame of 8 by 2 in two strips of one row and one length, which its directory names in the order given.</summary>
+    private static byte[] Strips(int compression, int bits, int order, int first, int second)
+    {
+        var file = new TiffFile();
+        var at = file.Put([.. Enumerable.Range(1, 16).Select(value => (byte)value)]);
+        return file.Directory(Fields(
+            file, Shorts(Width, 8), Shorts(Height, 2), Shorts(Bits, bits), Shorts(Compression, compression), Shorts(266, order), Shorts(RowsPerStrip, 1),
+            Longs(StripOffsets, at + (8 * first), at + (8 * second)), Longs(StripByteCounts, 8, 8))).ToArray();
+    }
+
     [Fact]
     public void A_strip_two_frames_read_otherwise_is_not_shared()
     {
