@@ -59,6 +59,7 @@ catalogs; an entry's `Part` is then the index of the document it concerns among 
 
 | Code | Raised when |
 |---|---|
+| `assembly.page-counts-uneven` | The parts an assembly collates give different numbers of pages: those left over follow the others; one entry, giving the counts, with no `Part` ([`PageCountsUneven`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PageCountsUneven)) |
 | `assembly.output-intent-conflict` | Two parts give an output intent of one subtype with different profiles: the base's is kept, the other left out ([`OutputIntentConflict`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutputIntentConflict)) |
 | `assembly.usage-rights-removed` | A part grants usage rights, which no merge keeps valid ([`UsageRightsRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_UsageRightsRemoved)) |
 | `assembly.document-action-dropped` | A part other than the base has document actions: the base's alone are kept ([`DocumentActionDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_DocumentActionDropped)) |
@@ -101,6 +102,20 @@ unsigned, and copies a certified document's only when
 | `assembly.signature-material-dropped` | The catalog's `/DSS` or `/Legal` belonged to signatures no longer carried, and was left out ([`SignatureMaterialDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SignatureMaterialDropped)) |
 | `assembly.portfolio-cover-only` | A part was a portfolio: its cover pages are carried, its members not unpacked ([`PortfolioCoverOnly`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioCoverOnly)) |
 
+## Codes an outline reports
+
+An outline put in a document ([`SetOutline`](api/AdCodicem.Pdf.Documents.IPdfDocument.md#AdCodicem_Pdf_Documents_IPdfDocument_SetOutline_AdCodicem_Pdf_Documents_PdfOutline_)),
+given to an assembly ([`PdfAssemblyOptions.Outline`](api/AdCodicem.Pdf.Documents.PdfAssemblyOptions.md#AdCodicem_Pdf_Documents_PdfAssemblyOptions_Outline))
+or read from JSON ([`PdfOutline.FromJson`](api/AdCodicem.Pdf.Documents.PdfOutline.md)) reports what of it could not be kept.
+An entry gives the object where the item was read from the document it is put back in. Each `SetOutline` adds its own entries.
+
+| Code | Raised when |
+|---|---|
+| `outline.action-dropped` | An item ran an action its new place cannot hold: the item stays, without a target; one entry per item ([`OutlineActionDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutlineActionDropped)) |
+| `outline.action-shortened` | An item's action held more than where it led, which went; one entry per item ([`OutlineActionShortened`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutlineActionShortened)) |
+| `outline.structure-dropped` | Items named an element of the logical structure of the document they came from, which their new place does not have, or no longer has; one entry per outline, counting them ([`OutlineStructureDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutlineStructureDropped)) |
+| `outline.cut` | The outline was made from one whose reading stopped at a limit of the reader, `MaxOutlineLength` or `MaxObjectStreamDecodePasses`: the items past it are not written ([`OutlineCut`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutlineCut)) |
+
 ## Codes a merge's logical structure reports
 
 A copy of pages, from one document or from several, carries the logical structure of each tagged part, as
@@ -115,3 +130,23 @@ A copy of pages, from one document or from several, carries the logical structur
 | `assembly.structure-type-renamed` | A structure type meant another thing in an earlier part, or was a standard type the part remapped, and was renamed ([`StructureTypeRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureTypeRenamed)) |
 | `assembly.structure-class-renamed` | An attribute class meant another thing in an earlier part, and was renamed ([`StructureClassRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureClassRenamed)) |
 | `assembly.structure-id-renamed` | A structure element's identifier was held already by an earlier part, and was renamed, with the table headers naming it ([`StructureIdRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureIdRenamed)) |
+
+## Codes an image made a page reports
+
+A part made of an image (`PdfAssemblyPart.FromImage`) and an image inserted in a document (`InsertImage`) report what the page
+could not take from the file, or took otherwise. The page index is the page's in the document an assembly writes, or the one
+`InsertImage` gave it, which later edits do not move. In an assembly's report these entries come first. [Make pages of images](../guides/images-to-pdf.md) says how to choose.
+
+| Code | Raised when |
+|---|---|
+| `image.scaled-down` | The image's true size was larger than an A4 sheet, and the page was scaled down to it, its proportions kept; the message gives both sizes ([`ImageScaledDown`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageScaledDown)) |
+| `image.resolution-assumed` | The file states no resolution, or one that is zero, below 10 or above 20,000 dots an inch: the page was sized with `PdfImagePageOptions.FallbackResolution` ([`ImageResolutionAssumed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageResolutionAssumed)) |
+| `image.page-size-limited` | The page was past 14,400 units on a side, and was given a `/UserUnit`, which raises the version to PDF 1.6; or it was below 3 units on a side, and was widened to them ([`ImagePageSizeLimited`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImagePageSizeLimited)) |
+| `image.color-profile-ignored` | The file's ICC profile lacks a piece, is damaged or describes colors of another kind: the image has the device color space of its components ([`ImageColorProfileIgnored`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageColorProfileIgnored)) |
+| `image.color-assumed` | The file does not say what its colors are, as a raw JPEG 2000 codestream does not: they were read as gray, RGB or CMYK by their count ([`ImageColorAssumed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageColorAssumed)) |
+| `image.extensions-carried` | A JPEG 2000 file uses features past the baseline: it was carried unchanged, and a reader may not show it ([`ImageExtensionsCarried`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageExtensionsCarried)) |
+| `image.data-truncated` | The file ends before its image does: what it holds was carried. A JPEG file or a raw codestream is told only where its metadata is stripped, its data not being read otherwise. A PNG file is told by its chunks, and by its data where the image was encoded otherwise: the samples missing from data that is cut, or that no longer decodes, are then zero: black, transparent where each pixel has an opacity, or the first color of the palette ([`ImageDataTruncated`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageDataTruncated)) |
+| `image.metadata-stripped` | Metadata was left out of the image's stream, as `PdfImageMetadataPolicy.Strip` asks, or, for a PNG file, whatever the policy; the message counts the bytes ([`ImageMetadataStripped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageMetadataStripped)) |
+| `image.rewritten` | PDF cannot hold the image as its file encodes it: it was encoded otherwise, without loss, as `PdfImagePageOptions.AllowLosslessRewrites` lets it; the message says why ([`ImageRewritten`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageRewritten)) |
+| `image.frames-skipped` | Frames of the file are on no page, such as those of an animated PNG file, whose default image is its page ([`ImageFramesSkipped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageFramesSkipped)) |
+| `image.calibration-ignored` | A PNG file says what its colors are by a gamma, chromaticities or code points, which were not carried: the image has the color space of its ICC profile, or else the device color space of its components ([`ImageCalibrationIgnored`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImageCalibrationIgnored)) |

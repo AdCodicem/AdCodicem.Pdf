@@ -26,9 +26,9 @@
             "minLength": 1
           },
           "pages": {
-            "description": "The pages the part gives, as the command line writes them after IN: page numbers from 1, z for the last, a-b for a range, backward when b comes before a, separated by commas. Every page, in order, when left out.",
+            "description": "The pages the part gives, as the command line writes them after IN: page numbers from 1, z for the last, r2 for the second from the end, a-b for a range, backward when b comes before a, label: and a page label, :odd or :even after an item, ! before one to take its pages out, separated by commas (https://adcodicem.github.io/AdCodicem.Pdf/docs/reference/page-selection). Every page, in order, when left out.",
             "type": "string",
-            "pattern": "^(z|0*[1-9][0-9]*)(-(z|0*[1-9][0-9]*))?(,(z|0*[1-9][0-9]*)(-(z|0*[1-9][0-9]*))?)*$"
+            "pattern": "^((z|r?0*[1-9][0-9]*)(-(z|r?0*[1-9][0-9]*))?(:odd|:even)?|label:([^,\\\\]|\\\\.)+)(,!?((z|r?0*[1-9][0-9]*)(-(z|r?0*[1-9][0-9]*))?(:odd|:even)?|label:([^,\\\\]|\\\\.)+))*$"
           },
           "title": {
             "description": "PdfAssemblyPartOptions.Title: the bookmark the part's outline goes under, the /T of its structure's Part element.",
@@ -85,6 +85,45 @@
         "nest",
         "keep",
         "drop"
+      ]
+    },
+    "pageOrder": {
+      "description": "PdfAssemblyOptions.PageOrder: sequential (the default), collate, a page of each part in turn, or duplex, the fronts then the backs of a scan, the backs from the last to the first; or an object giving the kind and what it takes.",
+      "oneOf": [
+        {
+          "enum": [
+            "sequential",
+            "collate",
+            "duplex"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "description": "Which PdfPageOrder it is.",
+              "enum": [
+                "sequential",
+                "collate",
+                "duplex"
+              ]
+            },
+            "groupSize": {
+              "description": "PdfCollatedPageOrder.GroupSize, for collate only: how many pages of a part come before the next part's turn; 1 when left out.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "reverseBacks": {
+              "description": "PdfDuplexPageOrder.ReverseBacks, for duplex only: whether the backs go from the last to the first; true when left out.",
+              "type": "boolean"
+            }
+          }
+        }
       ]
     },
     "pageLabels": {

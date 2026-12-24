@@ -46,7 +46,10 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// <param name="spec">The file.</param>
     /// <returns>The attachment, as the document now lists it.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="spec"/> is null.</exception>
-    /// <exception cref="ArgumentException">The key names an attachment already, and <see cref="PdfAttachmentSpec.Collision"/> refuses it.</exception>
+    /// <exception cref="ArgumentException">
+    /// The key names an attachment already, and <see cref="PdfAttachmentSpec.Collision"/> refuses it, or no PDF text string can
+    /// hold the description: nothing changed.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The document is read-only, or its trailer holds its catalog directly, where no edit can reach it: repair it first.
     /// </exception>
@@ -60,6 +63,35 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     PdfAttachment Add(PdfAttachmentSpec spec);
+
+    /// <summary>
+    /// Attaches files to the document in one edit, each as <see cref="Add(PdfAttachmentSpec)"/> attaches one: all of them, or
+    /// none where one is refused.
+    /// </summary>
+    /// <remarks>
+    /// An edit costs what the document already holds, so that files added one at a time cost the square of their number;
+    /// added together, they cost one edit. The files are read in their order, which decides the names
+    /// <see cref="PdfAttachmentCollision.Rename"/> gives: a key a file before it took is held already.
+    /// </remarks>
+    /// <param name="specs">The files, read once; none changes nothing.</param>
+    /// <returns>The attachments, in the order of <paramref name="specs"/>, as the document now lists them.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="specs"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// A specification is null, or its key names an attachment already, one of a file before it included, and its
+    /// <see cref="PdfAttachmentSpec.Collision"/> refuses it, or no PDF text string can hold a description: nothing changed.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document is read-only, or its trailer holds its catalog directly, where no edit can reach it: repair it first.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfConformanceException">
+    /// The document claims PDF/A, and a file breaks the claim, as <see cref="Add(PdfAttachmentSpec)"/> says: nothing changed.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// Reading the document's metadata for its PDF/A claim reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing changed.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    IReadOnlyList<PdfAttachment> AddRange(IEnumerable<PdfAttachmentSpec> specs);
 
     /// <summary>Associates a file with a page: in the page's <c>/AF</c>.</summary>
     /// <param name="page">The page.</param>

@@ -578,7 +578,7 @@ internal sealed class OutlineAssembly
         /// <summary>Gets or sets the title of a part's title item, which the caller gave.</summary>
         public string? Title { get; init; }
 
-        /// <summary>Gets or sets the page of the output a part's title item leads to; -1 for none.</summary>
+        /// <summary>Gets or sets the page a part's title item leads to, by its rank among those the parts give; -1 for none.</summary>
         public int FirstPage { get; init; } = -1;
 
         public bool Open { get; init; }

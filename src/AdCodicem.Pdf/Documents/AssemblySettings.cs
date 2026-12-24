@@ -66,6 +66,9 @@ internal sealed record AssemblySettings
     /// </summary>
     public PdfOpenAction? OpenAction { get; init; }
 
+    /// <summary>Gets the outline the output is written with, which replaces every part's; null to carry the parts'.</summary>
+    public PdfOutline? Outline { get; init; }
+
     /// <summary>
     /// Gets the document information the output is written with, which replaces the base's; null to carry the base's
     /// (<see cref="MetadataMerge"/>).

@@ -20,6 +20,9 @@ public sealed class PdfAssemblyOptionsBuilderTests() : OptionsBuilderTests<PdfAs
     new("KeepPageLabels", builder => builder.KeepPageLabels(), options => options with { PageLabels = PdfPageLabelPlan.Keep }),
     new("NumberContinuously", builder => builder.NumberContinuously(), options => options with { PageLabels = PdfPageLabelPlan.Continuous }),
     new("LabelPages", builder => builder.LabelPages(PdfPageLabels.None), options => options with { PageLabels = PdfPageLabelPlan.Explicit(PdfPageLabels.None) }),
+    new("FollowParts", builder => builder.FollowParts(), options => options with { PageOrder = PdfPageOrder.Sequential }),
+    new("CollateParts", builder => builder.CollateParts(2), options => options with { PageOrder = PdfPageOrder.Collate(2) }),
+    new("InterleaveBacks", builder => builder.InterleaveBacks(reversed: false), options => options with { PageOrder = PdfPageOrder.Duplex(reverseBacks: false) }),
     new("NumberEachPart", builder => builder.NumberEachPart(), options => options with { PageLabels = PdfPageLabelPlan.PerPart }),
     new("OpenWithOutlines", builder => builder.OpenWithOutlines(), options => options with { PageMode = PdfPageMode.UseOutlines }),
     new("OpenWithThumbnails", builder => builder.OpenWithThumbnails(), options => options with { PageMode = PdfPageMode.UseThumbs }),
@@ -37,6 +40,8 @@ public sealed class PdfAssemblyOptionsBuilderTests() : OptionsBuilderTests<PdfAs
     new("KeepPageLayout", builder => builder.KeepPageLayout(), options => options with { PageLayout = null }),
     new("OpenAt", builder => builder.OpenAt(new PdfDestination((PdfPageIndex)2)), options => options with { OpenAction = new PdfOpenAction(new PdfDestination((PdfPageIndex)2)) }),
     new("KeepOpenAction", builder => builder.KeepOpenAction(), options => options with { OpenAction = null }),
+    new("ReplaceOutline", builder => builder.ReplaceOutline(PdfOutline.Empty), options => options with { Outline = PdfOutline.Empty }),
+    new("CarryPartOutlines", builder => builder.ReplaceOutline(PdfOutline.Empty).CarryPartOutlines(), options => options with { Outline = null }),
     new("BaseOn", builder => builder.BaseOn(1), options => options with { BasePart = 1 }),
     new("ShareDuplicates", builder => builder.ShareDuplicates(), options => options with { Deduplicate = true }),
     new("KeepDuplicates", builder => builder.KeepDuplicates(), options => options with { Deduplicate = false }),
@@ -47,6 +52,13 @@ public sealed class PdfAssemblyOptionsBuilderTests() : OptionsBuilderTests<PdfAs
     new("ViewedWith", builder => builder.ViewedWith(viewer => viewer.HideToolbar()), options => options with { ViewerPreferences = (options.ViewerPreferences ?? new()) with { HideToolbar = true } }),
     new("KeepViewerPreferences", builder => builder.KeepViewerPreferences(), options => options with { ViewerPreferences = null }))
 {
+    [Fact]
+    public void The_backs_are_interleaved_from_the_last_and_the_parts_collated_a_page_at_a_time_by_default()
+    {
+        PdfAssemblyOptions.CreateBuilder().InterleaveBacks().Build().PageOrder.Should().Be(PdfPageOrder.Duplex());
+        PdfAssemblyOptions.CreateBuilder().CollateParts().Build().PageOrder.Should().Be(PdfPageOrder.Collate());
+    }
+
     protected override PdfAssemblyOptionsBuilder Create() => PdfAssemblyOptions.CreateBuilder();
 
     protected override PdfAssemblyOptions Defaults => PdfAssemblyOptions.Default;

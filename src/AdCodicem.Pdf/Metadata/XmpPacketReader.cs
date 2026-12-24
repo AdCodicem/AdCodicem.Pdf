@@ -316,12 +316,12 @@ internal static class XmpPacketReader
             (XmpValueForm.LanguageAlternative or XmpValueForm.OrderedArray, ReadForm.Container or ReadForm.Text) => true,
             _ => false,
         };
-        packet.Record(info.Property, readable ? value : null, new XmpSpan(start, end));
-
-        if (readable && form == ReadForm.Container)
-        {
-            packet.RecordItems(info.Property, info.Form == XmpValueForm.LanguageAlternative ? languages : null, itemCount);
-        }
+        packet.Record(
+            info.Property,
+            readable ? value : null,
+            new XmpSpan(start, end),
+            readable && info.Form == XmpValueForm.LanguageAlternative ? languages : null,
+            readable ? itemCount : 0);
     }
 
     /// <summary>Reads past the element the reader stands on, through its end tag: the reader is left on that end tag.</summary>

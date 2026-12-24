@@ -185,6 +185,40 @@ public sealed class PdfAssemblyOptionsBuilder
         return this;
     }
 
+    /// <summary>
+    /// Sets <see cref="PdfAssemblyOptions.PageOrder"/> to <see cref="PdfPageOrder.Sequential"/>: one part after the other.
+    /// </summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfAssemblyOptionsBuilder FollowParts()
+    {
+        _options = _options with { PageOrder = PdfPageOrder.Sequential };
+        return this;
+    }
+
+    /// <summary>
+    /// Sets <see cref="PdfAssemblyOptions.PageOrder"/> to a <see cref="PdfCollatedPageOrder"/>: pages of each part in turn.
+    /// </summary>
+    /// <param name="groupSize">How many pages of a part come before the next part's turn.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="groupSize"/> is less than 1.</exception>
+    public PdfAssemblyOptionsBuilder CollateParts(int groupSize = 1)
+    {
+        _options = _options with { PageOrder = PdfPageOrder.Collate(groupSize) };
+        return this;
+    }
+
+    /// <summary>
+    /// Sets <see cref="PdfAssemblyOptions.PageOrder"/> to a <see cref="PdfDuplexPageOrder"/>: each back behind its front, the
+    /// first part the fronts and the second the backs. <see cref="IPdfAssembler.Analyze"/> refuses any other number of parts.
+    /// </summary>
+    /// <param name="reversed">Whether the backs were scanned from the last sheet to the first: the default.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfAssemblyOptionsBuilder InterleaveBacks(bool reversed = true)
+    {
+        _options = _options with { PageOrder = PdfPageOrder.Duplex(reversed) };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfAssemblyOptions.PageMode"/> to <see cref="PdfPageMode.UseOutlines"/>.</summary>
     /// <returns>This builder, to chain another call.</returns>
     public PdfAssemblyOptionsBuilder OpenWithOutlines()
@@ -314,6 +348,25 @@ public sealed class PdfAssemblyOptionsBuilder
     public PdfAssemblyOptionsBuilder KeepOpenAction()
     {
         _options = _options with { OpenAction = null };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfAssemblyOptions.Outline"/>, in place of every part's.</summary>
+    /// <param name="outline">The outline, by the pages of the document written.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="outline"/> is null.</exception>
+    public PdfAssemblyOptionsBuilder ReplaceOutline(PdfOutline outline)
+    {
+        ArgumentNullException.ThrowIfNull(outline);
+        _options = _options with { Outline = outline };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfAssemblyOptions.Outline"/> back to null: each part's outline, where its <see cref="PdfAssemblyPartOptions.Outline"/> puts it.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfAssemblyOptionsBuilder CarryPartOutlines()
+    {
+        _options = _options with { Outline = null };
         return this;
     }
 

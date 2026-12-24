@@ -9,7 +9,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <summary>
 /// The merge of what leads into the pages (M06, *Destinations and outlines*): the named destinations of the catalog's
 /// <c>/Dests</c> and of its <c>/Dests</c> name tree, merged into one name tree; the outline, each part's placed as its options
-/// say (<see cref="OutlineAssembly"/>); and the base's open action, or the caller's (<see cref="AssemblySettings.OpenAction"/>).
+/// say (<see cref="OutlineAssembly"/>), or the caller's in place of them all (<see cref="OwnOutline"/>); and the base's open action, or the caller's (<see cref="AssemblySettings.OpenAction"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -51,6 +51,12 @@ internal sealed class DestinationsMerge : CatalogMerge
     private readonly List<(PdfString Key, PdfObject Value)> _tree = [];
     private readonly OutlineAssembly _outlines = new();
     private bool _given;
+
+    /// <summary>The caller's outline, which the document is written with in place of the parts'; null for theirs.</summary>
+    private OwnOutline? _own;
+
+    /// <summary>The key each named destination of the output is written under, by the text it reads as; null until one is asked for.</summary>
+    private Dictionary<string, PdfString>? _keys;
 
     /// <summary>The first part of the base's document, read as the base is analyzed: its other parts carry the base's action.</summary>
     private int _baseOrigin = -1;
@@ -122,7 +128,11 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         _parts.Add((start, _candidates.Count));
 
-        _outlines.Analyze(part, map, output, _documents?.GetValueOrDefault(part.Origin));
+        if (output.Settings.Outline is null)
+        {
+            _outlines.Analyze(part, map, output, _documents?.GetValueOrDefault(part.Origin));
+        }
+
         DocumentRewriter.ThrowIfCut(document.Reader, cuts);
 
         // A part opened again for its copy is closed after its analysis: the map holds nothing of it until it is rebound.
@@ -191,7 +201,15 @@ internal sealed class DestinationsMerge : CatalogMerge
         {
             _given = true;
             Give(output);
-            _outlines.Link(output);
+
+            if (output.Settings.Outline is { } outline)
+            {
+                _own = new OwnOutline(outline, output);
+            }
+            else
+            {
+                _outlines.Link(output);
+            }
         }
 
         var map = _maps[part.Source.Index];
@@ -210,7 +228,10 @@ internal sealed class DestinationsMerge : CatalogMerge
     {
         var map = CollectNames(part);
 
-        foreach (var step in _outlines.Write(part, output))
+        // The caller's outline is written once, with the first part.
+        var items = _own is null ? _outlines.Write(part, output) : part.Source.Index == 0 ? _own.Write(output, KeyFor) : [];
+
+        foreach (var step in items)
         {
             yield return step;
         }
@@ -341,7 +362,7 @@ internal sealed class DestinationsMerge : CatalogMerge
             output.Names.Set(PdfName.Dests, PdfObjectCopier.Own(root));
         }
 
-        if (_outlines.WriteRoot(output) is { } outline)
+        if ((_own is null ? _outlines.WriteRoot(output) : _own.Root) is { } outline)
         {
             output.Catalog.Set(PdfName.Outlines, PdfObjectCopier.Own(outline));
         }
@@ -350,7 +371,7 @@ internal sealed class DestinationsMerge : CatalogMerge
         {
             // The assembler refused a page past the last before the write began (PdfAssembler.Own).
             Debug.Assert((int)given.Page < output.Tree.Count, "The caller's open action names a page written.");
-            output.Catalog.Set(OpenAction, OpenActionReader.Written(given, PdfObjectCopier.Own(output.Tree.Page(given.Page))));
+            output.Catalog.Set(OpenAction, OpenActionReader.Written(given, PdfObjectCopier.Own(output.Tree.PageAt(given.Page))));
         }
         else if (_openAction is { } openAction and not PdfNull)
         {
@@ -472,6 +493,23 @@ internal sealed class DestinationsMerge : CatalogMerge
         // The texts were needed only to give the keys: the write holds none of them from here on.
         _held.Clear();
         _held.TrimExcess();
+    }
+
+    /// <summary>Gives what names the destination whose name in the output reads as <paramref name="text"/>: its key, or the text for none.</summary>
+    private PdfString KeyFor(string text)
+    {
+        if (_keys is null)
+        {
+            _keys = new Dictionary<string, PdfString>(StringComparer.Ordinal);
+
+            foreach (var candidate in _candidates)
+            {
+                var key = candidate.WrittenKey ?? candidate.Key;
+                _ = _keys.TryAdd(NameKeys.TextOf(DestinationMap.Key(key)), key);
+            }
+        }
+
+        return _keys.TryGetValue(text, out var given) ? given : PdfString.FromText(text);
     }
 
     /// <summary>

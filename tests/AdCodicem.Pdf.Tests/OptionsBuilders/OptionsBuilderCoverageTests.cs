@@ -7,7 +7,7 @@ namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 public class OptionsBuilderCoverageTests
 {
     /// <summary>The records a caller sets a property of that are no options: add one here only where ADR 69 asks no builder.</summary>
-    private static readonly Type[] NoOptions = [typeof(PdfDestination)];
+    private static readonly Type[] NoOptions = [typeof(PdfDestination), typeof(PdfOutlineItem)];
 
     public static TheoryData<Type> OptionsRecords() =>
         new(new[] { typeof(IPdfDocument).Assembly, typeof(PdfDocument).Assembly }.SelectMany(assembly => assembly.GetExportedTypes())

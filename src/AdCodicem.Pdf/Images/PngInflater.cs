@@ -1,0 +1,177 @@
+using System.Buffers;
+using System.IO.Compression;
+using AdCodicem.Pdf.IO;
+
+namespace AdCodicem.Pdf.Images;
+
+/// <summary>
+/// Inflates the zlib data of a PNG file's chunks, forward, a block at a time: up to the byte its damage lies in, whatever the
+/// size of the reads the file is read by.
+/// </summary>
+/// <remarks>
+/// The zlib header is read here and the checksum after the data is not: a wrong one says that some byte changed, not which, and
+/// the samples are there. It is not reported, no more than for data copied as it is. Damage in the data is told by the
+/// platform's inflater with an exception, which loses what the same call had decoded: the data is then inflated again, a byte
+/// at a time from where that call began. A read that throws is this inflater's last: where the data was read to is not kept.
+/// </remarks>
+/// <param name="file">The image file, which this inflater does not own.</param>
+/// <param name="data">The compressed data, each piece in the file.</param>
+internal sealed class PngInflater(PdfFileSource file, ImagePieces data) : IDisposable
+{
+    private const int BlockLength = 32 * 1024;
+
+    private byte[] _block = ArrayPool<byte>.Shared.Rent(BlockLength);
+    private DeflateStream? _inflater;
+    private int _at;
+    private int _end;
+    private long _decoded;
+    private bool _ended;
+
+    /// <summary>Gives the next bytes the data decodes to, a part of <paramref name="buffer"/> at least; none once it ends, or is damaged.</summary>
+    /// <exception cref="IOException">The image file cannot be read.</exception>
+    public int Read(Span<byte> buffer)
+    {
+        if (!Fill())
+        {
+            return 0;
+        }
+
+        var count = Math.Min(buffer.Length, _end - _at);
+        _block.AsSpan(_at, count).CopyTo(buffer);
+        _at += count;
+        return count;
+    }
+
+    /// <summary>Goes past the next bytes the data decodes to, <paramref name="most"/> at most, and tells how many; none once it ends, or is damaged.</summary>
+    /// <exception cref="IOException">The image file cannot be read.</exception>
+    public int Skip(long most)
+    {
+        if (!Fill())
+        {
+            return 0;
+        }
+
+        var count = (int)Math.Min(most, _end - _at);
+        _at += count;
+        return count;
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (_block.Length > 0)
+        {
+            _inflater?.Dispose();
+            ArrayPool<byte>.Shared.Return(_block);
+            _block = [];
+            (_at, _end, _ended) = (0, 0, true);
+        }
+    }
+
+    /// <summary>Decodes the next block once the last is given, and tells whether there is anything to give.</summary>
+    private bool Fill()
+    {
+        if (_at < _end)
+        {
+            return true;
+        }
+
+        if (_ended)
+        {
+            return false;
+        }
+
+        (_at, _end) = (0, 0);
+
+        if (_inflater is null && !Open())
+        {
+            _ended = true;
+            return false;
+        }
+
+        try
+        {
+            _end = _inflater!.Read(_block, 0, BlockLength);
+            _ended = _end == 0;
+        }
+        catch (InvalidDataException)
+        {
+            _end = DecodeToDamage();
+            _ended = true;
+        }
+
+        _decoded += _end;
+        return _end > 0;
+    }
+
+    /// <summary>Opens the data at its start; false where its header is not one of a PNG file's: deflate, and no preset dictionary.</summary>
+    private bool Open()
+    {
+        var pieces = new ImagePieceStream(file, data);
+        Span<byte> header = stackalloc byte[2];
+
+        if (pieces.Read(header) < header.Length || (header[0] & 0x0F) != 8 || header[0] >> 4 > 7 || ((header[0] << 8) | header[1]) % 31 != 0 || (header[1] & 0x20) != 0)
+        {
+            return false;
+        }
+
+        _inflater = new DeflateStream(pieces, CompressionMode.Decompress);
+        return true;
+    }
+
+    /// <summary>
+    /// Decodes again what the call that found the damage lost, and gives how many bytes that is: none where the file no longer
+    /// decodes as it did, another having changed it since.
+    /// </summary>
+    private int DecodeToDamage()
+    {
+        _inflater!.Dispose();
+        _inflater = null;
+        var (count, counting) = (0, false);
+
+        try
+        {
+            if (!Open())
+            {
+                return 0;
+            }
+
+            for (var left = _decoded; left > 0;)
+            {
+                var read = _inflater!.Read(_block, 0, (int)Math.Min(BlockLength, left));
+
+                if (read == 0)
+                {
+                    return 0;
+                }
+
+                left -= read;
+            }
+
+            counting = true;
+
+            while (count < BlockLength)
+            {
+                _block[count] = 0;
+
+                if (_inflater!.Read(_block, count, 1) == 0)
+                {
+                    break;
+                }
+
+                count++;
+            }
+        }
+        catch (InvalidDataException)
+        {
+            // The inflater may have written the byte asked for before it went on to the damage: one it did not write is a zero, as
+            // what follows is taken to be.
+            if (counting && _block[count] != 0)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+}

@@ -778,6 +778,8 @@
               "limit.nested-loads",
               "limit.page-label",
               "limit.profile-decode",
+              "limit.outline",
+              "limit.image-pieces",
               "limit.content-check",
               "limit.signature-classification",
               "write.catalog-version-dropped",
@@ -799,7 +801,8 @@
               "pages.repeats-cut",
               "attachment.related-files-ignored",
               "attachment.tree-entries-ignored",
-              "names.tree-entries-ignored"
+              "names.tree-entries-ignored",
+              "outline.items-ignored"
             ]
           },
           "uniqueItems": true
@@ -1175,6 +1178,18 @@
           "description": "How many bytes the document's color profiles may decode to while an operation compares them.",
           "exclusiveMinimum": 268435456,
           "maximum": 2147483647
+        },
+        "maxOutlineLength": {
+          "type": "integer",
+          "description": "How many characters the document's outline may hold when it is read as a value.",
+          "exclusiveMinimum": 134217728,
+          "maximum": 2147483647
+        },
+        "maxImagePieces": {
+          "type": "integer",
+          "description": "How many pieces of an image file one stream of the page made of it may be put together from.",
+          "exclusiveMinimum": 262144,
+          "maximum": 2147483647
         }
       }
     },
@@ -1310,7 +1325,7 @@
         },
         "transformation": {
           "type": "string",
-          "description": "The function of build_corpus.py that makes the variant from its source.",
+          "description": "The function of build_corpus.py, or of corpus_images.py for an image file, that makes the variant from its source.",
           "pattern": "^[a-z][a-z0-9_]*$(?!\\n)"
         }
       }

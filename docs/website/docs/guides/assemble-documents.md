@@ -20,7 +20,7 @@ var plan = assembler.Analyze(
     PdfAssemblyPart.FromFile("contract.pdf"),
     PdfAssemblyPart.FromStream(
         () => File.OpenRead("annexes.pdf"),
-        new PdfAssemblyPartOptions { Pages = [new((PdfPageIndex)0, (PdfPageIndex)4), PdfPageRange.Of((PdfPageIndex)9)] }),
+        new PdfAssemblyPartOptions { Pages = [0..5, 9] }),
 ]);
 
 using var output = File.Create("case-file.pdf");
@@ -30,13 +30,14 @@ var report = assembler.Write(plan, output);
 ## Name the parts
 
 A part reads a file (`FromFile`), the streams a factory gives (`FromStream`), or a document you opened and keep
-(`FromDocument`). The assembler opens a file or a stream under `PdfAssemblyOptions.ReaderOptions` each time it reads the
+(`FromDocument`); an image file becomes a page (`FromImage`, [Make pages of images](images-to-pdf.md)). The assembler opens a file or a stream under `PdfAssemblyOptions.ReaderOptions` each time it reads the
 part — once to analyze it, then once for its catalog and once for its pages as it writes, and a base other than the first
 once more as the write begins —, one at a time, and closes it
 after each: a case file of a hundred documents holds one open. A document you give is read where it stands and left open.
 
-`PdfAssemblyPartOptions.Pages` takes ranges of pages, counted from 0, in the order given; left null, the part gives every
-page. `Analyze` refuses a part that names a page its document lacks, or one page twice: give the document as two parts to
+`PdfAssemblyPartOptions.Pages` takes a [page selection](../reference/page-selection.md), as a C# collection — `[0..5, 9]`,
+counted from 0, the end excluded — or as text, counted from 1: `PdfPageSelection.Parse("1-5,10")`,
+`PdfPageSelection.Parse("label:A-1..A-9,!label:A-4")`. Left null, the part gives every page. `Analyze` refuses a part that names a page its document lacks, or one page twice: give the document as two parts to
 repeat a page.
 
 Parts that name the same document — the same `IPdfDocument`, the same file path, or the same stream factory — are one
@@ -67,12 +68,33 @@ The same, with a builder ([`PdfAssemblyPartOptionsBuilder`](../reference/api/AdC
 PdfAssemblyPart.FromFile("contract.pdf", part => part.Titled("Contract").PrefixLabels("C-"));
 ```
 
+## Collate the pages of the parts
+
+A scanner that reads one side at a time gives two files: the fronts, then, the pile turned over, the backs from the last
+sheet to the first. `PdfPageOrder.Duplex()` puts each back behind its front; give the fronts first:
+
+```csharp
+var assembler = new PdfAssembler(new PdfAssemblyOptions { PageOrder = PdfPageOrder.Duplex() });
+var plan = assembler.Analyze([PdfAssemblyPart.FromFile("fronts.pdf"), PdfAssemblyPart.FromFile("backs.pdf")]);
+```
+
+The same, with a builder: `new PdfAssembler(assembly => assembly.InterleaveBacks())`.
+
+Where the backs were scanned in the order of the fronts, call `PdfPageOrder.Duplex(reverseBacks: false)`, or
+`InterleaveBacks(reversed: false)` on the builder. For any number of parts,
+`PdfPageOrder.Collate()`, or `CollateParts()` on the builder, takes a page of each in turn, and `PdfPageOrder.Collate(2)` two.
+
+Where the parts give different numbers of pages, the remaining ones follow and the report says so
+(`assembly.page-counts-uneven`): check it, since a sheet the feeder skipped shifts every page after it. Labels,
+bookmarks, fields and every other policy work as for parts that follow one another.
+
 ## Choose the policies
 
 `PdfAssemblyOptions` holds what the assembly does with what the parts disagree on, each checked as it is set:
 
 | Option | Default | What it decides |
 |---|---|---|
+| `PageOrder` | `PdfPageOrder.Sequential` | The order of the pages: one part after the other, or [collated](#collate-the-pages-of-the-parts) |
 | `PageLabels` | `PdfPageLabelPlan.Keep` | The page labels: each part's kept, continuous, per part, or explicit ranges |
 | `FieldCollisions` | `Rename` | Two parts' form fields of one name: renamed, joined, nested under the part's group, or refused |
 | `Structure` | `Nest` | The tagged structure: each part's under a `Part` element, kept at the root, or dropped |
@@ -91,7 +113,7 @@ what the base part had, or `PageMode` to `PdfPageMode.UseNone` where no part bri
 
 The base part is the first unless `BasePart` names another, by its index among the parts: a cover page generated first
 can then leave the catalog to the contract that follows it — its metadata, and its PDF/A claim where the cover makes the
-same one. The pages keep the parts' order, the base's print range following its pages, and `Write` refuses a base past the
+same one. The pages keep the order `PageOrder` gives, the base's print range following its pages, and `Write` refuses a base past the
 last part before it writes anything:
 
 ```csharp

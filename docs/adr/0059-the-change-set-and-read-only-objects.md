@@ -50,7 +50,8 @@ to be reshaped.
   reference inside an object, so that no dangling reference resolves to it ([#654]) — and the change set holds, within the
   window [#662] sets, under generation 0, and gives a reference to it that resolves through the document; `RemoveObject(id)` records a
   removal; `SetInfo(info)` makes the trailer's `/Info` refer to `info` — the object it refers to takes the value, or a new
-  one is added — or removes it for null. A value is kept as given, not copied, and may not be a reference (ISO 32000-1,
+  one is added —, and `RemoveInfo()` removes it (since 2026-12-23; `SetInfo(null)` did before,
+  [ADR 70](0070-an-invalid-state-is-not-written.md)). A value is kept as given, not copied, and may not be a reference (ISO 32000-1,
   7.3.10). A number once given by `AddObject` is never given again. The first edit of any kind settles the index as a
   validation does ([#237]), reading the file alone: no read after it rebuilds the index, so no rebuild ever reads an edit —
   a removed or emptied catalog is never searched past, nor an edited `/Encrypt` judged —, and no object a rebuild finds

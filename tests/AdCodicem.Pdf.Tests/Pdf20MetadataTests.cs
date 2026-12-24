@@ -1143,7 +1143,7 @@ public sealed class Pdf20MetadataTests
     {
         var packet = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="P" pdf:Keywords="K"/>""");
         using var document = new PdfReader().Open(WithInfo("/Producer (P)", packet));
-        document.SetInfo(null);
+        document.RemoveInfo();
         var output = new MemoryStream();
 
         _ = document.Save(output);
@@ -1524,7 +1524,7 @@ public sealed class Pdf20MetadataTests
         var bytes = OutputVersionTests.Minimal().WithObject(4, $"{new string(' ', 4096)}<< /Title (T) >>")
             .BuildClassic(1, trailerEntries: "/Info 4 0 R");
         using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 2048 } }).Open(bytes);
-        document.SetInfo(null);
+        document.RemoveInfo();
         var output = new MemoryStream();
 
         _ = document.Save(output);

@@ -28,7 +28,7 @@ public sealed record PdfReaderLimits
 
     /// <summary>
     /// Every guard at the most the implementation can hold: <see cref="Array.MaxLength"/> for a length,
-    /// <see cref="int.MaxValue"/> for a count, and for <see cref="MaxContentCheckLength"/> and <see cref="MaxProfileDecodeLength"/>,
+    /// <see cref="int.MaxValue"/> for a count, and for <see cref="MaxContentCheckLength"/>, <see cref="MaxProfileDecodeLength"/> and <see cref="MaxOutlineLength"/>,
     /// budgets across a document rather than the length of one read; <see cref="MaxPageLabelLength"/>, the length of a text the reader makes, is the most
     /// characters a string holds. For documents the application trusts.
     /// </summary>
@@ -50,6 +50,8 @@ public sealed record PdfReaderLimits
         MaxSignatureClassifications = int.MaxValue,
         MaxPageLabelLength = int.MaxValue,
         MaxProfileDecodeLength = int.MaxValue,
+        MaxOutlineLength = int.MaxValue,
+        MaxImagePieces = int.MaxValue,
     };
 
     /// <summary>
@@ -67,6 +69,11 @@ public sealed record PdfReaderLimits
     /// alone would, and a chain however long holds two bounds at most. A <c>/Crypt</c> filter, which passes its data along
     /// as it is, is neither charged nor the last. Under a bound of <see cref="Array.MaxLength"/>, the filters before the
     /// last share none.
+    /// </para>
+    /// <para>
+    /// An image file made a page is refused, by a <see cref="Diagnostics.PdfLimitExceededException"/> always, where its samples
+    /// must be encoded otherwise (<see cref="PdfImagePageOptions.AllowLosslessRewrites"/>) and take more, or the rows held of them
+    /// do, past 1 MB; and where its compressed color profile decodes to more.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
@@ -609,6 +616,54 @@ public sealed record PdfReaderLimits
             field = value;
         }
     } = 256 * 1024 * 1024;
+
+    /// <summary>
+    /// Gets how many characters a document's outline may hold when it is read as a value (<see cref="IPdfDocument.Outline"/>).
+    /// Defaults to 134,217,728, a few hundred megabytes of memory: the outline of a long book holds a few thousand titles of a
+    /// few dozen characters, while a file of a few kilobytes can hold gigabytes of them in compressed object streams. At
+    /// <see cref="int.MaxValue"/> it bounds nothing a file of less than gigabytes holds.
+    /// </summary>
+    /// <remarks>
+    /// Every item, and every object it leads to, counts, once for each use made of it however many items share it: 16 characters for each
+    /// value it holds, and the length of its strings and names. Each item counts for 128 more, and each text decoded — a title, a destination's name,
+    /// a file's, a URI — for its length, at each item that has it. Where an item names a destination, what the document names its destinations in counts
+    /// too, three characters for each byte of its keys. At the default, some 300,000 items of short titles fit. Past the
+    /// bound the outline is read up to the item that passes it, that item and the rest left out, and
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitOutline"/> is reported, once for each reading. A merge and a
+    /// validation walk the outline without reading it as a value, which this bound does not weigh.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxOutlineLength
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxOutlineLength));
+            field = value;
+        }
+    } = 128 * 1024 * 1024;
+
+    /// <summary>
+    /// Gets how many pieces of one image file a page made of it may be put together from. Defaults to 262,144. An image's data
+    /// is read where it lies, and a piece is one stretch of the file it lies in: a JPEG or JPEG 2000 file is one, and a few
+    /// more once its metadata is stripped (<see cref="PdfImageMetadataPolicy.Strip"/>), while a file made to can cut itself into
+    /// a piece every few bytes, each held in memory.
+    /// </summary>
+    /// <remarks>
+    /// Reaching it refuses the image, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says, since half an image is none:
+    /// it throws <see cref="Diagnostics.PdfLimitExceededException"/> under
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitImagePieces"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxImagePieces
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxImagePieces));
+            field = value;
+        }
+    } = 262_144;
 
     /// <summary>Gives a builder that starts from the defaults.</summary>
     /// <returns>The builder.</returns>

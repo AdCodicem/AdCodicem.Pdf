@@ -41,6 +41,9 @@ public sealed class OptionsCallbackTests
         PdfAssemblyPart.FromFile("a.pdf", null).Options.Should().BeSameAs(PdfAssemblyPartOptions.Default);
         PdfAssemblyPart.FromStream(() => Stream.Null, null).Options.Should().BeSameAs(PdfAssemblyPartOptions.Default);
         PdfAssemblyPart.FromDocument(_document, new() { Title = "Annex" }).Options.Title.Should().Be("Annex");
+        PdfAssemblyPart.FromImage("a.jpg", null, null).Options.Should().BeSameAs(PdfAssemblyPartOptions.Default);
+        PdfAssemblyPart.FromImage("a.jpg", null).Options.Should().BeSameAs(PdfAssemblyPartOptions.Default);
+        PdfAssemblyPart.FromImage(() => Stream.Null, new(), new() { Title = "Annex" }).Options.Title.Should().Be("Annex");
     }
 
     [Fact]
@@ -53,9 +56,42 @@ public sealed class OptionsCallbackTests
         var stream = PdfAssemblyPart.FromStream(open, part => part.Titled("Annex"));
         var document = PdfAssemblyPart.FromDocument(_document, part => part.Titled("Annex"));
 
-        (file.Path, file.Options).Should().Be(("a.pdf", expected));
-        (stream.OpenStream, stream.Options).Should().Be((open, expected));
-        (document.Document, document.Options).Should().Be((_document, expected));
+        (file.Source.Value, file.Options).Should().Be((new PdfFilePath("a.pdf"), expected));
+        (stream.Source.Value, stream.Options).Should().Be((new PdfStreamFactory(open), expected));
+        (document.Source.Value, document.Options).Should().Be((_document, expected));
+    }
+
+    [Fact]
+    public void An_image_takes_the_options_each_callback_sets()
+    {
+        var pages = new PdfImagePageOptions { FallbackResolution = 300 };
+        var expected = new PdfAssemblyPartOptions { Title = "Annex" };
+        Func<Stream> open = () => Stream.Null;
+
+        Holds(PdfAssemblyPart.FromImage("a.jpg", image => image.AssumeResolution(300)), PdfImageSource.FromFile("a.jpg"), pages, PdfAssemblyPartOptions.Default);
+        Holds(PdfAssemblyPart.FromImage("a.jpg", options: part => part.Titled("Annex")), PdfImageSource.FromFile("a.jpg"), PdfImagePageOptions.Default, expected);
+        Holds(PdfAssemblyPart.FromImage("a.jpg", part => part.Titled("Annex")), PdfImageSource.FromFile("a.jpg"), PdfImagePageOptions.Default, expected);
+        Holds(PdfAssemblyPart.FromImage("a.jpg", image => image.AssumeResolution(300), part => part.Titled("Annex")), PdfImageSource.FromFile("a.jpg"), pages, expected);
+        Holds(PdfAssemblyPart.FromImage(open, image => image.AssumeResolution(300)), PdfImageSource.FromStream(open), pages, PdfAssemblyPartOptions.Default);
+        Holds(PdfAssemblyPart.FromImage(open, options: part => part.Titled("Annex")), PdfImageSource.FromStream(open), PdfImagePageOptions.Default, expected);
+        Holds(PdfAssemblyPart.FromImage(open, image => image.AssumeResolution(300), part => part.Titled("Annex")), PdfImageSource.FromStream(open), pages, expected);
+
+        static void Holds(PdfAssemblyPart made, PdfImageSource source, PdfImagePageOptions pages, PdfAssemblyPartOptions options)
+        {
+            var image = made.Source.Value.Should().BeOfType<PdfImagePart>().Which;
+            (image.Source.Value, image.Options, made.Options).Should().Be((source.Value, pages, options));
+        }
+    }
+
+    [Fact]
+    public void An_image_inserted_calls_the_collection_s_own_with_the_options_a_callback_sets()
+    {
+        var index = (PdfPageIndex)2;
+        var source = PdfImageSource.FromFile("a.jpg");
+
+        _pages.InsertImage(index, source, image => image.StripMetadata());
+
+        _pages.Received(1).InsertImage(index, source, new PdfImagePageOptions { Metadata = PdfImageMetadataPolicy.Strip });
     }
 
     [Fact]
@@ -176,6 +212,7 @@ public sealed class OptionsCallbackTests
         Action<PdfSaveOptionsBuilder> noSave = null!;
         Action<PdfAssemblyPartOptionsBuilder> noPart = null!;
         Action<PdfPageInsertOptionsBuilder> noPolicies = null!;
+        Action<PdfImagePageOptionsBuilder> noImage = null!;
         Action<PdfAttachmentSpecBuilder> noFile = null!;
 
         Refuses(() => _ = new PdfReader((Action<PdfReaderOptionsBuilder>)null!), "configure");
@@ -185,6 +222,15 @@ public sealed class OptionsCallbackTests
         Refuses(() => PdfAssemblyPart.FromFile("a.pdf", noPart), "configure");
         Refuses(() => PdfAssemblyPart.FromStream(() => Stream.Null, noPart), "configure");
         Refuses(() => PdfAssemblyPart.FromDocument(_document, noPart), "configure");
+        Refuses(() => PdfAssemblyPart.FromImage("a.jpg", noImage), "imageOptions");
+        Refuses(() => PdfAssemblyPart.FromImage("a.jpg", options: noPart), "options");
+        Refuses(() => PdfAssemblyPart.FromImage("a.jpg", noImage, _ => { }), "imageOptions");
+        Refuses(() => PdfAssemblyPart.FromImage("a.jpg", _ => { }, noPart), "options");
+        Refuses(() => PdfAssemblyPart.FromImage(() => Stream.Null, noImage), "imageOptions");
+        Refuses(() => PdfAssemblyPart.FromImage(() => Stream.Null, options: noPart), "options");
+        Refuses(() => PdfAssemblyPart.FromImage(() => Stream.Null, noImage, _ => { }), "imageOptions");
+        Refuses(() => PdfAssemblyPart.FromImage(() => Stream.Null, _ => { }, noPart), "options");
+        Refuses(() => _pages.InsertImage((PdfPageIndex)0, PdfImageSource.FromFile("a.jpg"), noImage), "configure");
         Refuses(() => _document.Save(Stream.Null, noSave), "configure");
         Refuses(() => _document.Save("a.pdf", noSave), "configure");
         Refuses(() => _pages.Extract(Stream.Null, [], noSave), "configure");
@@ -201,6 +247,7 @@ public sealed class OptionsCallbackTests
         Refuses(() => noPages.Insert((PdfPageIndex)0, _document, part: _ => { }), "pages");
         Refuses(() => noPages.Insert((PdfPageIndex)0, _document, options: _ => { }), "pages");
         Refuses(() => noPages.Insert((PdfPageIndex)0, _document, _ => { }, _ => { }), "pages");
+        Refuses(() => noPages.InsertImage((PdfPageIndex)0, PdfImageSource.FromFile("a.jpg"), _ => { }), "pages");
         Refuses(() => noAttachments.Add("a.txt", Stream.Null, _ => { }), "attachments");
     }
 

@@ -74,7 +74,8 @@ the next preview.
 | Insert, remove, reorder, rotate and extract pages, inherited attributes kept | ✅ Available |
 | Merge that keeps bookmarks, links, forms, layers, named destinations, attachments and page labels | ✅ Available |
 | Attachments and associated files, at document, page and annotation level | ✅ Available |
-| Split by bookmark, size, page count or separator page; images to pages without re-encoding | 📅 Planned — M07 |
+| JPEG, JPEG 2000 and PNG images to pages without loss | ✅ Available |
+| Split by bookmark, size, page count or separator page; TIFF images to pages without re-encoding | 📅 Planned — M07 |
 | Watermarks, stamps, headers, footers, overlay, N-up and imposition on existing documents | 📅 Planned — M09 |
 | Exhibit stamps ("Pièce n° 12") and Bates numbering, tagged as artifacts so accessible files stay so | 📅 Planned — M09 |
 | Annotations with generated appearances, selective flattening, and optional content (layers) | 📅 Planned — M11 |

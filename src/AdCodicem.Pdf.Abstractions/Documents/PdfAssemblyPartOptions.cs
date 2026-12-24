@@ -8,31 +8,17 @@ public sealed record PdfAssemblyPartOptions
     public static PdfAssemblyPartOptions Default { get; } = new();
 
     /// <summary>
-    /// Gets the pages to take, range after range in the order given, or null — the default — for every page of the part, in
-    /// order. A page named twice is refused when the assembly is analyzed.
+    /// Gets the pages to take, in the order the selection names them, or null — the default — for every page of the part, in
+    /// order: <c>Pages = [0..3, 5, ^1]</c>, or <c>Pages = PdfPageSelection.Parse("1-3,6,z")</c>. A page named twice is refused
+    /// when the assembly is analyzed.
     /// </summary>
-    /// <remarks>The ranges are copied when set: changing the collection afterwards changes nothing here.</remarks>
-    /// <exception cref="ArgumentException">The value holds no range.</exception>
-    public IReadOnlyList<PdfPageRange>? Pages
+    /// <exception cref="ArgumentException">The value holds no item.</exception>
+    public PdfPageSelection? Pages
     {
         get;
-        init
-        {
-            if (value is null)
-            {
-                field = null;
-                return;
-            }
-
-            PdfPageRange[] ranges = [.. value];
-
-            if (ranges.Length == 0)
-            {
-                throw new ArgumentException("No range is given: a part takes one page at least; leave Pages null for every page.", nameof(Pages));
-            }
-
-            field = Array.AsReadOnly(ranges);
-        }
+        init => field = value is { Items.Count: 0 }
+            ? throw new ArgumentException("No page is named: a part takes one page at least; leave Pages null for every page.", nameof(Pages))
+            : value;
     }
 
     /// <summary>

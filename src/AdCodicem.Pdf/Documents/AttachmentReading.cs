@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.IO.Filters;
 using AdCodicem.Pdf.Objects;
 
@@ -112,38 +113,6 @@ internal static class AttachmentReading
 
             return ReadOnlyMemory<byte>.Empty;
         }
-    }
-
-    /// <summary>A stream that only reads forward.</summary>
-    private abstract class ForwardStream : Stream
-    {
-        public sealed override bool CanRead => true;
-
-        public sealed override bool CanSeek => false;
-
-        public sealed override bool CanWrite => false;
-
-        public sealed override long Length => throw new NotSupportedException();
-
-        public sealed override long Position
-        {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public sealed override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
-
-        public abstract override int Read(Span<byte> buffer);
-
-        public sealed override void Flush()
-        {
-        }
-
-        public sealed override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        public sealed override void SetLength(long value) => throw new NotSupportedException();
-
-        public sealed override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     /// <summary>The data of a stream with no filter, as it is.</summary>

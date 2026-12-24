@@ -105,6 +105,25 @@ public sealed record PdfAssemblyOptions
     } = PdfPageLabelPlan.Keep;
 
     /// <summary>
+    /// Gets the order the document lists the parts' pages in; <see cref="PdfPageOrder.Sequential"/> by default, one part after
+    /// the other.
+    /// </summary>
+    /// <remarks>
+    /// The order is the plan's, settled by <see cref="IPdfAssembler.Analyze"/>, which refuses <see cref="PdfPageOrder.Duplex"/>
+    /// for any other number of parts than two.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    public PdfPageOrder PageOrder
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value, nameof(PageOrder));
+            field = value;
+        }
+    } = PdfPageOrder.Sequential;
+
+    /// <summary>
     /// Gets the viewer preferences set on the document over the base part's (<see cref="BasePart"/>), each one given
     /// replacing its own, or null to keep the base part's as they are. By default the window shows the document's title, as
     /// PDF/UA-1 requires.
@@ -182,6 +201,27 @@ public sealed record PdfAssemblyOptions
     }
 
     /// <summary>
+    /// Gets the outline the document is written with, or null — the default — to carry the parts', each where its part's
+    /// <see cref="PdfAssemblyPartOptions.Outline"/> puts it. Given, it takes the place of every part's, none of which is carried
+    /// or reported.
+    /// </summary>
+    /// <remarks>
+    /// A page is one of the document written, by its index there, checked against the plan given to
+    /// <see cref="IPdfAssembler.Write"/> or <see cref="IPdfAssembler.WriteAsync"/>, which refuse one past the last before
+    /// anything is read or written. A named destination is the document written's, under the name it has there. An action
+    /// <see cref="PdfOtherTarget"/> holds is the document's it was read from: its item is written without a target, reported
+    /// (<see cref="PdfOperationCode.OutlineActionDropped"/>).
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// An item shows a page in a <see cref="PdfDestinationFit.FitR"/> that lacks one of its four numbers.
+    /// </exception>
+    public PdfOutline? Outline
+    {
+        get;
+        init => field = value?.Fault(long.MaxValue) is { } fault ? throw new ArgumentException(fault, nameof(Outline)) : value;
+    }
+
+    /// <summary>
     /// Gets the part whose catalog is the base, by its index among the parts, counted from 0; 0, the first part, by default.
     /// Where only one part's entry can stand — the metadata and its conformance claims, the document information, the
     /// output intent of a subtype, the open action, the viewer preferences, the language, the base URI, the document
@@ -190,7 +230,7 @@ public sealed record PdfAssemblyOptions
     /// keep are the base's too.
     /// </summary>
     /// <remarks>
-    /// The pages stay in the order the parts give them: the base decides what the catalog carries, not where its pages go.
+    /// The pages stay where <see cref="PageOrder"/> puts them: the base decides what the catalog carries, not where its pages go.
     /// The index is checked against the plan given to <see cref="IPdfAssembler.Write"/> or
     /// <see cref="IPdfAssembler.WriteAsync"/>, which refuse one past the last part before anything is read or written. A
     /// base other than the first part is opened once more, as the write begins, for what its file decides.

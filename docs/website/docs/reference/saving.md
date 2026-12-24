@@ -170,10 +170,10 @@ holds a partial file, to be discarded; a save to a path leaves the target as it 
 the file system refuses to delete stays, and the save throws its own exception, not the deletion's.
 
 While a save runs — until `Save` returns, or the task `SaveAsync` returned completes —, the document does not change:
-`SetObject`, `AddObject`, `RemoveObject` and `SetInfo` throw `InvalidOperationException`, and the save writes what the
+`SetObject`, `AddObject`, `RemoveObject`, `SetInfo` and `RemoveInfo` throw `InvalidOperationException`, and the save writes what the
 change set held when it began. An object given to `SetObject` is kept as given, though: changed meanwhile, it is written
 as it stands when its turn comes, but the version's rows and the metadata plan, read before the first byte, do not see
-the change: a UTF-8 string can then be written under a 1.7 header, unreported. The four throw as well while a validation runs, and from inside a read of the document.
+the change: a UTF-8 string can then be written under a 1.7 header, unreported. The five throw as well while a validation runs, and from inside a read of the document.
 
 Until the task `SaveAsync` returned completes, the document is not read either: `GetObject`, `Trailer`, `Catalog`, `Info`,
 `ObjectCount`, `ObjectNumbers` and every reference read from the document throw `InvalidOperationException`, since such a

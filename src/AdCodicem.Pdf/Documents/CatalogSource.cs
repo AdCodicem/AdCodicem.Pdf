@@ -15,7 +15,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="Document">The part's document, open.</param>
 /// <param name="Catalog">The part's catalog, empty where the document has none.</param>
 /// <param name="Pages">The pages of the document the part gives, counted from 0, in the order they are written.</param>
-/// <param name="FirstPage">The page of the output the part's first page is written as, counted from 0.</param>
+/// <param name="FirstPage">The rank of the part's first page among those the parts give, from 0: its page of the output where they follow one another.</param>
 /// <param name="Title">The part's title, which groups what it gives under one heading — its layers, its bookmarks —; null where the caller gave none.</param>
 /// <param name="Outline">Where the part's outline goes.</param>
 /// <param name="Reopened">

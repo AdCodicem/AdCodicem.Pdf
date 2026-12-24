@@ -19,10 +19,15 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentOutOfRangeException>(() => PdfAssemblyOptions.CreateBuilder().BaseOn(-1), "BasePart");
         Refuses<ArgumentException>(() => PdfAssemblyOptions.CreateBuilder().SaveWith(save => save.WriteIncrementally()), "SaveOptions");
         Refuses<ArgumentException>(() => PdfAssemblyOptions.CreateBuilder().OpenAt(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.FitR }), "OpenAction");
+        Refuses<ArgumentOutOfRangeException>(() => PdfAssemblyOptions.CreateBuilder().CollateParts(0), "groupSize");
         Refuses<ArgumentNullException>(() => PdfAssemblyOptions.CreateBuilder().LabelPages(null!), "labels");
         Refuses<ArgumentException>(() => PdfAssemblyOptions.CreateBuilder().CarryXmp(default), "packet");
         Refuses<ArgumentException>(() => PdfAssemblyPartOptions.CreateBuilder().Take(), "Pages");
         Refuses<ArgumentException>(() => PdfAssemblyPartOptions.CreateBuilder().GroupFieldsUnder("a.b"), "FieldGroupName");
+        Refuses<ArgumentOutOfRangeException>(() => PdfReaderLimits.CreateBuilder().CapImagePieces(0), "MaxImagePieces");
+        Refuses<ArgumentOutOfRangeException>(() => PdfImagePageOptions.CreateBuilder().AssumeResolution(9), "FallbackResolution");
+        Refuses<ArgumentOutOfRangeException>(() => PdfImagePageOptions.CreateBuilder().FitTo(PdfRectangle.A4, -1), "margin");
+        Refuses<ArgumentException>(() => PdfImagePageOptions.CreateBuilder().FitTo(new PdfRectangle(0, 0, 2, 2)), "box");
         Refuses<ArgumentException>(() => PdfViewerPreferences.CreateBuilder().PrintPages(), "PrintPageRange");
         Refuses<ArgumentOutOfRangeException>(() => PdfViewerPreferences.CreateBuilder().PrintCopies(0), "NumCopies");
         Refuses<ArgumentException>(() => PdfViewerPreferences.CreateBuilder().Enforce([null!]), "Enforce");

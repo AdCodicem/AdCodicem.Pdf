@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -440,6 +441,36 @@ public sealed partial class PdfDocument : IPdfDocument
     internal void ForgetUnreached() => _changes?.ForgetUnreached();
 
     /// <summary>
+    /// Tells whether object <paramref name="id"/> was taken out by an edit: removed or made null, whoever added it, or added by an
+    /// edit and forgotten since. One the file names and lacks was not: a reference to it is null (ISO 32000-1, 7.3.10), and was
+    /// when it was read.
+    /// </summary>
+    internal bool IsTakenOut(PdfObjectId id)
+    {
+        if (_changes is not { } changes)
+        {
+            return false;
+        }
+
+        return changes.TryGet(id.Number, out var change)
+            ? change.Value is null or PdfNull
+            : changes.FirstCopied > 0 && id.Number >= changes.FirstCopied && GetNamedNumbers().Next(id.Number) == id.Number;
+    }
+
+    /// <summary>Records which objects an edit of the outline added, and forgets those an earlier one did that nothing reaches.</summary>
+    internal void ForgetItems(ReadOnlySpan<PdfObjectId> added)
+    {
+        var changes = StartEdit();
+
+        foreach (var id in added)
+        {
+            changes.AddedItem(id.Number);
+        }
+
+        changes.ForgetUnreached(itemsOnly: true);
+    }
+
+    /// <summary>
     /// Records that the change set holds stream data <paramref name="source"/> reads when this document is saved: the
     /// pages inserted from it (#1038). A save refuses once it is disposed.
     /// </summary>
@@ -456,6 +487,32 @@ public sealed partial class PdfDocument : IPdfDocument
                 changes.ReadFrom(further);
             }
         }
+    }
+
+    /// <summary>The documents this one opened for its own edits, and closes with itself: the images inserted (<see cref="Own"/>).</summary>
+    private readonly List<PdfDocument> _owned = [];
+
+    /// <summary>Takes over <paramref name="source"/>, whose data the change set holds: it is disposed of with this document.</summary>
+    internal void Own(PdfDocument source) => _owned.Add(source);
+
+    /// <summary>Disposes of each document owned, though a caller's stream throws from one; the first exception goes to the caller.</summary>
+    private void DisposeOwned()
+    {
+        ExceptionDispatchInfo? thrown = null;
+
+        foreach (var owned in _owned)
+        {
+            try
+            {
+                owned.Dispose();
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                thrown ??= ExceptionDispatchInfo.Capture(exception);
+            }
+        }
+
+        thrown?.Throw();
     }
 
     /// <summary>
@@ -489,16 +546,13 @@ public sealed partial class PdfDocument : IPdfDocument
     }
 
     /// <inheritdoc/>
-    public void SetInfo(PdfDictionary? info)
+    public void SetInfo(PdfDictionary info)
     {
+        ArgumentNullException.ThrowIfNull(info);
         _ = StartEdit();
         var trailer = Trailer;
 
-        if (info is null)
-        {
-            SetTrailerInfo(null);
-        }
-        else if (trailer[PdfName.Info] is PdfReference reference
+        if (trailer[PdfName.Info] is PdfReference reference
             && GetObject(reference.Id) is PdfDictionary named
             && !(trailer[PdfName.Root] is PdfReference root && root.Id.Number == reference.Id.Number)
             && !IsOtherObject(named))
@@ -509,6 +563,13 @@ public sealed partial class PdfDocument : IPdfDocument
         {
             SetTrailerInfo(AddObject(info));
         }
+    }
+
+    /// <inheritdoc/>
+    public void RemoveInfo()
+    {
+        _ = StartEdit();
+        SetTrailerInfo(null);
     }
 
     /// <summary>
@@ -585,7 +646,7 @@ public sealed partial class PdfDocument : IPdfDocument
 
     /// <summary>
     /// The count of edits recorded in the change set: moved by every <see cref="SetObject"/>, <see cref="AddObject"/>,
-    /// <see cref="RemoveObject"/> and <see cref="SetInfo"/>, and put back with the change set by
+    /// <see cref="RemoveObject"/>, <see cref="SetInfo"/> and <see cref="RemoveInfo"/>, and put back with the change set by
     /// <see cref="RestoreChanges"/>. A repair plan keeps it to tell a document changed since it was made (ADR 62); a cache
     /// keeps <see cref="ChangeState"/> instead.
     /// </summary>
@@ -957,7 +1018,8 @@ public sealed partial class PdfDocument : IPdfDocument
 
     /// <summary>Closes the file or the stream the document reads, and lets go of what it holds.</summary>
     /// <remarks>
-    /// It never throws, and a second call does nothing. Disposing a document whose <c>SaveAsync</c> has not completed closes
+    /// It throws nothing but what a stream the caller gave throws when it is closed, everything else closed all the same, and a
+    /// second call does nothing. Disposing a document whose <c>SaveAsync</c> has not completed closes
     /// what the save reads from under it, and the save then fails with the <see cref="ObjectDisposedException"/> its next read
     /// throws: await the save before disposing the document, which is the caller's to do.
     /// </remarks>
@@ -969,6 +1031,14 @@ public sealed partial class PdfDocument : IPdfDocument
         }
 
         _disposed = true;
-        _reader.Close();
+
+        try
+        {
+            _reader.Close();
+        }
+        finally
+        {
+            DisposeOwned();
+        }
     }
 }

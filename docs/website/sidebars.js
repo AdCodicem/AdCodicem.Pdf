@@ -35,8 +35,10 @@ const sidebars = {
         'guides/revisions',
         'guides/repairing-a-document',
         'guides/edit-pages',
+        'guides/outlines',
         'guides/attachments',
         'guides/assemble-documents',
+        'guides/images-to-pdf',
         'guides/installing-the-tool',
         'guides/use-the-command-line-tool',
         'guides/substitute-the-services-in-tests',
@@ -53,6 +55,7 @@ const sidebars = {
       },
       items: [
         'reference/tool/index',
+        'reference/page-selection',
         'reference/diagnostics',
         'reference/object-model',
         'reference/assembly-report-codes',

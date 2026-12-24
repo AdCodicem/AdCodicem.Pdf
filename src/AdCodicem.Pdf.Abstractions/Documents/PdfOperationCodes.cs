@@ -45,6 +45,22 @@ internal static class PdfOperationCodes
     internal const string OutlineItemDropped = "assembly.outline-item-dropped";
     internal const string ActionDestinationRemoved = "assembly.action-destination-removed";
     internal const string UriBaseResolved = "assembly.uri-base-resolved";
+    internal const string OutlineActionDropped = "outline.action-dropped";
+    internal const string OutlineActionShortened = "outline.action-shortened";
+    internal const string OutlineStructureDropped = "outline.structure-dropped";
+    internal const string OutlineCut = "outline.cut";
     internal const string UriBaseChanged = "assembly.uri-base-changed";
     internal const string ResourcesKept = "assembly.resources-kept";
+    internal const string PageCountsUneven = "assembly.page-counts-uneven";
+    internal const string ImageScaledDown = "image.scaled-down";
+    internal const string ImageResolutionAssumed = "image.resolution-assumed";
+    internal const string ImagePageSizeLimited = "image.page-size-limited";
+    internal const string ImageColorProfileIgnored = "image.color-profile-ignored";
+    internal const string ImageColorAssumed = "image.color-assumed";
+    internal const string ImageExtensionsCarried = "image.extensions-carried";
+    internal const string ImageDataTruncated = "image.data-truncated";
+    internal const string ImageMetadataStripped = "image.metadata-stripped";
+    internal const string ImageRewritten = "image.rewritten";
+    internal const string ImageFramesSkipped = "image.frames-skipped";
+    internal const string ImageCalibrationIgnored = "image.calibration-ignored";
 }

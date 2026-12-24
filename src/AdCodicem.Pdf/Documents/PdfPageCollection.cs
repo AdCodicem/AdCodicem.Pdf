@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Images;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
@@ -310,7 +311,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         part ??= PdfAssemblyPartOptions.Default;
         options ??= PdfPageInsertOptions.Default;
-        var pages = PdfAssembler.Select(part.Pages, from.Pages.Count, 1, nameof(part));
+        var pages = PdfAssembler.Select(part, from, 1, nameof(part));
 
         // The pages listed from here on are the ones the insertion goes into: an edit made while it reads, from a callback,
         // refuses it (PageInsertion.Insert).
@@ -341,6 +342,33 @@ public sealed class PdfPageCollection : IPdfPageCollection
         var slots = PageInsertion.Insert(_document, list, state, editor, index, from, pages, part, settings);
         list.InsertSlots(index, slots);
         Moved();
+    }
+
+    /// <inheritdoc/>
+    public void InsertImage(PdfPageIndex index, PdfImageSource source, PdfImagePageOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(source.Value, nameof(source));
+        _document.ThrowIfDisposed();
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((int)index, Count, nameof(index));
+        var image = ImageDocument.Open(source, options ?? PdfImagePageOptions.Default, _document.Options.Limits, default);
+
+        try
+        {
+            Insert(index, image.Document);
+        }
+        catch
+        {
+            image.Document.Dispose();
+            throw;
+        }
+
+        // The save reads the image's data from it: it stays open as long as this document does.
+        _document.Own(image.Document);
+
+        foreach (var finding in image.Findings)
+        {
+            _document.Report(new PdfOperationEntry(finding.Code, finding.Message, (PdfPageIndex)(index + finding.Frame), Part: 1));
+        }
     }
 
     /// <inheritdoc/>

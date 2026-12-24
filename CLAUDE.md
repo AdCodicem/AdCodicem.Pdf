@@ -160,6 +160,9 @@ over 2 MB, described in `tests/corpus/manifest.json` with origin `remote`, fetch
 - **Every options type has a fluent builder** (ADR 69): `CreateBuilder()`, `ToBuilder()` and `Build()`, chosen verbs rather than
   `With…`, a verb per enumeration value and one each way for a boolean, and a lambda wherever the options are taken. The names
   are public API: the maintainer settles them.
+- **An invalid state is not written** (ADR 70). No parameter takes null unless it is optional: what null meant has a name. A type
+  that is one thing among several, each with its data, is a C# 15 `union` (cases without a common parent, or shared) or a `closed`
+  record (cases all ours), never a kind beside nullable properties; a switch over it has no discard, and a `null` arm for a union.
 - **Unsafe code only where a measurement asks for it** (ADR 35): the benchmark or measurement ships with it,
   it stays in a few named types behind a safe API, `AllowUnsafeBlocks` is enabled per project on first use,
   and every unsafe block says in a comment what keeps it in bounds.

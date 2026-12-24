@@ -5,8 +5,8 @@ using AdCodicem.ValueObjects.Annotations;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// The code of a <see cref="PdfOperationReport"/>'s entry: <c>assembly.</c> and a kebab-case name, such as
-/// <c>assembly.link-removed</c>.
+/// The code of a <see cref="PdfOperationReport"/>'s entry: its operation's family — <c>assembly.</c>, <c>outline.</c>, or
+/// <c>image.</c> for an image made a page — and a kebab-case name, such as <c>assembly.link-removed</c>.
 /// </summary>
 /// <remarks>
 /// The codes the library reports are the named values below, public and stable from the first stable release, and
@@ -415,6 +415,128 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ResourcesKept = Known(PdfOperationCodes.ResourcesKept);
+
+    /// <summary>
+    /// An outline item ran an action (<see cref="PdfOtherTarget"/>) its new place cannot hold: one read from another document, or
+    /// that an edit took out since,
+    /// given to <see cref="IPdfDocument.SetOutline"/> or to an assembly (<see cref="PdfAssemblyOptions.Outline"/>), or one JSON
+    /// names without holding it (<see cref="PdfOutline.FromJson(ReadOnlySpan{byte}, out PdfOperationReport, PdfOutlineJsonOptions?)"/>). The item stays, without a target. One entry for each item.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode OutlineActionDropped = Known(PdfOperationCodes.OutlineActionDropped);
+
+    /// <summary>
+    /// The action of an outline item held more than where it led — the actions that ran after it (<c>/Next</c>), or whether it
+    /// opened a window of its own (<c>/NewWindow</c>) —, which went: the item was given another target, or was put in another
+    /// document, or came through JSON. One entry for each item.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode OutlineActionShortened = Known(PdfOperationCodes.OutlineActionShortened);
+
+    /// <summary>
+    /// Outline items named an element of their document's logical structure (<c>/SE</c>), which their new place does not have:
+    /// they were put in another document, came through JSON, or the element was taken out since. Each still leads where it did. One entry for an outline,
+    /// counting them.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode OutlineStructureDropped = Known(PdfOperationCodes.OutlineStructureDropped);
+
+    /// <summary>
+    /// The outline given to <see cref="IPdfDocument.SetOutline"/> or to an assembly was made from one whose reading a limit of the reader
+    /// stopped, <see cref="PdfReaderLimits.MaxOutlineLength"/> or <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>: the items past it are not in the document written.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode OutlineCut = Known(PdfOperationCodes.OutlineCut);
+
+    /// <summary>
+    /// The parts a collation takes in turn (<see cref="PdfPageOrder.Collate"/>, <see cref="PdfPageOrder.Duplex"/>) do not give
+    /// the same number of pages: those of the longer ones that had no counterpart follow, in turn, where the shorter ran out.
+    /// For a scan, a sheet was missed or fed twice. The message gives each part's count, the first few.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode PageCountsUneven = Known(PdfOperationCodes.PageCountsUneven);
+
+    /// <summary>
+    /// The page of an image was larger than an A4 sheet at the image's true size, and was scaled down to it, its proportions
+    /// kept (<see cref="PdfImagePageSize.TrueSizeUpToA4"/>): no pixel changed. The message gives both sizes.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImageScaledDown = Known(PdfOperationCodes.ImageScaledDown);
+
+    /// <summary>
+    /// An image file states no resolution, or one that is zero, below 10 or above 20,000 dots per inch: the page was sized with
+    /// <see cref="PdfImagePageOptions.FallbackResolution"/>. Where the file states the shape of its pixels alone, that shape
+    /// is kept. Not reported where the caller gives the page's size (<see cref="PdfImagePageSize.Fit"/>).
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImageResolutionAssumed = Known(PdfOperationCodes.ImageResolutionAssumed);
+
+    /// <summary>
+    /// The page of an image passed the sizes a page may have. One past 14,400 units on a side was given a <c>/UserUnit</c>, so that
+    /// it keeps its size in fewer units, which raises the version written to PDF 1.6; one below 3 units on a side was made 3
+    /// units there, the image centered at its own size.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImagePageSizeLimited = Known(PdfOperationCodes.ImagePageSizeLimited);
+
+    /// <summary>
+    /// An image file's ICC profile could not be used — a piece of it is missing, it is damaged, or it describes colors of
+    /// another kind than the image's —: the image was given the device color space of its components.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImageColorProfileIgnored = Known(PdfOperationCodes.ImageColorProfileIgnored);
+
+    /// <summary>
+    /// An image file does not say what its components are, as a raw JPEG 2000 codestream does not: they were read as gray, RGB or
+    /// CMYK by their count.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImageColorAssumed = Known(PdfOperationCodes.ImageColorAssumed);
+
+    /// <summary>
+    /// A JPEG 2000 file uses features past the baseline PDF asks its readers to decode — those of JPX files (ISO/IEC 15444-2) or
+    /// of high-throughput coding (ISO/IEC 15444-15) —: it was carried unchanged, and a reader may not show it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImageExtensionsCarried = Known(PdfOperationCodes.ImageExtensionsCarried);
+
+    /// <summary>
+    /// An image file ends before its image does: what it holds was carried, and a reader shows what it can of it. A JPEG 2000
+    /// file is told by the length of its codestream's box; a JPEG file or a raw codestream only where its metadata is stripped
+    /// (<see cref="PdfImageMetadataPolicy.Strip"/>), its data not being read otherwise; a PNG file by its chunks, and, where its
+    /// samples were encoded otherwise, by its data, cut or damaged where it no longer decodes: the samples it lacks are zero, black, or transparent where each pixel
+    /// has an opacity, or the first color of the palette.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImageDataTruncated = Known(PdfOperationCodes.ImageDataTruncated);
+
+    /// <summary>
+    /// The metadata of an image file was left out of the image's stream, as <see cref="PdfImageMetadataPolicy.Strip"/> asks: the
+    /// stream is no longer the file byte for byte, its pixels are the same. The message counts the bytes left out. An image
+    /// that held none is not reported. A PNG file's metadata is left out and reported whatever the policy: a stream holds its
+    /// samples alone.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImageMetadataStripped = Known(PdfOperationCodes.ImageMetadataStripped);
+
+    /// <summary>
+    /// An image PDF cannot hold as its file encodes it was encoded otherwise, without loss, as
+    /// <see cref="PdfImagePageOptions.AllowLosslessRewrites"/> lets it: every pixel is the file's. The message says why.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImageRewritten = Known(PdfOperationCodes.ImageRewritten);
+
+    /// <summary>Frames of an image file are on no page, such as those of an animated PNG file, whose default image is its page.</summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImageFramesSkipped = Known(PdfOperationCodes.ImageFramesSkipped);
+
+    /// <summary>
+    /// A PNG file says what its colors are by a gamma, chromaticities or code points (<c>gAMA</c>, <c>cHRM</c>, <c>cICP</c>), which
+    /// were not carried: its samples have the color space of its ICC profile, or else the device color space of their components. A
+    /// gamma or chromaticities beside such a profile or an sRGB chunk, which stand in their place, are not reported.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImageCalibrationIgnored = Known(PdfOperationCodes.ImageCalibrationIgnored);
 
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>

@@ -203,6 +203,43 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <exception cref="ObjectDisposedException">Either document was disposed.</exception>
     void Insert(PdfPageIndex index, IPdfDocument source, PdfAssemblyPartOptions? part = null, PdfPageInsertOptions? options = null);
 
+    /// <summary>
+    /// Inserts the pages made of an image file at <paramref name="index"/>, one for each of its frames, as an assembly makes
+    /// them of a part (<see cref="PdfAssemblyPart.FromImage(string, PdfImagePageOptions?, PdfAssemblyPartOptions?)"/>): the
+    /// image's data is the file's own wherever PDF can hold it (<see cref="PdfImagePageOptions.AllowLosslessRewrites"/>). The edit waits in the document's change set for the save, whose report
+    /// says what a page could not take from the file, or took otherwise (<see cref="PdfSaveResult.Report"/>).
+    /// </summary>
+    /// <remarks>
+    /// The change set holds the image's headers alone, and a few of its rows at most: the save, as any read of the pages inserted, reads its data from the file
+    /// or the stream, which this document opens once and closes when it is disposed. Leave the file unchanged until then. The
+    /// pages follow the policies <see cref="Insert"/> applies by default. The insertion itself reads the image once, to write
+    /// one inserted twice a single time. An incremental save to a stream holds what it appends in memory, the image with it,
+    /// unless <see cref="PdfSaveOptions.TemporaryDirectory"/> names a directory.
+    /// </remarks>
+    /// <param name="index">The index the first page inserted has: up to <see cref="IReadOnlyCollection{T}.Count"/>.</param>
+    /// <param name="source">The image file.</param>
+    /// <param name="options">How it becomes pages; <see cref="PdfImagePageOptions.Default"/> when null.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is its type's default, which names no file.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is past <see cref="IReadOnlyCollection{T}.Count"/>.</exception>
+    /// <exception cref="Diagnostics.PdfImageException">
+    /// The file is of no format the library makes a page of, uses a feature PDF cannot hold, or has damaged headers. Nothing has
+    /// changed then.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfEncryptedException">The document is encrypted.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The source's factory gave no stream, or one that does not read and seek; or the document cannot take the pages, as
+    /// <see cref="Insert"/> says. Nothing has changed then.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// The image would take more pieces of its file than <see cref="PdfReaderLimits.MaxImagePieces"/>, or its samples, encoded otherwise,
+    /// or its color profile past <see cref="PdfReaderLimits.MaxDecodedStreamLength"/>, or a read of the document
+    /// was cut by a guard, as <see cref="Insert"/> says. Nothing has changed then.
+    /// </exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The path is a directory, or a file the caller may not read.</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    void InsertImage(PdfPageIndex index, PdfImageSource source, PdfImagePageOptions? options = null);
+
     /// <summary>Adds a blank page of <paramref name="size"/> after the last (<see cref="InsertBlank"/>).</summary>
     /// <param name="size">The page's media box.</param>
     /// <exception cref="InvalidOperationException">

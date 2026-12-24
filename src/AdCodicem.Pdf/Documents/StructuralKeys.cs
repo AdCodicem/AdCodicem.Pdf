@@ -325,6 +325,8 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
 
             while (read < data.Length)
             {
+                // An image can be hundreds of megabytes long.
+                copier.Check();
                 var piece = data.ReadPiece(read, buffer, ref whole);
 
                 if (piece.IsEmpty)
