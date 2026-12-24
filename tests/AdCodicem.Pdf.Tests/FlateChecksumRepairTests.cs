@@ -511,6 +511,38 @@ public class FlateChecksumRepairTests
     }
 
     [Fact]
+    public void Data_that_ends_inside_its_checksum_is_told_to_be_read_once_more()
+    {
+        // Where the deflate data ends is learned from a second reading.
+        FlateFilter.TryDecode(Compress(new byte[100_000], CompressionLevel.Optimal).AsMemory()[..^2], discard: false, out _, out _, out _, out _, out _, out _, out _, out var repeated, int.MaxValue).Should().BeTrue();
+
+        repeated.Should().Be(100_000);
+    }
+
+    [Fact]
+    public void Data_whose_end_a_guard_hides_costs_each_search_for_a_line_ending()
+    {
+        // Eighty stored line feeds, none of which makes the checksum agree, searched as the data was taken and without the
+        // white space it ends with.
+        var data = Compress([.. Enumerable.Repeat((byte)'\n', 80), .. new byte[1 << 16]], CompressionLevel.NoCompression);
+        data[^1] ^= 2;
+        byte[] taken = [.. data, (byte)' '];
+        var file = new TestPdfBuilder().WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>").WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>").Stream(3, "", taken).BuildClassic(rootNumber: 1);
+        using var document = new PdfReader().Open(file);
+        var dictionary = new PdfDictionary();
+        dictionary.Set(PdfName.Filter, PdfName.FlateDecode);
+
+        Cost(endHidden: true).Should().BeGreaterThan(19 * Cost(endHidden: false) / 10);
+
+        long Cost(bool endHidden)
+        {
+            var held = ((IPdfStreamDataProvider)document.Reader).Create(file.AsSpan().IndexOf(taken), taken.Length, endHidden: endHidden);
+            _ = PdfFilterPipeline.TryDecodeWhole(new PdfStream(dictionary, held), out _, out var cost);
+            return cost;
+        }
+    }
+
+    [Fact]
     public void A_search_the_budget_ends_tells_what_its_last_candidate_spent()
     {
         // One candidate decodes a megabyte, of which the budget lets half.

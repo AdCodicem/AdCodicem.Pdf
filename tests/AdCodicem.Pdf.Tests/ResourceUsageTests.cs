@@ -895,6 +895,75 @@ public class ResourceUsageTests
         Kept(document).Should().Be("ExtGState/R Font/A XObject/R");
     }
 
+    /// <summary>A content array names, beside a stream, an object that is none: read where the copy writes it, and nothing where the copy writes nothing.</summary>
+    [Theory]
+    [InlineData("the catalog", 1, 0)]
+    [InlineData("a page not copied", 4, 0)]
+    [InlineData("the page itself", 3, 1)]
+    [InlineData("a signature left out", 7, 0)]
+    [InlineData("a string", 8, 1)]
+    public void What_the_copy_writes_as_nothing_is_not_read_for_the_resources_it_names(string what, int number, int reports)
+    {
+        using var document = Two($"/Contents [6 0 R {number} 0 R]");
+        var output = new MemoryStream();
+
+        var report = document.Pages.Extract(output, [(PdfPageIndex)0]).Report;
+
+        report.Count(PdfOperationCode.ResourcesKept).Should().Be(reports, what);
+    }
+
+    [Fact]
+    public void A_reference_of_the_callers_that_reads_no_document_names_nothing()
+    {
+        using var document = Two("");
+        var page = document.Pages[(PdfPageIndex)0].Dictionary.Clone();
+        page.Set(PdfName.Contents, new PdfReference(new PdfObjectId(8)));
+        document.SetObject(new PdfObjectId(3), page);
+
+        var report = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]).Report;
+
+        report.Count(PdfOperationCode.ResourcesKept).Should().Be(0, "object 8 of the document, a string, is not what it names");
+    }
+
+    [Fact]
+    public void A_page_another_part_copies_is_read_as_one_the_copy_writes()
+    {
+        using var document = Two("/Contents [6 0 R 4 0 R]");
+        var assembler = new PdfAssembler();
+        var plan = assembler.Analyze([Part(0), Part(1)]);
+
+        var report = assembler.Write(plan, new MemoryStream());
+
+        report.Count(PdfOperationCode.ResourcesKept).Should().Be(1);
+
+        PdfAssemblyPart Part(int page) => PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)page)] });
+    }
+
+    [Fact]
+    public void A_default_appearance_above_a_widget_is_read_though_the_copy_does_not_write_its_holder()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /DA (/A 1 Tf) >>",
+            Tree,
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Annots [<< /Subtype /Widget /FT /Tx /Rect [0 0 1 1] /Parent 1 0 R /AP << /N 5 0 R >> >>] /Resources << /Font << /A 4 0 R /B 4 0 R >> >> >>",
+            Font,
+            Form("q Q"));
+
+        Kept(document).Should().Be("Font/A");
+    }
+
+    /// <summary>Two pages, 3 and 4, the first with a signature of a widget, 5, whose value is 7.</summary>
+    private static PdfDocument Two(string entries) => Open(
+        Catalog,
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 9 9] >>",
+        $"<< /Type /Page /Parent 2 0 R {entries} /Annots [5 0 R] /Resources << /Font << /A 9 0 R /B 9 0 R >> >> >>",
+        "<< /Type /Page /Parent 2 0 R >>",
+        "<< /Subtype /Widget /FT /Sig /T (S) /Rect [0 0 1 1] /V 7 0 R >>",
+        Stream("", "/A 1 Tf"),
+        "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <00> >>",
+        "(text)",
+        Font);
+
     private const string Tree = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
     private const string Font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
 

@@ -62,10 +62,12 @@ public class ReloadCountTests
             .BuildClassic(rootNumber: 1, includeXRef: false);
         using var document = new PdfReader().Open(bytes);
         document.Reader.CountReloads();
-        _ = Load(document, [10, 20, 11, 21]);
+        Load(document, [10, 20]).Should().Be(0, "each stream was decoded once");
+        _ = Load(document, [11, 21]);
 
         // Another object of the stream, never loaded itself.
         Load(document, [12]).Should().Be(first.Encoded.Length + first.Deflated + first.Decoded);
+        document.Reader.ReloadTables.Should().Be(2, "one entry for the objects, and one for the streams");
     }
 
     [Fact]
@@ -82,6 +84,35 @@ public class ReloadCountTests
         _ = Load(document, [10, 20, 11, 21]);
 
         Load(document, [12]).Should().BeGreaterThan(60L * 2 * padding.Length);
+    }
+
+    [Fact]
+    public void A_member_of_an_object_stream_loaded_again_costs_what_it_is_parsed_from()
+    {
+        var pack = Pack("10 0 11 4 ", "[1] [2] ");
+        var builder = Document().Stream(4, "/Type /ObjStm /N 2 /First 10 /Filter [/ASCIIHexDecode /FlateDecode]", pack.Encoded);
+
+        for (var i = 0; i < 128; i++)
+        {
+            builder.WithObject(100 + i, "[7]");
+        }
+
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(builder.BuildClassic(rootNumber: 1, includeXRef: false));
+        document.Reader.CountReloads();
+        Load(document, Enumerable.Range(100, 128).Prepend(10)).Should().Be(0);
+
+        Load(document, [10]).Should().BeInRange(8 * "[1]".Length, 8 * "[1] ".Length, "the reader still holds what the stream decodes to");
+    }
+
+    [Fact]
+    public void A_copy_ends_the_counting_with_its_part()
+    {
+        using var document = new PdfReader().Open(Document()
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 4 0 R >>").Stream(4, "", "q Q").BuildClassic(rootNumber: 1));
+
+        _ = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        document.Reader.ReloadTables.Should().Be(0);
     }
 
     [Fact]
