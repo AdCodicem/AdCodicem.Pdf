@@ -90,6 +90,17 @@ public sealed record PdfPageInsertOptions
         }
     } = PdfPageLabelPlan.Keep;
 
+    /// <summary>
+    /// Gets a value indicating whether the pages inserted leave behind the resources — fonts, images, color spaces — their
+    /// content does not use, where an insertion takes some of its document's pages. Defaults to true. An insertion that takes
+    /// them all copies them as they are.
+    /// </summary>
+    /// <remarks>
+    /// It means what <see cref="PdfSaveOptions.PruneResources"/> does for an extraction or an assembly, and reads, reports and
+    /// bounds the same, under the limits the document inserted was opened with. The document's own pages keep their resources.
+    /// </remarks>
+    public bool PruneResources { get; init; } = true;
+
     /// <summary>Gives a builder that starts from the defaults.</summary>
     /// <returns>The builder.</returns>
     public static PdfPageInsertOptionsBuilder CreateBuilder() => new(new PdfPageInsertOptions());

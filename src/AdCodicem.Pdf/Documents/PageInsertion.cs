@@ -319,6 +319,12 @@ internal static class PageInsertion
             Profiles = profiles,
             Shadowed = (node.CropBox >= 0, node.Rotate >= 0),
         };
+
+        if (built.Settings.Prunes(pages.Length, list.Count))
+        {
+            copier.Prune(entries, 1);
+        }
+
         var associated = signatures.Prepare(1, copier, sink);
         var part = new CatalogPart(inserted, copier, buffer);
         assembly.Prepare(part);

@@ -677,6 +677,17 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// <summary>Gets how many entries the tables that tell an object loaded again hold (<see cref="PdfFileReader.ReloadTables"/>).</summary>
     public int ReloadTables => _reader.ReloadTables;
 
+    /// <summary>
+    /// Has the pages written without the resources they do not use, what is kept because their content is not known whole
+    /// reported into <paramref name="entries"/> of <paramref name="part"/>. The parts of one document share the bound of
+    /// what is read for it through <paramref name="reads"/>.
+    /// </summary>
+    public void Prune(List<PdfOperationEntry> entries, int? part = null, DocumentReads? reads = null)
+    {
+        _reader.CountReloads();
+        Resources = new PdfResourceUsage(this, _document.Catalog?.GetRaw(PdfName.Get("AcroForm")) ?? PdfNull.Instance, _reader.Guard, entries, part, reads);
+    }
+
     /// <summary>Has the document's reader tell what loading objects again takes no more: nothing weighs it any longer.</summary>
     public void EndCountingReloads() => _reader.CountReloads(counting: false);
 

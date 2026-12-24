@@ -1616,6 +1616,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfCertifiedPartPolicy CertifiedParts { get; init; }
         public AdCodicem.Pdf.Documents.PdfFieldCollisionPolicy FieldCollisions { get; init; }
         public AdCodicem.Pdf.Documents.PdfPageLabelPlan PageLabels { get; init; }
+        public bool PruneResources { get; init; }
         public AdCodicem.Pdf.Documents.PdfSignedPartPolicy SignedParts { get; init; }
         public AdCodicem.Pdf.Documents.PdfStructurePolicy Structure { get; init; }
         public static AdCodicem.Pdf.Documents.PdfPageInsertOptions Default { get; }
@@ -1631,10 +1632,12 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfPageInsertOptionsBuilder JoinCollidingFields() { }
         public AdCodicem.Pdf.Documents.PdfPageInsertOptionsBuilder KeepPageLabels() { }
         public AdCodicem.Pdf.Documents.PdfPageInsertOptionsBuilder KeepStructure() { }
+        public AdCodicem.Pdf.Documents.PdfPageInsertOptionsBuilder KeepUnusedResources() { }
         public AdCodicem.Pdf.Documents.PdfPageInsertOptionsBuilder LabelPages(AdCodicem.Pdf.Documents.PdfPageLabels labels) { }
         public AdCodicem.Pdf.Documents.PdfPageInsertOptionsBuilder NestFields() { }
         public AdCodicem.Pdf.Documents.PdfPageInsertOptionsBuilder NestStructure() { }
         public AdCodicem.Pdf.Documents.PdfPageInsertOptionsBuilder NumberContinuously() { }
+        public AdCodicem.Pdf.Documents.PdfPageInsertOptionsBuilder PruneResources() { }
         public AdCodicem.Pdf.Documents.PdfPageInsertOptionsBuilder RefuseCertifiedParts() { }
         public AdCodicem.Pdf.Documents.PdfPageInsertOptionsBuilder RefuseCollidingFields() { }
         public AdCodicem.Pdf.Documents.PdfPageInsertOptionsBuilder RefuseSignedParts() { }
