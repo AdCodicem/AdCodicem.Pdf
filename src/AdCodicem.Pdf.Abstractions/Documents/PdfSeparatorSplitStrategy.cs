@@ -8,7 +8,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// A separator is, by default, a page <b>blank by its content</b>: nothing in its content, nor in the forms it draws, can paint,
 /// and none of its annotations may show, a pop-up or a link whose border has no width. A page is not taken for one where that is in doubt: where it shows text, spaces
-/// alone included, or an image, white as it may be; where its content is not in the file, or does not decode whole, draws what the page does not
+/// alone included, or an image, white as it may be; where what describes it is cut before its end; where its content is not in the file, or does not decode whole, draws what the page does not
 /// have or holds an operator the library does not know. The scan of a blank sheet is an image, and so no separator: give a
 /// function that knows one (<see cref="PdfSplitStrategy.BySeparator(Func{PdfPage, bool})"/>).
 /// </para>

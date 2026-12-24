@@ -741,12 +741,15 @@ internal ref struct PdfObjectParser
 
                 case PdfTokenKind.EndOfInput:
                     _truncated = true;
+                    array.IsCut = true;
                     ReportCut("an array", openedAt, depth);
                     return array;
 
                 // A dictionary end inside an array means the file is confused; stopping here keeps the
                 // damage local instead of swallowing the rest of the document into this array.
                 case PdfTokenKind.DictionaryEnd:
+                    array.IsCut = true;
+
                     if (!PastWindowEdge)
                     {
                         Report(PdfDiagnosticCode.SyntaxUnexpectedToken, "An array was closed by a dictionary end.", token.Start);
@@ -759,6 +762,7 @@ internal ref struct PdfObjectParser
                 // first, which ends it there (#230).
                 case PdfTokenKind.Keyword when IsEndObj(token):
                     _lexer.Position = token.Start;
+                    array.IsCut = true;
                     ReportCut("an array", openedAt, depth, atEndObj: true);
                     return array;
 
@@ -767,6 +771,8 @@ internal ref struct PdfObjectParser
 
                     if (_headerAt >= 0)
                     {
+                        array.IsCut = true;
+
                         // The next object's header ends the array: where an element should be, reported here; inside an
                         // array or a dictionary the element opened, reported there, and that element kept as it was read.
                         if (_headerAt == token.Start)
@@ -832,6 +838,7 @@ internal ref struct PdfObjectParser
             if (keyToken.Kind is PdfTokenKind.EndOfInput)
             {
                 _truncated = true;
+                dictionary.IsCut = true;
                 ReportCut("a dictionary", openedAt, depth);
                 return dictionary;
             }
@@ -841,6 +848,7 @@ internal ref struct PdfObjectParser
             if (IsEndObj(keyToken))
             {
                 _lexer.Position = keyToken.Start;
+                dictionary.IsCut = true;
                 ReportCut("a dictionary", openedAt, depth, atEndObj: true);
                 return dictionary;
             }
@@ -851,6 +859,7 @@ internal ref struct PdfObjectParser
                 {
                     _headerAt = keyToken.Start;
                     _lexer.Position = keyToken.Start;
+                    dictionary.IsCut = true;
                     ReportCut("a dictionary", openedAt, depth, atHeader: true);
                     return dictionary;
                 }
@@ -893,6 +902,7 @@ internal ref struct PdfObjectParser
             if (valueToken.Kind is PdfTokenKind.EndOfInput)
             {
                 _truncated = true;
+                dictionary.IsCut = true;
                 ReportCut("a dictionary", openedAt, depth, valueMissing: true);
                 return dictionary;
             }
@@ -900,6 +910,7 @@ internal ref struct PdfObjectParser
             if (IsEndObj(valueToken))
             {
                 _lexer.Position = valueToken.Start;
+                dictionary.IsCut = true;
                 ReportCut("a dictionary", openedAt, depth, valueMissing: true, atEndObj: true);
                 Give(dictionary, ref nullKeys, keyToken, key, PdfNull.Instance, keyAtEdge, valueCut: false);
                 return dictionary;
@@ -914,6 +925,8 @@ internal ref struct PdfObjectParser
 
             if (_headerAt >= 0)
             {
+                dictionary.IsCut = true;
+
                 // The next object's header ends the dictionary: where the value should be, the key given none and reported
                 // here; inside an array or a dictionary the value opened, reported there, and that value kept.
                 if (_headerAt == valueToken.Start && _headerUndecided)

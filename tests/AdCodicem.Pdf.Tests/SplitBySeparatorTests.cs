@@ -3,6 +3,7 @@ using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
 
 namespace AdCodicem.Pdf.Tests;
@@ -264,6 +265,45 @@ public class SplitBySeparatorTests
         longer.Pages.Insert((PdfPageIndex)0, cut);
         new BlankPages(longer, new DocumentReads()).IsBlank(longer.Pages[(PdfPageIndex)0], default).Should().BeFalse();
         new BlankPages(longer, new DocumentReads()).IsBlank(longer.Pages[(PdfPageIndex)1], default).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] ", "")]
+    [InlineData("<< /Type /Page /Parent 2 0 R /Contents ", "")]
+    [InlineData("<< /Type /Page /Parent 2 0 R /Resources << ", "")]
+    [InlineData("<< /Type /Page /Parent 2 0 R /Annots 4 0 R >>", "[ >>")]
+    [InlineData("<< /Type /Page /Parent 2 0 R /Annots 4 0 R >>", "[ << /Type /Annot /Subtype /Link /Border [0 0 0] /Dest /Lost >> ")]
+    [InlineData("<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>", "[ ")]
+    [InlineData("<< /Type /Page /Parent 2 0 R /Annots 4 0 R >>", "[ ")]
+    [InlineData("<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>", "<< /Type /Annot /Subtype /Popup ")]
+    public void A_page_that_may_have_lost_entries_is_not_blank(string page, string held)
+    {
+        foreach (var next in (string[])["", "\nendobj\n", "\n9 0 obj\nnull\nendobj\n"])
+        {
+            // The file stops short, or the object does.
+            using var cut = new PdfReader().Open(Encoding.ASCII.GetBytes(
+                "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 9 9] >>\nendobj\n" +
+                $"3 0 obj\n{page}{(held.Length == 0 ? "" : $"\nendobj\n4 0 obj\n{held}")}{next}"));
+
+            IsBlank(cut).Should().BeFalse(next);
+
+            using var longer = Pages(" ");
+            longer.Pages.Insert((PdfPageIndex)0, cut);
+            IsBlank(longer).Should().BeFalse(next);
+            longer.Pages.Rotate((PdfPageIndex)0, PdfPageRotation.Clockwise90);
+            IsBlank(longer).Should().BeFalse(next);
+        }
+    }
+
+    [Fact]
+    public void A_copy_of_a_list_that_may_have_lost_entries_leaves_the_page_not_blank()
+    {
+        using var document = Build(1, "/Annots 90 0 R", (90, "[ "));
+        var id = new PdfObjectId(90, 0);
+
+        document.SetObject(id, ((PdfArray)document.GetObject(id)).Clone());
+
+        IsBlank(document).Should().BeFalse();
     }
 
     [Fact]

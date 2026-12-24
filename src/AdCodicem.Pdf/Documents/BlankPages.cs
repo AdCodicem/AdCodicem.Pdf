@@ -13,7 +13,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// <b>In doubt, a page is not blank</b>, since a split leaves blank pages out: content that does not decode whole or whose end
 /// nothing proves, an operator that is not among those known to paint nothing, a form or a stream that is missing or is something
-/// else, an annotation a viewer may draw by itself.
+/// else, an annotation a viewer may draw by itself, a page, a list or an annotation cut before its end, which may lack entries.
 /// </para>
 /// <para>
 /// <b>What it costs.</b> Content is read up to the first operator that may paint, and what a stream holds is kept: each is read once,
@@ -56,7 +56,7 @@ internal sealed class BlankPages(PdfDocument document, DocumentReads reads)
 
         try
         {
-            return !page.IsStandIn && Unpainted(page.Dictionary.GetRaw(PdfName.Annots)) && ShowsNothing(page, monitor);
+            return !page.IsStandIn && !page.Dictionary.IsCut && Unpainted(page.Dictionary.GetRaw(PdfName.Annots)) && ShowsNothing(page, monitor);
         }
         finally
         {
@@ -76,6 +76,11 @@ internal sealed class BlankPages(PdfDocument document, DocumentReads reads)
         {
             if (contents.Resolve() is PdfArray pieces)
             {
+                if (pieces.IsCut)
+                {
+                    return false;
+                }
+
                 foreach (var piece in pieces)
                 {
                     reads.CountNodes(1);
@@ -137,7 +142,7 @@ internal sealed class BlankPages(PdfDocument document, DocumentReads reads)
             return true;
         }
 
-        if (annotations.Resolve() is not PdfArray list)
+        if (annotations.Resolve() is not PdfArray { IsCut: false } list)
         {
             return false;
         }
@@ -162,7 +167,7 @@ internal sealed class BlankPages(PdfDocument document, DocumentReads reads)
     /// </summary>
     private static bool Unpainted(PdfDictionary annotation)
     {
-        if (annotation.Get(AP) is not null)
+        if (annotation.IsCut || annotation.Get(AP) is not null)
         {
             return false;
         }
