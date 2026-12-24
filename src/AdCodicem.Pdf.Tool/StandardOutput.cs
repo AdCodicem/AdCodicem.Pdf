@@ -2,7 +2,7 @@ namespace AdCodicem.Pdf.Cli;
 
 /// <summary>
 /// The standard output as a verb writes it: a write the system refuses — a full disk it is redirected to, a descriptor opened to be read — ends the run as any
-/// output that cannot be written. What is written after that, as writers are flushed on the way out, is dropped.
+/// output that cannot be written; so does one too long for its file system, which .NET on Linux tells by an ArgumentOutOfRangeException. What is written after that, as writers are flushed on the way out, is dropped.
 /// </summary>
 internal sealed class StandardOutput(Stream stream) : Stream
 {
@@ -42,7 +42,7 @@ internal sealed class StandardOutput(Stream stream) : Stream
         {
             stream.Write(buffer);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
         {
             throw Failure(exception);
         }
@@ -60,7 +60,7 @@ internal sealed class StandardOutput(Stream stream) : Stream
         {
             stream.Flush();
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
         {
             throw Failure(exception);
         }
@@ -78,6 +78,6 @@ internal sealed class StandardOutput(Stream stream) : Stream
     private ToolOutputException Failure(Exception exception)
     {
         _failed = true;
-        return new ToolOutputException($"The standard output cannot be written: {exception.Message}", exception);
+        return new ToolOutputException($"The standard output cannot be written: {exception.WithoutParameter()}", exception);
     }
 }

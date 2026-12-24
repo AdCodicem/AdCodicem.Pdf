@@ -174,7 +174,7 @@ internal sealed class OutlineCommand(IDocumentOpener opener) : IToolCommand
                 throw new ToolInputException($"{input}: {exception.Message} Run adpdf repair first, with --mode rebuild where the default repair is not enough.", exception);
             }
 
-            saved = DocumentSaver.Save(document, file.WritePath, options, input, cancellationToken);
+            saved = DocumentSaver.Save(document, file, options, input, cancellationToken);
         }
 
         file.Commit();

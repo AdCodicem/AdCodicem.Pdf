@@ -81,7 +81,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
             var named = source is null
                 ? Edit(document, action, selection, arguments.Value(To.Name), degrees, size, input)
                 : Insert(pages, source, from!, selection, arguments.Value(To.Name), allowInvalidating, unbounded, input);
-            var saved = DocumentSaver.Save(document, file.WritePath, options, input, cancellationToken);
+            var saved = DocumentSaver.Save(document, file, options, input, cancellationToken);
             result = new PagesResult(action, named, before, pages.Count, saved);
         }
 

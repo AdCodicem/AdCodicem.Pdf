@@ -32,8 +32,9 @@ internal sealed class OutputFile
 
         Output = output;
         InPlace = beside;
+        // The output's name is not in it: with more around it, one as long as a name may be would be refused.
         WritePath = beside
-            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, $".{Path.GetFileName(output)}.{Path.GetRandomFileName()}")
+            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, $".adpdf.{Path.GetRandomFileName()}")
             : output;
     }
 
@@ -65,14 +66,9 @@ internal sealed class OutputFile
             Discard();
 
             // .NET on Linux throws an ArgumentOutOfRangeException for a file longer than its file system holds.
-            if (exception is ArgumentOutOfRangeException tooLong)
+            if (exception is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException or NotSupportedException or PdfWriteException)
             {
-                throw new ToolOutputException($"{Output}: {tooLong.WithoutParameter()}", exception);
-            }
-
-            if (exception is IOException or UnauthorizedAccessException or NotSupportedException or PdfWriteException)
-            {
-                throw new ToolOutputException($"{Output}: {exception.Message}", exception);
+                throw new ToolOutputException($"{Output}: {exception.WithoutParameter()}", exception);
             }
 
             throw;
@@ -120,6 +116,30 @@ internal sealed class OutputFile
         Followed(first),
         Followed(second),
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether <paramref name="path"/> is a file that holds something, and no PDF header where a reader looks for one, in its first
+    /// 1,024 bytes: an image of any format, supported or not, or any file to attach. One that cannot be read counts as such, since replacing a file
+    /// asks no right on it.
+    /// </summary>
+    internal static bool IsAnotherFile(string path)
+    {
+        try
+        {
+            if (new FileInfo(path) is not { Exists: true, Length: > 0 })
+            {
+                return false;
+            }
+
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            Span<byte> start = stackalloc byte[1024];
+            return start[..file.ReadAtLeast(start, start.Length, throwOnEndOfStream: false)].IndexOf("%PDF-"u8) < 0;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
 
     /// <summary>Gives the full path of <paramref name="path"/> with its links followed: <see cref="MaxLinks"/> at most, since links can turn in a circle.</summary>
     private static string Followed(string path)

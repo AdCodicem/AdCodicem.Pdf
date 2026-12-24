@@ -20,10 +20,12 @@ public class ToolOutputTests
         var write = () => new OutputFile(output, beside: true).Write<int>(stream =>
         {
             stream.WriteByte(9);
-            throw (Exception)Activator.CreateInstance(failure, "It failed.")!;
+            throw Of(failure);
         });
 
-        write.Should().Throw<Exception>().Which.Should().BeOfType(thrown);
+        var exception = write.Should().Throw<Exception>().Which;
+        exception.Should().BeOfType(thrown);
+        exception.Message.Should().Be(thrown == failure ? "It failed." : $"{output}: It failed.");
         Directory.GetFiles(directory.Path).Should().Equal(output);
         File.ReadAllBytes(output).Should().Equal(1, 2, 3);
     }
@@ -33,9 +35,11 @@ public class ToolOutputTests
     [InlineData(typeof(IOException), true)]
     [InlineData(typeof(UnauthorizedAccessException), false)]
     [InlineData(typeof(UnauthorizedAccessException), true)]
+    [InlineData(typeof(ArgumentOutOfRangeException), false)]
+    [InlineData(typeof(ArgumentOutOfRangeException), true)]
     public void The_standard_output_fails_once_and_drops_what_follows(Type failure, bool flushing)
     {
-        using var system = new Failing((Exception)Activator.CreateInstance(failure, "It failed.")!, flushing);
+        using var system = new Failing(Of(failure), flushing);
         using var output = new StandardOutput(system);
 
         var first = () =>
@@ -63,6 +67,26 @@ public class ToolOutputTests
         system.Calls.Should().Be(2);
         system.ToArray().Should().Equal(2);
     }
+
+    [Fact]
+    public void A_name_as_long_as_a_file_system_takes_is_written()
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, new string('n', 255));
+
+        new OutputFile(output, beside: true).Write(stream =>
+        {
+            stream.WriteByte(1);
+            return true;
+        });
+
+        Directory.GetFiles(directory.Path).Should().Equal(output);
+    }
+
+    /// <summary>Makes a failure as the runtime does: an argument's names a parameter, which no message of the tool shows.</summary>
+    private static Exception Of(Type failure) => (Exception)(failure == typeof(ArgumentOutOfRangeException)
+        ? Activator.CreateInstance(failure, "value", "It failed.")
+        : Activator.CreateInstance(failure, "It failed."))!;
 
     /// <summary>Counts the writes and the flushes, and fails at one of the two.</summary>
     private sealed class Failing(Exception? failure, bool flushing) : MemoryStream

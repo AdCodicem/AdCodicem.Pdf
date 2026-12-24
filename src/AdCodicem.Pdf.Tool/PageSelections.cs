@@ -84,9 +84,11 @@ internal static class PageSelections
     }
 
     /// <summary>The message of <paramref name="exception"/> without the parameter's name the runtime ends it with, which no command line gives.</summary>
-    public static string WithoutParameter(this ArgumentException exception) =>
+    public static string WithoutParameter(this Exception exception) =>
         // The tool runs with invariant globalization: the runtime words it so.
-        exception.Message.Replace($" (Parameter '{exception.ParamName}')", string.Empty, StringComparison.Ordinal);
+        exception is ArgumentException { ParamName: { } name }
+            ? exception.Message.Replace($" (Parameter '{name}')", string.Empty, StringComparison.Ordinal)
+            : exception.Message;
 
     /// <summary>Resolves <paramref name="selection"/>, a refusal quoting <paramref name="written"/>, what the command line wrote.</summary>
     private static IReadOnlyList<PdfPageIndex> ResolveIn(this PdfPageSelection selection, IPdfDocument document, PdfPageSelection written, out PdfPageIndex? repeated)

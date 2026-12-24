@@ -370,6 +370,28 @@ public class ToolAttachmentsTests
     }
 
     [Fact]
+    public void Add_does_not_replace_the_first_file_a_shell_expands_after_the_option()
+    {
+        // 'adpdf attachments in.pdf add -o *.txt' is run as 'add -o a.txt b.txt'.
+        using var directory = new TempDirectory();
+        var input = Carrying(directory);
+        var first = Source(directory, "a.txt", "a");
+        var second = Source(directory, "b.txt", "b");
+
+        var run = ToolRun.Of("attachments", input, "add", "-o", first, second);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith($"adpdf: {first}: exists and does not read as a PDF file, which the document would replace.");
+        File.ReadAllText(first).Should().Be("a");
+
+        // The document of an earlier run is replaced.
+        var output = ToolPagesTests.Write(directory, "earlier.pdf", ToolPagesTests.FivePages);
+        ToolRun.Of("attachments", input, "add", "-o", output, second).ExitCode.Should().Be(ToolExitCode.Success);
+        using var document = new PdfReader().Open(output);
+        document.Attachments.Select(attachment => attachment.FileName).Should().Contain("b.txt");
+    }
+
+    [Fact]
     public void Add_takes_an_empty_description_as_free_text_may_be()
     {
         using var directory = new TempDirectory();

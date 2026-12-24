@@ -57,7 +57,7 @@ internal sealed class ImagesCommand(Func<PdfAssemblyOptions, IPdfAssembler> asse
         }
 
         // A shell that expands '-o *.jpg' names the first image as the output, and as no image to read.
-        if (IsAnotherFile(output))
+        if (OutputFile.IsAnotherFile(output))
         {
             throw new ToolUsageException($"{output}: exists and does not read as a PDF file, which the document would replace. Name the PDF file to write after -o, then the images.");
         }
@@ -85,30 +85,6 @@ internal sealed class ImagesCommand(Func<PdfAssemblyOptions, IPdfAssembler> asse
         }
 
         return ToolExitCode.Success;
-    }
-
-    /// <summary>
-    /// Whether <paramref name="path"/> is a file that holds something, and no PDF header where a reader looks for one, in its first
-    /// 1,024 bytes: an image of any format, supported or not. One that cannot be read counts as such, since replacing a file
-    /// asks no right on it.
-    /// </summary>
-    private static bool IsAnotherFile(string path)
-    {
-        try
-        {
-            if (new FileInfo(path) is not { Exists: true, Length: > 0 })
-            {
-                return false;
-            }
-
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            Span<byte> start = stackalloc byte[1024];
-            return start[..file.ReadAtLeast(start, start.Length, throwOnEndOfStream: false)].IndexOf("%PDF-"u8) < 0;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return true;
-        }
     }
 
     private static IPdfAssemblyPlan Analyze(IPdfAssembler assembler, IReadOnlyList<string> paths, PdfImagePageOptions options, CancellationToken cancellationToken)
