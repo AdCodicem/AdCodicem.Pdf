@@ -37,7 +37,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <b>When it does not know, it keeps.</b> A page whose content the reader does not decode whole keeps every resource it was given,
 /// and is reported (<see cref="PdfOperationCode.ResourcesKept"/>); any other content it does not decode, whose names may reach
 /// further, the <see cref="PdfReaderLimits.MaxContentCheckLength"/> spent, or more to keep in memory than
-/// <see cref="ResourceHoldings"/> lets it, stop the pruning of the part there.
+/// <see cref="PdfReaderLimits.MaxResourceSearchMemory"/> lets it (<see cref="ResourceHoldings"/>), stop the pruning of the part there.
 /// </para>
 /// <para>
 /// <b>What it costs.</b> Everything done as often as the file says is weighed as it is done (<see cref="Weigh"/>): content read
@@ -103,11 +103,8 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     /// </summary>
     private long _reloading = copier.ReloadingCost;
 
-    /// <summary>
-    /// The bound, and twice that where how far to go is known: a measure searched those pages within the bound, and the cache
-    /// may have let go of more since.
-    /// </summary>
-    private readonly long _bound = guard.Bound(PdfLimit.ContentCheck) is var bound and < int.MaxValue ? bound * (reads?.PruneUntil is null ? 1L : 2L) : long.MaxValue;
+    /// <summary>The most weighed (<see cref="Allowed"/>).</summary>
+    private readonly long _bound = Allowed(PdfLimit.ContentCheck, guard, reads);
 
     /// <summary>Where the last content scanned lies.</summary>
     private long _position;
@@ -120,7 +117,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     private bool _reported;
 
     /// <summary>Gets everything the search keeps, which it stops at the bounds of.</summary>
-    private ResourceHoldings Kept => _holdings ??= new ResourceHoldings(() => copier.ReloadTables, why => Stop(why));
+    private ResourceHoldings Kept => _holdings ??= new ResourceHoldings(Allowed(PdfLimit.ResourceSearch, guard, reads), () => copier.ReloadTables, Full);
 
     private int _page;
 
@@ -214,20 +211,24 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
             // Whichever is fewer is looked up in the other.
             if (category.Count < Kept.Spread - from)
             {
-                Weigh((category.Count + 1L) * EntryCost);
+                Weigh(EntryCost);
 
                 for (var at = 0; at < category.Count && !_stopped; at++)
                 {
-                    kept |= Kept.Reaches(category[at].Name.Value) && Keep(holder, category, at);
+                    var name = category[at].Name.Value;
+                    Weigh(EntryCost + name.Length);
+                    kept |= Kept.Reaches(name) && Keep(holder, category, at);
                 }
             }
             else
             {
-                Weigh((Kept.Spread - from + 1L) * EntryCost);
+                Weigh(EntryCost);
 
                 for (var i = from; i < Kept.Spread && !_stopped; i++)
                 {
-                    kept |= category.IndexOf(Kept.SpreadAt(i)) is >= 0 and var at && Keep(holder, category, at);
+                    var name = Kept.SpreadAt(i);
+                    Weigh(EntryCost + name.Length);
+                    kept |= category.IndexOf(name) is >= 0 and var at && Keep(holder, category, at);
                 }
             }
         }
@@ -646,6 +647,13 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
         }
     }
 
+    /// <summary>
+    /// Gives what <paramref name="limit"/> allows, and twice that where how far to go is known: a measure searched those pages
+    /// within it, and the cache may have let go of more since.
+    /// </summary>
+    private static long Allowed(PdfLimit limit, PdfLimitGuard guard, DocumentReads? reads) =>
+        guard.Bound(limit) is var bound and < int.MaxValue ? bound * (reads?.PruneUntil is null ? 1L : 2L) : long.MaxValue;
+
     /// <summary>Has <paramref name="name"/> kept wherever the part's resources hold it.</summary>
     private void Reaching(ReadOnlySpan<char> name)
     {
@@ -735,6 +743,25 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
         }
     }
 
+    /// <summary>Ends the pruning of the part where what it holds passes its bound, the guard reported at the content last read.</summary>
+    /// <exception cref="PdfLimitExceededException">The document asked to throw at a guard.</exception>
+    private void Full()
+    {
+        if (_stopped)
+        {
+            return;
+        }
+
+        Stop("finding the resources the pages name takes more memory than PdfReaderLimits.MaxResourceSearchMemory lets it");
+
+        // Reported once for the parts of a split, however often each is measured, and once more as they are written.
+        if (reads is not { SearchFilled: true })
+        {
+            reads?.SearchFilled = true;
+            guard.Reach(PdfLimit.ResourceSearch, "The resources the content of the pages copied names take more memory to find than is allowed: the pages left keep every resource they had.", _position);
+        }
+    }
+
     private void Report(string message, PdfObjectId? id = null) =>
         entries.Add(new PdfOperationEntry(PdfOperationCode.ResourcesKept, message, (PdfPageIndex)_page, id, part));
 
@@ -765,7 +792,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
             id = reference.Id;
             value = copier.Read(id);
             Weigh(EntryCost);
-            Kept.CheckPart();
+            Kept.Check();
         }
 
         return value;

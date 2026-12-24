@@ -28,9 +28,9 @@ public sealed record PdfReaderLimits
 
     /// <summary>
     /// Every guard at the most the implementation can hold: <see cref="Array.MaxLength"/> for a length,
-    /// <see cref="int.MaxValue"/> for a count, and for <see cref="MaxContentCheckLength"/>, <see cref="MaxProfileDecodeLength"/>, <see cref="MaxOutlineLength"/>
-    /// and <see cref="MaxPortfolioLength"/>,
-    /// budgets across a document rather than the length of one read; <see cref="MaxPageLabelLength"/>, the length of a text the reader makes, is the most
+    /// <see cref="int.MaxValue"/> for a count, and for <see cref="MaxContentCheckLength"/>, <see cref="MaxProfileDecodeLength"/>, <see cref="MaxOutlineLength"/>,
+    /// <see cref="MaxPortfolioLength"/> and <see cref="MaxResourceSearchMemory"/>,
+    /// budgets across a document or a part of one rather than the length of one read; <see cref="MaxPageLabelLength"/>, the length of a text the reader makes, is the most
     /// characters a string holds. For documents the application trusts.
     /// </summary>
     public static PdfReaderLimits Unbounded { get; } = new()
@@ -55,6 +55,7 @@ public sealed record PdfReaderLimits
         MaxPortfolioLength = int.MaxValue,
         MaxImagePieces = int.MaxValue,
         MaxSplitCatalogEntries = int.MaxValue,
+        MaxResourceSearchMemory = int.MaxValue,
     };
 
     /// <summary>
@@ -730,6 +731,40 @@ public sealed record PdfReaderLimits
             field = value;
         }
     } = 100_000_000;
+
+    /// <summary>
+    /// Gets how many bytes of memory, about, a copy of pages may hold to find the resources they use
+    /// (<see cref="PdfSaveOptions.PruneResources"/>), for each part it copies. Defaults to 128 MB, some five hundred times what
+    /// the heaviest document of the corpus takes, 245 KB, while a file of a few megabytes can lead a page to forms without
+    /// number. At <see cref="int.MaxValue"/> it bounds nothing.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// What is held is counted as it is added: for the page at hand, the forms, patterns and fonts it leads to and the resources
+    /// they give, a kilobyte or so for each of the first and a few hundred bytes for each of the last, let go with the page, but for the
+    /// lists of resources, which the next page may share; for the part, the
+    /// numbers of the objects met, a bit each where they follow one another, and the names that content uses and its own
+    /// resources do not hold. A valid file reaches it: a page that leads to some sixty thousand forms, each with resources of its own. The one stream being
+    /// decoded is bounded by <see cref="MaxDecodedStreamLength"/>, and the time by <see cref="MaxContentCheckLength"/>.
+    /// </para>
+    /// <para>
+    /// Past it, that page and the pages after it from the same part keep every resource they had, reported as
+    /// <see cref="PdfOperationCode.ResourcesKept"/>, and <see cref="Diagnostics.PdfDiagnosticCode.LimitResourceSearch"/> is
+    /// reported once a part, or once a split, at the content last read; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the
+    /// copy throws there. A split by size measures its parts within it as it is analyzed, reported once then too, and writes
+    /// them within twice that, to leave behind what the measures did.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxResourceSearchMemory
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxResourceSearchMemory));
+            field = value;
+        }
+    } = 128 * 1024 * 1024;
 
     /// <summary>Gives a builder that starts from the defaults.</summary>
     /// <returns>The builder.</returns>

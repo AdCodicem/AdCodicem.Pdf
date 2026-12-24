@@ -110,6 +110,42 @@ public class ToolLimitTests
     }
 
     [Fact]
+    public void The_memory_a_split_holds_to_leave_unused_resources_behind_is_lifted_by_the_option()
+    {
+        // A form whose content uses names its resources do not hold, longer together than the search holds at the default:
+        // 1,100 of 65,000 characters, which deflate into a few hundred kilobytes.
+        using var directory = new TempDirectory();
+        var content = new MemoryStream();
+
+        using (var deflating = new System.IO.Compression.ZLibStream(content, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+        {
+            for (var i = 0; i < 1_100; i++)
+            {
+                deflating.Write(System.Text.Encoding.ASCII.GetBytes($"/{i.ToString(CultureInfo.InvariantCulture).PadRight(65_000, 'a')} BMC EMC "));
+            }
+        }
+
+        var hexadecimal = Convert.ToHexString(content.ToArray()) + ">";
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 9 9] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R /Resources << /Font << /Unused 6 0 R >> /XObject << /F 7 0 R >> >> >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(5, "<< /Length 5 >>\nstream\n/F Do\nendstream")
+            .WithObject(6, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
+            .WithObject(7, $"<< /Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << >> /Filter [/ASCIIHexDecode /FlateDecode] /Length {hexadecimal.Length} >>\nstream\n{hexadecimal}\nendstream");
+        var input = ToolRun.WriteFile(directory, builder.BuildClassic(rootNumber: 1));
+
+        var limited = ToolRun.Of("split", input, "--by", "count=1", "-o", Path.Combine(directory.Path, "limited"), "--json");
+        var lifted = ToolRun.Of("split", input, "--by", "count=1", "-o", Path.Combine(directory.Path, "lifted"), "--json", "--no-limits");
+
+        limited.ExitCode.Should().Be(ToolExitCode.Success, limited.Error);
+        (limited.Output + limited.Error).Should().Contain(PdfOperationCode.ResourcesKept.Value).And.Contain("takes more memory than it may without --no-limits.").And.NotContain("PdfReaderLimits");
+        lifted.ExitCode.Should().Be(ToolExitCode.Success, lifted.Error);
+        (lifted.Output + lifted.Error).Should().NotContain(PdfOperationCode.ResourcesKept.Value).And.NotContain("limit.");
+    }
+
+    [Fact]
     public void A_guard_s_report_names_the_option_and_no_other_report_changes()
     {
         const string Cut = "A stream decodes past 1 MB.";

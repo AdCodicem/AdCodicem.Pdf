@@ -66,6 +66,9 @@ internal enum PdfLimit
     /// <summary>How many entries of the document's catalog the parts of a split may read, all together.</summary>
     SplitCatalog,
 
+    /// <summary>How many bytes of memory a copy of pages may hold to find the resources they use.</summary>
+    ResourceSearch,
+
     /// <summary>
     /// How long a trailer, or a cross-reference stream's dictionary, may be: the last, which every switch over the guards
     /// takes as its default arm.

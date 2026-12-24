@@ -40,6 +40,7 @@ internal static class PdfOptionsBinder
         new(nameof(PdfReaderLimits.MaxPortfolioLength), static (limits, section) => limits with { MaxPortfolioLength = Int32(section) }),
         new(nameof(PdfReaderLimits.MaxImagePieces), static (limits, section) => limits with { MaxImagePieces = Int32(section) }),
         new(nameof(PdfReaderLimits.MaxSplitCatalogEntries), static (limits, section) => limits with { MaxSplitCatalogEntries = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxResourceSearchMemory), static (limits, section) => limits with { MaxResourceSearchMemory = Int32(section) }),
     ];
 
     private static readonly OptionBinding<PdfReaderOptions>[] ReaderBindings =

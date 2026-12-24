@@ -375,15 +375,66 @@ public class ResourceUsageTests
     }
 
     [Fact]
-    public void More_names_that_reach_further_than_are_followed_end_the_pruning()
+    public void Content_that_uses_thousands_of_names_its_resources_do_not_hold_is_pruned()
     {
-        var names = string.Concat(Enumerable.Range(0, (ResourceHoldings.MaxSpread / 20) + 1).Select(i => $"/n{i:d5} "));
+        // The tags of marked content, as a tagged form of many kinds writes them (#1213).
+        var names = string.Concat(Enumerable.Range(0, 4_000).Select(i => $"/n{i:d5} "));
         using var document = Page("/F Do", "/Font << /A 5 0 R >> /XObject << /F 6 0 R >>", Font, Form(names, resources: null));
 
         using var extracted = Extract(document, out var report);
 
-        Names(Resources(extracted)).Should().Be("Font/A XObject/F");
-        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept);
+        Names(Resources(extracted)).Should().Be("XObject/F");
+        report.Entries.Should().BeEmpty();
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_memory_of_the_search_spent_keeps_the_resources_of_the_pages_left_and_is_a_guard_that_can_be_lifted()
+    {
+        // Each page leads to forms of its own: the second to more than fit.
+        var bodies = Forms(10, 100, 10);
+        using var limited = Open(bodies, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxResourceSearchMemory = 100_000 } });
+        using var lifted = Open(bodies, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxResourceSearchMemory = int.MaxValue } });
+
+        using var cut = Extract(limited, out var report);
+        using var whole = Extract(lifted, out var clean);
+
+        Enumerable.Range(0, 3).Select(page => Resources(cut, page).ContainsKey(PdfName.Font)).Should().Equal(false, true, true);
+        var said = report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept).Which;
+        said.PageIndex.Should().Be((PdfPageIndex)1);
+        said.Message.Should().Contain("PdfReaderLimits.MaxResourceSearchMemory");
+        var reached = limited.Diagnostics.Should().ContainSingle().Which;
+        reached.Code.Should().Be(PdfDiagnosticCode.LimitResourceSearch);
+        reached.Message.Should().EndWith("Raise PdfReaderLimits.MaxResourceSearchMemory to read past it.");
+        reached.Position.Should().BePositive();
+
+        Enumerable.Range(0, 3).Select(page => Resources(whole, page).ContainsKey(PdfName.Font)).Should().Equal(false, false, false);
+        clean.Entries.Should().BeEmpty();
+        lifted.Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_memory_of_the_search_spent_throws_where_the_document_asks_for_it()
+    {
+        using var document = Open(Forms(100), new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxResourceSearchMemory = 100_000 } });
+
+        var extracting = () => Extract(document);
+
+        var thrown = extracting.Should().Throw<PdfLimitExceededException>().Which;
+        thrown.Code.Should().Be(PdfDiagnosticCode.LimitResourceSearch);
+        thrown.LimitName.Should().Be(nameof(PdfReaderLimits.MaxResourceSearchMemory));
+    }
+
+    [Fact]
+    public void The_memory_of_the_search_starts_again_with_each_part_of_a_split_and_is_reported_once_for_them_all()
+    {
+        using var document = Open(Forms(100, 10, 100), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxResourceSearchMemory = 100_000 } });
+        var splitter = new PdfSplitter(options => options.SplitByPageCount(1));
+
+        var result = splitter.Write(splitter.Analyze(document), PdfSplitOutput.To(_ => new MemoryStream()));
+
+        result.Parts.Select(part => part.Report.Count(PdfOperationCode.ResourcesKept)).Should().Equal(1, 0, 1);
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitResourceSearch);
     }
 
     [Fact]
@@ -660,7 +711,7 @@ public class ResourceUsageTests
             });
         }
 
-        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxResourceSearchMemory = 64 * 1024 * 1024 } }).Open(builder.BuildClassic(rootNumber: 1));
 
         using var extracted = Extract(document, out var report);
 
@@ -876,7 +927,7 @@ public class ResourceUsageTests
     public void A_page_that_leads_to_more_holders_than_are_held_at_once_ends_the_pruning(int pages, bool stopped)
     {
         // As many as the bound holds and some more, on one page or over two.
-        const int fonts = (ResourceHoldings.MaxHeld / 1024) + 100;
+        const int fonts = (1024 * 1024 / 1024) + 100;
         var builder = new TestPdfBuilder().WithObject(1, Catalog).WithObject(5, Font)
             .WithObject(2, $"<< /Type /Pages /Count {pages} /MediaBox [0 0 9 9] /Kids [{string.Concat(Enumerable.Range(0, pages).Select(i => $"{10 + i} 0 R "))}] >>");
 
@@ -892,13 +943,13 @@ public class ResourceUsageTests
             builder.WithObject(100 + i, "<< /Subtype /Type3 /CharProcs << >> >>");
         }
 
-        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxResourceSearchMemory = 1024 * 1024 } }).Open(builder.BuildClassic(rootNumber: 1));
 
         using var extracted = Extract(document, out var report);
 
         report.Entries.Count(entry => entry.Code == PdfOperationCode.ResourcesKept).Should().Be(stopped ? 1 : 0);
         Resources(extracted).ContainsKey(PdfName.Get("ExtGState")).Should().Be(stopped);
-        document.Diagnostics.Should().BeEmpty();
+        document.Diagnostics.Count.Should().Be(stopped ? 1 : 0);
     }
 
     [Fact]
@@ -1125,6 +1176,122 @@ public class ResourceUsageTests
 
         return builder;
     }
+
+    [Theory]
+    [InlineData(100_000, false, true)]
+    [InlineData(100_000, true, false)]
+    [InlineData(40_000, true, true)]
+    public void A_part_measured_is_written_within_twice_the_memory_of_the_search(int limit, bool measured, bool kept)
+    {
+        // The search holds more than 100,000 bytes for the page, and less than twice that.
+        using var document = Open(Forms(100), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxResourceSearchMemory = limit } });
+        var options = new PdfSaveOptions();
+
+        var report = PageAssemblyWriter.Write(
+            [new(document, [0])],
+            new MemoryStream(),
+            options,
+            new OperationMonitor(null, TestContext.Current.CancellationToken),
+            AssemblySettings.For(options) with { Reads = new DocumentReads { PruneUntil = measured ? PruneExtent.Whole : null } }).Report;
+
+        report.Contains(PdfOperationCode.ResourcesKept).Should().Be(kept);
+    }
+
+    [Fact]
+    public void A_split_by_size_reports_the_memory_of_the_search_once_as_it_is_analyzed_however_often_it_measures()
+    {
+        using var document = Open(Forms(100, 100, 100), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxResourceSearchMemory = 40_000 } });
+        var splitter = new PdfSplitter(options => options.SplitBySize(1));
+
+        var plan = splitter.Analyze(document);
+
+        plan.Parts.Should().HaveCount(3);
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitResourceSearch);
+    }
+
+    [Fact]
+    public void Whichever_bound_ends_the_search_first_ends_it_once()
+    {
+        var file = Forms(3);
+
+        for (var length = 1; length < 12_000; length += 61)
+        {
+            foreach (var memory in (ReadOnlySpan<int>)[1, 2_000, 4_000, 8_000])
+            {
+                using var document = Open(file, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = length, MaxResourceSearchMemory = memory } });
+
+                using var extracted = Extract(document, out var report);
+
+                report.Entries.Count(entry => entry.Code == PdfOperationCode.ResourcesKept).Should().BeLessThanOrEqualTo(1);
+                document.Diagnostics.Count(diagnostic => diagnostic.Code.Value.StartsWith("limit.", StringComparison.Ordinal))
+                    .Should().Be(report.Contains(PdfOperationCode.ResourcesKept) ? 1 : 0, "{0} bytes read and {1} held are allowed", length, memory);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(int.MaxValue - 1, true)]
+    [InlineData(int.MaxValue, false)]
+    public void Without_a_bound_the_search_goes_past_the_most_a_bound_can_be(int limit, bool stopped)
+    {
+        // Twenty names of 60,000 characters that the last form's resources do not hold, looked up in those of 1,900 forms.
+        const int forms = 1_900;
+        var names = string.Concat(Enumerable.Range(0, 20).Select(name => $"/{(char)('a' + name)}{new string('n', 60_000)} "));
+        var builder = new TestPdfBuilder().WithObject(1, Catalog).WithObject(5, Font)
+            .WithObject(2, "<< /Type /Pages /Count 1 /MediaBox [0 0 9 9] /Kids [3 0 R] >>")
+            .WithObject(3, $"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << {string.Concat(Enumerable.Range(0, forms).Select(form => $"/F{form} {10 + form} 0 R "))}>> >> >>")
+            .WithObject(4, Stream("", string.Concat(Enumerable.Range(0, forms).Select(form => $"/F{form} Do "))))
+            .WithObject(6, $"<< {string.Concat(Enumerable.Range(0, 40).Select(font => $"/B{font} 5 0 R "))}>>");
+
+        for (var form = 0; form < forms; form++)
+        {
+            builder.WithObject(10 + form, Form(form == forms - 1 ? names : "n", "/Font 6 0 R"));
+        }
+
+        using var document = Open(builder.BuildClassic(rootNumber: 1), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = limit } });
+
+        var report = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]).Report;
+
+        report.Contains(PdfOperationCode.ResourcesKept).Should().Be(stopped);
+    }
+
+    [Fact]
+    public void Pages_inserted_past_the_memory_of_the_search_keep_their_resources_and_the_guard_is_reported_on_their_document()
+    {
+        using var document = Page("/B 1 Tf", "/Font << /A 5 0 R /B 5 0 R >>", Font);
+        using var inserted = Open(Forms(10, 100, 1), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxResourceSearchMemory = 100_000 } });
+        var output = new MemoryStream();
+
+        document.Pages.Insert((PdfPageIndex)0, inserted, new PdfAssemblyPartOptions { Pages = [new PdfPageRange((PdfPageIndex)0, (PdfPageIndex)1)] });
+        var report = document.Save(output).Report;
+
+        using var written = new PdfReader().Open(output.ToArray());
+        Enumerable.Range(0, 2).Select(page => Resources(written, page).ContainsKey(PdfName.Font)).Should().Equal(false, true);
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept).Which.PageIndex.Should().Be((PdfPageIndex)1);
+        inserted.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitResourceSearch);
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    /// <summary>A page for each of <paramref name="forms"/>, which draws as many forms of its own and gives a font it does not use.</summary>
+    private static byte[] Forms(params int[] forms)
+    {
+        var builder = new TestPdfBuilder().WithObject(1, Catalog).WithObject(3, Font)
+            .WithObject(2, $"<< /Type /Pages /Count {forms.Length} /MediaBox [0 0 9 9] /Kids [{string.Concat(Enumerable.Range(0, forms.Length).Select(page => $"{10 + page} 0 R "))}] >>");
+        var next = 100;
+
+        for (var page = 0; page < forms.Length; page++)
+        {
+            var own = Enumerable.Range(next, forms[page]).ToList();
+            next += forms[page];
+            builder.WithObject(10 + page, $"<< /Type /Page /Parent 2 0 R /Contents {50 + page} 0 R /Resources << /Font << /A 3 0 R >> /XObject << {string.Concat(own.Select(number => $"/F{number} {number} 0 R "))}>> >> >>")
+                .WithObject(50 + page, Stream("", string.Concat(own.Select(number => $"/F{number} Do "))));
+            own.ForEach(number => builder.WithObject(number, Form("n")));
+        }
+
+        return builder.BuildClassic(rootNumber: 1);
+    }
+
+    private static PdfDocument Open(byte[] file, PdfReaderOptions options) => new PdfReader(options).Open(file);
 
     private static PdfDocument Open(params string[] bodies) => new PdfReader().Open(Builder(bodies).BuildClassic(rootNumber: 1));
 

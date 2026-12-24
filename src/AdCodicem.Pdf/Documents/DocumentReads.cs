@@ -94,6 +94,12 @@ internal sealed class DocumentReads
     public long Searched { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether a part held more to find the resources its pages use than
+    /// <see cref="PdfReaderLimits.MaxResourceSearchMemory"/> lets it, which is reported once for them all.
+    /// </summary>
+    public bool SearchFilled { get; set; }
+
+    /// <summary>
     /// Gets or sets how far the pages of the part being written leave unused resources behind, as when it was measured; null
     /// where the search finds how far it goes. A part pruned further than when it was measured may be longer:
     /// each page pruned is written with resources of its own.
@@ -102,7 +108,7 @@ internal sealed class DocumentReads
 
     /// <summary>
     /// Gets or sets how far the pages of the last part left unused resources behind, where something ended it: the bound of
-    /// <see cref="Searched"/> spent, or more than is held in memory; null where nothing did.
+    /// <see cref="Searched"/> spent, or more than <see cref="PdfReaderLimits.MaxResourceSearchMemory"/> held; null where nothing did.
     /// </summary>
     public PruneExtent? PrunedUntil { get; set; }
 
