@@ -330,6 +330,54 @@ public class OutlineJsonTests
     }
 
     [Fact]
+    public void A_destination_that_is_not_read_is_marked_and_reported_as_the_go_to_action_it_equals()
+    {
+        using var document = SetOutlineTests.Document(
+            "<< /Title (No view) /Parent 6 0 R /Next 8 0 R /Dest [4 0 R] >>",
+            "<< /Title (Lost page) /Parent 6 0 R /Next 9 0 R /Dest [99 0 R /Fit] >>",
+            "<< /Title (Action) /Parent 6 0 R /Next 10 0 R /A << /S /GoTo /D [4 0 R] >> >>",
+            "<< /Title (Name) /Parent 6 0 R /Next 11 0 R /Dest (nowhere) >>",
+            "<< /Title (Null) /Parent 6 0 R /Next 12 0 R /Dest null >>",
+            "<< /Title (Heading) /Parent 6 0 R >>");
+
+        var json = document.Outline.ToJson();
+        var read = PdfOutline.FromJson(Encoding.UTF8.GetBytes(json), out var report);
+
+        json.Split("\"action\": \"GoTo\"").Should().HaveCount(4, "three of them");
+        Follows(json).Should().BeTrue();
+        read.Items.Select(item => item.Target).Should().Equal(null, null, null, PdfOutlineTarget.ToNamedDestination("nowhere"), null, null);
+        report.Entries.Select(entry => entry.Code).Should().Equal(Enumerable.Repeat(PdfOperationCode.OutlineActionDropped, 3));
+        report.Entries[0].Message.Should().StartWith("Item 1 of the JSON, in its order, runs an action of type GoTo,");
+    }
+
+    [Theory]
+    [InlineData("/S /GoToR /F (b.pdf) /D [3 /Zoomed]", true)]
+    [InlineData("/S /GoToE /T << /R /C /N (b.pdf) >> /D [3]", true)]
+    [InlineData("/S /GoToR /F (b.pdf) /D [3 /Fit]", false)]
+    [InlineData("/S /GoToR /F (b.pdf) /D null", false)]
+    [InlineData("/S /GoToE /T << /R /C /N (b.pdf) >>", false)]
+    public void Where_a_file_opens_is_marked_where_it_is_not_read(string action, bool partial)
+    {
+        using var document = SetOutlineTests.Document($"<< /Title (File) /Parent 6 0 R /A << {action} >> >>");
+
+        var json = document.Outline.ToJson();
+        _ = PdfOutline.FromJson(Encoding.UTF8.GetBytes(json), out var report);
+
+        json.Contains("\"partial\": true", StringComparison.Ordinal).Should().Be(partial);
+        report.Entries.Select(entry => entry.Code).Should().Equal(partial ? [PdfOperationCode.OutlineActionShortened] : []);
+    }
+
+    [Fact]
+    public void A_target_given_in_place_of_a_destination_not_read_is_written_unmarked()
+    {
+        using var document = SetOutlineTests.Document("<< /Title (No view) /Parent 6 0 R /Dest [4 0 R] >>");
+
+        var json = new PdfOutline([document.Outline.Items[0] with { Target = PdfOutlineTarget.ToPage((PdfPageIndex)1) }]).ToJson();
+
+        json.Should().Contain("\"page\": 2").And.NotContain("action").And.NotContain("partial");
+    }
+
+    [Fact]
     public void A_structure_element_json_does_not_hold_is_marked_then_counted()
     {
         using var document = SetOutlineTests.Document(

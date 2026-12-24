@@ -69,6 +69,9 @@ internal sealed class OutlineEditor
     /// <summary>What the report says of an action another document holds.</summary>
     public const string Dropped = "An outline item runs an action this document does not hold, read from another one or taken out since: the item was written without a target.";
 
+    /// <summary>What the report says of a destination that could not be read, which the item's new place does not get.</summary>
+    public const string Unread = "An outline item's destination could not be read, or leads to no page, where the item was read: the item was written without a target.";
+
     /// <summary>What the report says of an action cut to where it leads.</summary>
     public const string Shortened = "An outline item's action held more than where it led, the actions after it or its window: the item was written without the rest.";
 
@@ -217,7 +220,7 @@ internal sealed class OutlineEditor
     {
         var edited = node.Edited!;
 
-        if (read is null ? item.Target is null && item.Origin is not { HoldsMore: true } : Same(read.Target, item.Target))
+        if (read is null ? item.Target is null && item.Origin is not ({ HoldsMore: true } or { IsUnread: true }) : Same(read.Target, item.Target))
         {
             node.KeepsAction = read?.Target is PdfOtherTarget held && _document.HoldsItsAction(held.Item);
             return;
@@ -244,6 +247,11 @@ internal sealed class OutlineEditor
 
                 naming.Add(edited);
             }
+        }
+
+        if (read is null && item is { Target: null, Origin.IsUnread: true })
+        {
+            Report(PdfOperationCode.OutlineActionDropped, Unread);
         }
 
         if ((read ?? item).Origin is { HoldsMore: true } && item.Target is not PdfOtherTarget)

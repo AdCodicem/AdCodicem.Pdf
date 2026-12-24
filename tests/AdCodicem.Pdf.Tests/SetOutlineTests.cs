@@ -524,6 +524,51 @@ public class SetOutlineTests
     // ---- What an edit may not lose in silence ----
 
     [Fact]
+    public void A_destination_not_read_and_replaced_since_is_not_told_of_again()
+    {
+        using var document = PdfSplitterTests.Document(1, "/Outlines 90 0 R",
+            (90, "<< /Type /Outlines /First 91 0 R /Last 91 0 R /Count 1 >>"), (91, "<< /Title (A) /Parent 90 0 R /Dest [99 0 R /Fit] >>"));
+        var read = document.Outline;
+        read.Items[0].Origin!.IsUnread.Should().BeTrue();
+        document.SetOutline(new PdfOutline([read.Items[0] with { Target = PdfOutlineTarget.ToPage((PdfPageIndex)0) }]));
+        var told = document.PendingReport.Entries.Count;
+
+        document.SetOutline(read);
+
+        document.Outline.Items[0].Target.Should().BeNull();
+        document.PendingReport.Entries.Skip(told).Should().BeEmpty("the page the item led to since is what the edit takes out");
+    }
+
+    [Fact]
+    public void A_destination_that_is_not_read_stays_in_its_document_and_is_reported_where_it_goes()
+    {
+        const string One = "<< /Title (No view) /Parent 6 0 R /Next 8 0 R /Dest [4 0 R] >>";
+        using var document = Document(One, "<< /Title (Heading) /Parent 6 0 R /Prev 7 0 R >>");
+        using var other = Bare();
+
+        other.SetOutline(document.Outline);
+        var (report, merged) = Assemble(new PdfAssemblyOptions { Outline = document.Outline }, document);
+        document.SetOutline(document.Outline.Move(0, 1));
+
+        using (merged)
+        {
+            foreach (var entries in new[] { other.PendingReport.Entries, report.Entries })
+            {
+                entries.Should().ContainSingle().Which.Should().Match<PdfOperationEntry>(entry =>
+                    entry.Code == PdfOperationCode.OutlineActionDropped && entry.Message.StartsWith("An outline item's destination could not be read"));
+            }
+
+            merged.Outline.Items.Should().OnlyContain(item => item.Target == null && !item.Origin!.IsUnread);
+        }
+
+        document.PendingReport.Entries.Should().BeEmpty();
+        ((PdfDictionary)document.GetObject(7)).GetArray(PdfName.Get("Dest"))!.Count.Should().Be(1);
+        document.SetOutline(new PdfOutline([document.Outline.Items[1] with { Target = PdfOutlineTarget.ToPage((PdfPageIndex)0) }]));
+        document.PendingReport.Entries.Should().BeEmpty("the caller gave the item another place");
+        document.Outline.Items[0].Target.Should().Be(PdfOutlineTarget.ToPage((PdfPageIndex)0));
+    }
+
+    [Fact]
     public void Items_that_named_a_structure_element_are_counted_where_they_go()
     {
         const string One = "<< /Title (A) /Parent 6 0 R /Next 8 0 R /SE 3 0 R >>";
@@ -949,6 +994,64 @@ public class SetOutlineTests
     }
 
     [Fact]
+    public void An_operand_many_destinations_share_is_read_once()
+    {
+        // Operands of two streams of 17 MB, more than the cache keeps, each shared by ten items: read each time, they come to nothing.
+        const int Members = 100;
+        const int First = 1000;
+        const int Count = 10 * 2 * Members;
+        var file = new HandWrittenFile(version: "1.5");
+        var at = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R >>"),
+            [4] = file.Object(4, $"<< /Type /Outlines /First {First} 0 R /Last {First + Count - 1} 0 R /Count {Count} >>"),
+        };
+
+        for (var item = 0; item < Count; item++)
+        {
+            var next = item < Count - 1 ? $"/Next {First + item + 1} 0 R" : "";
+            at[First + item] = file.Object(First + item, $"<< /Title (I) /Parent 4 0 R {next} /Dest [3 0 R /FitH {20 + (item % (2 * Members))} 0 R] >>");
+        }
+
+        at[10] = file.PaddedObjectStream(10, [.. Enumerable.Range(20, Members).Select(number => (number, "7"))], 17 * 1024 * 1024);
+        at[11] = file.PaddedObjectStream(11, [.. Enumerable.Range(20 + Members, Members).Select(number => (number, "7"))], 17 * 1024 * 1024);
+        file.CompressedCrossReferenceStream(12, First + Count, number => at.TryGetValue(number, out var offset) ? (1, (int)offset, 0) : number is >= 20 and < 20 + (2 * Members) ? (2, 10 + ((number - 20) / Members), (number - 20) % Members) : (0, 0, 0), "/Root 1 0 R");
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(file.Bytes);
+
+        document.Outline.Items.Should().HaveCount(Count).And.OnlyContain(item => ((PdfPageTarget)item.Target!).Destination.Top == 7);
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_catalog_is_not_read_for_each_item_of_a_document_that_claims_nothing()
+    {
+        // The catalog in one stream of 17 MB and the items in another, more than the cache keeps: read by turns, the edit is refused.
+        const int First = 1000;
+        const int Count = 2_000;
+        var file = new HandWrittenFile(version: "1.5");
+        var at = new Dictionary<int, long>
+        {
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R >>"),
+            [4] = file.Object(4, $"<< /Type /Outlines /First {First} 0 R /Last {First + Count - 1} 0 R /Count {Count} >>"),
+            [10] = file.PaddedObjectStream(10, [(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>")], 17 * 1024 * 1024),
+            [11] = file.PaddedObjectStream(
+                11,
+                [.. Enumerable.Range(0, Count).Select(item => (First + item, $"<< /Title (I) /Parent 4 0 R {(item < Count - 1 ? $"/Next {First + item + 1} 0 R" : "")} >>"))],
+                17 * 1024 * 1024),
+        };
+        file.CompressedCrossReferenceStream(12, First + Count, number => at.TryGetValue(number, out var offset) ? (1, (int)offset, 0) : number == 1 ? (2, 10, 0) : number >= First && number < First + Count ? (2, 11, number - First) : (0, 0, 0), "/Root 1 0 R");
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(file.Bytes);
+        var page = PdfOutlineTarget.ToPage((PdfPageIndex)0);
+
+        document.SetOutline(new PdfOutline(document.Outline.Items.Select(item => item with { Target = page })));
+
+        document.Outline.Items.Should().HaveCount(Count).And.OnlyContain(item => item.Target == page);
+    }
+
+    [Fact]
     public void An_object_changed_is_not_one_taken_out()
     {
         using var document = Document("<< /Title (S) /Parent 6 0 R /A << /S /JavaScript /JS 8 0 R >> >>", "(code)");
@@ -1275,6 +1378,28 @@ public class SetOutlineTests
 
         ((Action)(() => document.SetOutline(named))).Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxOutlineLength));
         document.Outline.Items.Should().Equal(page);
+    }
+
+    [Fact]
+    public void An_edit_that_names_a_destination_does_not_weigh_the_operands_of_those_it_reads_again()
+    {
+        // The operand weighs some 6,000 and the names 4,500: under the bound where the outline is read, past it together.
+        var limits = PdfReaderLimits.Default with { MaxOutlineLength = 9_000 };
+        using var document = Open(
+            new PdfReaderOptions { Limits = limits },
+            $"/Outlines 6 0 R /Names << /Dests << /Names [({new string('k', 1500)}) [3 0 R /Fit]] >> >>",
+            "<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 1 >>",
+            "<< /Title (A) /Parent 6 0 R /Dest [3 0 R 8 0 R] >>",
+            $"({new string('d', 2000)})");
+        document.Outline.Count.Should().Be(1);
+
+        document.SetOutline(document.Outline.Add(new PdfOutlineItem("Named", PdfOutlineTarget.ToNamedDestination("q"))));
+
+        // Read back under the default bound: the names the new item has the outline read weigh with it from here on.
+        var output = new MemoryStream();
+        document.Save(output);
+        using var saved = new PdfReader().Open(output.ToArray());
+        saved.Outline.Items.Select(item => item.Title).Should().Equal("A", "Named");
     }
 
     [Fact]

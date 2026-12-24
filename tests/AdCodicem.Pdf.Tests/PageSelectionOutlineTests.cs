@@ -52,6 +52,15 @@ public class PageSelectionOutlineTests
         PdfPageSelection.Parse(selection.ToString()).Should().Be(selection);
     }
 
+    [Fact]
+    public void A_bookmark_whose_view_is_an_object_of_its_own_names_its_pages()
+    {
+        using var document = PdfSplitterTests.Document(3, "/Outlines << /First 90 0 R >>",
+            (90, "<< /Title (A) /Next 91 0 R /Dest [10 0 R 92 0 R] >>"), (91, "<< /Title (B) /Dest [12 0 R /XYZ 93 0 R 93 0 R 93 0 R] >>"), (92, "/Fit"), (93, "0"));
+
+        PageSelectionTests.Pages(PdfPageSelection.Parse("outline:B"), document).Should().Equal(1, 2);
+    }
+
     [Theory]
     [InlineData("outline:Annexes/Third", "which the document's outline does not hold")]
     [InlineData("outline:annexes", "which the document's outline does not hold")]

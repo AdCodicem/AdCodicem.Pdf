@@ -185,6 +185,9 @@ internal sealed class PieceLinks
         /// <summary>Where each destination the source holds as an object of its own leads, by the part it is looked up in.</summary>
         private readonly Dictionary<int, Dictionary<PdfObjectId, Place>> _places = new(SeededComparer.Instance);
 
+        /// <summary>What the pages, the fits and the operands of those destinations that are objects of their own are.</summary>
+        private readonly DestinationOperands _operands = new();
+
         /// <summary>The files embedded in the part, which its go-to actions of an embedded file name; null until it is copied.</summary>
         private EmbeddedTarget? _embedded;
 
@@ -215,6 +218,7 @@ internal sealed class PieceLinks
             Array.ForEach(_texts, texts => texts.Clear());
             _shared.Clear();
             _places.Clear();
+            _operands.Clear();
             _embedded = null;
         }
 
@@ -409,9 +413,9 @@ internal sealed class PieceLinks
                 case PdfName or PdfString:
                     return Named(destination, origin, first);
 
-                case PdfArray { Count: > 0 } array when array[0] is PdfInteger number:
+                case PdfArray { Count: > 0 } array when _operands.Read(array[0]) is PdfInteger number:
                     return links.PageOf(origin, number.Value) is not { } page ? NoPage(number.Value, first)
-                        : new Place(DestinationReader.Remote(array) is { } read ? OpenActionReader.Written(read, PdfObjectCopier.Own(page)) : Top(page));
+                        : new Place(DestinationReader.Remote(array, _operands) is { } read ? OpenActionReader.Written(read, PdfObjectCopier.Own(page)) : Top(page));
 
                 default:
                     return new Place(Top(first), "a destination that names no page of another file");

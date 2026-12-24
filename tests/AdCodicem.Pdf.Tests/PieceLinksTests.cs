@@ -17,6 +17,7 @@ public class PieceLinksTests
     [InlineData("/S /GoToR /F (b.pdf) /D [1 /XYZ 5 6 2] /NewWindow true", "4 XYZ 5 6 2")]
     [InlineData("/S /GoToR /F (b.pdf) /D [1 /Fit]", "4 Fit")]
     [InlineData("/S /GoToR /F (b.pdf) /D [1 /Bogus]", "4 XYZ null null null")]
+    [InlineData("/S /GoToR /F (b.pdf) /D [91 0 R 92 0 R 93 0 R 6 93 0 R]", "4 XYZ 5 6 5")]
     [InlineData("/S /GoToR /F (b.pdf)", "3 XYZ null null null")]
     [InlineData("/S /GoToR /F (b.pdf) /D null", "3 XYZ null null null")]
     [InlineData("/S /GoToR /F (b.pdf) /D 94 0 R", "3 XYZ null null null")]
@@ -40,7 +41,7 @@ public class PieceLinksTests
     public void A_link_that_opens_a_part_leads_into_the_document_written(string action, string leads)
     {
         using var a = PdfSplitterTests.Document(3, "", (10, "/Annots [90 0 R]"), (90, Link($"/A << {action} >>")),
-            (95, "<< /Type /Filespec /F (b.pdf) >>"), (96, "[1 /Fit]"), (97, "(b.pdf)"));
+            (91, "1"), (92, "/XYZ"), (93, "5"), (95, "<< /Type /Filespec /F (b.pdf) >>"), (96, "[1 /Fit]"), (97, "(b.pdf)"));
         using var b = Piece();
 
         var (volume, report) = Assemble([Part(a, "a.pdf"), Part(b, "b.pdf")]);

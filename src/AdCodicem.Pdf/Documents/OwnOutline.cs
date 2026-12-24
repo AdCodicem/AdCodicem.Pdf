@@ -84,6 +84,11 @@ internal sealed class OwnOutline
             written.Set(key, value);
         }
 
+        if (item is { Target: null, Origin.IsUnread: true })
+        {
+            output.ReportWhole(PdfOperationCode.OutlineActionDropped, OutlineEditor.Unread);
+        }
+
         if (item.Origin is { HoldsMore: true } && item.Target is not PdfOtherTarget)
         {
             output.ReportWhole(PdfOperationCode.OutlineActionShortened, OutlineEditor.Shortened);

@@ -11,9 +11,15 @@ internal sealed record PdfOutlineOrigin(object Document, PdfObjectId Id)
 {
     /// <summary>
     /// Gets a value indicating whether the item's action holds more than where it leads: the actions that run after it
-    /// (<c>/Next</c>), or whether it opens a window of its own (<c>/NewWindow</c>).
+    /// (<c>/Next</c>), whether it opens a window of its own (<c>/NewWindow</c>), or where in a file it opens, which could not be read.
     /// </summary>
     public bool HoldsMore { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the item has a destination (<c>/Dest</c>) that could not be read, or that leads to no
+    /// page: the item reads as one without a target.
+    /// </summary>
+    public bool IsUnread { get; init; }
 
     /// <summary>Gets a value indicating whether the item names an element of its document's logical structure (<c>/SE</c>).</summary>
     public bool HasStructure { get; init; }
