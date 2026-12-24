@@ -162,6 +162,7 @@ public sealed class PdfSplitter : IPdfSplitter
             DiagnosticsFrom = diagnosticsFrom,
             SuppressedFrom = suppressedFrom,
             Links = links,
+            PruneUntil = [.. found.Select(static part => part.PruneUntil)],
             Outlines = OutlineItems.Of([.. found.Select(static part => part.Outline)]),
         };
     }
@@ -300,6 +301,7 @@ public sealed class PdfSplitter : IPdfSplitter
                         CrossPart = plan.Links?.For(part.Index, plan.Parts),
                         OutlineItems = plan.Outlines[part.Index],
                     };
+                    reads.PruneUntil = plan.PruneUntil[part.Index];
                     reads.Start(plan.Document);
 
                     try
@@ -573,6 +575,9 @@ public sealed class PdfSplitter : IPdfSplitter
         var parts = new List<SplitPages>();
         CrossPartTargets? links = null;
         LongestFileName? longest = null;
+
+        // By the page a measure of the part ends before.
+        var pruned = new Dictionary<int, PruneExtent>(SeededComparer.Instance);
         var packer = new SplitPacker(document.Pages.Count, most, new PageLengths(document, Check), Measure)
         {
             WholeFirst = document.Source.Length <= most,
@@ -600,7 +605,8 @@ public sealed class PdfSplitter : IPdfSplitter
                         Part: parts.Count));
                 }
 
-                parts.Add(SplitPages.Numbered(start, end));
+                parts.Add(SplitPages.Numbered(start, end) with { PruneUntil = pruned[end] });
+                pruned.Clear();
             }
         }
         finally
@@ -638,6 +644,7 @@ public sealed class PdfSplitter : IPdfSplitter
         {
             work.End(document);
             work.Start(document);
+            work.PrunedUntil = null;
             var measured = new MeasuringStream(stop);
             PageAssemblyWriter.Part[] pages = [new(document, SplitPages.Numbered(start, end).Pages)];
 
@@ -656,6 +663,7 @@ public sealed class PdfSplitter : IPdfSplitter
                 // Longer than is worth knowing.
             }
 
+            pruned[end] = work.PrunedUntil ?? PruneExtent.Whole;
             return measured.Written;
         }
     }

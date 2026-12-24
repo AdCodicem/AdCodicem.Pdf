@@ -9,7 +9,7 @@ namespace AdCodicem.Pdf.Tests;
 /// whole process, which a test running beside it would move.
 /// </summary>
 [Collection(TimingCollection.Name)]
-public sealed class CorpusSplitTests
+public sealed partial class CorpusSplitTests
 {
     private const long Megabyte = 1024 * 1024;
 

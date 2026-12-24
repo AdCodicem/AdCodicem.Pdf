@@ -1310,6 +1310,8 @@ namespace AdCodicem.Pdf.Documents
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode PortfolioTitleMissing;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ResourcesKept;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SignatureMaterialDropped;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SignatureNotCarried;
@@ -2306,6 +2308,7 @@ namespace AdCodicem.Pdf.Documents
         public long? IncrementalMemoryLimit { get; init; }
         public AdCodicem.Pdf.Documents.PdfSaveMode Mode { get; init; }
         public AdCodicem.Pdf.Documents.PdfObjectStreamMode ObjectStreams { get; init; }
+        public bool PruneResources { get; init; }
         public string? TemporaryDirectory { get; init; }
         public AdCodicem.Pdf.Documents.PdfOutputVersion? Version { get; init; }
         public static AdCodicem.Pdf.Documents.PdfSaveOptions Default { get; }
@@ -2320,9 +2323,11 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder ChooseObjectPacking() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder HoldInMemory() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder KeepDocumentId() { }
+        public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder KeepUnusedResources() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder KeepVersion() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder PackObjects() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder ProtectSignatures() { }
+        public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder PruneResources() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder RewriteFully() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder SetDocumentId(AdCodicem.Pdf.Documents.PdfDocumentId documentId) { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder SpillBesideTarget() { }
@@ -2468,6 +2473,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder KeepPageLabels() { }
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder KeepSeparators() { }
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder KeepStructure() { }
+        public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder KeepUnusedResources() { }
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder LabelPages(AdCodicem.Pdf.Documents.PdfPageLabels labels) { }
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder LeaveFilesOut() { }
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder LinkAcrossParts() { }
@@ -2475,6 +2481,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder NestStructure() { }
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder NumberContinuously() { }
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder NumberEachPart() { }
+        public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder PruneResources() { }
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder RefuseCertifiedParts() { }
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder RefuseSignedParts() { }
         public AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder SaveWith(System.Action<AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder> configure) { }

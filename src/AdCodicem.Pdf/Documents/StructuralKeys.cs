@@ -105,7 +105,7 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
                 continue;
             }
 
-            var read = copier.Read(frame.Id);
+            var read = copier.ReadPruned(frame.Id);
 
             if (read is PdfNull || !copier.Shareable(frame.Id, read))
             {

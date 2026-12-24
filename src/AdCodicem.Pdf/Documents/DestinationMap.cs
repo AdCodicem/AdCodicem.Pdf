@@ -383,16 +383,27 @@ internal sealed class DestinationMap : ICopyRewriter
     /// A link the array lists twice is reported once. An array pages share is filtered once, and its links are reported on
     /// the first page that holds it.
     /// </remarks>
-    public PdfObject? FilterLinks(PdfObject annotations, int page)
+    /// <param name="annotations">What the page's <c>/Annots</c> is.</param>
+    /// <param name="page">The page's index in the document written.</param>
+    /// <param name="read">
+    /// The annotations that stay, to be read: an array of the source's values, or null — the <see cref="PdfNull"/> instance —
+    /// where none does, or where an earlier page gave them.
+    /// </param>
+    public PdfObject? FilterLinks(PdfObject annotations, int page, out PdfObject read)
     {
         if (annotations is not PdfReference reference)
         {
-            return Filter(annotations, page);
+            var direct = Filter(annotations, page);
+            read = direct ?? annotations;
+            return direct;
         }
+
+        read = annotations;
 
         if (!TryRecall(reference, _annotations, out var key, out var filtered))
         {
             filtered = Filter(Chain.Value(reference, key), page);
+            read = filtered ?? annotations;
 
             if (filtered is PdfArray kept)
             {
@@ -401,6 +412,10 @@ internal sealed class DestinationMap : ICopyRewriter
             }
 
             ReferenceChain.Remember(reference, _annotations, key, filtered);
+        }
+        else if (filtered is not null)
+        {
+            read = PdfNull.Instance;
         }
 
         return filtered;

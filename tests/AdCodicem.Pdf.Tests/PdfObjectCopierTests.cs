@@ -78,6 +78,21 @@ public class PdfObjectCopierTests
     }
 
     [Fact]
+    public void A_copy_that_ended_lets_go_of_what_the_search_for_its_resources_kept()
+    {
+        using var document = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .BuildClassic(rootNumber: 1));
+        var copier = new PdfObjectCopier(document, document.Reader, new ChangeSetOutput(document, 8), objectStreams: false, [], [], [], []);
+        copier.Resources = new PdfResourceUsage(copier, PdfNull.Instance, document.Reader.Guard, []);
+
+        copier.Dispose();
+
+        copier.Resources.Should().BeNull("the parts after it are copied while it is still held");
+    }
+
+    [Fact]
     public void A_value_carried_and_written_with_the_copier_as_its_map_has_its_keys_into_the_parent_tree_mapped_once()
     {
         using var document = new PdfReader().Open(File("<< /T (a) /Kids [<< /StructParent 2 >>] >>"));

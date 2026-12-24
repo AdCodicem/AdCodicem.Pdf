@@ -168,6 +168,48 @@ internal static class PdfFilterPipeline
             out _);
 
     /// <summary>
+    /// Decodes a stream's data apart, as <see cref="DecodeApart"/> does, and says whether that is all it holds: false where a
+    /// guard cut it, where the filters left it encoded — an image filter among them —, or where one of them met damage and
+    /// kept what came before. Data whose checksum alone disagrees is whole: every reader decodes the same bytes.
+    /// </summary>
+    /// <param name="stream">The stream to decode.</param>
+    /// <param name="data">What it decodes to, as far as it does.</param>
+    /// <param name="cost">How many bytes the filters produced, every filter's output counted, with what Flate's readings of its data again took.</param>
+    internal static bool TryDecodeWhole(PdfStream stream, out ReadOnlyMemory<byte> data, out long cost)
+    {
+        var diagnostics = new PdfDiagnostics();
+        var count = stream.Data.LimitGuard.Decodings ?? new PdfLimitGuard.DecodingCount();
+        var before = count.Repeated;
+        data = Decode(
+            stream,
+            diagnostics,
+            stream.Data.LimitGuard.Apart(count),
+            endHidden: false,
+            reachedBefore: false,
+            discard: false,
+            out var leftEncoded,
+            out var cutByGuard,
+            out var undecoded,
+            out var produced);
+        cost = produced + count.Repeated - before;
+
+        if (leftEncoded || cutByGuard || undecoded || stream.HasImageFilter())
+        {
+            return false;
+        }
+
+        foreach (var diagnostic in diagnostics)
+        {
+            if (diagnostic.Code == PdfDiagnosticCode.FilterFailed)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Decodes a stream's data apart, as <see cref="DecodeApart"/> does, each filter's output bounded by
     /// <paramref name="maxDecodedLength"/> where that is below the document's own bound: for a decoding the caller budgets.
     /// </summary>

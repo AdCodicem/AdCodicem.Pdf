@@ -42,7 +42,7 @@ internal enum PdfLimit
     /// <summary>How many objects may be loaded while loading another.</summary>
     NestedLoads,
 
-    /// <summary>How many bytes a validation's content rules may read and decode across one document.</summary>
+    /// <summary>How many bytes a validation's content rules, or a copy of pages that finds the resources they use, may read and decode across one document.</summary>
     ContentCheck,
 
     /// <summary>How many signed revisions a validation may classify the changes after.</summary>

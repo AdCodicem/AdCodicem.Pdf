@@ -277,6 +277,12 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// </summary>
     public List<ICopyRewriter> Rewriters { get; } = [];
 
+    /// <summary>
+    /// Gets or sets what leaves out of each page, and of each form, pattern and font it leads to, the resources its content
+    /// does not name (<see cref="PdfResourceUsage"/>); null to copy every one.
+    /// </summary>
+    public PdfResourceUsage? Resources { get; set; }
+
     /// <summary>Gives a reference to object <paramref name="target"/> of the output, which the copier writes as it is.</summary>
     public static PdfReference Own(PdfObjectId target) => new(target, Written.Instance);
 
@@ -388,15 +394,10 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         MapStructureKey(written, StructParent);
         Associate(written, associated);
 
-        if (written.GetRaw(PdfName.Resources) is { } resources)
-        {
-            MapShared(resources);
-        }
+        var annotations = written.GetRaw(PdfName.Annots) ?? PdfNull.Instance;
 
-        _shared = false;
-
-        if (Destinations is { } destinations && written.GetRaw(PdfName.Annots) is { } annotations &&
-            destinations.FilterLinks(annotations, index) is { } kept)
+        // Before the search, which reads what the copy writes and nothing it leaves out.
+        if (Destinations is { } destinations && annotations is not PdfNull && destinations.FilterLinks(annotations, index, out annotations) is { } kept)
         {
             if (kept is PdfNull)
             {
@@ -408,6 +409,17 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             }
         }
 
+        if (Resources?.Prune(written, annotations, index) is { } pruned)
+        {
+            written.Set(PdfName.Resources, pruned);
+        }
+
+        if (written.GetRaw(PdfName.Resources) is { } resources)
+        {
+            MapShared(resources);
+        }
+
+        _shared = false;
         _writer.WriteObject(target, Rewritten(written), this, _objectStreams);
         Drain(buffer);
     }
@@ -659,6 +671,36 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         return value;
     }
 
+    /// <summary>Gets what loading objects of the document again took, whoever asked for them (<see cref="PdfFileReader.ReloadingCost"/>).</summary>
+    public long ReloadingCost => _reader.ReloadingCost;
+
+    /// <summary>Gets how many entries the tables that tell an object loaded again hold (<see cref="PdfFileReader.ReloadTables"/>).</summary>
+    public int ReloadTables => _reader.ReloadTables;
+
+    /// <summary>Has the document's reader tell what loading objects again takes no more: nothing weighs it any longer.</summary>
+    public void EndCountingReloads() => _reader.CountReloads(counting: false);
+
+    /// <summary>
+    /// Reads object <paramref name="id"/> of the source as the copy writes it: a holder of content with the resources
+    /// <see cref="Resources"/> gives it, so that its key names what is written and nothing it leaves out is read.
+    /// </summary>
+    /// <exception cref="PdfLimitExceededException">The guard cut a read.</exception>
+    internal PdfObject ReadPruned(PdfObjectId id)
+    {
+        var value = Read(id);
+
+        if (Resources?.PrunedOf(id) is not { } resources)
+        {
+            return value;
+        }
+
+        // The scan met the object as a stream or a dictionary, and the index was settled before it.
+        var stream = value as PdfStream;
+        var dictionary = (stream?.Dictionary ?? (PdfDictionary)value).Clone();
+        dictionary.Set(PdfName.Resources, resources);
+        return stream is null ? dictionary : new PdfStream(dictionary, stream.Data);
+    }
+
     /// <summary>Gets a value indicating whether a reference to object <paramref name="id"/> is written as nothing.</summary>
     private bool Excluded(PdfObjectId id) => _structural.Contains(id) || _exclusion?.Excludes(id) == true;
 
@@ -710,6 +752,14 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// with no source names nothing, and one into another document is refused when it is written.
     /// </summary>
     public bool OfSource(PdfReference reference) => ReferenceEquals(reference.Source, _document.ObjectSource);
+
+    /// <summary>
+    /// Tells whether a reference to object <paramref name="id"/> is written as nothing though the source has it: left out by the
+    /// caller, a page not copied, a node of the page tree.
+    /// </summary>
+    public bool WritesNothing(PdfObjectId id) =>
+        _omitted.Contains(id) || Excluded(id) ||
+        (_allPages.Contains(id) && !_pages.ContainsKey(id) && Elsewhere?.ContainsKey(id) != true);
 
     /// <inheritdoc/>
     public bool TryMap(PdfReference reference, out PdfObjectId mapped)
@@ -826,7 +876,14 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     }
 
     /// <inheritdoc/>
-    public void Dispose() => _keys.Dispose();
+    public void Dispose()
+    {
+        _keys.Dispose();
+        EndCountingReloads();
+
+        // What it kept is let go with the part, whatever still refers to its copier.
+        Resources = null;
+    }
 
     /// <summary>
     /// Writes the streams the copy met and has not written, in the order they were met, and what their dictionaries lead to:
@@ -869,7 +926,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         {
             _monitor.Monitor.Check();
             _shared = item.Shared;
-            var value = item.Direct ?? Read(item.Source);
+            var value = item.Direct ?? ReadPruned(item.Source);
 
             switch (value)
             {

@@ -243,6 +243,21 @@ internal static class PdfStringDecoder
         }
 
         Span<byte> buffer = raw.Length <= 128 ? stackalloc byte[raw.Length] : new byte[raw.Length];
+        var length = UnescapeName(raw, buffer, out badEscape);
+        return System.Text.Encoding.Latin1.GetString(buffer[..length]);
+    }
+
+    /// <summary>
+    /// Writes the bytes of a name into <paramref name="buffer"/>, its <c>#xx</c> escapes resolved as <see cref="DecodeName"/>
+    /// resolves them.
+    /// </summary>
+    /// <param name="raw">The bytes after the solidus.</param>
+    /// <param name="buffer">Where they go: as long as <paramref name="raw"/> at least.</param>
+    /// <param name="badEscape">Where the first number sign kept as it is lies, or -1.</param>
+    /// <returns>How many bytes the name has.</returns>
+    public static int UnescapeName(ReadOnlySpan<byte> raw, Span<byte> buffer, out int badEscape)
+    {
+        badEscape = -1;
         var length = 0;
         var index = 0;
 
@@ -273,6 +288,6 @@ internal static class PdfStringDecoder
             index++;
         }
 
-        return System.Text.Encoding.Latin1.GetString(buffer[..length]);
+        return length;
     }
 }

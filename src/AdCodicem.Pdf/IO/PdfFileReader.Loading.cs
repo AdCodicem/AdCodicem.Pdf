@@ -582,6 +582,15 @@ internal sealed partial class PdfFileReader
                     }
                 }
 
+                if (parsed is PdfStream read)
+                {
+                    CountParsed(Math.Clamp(read.Data.Position - offset, 0, parser.Position), read.Data.Length);
+                }
+                else
+                {
+                    CountParsed(parser.Position, dataLength: 0);
+                }
+
                 TextRead += parser.Position;
                 var lengthFault = parser.LengthFault;
 
@@ -2350,6 +2359,7 @@ internal sealed partial class PdfFileReader
             var bound = _guard.Bound(PdfLimit.Object);
             var value = contents.Parse(
                 entry.IndexInObjectStream, id.Number, _referenceSource, _diagnostics, _pending, bound, MaxNestingDepth, _guard, out var cut, out var pastLength, out var streamAt, out var nesting, out var length);
+            CountParsed(length, dataLength: 0);
             TextRead += length;
 
             // A member written as a stream reads as null, what parsing met of it dropped, and is reported once (#161).
@@ -2519,7 +2529,6 @@ internal sealed partial class PdfFileReader
             // in, where a mark of a guard's would outlive the round.
             var roundWhole = expansionCuts == _expansionCuts;
             var whole = before.WalkCuts == _walkCuts && roundWhole;
-
 
             if (contents is null && hidden && whole)
             {
@@ -3010,8 +3019,12 @@ internal sealed partial class PdfFileReader
                 return HiddenOrUnreadable(PdfName.First, ObjectStreamHeader.NoFirst, count, out hiddenByGuard);
             }
 
+            var decodings = reader._guard.Decodings;
+            var repeated = decodings?.Repeated ?? 0;
             var data = Filters.PdfFilterPipeline.Decode(
-                stream, diagnostics, endHidden: false, reachedBefore: false, out var leftEncoded, out var cutByGuard, out var undecoded);
+                stream, diagnostics, stream.Data.LimitGuard, endHidden: false, reachedBefore: false, discard: false,
+                out var leftEncoded, out var cutByGuard, out var undecoded, out var produced);
+            reader.CountObjectStream(number, stream.Data.Length + produced + (decodings?.Repeated ?? 0) - repeated);
 
             // Data the guard on filters left encoded holds none of the stream's objects, as data a guard cut before /First.
             if (leftEncoded)

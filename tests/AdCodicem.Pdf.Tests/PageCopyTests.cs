@@ -14,6 +14,8 @@ namespace AdCodicem.Pdf.Tests;
 /// </summary>
 public class PageCopyTests
 {
+    private static readonly PdfSaveOptions Whole = new() { PruneResources = false };
+
     private const string Catalog = "<< /Type /Catalog /Pages 2 0 R >>";
 
     [Fact]
@@ -619,7 +621,7 @@ public class PageCopyTests
             "<< /Type /Page /Parent 2 0 R /Resources << /Properties << /P 4 0 R /Q 4 0 R >> >> >>",
             "<< /Type /Page /Parent 2 0 R >>");
 
-        var result = document.Pages.Extract(new MemoryStream(), Indexes(0));
+        var result = document.Pages.Extract(new MemoryStream(), Indexes(0), Whole);
 
         result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.PageReferenceDropped)
             .Which.Message.Should().StartWith("1 page ");
@@ -636,7 +638,7 @@ public class PageCopyTests
             "[/Pattern /DeviceRGB]");
 
         var output = new MemoryStream();
-        var result = document.Pages.Extract(output, Indexes(0));
+        var result = document.Pages.Extract(output, Indexes(0), Whole);
         using var extracted = new PdfReader().Open(output.ToArray());
 
         extracted.Pages[(PdfPageIndex)0].Resources!.GetDictionary(PdfName.Get("ColorSpace"))!.ContainsKey(PdfName.Get("C")).Should().BeTrue();
@@ -844,7 +846,7 @@ public class PageCopyTests
             "<< /Type /Pages /Kids [3 0 R 9 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
             "<< /Type /Page /Parent 2 0 R /Resources << /Properties << /P << /Missing 9 0 R >> >> >> >>");
 
-        var result = document.Pages.Extract(new MemoryStream(), Indexes(0));
+        var result = document.Pages.Extract(new MemoryStream(), Indexes(0), Whole);
 
         result.Report.Count(PdfOperationCode.PageReferenceDropped).Should().Be(0);
     }
@@ -870,7 +872,7 @@ public class PageCopyTests
         using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
 
         var before = GC.GetAllocatedBytesForCurrentThread();
-        _ = document.Pages.Extract(new MemoryStream(), Indexes(0));
+        _ = document.Pages.Extract(new MemoryStream(), Indexes(0), Whole);
 
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(50L * profile.Length);
     }
@@ -970,10 +972,11 @@ public class PageCopyTests
     private static PdfObjectId Resource(PdfDocument document, int page, PdfName kind, string name) =>
         ((PdfReference)document.Pages[(PdfPageIndex)page].Resources!.GetDictionary(kind)!.GetRaw(PdfName.Get(name))!).Id;
 
+    /// <summary>Extracts pages with every resource they had: what a copy keeps of one is asked of resources no content here names.</summary>
     private static PdfDocument Extract(PdfDocument document, params int[] indexes)
     {
         var output = new MemoryStream();
-        _ = document.Pages.Extract(output, Indexes(indexes));
+        _ = document.Pages.Extract(output, Indexes(indexes), Whole);
         return new PdfReader().Open(output.ToArray());
     }
 

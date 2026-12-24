@@ -50,6 +50,7 @@ internal static class PdfOperationCodes
     internal const string OutlineStructureDropped = "outline.structure-dropped";
     internal const string OutlineCut = "outline.cut";
     internal const string UriBaseChanged = "assembly.uri-base-changed";
+    internal const string ResourcesKept = "assembly.resources-kept";
     internal const string PortfolioCoverDropped = "portfolio.cover-dropped";
     internal const string PortfolioCoverKept = "portfolio.cover-kept";
     internal const string PortfolioMemberAttached = "portfolio.member-attached";
