@@ -337,6 +337,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             FieldCollision = options.FieldCollisions,
             Structure = options.Structure,
             FieldGroupNames = [null, part.FieldGroupName],
+            Pruning = options.PruneResources ? ResourcePruning.Partial : ResourcePruning.None,
         };
 
         var slots = PageInsertion.Insert(_document, list, state, editor, index, from, pages, part, settings);

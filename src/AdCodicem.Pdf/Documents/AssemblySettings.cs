@@ -52,6 +52,10 @@ internal sealed record AssemblySettings
     /// </summary>
     public ResourcePruning Pruning { get; init; }
 
+    /// <summary>Tells whether <paramref name="taken"/> pages of a document of <paramref name="count"/> are copied without the resources they do not use.</summary>
+    public bool Prunes(int taken, int count) =>
+        Pruning == ResourcePruning.Every || (Pruning == ResourcePruning.Partial && taken < count);
+
     /// <summary>
     /// Gets a value indicating whether the parts' document-level files are carried (<see cref="AttachmentsMerge"/>): true by
     /// default; false leaves them out, as a split does of the parts its options say, and a page's own files still follow it.
