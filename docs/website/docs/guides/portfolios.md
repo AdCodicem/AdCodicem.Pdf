@@ -130,6 +130,9 @@ var unpacker = new PdfUnpacker(options => options.RefuseSignedMembers());
 
 This option decides for the members in place of the `SignedParts` and `CertifiedParts` of the assembly's options.
 
+PDF/A-1 admits no embedded file, and PDF/A-2 and PDF/A-4 only one that is itself PDF/A, which the library does not check: a
+volume of such members that attaches an original does not claim PDF/A, which the report says ([`assembly.conformance-claim-removed`](../reference/assembly-report-codes.md)).
+
 ### Keep the portfolio's own pages
 
 The cover is left out, and reported. `KeepCoverPages()` puts it first. It is kept as well where no member gives a page, so

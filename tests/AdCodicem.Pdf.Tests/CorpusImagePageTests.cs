@@ -42,9 +42,9 @@ public class CorpusImagePageTests
             Holds(made, image);
         }
 
-        // The 56 of the milestone's table, the three of the variant made of one of its documents by damaging it, and the one of
-        // the scans parted by blank sheets.
-        images.Should().Be(60);
+        // The 56 of the milestone's table, the three of the variant made of one of its documents by damaging it, the one of
+        // the scans parted by blank sheets, and the one of the signed invoice, which the invoice it is made of holds too.
+        images.Should().Be(61);
         wrapped.Should().Be(5, "a producer's layer over a JPEG, Flate or ASCII85, is taken off first");
     }
 

@@ -1370,6 +1370,60 @@
       }
     },
     {
+      "file": "documents/signed/pyhanko-zugferd2-invoice-pdfa3u-signed.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "A ZUGFeRD 2.0 sample invoice, PDF/A-3u, approved by a fictitious signer, its claim still upheld",
+      "useCase": "invoice",
+      "producer": "pyHanko 0.38.2 over a fictitious test PKI, over a mustangproject 1.7.2 invoice",
+      "origin": "derived",
+      "license": "Apache-2.0 (derived from a ZUGFeRD/corpus document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "vendor/zugferd/mustang-zugferd2-en16931-invoice.pdf",
+        "transformation": "sign_electronic_invoice"
+      },
+      "features": [
+        "incremental-update",
+        "signed-adbe-pkcs7-detached",
+        "approval-signature",
+        "invisible-signature",
+        "zugferd-2",
+        "embedded-file",
+        "af-relationship",
+        "pdfa"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "attachments": [
+          "zugferd-invoice.xml"
+        ],
+        "claimsConformance": "PDF/A-3u",
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              103780,
+              111450,
+              556
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ],
+        "formFields": [
+          "Signature1"
+        ]
+      }
+    },
+    {
       "file": "documents/damaged/libreoffice-invoice-fr-no-xref.pdf",
       "builtBy": "build_corpus.py",
       "title": "Same invoice through a different producer, damaged on purpose: no xref",

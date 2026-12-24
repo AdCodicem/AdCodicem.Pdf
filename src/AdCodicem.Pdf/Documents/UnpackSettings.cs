@@ -29,11 +29,8 @@ internal sealed record UnpackSettings(
     {
         foreach (var file in Files)
         {
-            var reason = part switch
+            var reason = AttachmentsMerge.NotAdmitted(part, level) ?? file switch
             {
-                1 => "PDF/A-1 forbids embedded files",
-                2 => "PDF/A-2 admits an embedded file only where it is itself PDF/A, which is not known of it",
-                4 when level is not ("E" or "F") => "PDF/A-4 admits an embedded file only where it is itself PDF/A, which is not known of it",
                 _ when file.Attachment.MimeType is null => "PDF/A asks an embedded file for its media type, which it lacks",
                 _ when !(file.Attachment.FileSpecification.ContainsKey(PdfName.Get("F")) && file.Attachment.FileSpecification.ContainsKey(PdfName.Get("UF"))) =>
                     "PDF/A asks an embedded file for its name under /F and /UF, one of which it lacks",

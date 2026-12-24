@@ -905,6 +905,11 @@ def sign_contract_twin(source: Path, pki: dict) -> bytes:
     return sign(source.read_bytes(), pki, "alice", "Signature1", SIGNING_DAY, reason="Contrat approuvé")
 
 
+def sign_electronic_invoice(source: Path, pki: dict) -> bytes:
+    """The PDF/A-3u invoice as it is, approved by Alice in a field no page shows: signed, and PDF/A still (#1209)."""
+    return sign(source.read_bytes(), pki, "alice", "Signature1", SIGNING_DAY, reason="Rechnung freigegeben")
+
+
 def certify_p2_then_fill_and_countersign(source: Path, pki: dict) -> bytes:
     """Certified at P=2 by Alice; a field filled; countersigned by Bob — each allowed by the certification."""
     data = sign(contract_with_fields(source), pki, "alice", "Certification", SIGNING_DAY, certify_with=2)
@@ -1215,9 +1220,10 @@ EXHIBITS_BASE = "https://dossiers.example.org/2026-0417/bordereau/"
 EXHIBITS = ("documents/contract/libreoffice-exhibits-list-fr.pdf", "documents/contract/qpdf-exhibits-list-fr-uri-base.pdf")
 SIGNED = DOCUMENTS / "signed"
 TWIN = SIGNED / "pyhanko-contract-fr-signed.pdf"
+INVOICE = ROOT / "vendor" / "zugferd" / "mustang-zugferd2-en16931-invoice.pdf"
 
 # The signed variants, built in this order: the twin first, since three variants derive from it. Each: its file, its
-# transformation, its source (the contract, or the twin), its title, and its features.
+# transformation, its source (the contract, the twin, or the electronic invoice), its title, and its features.
 SIGNED_DOCUMENTS = (
     ("pyhanko-contract-fr-signed.pdf", sign_contract_twin, "contract",
      "The service contract approved by a fictitious signer: the signed twin of our contract",
@@ -1274,6 +1280,10 @@ SIGNED_DOCUMENTS = (
      "The signed twin, its signature dictionary redefined inside an object stream by an update",
      ["incremental-updates", "signed-adbe-pkcs7-detached", "approval-signature", "signature-in-object-stream",
       "invisible-signature"]),
+    ("pyhanko-zugferd2-invoice-pdfa3u-signed.pdf", sign_electronic_invoice, "invoice",
+     "A ZUGFeRD 2.0 sample invoice, PDF/A-3u, approved by a fictitious signer, its claim still upheld",
+     ["incremental-update", "signed-adbe-pkcs7-detached", "approval-signature", "invisible-signature", "zugferd-2",
+      "embedded-file", "af-relationship", "pdfa"]),
 )
 
 # Where pyHanko's answer on a signature is a limit of the referee rather than a verdict, by file and field: what the
@@ -1347,7 +1357,7 @@ def qpdf_finds_size_wrong(path: Path) -> bool:
 
 
 def build_signed_documents(contract: Path, versions: dict[str, str]) -> list[dict]:
-    """Writes the signed variants of `contract` under documents/signed/ and returns their manifest entries."""
+    """Writes the signed variants of `contract`, and of an electronic invoice, under documents/signed/ and returns their manifest entries."""
     import importlib.metadata
 
     load_pyhanko()
@@ -1359,12 +1369,15 @@ def build_signed_documents(contract: Path, versions: dict[str, str]) -> list[dic
 
     entries = []
     for name, transformation, origin, title, features in SIGNED_DOCUMENTS:
-        source = contract if origin == "contract" else TWIN
+        source = {"contract": contract, "twin": TWIN, "invoice": INVOICE}[origin]
         target = SIGNED / name
         target.write_bytes(transformation(source, pki))
-        producer = (f"{pyhanko} over a fictitious test PKI, over Chromium's contract" if origin == "contract"
-                    else f"build_corpus.py by hand, over the signed twin ({pyhanko})")
+        producer = {"contract": f"{pyhanko} over a fictitious test PKI, over Chromium's contract",
+                    "twin": f"build_corpus.py by hand, over the signed twin ({pyhanko})",
+                    "invoice": f"{pyhanko} over a fictitious test PKI, over a mustangproject 1.7.2 invoice"}[origin]
         expect = {"pages": page_count(target), "clean": True, "indexRebuilt": False, "requiredDiagnostics": []}
+        if origin == "invoice":
+            expect.update(attachments=["zugferd-invoice.xml"], claimsConformance="PDF/A-3u")
         findings = []
         if qpdf_finds_size_wrong(target):
             findings.append("file.size-wrong")
@@ -1376,8 +1389,9 @@ def build_signed_documents(contract: Path, versions: dict[str, str]) -> list[dic
         if findings:
             expect["findings"] = findings
         entries.append(make_entry(
-            target, title=title, useCase="contract", producer=producer, origin="derived",
-            license="MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+            target, title=title, useCase="invoice" if origin == "invoice" else "contract", producer=producer, origin="derived",
+            license=("Apache-2.0 (derived from a ZUGFeRD/corpus document" if origin == "invoice" else "MIT (derived from our own document")
+            + "; the test PKI is fictitious and derived from a fixed seed)",
             derivedFrom=derivation(source, transformation), features=features, expect=expect))
     return entries
 
@@ -2240,7 +2254,7 @@ def make_entry(path: Path, table: bool = False, **fields) -> dict:
 
 def refresh_signed() -> int:
     """
-    Rebuilds the signed variants of the contract alone (`--signed`), from the committed contract, and replaces their
+    Rebuilds the signed variants alone (`--signed`), from the committed contract and electronic invoice, and replaces their
     entries where the manifest holds them: what Chromium or LibreOffice would write differently is left as committed.
     """
     manifest = read_manifest()

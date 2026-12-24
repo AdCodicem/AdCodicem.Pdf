@@ -86,7 +86,8 @@ fields a hybrid form also has stay.
 
 A PDF/A or PDF/UA claim is a promise in a document's metadata, which the next reader trusts or checks. A merge can break
 it where no part's own check would show: an untagged part in a PDF/UA volume, two output intents that disagree, layers
-that lose the names the standard asks for, a version the standard does not admit. The base's claim is kept only while
+that lose the names the standard asks for, a signed part's original attached where the standard admits no file, or
+only one known to be PDF/A (every part but PDF/A-3, and PDF/A-4 at levels e and f), a version the standard does not admit. The base's claim is kept only while
 every part makes the same claim and the merge breaks none of the standard's rules it can check; otherwise it is removed,
 and the report says which claim and why. A packet the caller gives stands in for the base's: its claims are held to the
 same test, a claim the base made that it drops is reported too, and a PDF/UA claim falls with a title the caller's

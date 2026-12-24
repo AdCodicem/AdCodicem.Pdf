@@ -3,6 +3,7 @@ using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO.Filters;
 using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.TestSupport;
 
 namespace AdCodicem.Pdf.IntegrationTests;
 
@@ -75,6 +76,69 @@ public class ConformanceClaimRefereeTests(VeraPdfContainer referee, RefereeOutpu
         // No merge here keeps a PDF/UA claim — one part makes none, or the output carries no structure yet —: its removal is reported.
         kept.PdfUA.Should().BeNull();
         removed.Should().HaveCount((kept.PdfA is null ? 1 : 0) + (claims.PdfUA is null ? 0 : 1));
+    }
+
+    /// <summary>
+    /// A PDF/A-3u invoice and its signed twin, whose original the volume attaches (#1209): PDF/A-3 admits any embedded file, so
+    /// that the claim stays, in an assembly and in the unpacking of a portfolio.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_claim_kept_beside_the_original_of_a_signed_part_is_one_veraPDF_upholds(bool portfolio)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var token = TestContext.Current.CancellationToken;
+        var invoice = Corpus.PathOf("vendor/zugferd/mustang-zugferd2-en16931-invoice.pdf");
+        var signed = Corpus.PathOf("documents/signed/pyhanko-zugferd2-invoice-pdfa3u-signed.pdf");
+        var volume = output.PathOf($"signed-original-{(portfolio ? "unpacked" : "assembled")}.pdf");
+        PdfOperationReport written;
+
+        using (var stream = File.Create(volume))
+        {
+            if (portfolio)
+            {
+                using var document = new PdfReader().Open(PortfolioOf(invoice, signed), cancellationToken: token);
+                var unpacker = new PdfUnpacker();
+                using var plan = unpacker.Analyze(document, cancellationToken: token);
+                written = unpacker.Write(plan, stream, cancellationToken: token);
+            }
+            else
+            {
+                var assembler = new PdfAssembler(new PdfAssemblyOptions { SignedParts = PdfSignedPartPolicy.AttachOriginal });
+                written = assembler.Write(assembler.Analyze([PdfAssemblyPart.FromFile(invoice), PdfAssemblyPart.FromFile(signed)], cancellationToken: token), stream, cancellationToken: token);
+            }
+        }
+
+        written.Entries.Should().Contain(entry => entry.Code == PdfOperationCode.SignatureNotCarried)
+            .And.NotContain(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved);
+
+        using (var document = new PdfReader().Open(volume, cancellationToken: token))
+        {
+            document.Attachments.Should().Contain(attachment => attachment.Page != null, "the signed part's first page names its original");
+        }
+
+        (await _veraPdf.VerdictAsync(volume)).Should().Be(new VeraPdfVerdict("PDF/A-3u", true), "veraPDF upholds the claim, the original attached");
+    }
+
+    /// <summary>A portfolio of <paramref name="files"/>, with no page of its own.</summary>
+    private static byte[] PortfolioOf(params string[] files)
+    {
+        var builder = new TestPdfBuilder();
+        var names = new System.Text.StringBuilder();
+
+        for (var i = 0; i < files.Length; i++)
+        {
+            var (specification, stream) = (10 + (2 * i), 11 + (2 * i));
+            _ = builder.WithObject(specification, $"<< /Type /Filespec /F (file{i}.pdf) /UF (file{i}.pdf) /EF << /F {stream} 0 R >> >>")
+                .Stream(stream, "/Type /EmbeddedFile /Subtype /application#2Fpdf", File.ReadAllBytes(files[i]));
+            _ = names.Append(CultureInfo.InvariantCulture, $"(file{i}.pdf) {specification} 0 R ");
+        }
+
+        return builder
+            .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /Collection << >> /Names << /EmbeddedFiles << /Names [{names}] >> >> >>")
+            .WithObject(2, "<< /Type /Pages /Count 0 /Kids [] >>")
+            .BuildClassic(1);
     }
 
     /// <summary>
