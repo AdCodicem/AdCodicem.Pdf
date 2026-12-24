@@ -37,6 +37,8 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
     unreferenced PATH...
                        for each document, the fonts and XObjects of its pages, and of the forms they give, that qpdf's
                        remove_unreferenced_resources takes out, and how many it leaves
+    remote-links PATH... for each document, every link annotation whose action opens another file: its page, the file and
+                       the name it opens there; the page each name of the document's own name tree opens; and the problems
 """
 
 import hashlib
@@ -738,6 +740,32 @@ def unreferenced(paths):
     return {"documents": documents}
 
 
+def _remote_links_of(path):
+    pdf, said = open_saying(path)
+    with pdf:
+        pages = {page.obj.objgen: index for index, page in enumerate(pdf.pages)}
+        names, strings = _named_destinations(pdf)
+        links = []
+        for index, page in enumerate(pdf.pages):
+            annotations = page.obj.get("/Annots")
+            for annotation in annotations if isinstance(annotations, pikepdf.Array) else []:
+                if not isinstance(annotation, pikepdf.Dictionary) or annotation.get("/Subtype") != pikepdf.Name.Link:
+                    continue
+                action = annotation.get("/A")
+                if isinstance(action, pikepdf.Dictionary) and action.get("/S") == pikepdf.Name.GoToR:
+                    specification = action.get("/F")
+                    if isinstance(specification, pikepdf.Dictionary):
+                        specification = specification.get("/UF") or specification.get("/F")
+                    links.append({"page": index, "file": _text(specification), "name": _text(action.get("/D"))})
+        named = {key: _page_of(value, pages, names, strings) for key, value in strings.items()}
+        return {"links": links, "names": named, "problems": len(pdf.check_pdf_syntax()), "warnings": said + pdf.get_warnings()}
+
+
+def remote_links(paths):
+    """Each document's links to another file, by name, and the page each name of its own name tree opens."""
+    return {"documents": [_remote_links_of(path) for path in paths]}
+
+
 def main(arguments):
     command = arguments[0]
     if command == "isomorphic":
@@ -768,6 +796,8 @@ def main(arguments):
         answer = navigation(arguments[1:])
     elif command == "unreferenced":
         answer = unreferenced(arguments[1:])
+    elif command == "remote-links":
+        answer = remote_links(arguments[1:])
     else:
         raise SystemExit(f"unknown command {command}")
     json.dump(answer, sys.stdout)

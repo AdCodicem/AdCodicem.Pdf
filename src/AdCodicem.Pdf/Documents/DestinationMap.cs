@@ -33,7 +33,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <c>/Dest</c> written as the document written names them (<see cref="Rewrite"/>): a name renamed or made a string, an index
 /// made a page; a go-to action whose named destination goes nowhere has its <c>/D</c> written as null. An explicit destination
 /// whose page was not copied is left to the copier, which writes the page as nothing and counts it. A go-to's <c>/SD</c>
-/// stays where it names an element the structure merge writes (<see cref="Structured"/>), and is left out otherwise.
+/// stays where it names an element the structure merge writes (<see cref="Structured"/>), and is left out otherwise. In a part
+/// of a split, a link or a go-to action whose page another part holds is kept, and opens that part's file
+/// (<see cref="CrossPartTargets"/>).
 /// </para>
 /// <para>
 /// <b>What a file cannot make grow.</b> A destination, a go-to action, a link and an <c>/Annots</c> array the source holds as
@@ -55,6 +57,7 @@ internal sealed class DestinationMap : ICopyRewriter
     private static readonly PdfName Dest = PdfName.Get("Dest");
     private static readonly PdfName GoTo = PdfName.Get("GoTo");
     private static readonly PdfName Link = PdfName.Get("Link");
+    private static readonly PdfName NextAction = PdfName.Get("Next");
     private static readonly PdfName S = PdfName.Get("S");
     private static readonly PdfName Sd = PdfName.Get("SD");
 
@@ -87,7 +90,6 @@ internal sealed class DestinationMap : ICopyRewriter
     /// <summary>Where each action the source holds as an object of its own leads, once looked up.</summary>
     private readonly Dictionary<PdfObjectId, Landing> _actions = [];
 
-
     /// <summary>Whether each destination the source holds as an object of its own is explicit, once looked at.</summary>
     private readonly Dictionary<PdfObjectId, bool> _explicit = [];
 
@@ -95,12 +97,15 @@ internal sealed class DestinationMap : ICopyRewriter
     /// Where each link annotation the source holds as an object of its own leads, once looked up, with the object that holds
     /// it, which a link reached through several references is reported as once.
     /// </summary>
-    private readonly Dictionary<PdfObjectId, (Landing Landing, PdfObjectId Link)> _links = [];
+    private readonly Dictionary<PdfObjectId, (Landing Landing, PdfObjectId Link, bool IsLink)> _links = [];
 
     /// <summary>What each <c>/Annots</c> array pages share is written as, once filtered: null when it is written as it is.</summary>
     private readonly Dictionary<PdfObjectId, PdfObject?> _annotations = [];
 
-    /// <summary>The object each destination the source holds as an object of its own is written as, where it changes.</summary>
+    /// <summary>
+    /// The object each destination the source holds as an object of its own is written as, where it changes, and each action
+    /// led to another part's file (<see cref="Led"/>): no object is both.
+    /// </summary>
     private readonly Dictionary<PdfObjectId, PdfReference> _written = [];
 
     private PdfObjectCopier? _copier;
@@ -143,6 +148,9 @@ internal sealed class DestinationMap : ICopyRewriter
 
     /// <summary>Gets what the map shares with the maps of the other parts of its document.</summary>
     public Document Shared { get; }
+
+    /// <summary>Gets where the destinations of pages other parts of a split hold lead; null for a copy that is no part of one.</summary>
+    public CrossPartTargets.View? CrossPart { get; init; }
 
     /// <summary>Gets how many go-to actions copied had their named destination go nowhere, their <c>/D</c> written as null.</summary>
     public int ActionsLost { get; private set; }
@@ -381,8 +389,10 @@ internal sealed class DestinationMap : ICopyRewriter
             case DestinationFate.Kept:
                 return null;
 
-            // The copier writes the page as nothing, and counts it.
+            // The copier writes the page as nothing, and counts it. An action whose page another part holds goes nowhere too:
+            // what opens that part is written by the annotation or the item that runs it first.
             case DestinationFate.PageObjectLeftOut:
+            case DestinationFate.Remote when landing.OfPageObject:
                 return null;
             default:
                 return PdfNull.Instance;
@@ -465,7 +475,16 @@ internal sealed class DestinationMap : ICopyRewriter
     private static PdfObject Operand(PdfObject element) => element is PdfDictionary or PdfArray or PdfStream ? PdfNull.Instance : element;
 
     /// <summary>Gives where destination <paramref name="destination"/>, its value read, lands, looked up.</summary>
-    private Landing Land(PdfObject? destination) => destination switch
+    private Landing Land(PdfObject? destination)
+    {
+        var landing = LandHere(destination);
+        return landing.Fate is DestinationFate.PageLeftOut or DestinationFate.PageObjectLeftOut && CrossPart is { } others && others.Find(destination!, out var action, out var file)
+            ? landing with { Fate = DestinationFate.Remote, Written = action, File = file, OfPageObject = landing.Fate == DestinationFate.PageObjectLeftOut }
+            : landing;
+    }
+
+    /// <summary>Gives where destination <paramref name="destination"/>, its value read, lands in the document written.</summary>
+    private Landing LandHere(PdfObject? destination) => destination switch
     {
         PdfArray { Count: > 0 } explicitly => Explicit(explicitly),
         PdfName name => Look(_names, _strings, name.Value, name),
@@ -623,11 +642,22 @@ internal sealed class DestinationMap : ICopyRewriter
         {
             _reader!.Monitor.Check();
             var element = array[at];
-            var (landing, link) = LinkOf(element);
+            var (landing, link, isLink) = LinkOf(element);
 
-            if (landing.Fate == DestinationFate.Kept)
+            if (landing.Fate is DestinationFate.Kept or DestinationFate.Remote)
             {
                 kept?.Add(element);
+
+                if (landing.Fate == DestinationFate.Remote && (link is not { } led || (reported ??= []).Add(led)))
+                {
+                    _entries.Add(new PdfOperationEntry(
+                        PdfOperationCode.LinkMadeRemote,
+                        $"{(isLink ? "A link" : "An annotation")} on page {page.ToString(CultureInfo.InvariantCulture)} went {Where(landing)}: it opens that page in the part '{landing.File}'.",
+                        (PdfPageIndex)page,
+                        link,
+                        _part));
+                }
+
                 continue;
             }
 
@@ -662,18 +692,19 @@ internal sealed class DestinationMap : ICopyRewriter
 
     /// <summary>
     /// Gives where annotation <paramref name="element"/> leads — a link's destination, or, for any other annotation, its own
-    /// place — and the object that holds it, null for one written in its array.
+    /// place, but for one whose action opens another part of a split —, the object that holds it, null for one written in its
+    /// array, and whether it is a link.
     /// </summary>
-    private (Landing Landing, PdfObjectId? Link) LinkOf(PdfObject element)
+    private (Landing Landing, PdfObjectId? Link, bool IsLink) LinkOf(PdfObject element)
     {
         if (element is not PdfReference reference)
         {
-            return (LandLink(element), null);
+            return (LandLink(element, out var isLink), null, isLink);
         }
 
         if (!TryRecall(reference, _links, out var key, out var link))
         {
-            link = (LandLink(Chain.Value(reference, key)), key ?? reference.Id);
+            link = (LandLink(Chain.Value(reference, key), out var isLink), key ?? reference.Id, isLink);
             ReferenceChain.Remember(reference, _links, key, link);
         }
 
@@ -681,10 +712,61 @@ internal sealed class DestinationMap : ICopyRewriter
     }
 
     /// <summary>Gives where annotation <paramref name="element"/> leads, looked up.</summary>
-    private Landing LandLink(PdfObject element) =>
-        element.AsDictionary() is { } annotation && annotation.GetRaw(PdfName.Subtype) is PdfName subtype && subtype == Link
-            ? annotation.GetRaw(Dest) is { } dest ? Resolve(dest) : ResolveAction(annotation.GetRaw(A))
+    private Landing LandLink(PdfObject element, out bool isLink)
+    {
+        var annotation = element.AsDictionary();
+        isLink = annotation?.GetRaw(PdfName.Subtype) is PdfName subtype && subtype == Link;
+        return isLink && annotation!.GetRaw(Dest) is { } dest ? Resolve(dest)
+            : isLink ? ResolveAction(annotation!.GetRaw(A))
+            : annotation is not null && Across(annotation) is { } across ? across
             : Landing.AsItIs;
+    }
+
+    /// <summary>
+    /// Gives where the action annotation <paramref name="holder"/> runs first leads, where that is a page another part of a
+    /// split holds; null anywhere else, and for a link that has a destination of its own, which a viewer opens instead.
+    /// </summary>
+    private Landing? Across(PdfDictionary holder) =>
+        CrossPart is not null && holder.GetRaw(PdfName.Subtype) is PdfName subtype && holder.GetRaw(A) is { } action
+            && !(subtype == Link && holder.GetRaw(Dest) is not null) && ResolveAction(action) is { Fate: DestinationFate.Remote } landing
+                ? landing
+                : null;
+
+    /// <summary>
+    /// Gives action <paramref name="held"/>, a go-to whose page another part holds, as the go-to of that part's file
+    /// <paramref name="landing"/> gives, with what runs after it and nothing else it held: written once for one the source
+    /// holds as an object of its own. A stream is read by its dictionary, as where it leads was.
+    /// </summary>
+    public PdfObject Led(PdfObject held, Landing landing)
+    {
+        var across = (PdfDictionary)landing.Written!;
+
+        if (held is not PdfReference reference)
+        {
+            return Copy(held.AsDictionary()!);
+        }
+
+        if (!TryRecall(reference, _written, out var key, out var written))
+        {
+            Debug.Assert(_copier is not null, "Actions are rewritten as a part is copied, once the map is attached.");
+            written = _copier!.WriteOnce(Copy(Chain.Value(reference, key).AsDictionary()!));
+            ReferenceChain.Remember(reference, _written, key, written);
+        }
+
+        return written;
+
+        PdfDictionary Copy(PdfDictionary action)
+        {
+            var copy = across.Clone();
+
+            if (action.GetRaw(NextAction) is { } next)
+            {
+                copy.Set(NextAction, next);
+            }
+
+            return copy;
+        }
+    }
 
     /// <summary>Gives where the destination of action <paramref name="action"/> lands, looked up.</summary>
     private Landing LandAction(PdfObject? action) =>
@@ -730,6 +812,28 @@ internal sealed class DestinationMap : ICopyRewriter
             var key = dictionary.GetRaw(S) is PdfName type && type == GoTo ? D
                 : dictionary.GetRaw(PdfName.Subtype) is PdfName subtype && subtype == Link ? Dest
                 : null;
+
+            if (dictionary.GetRaw(PdfName.Subtype) is PdfName kind && kind == Link && dictionary.GetRaw(Dest) is { } across && Resolve(across) is { Fate: DestinationFate.Remote, Written: { } opened })
+            {
+                if (!apply)
+                {
+                    return true;
+                }
+
+                _ = dictionary.Remove(Dest);
+                dictionary.Set(A, opened);
+                changed = true;
+            }
+            else if (Across(dictionary) is { } landing)
+            {
+                if (!apply)
+                {
+                    return true;
+                }
+
+                dictionary.Set(A, Led(dictionary.GetRaw(A)!, landing));
+                changed = true;
+            }
 
             if (key is not null && dictionary.GetRaw(key) is { } destination && Replacement(destination) is { } replacement)
             {

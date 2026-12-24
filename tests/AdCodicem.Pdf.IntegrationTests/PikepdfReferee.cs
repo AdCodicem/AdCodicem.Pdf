@@ -190,6 +190,27 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
             ((IReadOnlyList<string>)Strings(document.GetProperty("removed")), document.GetProperty("kept").GetInt32(), (IReadOnlyList<string>)Strings(document.GetProperty("warnings"))))];
     }
 
+    /// <summary>
+    /// Reads each document's links to another file — the page each is on, the file, and the name it opens there — and the page
+    /// each name of the document's own name tree opens, as qpdf resolves them, with how many problems and warnings it has.
+    /// </summary>
+    public async Task<IReadOnlyList<(IReadOnlyList<(int Page, string? File, string? Name)> Links, IReadOnlyDictionary<string, int?> Names, int Problems)>> RemoteLinksAsync(params IReadOnlyList<string> paths)
+    {
+        using var answer = await RunAsync(["remote-links", .. paths.Select(container.Map)]).ConfigureAwait(false);
+        var documents = new List<(IReadOnlyList<(int, string?, string?)>, IReadOnlyDictionary<string, int?>, int)>();
+
+        foreach (var document in answer.RootElement.GetProperty("documents").EnumerateArray())
+        {
+            var links = document.GetProperty("links").EnumerateArray()
+                .Select(link => (link.GetProperty("page").GetInt32(), link.GetProperty("file").GetString(), link.GetProperty("name").GetString())).ToList();
+            var names = document.GetProperty("names").EnumerateObject()
+                .ToDictionary(name => name.Name, name => name.Value.ValueKind == JsonValueKind.Null ? null : (int?)name.Value.GetInt32(), StringComparer.Ordinal);
+            documents.Add((links, names, document.GetProperty("problems").GetInt32() + document.GetProperty("warnings").GetArrayLength()));
+        }
+
+        return documents;
+    }
+
     private static List<int> Numbers(JsonElement array)
     {
         var numbers = new List<int>();

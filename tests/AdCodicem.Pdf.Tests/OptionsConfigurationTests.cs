@@ -234,6 +234,8 @@ public class OptionsConfigurationTests
         var expected = new PdfSplitOptions
         {
             FileNames = "{label}",
+            FrontMatter = PdfSplitFrontMatter.FirstPart,
+            CrossPartLinks = PdfCrossPartLinks.Drop,
             Attachments = PdfSplitAttachments.EveryPart,
             SignedParts = PdfSignedPartPolicy.AttachOriginal,
             CertifiedParts = PdfCertifiedPartPolicy.Insist,
@@ -242,6 +244,8 @@ public class OptionsConfigurationTests
         Dictionary<string, string?> keys = new()
         {
             ["FileNames"] = "{label}",
+            ["FrontMatter"] = "FirstPart",
+            ["CrossPartLinks"] = "drop",
             ["Attachments"] = "everypart",
             ["SignedParts"] = "AttachOriginal",
             ["CertifiedParts"] = "Insist",
@@ -255,6 +259,8 @@ public class OptionsConfigurationTests
         alone.GetRequiredService<IPdfSplitter>().Options.Should().Be(expected);
         InitProperties(typeof(PdfSplitOptions)).Select(property => property.Name).Should().BeEquivalentTo(
             nameof(PdfSplitOptions.FileNames),
+            nameof(PdfSplitOptions.FrontMatter),
+            nameof(PdfSplitOptions.CrossPartLinks),
             nameof(PdfSplitOptions.Attachments),
             nameof(PdfSplitOptions.SignedParts),
             nameof(PdfSplitOptions.CertifiedParts),
@@ -263,7 +269,7 @@ public class OptionsConfigurationTests
             nameof(PdfSplitOptions.PageLabels),
             nameof(PdfSplitOptions.SaveOptions));
         Refusal(services => services.AddPdfSplitter(Configuration(new() { ["Strategy"] = "ByLabels" })))
-            .Should().Contain("'Strategy' is not an option of PdfSplitOptions").And.Contain("FileNames, Attachments, SignedParts, CertifiedParts, Structure");
+            .Should().Contain("'Strategy' is not an option of PdfSplitOptions").And.Contain("FileNames, FrontMatter, CrossPartLinks, Attachments, SignedParts, CertifiedParts, Structure");
         Refusal(services => services.AddPdfSplitter(Configuration(new() { ["FileNames"] = "{name}" }))).Should().Contain("{name}");
     }
 
