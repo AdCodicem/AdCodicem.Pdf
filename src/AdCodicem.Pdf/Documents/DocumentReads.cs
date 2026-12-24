@@ -53,7 +53,7 @@ internal sealed class DocumentReads
     /// </summary>
     private const int SignatureWeight = 1000 * EntryWeight;
 
-    /// <summary>What a field of the tree the parts share weighs each time a part goes over it, deciding whether it keeps it.</summary>
+    /// <summary>What an item of a list the parts share — a field of the form's tree, an element of a parent tree's array — weighs each time a part goes over it.</summary>
     private const int NodeWeight = 4;
 
     /// <summary>The bytes of objects parsed, or of an object's text, that weigh 1.</summary>
@@ -149,7 +149,7 @@ internal sealed class DocumentReads
         _objects[number] = known with { Part = _part };
     }
 
-    /// <summary>Counts <paramref name="count"/> fields of the tree the parts share, which a part goes over without reading them again.</summary>
+    /// <summary>Counts <paramref name="count"/> items of a list the parts share, which a part goes over without reading them again.</summary>
     public void CountNodes(int count) => _weight += (long)count * NodeWeight;
 
     /// <summary>

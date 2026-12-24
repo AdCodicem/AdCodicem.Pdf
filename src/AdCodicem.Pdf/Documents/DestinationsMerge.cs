@@ -288,7 +288,7 @@ internal sealed class DestinationsMerge : CatalogMerge
         {
             source.Document.Reader.Monitor.Check();
             var candidate = _candidates[i];
-            var value = candidate.Created is { } created ? Structural(part, created, candidate.Value!, output)
+            var value = candidate.Created is { } created ? Structural(part, map, created, candidate.Value!, output)
                 : candidate.Value ?? Again(reread!, candidate);
             _tree.Add((candidate.WrittenKey ?? candidate.Key, Value(value, map, part, values)));
         }
@@ -313,7 +313,7 @@ internal sealed class DestinationsMerge : CatalogMerge
     /// target lies within the current document shall be structure destinations". The profile's tests follow links, bookmarks and the open action, not a name that nothing in
     /// its own file uses, so that veraPDF passes a part without this. A link that opens another file is not one.
     /// </remarks>
-    private PdfObject Structural(in CatalogPart part, PdfDestination created, PdfObject value, CatalogOutput output)
+    private PdfObject Structural(in CatalogPart part, DestinationMap map, PdfDestination created, PdfObject value, CatalogOutput output)
     {
         var reads = output.Settings.Reads;
         _claimsPdfUA2 ??= reads?.Metadata?.Packet is { } packet && ConformanceClaims.Of(packet).PdfUAPart == 2;
@@ -325,7 +325,7 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         if (!_elements.TryGetValue(created.Page.Value, out var element))
         {
-            element = reads?.Structure is { } structure ? ElementOn(part, structure, created.Page, reads) : null;
+            element = reads?.Structure is { } structure ? ElementOn(part, structure, map.Shared.Pages, created.Page) : null;
             _elements.Add(created.Page.Value, element);
         }
 
@@ -343,16 +343,17 @@ internal sealed class DestinationsMerge : CatalogMerge
 
     /// <summary>
     /// Gives the element a destination to page <paramref name="page"/> names: the first that has content there and none on the page
-    /// before, where a viewer that follows it would open the document; or else the first that has some; null for none.
+    /// before, where the part holds that one (<paramref name="held"/>) and a viewer may take the element to begin; or else the
+    /// first that has some; null for none.
     /// </summary>
-    private static PdfObjectId? ElementOn(in CatalogPart part, StructureIndex structure, PdfPageIndex page, DocumentReads reads)
+    private static PdfObjectId? ElementOn(
+        in CatalogPart part, StructureIndex structure, IReadOnlyDictionary<PdfObjectId, PdfObjectId> held, PdfPageIndex page)
     {
         var pages = part.Source.Document.Pages.Listed();
         var items = structure.ContentOn(pages[page.Value].Id);
-        var before = page.Value > 0 ? structure.ContentOn(pages[page.Value - 1].Id) : [];
+        var before = page.Value > 0 && held.ContainsKey(pages[page.Value - 1].Id) ? structure.ContentOn(pages[page.Value - 1].Id) : [];
         var begun = new HashSet<int>(SeededComparer.Instance);
         PdfObjectId? first = null;
-        reads.CountNodes(items.Count + before.Count);
 
         foreach (var item in before)
         {

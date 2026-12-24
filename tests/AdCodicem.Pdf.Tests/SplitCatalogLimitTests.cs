@@ -42,6 +42,10 @@ public class SplitCatalogLimitTests
     [Theory]
     [InlineData("suffixes tried for a name every part keeps twice", 1_200)]
     [InlineData("an array of the parent tree every page names", 2_000)]
+    [InlineData("fields", 1_300)]
+    [InlineData("a long name", 2_000)]
+    [InlineData("a destination of a long text", 1_500)]
+    [InlineData("long metadata", 26_000)]
     public void What_each_part_does_with_what_they_share_counts(string list, int bound)
     {
         var (catalog, objects) = Catalog(list);
@@ -631,6 +635,8 @@ public class SplitCatalogLimitTests
         return list switch
         {
             "outline" => ("/Outlines 90 0 R", [(90, "<< /First 100 0 R >>"), .. Each(number => $"<< /Title (t) {(number < 99 + Many ? $"/Next {number + 1} 0 R" : "")} >>")]),
+            "long metadata" => ("/Metadata 90 0 R", [(90, Metadata(1_000_000))]),
+            "a destination of a long text" => ("/Names << /Dests 90 0 R >>", [(90, $"<< /Names [(a) [16 0 R /Fit ({text})]] >>")]),
             "suffixes tried for a name every part keeps twice" => ("/Dests << /a [/Fit] >> /Names << /Dests 90 0 R >>", [(90, $"<< /Names [(a) [/Fit] {string.Concat(Enumerable.Range(2, Many).Select(number => $"(a~{number}) 0 "))}] >>")]),
             "an array of the parent tree every page names" => ("/StructTreeRoot 90 0 R /MarkInfo << /Marked true >>", [(90, "<< /Type /StructTreeRoot /K 100 0 R /ParentTree << /Nums [0 91 0 R] >> >>"), (91, $"[{string.Concat(Enumerable.Repeat("0 ", 8 * Many))}]"), (100, "<< /S /P /P 90 0 R >>"), (10, "/StructParents 0"), (12, "/StructParents 0"), (14, "/StructParents 0"), (16, "/StructParents 0")]),
             "bookmarks that lead to pages" => ("/Outlines 90 0 R", [(90, "<< /First 100 0 R >>"), .. Each(number => $"<< /Title (t) /Dest [16 0 R /Fit] {(number < 99 + Many ? $"/Next {number + 1} 0 R" : "")} >>")]),

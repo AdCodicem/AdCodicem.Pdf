@@ -219,7 +219,7 @@ internal sealed class OutlineAssembly
             var item = walked[i];
             items[i] = new OutlineIndex.Item(item.Source, item.Parent, item.Open, item.HasDestination);
 
-            if (i > 0 && item.HasDestination && item.Landing.Target.Number > 0)
+            if (item.HasDestination && item.Landing.Target.Number > 0)
             {
                 pages.Add(item.Landing.Target);
             }

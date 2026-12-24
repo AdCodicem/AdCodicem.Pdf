@@ -37,9 +37,9 @@ public class SplitIndexTests
             """
         },
         {
-            "items that are no items, before and among those left out",
+            "more items that are no items than a report lists, below some with a destination and some without",
             "",
-            "/First 20 0 R\n" + string.Join('\n', Enumerable.Range(20, 15).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i}: /Title (t) /Dest [{(i % 4) + 3} 0 R /Fit] /First {(i % 3 == 0 ? "<< /Title (direct) >>" : "8 0 R")} /Next {i + 1} 0 R")))
+            "/First 20 0 R\n" + string.Join('\n', Enumerable.Range(20, 45).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i}: /Title (t) {(i % 6 == 0 ? "" : $"/Dest [{(i % 4) + 3} 0 R /Fit]")} /First {(i % 3 == 0 ? "<< /Title (direct) >>" : "8 0 R")} /Next {i + 1} 0 R")))
         },
         {
             "names of both kinds, renamed ones, one that is no destination, and links by each",
