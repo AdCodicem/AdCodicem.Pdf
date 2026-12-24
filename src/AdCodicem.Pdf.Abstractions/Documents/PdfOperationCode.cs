@@ -281,8 +281,9 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// default configuration with no name (PDF/A-2 and later, PDF/UA), one name for two parts' configurations, or an order
     /// that lists the layers of some parts only (PDF/A-2 and later); a part, or the output, carries no logical structure
     /// where the claim asks for one (PDF/A level <c>a</c>, PDF/UA); the output has no embedded files where the claim asks for
-    /// them (PDF/A-4f); the version written is not the one the standard's
-    /// part is based on; the caller's document information takes out the title the packet held (PDF/UA); or a link of another
+    /// them (PDF/A-4f), or attaches a file the claim does not admit — a signed part's original
+    /// (<see cref="PdfSignedPartPolicy.AttachOriginal"/>) but under PDF/A-3, 4e and 4f, a portfolio's member that stays
+    /// attached; the version written is not the one the standard's part is based on; the caller's document information takes out the title the packet held (PDF/UA); or a link of another
     /// part of a split leads to a page on which no structure element a destination can name has content (PDF/UA-2). Where the
     /// base's packet does not parse, so that its claim can neither be checked nor taken out, the metadata is left out. A
     /// standard the base claims and the caller's packet claims none of is not carried, reported alike, naming the base. One

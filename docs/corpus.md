@@ -313,10 +313,11 @@ level, key, name, MIME type, relationship and bytes to pikepdf's `attachments` c
 filled and a countersignature, at P=1 a security store and a document time stamp, a comment under P=2 and under P=3, a
 locked field changed beside an unlocked one —; the shadow attacks *hide*, *replace* by font and by a field's appearance,
 and *hide-and-replace*; an incremental saving attack; signature wrapping and universal signature forgery, made from the
-twin by byte surgery; and the twin's signature dictionary redefined in an object stream. pyHanko signs and time-stamps
+twin by byte surgery; and the twin's signature dictionary redefined in an object stream. A ZUGFeRD invoice, PDF/A-3u, is approved
+the same way: signed, and still PDF/A, which no other committed document is (#1209). pyHanko signs and time-stamps
 them (its offline test time-stamper) over a fictitious PKI that the script derives from a fixed seed, so that no key is
 committed; pyHanko's clock, the machine's time zone and every random draw these transformations make are fixed, and
-pyHanko's messages' lists are sorted, so `build_corpus.py --signed` rebuilds them, from the committed contract alone,
+pyHanko's messages' lists are sorted, so `build_corpus.py --signed` rebuilds them, from the committed contract and invoice alone,
 byte for byte. Each entry carries pyHanko's verdicts like any other. Where pyHanko's answer is a limit of the referee —
 its default policy has no rule for annotations and calls every added comment suspicious; on the wrapped, forged and
 object-stream signatures it names the revision that last defines the dictionary, and refuses the coverage rather than

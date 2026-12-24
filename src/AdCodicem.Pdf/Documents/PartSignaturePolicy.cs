@@ -22,7 +22,7 @@ namespace AdCodicem.Pdf.Documents;
 /// never decoded, never held whole, never compressed — the evidence is the exact bytes the signatures cover. It is written once
 /// for each document, after the first of its parts that is signed, and each signed part of it names it on its first page: a
 /// part signed by its form's fields, or by a signature widget its own pages hold. The embedded files' tree lists it too
-/// (<see cref="AttachmentsMerge.Add"/>).
+/// (<see cref="AttachmentsMerge.AddOriginal"/>).
 /// </para>
 /// </remarks>
 internal sealed class PartSignaturePolicy
@@ -268,7 +268,7 @@ internal sealed class PartSignaturePolicy
         {
             var name = await WriteOriginal(document, index, reported, original.FileSpecification, output, buffer, flush, cancellationToken).ConfigureAwait(false);
             _originals[first] = original with { Written = true };
-            attachments?.Add(index, PdfString.FromText(KeyOf(name)), original.FileSpecification, reported);
+            attachments?.AddOriginal(index, PdfString.FromText(KeyOf(name)), original.FileSpecification, reported);
         }
 
         if (signatures.Certification is { } certification)

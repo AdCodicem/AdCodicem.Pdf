@@ -61,7 +61,7 @@ overwrites its `/Author` token in place with a neutral value of the same length,
 records the file as derived. Any output that still names the account is deleted.
 
 **Rebuilding the signed variants only** — `python3 tests/corpus/build/build_corpus.py --signed` — writes the files
-`build_corpus.py` signs under `documents/signed/` again from the committed contract, with qpdf and the packages of
+`build_corpus.py` signs under `documents/signed/` again from the committed contract and ZUGFeRD invoice, with qpdf and the packages of
 `requirements.txt`, and replaces their entries; nothing else is rebuilt, and the same pins give the same bytes. A variant renamed or
 dropped from the script leaves its old file behind, to delete by hand: the script removes no file it does not write.
 
