@@ -719,7 +719,7 @@ internal sealed class TiffContainer
         {
             strip = strip with
             {
-                Data = new ImageComputedData(data.Length, samples: null, file => new BitReversedStream(new ImagePieceStream(file, data))),
+                Data = new ImageComputedData(data.Length, samples: null, data, file => new BitReversedStream(new ImagePieceStream(file, data))),
                 Rewritten = Rewrite(true, strip.Rewritten is { } also ? $"{also}, and {BitsReversed}" : BitsReversed),
             };
         }
@@ -802,7 +802,7 @@ internal sealed class TiffContainer
         var how = wide ? "its samples of 16 bits have their most significant byte first, and are compressed with Flate" : "its samples, which are not compressed, are compressed with Flate";
 
         return new Strip(
-            ImageComputedData.OfSamples(rows, kept, Open),
+            ImageComputedData.OfSamples(rows, kept, data, Open),
             width,
             kept,
             Rewritten: Rewrite(true, coding.Reversed ? $"{how}, and {BitsReversed}" : how),

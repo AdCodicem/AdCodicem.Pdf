@@ -226,7 +226,7 @@ public sealed class PdfAssembler : IPdfAssembler
     /// <exception cref="ArgumentException">
     /// <paramref name="plan"/> is not one a <see cref="PdfAssembler"/> made; <paramref name="output"/> does not write; a part's
     /// document no longer has the pages the plan counted, or no longer gives them as the plan found them; a part's file is not
-    /// the one analyzed — its length, its last <c>startxref</c> or its trailer's <c>/ID</c> differ, or an image's length or headers —; a document given as a part
+    /// the one analyzed — its length, its last <c>startxref</c> or its trailer's <c>/ID</c> differ, or an image's length, what its page says of it or where its data lies —; a document given as a part
     /// was edited since it was analyzed.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
