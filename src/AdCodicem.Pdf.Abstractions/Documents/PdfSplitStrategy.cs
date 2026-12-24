@@ -2,8 +2,9 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// Where a split starts each part (<see cref="PdfSplitOptions.Strategy"/>): at the pages the caller names
-/// (<see cref="PdfRangeSplitStrategy"/>), every so many pages (<see cref="PdfPageCountSplitStrategy"/>), or where the page
-/// labels change (<see cref="PdfLabelSplitStrategy"/>). Immutable.
+/// (<see cref="PdfRangeSplitStrategy"/>), every so many pages (<see cref="PdfPageCountSplitStrategy"/>), where the page
+/// labels change (<see cref="PdfLabelSplitStrategy"/>), or where the bookmarks lead (<see cref="PdfOutlineSplitStrategy"/>).
+/// Immutable.
 /// </summary>
 public closed record PdfSplitStrategy
 {
@@ -42,4 +43,14 @@ public closed record PdfSplitStrategy
     /// <summary>Gives the strategy that starts a part wherever the style or the prefix of the page labels changes.</summary>
     /// <returns>The strategy.</returns>
     public static PdfLabelSplitStrategy ByLabels() => PdfLabelSplitStrategy.Instance;
+
+    /// <summary>Gives the strategy that starts a part at each page a bookmark of <paramref name="level"/> leads to.</summary>
+    /// <param name="level">The level of the bookmarks, counted from 1, the top one, the default.</param>
+    /// <returns>The strategy.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is less than 1.</exception>
+    public static PdfOutlineSplitStrategy ByOutline(int level = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, 1);
+        return new PdfOutlineSplitStrategy(level);
+    }
 }

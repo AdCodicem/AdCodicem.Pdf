@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Metadata;
+using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -56,6 +57,18 @@ internal sealed record AssemblySettings
     /// and another of the same document, unchanged, follows; null to read it for this write alone.
     /// </summary>
     public DocumentReads? Reads { get; init; }
+
+    /// <summary>
+    /// Gets where the destinations of pages other parts of a split hold lead, and those the part is to hold for them; null for
+    /// a copy that is no part of a split, or of one that drops them.
+    /// </summary>
+    public CrossPartTargets.View? CrossPart { get; init; }
+
+    /// <summary>
+    /// Gets the outline's items the part of a split by bookmark carries, each with those below it, in order, an item whose
+    /// page another part holds kept for <see cref="CrossPart"/> to lead; null to carry what lands on the pages copied.
+    /// </summary>
+    public OutlineItems? OutlineItems { get; init; }
 
     /// <summary>Gets the viewer preferences that replace the base's, each one set; null to keep the base's as they are.</summary>
     public PdfViewerPreferences? ViewerPreferences { get; init; }

@@ -5,8 +5,8 @@ using AdCodicem.ValueObjects.Annotations;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// The code of a <see cref="PdfOperationReport"/>'s entry: its operation's family — <c>assembly.</c>, <c>outline.</c>, or
-/// <c>image.</c> for an image made a page — and a kebab-case name, such as <c>assembly.link-removed</c>.
+/// The code of a <see cref="PdfOperationReport"/>'s entry: its operation's family — <c>assembly.</c>, <c>outline.</c>, <c>split.</c>,
+/// <c>link.</c>, or <c>image.</c> for an image made a page — and a kebab-case name, such as <c>assembly.link-removed</c>.
 /// </summary>
 /// <remarks>
 /// The codes the library reports are the named values below, public and stable from the first stable release, and
@@ -365,7 +365,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// the outline. The entry names the item. An item that is no dictionary is left out with every item it leads to, in an
     /// entry naming the object; so is one written inside another rather than as an object of its own, which ISO 32000-1 does
     /// not allow, in an entry that names none. A reference to an object the file lacks, or whose chain of references is
-    /// cut, reads as null: it ends its list, with no entry.
+    /// cut, reads as null: it ends its list, with no entry. In the plan of a split by bookmark, one entry counts the items above
+    /// the level, and those of the level that lead to no page nor hold one that does, which no part's outline has.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode OutlineItemDropped = Known(PdfOperationCodes.OutlineItemDropped);
@@ -432,6 +433,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <summary>
     /// The outline given to <see cref="IPdfDocument.SetOutline"/> or to an assembly was made from one whose reading a limit of the reader
     /// stopped, <see cref="PdfReaderLimits.MaxOutlineLength"/> or <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>: the items past it are not in the document written.
+    /// In the plan of a split by bookmark, the document's own outline was so cut: the items past it start no part.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode OutlineCut = Known(PdfOperationCodes.OutlineCut);
@@ -541,7 +543,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// The strategy found nowhere to split a document of several pages — its pages have no labels, or labels whose style and
-    /// prefix never change —: one part holds them all.
+    /// prefix never change; no bookmark of the level leads to a page of it —: one part holds them all.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode SplitBoundaryMissing = Known(PdfOperationCodes.SplitBoundaryMissing);
@@ -559,6 +561,35 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode SplitAttachmentsLeftOut = Known(PdfOperationCodes.SplitAttachmentsLeftOut);
+
+    /// <summary>
+    /// Pages come before the first bookmark a split starts a part at: they are a part of their own, or start the first part, as
+    /// <see cref="PdfSplitOptions.FrontMatter"/> says. One entry for the split, on the part that holds them.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode SplitFrontMatter = Known(PdfOperationCodes.SplitFrontMatter);
+
+    /// <summary>
+    /// Several bookmarks a split starts parts at lead to one page: they open one part, which has them all. One entry for each
+    /// such part, counting them, on its first page.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode SplitBoundariesJoined = Known(PdfOperationCodes.SplitBoundariesJoined);
+
+    /// <summary>
+    /// Bookmarks a split starts parts at lead to a page before one an earlier bookmark leads to: the parts are in the order of
+    /// the pages, not of the bookmarks. One entry for the split, counting them.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode SplitBoundariesReordered = Known(PdfOperationCodes.SplitBoundariesReordered);
+
+    /// <summary>
+    /// A link, another annotation — a button —, or a bookmark, of a part led to a page of another part: it opens that part's file, at a named destination of it
+    /// (<see cref="PdfCrossPartLinks.Remote"/>). The entry names the page of the part the annotation is on, none for a bookmark, and
+    /// the object. A link an <c>/Annots</c> that pages share holds is reported on the first page of the part that has it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LinkMadeRemote = Known(PdfOperationCodes.LinkMadeRemote);
 
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>

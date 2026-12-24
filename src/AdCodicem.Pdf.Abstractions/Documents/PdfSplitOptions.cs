@@ -41,6 +41,28 @@ public sealed record PdfSplitOptions
     } = "{index}-{title}";
 
     /// <summary>
+    /// Gets where a split by bookmark (<see cref="PdfSplitStrategy.ByOutline"/>) puts the pages before the first bookmark;
+    /// <see cref="PdfSplitFrontMatter.OwnPart"/> by default. The other strategies have none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfSplitFrontMatter"/>'s.</exception>
+    public PdfSplitFrontMatter FrontMatter
+    {
+        get;
+        init => field = Defined(value, nameof(FrontMatter));
+    }
+
+    /// <summary>
+    /// Gets what becomes of a link whose page is in another part; <see cref="PdfCrossPartLinks.Remote"/> by default. Either is
+    /// reported (<see cref="PdfOperationCode.LinkMadeRemote"/>, <see cref="PdfOperationCode.LinkRemoved"/>).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfCrossPartLinks"/>'s.</exception>
+    public PdfCrossPartLinks CrossPartLinks
+    {
+        get;
+        init => field = Defined(value, nameof(CrossPartLinks));
+    }
+
+    /// <summary>
     /// Gets which parts carry the files attached to the document as a whole; <see cref="PdfSplitAttachments.FirstPart"/> by
     /// default. A part they are left out of says so (<see cref="PdfOperationCode.SplitAttachmentsLeftOut"/>).
     /// </summary>

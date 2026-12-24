@@ -23,4 +23,10 @@ internal enum DestinationFate
     /// list: it goes nowhere.
     /// </summary>
     Missing,
+
+    /// <summary>
+    /// It went to a page another part of a split holds: it opens that part's file (<see cref="CrossPartTargets"/>). A link or
+    /// an action is written as the go-to of another file; anything else that names it goes nowhere.
+    /// </summary>
+    Remote,
 }

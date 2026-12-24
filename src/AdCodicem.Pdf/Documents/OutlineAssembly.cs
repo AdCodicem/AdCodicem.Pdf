@@ -88,7 +88,11 @@ internal sealed class OutlineAssembly
             top = Add(new Item(default, 0) { Title = part.Title ?? string.Empty, FirstPage = part.Pages.Length > 0 ? part.FirstPage : -1 });
         }
 
-        if (several)
+        if (output.Settings.OutlineItems is { } items)
+        {
+            Walk(part.Document, items.Roots, top, map, part.Reported, output, items);
+        }
+        else if (several)
         {
             Place(part.Index, top);
         }
@@ -96,7 +100,7 @@ internal sealed class OutlineAssembly
         {
             if (first is PdfReference reference)
             {
-                Walk(part.Document, reference, top, map, part.Reported, output);
+                Walk(part.Document, First(reference, map), top, map, part.Reported, output);
             }
             else if (first is PdfDictionary)
             {
@@ -128,7 +132,7 @@ internal sealed class OutlineAssembly
 
                 try
                 {
-                    Walk(part.Document, reference, 0, map, part.Reported, output);
+                    Walk(part.Document, First(reference, map), 0, map, part.Reported, output);
                 }
                 finally
                 {
@@ -311,7 +315,11 @@ internal sealed class OutlineAssembly
         {
             written.Set(Dest, new PdfArray([PdfObjectCopier.Own(output.Tree.Page(item.FirstPage)), Xyz, PdfNull.Instance, PdfNull.Instance, PdfNull.Instance]));
         }
-        else if (source is not null && item.Landing.Fate == DestinationFate.Kept)
+        else if (source is not null && Lands(item, output) && item.Landing is { Fate: DestinationFate.Remote, Written: { } across })
+        {
+            written.Set(A, source.GetRaw(Dest) is null && source.GetRaw(A) is { } led ? map.Led(led, item.Landing) : across);
+        }
+        else if (source is not null && Lands(item, output))
         {
             if (source.GetRaw(Dest) is { } dest)
             {
@@ -369,13 +377,28 @@ internal sealed class OutlineAssembly
         }
     }
 
-    /// <summary>Walks a part's items down from <paramref name="first"/>, each entered once.</summary>
-    private void Walk(PdfDocument document, PdfReference first, int top, DestinationMap map, int? reported, CatalogOutput output)
+    /// <summary>Gives the object that holds the outline's first item, alone; none where its chain of references is cut.</summary>
+    private static PdfObjectId[] First(PdfReference reference, DestinationMap map)
+    {
+        var pending = new Stack<(PdfObjectId Id, int Parent)>();
+        Push(pending, map.Chain, reference, 0);
+        return [.. pending.Select(static held => held.Id)];
+    }
+
+    /// <summary>
+    /// Walks a part's items down from <paramref name="first"/>, each entered once, and those that follow them; where
+    /// <paramref name="own"/> gives the part's own, those it holds alone, and none that follows the first.
+    /// </summary>
+    private void Walk(PdfDocument document, IReadOnlyList<PdfObjectId> first, int top, DestinationMap map, int? reported, CatalogOutput output, OutlineItems? own = null)
     {
         var visited = new HashSet<PdfObjectId>();
         var counts = new Dictionary<PdfObjectId, bool>();
         var pending = new Stack<(PdfObjectId Id, int Parent)>();
-        Push(pending, map.Chain, first, top);
+
+        for (var at = first.Count - 1; at >= 0; at--)
+        {
+            pending.Push((first[at], top));
+        }
 
         while (pending.TryPop(out var next))
         {
@@ -405,6 +428,11 @@ internal sealed class OutlineAssembly
                 continue;
             }
 
+            if (own?.Holds(next.Id) == false)
+            {
+                continue;
+            }
+
             var item = new Item(next.Id, next.Parent) { Open = Opens(source.GetRaw(PdfName.Count), counts, map.Chain) };
 
             if (source.GetRaw(Dest) is { } dest)
@@ -421,7 +449,7 @@ internal sealed class OutlineAssembly
             var index = Add(item);
 
             // The next item is pushed first, so that the items below this one come before it.
-            switch (source.GetRaw(Next))
+            switch (own is null || next.Parent != top ? source.GetRaw(Next) : null)
             {
                 case PdfReference sibling:
                     Push(pending, map.Chain, sibling, next.Parent);
@@ -491,13 +519,20 @@ internal sealed class OutlineAssembly
             "An outline item was written inside another, not as an object of its own: it was left out, with the items it leads to.",
             reported);
 
+    /// <summary>
+    /// Tells whether <paramref name="item"/> leads somewhere: into the document written, or, for one of the items a split by
+    /// bookmark gives the part, into another part's file.
+    /// </summary>
+    private static bool Lands(Item item, CatalogOutput output) =>
+        item.Landing.Fate == DestinationFate.Kept || (item.Landing.Fate == DestinationFate.Remote && output.Settings.OutlineItems is not null);
+
     /// <summary>Decides which items of a part, from <paramref name="start"/>, stay, reports those that lose something, and reserves their numbers.</summary>
     private void Decide(int start, int? reported, CatalogOutput output)
     {
         for (var i = _items.Count - 1; i >= start; i--)
         {
             var item = _items[i];
-            var lands = item.Landing.Fate == DestinationFate.Kept;
+            var lands = Lands(item, output);
 
             item.Kept = item.Source.Number == 0
                 ? item.FirstPage >= 0 || item.KeptChild
@@ -523,11 +558,20 @@ internal sealed class OutlineAssembly
                 continue;
             }
 
-            var lands = item.Landing.Fate == DestinationFate.Kept;
+            var lands = Lands(item, output);
 
             if (item.Kept)
             {
                 item.Target = output.Writer.Reserve();
+
+                if (lands && item.Landing.Fate == DestinationFate.Remote)
+                {
+                    output.Report(
+                        PdfOperationCode.LinkMadeRemote,
+                        $"An outline item went {DestinationMap.Where(item.Landing)}: it opens that page in the part '{item.Landing.File}'.",
+                        reported,
+                        id: item.Source);
+                }
 
                 if (!lands)
                 {

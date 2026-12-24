@@ -95,7 +95,7 @@ internal sealed class DestinationsMerge : CatalogMerge
         }
 
         var map = part.IsOrigin
-            ? new DestinationMap(document.Reader, list, new DestinationMap.Document(list, Pages(part, list, output), output.Settings.Reads?.Indexes), output.Entries, part.Reported)
+            ? new DestinationMap(document.Reader, list, new DestinationMap.Document(list, Pages(part, list, output), output.Settings.Reads?.Indexes), output.Entries, part.Reported) { CrossPart = output.Settings.CrossPart }
             : new DestinationMap(document.Reader, list, _maps[part.Origin].Shared, output.Entries, part.Reported);
         _maps.Add(map);
         output.Settings.Reads?.Indexes = map.Shared.Indexes;
@@ -125,6 +125,13 @@ internal sealed class DestinationsMerge : CatalogMerge
                 document.Reader.Monitor.Check();
                 Consider(part, map, key, key.Value, value, considered, output, keptAsIs: part.InPlace);
             }
+        }
+
+        // What the links of a split's other parts lead to in this one, under names the document does not give.
+        foreach (var (name, destination) in output.Settings.CrossPart?.Created ?? [])
+        {
+            var value = OpenActionReader.Written(destination, PdfInteger.Create(destination.Page.Value));
+            Consider(part, map, name, DestinationMap.Key(name), value, considered, output);
         }
 
         _parts.Add((start, _candidates.Count));
