@@ -24,7 +24,11 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **The batch check** refused any branch based on a group, for the number a commit's subject carries: it accepts it now.
 - **The remote documents** failed two of M07's tests on the night of the first group: one opened an encrypted document, the
   other expected an outline to go into a document with no catalog, which the tool refuses. The tests were wrong, not the code.
-- **Filed**: [#1202] under M23, no test holding the refusal of a block device.
+- **A memory test failed on `main`** alone, at 36 MB for a bound of 33 and 26 as a rule: .NET's shared pool had let go of a
+  large buffer, left by another test, between the baseline and the peak of the smaller of its two measures. Reproduced with
+  a buffer left on purpose; the measure is taken again when what was alive before it went away, and the bound stays.
+- **Filed**: [#1202] under M23, no test holding the refusal of a block device; [#1207] under M23, the other memory tests, which
+  can pass for the same reason; [#1208] under M23, the repair `adpdf` advises for a document with no catalog, which fails too.
 
 ## 2026-12-24 — M07's second wave, landed as one group (ADR 71)
 
@@ -7050,3 +7054,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1192]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1192
 [#1130]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1130
 [#1202]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1202
+[#1207]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1207
+[#1208]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1208
