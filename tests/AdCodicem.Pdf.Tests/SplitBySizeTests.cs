@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -59,7 +60,57 @@ public class SplitBySizeTests
         document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitContentCheck).Should().Be(1, "the write has no search left to bound");
         result.Parts.Should().OnlyContain(part => part.BytesWritten <= most);
         result.Parts[^1].Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept)
-            .Which.Message.Should().Contain("measured the part with them");
+            .Which.Message.Should().Contain("as much as PdfReaderLimits.MaxContentCheckLength lets it");
+    }
+
+    [Fact]
+    public void A_page_whose_measure_stopped_before_its_content_is_searched_within_the_bound()
+    {
+        // The title alone, past what the writer holds back, is longer than a part may be: the measure stops there, before the page's content, which decodes to 128 MB.
+        using var data = new MemoryStream();
+
+        using (var deflate = new ZLibStream(data, CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            deflate.Write(Enumerable.Repeat((byte)' ', 1 << 20).ToArray());
+        }
+
+        var content = Convert.ToHexString(data.ToArray());
+        var file = $"""
+            %PDF-1.7
+            1 0 obj
+            << /Type /Catalog /Pages 2 0 R >>
+            endobj
+            2 0 obj
+            << /Type /Pages /Count 1 /MediaBox [0 0 9 9] /Kids [3 0 R] >>
+            endobj
+            3 0 obj
+            << /Type /Page /Parent 2 0 R /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Courier >> >> >> /Contents [{string.Concat(Enumerable.Repeat("4 0 R ", 128))}] >>
+            endobj
+            4 0 obj
+            << /Filter [/ASCIIHexDecode /FlateDecode] /Length {content.Length} >>
+            stream
+            {content}
+            endstream
+            endobj
+            5 0 obj
+            << /Title ({new string('a', 300_000)}) >>
+            endobj
+            trailer
+            << /Root 1 0 R /Info 5 0 R /Size 6 >>
+            %%EOF
+            """.ReplaceLineEndings("\n");
+        var reader = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 4 << 20 } });
+        using var document = reader.Open(Encoding.ASCII.GetBytes(file));
+        var splitter = new PdfSplitter(options => options.SplitBySize(100_000));
+
+        var plan = splitter.Analyze(document);
+        var before = document.Reader.Guard.Decoded;
+        var result = splitter.Write(plan, PdfSplitOutput.To(_ => new MemoryStream()));
+
+        plan.Report.Contains(PdfOperationCode.SplitPageOverSize).Should().BeTrue();
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitContentCheck);
+        result.Parts.Should().ContainSingle().Which.Report.Contains(PdfOperationCode.ResourcesKept).Should().BeTrue();
+        (document.Reader.Guard.Decoded - before).Should().BeLessThan(16 << 20);
     }
 
     [Fact]

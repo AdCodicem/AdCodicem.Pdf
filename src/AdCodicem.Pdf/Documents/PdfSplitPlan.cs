@@ -30,8 +30,8 @@ internal sealed class PdfSplitPlan(PdfDocument document, PdfSplitPart[] parts, P
     /// </summary>
     public required OutlineItems?[] Outlines { get; init; }
 
-    /// <summary>Gets how many pages of each part, by its index, leave unused resources behind; null for a part no measure tells.</summary>
-    public required int?[] PruneUntil { get; init; }
+    /// <summary>Gets how far the pages of each part, by its index, leave unused resources behind; null for a part no measure tells.</summary>
+    public required PruneExtent?[] PruneUntil { get; init; }
 
     /// <summary>Gets where the links across parts lead; null where the parts drop them.</summary>
     public CrossPartTargets? Links { get; init; }

@@ -16,10 +16,10 @@ internal readonly record struct SplitPages(int[] Pages, string Title)
     public IReadOnlyList<PdfOutlineItem>? Outline { get; init; }
 
     /// <summary>
-    /// Gets how many of the part's pages leave unused resources behind, as when the part was measured; <see cref="int.MaxValue"/>
-    /// where none stopped it, and null where the part was not measured: the write then finds how far to go.
+    /// Gets how far the part's pages leave unused resources behind, as when the part was measured; null where it was not
+    /// measured to its end: the write then finds how far to go.
     /// </summary>
-    public int? PruneUntil { get; init; }
+    public PruneExtent? PruneUntil { get; init; }
 
     /// <summary>The most characters of a page's label a title takes: a label may be as long as the reader's limit.</summary>
     private const int MaxLabel = 100;

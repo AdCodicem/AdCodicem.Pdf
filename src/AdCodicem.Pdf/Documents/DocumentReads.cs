@@ -91,17 +91,17 @@ internal sealed class DocumentReads
     public long Searched { get; set; }
 
     /// <summary>
-    /// Gets or sets how many pages of the part being written leave unused resources behind, as its measure did; null where the
-    /// search finds how far it goes. A part whose pages are pruned further than those measured may be longer: each page pruned
-    /// is written with resources of its own.
+    /// Gets or sets how far the pages of the part being written leave unused resources behind, as when it was measured; null
+    /// where the search finds how far it goes, within its bound. A part pruned further than when it was measured may be longer:
+    /// each page pruned is written with resources of its own.
     /// </summary>
-    public int? PruneUntil { get; set; }
+    public PruneExtent? PruneUntil { get; set; }
 
     /// <summary>
-    /// Gets or sets how many pages of the last part left unused resources behind before <see cref="Searched"/> was spent; null
-    /// where it was not.
+    /// Gets or sets how far the pages of the last part left unused resources behind, where something ended it: the bound of
+    /// <see cref="Searched"/> spent, or more than is held in memory; null where nothing did.
     /// </summary>
-    public int? PrunedUntil { get; set; }
+    public PruneExtent? PrunedUntil { get; set; }
 
     /// <summary>
     /// Gets or sets what the structure tree holds, in numbers only: as many elements as the document's objects write, whose

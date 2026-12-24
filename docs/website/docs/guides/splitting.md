@@ -64,7 +64,9 @@ part of the plan is longer than you asked. The one exception is a page that is t
 own, which the plan's report names (`split.page-over-size`). Write the plan with the splitter that made it, since other options
 would give other lengths. The links to other parts are counted under the longest names these may have, so a part with many
 holds a little less than it could. What the parts share, a font or a logo, is in each of them, so together they are longer than the
-document.
+document. Finding the resources the pages do not use is bounded by [`MaxContentCheckLength`](../reference/reader-limits.md) for
+the whole document, and each measure counts. Past it, the parts left keep every resource they had, which the report of each names
+(`assembly.resources-kept`), and are still no longer than you asked. A document of tens of thousands of pages may need the limit raised.
 
 ## Name the files
 

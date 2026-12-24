@@ -49,9 +49,6 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
 {
     private const int NameCost = 16;
 
-    /// <summary>What ends the pruning of a part where its measure ended it.</summary>
-    private const string Spent = "finding the resources the pages name read, decoded and listed as much as PdfReaderLimits.MaxContentCheckLength lets the analysis, which measured the part with them";
-
     /// <summary>What a value listed, followed or written weighs against the bound, beside its length.</summary>
     private const int EntryCost = 16;
 
@@ -106,7 +103,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     /// </summary>
     private long _reloading = copier.ReloadingCost;
 
-    /// <summary>Without end where how far to go is known: a measure went that far within the bound.</summary>
+    /// <summary>Without end where how far to go is known: a measure searched those pages to the last within the bound.</summary>
     private readonly long _bound = reads?.PruneUntil is not null ? long.MaxValue : guard.Bound(PdfLimit.ContentCheck) is var bound and < int.MaxValue ? bound : long.MaxValue;
 
     /// <summary>Where the last content scanned lies.</summary>
@@ -148,9 +145,9 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
         _reported = false;
         Kept.BeginPage();
 
-        if (_pruned >= reads?.PruneUntil)
+        if (reads?.PruneUntil is { } until && _pruned >= until.Pages)
         {
-            Stop(Spent);
+            Stop(until.Why, until.Id);
             Kept.Release();
             return null;
         }
@@ -169,6 +166,13 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
 
         Kept.Prune();
         _pruned++;
+
+        // Ended while the page was being pruned, which it is all the same.
+        if (reads?.PrunedUntil is { } ended)
+        {
+            reads.PrunedUntil = ended with { Pages = _pruned };
+        }
+
         return root.Pruned();
     }
 
@@ -694,6 +698,12 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
 
         _stopped = true;
         copier.EndCountingReloads();
+
+        if (reads is not null)
+        {
+            reads.PrunedUntil = new PruneExtent(_pruned, why, id);
+        }
+
         Report($"The resources no content uses are left out no further: {why}. This page and the pages after it from the same part keep every resource they had, used or not, but what an earlier page led to was already written without.", id);
     }
 
@@ -721,11 +731,6 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
         }
 
         Stop($"finding the resources the pages name read, decoded and listed {CountText.Bytes(_weighed)}, as much as PdfReaderLimits.MaxContentCheckLength lets it");
-
-        if (reads is not null)
-        {
-            reads.PrunedUntil = _pruned;
-        }
 
         // Reported once for the parts of a split, which spend one bound.
         if (!spent)
