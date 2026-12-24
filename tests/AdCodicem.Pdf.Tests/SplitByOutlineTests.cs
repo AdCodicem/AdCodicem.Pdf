@@ -41,6 +41,19 @@ public class SplitByOutlineTests
     }
 
     [Fact]
+    public void A_bookmark_whose_view_is_an_object_of_its_own_opens_a_part()
+    {
+        using var document = PdfSplitterTests.Document(3, "/Outlines << /First 90 0 R >>",
+            (90, "<< /Title (A) /Next 91 0 R /Dest [10 0 R 92 0 R] >>"), (91, "<< /Title (B) /Dest [12 0 R /XYZ 93 0 R 93 0 R 93 0 R] >>"), (92, "/Fit"), (93, "0"));
+        var splitter = new PdfSplitter(split => split.SplitByOutline());
+
+        var plan = splitter.Analyze(document);
+
+        plan.Parts.Select(part => (part.Title, Pages(part))).Should().Equal(("A", "1"), ("B", "2,3"));
+        Outlines(splitter, plan).Should().Equal("A>0", "B>0");
+    }
+
+    [Fact]
     public void Bookmarks_on_one_page_open_one_part_that_has_them_all_and_is_titled_by_the_first()
     {
         using var document = Outlined(3, "A>0 B>1 {B.1>1} C>1 D>2");

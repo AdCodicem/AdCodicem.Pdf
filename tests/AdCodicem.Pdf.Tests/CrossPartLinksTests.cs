@@ -83,6 +83,17 @@ public class CrossPartLinksTests
     }
 
     [Fact]
+    public void A_link_whose_view_is_an_object_of_its_own_leads_to_the_other_part()
+    {
+        using var document = PdfSplitterTests.Document(2, "", (10, "/Annots [90 0 R]"), (90, Link("/Dest [12 0 R 91 0 R 92 0 R null 0]")), (91, "/XYZ"), (92, "7"));
+
+        var (parts, _) = Split(document);
+
+        Led(parts[0], 0).Should().Equal("2-Page 2.pdf#page-2");
+        Named(parts[1], "page-2").Should().Be(new PdfDestination(default) { Fit = PdfDestinationFit.XYZ, Left = 7, Zoom = 0 });
+    }
+
+    [Fact]
     public void A_link_that_leads_nowhere_or_to_a_page_in_no_part_is_removed_as_before()
     {
         using var document = PdfSplitterTests.Document(3, "", (10, "/Annots [90 0 R 91 0 R 92 0 R]"),
@@ -466,17 +477,6 @@ public class CrossPartLinksTests
         Led(parts[0], 0).Should().Equal("2-Page 2.pdf#page-2");
         var action = ((PdfArray)parts[0].Pages[(PdfPageIndex)0].Dictionary.Get(PdfName.Annots)!)[0].AsDictionary()!.GetDictionary(PdfName.Get("A"))!;
         action.Select(entry => entry.Key.Value).Should().BeSubsetOf(["Type", "S", "F", "D"]);
-    }
-
-    [Fact]
-    public void A_destination_whose_operands_are_objects_leads_to_no_other_part()
-    {
-        using var document = PdfSplitterTests.Document(2, "", (10, "/Annots [90 0 R]"), (90, Link("/Dest [12 0 R 96 0 R 95 0 R 5 0]")), (95, "7"), (96, "/XYZ"));
-
-        var (parts, result) = Split(document);
-
-        parts[0].Pages[(PdfPageIndex)0].Dictionary.ContainsKey(PdfName.Annots).Should().BeFalse("no reader of the library opens it, nor pdf.js");
-        result.Parts[0].Report.Entries.Should().Contain(entry => entry.Code == PdfOperationCode.LinkRemoved);
     }
 
     [Fact]

@@ -122,7 +122,8 @@ The format is the one [`outline-1.json`](https://adcodicem.github.io/AdCodicem.P
   `top` and `zoom`; `FitH` and `FitBH` take `top`; `FitV` and `FitBV` take `left`; `FitR` takes the four sides. What a fit does not take
   is not written in the document, and `report` does not say so.
 - **An action JSON does not hold** — JavaScript, one that starts a program — is written as its type alone, `action`, and
-  comes back as a bookmark that leads nowhere. `report` says so for each.
+  comes back as a bookmark that leads nowhere. `report` says so for each. So is a destination the library could not read,
+  or whose page the document lacks, as the action it equals, `GoTo`.
 - **A bookmark of a tagged document may name an element of its structure**, which JSON marks (`structure`) without holding
   it. `report` counts them: edit the outline with `Add`, `Move` and the others where those must stay.
 - **Anything else is refused** with a `JsonException` that says where: a bookmark without a title, one that leads to two

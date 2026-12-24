@@ -243,6 +243,53 @@ public class OutlineTests
     [InlineData("/Dest [99 0 R /Fit] /A << /S /GoTo /D [4 0 R /Fit] >>", "its destination, which leads nowhere, is taken before its action")]
     public void An_item_that_leads_nowhere_has_no_target(string entry, string because) => TargetOf(entry).Should().BeNull(because);
 
+    [Theory]
+    [InlineData("/XYZ 7 0 R 8 0 R null", "XYZ", 10.5, 700d, null)]
+    [InlineData("9 0 R 7 0 R 10 0 R 8 0 R", "XYZ", 10.5, null, 700d)]
+    [InlineData("9 0 R 7 0 R 99 0 R", "XYZ", 10.5, null, null)]
+    [InlineData("11 0 R", "Fit", null, null, null)]
+    [InlineData("/FitH 8 0 R", "FitH", null, 700d, null)]
+    [InlineData("12 0 R 13 0 R 13 0 R 13 0 R", "XYZ", 700d, 700d, 700d)]
+    public void What_a_destination_holds_may_be_objects_of_their_own(string view, string fit, double? left, double? top, double? zoom)
+    {
+        using var document = Viewing($"[4 0 R {view}]");
+
+        document.Outline.Items[0].Target.Should().Be(
+            PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.Create(fit), Left = left, Top = top, Zoom = zoom }));
+        document.OpenAction!.Destination.Should().Be(((PdfPageTarget)document.Outline.Items[0].Target!).Destination);
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("14 0 R")]
+    [InlineData("15 0 R 7 0 R 8 0 R")]
+    [InlineData("99 0 R")]
+    [InlineData("/XYZ 14 0 R 8 0 R")]
+    [InlineData("/XYZ 7 0 R 9 0 R")]
+    [InlineData("/FitR 7 0 R 7 0 R 7 0 R 10 0 R")]
+    [InlineData("/FitR 7 0 R 7 0 R 7 0 R 99 0 R")]
+    public void An_object_that_is_no_operand_makes_a_destination_none(string view)
+    {
+        using var document = Viewing($"[4 0 R {view}]");
+
+        document.Outline.Items[0].Target.Should().BeNull();
+        document.OpenAction.Should().BeNull();
+    }
+
+    [Fact]
+    public void An_operand_whose_reference_loops_reads_as_null_and_is_reported()
+    {
+        using var document = Document("/Outlines << /First 6 0 R >>", "<< /Title (T) /Dest [4 0 R /XYZ 7 0 R 5] >>", "8 0 R", "7 0 R");
+
+        document.Outline.Items[0].Target.Should().Be(PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.XYZ, Top = 5 }));
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.ObjectReferenceChainCut);
+    }
+
+    /// <summary>A document whose only bookmark and whose opening lead to <paramref name="destination"/>, whose operands are the objects from 7.</summary>
+    private static PdfDocument Viewing(string destination) => Document(
+        $"/Outlines << /First 6 0 R >> /OpenAction {destination}", $"<< /Title (T) /Dest {destination} >>",
+        "10.5", "700", "/XYZ", "null", "/Fit", "9 0 R", "8 0 R", "[1]", "(XYZ)");
+
     [Fact]
     public void A_destination_is_taken_before_an_action()
     {
@@ -695,6 +742,51 @@ public class OutlineTests
             $"({new string('d', 1000)})");
 
         document.Outline.Count.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("[3 0 R 7 0 R]")]
+    [InlineData("[3 0 R /XYZ 7 0 R 0]")]
+    public void What_a_destination_s_operand_is_read_from_is_weighed_once_whatever_it_is(string destination)
+    {
+        // Each item weighs under 400 characters, the object they share 3,000, a character of its text for three.
+        PdfDocument Shared(int bound) => Open(
+            new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxOutlineLength = bound } },
+            "/Outlines << /First 6 0 R >>",
+            $"<< /Title (A) /Next 8 0 R /Dest {destination} >>",
+            $"({new string('d', 1000)})",
+            $"<< /Title (B) /Next 9 0 R /Dest {destination} >>",
+            $"<< /Title (C) /Dest {destination} >>");
+
+        using var once = Shared(4_500);
+        using var lacking = Shared(3_000);
+
+        once.Outline.Count.Should().Be(3);
+        lacking.Outline.Count.Should().Be(0);
+        lacking.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitOutline);
+    }
+
+    [Fact]
+    public void An_operand_many_destinations_share_is_read_once()
+    {
+        // The operand, a large object, is let go of by the cache of 64 objects between two items.
+        const int items = 300;
+        var objects = new List<string> { "null", $"[{string.Concat(Enumerable.Repeat("0 ", 50_000))}]" };
+
+        for (var item = 0; item < items; item++)
+        {
+            objects.Add($"<< /Title {9 + (2 * item)} 0 R /Dest [3 0 R /XYZ 7 0 R 0] {(item + 1 < items ? $"/Next {10 + (2 * item)} 0 R" : string.Empty)} >>");
+            objects.Add("(T)");
+        }
+
+        using var document = Open(new PdfReaderOptions { ObjectCacheCapacity = 64 }, "/Outlines << /First 8 0 R >>", [.. objects]);
+        _ = document.GetObject(7);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+
+        document.Outline.Count.Should().Be(items);
+
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        allocated.Should().BeLessThan(10_000_000, "the array, of about a megabyte, is read a few times at most");
     }
 
     [Fact]
