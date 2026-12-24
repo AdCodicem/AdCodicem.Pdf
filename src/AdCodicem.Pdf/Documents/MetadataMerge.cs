@@ -25,7 +25,7 @@ namespace AdCodicem.Pdf.Documents;
 /// whose structure the policy leaves out counting as untagged, as the document keeps its own; when the version written is
 /// one the standard's part admits: PDF 1.7 at most for PDF/A-1 to PDF/A-3 and for PDF/UA-1; for PDF/UA, when the
 /// settling of the two forms leaves the packet the title it held; and for PDF/UA-2, when every destination a split made for
-/// another part's links names an element, and no bookmark nor opening the merge writes, its own or the caller's, lacks one (<see cref="DestinationsMerge.PdfUA2Break"/>). A claim removed takes all the properties of its schema
+/// another part's links names an element, and no bookmark, opening nor link between parts the merge writes, its own or the caller's, lacks one (<see cref="DestinationsMerge.PdfUA2Break"/>). A claim removed takes all the properties of its schema
 /// with it. M06 never repairs conformance: a claim the input already broke is kept while the merge breaks nothing more. A
 /// standard the base claims and the caller's packet claims none of is not carried, reported alike — a claim a scan finds in
 /// a base's packet that does not parse included.

@@ -72,4 +72,28 @@ public class OutlineVeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutput 
         report.Entries.Select(entry => entry.Code).Should().Equal(given == "neither" ? [] : [PdfOperationCode.ConformanceClaimRemoved]);
         (await _veraPdf.FailedUaRulesAsync(path, part: 2)).Keys.Should().BeEquivalentTo(given == "neither" ? [] : (string[])["5-1", "8.8-1"], "5-1 is the claim, which was taken out");
     }
+
+    [Fact]
+    public async Task A_link_between_parts_made_internal_drops_the_claim_it_breaks()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var token = TestContext.Current.CancellationToken;
+        using var first = new PdfReader().Open(
+            PdfUA2Document.Build(catalog: "/Outlines 20 0 R", objects: ["<< /Type /Outlines /First 21 0 R /Last 21 0 R /Count 1 >>", "<< /Title (Other) /Parent 20 0 R /A << /S /GoToR /F (b.pdf) /D [1 /Fit] >> >>"]),
+            cancellationToken: token);
+        using var second = new PdfReader().Open(PdfUA2Document.Build(), cancellationToken: token);
+        var assembler = new PdfAssembler();
+        var path = output.PathOf("ua2-assembly-link.pdf");
+        PdfOperationReport report;
+
+        await using (var stream = File.Create(path))
+        {
+            var plan = assembler.Analyze(
+                [PdfAssemblyPart.FromDocument(first), PdfAssemblyPart.FromDocument(second, new PdfAssemblyPartOptions { Names = ["b.pdf"] })], cancellationToken: token);
+            report = await assembler.WriteAsync(plan, stream, cancellationToken: token);
+        }
+
+        report.Entries.Select(entry => entry.Code).Should().BeEquivalentTo([PdfOperationCode.LinkMadeInternal, PdfOperationCode.ConformanceClaimRemoved]);
+        (await _veraPdf.FailedUaRulesAsync(path, part: 2)).Keys.Should().Contain(["5-1", "8.8-2"]);
+    }
 }
