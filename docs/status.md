@@ -20,8 +20,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     the catalog serves all the parts of a split ([#1151]). `adpdf` has `images`, `collate`, `outline`, `split` and `unpack`,
     replaces a file only with `--overwrite` and writes into a pipe or a device ([#1122], [#1189], [#1196]). Every options
     type has its builder ([#1126]), and the internal code passes no bare null but two, kept on purpose ([#1140]).
-  - **Next**: the adversarial review ([#1123]), in a session of its own, whose triage the maintainer sees first; then the exit
-    criteria, with a green `Remote corpus` run on the code that closes the milestone.
+  - **The review** ([#1123], `docs/reviews/M07.md`, 2026-12-24), by a fresh session: 29 findings kept, 15 fixed with it, 8 filed
+    under M07 ([#1209] to [#1216]), 5 under M23 ([#1217] to [#1221]).
+  - **Next**: the eight issues the review filed under M07; then the exit criteria, with a green `Remote corpus` run on the code
+    that closes the milestone.
   - The `help wanted` [#63], [#65], [#66], [#70], [#72], [#81] and [#88] moved to M08 on 2026-12-24.
 - **Performance comparison** ([#1066], in [#1070], 2026-12-18, the maintainer's request): the comparison benchmarks
   measure merging, splitting, editing in full and incrementally, rewriting and repairing against PdfPig, PDFsharp and
@@ -2809,3 +2811,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1189]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1189
 [#1193]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1193
 [#1196]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1196
+[#1209]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1209
+[#1216]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1216
+[#1217]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1217
+[#1221]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1221
