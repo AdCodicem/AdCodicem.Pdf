@@ -413,7 +413,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
 
             if (listed.IsAssociated)
             {
-                EditArray(place, AF, array => Swap(array, listed, null, _letGo));
+                EditArray(place, AF, array => Unlist(array, listed, _letGo));
             }
             else if (listed.Level == PdfAttachmentLevel.Page)
             {
@@ -1243,30 +1243,39 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
 
     /// <summary>
     /// Puts <paramref name="file"/> in place of every entry of <paramref name="array"/> that is <paramref name="listed"/>'s file
-    /// — each reference to its object, or the one it was written as directly —, or removes them for null; adds each entry
-    /// taken out to <paramref name="letGo"/>.
+    /// — each reference to its object, or the one it was written as directly —; adds each entry replaced to
+    /// <paramref name="letGo"/>.
     /// </summary>
-    private static void Swap(PdfArray array, PdfAttachment listed, PdfReference? file, List<PdfObject> letGo)
+    private static void Swap(PdfArray array, PdfAttachment listed, PdfReference file, List<PdfObject> letGo)
     {
         for (var i = array.Count - 1; i >= 0; i--)
         {
-            if (!(listed.Id is { } id ? array[i] is PdfReference reference && reference.Id == id : i == listed.Position))
+            if (Holds(array, i, listed))
             {
-                continue;
-            }
-
-            letGo.Add(array[i]);
-
-            if (file is null)
-            {
-                array.RemoveAt(i);
-            }
-            else
-            {
+                letGo.Add(array[i]);
                 array.Set(i, file);
             }
         }
     }
+
+    /// <summary>
+    /// Removes every entry of <paramref name="array"/> that is <paramref name="listed"/>'s file, as <see cref="Swap"/> finds
+    /// them; adds each to <paramref name="letGo"/>.
+    /// </summary>
+    private static void Unlist(PdfArray array, PdfAttachment listed, List<PdfObject> letGo)
+    {
+        for (var i = array.Count - 1; i >= 0; i--)
+        {
+            if (Holds(array, i, listed))
+            {
+                letGo.Add(array[i]);
+                array.RemoveAt(i);
+            }
+        }
+    }
+
+    private static bool Holds(PdfArray array, int index, PdfAttachment listed) =>
+        listed.Id is { } id ? array[index] is PdfReference reference && reference.Id == id : index == listed.Position;
 
     /// <summary>
     /// Tells whether a page's <c>/Annots</c> lists object <paramref name="annotation"/>, as the listing walks them: each array of

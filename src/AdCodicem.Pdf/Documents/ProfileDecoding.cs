@@ -262,7 +262,7 @@ internal sealed class ProfileDecoding
             what = $"A color profile decodes past {PdfLimitGuard.FormatLength(guard.Bound(limit))}: it is compared as encoded, and an output intent that names it may conflict with an intent that names the same profile encoded otherwise.";
         }
 
-        guard.Reach(limit, diagnostics: null, what, stream.Data.Position);
+        guard.Reach(limit, what, stream.Data.Position);
     }
 
     private Budget BudgetOf(PdfLimitGuard guard)

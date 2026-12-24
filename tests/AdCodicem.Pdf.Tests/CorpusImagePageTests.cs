@@ -275,6 +275,20 @@ public class CorpusImagePageTests
         other.Bytes.Should().Equal(one.Bytes);
     }
 
+    [Fact]
+    public void Pages_of_tiff_files_are_deterministic()
+    {
+        var files = TiffFiles().Select(row => Corpus.Files.Single(image => image.File == $"documents/scan/{row.Data.Item1}.tif")).ToList();
+        var parts = files.Select(file => PdfAssemblyPart.FromImage(Corpus.PathOf(file.File))).ToList();
+
+        using var one = ImagePage.Of(parts);
+        using var other = ImagePage.Of(parts);
+
+        // The frames 160 pixels wide are the smaller copies, which are no pages.
+        one.Document.Pages.Count.Should().Be(files.Sum(file => file.Expect.Image!.Frames!.Count(frame => frame.Width != 160)));
+        other.Bytes.Should().Equal(one.Bytes);
+    }
+
     private static void Holds(ImagePage made, EmbeddedImage image)
     {
         made.Document.Pages.Count.Should().Be(1, image.Name);

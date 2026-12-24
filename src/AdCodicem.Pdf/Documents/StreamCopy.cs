@@ -43,7 +43,7 @@ internal static class StreamCopy
         var length = data.Length;
         var body = data.Samples is { } samples
             ? writer.BeginSamples(id, stream.Dictionary, samples, map)
-            : writer.BeginStream(id, stream.Dictionary, length, compress: false, map);
+            : writer.BeginStream(id, stream.Dictionary, length, map);
         var pieces = length > DocumentRewriter.CopyBufferLength;
         var writing = pieces ? reader.Monitor.Suspend() : default;
 

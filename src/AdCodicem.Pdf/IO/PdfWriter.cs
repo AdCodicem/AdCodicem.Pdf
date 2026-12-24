@@ -119,7 +119,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
     }
 
     /// <summary>Gives the replacement that leaves the entry under <paramref name="key"/> out of a dictionary written.</summary>
-    private static KeyValuePair<PdfName, PdfObject?> Without(PdfName key) => new(key, value: null);
+    internal static KeyValuePair<PdfName, PdfObject?> Without(PdfName key) => new(key, value: null);
 
     /// <summary>A dictionary with no entry, which the writer completes with the entries of a stream it builds itself.</summary>
     private static readonly PdfDictionary NoEntries = new(0);
@@ -397,7 +397,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
         return _output.Pending < PdfOutputBuffer.Capacity ? ValueTask.CompletedTask : _output.FlushAsync(cancellationToken);
     }
 
-    /// <summary>Reserves the next object number, of generation 0, whose body <see cref="WriteObject"/> or <see cref="BeginStream"/> writes.</summary>
+    /// <summary>Reserves the next object number, of generation 0, whose body <see cref="WriteObject"/> or <c>BeginStream</c> writes.</summary>
     /// <remarks>
     /// A number may be reserved while a stream is open or an object is being written — for a reference its value holds, as
     /// a map gives them while the value is written —, and after a write failed, which leaves the output as it is. A
@@ -450,7 +450,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
 
     /// <summary>
     /// Declares that a revision writes object <paramref name="id"/>, under its own number and generation: a changed object of
-    /// the file, or one the caller added. <see cref="WriteObject"/> or <see cref="BeginStream"/> then writes its body.
+    /// the file, or one the caller added. <see cref="WriteObject"/> or <c>BeginStream</c> then writes its body.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="id"/>'s number is not positive, or its generation is not between 0 and 65,535.
@@ -549,7 +549,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
     /// only for a writer built with object streams. The object is written on its own all the same when it is larger than
     /// a group.
     /// </param>
-    /// <exception cref="ArgumentException"><paramref name="value"/> is a stream, which <see cref="BeginStream"/> writes.</exception>
+    /// <exception cref="ArgumentException"><paramref name="value"/> is a stream, which <c>BeginStream</c> writes.</exception>
     /// <exception cref="InvalidOperationException">
     /// <paramref name="id"/> was not reserved, or is written already; a stream is open; the file is finished; an earlier
     /// write failed; or the object is to be compressed by a writer built without object streams.
@@ -622,7 +622,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
     /// <exception cref="Diagnostics.PdfWriteException">The dictionary holds a value no file holds.</exception>
     public void WriteStream(PdfObjectId id, PdfDictionary dictionary, ReadOnlySpan<byte> data)
     {
-        var body = BeginStream(id, dictionary, data.Length, compress: false);
+        var body = BeginStream(id, dictionary, data.Length);
         body.Write(data);
         EndStream();
     }
@@ -634,29 +634,54 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
         StreamCopy.Write(this, monitor, id, stream, buffer, map, flush, cancellationToken);
 
     /// <summary>
-    /// Writes the stream <paramref name="id"/>'s dictionary and opens its data, which the caller writes into the stream
-    /// returned and the writer ends with <see cref="EndStream"/>.
+    /// Writes the stream <paramref name="id"/>'s dictionary and opens its data, produced on the fly, which the caller writes
+    /// into the stream returned and the writer ends with <see cref="EndStream"/>: an object written after the stream gives its
+    /// length.
     /// </summary>
     /// <param name="id">The stream's number, reserved.</param>
     /// <param name="dictionary">
     /// The stream's dictionary, written with its <c>/Length</c> replaced by the writer's — and, when compressing, a
     /// <c>/Filter /FlateDecode</c> added.
     /// </param>
-    /// <param name="length">
-    /// The data's length when it is known before the data, written directly and checked when the stream ends; null for
-    /// data produced on the fly, whose length an object written after the stream gives.
-    /// </param>
     /// <param name="compress">
-    /// Whether the writer compresses the data with Flate as it comes, the length then indirect: only for a dictionary that
-    /// names no filter and no filter parameters, since the data would otherwise be decoded with filters it was not encoded
-    /// with, and with no <paramref name="length"/>, which the compressed data does not have.
+    /// Whether the writer compresses the data with Flate as it comes: only for a dictionary that names no filter and no filter
+    /// parameters, since the data would otherwise be decoded with filters it was not encoded with.
     /// </param>
-    /// <param name="map">What gives each reference the dictionary holds its identifier in the file written; null to write them as they are.</param>
+    /// <param name="map">What gives each reference the dictionary holds its identifier in the file written; none to write them as they are.</param>
     /// <returns>The data, write-only, forward-only, until <see cref="EndStream"/>.</returns>
     /// <exception cref="ArgumentException">
-    /// <paramref name="compress"/> is asked for a dictionary that names a filter or filter parameters, or with a
-    /// <paramref name="length"/>.
+    /// <paramref name="compress"/> is asked for a dictionary that names a filter or filter parameters.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="id"/> was not reserved, or is written already; a stream is open; the file is finished; or an earlier
+    /// write failed.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
+    /// <exception cref="Diagnostics.PdfWriteException">The dictionary holds a value no file holds.</exception>
+    public Stream BeginStream(PdfObjectId id, PdfDictionary dictionary, bool compress, IPdfReferenceMap? map = null)
+    {
+        ArgumentNullException.ThrowIfNull(dictionary);
+
+        if (compress)
+        {
+            ThrowIfFiltered(dictionary);
+        }
+
+        // Every refusal comes before the length's number is reserved, so that a refused call reserves nothing.
+        CheckObject(id);
+        return StartStream(id, dictionary, compress, map);
+    }
+
+    /// <summary>
+    /// Writes the stream <paramref name="id"/>'s dictionary and opens its data, as
+    /// <see cref="BeginStream(PdfObjectId, PdfDictionary, bool, IPdfReferenceMap?)"/> does, where the data's length is known
+    /// before the data: written directly, and checked when the stream ends.
+    /// </summary>
+    /// <param name="id">The stream's number, reserved.</param>
+    /// <param name="dictionary">The stream's dictionary, written with its <c>/Length</c> replaced by the writer's.</param>
+    /// <param name="length">The data's length, as the file holds it.</param>
+    /// <param name="map">What gives each reference the dictionary holds its identifier in the file written; none to write them as they are.</param>
+    /// <returns>The data, write-only, forward-only, until <see cref="EndStream"/>.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
     /// <exception cref="InvalidOperationException">
     /// <paramref name="id"/> was not reserved, or is written already; a stream is open; the file is finished; or an earlier
@@ -664,28 +689,13 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
     /// </exception>
     /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
     /// <exception cref="Diagnostics.PdfWriteException">The dictionary holds a value no file holds.</exception>
-    public Stream BeginStream(PdfObjectId id, PdfDictionary dictionary, long? length, bool compress, IPdfReferenceMap? map = null)
+    public Stream BeginStream(PdfObjectId id, PdfDictionary dictionary, long length, IPdfReferenceMap? map = null)
     {
         ArgumentNullException.ThrowIfNull(dictionary);
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
 
-        if (length < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(length), length, "A stream's length is 0 or more.");
-        }
-
-        if (compress)
-        {
-            ThrowIfFiltered(dictionary);
-        }
-
-        if (compress && length is not null)
-        {
-            throw new ArgumentException("A stream compressed on the fly is given its length after its data, which the compressor writes.", nameof(length));
-        }
-
-        // Every refusal comes before the length's number is reserved, so that a refused call reserves nothing.
         CheckObject(id);
-        return StartStream(id, dictionary, length, compress, map);
+        return StartStream(id, dictionary, compress: false, map, length);
     }
 
     private static void ThrowIfFiltered(PdfDictionary dictionary)
@@ -697,7 +707,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
     }
 
     /// <summary>Starts a stream whose arguments were checked, its rows predicted as <paramref name="predicted"/> shapes them where they are.</summary>
-    private Stream StartStream(PdfObjectId id, PdfDictionary dictionary, long? length, bool compress, IPdfReferenceMap? map, SampleRows? predicted = null)
+    private Stream StartStream(PdfObjectId id, PdfDictionary dictionary, bool compress, IPdfReferenceMap? map, long? length = null, SampleRows? predicted = null)
     {
         var direct = length is not null;
         var lengthId = direct ? default : Reserve();
@@ -739,7 +749,7 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
     {
         if (!samples.Predicted)
         {
-            return BeginStream(id, dictionary, length: null, compress: true, map);
+            return BeginStream(id, dictionary, compress: true, map);
         }
 
         ThrowIfFiltered(dictionary);
@@ -757,15 +767,15 @@ internal sealed class PdfWriter : IObjectOutput, IDisposable
         parameters.Set(PdfName.Get("BitsPerComponent"), PdfInteger.Create(samples.BitsPerComponent));
         parameters.Set(PdfName.Get("Columns"), PdfInteger.Create(samples.Columns));
         predicted.Set(DecodeParms, parameters);
-        return StartStream(id, predicted, length: null, compress: true, map, samples);
+        return StartStream(id, predicted, compress: true, map, predicted: samples);
     }
 
     /// <summary>
-    /// Ends the stream <see cref="BeginStream"/> opened: its data flushed, <c>endstream</c>, and the object giving its length
+    /// Ends the stream <c>BeginStream</c> opened: its data flushed, <c>endstream</c>, and the object giving its length
     /// when the length is indirect.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// No stream is open; an earlier write failed; or the data's length is not the one <see cref="BeginStream"/> was given.
+    /// No stream is open; an earlier write failed; or the data's length is not the one <see cref="BeginStream(PdfObjectId, PdfDictionary, long, IPdfReferenceMap?)"/> was given.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
     public void EndStream()

@@ -76,23 +76,40 @@ internal static class PdfVersionRequirements
     /// <param name="diagnostics">The save's own record.</param>
     /// <param name="declared">The version the document declares, ten times its value.</param>
     /// <returns>The version written, ten times its value.</returns>
-    public static int Resolve(PdfDocument document, PdfOutputVersion? choice, bool crossReferenceStreams, PdfDiagnostics diagnostics, out int declared) =>
-        Resolve(document, choice, crossReferenceStreams, diagnostics, out declared, out _);
+    public static int Resolve(PdfDocument document, PdfOutputVersion? choice, bool crossReferenceStreams, PdfDiagnostics diagnostics, out int declared)
+    {
+        var minimum = Least(document, crossReferenceStreams, diagnostics, out declared, out var cause);
+        var target = choice switch
+        {
+            PdfOutputVersion.Pdf17 => 17,
+            PdfOutputVersion.Pdf20 => 20,
+            _ => declared,
+        };
+
+        if (minimum <= target)
+        {
+            return target;
+        }
+
+        diagnostics.Add(
+            PdfDiagnosticSeverity.Information,
+            PdfDiagnosticCode.WriteVersionRaised,
+            $"The version written was raised from {Format(target)} to {Format(minimum)}: {cause} needs it.");
+        return minimum;
+    }
 
     /// <summary>
-    /// Works out the version a save of <paramref name="document"/> writes, as
-    /// <see cref="Resolve(PdfDocument, PdfOutputVersion?, bool, PdfDiagnostics, out int)"/> does, and gives what the minimum is
-    /// for, as a message words it: what a document made of parts names when another part's needs raise its version.
+    /// Works out the least version a save of <paramref name="document"/> can write, whatever its caller chooses: the later of
+    /// the one the document declares and the one what it holds needs, with what needs it, as a message words it. A document
+    /// made of parts names it when a part's needs raise its version.
     /// </summary>
     /// <param name="document">The document saved.</param>
-    /// <param name="choice">The caller's choice, or null for the version the document declares.</param>
     /// <param name="crossReferenceStreams">Whether the save writes a cross-reference stream or object streams.</param>
-    /// <param name="diagnostics">The save's own record.</param>
+    /// <param name="diagnostics">Where a declared version ISO 32000 does not define is reported.</param>
     /// <param name="declared">The version the document declares, ten times its value.</param>
-    /// <param name="cause">What needs the minimum: <c>the version the document declares, 1.7,</c>, say.</param>
-    /// <returns>The version written, ten times its value.</returns>
-    public static int Resolve(
-        PdfDocument document, PdfOutputVersion? choice, bool crossReferenceStreams, PdfDiagnostics diagnostics, out int declared, out string cause)
+    /// <param name="cause">What needs the version: <c>the version the document declares, 1.7,</c>, say.</param>
+    /// <returns>The version, ten times its value.</returns>
+    public static int Least(PdfDocument document, bool crossReferenceStreams, PdfDiagnostics diagnostics, out int declared, out string cause)
     {
         var catalog = document.Catalog;
         var floor = Declared(document.Version?.Value, catalog, diagnostics);
@@ -148,22 +165,6 @@ internal static class PdfVersionRequirements
             }
         }
 
-        var target = choice switch
-        {
-            PdfOutputVersion.Pdf17 => 17,
-            PdfOutputVersion.Pdf20 => 20,
-            _ => floor,
-        };
-
-        if (minimum <= target)
-        {
-            return target;
-        }
-
-        diagnostics.Add(
-            PdfDiagnosticSeverity.Information,
-            PdfDiagnosticCode.WriteVersionRaised,
-            $"The version written was raised from {Format(target)} to {Format(minimum)}: {cause} needs it.");
         return minimum;
     }
 

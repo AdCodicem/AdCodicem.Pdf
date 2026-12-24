@@ -23,7 +23,7 @@ internal sealed class PngSamples : ForwardStream
     private int _row;
     private int _given;
 
-    private PngSamples(PdfFileSource file, PngImage image, SampleRows rows, bool opacity, byte[]? opacities)
+    private PngSamples(PdfFileSource file, PngImage image, SampleRows rows, bool opacity, byte[]? opacities = null)
     {
         _image = image;
         _opacity = opacity;
@@ -47,14 +47,14 @@ internal sealed class PngSamples : ForwardStream
     public static ImageComputedData Colors(PngImage image, bool alpha, bool indexed)
     {
         var rows = new SampleRows(image.Width, image.Channels - (alpha ? 1 : 0), image.Bits, indexed);
-        return ImageComputedData.OfSamples(rows, image.Height, image.Data, file => new PngSamples(file, image, rows, opacity: false, opacities: null));
+        return ImageComputedData.OfSamples(rows, image.Height, image.Data, file => new PngSamples(file, image, rows, opacity: false));
     }
 
     /// <summary>Gives the opacity of <paramref name="image"/>, the last sample of each of its pixels.</summary>
     public static ImageComputedData Opacity(PngImage image)
     {
         var rows = new SampleRows(image.Width, 1, image.Bits);
-        return ImageComputedData.OfSamples(rows, image.Height, image.Data, file => new PngSamples(file, image, rows, opacity: true, opacities: null));
+        return ImageComputedData.OfSamples(rows, image.Height, image.Data, file => new PngSamples(file, image, rows, opacity: true));
     }
 
     /// <summary>Gives the opacity of <paramref name="image"/>, whose pixels index <paramref name="opacities"/>, opaque past their end.</summary>

@@ -27,7 +27,7 @@ internal readonly record struct VersionNeed(int Plain, string PlainCause, int Wi
 
     private static (int, string) Needs(PdfDocument document, bool needsPdf15)
     {
-        var needs = PdfVersionRequirements.Resolve(document, null, needsPdf15, new PdfDiagnostics(), out _, out var why);
+        var needs = PdfVersionRequirements.Least(document, needsPdf15, new PdfDiagnostics(), out _, out var why);
 
         // The catalog's /Dests is carried as a name tree, which PDF 1.2 brought (ISO 32000-1, 12.3.2.3).
         if (needs < 12 && document.Catalog?.GetRaw(PdfName.Dests) is not null)

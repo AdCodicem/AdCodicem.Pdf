@@ -271,10 +271,10 @@ public sealed class PdfRepairer : IPdfRepairer
                 rule.Id,
                 rule.Severity,
                 default,
-                "The validation counted findings of this rule past the findings it keeps: the remedy acts on the whole document, whichever objects they concern.",
-                null);
+                "The validation counted findings of this rule past the findings it keeps: the remedy acts on the whole document, whichever objects they concern.");
             var signedFault = RewritesIndex(kind) && signed is not null;
-            remedies.Add(new PdfRepairRemedy(kind, finding, null, RemedyCatalog.Describe(kind), RemedyCatalog.LossOf(kind), signedFault, rebuild));
+            remedies.Add(new PdfRepairRemedy(
+                kind, finding, RemedyCatalog.Describe(kind), RemedyCatalog.LossOf(kind), requiresRebuild: signedFault, isInevitable: rebuild && RemedyCatalog.RebuildApplies(kind)));
         }
     }
 
@@ -306,8 +306,7 @@ public sealed class PdfRepairer : IPdfRepairer
                 PdfValidationRuleId.PageTreePageOrphaned,
                 PdfValidationSeverity.Information,
                 default,
-                "The validation counted findings of this rule past the findings it keeps, beside a page tree part of which the index lost: the remedy acts on the whole tree, whichever pages they concern.",
-                null);
+                "The validation counted findings of this rule past the findings it keeps, beside a page tree part of which the index lost: the remedy acts on the whole tree, whichever pages they concern.");
         var lostRoot = RootLost(document);
         var remedy = new PdfRepairRemedy(
             PdfRepairRemedyKind.RederivePageTree,
@@ -741,12 +740,12 @@ public sealed class PdfRepairer : IPdfRepairer
 
         var found = new List<(PdfObjectId Id, long? Position, int Stream)>();
         var index = document.Reader.Index;
-        Look(document, index, null, named, streams, signed, found, stranded, ref monitor);
+        Look(document, index, named, streams, signed, found, stranded, ref monitor);
 
         // The rows of the file's own chain that the index the reader reads with lost.
         if (document.Reader.ChainIndex is { } chain && !ReferenceEquals(chain, index))
         {
-            Look(document, chain, index, named, streams, signed, found, stranded, ref monitor);
+            Look(document, chain, named, streams, signed, found, stranded, ref monitor, skipped: index);
         }
 
         return found;
@@ -762,8 +761,8 @@ public sealed class PdfRepairer : IPdfRepairer
     /// row places it, as one a guard left out of the index does.
     /// </summary>
     private static void Look(
-        PdfDocument document, PdfXRefTable index, PdfXRefTable? skipped, HashSet<int> named, HashSet<int> streams, SignedPart signed,
-        List<(PdfObjectId Id, long? Position, int Stream)> found, Stranded stranded, ref OperationMonitor monitor)
+        PdfDocument document, PdfXRefTable index, HashSet<int> named, HashSet<int> streams, SignedPart signed,
+        List<(PdfObjectId Id, long? Position, int Stream)> found, Stranded stranded, ref OperationMonitor monitor, PdfXRefTable? skipped = null)
     {
         foreach (var number in index.CopyNumbers())
         {
@@ -933,8 +932,7 @@ public sealed class PdfRepairer : IPdfRepairer
                     PdfRepairLossKind.ObjectContent,
                     count == 1
                         ? Invariant($"Object {first.Number} {first.Generation}, which the index places in object stream {streams[at]}, could not be read: the repair dropped it, and every reference to it reads as null.")
-                        : Invariant($"{count} objects the index places in object stream {streams[at]}, the first object {first.Number} {first.Generation}, could not be read: the repair dropped them, and every reference to them reads as null."),
-                    null));
+                        : Invariant($"{count} objects the index places in object stream {streams[at]}, the first object {first.Number} {first.Generation}, could not be read: the repair dropped them, and every reference to them reads as null.")));
             }
             else
             {
@@ -946,8 +944,7 @@ public sealed class PdfRepairer : IPdfRepairer
         {
             losses.Add(new PdfRepairLoss(
                 PdfRepairLossKind.ObjectContent,
-                Invariant($"{others} objects the index places in {streams.Count - UnproducedReported} more object streams could not be read: the repair dropped them, and every reference to them reads as null."),
-                null));
+                Invariant($"{others} objects the index places in {streams.Count - UnproducedReported} more object streams could not be read: the repair dropped them, and every reference to them reads as null.")));
         }
     }
 

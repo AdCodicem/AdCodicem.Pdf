@@ -94,7 +94,7 @@ internal sealed class ChangeSetOutput(PdfDocument document, int maxDepth) : IObj
 
     /// <inheritdoc/>
     public void WriteStream(PdfObjectId id, PdfDictionary dictionary, ReadOnlySpan<byte> data) =>
-        Hold(id, new PdfStream((PdfDictionary)Rebuild(dictionary, null, [new(PdfName.Length, PdfInteger.Create(data.Length))]), PdfStreamData.FromMemory(data.ToArray())));
+        WriteStream(id, dictionary, PdfStreamData.FromMemory(data.ToArray()));
 
     /// <inheritdoc/>
     /// <remarks>The data is not read: the change set holds it as the source does, read when the document is saved.</remarks>
@@ -110,7 +110,19 @@ internal sealed class ChangeSetOutput(PdfDocument document, int maxDepth) : IObj
     /// <paramref name="dictionary"/>'s entries, its references given their numbers by <paramref name="map"/>, and its length
     /// the data's: one the caller's data knows only once read is left for the save to write.
     /// </summary>
-    public void WriteStream(PdfObjectId id, PdfDictionary dictionary, PdfStreamData data, IPdfReferenceMap? map)
+    public void WriteStream(PdfObjectId id, PdfDictionary dictionary, PdfStreamData data, IPdfReferenceMap map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        HoldStream(id, dictionary, data, map);
+    }
+
+    /// <summary>
+    /// Writes stream <paramref name="id"/> as <see cref="WriteStream(PdfObjectId, PdfDictionary, PdfStreamData, IPdfReferenceMap)"/>
+    /// does, the references <paramref name="dictionary"/> holds being the output's already.
+    /// </summary>
+    public void WriteStream(PdfObjectId id, PdfDictionary dictionary, PdfStreamData data) => HoldStream(id, dictionary, data, null);
+
+    private void HoldStream(PdfObjectId id, PdfDictionary dictionary, PdfStreamData data, IPdfReferenceMap? map)
     {
         ArgumentNullException.ThrowIfNull(dictionary);
         ArgumentNullException.ThrowIfNull(data);

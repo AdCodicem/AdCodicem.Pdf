@@ -32,7 +32,7 @@ internal static class PdfFilterPipeline
     /// <exception cref="PdfLimitExceededException">
     /// Decoding reaches one of its document's guards, and the document was opened to throw when it does.
     /// </exception>
-    public static ReadOnlyMemory<byte> Decode(PdfStream stream, PdfDiagnostics? diagnostics) =>
+    public static ReadOnlyMemory<byte> Decode(PdfStream stream, PdfDiagnostics? diagnostics = null) =>
         Decode(stream, diagnostics, stream.Data.LimitGuard);
 
     /// <summary>Decodes a stream's data under the guards given, rather than those of its document.</summary>

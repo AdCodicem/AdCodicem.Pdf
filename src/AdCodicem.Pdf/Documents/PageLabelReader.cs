@@ -64,7 +64,6 @@ internal static class PageLabelReader
             {
                 guard.Reach(
                     PdfLimit.PageLabelLength,
-                    null,
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"The page labels' range at page {(int)ranges[at].StartIndex} gives a label of {length} characters, past the {bound} a label is given: each label past it is cut there."),

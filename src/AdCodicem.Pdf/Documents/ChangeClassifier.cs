@@ -139,7 +139,7 @@ internal sealed class ChangeClassifier
 
         if (closed == history.Revisions.Count - 1)
         {
-            return new PdfSignatureChanges(signature, PdfChangeVerdict.Intact, null, []);
+            return new PdfSignatureChanges(signature, PdfChangeVerdict.Intact, []);
         }
 
         var signed = history.Revisions[closed];
@@ -222,7 +222,7 @@ internal sealed class ChangeClassifier
     }
 
     private static PdfSignatureChanges NotAnalyzed(PdfSignatureInfo signature, PdfNotAnalyzedReason reason) =>
-        new(signature, PdfChangeVerdict.NotAnalyzed, reason, []);
+        new(signature, reason);
 
     private static bool HasLimit(PdfDiagnostics diagnostics)
     {
@@ -307,7 +307,7 @@ internal sealed class ChangeClassifier
         }
 
         var verdict = forbidden ? PdfChangeVerdict.ForbiddenChanges : changed ? PdfChangeVerdict.AllowedChanges : PdfChangeVerdict.Intact;
-        return new PdfSignatureChanges(signature, verdict, null, changes.AsReadOnly()) { NameBoundReached = check.Reached };
+        return new PdfSignatureChanges(signature, verdict, changes.AsReadOnly()) { NameBoundReached = check.Reached };
     }
 
     /// <summary>
@@ -1314,7 +1314,6 @@ internal sealed class ChangeClassifier
                 _budget = -1;
                 guard.Reach(
                     PdfLimit.Object,
-                    null,
                     string.Create(CultureInfo.InvariantCulture, $"The names of the changed fields the field locks are matched against cost more in all, in bytes and links once for each lock and the prefixes the locks look up, than the {bound} bytes one object may take: every changed field from here on is taken as locked."),
                     position);
             }

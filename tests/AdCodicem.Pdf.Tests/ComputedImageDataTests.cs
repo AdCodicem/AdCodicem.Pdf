@@ -38,7 +38,7 @@ public class ComputedImageDataTests
     {
         // As a fax's whose bits a file holds in the other order.
         var encoded = Bytes(20_000);
-        var frame = Frame(new ImageComputedData(encoded.Length, samples: null, Nowhere, _ => new Trickle(encoded)), "<</K -1/Columns 100>>") with { Filter = "CCITTFaxDecode" };
+        var frame = Frame(new ImageComputedData(encoded.Length, Nowhere, _ => new Trickle(encoded)), "<</K -1/Columns 100>>") with { Filter = "CCITTFaxDecode" };
         using var image = Open(frame);
 
         using var saved = Saved(image);
@@ -55,7 +55,7 @@ public class ComputedImageDataTests
         // The first stream takes some bytes, then fails: gone on with, it would give what follows them in their place.
         var data = Bytes(20_000);
         var opened = 0;
-        var computed = new ImageComputedData(data.Length, samples: null, Nowhere, _ => new Faulty(data, failsAt: opened++ == 0 ? 10_000 : int.MaxValue));
+        var computed = new ImageComputedData(data.Length, Nowhere, _ => new Faulty(data, failsAt: opened++ == 0 ? 10_000 : int.MaxValue));
         using var source = PdfFileSource.FromMemory(data);
         using var reading = new ComputedReading(0, computed, source);
         var buffer = new byte[5000];
@@ -91,7 +91,7 @@ public class ComputedImageDataTests
     {
         var data = Bytes(length);
         var streams = new List<Trickle>();
-        var computed = new ImageComputedData(length, samples: null, Nowhere, _ =>
+        var computed = new ImageComputedData(length, Nowhere, _ =>
         {
             streams.Add(new Trickle(data));
             return streams[^1];
@@ -113,7 +113,7 @@ public class ComputedImageDataTests
         var streams = new List<Trickle>();
         var file = PdfFileSource.FromMemory(new byte[10]);
 
-        using (Open(Frame(new ImageComputedData(20_000, samples: null, Nowhere, _ => Added())) with { Filter = "CCITTFaxDecode" }, file))
+        using (Open(Frame(new ImageComputedData(20_000, Nowhere, _ => Added())) with { Filter = "CCITTFaxDecode" }, file))
         {
             // The window over the object before it.
         }
@@ -136,7 +136,7 @@ public class ComputedImageDataTests
         for (var i = 0; i < 70; i++)
         {
             var data = Bytes(50_000 + i);
-            var frame = Frame(new ImageComputedData(data.Length, samples: null, Nowhere, _ =>
+            var frame = Frame(new ImageComputedData(data.Length, Nowhere, _ =>
             {
                 streams.Add(new Trickle(data));
                 return streams[^1];
@@ -162,7 +162,7 @@ public class ComputedImageDataTests
     [Fact]
     public void Data_that_falls_short_of_its_length_ends_the_stream_there()
     {
-        using var image = Open(Frame(new ImageComputedData(20_000, samples: null, Nowhere, _ => new Trickle(Bytes(9_000)))) with { Filter = "CCITTFaxDecode" });
+        using var image = Open(Frame(new ImageComputedData(20_000, Nowhere, _ => new Trickle(Bytes(9_000)))) with { Filter = "CCITTFaxDecode" });
         var data = ImagePage.ImageOf(image.Pages[(PdfPageIndex)0]).Data;
         var whole = ReadOnlyMemory<byte>.Empty;
 
@@ -250,7 +250,7 @@ public class ComputedImageDataTests
     public void Lengths_past_what_a_stream_holds_are_refused()
     {
         FluentActions.Invoking(() => ImageComputedData.OfSamples(new SampleRows(int.MaxValue, 4, 16), int.MaxValue, Nowhere, _ => Stream.Null)).Should().Throw<OverflowException>();
-        FluentActions.Invoking(() => Open(Frame(new ImageComputedData(1L + int.MaxValue, samples: null, Nowhere, _ => Stream.Null)))).Should()
+        FluentActions.Invoking(() => Open(Frame(new ImageComputedData(1L + int.MaxValue, Nowhere, _ => Stream.Null)))).Should()
             .Throw<PdfImageException>().Which.Fault.Should().Be(PdfImageFault.Unsupported);
     }
 
@@ -267,7 +267,7 @@ public class ComputedImageDataTests
             After([1, 2], (0, 6)), After([1, 3], (0, 6)),
         ];
 
-        UInt128[] identities = [.. all.Concat(all).Select(pieces => Identity(computed ? new ImageComputedData(8, samples: null, pieces, _ => Stream.Null) : pieces))];
+        UInt128[] identities = [.. all.Concat(all).Select(pieces => Identity(computed ? new ImageComputedData(8, pieces, _ => Stream.Null) : pieces))];
 
         identities.Distinct().Should().HaveCount(all.Length);
 

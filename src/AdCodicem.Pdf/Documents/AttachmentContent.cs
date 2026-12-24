@@ -109,7 +109,7 @@ internal sealed class AttachmentContent : PdfStreamData
 
         try
         {
-            var body = writer.BeginStream(id, dictionary, length: null, compress: false, map);
+            var body = writer.BeginStream(id, dictionary, compress: false, map);
             var md5 = new Md5();
 
             var compressor = Compressed ? new ZLibStream(body, CompressionLevel.Optimal, leaveOpen: true) : null;
