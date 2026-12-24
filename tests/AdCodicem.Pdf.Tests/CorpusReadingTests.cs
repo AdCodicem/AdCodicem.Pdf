@@ -682,6 +682,7 @@ public class CorpusReadingTests
             Raises(raised.MaxPageLabelLength, limits.MaxPageLabelLength, PdfReaderLimits.Default.MaxPageLabelLength, file);
             Raises(raised.MaxProfileDecodeLength, limits.MaxProfileDecodeLength, PdfReaderLimits.Default.MaxProfileDecodeLength, file);
             Raises(raised.MaxOutlineLength, limits.MaxOutlineLength, PdfReaderLimits.Default.MaxOutlineLength, file);
+            Raises(raised.MaxPortfolioLength, limits.MaxPortfolioLength, PdfReaderLimits.Default.MaxPortfolioLength, file);
             Raises(raised.MaxImagePieces, limits.MaxImagePieces, PdfReaderLimits.Default.MaxImagePieces, file);
             Raises(raised.MaxSplitCatalogEntries, limits.MaxSplitCatalogEntries, PdfReaderLimits.Default.MaxSplitCatalogEntries, file);
             limits.Should().NotBe(PdfReaderLimits.Default, $"{file}: readerLimits raises at least one limit");
@@ -761,6 +762,7 @@ public class CorpusReadingTests
             MaxPageLabelLength = raised.MaxPageLabelLength ?? limits.MaxPageLabelLength,
             MaxProfileDecodeLength = raised.MaxProfileDecodeLength ?? limits.MaxProfileDecodeLength,
             MaxOutlineLength = raised.MaxOutlineLength ?? limits.MaxOutlineLength,
+            MaxPortfolioLength = raised.MaxPortfolioLength ?? limits.MaxPortfolioLength,
             MaxImagePieces = raised.MaxImagePieces ?? limits.MaxImagePieces,
             MaxSplitCatalogEntries = raised.MaxSplitCatalogEntries ?? limits.MaxSplitCatalogEntries,
         };
@@ -786,6 +788,7 @@ public class CorpusReadingTests
             || (raised.MaxPageLabelLength != defaults.MaxPageLabelLength && message.Contains("PdfReaderLimits.MaxPageLabelLength", StringComparison.Ordinal))
             || (raised.MaxProfileDecodeLength != defaults.MaxProfileDecodeLength && message.Contains("PdfReaderLimits.MaxProfileDecodeLength", StringComparison.Ordinal))
             || (raised.MaxOutlineLength != defaults.MaxOutlineLength && message.Contains("PdfReaderLimits.MaxOutlineLength", StringComparison.Ordinal))
+            || (raised.MaxPortfolioLength != defaults.MaxPortfolioLength && message.Contains("PdfReaderLimits.MaxPortfolioLength", StringComparison.Ordinal))
             || (raised.MaxImagePieces != defaults.MaxImagePieces && message.Contains("PdfReaderLimits.MaxImagePieces", StringComparison.Ordinal))
             || (raised.MaxSplitCatalogEntries != defaults.MaxSplitCatalogEntries && message.Contains("PdfReaderLimits.MaxSplitCatalogEntries", StringComparison.Ordinal));
     }

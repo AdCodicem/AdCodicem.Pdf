@@ -46,6 +46,15 @@ internal sealed class ImageDocumentBuilder
     /// <summary>Where the text not yet in a segment starts in <see cref="_text"/>, a byte a character.</summary>
     private int _textStart;
 
+    /// <summary>Gets how many bytes of the images written are decoded each time the document is read.</summary>
+    public long Decoded { get; private set; }
+
+    /// <summary>Gets how many bytes are written around the image's data.</summary>
+    public long Around => _text.WrittenCount;
+
+    /// <summary>Gets how many bytes of the images are written again, for an image whose dictionary says otherwise.</summary>
+    public long Again { get; private set; }
+
     private long Position => _length + _text.WrittenCount - _textStart;
 
     /// <summary>Starts a file of <paramref name="version"/>, ten times its value, whose images are counted against <paramref name="budget"/>.</summary>
@@ -213,9 +222,11 @@ internal sealed class ImageDocumentBuilder
             case ImagePieces pieces when !_written.Add(pieces):
                 _budget.Repeat(tile.Data.Length);
                 _budget.Take(pieces.Count);
+                Again += tile.Data.Length;
                 break;
             case ImageComputedData computed when !_computed.Add(computed):
                 _budget.Repeat(tile.Data.Length);
+                Again += tile.Data.Length;
                 _budget.Take(computed.Source.Count); // Each is read again, and hashed again.
                 break;
         }
@@ -335,6 +346,9 @@ internal sealed class ImageDocumentBuilder
             Flush();
             _segments.Add(new ImageDocumentSegment(_length, ImageSegmentOrigin.Computed, 0, made));
             _length += length;
+
+            // Encoded, it is written as it is, as what is copied is.
+            Decoded += made.Samples is null ? 0 : length;
         }
         else if (data is ImagePieces stretches)
         {

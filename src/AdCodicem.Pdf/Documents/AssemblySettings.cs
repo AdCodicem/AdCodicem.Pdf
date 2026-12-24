@@ -112,6 +112,16 @@ internal sealed record AssemblySettings
     /// <summary>Gets what a certified part becomes: refused by default.</summary>
     public PdfCertifiedPartPolicy CertifiedParts { get; init; }
 
+    /// <summary>Gets what an unpacking asks beside its options; null for any other document made of parts.</summary>
+    public UnpackSettings? Unpacking { get; init; }
+
+    /// <summary>
+    /// Gets what a signed part <paramref name="index"/> becomes: <see cref="SignedParts"/>, but for a portfolio's own pages,
+    /// which are carried unsigned rather than with the portfolio attached whole, its members being in the volume already.
+    /// </summary>
+    public PdfSignedPartPolicy SignedPart(int index) =>
+        SignedParts == PdfSignedPartPolicy.AttachOriginal && Unpacking?.Covers.Contains(index) == true ? PdfSignedPartPolicy.CarryUnsigned : SignedParts;
+
     /// <summary>
     /// Gives the settings of a copy of pages under <paramref name="options"/>: the defaults, a certified part copied when
     /// <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is set, as a page edit saved on it would be, and the resources

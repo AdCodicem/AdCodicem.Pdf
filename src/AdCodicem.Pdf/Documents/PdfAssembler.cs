@@ -11,7 +11,7 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// Makes one document of several under the options it was built with (M06, ADR 63): <see cref="Analyze"/> reads every part
-/// and plans their assembly; <see cref="Write"/> writes the document the plan makes and reports what it changed beyond what was
+/// and plans their assembly; <see cref="Write(IPdfAssemblyPlan, Stream, IProgress{PdfProgress}?, CancellationToken)"/> writes the document the plan makes and reports what it changed beyond what was
 /// asked.
 /// </summary>
 /// <remarks>
@@ -100,94 +100,146 @@ public sealed class PdfAssembler : IPdfAssembler
             throw new ArgumentException("No part is given: an assembly takes one part at least.", nameof(parts));
         }
 
-        if (Options.PageOrder is PdfDuplexPageOrder && parts.Count != 2)
-        {
-            throw new ArgumentException(Text($"PdfAssemblyOptions.PageOrder is Duplex, and {parts.Count} {(parts.Count == 1 ? "part is" : "parts are")} given: it takes two, the fronts then the backs."), nameof(parts));
-        }
-
-        var monitor = new OperationMonitor(progress, cancellationToken);
-        monitor.Start(PdfProgressStage.Analyzing, -1);
-        var plans = new PdfAssemblyPartPlan[parts.Count];
-        var pages = new int[parts.Count][];
-        var prelude = new PageAssemblyWriter.Prelude(new PartSignatures[parts.Count], new VersionNeed[parts.Count]);
-        var signing = AssemblySettings.Default with { SignedParts = Options.SignedParts, CertifiedParts = CertifiedParts };
-        var analyzed = new PdfAssemblyPlan.Analyzed[parts.Count];
-        var searches = new Dictionary<PdfDocument, (PartSignatures Form, PartSignatures.Reads Reads)>(ReferenceEqualityComparer.Instance);
-        var total = 0;
+        CheckOrder(parts.Count, nameof(parts));
+        var analysis = new Analysis(this, new OperationMonitor(progress, cancellationToken), parts.Count > 1, nameof(parts));
 
         for (var p = 0; p < parts.Count; p++)
         {
             var part = parts[p] ?? throw new ArgumentNullException(nameof(parts), Text($"Part {p} is null."));
-            monitor.Check();
-            var opened = Open(part, Options.ReaderOptions, p, cancellationToken);
-
-            try
-            {
-                var document = opened.Document;
-                document.ThrowIfDisposed();
-
-                // A document held is read from here on by the write's report; one opened gives what its reading raises below.
-                var diagnostics = document.Diagnostics;
-                var from = opened.Owned ? 0 : diagnostics.Count;
-                var suppressed = opened.Owned ? 0 : diagnostics.SuppressedCount;
-
-                // Taken before any read: a rebuild a read sets off can add trailer keys the opening's trailer lacked.
-                var file = opened.Owned ? opened.File() : (PdfAssemblyPlan.Fingerprint?)null;
-
-                if (document.IsEncrypted)
-                {
-                    throw new PdfEncryptedException(Text($"Part {p} is encrypted: copying its pages needs the file key to write its strings and streams back, which the library cannot use yet."));
-                }
-
-                var count = document.Pages.Count;
-                pages[p] = Select(part.Options, document, p, nameof(parts));
-
-                // The backs of a pile turned over: read from the last sheet to the first.
-                if (p == 1 && Options.PageOrder is PdfDuplexPageOrder { ReverseBacks: true })
-                {
-                    Array.Reverse(pages[p]);
-                }
-
-                RefuseRepeated(document, pages[p], p, nameof(parts));
-
-                // A part its signature policy refuses is refused here, before a byte is written. A document given as several
-                // parts has its form searched once, and what the search of its pages reads shared by its parts; the plan
-                // keeps the signatures found, not what was read.
-                var (form, reads) = !opened.Owned && searches.TryGetValue(document, out var search) ? search : (null, new PartSignatures.Reads());
-                (prelude.Signatures[p], prelude.Versions[p]) = PageAssemblyWriter.Inspect(document, pages[p], form, reads, p, parts.Count > 1, null, signing, monitor);
-
-                if (!opened.Owned)
-                {
-                    _ = searches.TryAdd(document, (prelude.Signatures[p], reads));
-                }
-
-                plans[p] = new PdfAssemblyPartPlan(part, count, pages[p].Length);
-                analyzed[p] = opened.Owned
-                    ? new PdfAssemblyPlan.Analyzed(0, diagnostics.SuppressedCount, 0, file, [.. diagnostics], opened.Image?.Findings ?? [])
-                    : new PdfAssemblyPlan.Analyzed(from, suppressed, document.ChangeVersion, File: null, Raised: [], Findings: []);
-                total = checked(total + pages[p].Length);
-                monitor.Advance(total);
-            }
-            finally
-            {
-                opened.Dispose();
-            }
+            analysis.Check();
+            using var opened = Open(part, Options.ReaderOptions, p, cancellationToken);
+            analysis.Add(part, opened.Document, opened.Owned, opened.Image);
         }
 
-        monitor.End(total);
+        return analysis.End();
+    }
 
-        // How many pages each part gives in turn; 0 for parts that follow one another. One part in turn with itself is that part.
-        var group = parts.Count == 1 ? 0 : Options.PageOrder switch
+    /// <summary>Refuses parts of which <see cref="PdfAssemblyOptions.PageOrder"/> takes another number.</summary>
+    private void CheckOrder(int parts, string parameter)
+    {
+        if (Options.PageOrder is PdfDuplexPageOrder && parts != 2)
         {
-            PdfSequentialPageOrder => 0,
-            PdfCollatedPageOrder collated => collated.GroupSize,
-            PdfDuplexPageOrder => 1,
-        };
-        return new PdfAssemblyPlan(plans, pages, total, prelude, analyzed, Options.ReaderOptions)
+            throw new ArgumentException(Text($"PdfAssemblyOptions.PageOrder is Duplex, and {parts} {(parts == 1 ? "part is" : "parts are")} given: it takes two, the fronts then the backs."), parameter);
+        }
+    }
+
+    /// <summary>An analysis under way: the parts read so far, one added at a time (<see cref="Analyze"/>).</summary>
+    internal sealed class Analysis
+    {
+        private readonly PdfAssembler _assembler;
+        private readonly bool _several;
+        private readonly string _parameter;
+        private readonly AssemblySettings _signing;
+        private readonly List<PdfAssemblyPartPlan> _plans = [];
+        private readonly List<int[]> _pages = [];
+        private readonly List<PartSignatures> _signatures = [];
+        private readonly List<VersionNeed> _versions = [];
+        private readonly List<PdfAssemblyPlan.Analyzed> _analyzed = [];
+        private readonly Dictionary<PdfDocument, (PartSignatures Form, PartSignatures.Reads Reads)> _searches = new(ReferenceEqualityComparer.Instance);
+        private OperationMonitor _monitor;
+
+        /// <summary>Begins an analysis.</summary>
+        /// <param name="assembler">The assembler whose options it reads the parts under.</param>
+        /// <param name="monitor">Its progress and cancellation.</param>
+        /// <param name="several">Whether a message names the part, there being more than one.</param>
+        /// <param name="parameter">The name of the parameter a refusal names.</param>
+        public Analysis(PdfAssembler assembler, OperationMonitor monitor, bool several, string parameter)
         {
-            Places = group > 0 ? PageOrdering.Collate(pages, total, group) : [],
-            Uneven = group > 0 ? PageOrdering.Uneven(pages) : null,
-        };
+            (_assembler, _monitor, _several, _parameter) = (assembler, monitor, several, parameter);
+            _signing = AssemblySettings.Default with { SignedParts = assembler.Options.SignedParts, CertifiedParts = assembler.CertifiedParts };
+            _monitor.Start(PdfProgressStage.Analyzing, -1);
+        }
+
+        /// <summary>Gets how many parts were added.</summary>
+        public int Count => _plans.Count;
+
+        /// <summary>Gets how many pages the parts added give.</summary>
+        public int PageCount { get; private set; }
+
+        /// <summary>Checks that the analysis was not canceled.</summary>
+        public void Check() => _monitor.Check();
+
+        /// <summary>
+        /// Reads <paramref name="part"/>, whose document is <paramref name="document"/>, and adds it after those before it; adds
+        /// nothing where it throws.
+        /// </summary>
+        /// <param name="part">The part.</param>
+        /// <param name="document">Its document.</param>
+        /// <param name="owned">Whether the document was opened for the part, and is closed after it, rather than held throughout.</param>
+        /// <param name="image">The image file the document was made of; null for a PDF.</param>
+        public void Add(PdfAssemblyPart part, PdfDocument document, bool owned, ImageDocument? image = null)
+        {
+            var p = Count;
+            document.ThrowIfDisposed();
+
+            // A document held is read from here on by the write's report; one opened gives what its reading raises below.
+            var diagnostics = document.Diagnostics;
+            var from = owned ? 0 : diagnostics.Count;
+            var suppressed = owned ? 0 : diagnostics.SuppressedCount;
+
+            // Taken before any read: a rebuild a read sets off can add trailer keys the opening's trailer lacked.
+            var file = owned ? new Opened(document, true, Image: image).File() : (PdfAssemblyPlan.Fingerprint?)null;
+
+            if (document.IsEncrypted)
+            {
+                throw new PdfEncryptedException(Text($"Part {p} is encrypted: copying its pages needs the file key to write its strings and streams back, which the library cannot use yet."));
+            }
+
+            var count = document.Pages.Count;
+            var pages = Select(part.Options, document, p, _parameter);
+
+            // The backs of a pile turned over: read from the last sheet to the first.
+            if (p == 1 && _assembler.Options.PageOrder is PdfDuplexPageOrder { ReverseBacks: true })
+            {
+                Array.Reverse(pages);
+            }
+
+            RefuseRepeated(document, pages, p, _parameter);
+
+            // A part its signature policy refuses is refused here, before a byte is written. A document given as several
+            // parts has its form searched once, and what the search of its pages reads shared by its parts; the plan
+            // keeps the signatures found, not what was read.
+            var (form, reads) = !owned && _searches.TryGetValue(document, out var search) ? search : (null, new PartSignatures.Reads());
+            var (signatures, version) = PageAssemblyWriter.Inspect(document, pages, form, reads, p, _several, version: null, _signing, _monitor);
+
+            if (!owned)
+            {
+                _ = _searches.TryAdd(document, (signatures, reads));
+            }
+
+            PageCount = checked(PageCount + pages.Length);
+            _plans.Add(new PdfAssemblyPartPlan(part, count, pages.Length));
+            _pages.Add(pages);
+            _signatures.Add(signatures);
+            _versions.Add(version);
+            _analyzed.Add(owned
+                ? new PdfAssemblyPlan.Analyzed(0, diagnostics.SuppressedCount, 0, file, [.. diagnostics], image?.Findings ?? [])
+                : new PdfAssemblyPlan.Analyzed(from, suppressed, document.ChangeVersion, File: null, Raised: [], Findings: []));
+            _monitor.Advance(PageCount);
+        }
+
+        /// <summary>Ends the analysis and gives its plan.</summary>
+        /// <exception cref="ArgumentException">The options order the pages of another number of parts.</exception>
+        public PdfAssemblyPlan End()
+        {
+            _assembler.CheckOrder(Count, _parameter);
+            _monitor.End(PageCount);
+            int[][] pages = [.. _pages];
+
+            // How many pages each part gives in turn; 0 for parts that follow one another. One part in turn with itself is that part.
+            var group = Count == 1 ? 0 : _assembler.Options.PageOrder switch
+            {
+                PdfSequentialPageOrder => 0,
+                PdfCollatedPageOrder collated => collated.GroupSize,
+                PdfDuplexPageOrder => 1,
+            };
+            return new PdfAssemblyPlan(
+                [.. _plans], pages, PageCount, new PageAssemblyWriter.Prelude([.. _signatures], [.. _versions]), [.. _analyzed], _assembler.Options.ReaderOptions)
+            {
+                Places = group > 0 ? PageOrdering.Collate(pages, PageCount, group) : [],
+                Uneven = group > 0 ? PageOrdering.Uneven(pages) : null,
+            };
+        }
     }
 
     /// <summary>Writes the document <paramref name="plan"/> makes into <paramref name="output"/>.</summary>
@@ -248,7 +300,11 @@ public sealed class PdfAssembler : IPdfAssembler
     /// <exception cref="PdfLimitExceededException">A read reached one of the reader's limits, which throw.</exception>
     /// <exception cref="IOException">A part's file cannot be read, or ended before a stream's data: it changed since.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
-    public PdfOperationReport Write(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+    public PdfOperationReport Write(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        Write(plan, output, null, progress, cancellationToken);
+
+    /// <summary>Writes the document <paramref name="plan"/> makes, that of a portfolio where <paramref name="unpacking"/> says what it asks.</summary>
+    internal PdfOperationReport Write(IPdfAssemblyPlan plan, Stream output, UnpackSettings? unpacking, IProgress<PdfProgress>? progress, CancellationToken cancellationToken)
     {
         var own = Own(plan, output);
         var read = new Read[own.Parts.Count];
@@ -256,7 +312,7 @@ public sealed class PdfAssembler : IPdfAssembler
 
         try
         {
-            var result = PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own), prelude: own.Prelude, places: own.Places);
+            var result = PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own) with { Unpacking = unpacking }, prelude: own.Prelude, places: own.Places);
             return Report(result, read, own);
         }
         catch (ArgumentException exception) when (exception.ParamName == "indexes")
@@ -265,20 +321,24 @@ public sealed class PdfAssembler : IPdfAssembler
         }
     }
 
-    /// <inheritdoc cref="Write"/>
+    /// <inheritdoc cref="Write(IPdfAssemblyPlan, Stream, IProgress{PdfProgress}?, CancellationToken)"/>
     /// <summary>
-    /// Writes the document <paramref name="plan"/> makes into <paramref name="output"/> as <see cref="Write"/> does, the same
+    /// Writes the document <paramref name="plan"/> makes into <paramref name="output"/> as <see cref="Write(IPdfAssemblyPlan, Stream, IProgress{PdfProgress}?, CancellationToken)"/> does, the same
     /// bytes, giving them to the stream through its asynchronous writes: between pages, and between the pieces of a stream's
     /// data. Opening and reading the parts stays synchronous.
     /// </summary>
-    /// <returns>The task of the write, whose result is <see cref="Write"/>'s report; it fails as <see cref="Write"/> throws.</returns>
-    public ValueTask<PdfOperationReport> WriteAsync(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+    /// <returns>The task of the write, whose result is <see cref="Write(IPdfAssemblyPlan, Stream, IProgress{PdfProgress}?, CancellationToken)"/>'s report; it fails as <see cref="Write(IPdfAssemblyPlan, Stream, IProgress{PdfProgress}?, CancellationToken)"/> throws.</returns>
+    public ValueTask<PdfOperationReport> WriteAsync(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        WriteAsync(plan, output, null, progress, cancellationToken);
+
+    /// <summary>Writes the document <paramref name="plan"/> makes as <see cref="Write(IPdfAssemblyPlan, Stream, UnpackSettings?, IProgress{PdfProgress}?, CancellationToken)"/> does, asynchronously.</summary>
+    internal ValueTask<PdfOperationReport> WriteAsync(IPdfAssemblyPlan plan, Stream output, UnpackSettings? unpacking, IProgress<PdfProgress>? progress, CancellationToken cancellationToken)
     {
         // Refused at the call, not when the task is awaited.
         var own = Own(plan, output);
         var read = new Read[own.Parts.Count];
         var parts = Parts(own, read, cancellationToken);
-        return Written(PageAssemblyWriter.WriteAsync(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own), own.Prelude, own.Places, cancellationToken), read, own);
+        return Written(PageAssemblyWriter.WriteAsync(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own) with { Unpacking = unpacking }, own.Prelude, own.Places, cancellationToken), read, own);
     }
 
     /// <summary>
@@ -312,7 +372,7 @@ public sealed class PdfAssembler : IPdfAssembler
             : own;
     }
 
-    /// <summary>Awaits the asynchronous write and gives its report, as <see cref="Write"/> does.</summary>
+    /// <summary>Awaits the asynchronous write and gives its report, as <see cref="Write(IPdfAssemblyPlan, Stream, IProgress{PdfProgress}?, CancellationToken)"/> does.</summary>
     private static async ValueTask<PdfOperationReport> Written(ValueTask<PdfSaveResult> writing, Read[] read, PdfAssemblyPlan own)
     {
         try
@@ -343,7 +403,7 @@ public sealed class PdfAssembler : IPdfAssembler
         const string plan = nameof(plan);
         var parts = new PageAssemblyWriter.Part[own.Parts.Count];
         var files = new Dictionary<string, int>(StringComparer.Ordinal);
-        var streams = new Dictionary<Func<Stream>, int>(ReferenceEqualityComparer.Instance);
+        var streams = new Dictionary<Delegate, int>(ReferenceEqualityComparer.Instance);
 
         for (var p = 0; p < parts.Length; p++)
         {
@@ -630,6 +690,9 @@ public sealed class PdfAssembler : IPdfAssembler
         {
             case PdfFilePath file:
                 return new Opened(new PdfReader(options).Open(file.Path, cancellationToken: cancellationToken), true);
+
+            case PdfStreamFactory { OpenSource: { } source }:
+                return new Opened(new PdfReader(options).Open(source(), ownsSource: true, null, cancellationToken), true);
 
             case PdfStreamFactory streams:
                 var stream = streams.Open() ?? throw new InvalidOperationException("A part's stream factory gave no stream.");

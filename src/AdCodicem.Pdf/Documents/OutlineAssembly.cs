@@ -52,6 +52,9 @@ internal sealed class OutlineAssembly
     /// </summary>
     private readonly Dictionary<int, List<(List<Item> Walked, int Start, int End)>> _owned = new(SeededComparer.Instance);
 
+    /// <summary>The item of each group of parts met so far (<see cref="UnpackSettings.Groups"/>).</summary>
+    private readonly Dictionary<OutlineGroup, int> _groups = new(ReferenceEqualityComparer.Instance);
+
     private PdfObjectId _root;
 
     /// <summary>
@@ -81,11 +84,11 @@ internal sealed class OutlineAssembly
             return;
         }
 
-        var top = 0;
+        var top = Group(part, output);
 
         if (part.Outline == PdfOutlinePlacement.Nest)
         {
-            top = Add(new Item(default, 0) { Title = part.Title ?? string.Empty, FirstPage = part.Pages.Length > 0 ? part.FirstPage : -1 });
+            top = Add(new Item(default, top) { Title = part.Title ?? string.Empty, FirstPage = part.Pages.Length > 0 ? part.FirstPage : -1 });
         }
 
         if (output.Settings.OutlineItems is { } items)
@@ -593,6 +596,29 @@ internal sealed class OutlineAssembly
                     id: item.Source);
             }
         }
+    }
+
+    /// <summary>
+    /// Gives the item part <paramref name="part"/>'s outline goes under: the root, or its group's, made with those above it by
+    /// the first part they group, at its first page.
+    /// </summary>
+    private int Group(in CatalogSource part, CatalogOutput output)
+    {
+        var missing = new Stack<OutlineGroup>();
+        var top = 0;
+
+        for (var group = output.Settings.Unpacking?.Groups[part.Index]; group is not null && !_groups.TryGetValue(group, out top); group = group.Parent)
+        {
+            missing.Push(group);
+        }
+
+        while (missing.TryPop(out var group))
+        {
+            top = Add(new Item(default, top) { Title = group.Title, FirstPage = part.FirstPage });
+            _groups.Add(group, top);
+        }
+
+        return top;
     }
 
     /// <summary>Adds <paramref name="item"/> as the last child of its parent, and gives its index.</summary>

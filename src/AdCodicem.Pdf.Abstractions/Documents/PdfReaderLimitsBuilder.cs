@@ -218,6 +218,18 @@ public sealed class PdfReaderLimitsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfReaderLimits.MaxPortfolioLength"/>.</summary>
+    /// <param name="limit">The limit, above zero.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <see cref="PdfReaderLimits.MaxPortfolioLength"/> refuses the value.
+    /// </exception>
+    public PdfReaderLimitsBuilder CapPortfolioLength(int limit)
+    {
+        _options = _options with { MaxPortfolioLength = limit };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfReaderLimits.MaxImagePieces"/>.</summary>
     /// <param name="limit">The limit, above zero.</param>
     /// <returns>This builder, to chain another call.</returns>

@@ -48,6 +48,11 @@ internal sealed class TiffContainer
     /// <summary>How much of the samples is decoded at once to check them.</summary>
     private const int CheckLength = 32 * 1024;
 
+    /// <summary>What a strip or a tile counts for of what is read of the file, whatever it holds: where it is, and what it is.</summary>
+    private const int BytesOfStrip = 256;
+
+    /// <summary>What reading the file costs, a file refused included.</summary>
+    private readonly ImageCost _cost;
     private readonly PdfFileSource _file;
     private readonly ImageCursor _cursor;
     private readonly ImagePieceBudget _budget;
@@ -75,8 +80,9 @@ internal sealed class TiffContainer
     private long _first;
 
     private TiffContainer(
-        PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, PdfImagePageOptions options, bool check, bool little, List<ImageFinding> findings, CancellationToken cancellationToken)
+        PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, PdfImagePageOptions options, bool check, bool little, List<ImageFinding> findings, ImageCost cost, CancellationToken cancellationToken)
     {
+        _cost = cost;
         _file = file;
         _check = check;
         _cancellationToken = cancellationToken;
@@ -99,13 +105,14 @@ internal sealed class TiffContainer
     /// <param name="options">Whether the metadata a JPEG strip can hold is left out of its data, and whether that can be written otherwise.</param>
     /// <param name="check">Whether samples the save decodes are decoded once here, so that those the data lacks are reported.</param>
     /// <param name="findings">Where what the pages take otherwise than the file says goes.</param>
+    /// <param name="cost">Takes what reading the file costs, a file refused included.</param>
     /// <param name="cancellationToken">Cancels that decoding.</param>
     /// <returns>The file's frames, one at least.</returns>
     /// <exception cref="PdfImageException">No frame reads, or one is an image PDF cannot hold without decoding it.</exception>
     /// <exception cref="PdfLimitExceededException">The frames take more pieces than the guard.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public static IReadOnlyList<ImageFrame> Read(
-        PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, PdfImagePageOptions options, bool check, List<ImageFinding> findings, CancellationToken cancellationToken)
+        PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, PdfImagePageOptions options, bool check, List<ImageFinding> findings, ImageCost cost, CancellationToken cancellationToken)
     {
         Span<byte> start = stackalloc byte[4];
         cursor.Position = 0;
@@ -117,7 +124,7 @@ internal sealed class TiffContainer
             throw new PdfImageException(PdfImageFault.Unsupported, "The TIFF file is a BigTIFF: save it as a TIFF of less than 4 GB.");
         }
 
-        var container = new TiffContainer(file, cursor, budget, options, check, little, findings, cancellationToken);
+        var container = new TiffContainer(file, cursor, budget, options, check, little, findings, cost, cancellationToken);
         container.Walk();
         return container._frames;
     }
@@ -524,6 +531,7 @@ internal sealed class TiffContainer
         var needed = columns * rows;
         var stands = Math.Min(needed, stated);
         _budget.Take(stands);
+        _cost.Read += stands * BytesOfStrip;
 
         // A value takes a byte at least, so that a number of them past the file's end costs nothing.
         var count = (int)Math.Min(stands, _cursor.Length);
@@ -823,6 +831,7 @@ internal sealed class TiffContainer
                 {
                     _cancellationToken.ThrowIfCancellationRequested();
                     length -= read;
+                    _cost.Read += read;
                 }
             }
             finally
@@ -854,7 +863,10 @@ internal sealed class TiffContainer
 
         if (_claimed > _cursor.Length)
         {
-            _budget.Repeat(Math.Min(length, _claimed - _cursor.Length));
+            var again = Math.Min(length, _claimed - _cursor.Length);
+            _budget.Repeat(again);
+            _cost.Read += again;
+            _cost.Again += again;
         }
     }
 

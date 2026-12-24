@@ -51,6 +51,17 @@ internal static class PdfOperationCodes
     internal const string OutlineCut = "outline.cut";
     internal const string UriBaseChanged = "assembly.uri-base-changed";
     internal const string ResourcesKept = "assembly.resources-kept";
+    internal const string PortfolioCoverDropped = "portfolio.cover-dropped";
+    internal const string PortfolioCoverKept = "portfolio.cover-kept";
+    internal const string PortfolioMemberAttached = "portfolio.member-attached";
+    internal const string PortfolioMemberEncrypted = "portfolio.member-encrypted";
+    internal const string PortfolioMemberUnreadable = "portfolio.member-unreadable";
+    internal const string PortfolioNavigatorIgnored = "portfolio.navigator-ignored";
+    internal const string PortfolioTitleMissing = "portfolio.title-missing";
+    internal const string PortfolioFolderUnresolved = "portfolio.folder-unresolved";
+    internal const string LimitPortfolioDepth = "limit.portfolio-depth";
+    internal const string LimitPortfolioMembers = "limit.portfolio-members";
+    internal const string LimitPortfolioScratch = "limit.portfolio-scratch";
     internal const string PageCountsUneven = "assembly.page-counts-uneven";
     internal const string ImageScaledDown = "image.scaled-down";
     internal const string ImageResolutionAssumed = "image.resolution-assumed";

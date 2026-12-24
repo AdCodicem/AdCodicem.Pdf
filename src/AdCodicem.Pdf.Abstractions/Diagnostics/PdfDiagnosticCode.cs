@@ -833,6 +833,15 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitOutline = Known(PdfDiagnosticCodes.LimitOutline);
 
     /// <summary>
+    /// The portfolio's fields, folders and values hold more than <see cref="Documents.PdfReaderLimits.MaxPortfolioLength"/>
+    /// characters when they are read (<see cref="Documents.IPdfDocument.Portfolio"/>): they are read up to the one that passes
+    /// the bound, the rest left out, while every member is still listed. Warning, with no position, reported once each time
+    /// the portfolio is read.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitPortfolio = Known(PdfDiagnosticCodes.LimitPortfolio);
+
+    /// <summary>
     /// The pages of an image file would be put together from more pieces of it than
     /// <see cref="Documents.PdfReaderLimits.MaxImagePieces"/>: the image is refused, by a
     /// <see cref="PdfLimitExceededException"/> under this code.

@@ -21,4 +21,10 @@ public sealed record PdfStreamFactory
     /// when the document is.
     /// </summary>
     public Func<Stream> Open { get; }
+
+    /// <summary>
+    /// Gets what gives the same bytes as a source the reader reads in place, where it would copy a stream into memory; null for
+    /// a caller's factory.
+    /// </summary>
+    internal Func<IO.PdfFileSource>? OpenSource { get; init; }
 }
