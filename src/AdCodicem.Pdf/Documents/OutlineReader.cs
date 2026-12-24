@@ -66,6 +66,9 @@ internal sealed class OutlineReader
     /// <summary>The reference to the action being read; null for one its item holds.</summary>
     private PdfReference? _action;
 
+    /// <summary>The item being read, which holds an action that is no object of its own.</summary>
+    private PdfObjectId _item;
+
     // What each object of its own was read as, one memo for each way of reading it.
     private readonly Dictionary<PdfObjectId, string?> _texts = [];
     private readonly Dictionary<PdfObjectId, PdfObject?> _scalars = [];
@@ -166,7 +169,7 @@ internal sealed class OutlineReader
             if (_chain.Holder(next.Reference) is not { } id)
             {
                 // Read as null, which the document is told of.
-                _ = _chain.Value(next.Reference, null);
+                _chain.ReportCut(next.Reference);
                 continue;
             }
 
@@ -231,6 +234,7 @@ internal sealed class OutlineReader
     private Item Read(PdfDictionary source, PdfObjectId id, int parent)
     {
         _weight += ItemWeight;
+        _item = id;
         var decoded = _decoded;
         var style = Integer(source, F);
         var (target, holdsMore) = Target(source);
@@ -302,7 +306,7 @@ internal sealed class OutlineReader
         "URI" when Memoized(action, Uri, _uris, static (reader, value) => value is PdfString text ? reader.UriOf(text) : null) is { } uri =>
             new PdfUriTarget(uri),
         _ => null,
-    }) ?? new PdfOtherTarget(action) { Document = _document.Identity, Reference = _action };
+    }) ?? new PdfOtherTarget(action) { Document = _document.Identity, Reference = _action, Item = _action is null ? _item : default };
 
     /// <summary>Gives where a destination of the document leads, and the name it gives where it is a named one.</summary>
     private (PdfDestination? Destination, string? Name) Local(PdfObject value) =>

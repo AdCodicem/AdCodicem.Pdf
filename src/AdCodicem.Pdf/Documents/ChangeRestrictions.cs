@@ -82,7 +82,7 @@ internal sealed class ChangeRestrictions
     /// partial names wherever it is, as the lock's names give no other: a <c>/T</c> holding one, which ISO 32000-2 does not
     /// allow, reads as a field below another.
     /// </remarks>
-    public bool Locks(string? name)
+    public bool Locks(string name)
     {
         foreach (var (action, fields, lengths, sorted) in _locks)
         {
@@ -91,10 +91,24 @@ internal sealed class ChangeRestrictions
                 return true;
             }
 
-            var named = name is not null && Named(fields, lengths, name);
+            var named = Named(fields, lengths, name);
 
-            if ((action == PdfFieldLockAction.Include && (named || (name is not null && Above(sorted, name))))
+            if ((action == PdfFieldLockAction.Include && (named || Above(sorted, name)))
                 || (action == PdfFieldLockAction.Exclude && !named))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Tells whether a lock in force forbids changing a field without a name, as <see cref="Locks"/> says.</summary>
+    public bool LocksUnnamed()
+    {
+        foreach (var (action, _, _, _) in _locks)
+        {
+            if (action is PdfFieldLockAction.All or PdfFieldLockAction.Exclude)
             {
                 return true;
             }

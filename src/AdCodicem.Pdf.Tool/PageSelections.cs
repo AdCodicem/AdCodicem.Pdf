@@ -28,7 +28,7 @@ internal static class PageSelections
     /// in the order would be ambiguous.
     /// </summary>
     /// <exception cref="ToolUsageException">
-    /// The document lacks a page or a label named, the selection names no page, or it names one twice where
+    /// The document lacks a page, a label or a bookmark named, the selection names no page, or it names one twice where
     /// <paramref name="refuseRepeats"/> is set.
     /// </exception>
     public static IReadOnlyList<PdfPageIndex> ResolveIn(this PdfPageSelection selection, IPdfDocument document, bool refuseRepeats = false)
@@ -48,7 +48,7 @@ internal static class PageSelections
     /// <see cref="ResolveIn"/> gives pages, or the place after the last page, where a page can be added: a page number may
     /// go one past the last, alone or at an end of a run.
     /// </summary>
-    /// <exception cref="ToolUsageException">The document lacks a page or a label named, or the selection names no place.</exception>
+    /// <exception cref="ToolUsageException">The document lacks a page, a label or a bookmark named, or the selection names no place.</exception>
     public static IReadOnlyList<PdfPageIndex> PlacesIn(this PdfPageSelection selection, IPdfDocument document)
     {
         var count = document.Pages.Count;

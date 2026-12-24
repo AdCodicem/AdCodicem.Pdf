@@ -54,6 +54,7 @@ public sealed record PdfReaderLimits
         MaxOutlineLength = int.MaxValue,
         MaxPortfolioLength = int.MaxValue,
         MaxImagePieces = int.MaxValue,
+        MaxSplitCatalogEntries = int.MaxValue,
     };
 
     /// <summary>
@@ -665,10 +666,13 @@ public sealed record PdfReaderLimits
     } = 128 * 1024 * 1024;
 
     /// <summary>
-    /// Gets how many pieces of one image file a page made of it may be put together from. Defaults to 262,144. An image's data
-    /// is read where it lies, and a piece is one stretch of the file it lies in: a JPEG or JPEG 2000 file is one, and a few
-    /// more once its metadata is stripped (<see cref="PdfImageMetadataPolicy.Strip"/>), while a file made to can cut itself into
-    /// a piece every few bytes, each held in memory.
+    /// Gets how many pieces of one image file the pages made of it may be put together from. Defaults to 262,144. An image's data
+    /// is read where it lies, and a piece is one stretch of the file it lies in, held in memory: a JPEG or JPEG 2000 file is one,
+    /// and a few more once its metadata is stripped (<see cref="PdfImageMetadataPolicy.Strip"/>). A TIFF file has one for each
+    /// strip or tile, two where the strips are PackBits or share JPEG tables, and eight for each frame; what its pages repeat of
+    /// the file, a strip that two frames read otherwise or those tables, counts for
+    /// its pieces and one more each 1,024 bytes. Samples the save compresses count for one each 1,024 bytes past sixteen times the
+    /// file's length.
     /// </summary>
     /// <remarks>
     /// Reaching it refuses the image, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says, since half an image is none:
@@ -685,6 +689,37 @@ public sealed record PdfReaderLimits
             field = value;
         }
     } = 262_144;
+
+    /// <summary>
+    /// Gets the most entries of a document the parts of a split read, all parts together, as they are analyzed and again as they
+    /// are written. Defaults to 100 million:
+    /// each part reads the catalog whole, so that a document of 100,000 pages and as many bookmarks, split a page at a time,
+    /// would be read for hours. At <see cref="int.MaxValue"/> it bounds nothing.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The work is counted in entries: a bookmark, a named destination, a form field or a structure element takes one or two;
+    /// 256 bytes of objects parsed again take one, and so do 64 bytes of metadata and a kilobyte of data decoded, hashed or
+    /// copied, or 64 bytes of compressed data each time they are inflated. A document of 10,000 pages split a page at a time is so allowed about 10,000 a part.
+    /// </para>
+    /// <para>
+    /// Past it <see cref="IPdfSplitter.Analyze"/> or <see cref="IPdfSplitter.Write"/> throws a
+    /// <see cref="Diagnostics.PdfLimitExceededException"/> under
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitSplitCatalog"/>, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/>
+    /// says; the parts written before stay, but for an archive, which is there only once whole. Larger parts, fewer of them,
+    /// read the catalog fewer times.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxSplitCatalogEntries
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxSplitCatalogEntries));
+            field = value;
+        }
+    } = 100_000_000;
 
     /// <summary>Gives a builder that starts from the defaults.</summary>
     /// <returns>The builder.</returns>

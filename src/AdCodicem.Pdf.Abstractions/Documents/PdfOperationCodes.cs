@@ -73,4 +73,12 @@ internal static class PdfOperationCodes
     internal const string ImageRewritten = "image.rewritten";
     internal const string ImageFramesSkipped = "image.frames-skipped";
     internal const string ImageCalibrationIgnored = "image.calibration-ignored";
+    internal const string SplitPagesLeftOut = "split.pages-left-out";
+    internal const string SplitBoundaryMissing = "split.boundary-missing";
+    internal const string SplitFileNameChanged = "split.file-name-changed";
+    internal const string SplitAttachmentsLeftOut = "split.attachments-left-out";
+    internal const string SplitFrontMatter = "split.front-matter";
+    internal const string SplitBoundariesJoined = "split.boundaries-joined";
+    internal const string SplitBoundariesReordered = "split.boundaries-reordered";
+    internal const string LinkMadeRemote = "link.made-remote";
 }

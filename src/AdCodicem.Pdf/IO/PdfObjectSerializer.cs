@@ -358,14 +358,14 @@ internal sealed class PdfObjectSerializer
                         sink.WriteByte((byte)' ');
                     }
 
-                    WriteScalar(ref sink, array[i], map: null);
+                    WriteScalar(ref sink, array[i]);
                 }
 
                 sink.WriteByte((byte)']');
             }
             else
             {
-                WriteScalar(ref sink, value, map: null);
+                WriteScalar(ref sink, value);
             }
         }
     }
@@ -400,7 +400,12 @@ internal sealed class PdfObjectSerializer
         }
     }
 
-    private static void WriteScalar(ref Sink sink, PdfObject value, IPdfReferenceMap? map)
+    /// <summary>
+    /// Writes a value that holds no other: a reference as <paramref name="map"/> gives it, or by the number it holds without
+    /// one, which the entries the writer puts in a dictionary already name as the output does.
+    /// </summary>
+    /// <remarks>One switch for both, an integer first: a method apart for the values without a map made this slower.</remarks>
+    private static void WriteScalar(ref Sink sink, PdfObject value, IPdfReferenceMap? map = null)
     {
         switch (value)
         {

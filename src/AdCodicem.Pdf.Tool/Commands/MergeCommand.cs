@@ -14,11 +14,11 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
     /// <summary>The schema the JSON follows.</summary>
     public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-1.json";
 
-    private static readonly ToolOption Output = new("--output", "-o", "OUT", "The file to write; it may be one of the parts.");
+    private static readonly ToolOption Output = new("--output", "The file to write; it may be one of the parts.", "OUT", "-o");
     private static readonly ToolOption AllowInvalidating =
-        new("--allow-invalidating-signatures", null, null, "Merge a certified part even though its certification is voided.");
+        new("--allow-invalidating-signatures", "Merge a certified part even though its certification is voided.");
     private static readonly ToolOption Plan =
-        new("--plan", null, "PLAN", "A JSON file giving the parts and the assembly's policies (adpdf-merge-plan-1.json).");
+        new("--plan", "A JSON file giving the parts and the assembly's policies (adpdf-merge-plan-1.json).", "PLAN");
 
     /// <inheritdoc/>
     public string Name => "merge";

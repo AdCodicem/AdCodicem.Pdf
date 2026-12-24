@@ -82,7 +82,7 @@ internal sealed class ChangeSetOutput(PdfDocument document, int maxDepth) : IObj
             throw new ArgumentException("A stream is written with its data, by WriteStream.", nameof(value));
         }
 
-        Hold(id, Rebuild(value, map, []));
+        Hold(id, Rebuild(value, map));
     }
 
     /// <inheritdoc/>
@@ -148,7 +148,7 @@ internal sealed class ChangeSetOutput(PdfDocument document, int maxDepth) : IObj
     /// <exception cref="PdfWriteException">
     /// The value nests deeper than the bound, or holds a stream where no map gives it a number.
     /// </exception>
-    internal PdfObject Rebuild(PdfObject value, IPdfReferenceMap? map, ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced)
+    internal PdfObject Rebuild(PdfObject value, IPdfReferenceMap? map, ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced = default)
     {
         if (value is not (PdfDictionary or PdfArray))
         {
@@ -156,7 +156,7 @@ internal sealed class ChangeSetOutput(PdfDocument document, int maxDepth) : IObj
         }
 
         var depth = 0;
-        var root = Open(ref depth, value, null);
+        var root = Open(ref depth, value);
 
         while (depth > 0)
         {
@@ -198,7 +198,7 @@ internal sealed class ChangeSetOutput(PdfDocument document, int maxDepth) : IObj
                         into.Set(key, Open(ref depth, nested, map?.Replacing(nested)));
                         break;
                     case PdfArray array:
-                        into.Set(key, Open(ref depth, array, null));
+                        into.Set(key, Open(ref depth, array));
                         break;
                     default:
                         into.Set(key, Element(entry, map));
@@ -221,7 +221,7 @@ internal sealed class ChangeSetOutput(PdfDocument document, int maxDepth) : IObj
                 target.Add(element switch
                 {
                     PdfDictionary nested => Open(ref depth, nested, map?.Replacing(nested)),
-                    PdfArray array => Open(ref depth, array, null),
+                    PdfArray array => Open(ref depth, array),
                     _ => Element(element, map),
                 });
             }
@@ -232,7 +232,7 @@ internal sealed class ChangeSetOutput(PdfDocument document, int maxDepth) : IObj
 
     /// <summary>Opens the rebuild of <paramref name="container"/>, one level deeper, and gives the container rebuilt.</summary>
     /// <exception cref="PdfWriteException">The container would be one level past the bound.</exception>
-    private PdfObject Open(ref int depth, PdfObject container, KeyValuePair<PdfName, PdfObject?>[]? replaced)
+    private PdfObject Open(ref int depth, PdfObject container, KeyValuePair<PdfName, PdfObject?>[]? replaced = null)
     {
         if (depth >= maxDepth)
         {
@@ -251,13 +251,13 @@ internal sealed class ChangeSetOutput(PdfDocument document, int maxDepth) : IObj
         if (container is PdfDictionary dictionary)
         {
             target = new PdfDictionary(dictionary.Count);
-            _frames[depth++] = new Frame(target, dictionary.GetEnumerator(), null, replaced);
+            _frames[depth++] = new Frame(target, dictionary.GetEnumerator(), replaced: replaced);
         }
         else
         {
             var array = (PdfArray)container;
             target = new PdfArray(array.Count);
-            _frames[depth++] = new Frame(target, default, array, null);
+            _frames[depth++] = new Frame(target, array: array);
         }
 
         return target;
@@ -337,7 +337,11 @@ internal sealed class ChangeSetOutput(PdfDocument document, int maxDepth) : IObj
     /// A container being rebuilt: the container made, and where its source's entries or elements stand, with the entries a
     /// dictionary inside another is written with in place of its own.
     /// </summary>
-    private struct Frame(PdfObject target, Dictionary<PdfName, PdfObject>.Enumerator entries, PdfArray? array, KeyValuePair<PdfName, PdfObject?>[]? replaced)
+    private struct Frame(
+        PdfObject target,
+        Dictionary<PdfName, PdfObject>.Enumerator entries = default,
+        PdfArray? array = null,
+        KeyValuePair<PdfName, PdfObject?>[]? replaced = null)
     {
         public readonly PdfObject Target = target;
         public Dictionary<PdfName, PdfObject>.Enumerator Entries = entries;

@@ -27,6 +27,7 @@ public sealed class OptionsCallbackTests
         new PdfValidator(validator => validator.KeepFindings(3)).Options.Should().Be(new PdfValidatorOptions { FindingCapacity = 3 });
         new PdfRepairer(repairer => repairer.Rebuild()).Options.Should().Be(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
         new PdfAssembler(assembler => assembler.BaseOn(1)).Options.Should().Be(new PdfAssemblyOptions { BasePart = 1 });
+        new PdfSplitter(splitter => splitter.SplitByLabels()).Options.Should().Be(new PdfSplitOptions { Strategy = PdfSplitStrategy.ByLabels() });
         FluentActions.Invoking(() => new PdfAssembler(assembler => assembler.CarryXmp(new byte[] { 1 }))).Should().Throw<ArgumentException>();
     }
 
@@ -38,6 +39,8 @@ public sealed class OptionsCallbackTests
         new PdfValidator(new() { FindingCapacity = 3 }).Options.FindingCapacity.Should().Be(3);
         new PdfRepairer(new() { Mode = PdfRepairMode.Rebuild }).Options.Mode.Should().Be(PdfRepairMode.Rebuild);
         new PdfAssembler(new() { BasePart = 1 }).Options.BasePart.Should().Be(1);
+        new PdfSplitter(null).Options.Should().BeSameAs(PdfSplitOptions.Default);
+        new PdfSplitter(new() { FileNames = "{title}" }).Options.FileNames.Should().Be("{title}");
         PdfAssemblyPart.FromFile("a.pdf", null).Options.Should().BeSameAs(PdfAssemblyPartOptions.Default);
         PdfAssemblyPart.FromStream(() => Stream.Null, null).Options.Should().BeSameAs(PdfAssemblyPartOptions.Default);
         PdfAssemblyPart.FromDocument(_document, new() { Title = "Annex" }).Options.Title.Should().Be("Annex");
@@ -219,6 +222,7 @@ public sealed class OptionsCallbackTests
         Refuses(() => _ = new PdfValidator((Action<PdfValidatorOptionsBuilder>)null!), "configure");
         Refuses(() => _ = new PdfRepairer((Action<PdfRepairOptionsBuilder>)null!), "configure");
         Refuses(() => _ = new PdfAssembler((Action<PdfAssemblyOptionsBuilder>)null!), "configure");
+        Refuses(() => _ = new PdfSplitter((Action<PdfSplitOptionsBuilder>)null!), "configure");
         Refuses(() => PdfAssemblyPart.FromFile("a.pdf", noPart), "configure");
         Refuses(() => PdfAssemblyPart.FromStream(() => Stream.Null, noPart), "configure");
         Refuses(() => PdfAssemblyPart.FromDocument(_document, noPart), "configure");

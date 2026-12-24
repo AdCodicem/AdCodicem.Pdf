@@ -14,7 +14,7 @@ public sealed class TestPdfBuilder
 
     public TestPdfBuilder WithObject(int number, string body)
     {
-        _objects.Add((number, Encoding.ASCII.GetBytes(body)));
+        _objects.Add((number, Encoding.Latin1.GetBytes(body)));
         return this;
     }
 

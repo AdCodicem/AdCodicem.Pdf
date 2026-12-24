@@ -36,6 +36,7 @@ internal static class CorpusOptions
                 MaxOutlineLength = raised.MaxOutlineLength ?? limits.MaxOutlineLength,
                 MaxPortfolioLength = raised.MaxPortfolioLength ?? limits.MaxPortfolioLength,
                 MaxImagePieces = raised.MaxImagePieces ?? limits.MaxImagePieces,
+                MaxSplitCatalogEntries = raised.MaxSplitCatalogEntries ?? limits.MaxSplitCatalogEntries,
             };
         }
 

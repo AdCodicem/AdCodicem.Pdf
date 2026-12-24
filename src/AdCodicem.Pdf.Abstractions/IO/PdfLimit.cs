@@ -63,6 +63,9 @@ internal enum PdfLimit
     /// <summary>How many pieces of an image file its pages may be put together from.</summary>
     ImagePieces,
 
+    /// <summary>How many entries of the document's catalog the parts of a split may read, all together.</summary>
+    SplitCatalog,
+
     /// <summary>
     /// How long a trailer, or a cross-reference stream's dictionary, may be: the last, which every switch over the guards
     /// takes as its default arm.

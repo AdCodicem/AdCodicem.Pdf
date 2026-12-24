@@ -102,7 +102,7 @@ internal sealed class TrailerValueWrongRule : IValidationRule
 
             if (section.Kind == XRefSectionKind.Stream)
             {
-                judge.Value(new What(PdfName.Type), trailer.GetRaw(PdfName.Type), Iso1, integer: null);
+                judge.Value(new What(PdfName.Type), trailer.GetRaw(PdfName.Type), Iso1);
                 judge.Integers(trailer, PdfName.W);
                 judge.Integers(trailer, PdfName.Index);
 
@@ -132,7 +132,7 @@ internal sealed class TrailerValueWrongRule : IValidationRule
 
                 if (IsFollowed(sections, section, PdfName.XRefStm))
                 {
-                    judge.Value(new What(PdfName.XRefStm), trailer.GetRaw(PdfName.XRefStm), direct: null, "Table 19", followed);
+                    judge.Value(new What(PdfName.XRefStm), trailer.GetRaw(PdfName.XRefStm), integer: "Table 19", resolve: followed);
                 }
             }
         }
@@ -177,7 +177,7 @@ internal sealed class TrailerValueWrongRule : IValidationRule
         /// Whether a reference the value is written as is followed to judge what it leads to, which a value the reader does
         /// not read is not: following it would read what the reading never did.
         /// </param>
-        public void Value(What what, PdfObject? value, string? direct, string? integer, bool resolve = true)
+        public void Value(What what, PdfObject? value, string? direct = null, string? integer = null, bool resolve = true)
         {
             var reference = direct is not null ? value as PdfReference : null;
             var real = integer is not null && (resolve ? value?.Resolve() : value) is PdfReal written && written.AsInteger() is not null;
@@ -212,7 +212,7 @@ internal sealed class TrailerValueWrongRule : IValidationRule
         public void Integers(PdfDictionary trailer, PdfName key)
         {
             var value = trailer.GetRaw(key);
-            Value(new What(key), value, Iso1, integer: null);
+            Value(new What(key), value, Iso1);
 
             if (value?.Resolve() is not PdfArray array)
             {
@@ -241,7 +241,7 @@ internal sealed class TrailerValueWrongRule : IValidationRule
             {
                 var value = trailer.GetRaw(key);
                 var decodeParms = key == PdfName.DecodeParms;
-                Value(new What(key), value, Iso1, integer: null);
+                Value(new What(key), value, Iso1);
 
                 switch (reads.Resolve(value))
                 {
@@ -249,7 +249,7 @@ internal sealed class TrailerValueWrongRule : IValidationRule
                         for (var i = 0; i < array.Count; i++)
                         {
                             var what = new What(key, i);
-                            Value(what, array[i], inside, integer: null);
+                            Value(what, array[i], inside);
 
                             if (reads.Resolve(array[i]) is PdfDictionary parameters)
                             {

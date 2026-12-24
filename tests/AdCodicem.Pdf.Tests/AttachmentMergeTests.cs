@@ -215,7 +215,7 @@ public sealed class AttachmentMergeTests
     public void A_file_another_merge_adds_ranks_after_its_part_s_tree()
     {
         using var first = Part(associated: false, ("a", "base.txt", "base"));
-        var attachments = new AttachmentsMerge();
+        var attachments = new AttachmentsMerge(documentFiles: true);
         var adding = new AddingMerge(attachments);
 
         var output = new MemoryStream();

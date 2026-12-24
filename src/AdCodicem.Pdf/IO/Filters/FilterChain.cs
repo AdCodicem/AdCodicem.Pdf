@@ -353,7 +353,7 @@ internal sealed class FilterChain
             {
                 if (keep)
                 {
-                    AddFault(ref reading, new Fault(FaultKind.Abbreviated, index, read, Value: null));
+                    AddFault(ref reading, new Fault(FaultKind.Abbreviated, index, read));
                 }
 
                 element = full;
@@ -395,7 +395,7 @@ internal sealed class FilterChain
 
                     if (keep && parameters is not (null or PdfNull or PdfArray) && parameters.AsDictionary() is null)
                     {
-                        AddFault(ref reading, new Fault(FaultKind.ParametersNotDictionaryOrArray, -1, Name: null, parameters));
+                        AddFault(ref reading, new Fault(FaultKind.ParametersNotDictionaryOrArray, -1, Value: parameters));
                     }
                 }
 
@@ -412,7 +412,7 @@ internal sealed class FilterChain
                     // one of another kind leaves the step without the parameters the file may have meant it to have.
                     if (keep && index >= parameterArray.Count)
                     {
-                        AddFault(ref reading, new Fault(FaultKind.ElementMissing, index, filter, Value: null));
+                        AddFault(ref reading, new Fault(FaultKind.ElementMissing, index, filter));
                     }
                     else if (keep && placed is not (null or PdfNull) && placed.AsDictionary() is null)
                     {
@@ -754,7 +754,7 @@ internal sealed class FilterChain
     /// </param>
     /// <param name="Name">The abbreviation, the step's filter, or the parameter's key, as <paramref name="Kind"/> says.</param>
     /// <param name="Value">The value the file wrote, as resolved, where <paramref name="Kind"/> quotes one.</param>
-    private readonly record struct Fault(FaultKind Kind, int Index, PdfName? Name, PdfObject? Value);
+    private readonly record struct Fault(FaultKind Kind, int Index, PdfName? Name = null, PdfObject? Value = null);
 
     /// <summary>
     /// Follows each value as <see cref="PdfReference.Resolve"/> does, and ends the reading at one that leads to an object

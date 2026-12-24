@@ -32,6 +32,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         ArgumentNullException.ThrowIfNull(settings);
         var layers = new OptionalContentMerge();
         var intents = new OutputIntentsMerge();
+        var attachments = new AttachmentsMerge(settings.DocumentAttachments);
 
         // The structure goes first: its walk, before any page, maps each element of the tree to its number or to nothing,
         // so that no other family's copy climbs an element's /P into the tree.
@@ -48,8 +49,8 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
             new ThreadsMerge(),
             new PermsMerge(),
             new RequirementsMerge(),
-            new AttachmentsMerge(),
-            new MetadataMerge(intents, layers, settings.Structure),
+            attachments,
+            new MetadataMerge(intents, layers, attachments, settings.Structure),
             new DestinationsMerge(),
             new NamesMerge(),
             new MediaAnnotationsReport(),
@@ -60,7 +61,9 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     }
 
     /// <summary>Lets every merge read <paramref name="part"/> before any page is copied.</summary>
-    /// <exception cref="PdfLimitExceededException">The walks' guard cut a read of the part since its walk began.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The walks' guard cut a read of the part since its walk began, or a split's parts read more of the catalog than its bound.
+    /// </exception>
     public void Analyze(in CatalogSource part)
     {
         foreach (var merge in merges)
@@ -72,13 +75,16 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         }
 
         ThrowIfCut(part.Document);
+        output.Settings.Reads?.ThrowIfPast(part.Document.Reader.Guard);
     }
 
     /// <summary>Whether <paramref name="merge"/> carried what the file of <paramref name="part"/> holds with an earlier part, in an unpacking.</summary>
     private bool Repeats(CatalogMerge merge, in CatalogSource part) => output.Settings.Unpacking is not null && merge.Repeats(part);
 
     /// <summary>Lets every merge ready the copy of <paramref name="part"/>'s pages, its copier built.</summary>
-    /// <exception cref="PdfLimitExceededException">The walks' guard cut a read of the part since its walk began.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The walks' guard cut a read of the part since its walk began, or a split's parts read more of the catalog than its bound.
+    /// </exception>
     public void Prepare(in CatalogPart part)
     {
         foreach (var merge in merges)
@@ -87,6 +93,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         }
 
         ThrowIfCut(part.Source.Document);
+        output.Settings.Reads?.ThrowIfPast(part.Source.Document.Reader.Guard);
     }
 
     /// <summary>
@@ -98,7 +105,8 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     /// copier's streams and, writing asynchronously, flushes the writer: the merges' sync code yields there.
     /// </returns>
     /// <exception cref="PdfLimitExceededException">
-    /// The walks' guard cut a read of the part since its walk began: checked once every key is reported.
+    /// The walks' guard cut a read of the part since its walk began, or a split's parts read more of the catalog than its
+    /// bound: checked once every key is reported.
     /// </exception>
     public IEnumerable<bool> Collect(CatalogPart part)
     {
@@ -163,6 +171,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         }
 
         ThrowIfCut(source.Document);
+        output.Settings.Reads?.ThrowIfPast(source.Document.Reader.Guard);
     }
 
     /// <summary>Lets every merge let go of what it held of <paramref name="part"/>, once its copier wrote its last object.</summary>

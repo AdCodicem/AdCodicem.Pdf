@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Images;
 using AdCodicem.Pdf.IO;
@@ -50,6 +49,12 @@ internal sealed class UnpackAnalysis : IDisposable
     /// image of 64 MB, which the volume then holds.
     /// </summary>
     private const int DecodedBytesPerMember = 1024 * 1024;
+
+    /// <summary>
+    /// How many pages of an image, and findings on them, count for a member, each time it is named: a frame takes some sixty bytes
+    /// of a file, and a page with what is reported of it kilobytes of memory. An ordinary fax counts for one or two members more.
+    /// </summary>
+    private const int FramesPerMember = 32;
 
     private readonly PdfUnpackOptions _options;
     private readonly PdfReader _reader;
@@ -300,7 +305,7 @@ internal sealed class UnpackAnalysis : IDisposable
 
     /// <summary>Finds the signatures of a portfolio's document, refused where <paramref name="settings"/> refuse them.</summary>
     private PartSignatures Signatures(PdfDocument document, AssemblySettings settings) =>
-        PageAssemblyWriter.Inspect(document, [.. Enumerable.Range(0, document.Pages.Count)], null, new PartSignatures.Reads(), 0, false, settings, _monitor).Signatures;
+        PageAssemblyWriter.Inspect(document, [.. Enumerable.Range(0, document.Pages.Count)], form: null, new PartSignatures.Reads(), 0, several: false, version: null, settings, _monitor).Signatures;
 
     /// <summary>Makes a portfolio's own pages a part; false for one that has none, and for a nested one whose pages cannot be, which is reported.</summary>
     private bool Cover(Frame frame)
@@ -325,7 +330,7 @@ internal sealed class UnpackAnalysis : IDisposable
         }
         catch (Exception exception) when (frame.Member is not null && Refusal(exception) is not null)
         {
-            Report(PdfOperationCode.PortfolioCoverDropped, $"The pages of {frame.Named} cannot be copied, and are left out: {exception.Message}");
+            Report(PdfOperationCode.PortfolioCoverDropped, $"The pages of {frame.Named} cannot be copied, and are left out: {Why(exception)}.");
             Drop(frame);
             return false;
         }
@@ -410,20 +415,26 @@ internal sealed class UnpackAnalysis : IDisposable
 
         _opened += count;
         PdfDocument? opened = null;
-        var spent = new StrongBox<long>();
+        var cost = new ImageCost();
 
         try
         {
             if (content.MakesPages)
             {
                 var pages = PdfAssemblyPart.FromImage(content.File.Open, null, PdfAssemblyPartOptions.Default with { Title = title });
-                var image = ImageDocument.Open(PdfImageSource.FromStream(content.File.Open), PdfImagePageOptions.Default, _reader.Options.Limits, _cancellationToken, decoded: spent);
+                var image = ImageDocument.Open(PdfImageSource.FromStream(content.File.Open), PdfImagePageOptions.Default, _reader.Options.Limits, _cancellationToken, cost: cost);
                 opened = image.Document;
-                var decoded = image.Decoded / DecodedBytesPerMember;
 
-                // Known once it is open: counted then the first time, whether it is refused for it or not, since it was decoded, so
+                // What its pages take of its file again, which can name the same bytes for strip after strip, and what is written
+                // around its data, whatever the file's own length, which can be of bytes no page has; or what was read of it
+                // where that is more, for frames that gave none. And its pages, with what is reported of them, which memory holds.
+                var made = Math.Max(
+                    (image.Decoded / DecodedBytesPerMember) + ((image.Again + image.Around) / ImageBytesPerMember),
+                    cost.Read / DecodedBytesPerMember) + ((opened.Pages.Count + image.Findings.Count) / FramesPerMember);
+
+                // Known once it is open: counted then the first time, whether it is refused for it or not, since it was made, so
                 // that nothing is opened past the bound; and from then on before it is opened.
-                _opened += content.Used ? 0 : decoded;
+                _opened += content.Used ? 0 : made;
 
                 if (_opened > _options.MaxMembers)
                 {
@@ -436,7 +447,7 @@ internal sealed class UnpackAnalysis : IDisposable
                 }
 
                 Add(pages, opened, owned: true, frame.GroupOf(member), member.Name, image);
-                (content.Used, content.CountAgain) = (true, Math.Max(opened.Pages.Count, content.Source!.Length / ImageBytesPerMember) + decoded);
+                (content.Used, content.CountAgain) = (true, Math.Max(opened.Pages.Count, content.Source!.Length / ImageBytesPerMember) + made);
                 frame.Unpacked.Add(new PdfUnpackedMember(member, title, new PdfUnpackedPages(opened.Pages.Count, _parts.Count - 1)));
                 return null;
             }
@@ -534,13 +545,15 @@ internal sealed class UnpackAnalysis : IDisposable
         }
         catch (Exception exception) when (Refusal(exception) is { } reason)
         {
+            var why = Why(exception, empty: exception is ArgumentException && opened is { Pages.Count: 0 });
+
             // Closed before what it reads is removed from the scratch storage.
             opened?.Dispose();
             opened = null;
             Refuse(
                 reason,
                 reason == PdfKeptAttachmentReason.Encrypted ? PdfOperationCode.PortfolioMemberEncrypted : PdfOperationCode.PortfolioMemberUnreadable,
-                reason == PdfKeptAttachmentReason.Encrypted ? "is encrypted" : $"gives no page: {exception.Message.TrimEnd('.')}",
+                reason == PdfKeptAttachmentReason.Encrypted ? "is encrypted" : $"gives no page: {why}",
                 string.Empty);
             return null;
         }
@@ -553,7 +566,7 @@ internal sealed class UnpackAnalysis : IDisposable
         void Refuse(PdfKeptAttachmentReason reason, PdfOperationCode code, string what, string advice)
         {
             content.Refused = (reason, code, what, advice);
-            _opened += spent.Value / DecodedBytesPerMember;
+            _opened += cost.Read / DecodedBytesPerMember;
             Release(content);
             Keep(frame, member, title, reason, code, what, advice);
         }
@@ -597,6 +610,17 @@ internal sealed class UnpackAnalysis : IDisposable
         // No object, no page, or one page the tree lists twice.
         PdfFormatException or ArgumentException => PdfKeptAttachmentReason.Unreadable,
         _ => null,
+    };
+
+    /// <summary>
+    /// Says why a file's pages cannot be taken, for a report that names the file: the assembler's own refusal names a part by its
+    /// number and a parameter, which a caller of the unpacking knows nothing of.
+    /// </summary>
+    private static string Why(Exception exception, bool empty = false) => exception switch
+    {
+        ArgumentException when empty => "its document has none",
+        ArgumentException => "its page tree lists one page twice",
+        _ => exception.Message.TrimEnd('.'),
     };
 
     private void Add(PdfAssemblyPart part, PdfDocument document, bool owned, OutlineGroup? group, string name, ImageDocument? image = null)
@@ -749,11 +773,11 @@ internal sealed class UnpackAnalysis : IDisposable
             return Kind.Other;
         }
 
-        // JPEG, PNG, TIFF in both byte orders, JPEG 2000 as a file and as a code stream.
+        // JPEG, PNG, TIFF in both byte orders, a BigTIFF included, JPEG 2000 as a file and as a code stream.
         if (head is [0xFF, 0xD8, 0xFF, ..]
             or [0x89, (byte)'P', (byte)'N', (byte)'G', ..]
-            or [(byte)'I', (byte)'I', (byte)'*', 0, ..]
-            or [(byte)'M', (byte)'M', 0, (byte)'*', ..]
+            or [(byte)'I', (byte)'I', 42 or 43, 0, ..]
+            or [(byte)'M', (byte)'M', 0, 42 or 43, ..]
             or [0, 0, 0, 0x0C, (byte)'j', (byte)'P', ..]
             or [0xFF, 0x4F, 0xFF, 0x51, ..])
         {

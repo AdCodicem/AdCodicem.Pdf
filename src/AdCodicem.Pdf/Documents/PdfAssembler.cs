@@ -67,7 +67,7 @@ public sealed class PdfAssembler : IPdfAssembler
     /// <exception cref="ArgumentNullException"><paramref name="parts"/> is null, or holds a null part.</exception>
     /// <exception cref="ArgumentException">
     /// No part is given; a part takes no page — its document has none, or its selection names none —, names one page twice, or
-    /// takes a page object its page tree lists twice; its selection names a label its document lacks; a part's document is not
+    /// takes a page object its page tree lists twice; its selection names a label or a bookmark its document lacks; a part's document is not
     /// one <see cref="PdfReader"/> opened; <see cref="PdfAssemblyOptions.PageOrder"/> is <see cref="PdfPageOrder.Duplex"/>, and
     /// the parts are not two.
     /// </exception>
@@ -194,13 +194,13 @@ public sealed class PdfAssembler : IPdfAssembler
                 Array.Reverse(pages);
             }
 
-            Distinct(document, pages, p, _parameter);
+            RefuseRepeated(document, pages, p, _parameter);
 
             // A part its signature policy refuses is refused here, before a byte is written. A document given as several
             // parts has its form searched once, and what the search of its pages reads shared by its parts; the plan
             // keeps the signatures found, not what was read.
             var (form, reads) = !owned && _searches.TryGetValue(document, out var search) ? search : (null, new PartSignatures.Reads());
-            var (signatures, version) = PageAssemblyWriter.Inspect(document, pages, form, reads, p, _several, _signing, _monitor);
+            var (signatures, version) = PageAssemblyWriter.Inspect(document, pages, form, reads, p, _several, version: null, _signing, _monitor);
 
             if (!owned)
             {
@@ -278,7 +278,7 @@ public sealed class PdfAssembler : IPdfAssembler
     /// <exception cref="ArgumentException">
     /// <paramref name="plan"/> is not one a <see cref="PdfAssembler"/> made; <paramref name="output"/> does not write; a part's
     /// document no longer has the pages the plan counted, or no longer gives them as the plan found them; a part's file is not
-    /// the one analyzed — its length, its last <c>startxref</c> or its trailer's <c>/ID</c> differ, or an image's length or headers —; a document given as a part
+    /// the one analyzed — its length, its last <c>startxref</c> or its trailer's <c>/ID</c> differ, or an image's length, what its page says of it or where its data lies —; a document given as a part
     /// was edited since it was analyzed.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -552,7 +552,10 @@ public sealed class PdfAssembler : IPdfAssembler
         return new PdfOperationReport([.. uneven, .. Images(own), .. result.Report.Entries], diagnostics, suppressed);
     }
 
-    /// <summary>Gives an entry for each finding on a frame <paramref name="plan"/> takes of an image, at its page in the document written.</summary>
+    /// <summary>
+    /// Gives an entry for each finding on a frame <paramref name="plan"/> takes of an image, at its page in the document
+    /// written, and for each on the whole file, at the first page taken of it.
+    /// </summary>
     private static List<PdfOperationEntry> Images(PdfAssemblyPlan plan)
     {
         var entries = new List<PdfOperationEntry>();
@@ -568,12 +571,14 @@ public sealed class PdfAssembler : IPdfAssembler
 
                 for (var i = 0; i < pages.Length; i++)
                 {
-                    _ = written.TryAdd(pages[i], plan.Places is { Length: > 0 } places ? places[start + i] : start + i);
+                    _ = written.TryAdd(pages[i], Place(start + i));
                 }
 
                 foreach (var finding in findings)
                 {
-                    if (written.TryGetValue(finding.Frame, out var page))
+                    var page = Place(start);
+
+                    if (finding.Frame is not { } frame || written.TryGetValue(frame, out page))
                     {
                         entries.Add(new PdfOperationEntry(finding.Code, finding.Message, (PdfPageIndex)page, Part: p));
                     }
@@ -584,6 +589,8 @@ public sealed class PdfAssembler : IPdfAssembler
         }
 
         return entries;
+
+        int Place(int taken) => plan.Places is { Length: > 0 } places ? places[taken] : taken;
     }
 
     /// <summary>Gives where a part's outline goes: one with no title to nest under keeps its outline at the top level.</summary>
@@ -659,7 +666,7 @@ public sealed class PdfAssembler : IPdfAssembler
     /// Refuses <paramref name="pages"/> where they take one page object twice, which a tree that lists it twice gives two indexes:
     /// copied once each, the two would share their content.
     /// </summary>
-    internal static void Distinct(PdfDocument document, int[] pages, int part, string parameter)
+    internal static void RefuseRepeated(PdfDocument document, int[] pages, int part, string parameter)
     {
         var list = document.Pages.Listed();
         var objects = new HashSet<PdfObjectId>();

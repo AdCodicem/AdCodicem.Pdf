@@ -40,7 +40,7 @@ internal sealed partial class PdfFileReader
 
         var builder = new ScanMemo.Builder(_guard.Bound(PdfLimit.IndexEntries));
         var trailers = new ScannedTrailers(_guard.Bound(PdfLimit.XRefSectionCount));
-        ScanForObjects(builder, redefinitions: null, trailers);
+        ScanForObjects(trailers, new Redefinitions(), builder);
         return _scanMemo = builder.Complete(trailers);
     }
 
@@ -147,7 +147,7 @@ internal sealed partial class PdfFileReader
         }
 
         trailers = new ScannedTrailers(_guard.Bound(PdfLimit.XRefSectionCount));
-        return ScanForObjects(memo: null, redefinitions, trailers);
+        return ScanForObjects(trailers, redefinitions);
     }
 
     /// <summary>
@@ -425,12 +425,12 @@ internal sealed partial class PdfFileReader
     /// the memo's (<see cref="ScanMemo"/>). A scan for a memo stops at the first place the memo can no longer hold.
     /// </para>
     /// </remarks>
-    /// <param name="memo">Receives what the scan takes; null for a rebuild's scan.</param>
-    /// <param name="redefinitions">Receives the numbers defined again, for a rebuild's scan; null for a scan for a memo, which
-    /// indexes nothing.</param>
     /// <param name="trailers">Receives where the trailers the scan meets lie.</param>
+    /// <param name="redefinitions">Receives the numbers defined again, for a rebuild's scan; nothing for a scan for a memo,
+    /// which indexes nothing.</param>
+    /// <param name="memo">Receives what the scan takes; null for a rebuild's scan.</param>
     /// <returns>The exception a document opened to throw asked for, held until the index is whole; or null.</returns>
-    private ExceptionDispatchInfo? ScanForObjects(ScanMemo.Builder? memo, Redefinitions? redefinitions, ScannedTrailers trailers)
+    private ExceptionDispatchInfo? ScanForObjects(ScannedTrailers trailers, Redefinitions redefinitions, ScanMemo.Builder? memo = null)
     {
         ExceptionDispatchInfo? reached = null;
         var scan = new ScanState(memo, trailers);
@@ -545,7 +545,7 @@ internal sealed partial class PdfFileReader
                     }
 
                     IndexScannedHeader(
-                        at, number, generation, redefinitions!, ref reached, piece: span, pieceStart: windowStart, pieceEndsData: endsData, objAt: windowStart + objAt);
+                        at, number, generation, redefinitions, ref reached, piece: span, pieceStart: windowStart, pieceEndsData: endsData, objAt: windowStart + objAt);
                 }
                 else if (!memo.TryAddHeader(
                     at,

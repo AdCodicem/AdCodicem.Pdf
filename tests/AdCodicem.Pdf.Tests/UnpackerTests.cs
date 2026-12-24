@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Images;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
@@ -279,6 +280,22 @@ public sealed class UnpackerTests
         written.Attachments.Select(attachment => attachment.Key).Should().Equal("a.pdf", "b.pdf");
     }
 
+    [Theory]
+    [InlineData("/Count 1 /Kids [1000 0 R ]", "/Count 0 /Kids []", "gives no page: its document has none: it stays attached")]
+    [InlineData("/Count 1 /Kids [1000 0 R ]", "/Count 2 /Kids [1000 0 R 1000 0 R]", "gives no page: its page tree lists one page twice: it stays attached")]
+    public void A_member_no_page_can_be_copied_from_is_reported_in_words_of_its_own(string pages, string others, string said)
+    {
+        var member = Encoding.Latin1.GetString(One);
+        member.Should().Contain(pages);
+        using var document = Open(new PortfolioFile().Stored("one.pdf", One).Stored("bad.pdf", Encoding.Latin1.GetBytes(member.Replace(pages, others, StringComparison.Ordinal))));
+
+        var (volume, report, plan) = Unpack(document);
+        plan.Dispose();
+        volume.Dispose();
+
+        report.Entries.Single(entry => entry.Code == PdfOperationCode.PortfolioMemberUnreadable).Message.Should().Contain($"\"bad.pdf\" {said}").And.NotContain("Part ").And.NotContain("(Parameter");
+    }
+
     [Fact]
     public void A_nested_portfolio_whose_own_pages_cannot_be_copied_leaves_them_out_and_keeps_its_files()
     {
@@ -292,7 +309,7 @@ public sealed class UnpackerTests
 
         Widths(written).Should().Equal(101);
         Bytes(written, "note.txt").Should().Equal("note"u8.ToArray());
-        report.Entries.Should().Contain(entry => entry.Code == PdfOperationCode.PortfolioCoverDropped && entry.Message.StartsWith("The pages of the portfolio \"nested.pdf\" cannot be copied", StringComparison.Ordinal));
+        report.Entries.Should().Contain(entry => entry.Code == PdfOperationCode.PortfolioCoverDropped && entry.Message == "The pages of the portfolio \"nested.pdf\" cannot be copied, and are left out: its page tree lists one page twice.");
     }
 
     [Fact]
@@ -529,6 +546,9 @@ public sealed class UnpackerTests
     [Theory]
     [InlineData("89504E470D0D0A1A", false, PdfKeptAttachmentReason.Image, "of a format no page is made of")]
     [InlineData("89504E470D0D0A1A", true, PdfKeptAttachmentReason.Image, "of a format no page is made of")]
+    [InlineData("49492B0008000000", false, PdfKeptAttachmentReason.Image, "BigTIFF")]
+    [InlineData("4D4D002B00080000", true, PdfKeptAttachmentReason.Image, "BigTIFF")]
+    [InlineData("4D4D002A00000000", true, PdfKeptAttachmentReason.Unreadable, "cannot become a page")]
     [InlineData("89504E470D0A1A0A", true, PdfKeptAttachmentReason.Unreadable, "cannot become a page")]
     [InlineData("FFD8FFE0", false, PdfKeptAttachmentReason.Unreadable, "cannot become a page")]
     [InlineData("FFD8FFE0", true, PdfKeptAttachmentReason.Unreadable, "cannot become a page")]
@@ -548,6 +568,231 @@ public sealed class UnpackerTests
         Bytes(written, "a.img").Should().Equal(data);
         scratch.Streams.Sum(stream => stream.Length).Should().Be(0, "what gives no page leaves nothing in the storage");
         plan.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_frames_of_an_image_are_pages_under_its_one_bookmark_and_one_that_does_not_read_is_reported(bool compressed)
+    {
+        // Two pages of a fax at 72 dots an inch, and a frame that does not say where its data is.
+        var tiff = new TiffFile();
+        var data = tiff.Put(new byte[2500]);
+        tiff.Directory(Frame(100, data)).Directory(Frame(200, data)).Directory(TiffFile.Shorts(256, 10), TiffFile.Shorts(257, 10), TiffFile.Shorts(262, 0));
+        var file = new PortfolioFile { Covers = [] }.Stored("one.pdf", One);
+        using var document = Open((compressed ? file.Deflated("fax.tif", tiff.ToArray()) : file.Stored("fax.tif", tiff.ToArray())).Stored("two.pdf", Two));
+
+        var (volume, report, plan) = Unpack(document, options => options.MakeImagePages());
+        using var _ = plan;
+        using var written = volume;
+
+        plan.PageCount.Should().Be(written.Pages.Count);
+        plan.Members[1].Outcome.Should().Be(new PdfUnpackedPages(2, 1));
+        written.Pages.Skip(1).Take(2).Select(page => Math.Round(page.MediaBox.Width)).Should().Equal(100, 200);
+        Shown(written).Should().Equal("0 one.pdf @1", "0 fax.tif @2", "0 two.pdf @4");
+        report.Entries.Should().Contain(entry => entry.Code == PdfOperationCode.ImageDataTruncated && entry.Part == 1 && entry.PageIndex == (PdfPageIndex)1);
+
+        static (int, int, long[])[] Frame(int width, int data) =>
+        [
+            TiffFile.Shorts(256, width), TiffFile.Shorts(257, 100), TiffFile.Shorts(262, 0), TiffFile.Longs(273, data),
+            TiffFile.Longs(279, (width + 7) / 8 * 100), TiffFile.Fraction(282, 72), TiffFile.Fraction(283, 72),
+        ];
+    }
+
+    [Fact]
+    public void An_image_cut_in_many_strips_counts_for_what_draws_them_each_time_it_is_named()
+    {
+        // Rows of one image, each a strip that names the same few bytes: a file of a page that writes hundreds of kilobytes.
+        const int Rows = 8000;
+        var tiff = new TiffFile();
+        var strip = tiff.Put(0, 0, 0, 0);
+
+        // A megabyte that no page has, which takes nothing off.
+        _ = tiff.Put(new byte[1 << 20]);
+        var image = tiff.Directory(
+            TiffFile.Shorts(256, 8), TiffFile.Shorts(257, Rows), TiffFile.Shorts(259, 4), TiffFile.Shorts(262, 0),
+            TiffFile.Longs(273, [.. Enumerable.Repeat((long)strip, Rows)]), TiffFile.Shorts(278, 1), TiffFile.Longs(279, [.. Enumerable.Repeat(4L, Rows)])).ToArray();
+        var read = ImageDocument.Open(PdfImageSource.FromStream(() => new MemoryStream(image)), PdfImagePageOptions.Default, PdfReaderLimits.Default, Token);
+        using var opened = read.Document;
+        var weight = (int)(read.Around / 65_536);
+
+        weight.Should().BeGreaterThan(2);
+        // Named again, the file counts for its length too.
+        var again = weight + (image.Length / 65_536);
+        (Pages(weight), Pages(weight + 1), Pages(weight + again), Pages(weight + again + 1)).Should().Be((0, 1, 1, 2));
+
+        int Pages(int members)
+        {
+            using var document = Open(new PortfolioFile().Stored("a.tif", image).Same("b.tif", 0));
+            using var plan = new PdfUnpacker(options => options.MakeImagePages().CapMembers(members)).Analyze(document, cancellationToken: Token);
+            return plan.Members.Count(member => member.Outcome is PdfUnpackedPages);
+        }
+    }
+
+    [Theory]
+    [InlineData(5, 1)]
+    [InlineData(5, 2)]
+    [InlineData(1, 1)]
+    public void An_image_whose_strips_lie_over_one_another_counts_for_what_its_pages_hold(int compression, int order)
+    {
+        // 65 strips of 64 KiB, each two bytes further in the same data: 4 MiB of pages, of a file of 64 KiB.
+        var image = Overlapping(compression, order);
+
+        Reasons(image, 60).Should().Equal(PdfKeptAttachmentReason.PastLimit, PdfKeptAttachmentReason.PastLimit);
+        Reasons(image, 100).Should().AllSatisfy(reason => reason.Should().BeNull());
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    public void Data_written_again_for_another_palette_counts_for_what_the_pages_hold(int compression)
+    {
+        // One strip of 64 KiB, whose samples are made anew or copied as they are, named by 65 frames of a palette each.
+        var tiff = new TiffFile();
+        var data = tiff.Put([0x80, .. new byte[65_535]]);
+
+        for (var i = 0; i < 65; i++)
+        {
+            _ = tiff.Directory(
+                TiffFile.Shorts(256, 256), TiffFile.Shorts(257, 256), TiffFile.Shorts(258, 8), TiffFile.Shorts(259, compression), TiffFile.Shorts(262, 3),
+                TiffFile.Longs(273, data), TiffFile.Longs(279, 65_536), TiffFile.Shorts(320, [.. Enumerable.Repeat((i + 1) * 257, 768)]));
+        }
+
+        var image = tiff.ToArray();
+
+        Reasons(image, 60).Should().Equal(PdfKeptAttachmentReason.PastLimit, PdfKeptAttachmentReason.PastLimit);
+        Reasons(image, 80).Should().AllSatisfy(reason => reason.Should().BeNull());
+    }
+
+    [Fact]
+    public void A_fax_whose_bytes_have_their_bits_in_the_other_order_counts_for_itself_alone()
+    {
+        var tiff = new TiffFile();
+        var data = new byte[3 << 20];
+        var image = tiff.Directory(
+            TiffFile.Shorts(256, 8), TiffFile.Shorts(257, 8), TiffFile.Shorts(259, 4), TiffFile.Shorts(262, 0), TiffFile.Shorts(266, 2),
+            TiffFile.Longs(273, tiff.Put(data)), TiffFile.Longs(279, data.Length)).ToArray();
+
+        Reasons(image, 2).Should().AllSatisfy(reason => reason.Should().BeNull());
+    }
+
+    [Fact]
+    public void The_frames_of_an_image_count_with_what_is_reported_of_them_from_the_first_time()
+    {
+        // 320 frames count for ten members, and as many findings for ten more: each frame has two, no resolution and a page
+        // too small, and a third for a strip past its size. What draws them counts for one.
+        (Least(1), Least(2)).Should().Be((32, 42));
+
+        static int Least(int strips)
+        {
+            var tiff = new TiffFile();
+            var strip = tiff.Put(0, 0, 0, 0);
+
+            for (var i = 0; i < 320; i++)
+            {
+                _ = tiff.Directory(
+                    TiffFile.Shorts(256, 8), TiffFile.Shorts(257, 1), TiffFile.Shorts(259, 4), TiffFile.Shorts(262, 0),
+                    TiffFile.Longs(273, [.. Enumerable.Repeat((long)strip, strips)]), TiffFile.Longs(279, [.. Enumerable.Repeat(4L, strips)]));
+            }
+
+            var image = tiff.ToArray();
+            return Enumerable.Range(1, 50).First(members => Reasons(image, members).First() is null);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_was_read_again_of_an_image_counts_where_no_page_comes_of_it(bool alone)
+    {
+        // The same strips, 4 MiB of them, of a frame that gives no page: they are no JPEG, or another frame has the file refused.
+        var image = alone ? Overlapping(5, 1, TiffFile.Shorts(259, 99)) : Overlapping(7, 1, TiffFile.Shorts(259, 1), TiffFile.Longs(273, 8), TiffFile.Longs(279, 8));
+
+        // Refused, what was read of it counts; a page, what the file's data takes past its length.
+        var members = alone ? 6 : 80;
+
+        Reasons(image, 4).Should().Equal(alone ? PdfKeptAttachmentReason.Image : PdfKeptAttachmentReason.PastLimit, PdfKeptAttachmentReason.PastLimit);
+        Reasons(image, members).Should().Equal(alone ? PdfKeptAttachmentReason.Image : null, null);
+    }
+
+    [Fact]
+    public void What_was_decoded_of_an_image_refused_for_another_frame_counts()
+    {
+        // Four MiB of samples decoded to be checked, then a frame PDF cannot hold.
+        var tiff = new TiffFile(little: true);
+        var samples = PortfolioFile.Deflate(new byte[4 << 20]);
+        var image = tiff.Directory(
+            TiffFile.Shorts(256, 1024), TiffFile.Shorts(257, 2048), TiffFile.Shorts(258, 16), TiffFile.Shorts(259, 8), TiffFile.Shorts(262, 1),
+            TiffFile.Longs(273, tiff.Put(samples)), TiffFile.Longs(279, samples.Length)).Directory(TiffFile.Shorts(256, 8), TiffFile.Shorts(257, 1), TiffFile.Shorts(259, 99)).ToArray();
+
+        Reasons(image, 5).Should().Equal(PdfKeptAttachmentReason.Image, PdfKeptAttachmentReason.PastLimit);
+        Reasons(image, 6).Should().Equal(PdfKeptAttachmentReason.Image, null);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Samples_that_are_not_compressed_count_for_what_the_save_reads_of_them_and_not_where_it_reads_none(bool refused)
+    {
+        // Four MiB, the length of the file: none of it is copied as it is.
+        var tiff = new TiffFile();
+        _ = tiff.Directory(
+            TiffFile.Shorts(256, 1024), TiffFile.Shorts(257, 4096), TiffFile.Shorts(258, 8), TiffFile.Shorts(259, 1), TiffFile.Shorts(262, 1),
+            TiffFile.Longs(273, tiff.Put(new byte[4 << 20])), TiffFile.Longs(279, 4 << 20));
+        var image = (refused ? tiff.Directory(TiffFile.Shorts(256, 8), TiffFile.Shorts(257, 1), TiffFile.Shorts(259, 99)) : tiff).ToArray();
+
+        Reasons(image, 4).Should().Equal(refused ? PdfKeptAttachmentReason.Image : PdfKeptAttachmentReason.PastLimit, refused ? null : PdfKeptAttachmentReason.PastLimit);
+        Reasons(image, 6).Should().Equal(refused ? PdfKeptAttachmentReason.Image : null, null);
+    }
+
+    [Fact]
+    public void The_strips_of_an_image_refused_count_by_their_number()
+    {
+        // 8,000 strips that name the same bytes: 2 MB, at 256 bytes each.
+        var tiff = new TiffFile();
+        var strip = tiff.Put(0, 0, 0, 0);
+        var image = tiff.Directory(
+            TiffFile.Shorts(256, 8), TiffFile.Shorts(257, 8200), TiffFile.Shorts(259, 4), TiffFile.Shorts(262, 0), TiffFile.Longs(273, [.. Enumerable.Repeat((long)strip, 8200)]),
+            TiffFile.Shorts(278, 1), TiffFile.Longs(279, [.. Enumerable.Repeat(4L, 8200)])).Directory(TiffFile.Shorts(256, 8), TiffFile.Shorts(257, 1), TiffFile.Shorts(259, 99)).ToArray();
+
+        Reasons(image, 3).Should().Equal(PdfKeptAttachmentReason.Image, PdfKeptAttachmentReason.PastLimit);
+        Reasons(image, 4).Should().Equal(PdfKeptAttachmentReason.Image, null);
+    }
+
+    [Fact]
+    public void The_strips_of_a_frame_that_gives_no_page_count_where_another_gives_one()
+    {
+        // 16,400 strips that lie nowhere: 4 MB, at 256 bytes each.
+        var tiff = new TiffFile();
+        var strip = tiff.Put(0, 0, 0, 0);
+        var image = tiff.Directory(
+            TiffFile.Shorts(256, 8), TiffFile.Shorts(257, 1), TiffFile.Shorts(259, 4), TiffFile.Shorts(262, 0), TiffFile.Longs(273, strip), TiffFile.Longs(279, 4)).Directory(
+            TiffFile.Shorts(256, 8), TiffFile.Shorts(257, 16_400), TiffFile.Shorts(259, 4), TiffFile.Shorts(262, 0), TiffFile.Longs(273, new long[16_400]),
+            TiffFile.Shorts(278, 1), TiffFile.Longs(279, [.. Enumerable.Repeat(4L, 16_400)])).ToArray();
+
+        Reasons(image, 5).Should().Equal(null, PdfKeptAttachmentReason.PastLimit);
+        Reasons(image, 6).Should().AllSatisfy(reason => reason.Should().BeNull());
+    }
+
+    /// <summary>A TIFF of a frame of 65 strips of 64 KiB that lie over one another, and of one more of <paramref name="second"/> where given.</summary>
+    private static byte[] Overlapping(int compression, int order, params (int Tag, int Type, long[] Values)[] second)
+    {
+        var tiff = new TiffFile();
+        var data = tiff.Put([0x80, .. new byte[65_535]]);
+        _ = tiff.Directory(
+            TiffFile.Shorts(256, 8), TiffFile.Shorts(257, 65), TiffFile.Shorts(258, 8), TiffFile.Shorts(259, compression), TiffFile.Shorts(262, 1), TiffFile.Shorts(266, order),
+            TiffFile.Longs(273, [.. Enumerable.Range(0, 65).Select(i => (long)data + (i * 2))]), TiffFile.Shorts(278, 1),
+            TiffFile.Longs(279, [.. Enumerable.Range(0, 65).Select(i => 65_536L - (i * 2))]));
+
+        return second.Length == 0 ? tiff.ToArray()
+            : tiff.Directory([TiffFile.Shorts(256, 8), TiffFile.Shorts(257, 1), TiffFile.Shorts(258, 8), TiffFile.Shorts(262, 1), .. second]).ToArray();
+    }
+
+    private static IEnumerable<PdfKeptAttachmentReason?> Reasons(byte[] image, int members)
+    {
+        using var document = Open(new PortfolioFile().Stored("a.tif", image).Stored("b.pdf", One));
+        using var plan = new PdfUnpacker(options => options.MakeImagePages().CapMembers(members)).Analyze(document, cancellationToken: Token);
+        return [.. plan.Members.Select(member => (member.Outcome as PdfKeptAttachment)?.Reason)];
     }
 
     [Fact]
@@ -573,10 +818,21 @@ public sealed class UnpackerTests
         var profile = ImageFiles.Icc("RGB", length: 2 << 20);
         var profiled = PngFiles.File(2, 2, 8, 2, new byte[12], false, PngFiles.Chunk("iCCP", [.. "p\0\0"u8, .. PortfolioFile.Deflate(profile)]));
 
+        // Four MiB of samples of 16 bits, their least significant byte first, which the save decodes.
+        var tiff = new TiffFile(little: true);
+        var samples = PortfolioFile.Deflate(new byte[4 << 20]);
+        var wide = tiff.Directory(
+            TiffFile.Shorts(256, 1024), TiffFile.Shorts(257, 2048), TiffFile.Shorts(258, 16), TiffFile.Shorts(259, 8), TiffFile.Shorts(262, 1),
+            TiffFile.Longs(273, tiff.Put(samples)), TiffFile.Longs(279, samples.Length)).ToArray();
+
         Unpacked(blended, 4).Should().Be((0, 2), "it is refused once it is open, and at once from then on");
         Unpacked(blended, 5).Should().Be((1, 1));
         Unpacked(blended, 9).Should().Be((1, 1));
         Unpacked(blended, 10).Should().Be((2, 0));
+        Unpacked(wide, 4).Should().Be((0, 2));
+        Unpacked(wide, 5).Should().Be((1, 1));
+        Unpacked(wide, 9).Should().Be((1, 1));
+        Unpacked(wide, 10).Should().Be((2, 0));
         Unpacked(profiled, 2).Should().Be((0, 2));
         Unpacked(profiled, 3).Should().Be((1, 1));
 
@@ -972,6 +1228,44 @@ public sealed class UnpackerTests
     }
 
     // ---- Nested portfolios ----
+
+    [Theory]
+    [InlineData(false, 2000)]
+    [InlineData(true, 600)]
+    public void Portfolios_nested_to_any_depth_the_caller_allows_are_walked_without_the_stack(bool deflated, int depth)
+    {
+        // A stack of 256 KB, which a call or two a level would overflow: that cannot be caught.
+        Exception? failure = null;
+        var file = PortfolioFile.Pages(100);
+
+        for (var level = 0; level < depth; level++)
+        {
+            var portfolio = new PortfolioFile { Covers = [] };
+            file = (deflated ? portfolio.Deflated("a.pdf", file) : portfolio.Stored("a.pdf", file)).Build();
+        }
+
+        var thread = new Thread(
+            () =>
+            {
+                try
+                {
+                    using var document = Open(new PortfolioFile { Covers = [] }.Stored("a.pdf", file));
+                    var (volume, _, plan) = Unpack(document, options => options.CapNestingDepth(depth));
+                    plan.Dispose();
+                    using var written = volume;
+                    Widths(written).Should().Equal(100);
+                }
+                catch (Exception exception)
+                {
+                    failure = exception;
+                }
+            },
+            256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        failure.Should().BeNull();
+    }
 
     [Theory]
     [InlineData(false)]

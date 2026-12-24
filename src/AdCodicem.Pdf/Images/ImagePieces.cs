@@ -1,5 +1,4 @@
 using AdCodicem.Pdf.Diagnostics;
-using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Images;
 
@@ -7,8 +6,9 @@ namespace AdCodicem.Pdf.Images;
 /// The data of one stream made of an image file, as the stretches of the file it lies in, one after another, and the few bytes
 /// written in place of the file's: nothing of the data itself is held.
 /// </summary>
-/// <param name="guard">The guards the image is read under: <see cref="PdfLimit.ImagePieces"/> bounds the pieces.</param>
-internal sealed class ImagePieces(PdfLimitGuard guard)
+/// <param name="budget">What the pieces of the whole image file are counted against.</param>
+/// <param name="paid">How many of the first pieces were counted already.</param>
+internal sealed class ImagePieces(ImagePieceBudget budget, int paid = 0)
 {
     private readonly List<(long Offset, long Length)> _pieces = [];
     private readonly List<byte[]> _written = [];
@@ -32,7 +32,7 @@ internal sealed class ImagePieces(PdfLimitGuard guard)
     }
 
     /// <summary>Adds the <paramref name="length"/> bytes of the file at <paramref name="offset"/>, joined to the piece before where they follow it.</summary>
-    /// <exception cref="PdfLimitExceededException">The pieces pass the guard.</exception>
+    /// <exception cref="PdfLimitExceededException">The pieces of the file pass the guard.</exception>
     public void Add(long offset, long length)
     {
         if (length <= 0)
@@ -51,7 +51,7 @@ internal sealed class ImagePieces(PdfLimitGuard guard)
     }
 
     /// <summary>Adds bytes the file does not hold.</summary>
-    /// <exception cref="PdfLimitExceededException">The pieces pass the guard.</exception>
+    /// <exception cref="PdfLimitExceededException">The pieces of the file pass the guard.</exception>
     public void Write(byte[] bytes)
     {
         _written.Add(bytes);
@@ -60,9 +60,9 @@ internal sealed class ImagePieces(PdfLimitGuard guard)
 
     private void Append(long offset, long length)
     {
-        if (_pieces.Count >= guard.Bound(PdfLimit.ImagePieces))
+        if (_pieces.Count >= paid)
         {
-            throw guard.Refusal(PdfLimit.ImagePieces, $"An image's data lies in more than {CountText.Of(guard.Bound(PdfLimit.ImagePieces), "piece", "pieces")} of its file.");
+            budget.Take(1);
         }
 
         _pieces.Add((offset, length));

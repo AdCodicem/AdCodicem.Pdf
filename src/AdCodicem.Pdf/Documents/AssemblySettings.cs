@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Metadata;
+using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -44,6 +45,30 @@ internal sealed record AssemblySettings
     /// default; false copies each part's objects as its own.
     /// </summary>
     public bool Deduplicate { get; init; } = true;
+
+    /// <summary>
+    /// Gets a value indicating whether the parts' document-level files are carried (<see cref="AttachmentsMerge"/>): true by
+    /// default; false leaves them out, as a split does of the parts its options say, and a page's own files still follow it.
+    /// </summary>
+    public bool DocumentAttachments { get; init; } = true;
+
+    /// <summary>
+    /// Gets what the copies of one document's pages read of the whole of it, for the next to take, where the write is of one part
+    /// and another of the same document, unchanged, follows; null to read it for this write alone.
+    /// </summary>
+    public DocumentReads? Reads { get; init; }
+
+    /// <summary>
+    /// Gets where the destinations of pages other parts of a split hold lead, and those the part is to hold for them; null for
+    /// a copy that is no part of a split, or of one that drops them.
+    /// </summary>
+    public CrossPartTargets.View? CrossPart { get; init; }
+
+    /// <summary>
+    /// Gets the outline's items the part of a split by bookmark carries, each with those below it, in order, an item whose
+    /// page another part holds kept for <see cref="CrossPart"/> to lead; null to carry what lands on the pages copied.
+    /// </summary>
+    public OutlineItems? OutlineItems { get; init; }
 
     /// <summary>Gets the viewer preferences that replace the base's, each one set; null to keep the base's as they are.</summary>
     public PdfViewerPreferences? ViewerPreferences { get; init; }

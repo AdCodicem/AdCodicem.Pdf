@@ -206,7 +206,12 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         // The objects that are no field and where the annotations lie are the document's: read at its first part, shared.
         if (!_shared.TryGetValue(part.Origin, out var shared))
         {
-            shared = new Shared(document, raw!);
+            shared = settings.Reads?.Form ?? new Shared(document, raw!);
+
+            if (settings.Reads is { } reads)
+            {
+                reads.Form = shared;
+            }
 
             if (several)
             {
@@ -401,7 +406,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         var (appearance, alignment) = (defaults.Appearance, defaults.Alignment);
         var copier = part.Copier;
         var appearances = new Dictionary<PdfObjectId, PdfObject?>();
-        var chain = new Chain(tree, copier, part.Buffer, fonts, new Inherited(null, 0, null, null, null, defaults.Own, defaults.OwnAlignment?.Value ?? 0));
+        var chain = new Chain(tree, copier, part.Buffer, fonts, new Inherited(Appearance: defaults.Own, Alignment: defaults.OwnAlignment?.Value ?? 0));
         var triggers = new Triggers();
 
         // The joined widgets whose field triggers were taken from them, by node.
@@ -1513,7 +1518,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         {
             part.Appearance = appearance;
             part.Alignment = alignment;
-            return new FormDefaults(null, null, appearance, alignment);
+            return new FormDefaults(Own: appearance, OwnAlignment: alignment);
         }
 
         var down = appearance is not null && (_base!.Appearance is not { } written || !appearance.Bytes.Span.SequenceEqual(written.Bytes.Span))
@@ -1601,7 +1606,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
         if (!field)
         {
-            return new Inheritance(appearance, alignment, null);
+            return new Inheritance(appearance, alignment);
         }
 
         var own = NodeOf(part.Copier, node);
@@ -1885,7 +1890,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         name.Length <= FormFieldTree.QuotedCharacters ? $"“{name}”" : $"“…{name.AsSpan(name.Length - FormFieldTree.QuotedCharacters)}”";
 
     /// <summary>What the parts of one document share: what is no field, its pages' indexes and its annotations' places.</summary>
-    private sealed class Shared
+    internal sealed class Shared
     {
         public Shared(PdfDocument document, PdfObject form) => Excluded = FormFieldTree.Excluded(document, form, Pages);
 
@@ -1906,7 +1911,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     /// the tree's nodes hold. Arrays and pages are kept apart: a page's <c>/Annots</c> that names another page holds no
     /// array, and leaves that page to be read. Numbers only, the same in every instance of the document.
     /// </summary>
-    private sealed class Placements
+    internal sealed class Placements
     {
         private readonly int[] _at;
 
@@ -2054,7 +2059,8 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     /// The default appearance string and alignment a part's topmost fields take, where they differ from the output's — null
     /// otherwise —, and the part's own, its <c>/DA</c> rewritten for the fonts renamed.
     /// </summary>
-    private readonly record struct FormDefaults(PdfString? Appearance, PdfObject? Alignment, PdfString? Own, PdfInteger? OwnAlignment);
+    private readonly record struct FormDefaults(
+        PdfString? Appearance = null, PdfObject? Alignment = null, PdfString? Own = null, PdfInteger? OwnAlignment = null);
 
     /// <summary>What a node resolves of the attributes a field inherits from those above it, the form's defaults last.</summary>
     /// <param name="Type">The field type, <c>/FT</c>; null for none.</param>
@@ -2065,10 +2071,16 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     /// <param name="Appearance">The default appearance string, <c>/DA</c>, rewritten for the fonts renamed.</param>
     /// <param name="Alignment">The alignment, <c>/Q</c>; 0 for none.</param>
     private readonly record struct Inherited(
-        PdfName? Type, long Flags, PdfObject? Value, PdfObject? Default, long? Length, PdfString? Appearance, long Alignment);
+        PdfName? Type = null,
+        long Flags = 0,
+        PdfObject? Value = null,
+        PdfObject? Default = null,
+        long? Length = null,
+        PdfString? Appearance = null,
+        long Alignment = 0);
 
     /// <summary>What a node a join moved takes so that it resolves as in its own part: its <c>/DA</c>, its <c>/Q</c>, and its field's other attributes.</summary>
-    private readonly record struct Inheritance(PdfObject? Appearance, PdfObject? Alignment, List<(PdfName Key, PdfObject Value)>? Field);
+    private readonly record struct Inheritance(PdfObject? Appearance, PdfObject? Alignment, List<(PdfName Key, PdfObject Value)>? Field = null);
 
     /// <summary>
     /// The additional actions of a part's widgets merged with their fields, parted when the widget and the field are: the

@@ -20,20 +20,20 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
     private const int MaxFileNameBytes = 240;
 
     private static readonly ToolOption Output =
-        new("--output", "-o", "OUT", "add, remove: the file to write, which may be FILE; extract: the directory to write the files in.");
-    private static readonly ToolOption Key = new("--key", null, "KEY", "add: the key of the file in the document; its name by default.");
-    private static readonly ToolOption Rename = new("--rename", null, null, "add: take the first free key, as name~2, where the key is taken.");
+        new("--output", "add, remove: the file to write, which may be FILE; extract: the directory to write the files in.", "OUT", "-o");
+    private static readonly ToolOption Key = new("--key", "add: the key of the file in the document; its name by default.", "KEY");
+    private static readonly ToolOption Rename = new("--rename", "add: take the first free key, as name~2, where the key is taken.");
     private static readonly ToolOption Mime =
-        new("--mime", null, "TYPE", "add: the media type of the file, as text/xml, which a document claiming PDF/A-3 or PDF/A-4 asks for.");
-    private static readonly ToolOption Description = new("--description", null, "TEXT", "add: a description of the file.") { TakesEmpty = true };
+        new("--mime", "add: the media type of the file, as text/xml, which a document claiming PDF/A-3 or PDF/A-4 asks for.", "TYPE");
+    private static readonly ToolOption Description = new("--description", "add: a description of the file.", "TEXT") { TakesEmpty = true };
     private static readonly ToolOption Relationship =
-        new("--relationship", null, "NAME", "add: associate the file, as Source, Data, Alternative, Supplement or Unspecified.");
-    private static readonly ToolOption Page = new("--page", null, "N", "add: attach the files to page N rather than to the document.");
+        new("--relationship", "add: associate the file, as Source, Data, Alternative, Supplement or Unspecified.", "NAME");
+    private static readonly ToolOption Page = new("--page", "add: attach the files to page N rather than to the document.", "N");
     private static readonly ToolOption PdfA =
-        new("--pdfa", null, null, "add: vouch that the files are PDF/A themselves, which a document claiming PDF/A-2 or PDF/A-4 asks.");
-    private static readonly ToolOption Incremental = new("--incremental", null, null, "add, remove: save as an incremental update, which leaves the signed revisions as they are.");
+        new("--pdfa", "add: vouch that the files are PDF/A themselves, which a document claiming PDF/A-2 or PDF/A-4 asks.");
+    private static readonly ToolOption Incremental = new("--incremental", "add, remove: save as an incremental update, which leaves the signed revisions as they are.");
     private static readonly ToolOption AllowInvalidating =
-        new("--allow-invalidating-signatures", null, null, "add, remove: write the edit even where it voids a signature.");
+        new("--allow-invalidating-signatures", "add, remove: write the edit even where it voids a signature.");
 
     private static readonly ToolOption[] AddOptions = [Key, Rename, Mime, Description, Relationship, Page, PdfA];
 

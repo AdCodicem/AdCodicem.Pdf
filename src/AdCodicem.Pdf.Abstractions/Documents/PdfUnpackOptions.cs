@@ -79,9 +79,11 @@ public sealed record PdfUnpackOptions
     /// </summary>
     /// <remarks>
     /// A file that several members share counts, once it was unpacked for one of them, for each of its pages, or for each 128
-    /// entries its objects hold, or each 512 of its objects, where that is more; an image, for each 64 KiB of its file.
-    /// An image whose samples, or whose color profile, are decoded to make its page counts for each MiB of them more, each time
-    /// it is made one, and once where it was decoded and then refused. Each 4,096 characters of a bookmark's title, or
+    /// entries its objects hold, or each 512 of its objects, where that is more; an image, for each 64 KiB of its
+    /// file. An image whose samples, or whose color profile, are decoded to make its page counts for each MiB of them more, each time
+    /// it is made one. A TIFF file counts too, each time, for each 32 of its pages and of what is reported of them, and for each
+    /// 64 KiB of what draws its strips or tiles, and of the bytes several of them share. An image
+    /// refused counts once for each MiB that was read of it again or decoded, a strip for 256 bytes at least. Each 4,096 characters of a bookmark's title, or
     /// of the fields, folders and values of a nested portfolio, count for a member more, as do each of its signature fields and
     /// each 512 of its objects.
     /// </remarks>

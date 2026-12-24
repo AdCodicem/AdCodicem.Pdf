@@ -258,7 +258,7 @@ internal static class PageTreeRepair
                 {
                     if (data > 0)
                     {
-                        losses.Add(DataLoss(reference.Id.Number, data, null));
+                        losses.Add(DataLoss(reference.Id.Number, data));
                     }
 
                     stack.Push(Open(document, reference, kid, arraysListed, arraysOpened, losses, ref position));
@@ -337,8 +337,7 @@ internal static class PageTreeRepair
                         losses.Add(new PdfRepairLoss(
                             PdfRepairLossKind.Page,
                             Invariant($"Page tree node {reference.Id.Number} names as its /Kids array {array}, which the tree lists already: its {again} {(again == 1 ? "page" : "pages")}, counted again from page {Saturated(position, 1)} of the damaged tree, are left out under it."),
-                            null,
-                            PdfPageIndex.From(PageOf(position))));
+                            pageIndex: PdfPageIndex.From(PageOf(position))));
                         position = Saturated(position, again);
                     }
 
@@ -355,11 +354,10 @@ internal static class PageTreeRepair
     }
 
     /// <summary>The loss of the data object <paramref name="number"/>, a kid written as a stream, gives up.</summary>
-    private static PdfRepairLoss DataLoss(int number, long data, long? page) => new(
+    private static PdfRepairLoss DataLoss(int number, long data, long? page = null) => new(
         PdfRepairLossKind.StreamData,
         Invariant($"Object {number}, a {(page is null ? "node" : "page")} of the page tree written as a stream, is written as the dictionary it is: the {data} bytes of data it held, which no reader reads, are dropped."),
-        null,
-        PdfPageIndex.From(PageOf(page)));
+        pageIndex: PdfPageIndex.From(PageOf(page)));
 
     /// <summary>A page index as <see cref="PdfRepairLoss.PageIndex"/> gives it: none past an <see langword="int"/>'s greatest.</summary>
     private static int? PageOf(long? page) => page is { } index && index <= int.MaxValue ? (int)index : null;
@@ -1212,8 +1210,7 @@ internal static class PageTreeRepair
                     count == 1
                         ? Invariant($"Page tree node {Reference.Id.Number} lists under /Kids[{firstKid}] {what}, counted as {counted} of the damaged tree: the tree derived again leaves it out.")
                         : Invariant($"Page tree node {Reference.Id.Number} lists {count} kids, the first under /Kids[{firstKid}], that {what}, counted as {counted} of the damaged tree: the tree derived again leaves them out."),
-                    null,
-                    PdfPageIndex.From(PageOf(firstPage))));
+                    pageIndex: PdfPageIndex.From(PageOf(firstPage))));
             }
         }
     }

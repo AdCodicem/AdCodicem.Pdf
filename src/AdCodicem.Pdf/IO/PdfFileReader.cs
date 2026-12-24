@@ -1601,6 +1601,12 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         _monitor = default;
     }
 
+    /// <summary>
+    /// Gets how many bytes were parsed as objects, since the document was opened: an object the cache let go is counted each
+    /// time it is read. What a split counts (<see cref="DocumentReads"/>), with what was decoded (<see cref="PdfLimitGuard.Decoded"/>).
+    /// </summary>
+    internal long TextRead { get; private set; }
+
     /// <summary>Gets the checks the last operation that ended made, for the tests that cancel at each in turn.</summary>
     internal long LastOperationChecks { get; private set; }
 

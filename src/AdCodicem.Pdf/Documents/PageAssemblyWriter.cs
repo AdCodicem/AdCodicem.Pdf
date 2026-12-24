@@ -286,12 +286,12 @@ internal static class PageAssemblyWriter
     /// <summary>
     /// Finds what the writer needs of part <paramref name="index"/>'s document before its first byte — its signatures, unless
     /// an earlier part of the document found them (<paramref name="form"/>), and those of its <paramref name="pages"/>, through
-    /// what the search of the document reads (<paramref name="reads"/>), its policy checked, and the version it needs —, under
+    /// what the search of the document reads (<paramref name="reads"/>), its policy checked, and the version it needs, unless found before (<paramref name="version"/>) —, under
     /// an operation and a walk of their own.
     /// </summary>
     /// <exception cref="PdfSignatureInvalidationException">The part is certified, or signed, and its policy refuses it.</exception>
     public static (PartSignatures Signatures, VersionNeed Version) Inspect(
-        PdfDocument document, int[] pages, PartSignatures? form, PartSignatures.Reads reads, int index, bool several, AssemblySettings settings, OperationMonitor monitor)
+        PdfDocument document, int[] pages, PartSignatures? form, PartSignatures.Reads reads, int index, bool several, VersionNeed? version, AssemblySettings settings, OperationMonitor monitor)
     {
         var started = 0;
         var walked = 0;
@@ -300,7 +300,7 @@ internal static class PageAssemblyWriter
         try
         {
             Begin(document, monitor.WithoutProgress(), ref started, ref walked);
-            var inspected = (PartSignaturePolicy.Find(document, pages, form, reads, index, several, settings), VersionNeed.Of(document));
+            var inspected = (PartSignaturePolicy.Find(document, pages, form, reads, index, several, settings), version ?? VersionNeed.Of(document));
 
             // A part opened again for each pass does not take its version need again: one a cut read lowered is refused here.
             DocumentRewriter.ThrowIfCut(document.Reader, document.Reader.WalkCutsAtBegin);
@@ -812,7 +812,12 @@ internal static class PageAssemblyWriter
                     sources[p] = sources[p] with { Document = document, Catalog = document.Catalog ?? new PdfDictionary(0) };
                     var list = document.Pages.Listed();
                     var map = new Dictionary<PdfObjectId, PdfObjectId>();
-                    var (all, structural) = Sets(built.Layout, next, p, document, list, sets);
+                    var (all, structural) = built.Settings.Reads?.Sets ?? Sets(built.Layout, next, p, document, list, sets);
+
+                    if (built.Settings.Reads is { } reads)
+                    {
+                        reads.Sets = (all, structural);
+                    }
 
                     for (var i = 0; i < pages.Length; i++)
                     {
@@ -914,6 +919,7 @@ internal static class PageAssemblyWriter
             }
 
             writer.WriteObject(catalogId, built.Catalog, BalancedPageTree.OwnNumbers.Instance, plan.ObjectStreams);
+            built.Settings.Reads?.CountData(profiles.BytesTaken);
             progress.End(written);
         }
         finally

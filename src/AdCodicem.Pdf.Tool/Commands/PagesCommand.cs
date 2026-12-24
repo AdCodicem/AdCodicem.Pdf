@@ -28,14 +28,14 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
 
     private static readonly PdfRectangle A4 = new(0, 0, Math.Round(210 * PointsPerMillimeter, 2), Math.Round(297 * PointsPerMillimeter, 2));
 
-    private static readonly ToolOption Output = new("--output", "-o", "OUT", "The file to write; it may be the input.");
-    private static readonly ToolOption Degrees = new("--degrees", null, "N", "rotate: a multiple of 90, clockwise, negative counterclockwise; 90 by default.");
-    private static readonly ToolOption To = new("--to", null, "N", "move, insert: the page number the pages go before, or one past the last page to put them last.");
-    private static readonly ToolOption From = new("--from", null, "FILE", "insert: the file the pages named come from.");
-    private static readonly ToolOption Size = new("--size", null, "SIZE", "insert-blank: a4, letter, or WIDTHxHEIGHT in points; by default the size of the page it goes before.");
-    private static readonly ToolOption Incremental = new("--incremental", null, null, "Save as an incremental update, which leaves the signed revisions as they are.");
+    private static readonly ToolOption Output = new("--output", "The file to write; it may be the input.", "OUT", "-o");
+    private static readonly ToolOption Degrees = new("--degrees", "rotate: a multiple of 90, clockwise, negative counterclockwise; 90 by default.", "N");
+    private static readonly ToolOption To = new("--to", "move, insert: the page number the pages go before, or one past the last page to put them last.", "N");
+    private static readonly ToolOption From = new("--from", "insert: the file the pages named come from.", "FILE");
+    private static readonly ToolOption Size = new("--size", "insert-blank: a4, letter, or WIDTHxHEIGHT in points; by default the size of the page it goes before.", "SIZE");
+    private static readonly ToolOption Incremental = new("--incremental", "Save as an incremental update, which leaves the signed revisions as they are.");
     private static readonly ToolOption AllowInvalidating =
-        new("--allow-invalidating-signatures", null, null, "Write the edit even where it voids a signature.");
+        new("--allow-invalidating-signatures", "Write the edit even where it voids a signature.");
 
     /// <inheritdoc/>
     public string Name => "pages";

@@ -106,16 +106,18 @@ This is what becomes of a file that is no PDF, one that only contains a PDF — 
 
 ### Make pages of the images
 
-An image among the members stays attached. `MakeImagePages()` makes a page of it instead, under a bookmark as a PDF member's:
+An image among the members stays attached. `MakeImagePages()` makes a page of it instead, or a page for
+each frame of a TIFF file, under a bookmark as a PDF member's:
 
 ```csharp
 var unpacker = new PdfUnpacker(options => options.MakeImagePages());
 ```
 
 The page is the one [an image part](images-to-pdf.md) gives by default: the image's own data, at its size, up to an A4 sheet.
-A PNG whose pixels must be encoded again, being interlaced or partly transparent, counts for its size toward the
-[bound on members](#unpack-untrusted-portfolios). An image of a format no page is made of, or whose headers are damaged,
-stays attached and is reported.
+An image whose pixels must be encoded again — a PNG interlaced or partly transparent, a TIFF that is not compressed —
+counts for its size toward the [bound on members](#unpack-untrusted-portfolios). An image of a format no page is made of, or whose headers are damaged,
+stays attached and is reported. A TIFF file some of whose frames do not read gives the pages of the others, and the report
+says what is lost, under `image.data-truncated`.
 
 ### Decide what becomes of signed members
 

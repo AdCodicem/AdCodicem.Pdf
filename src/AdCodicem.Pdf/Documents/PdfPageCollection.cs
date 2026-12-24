@@ -367,7 +367,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         foreach (var finding in image.Findings)
         {
-            _document.Report(new PdfOperationEntry(finding.Code, finding.Message, (PdfPageIndex)(index + finding.Frame), Part: 1));
+            _document.Report(new PdfOperationEntry(finding.Code, finding.Message, (PdfPageIndex)(index + (finding.Frame ?? 0)), Part: 1));
         }
     }
 

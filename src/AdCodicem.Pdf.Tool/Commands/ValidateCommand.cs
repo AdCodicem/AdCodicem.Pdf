@@ -5,8 +5,8 @@ namespace AdCodicem.Pdf.Cli;
 /// <summary><c>adpdf validate FILE</c>: M02's report, as text or as the validation report's JSON.</summary>
 internal sealed class ValidateCommand(IDocumentOpener opener) : IToolCommand
 {
-    private static readonly ToolOption Profile = new("--profile", null, "NAME", "The profile to validate against: structural (the default).");
-    private static readonly ToolOption NoContent = new("--no-content", null, null, "Leave out the content rules, which decode the streams: objects are read, nothing more.");
+    private static readonly ToolOption Profile = new("--profile", "The profile to validate against: structural (the default).", "NAME");
+    private static readonly ToolOption NoContent = new("--no-content", "Leave out the content rules, which decode the streams: objects are read, nothing more.");
 
     /// <inheritdoc/>
     public string Name => "validate";

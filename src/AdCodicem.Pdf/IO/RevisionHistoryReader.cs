@@ -313,7 +313,15 @@ internal static class RevisionHistoryReader
                         owners[stream] = current;
                     }
 
-                    current.NameStream(record.ReadAs is { IsHybridStream: true } named ? named : null);
+                    if (record.ReadAs is { IsHybridStream: true } named)
+                    {
+                        current.NameStream(named);
+                    }
+                    else
+                    {
+                        current.NameUnreadStream();
+                    }
+
                     continue;
                 }
 
@@ -331,7 +339,7 @@ internal static class RevisionHistoryReader
                 }
                 else
                 {
-                    current.NameStream(null);
+                    current.NameUnreadStream();
                 }
 
                 continue;
@@ -852,15 +860,18 @@ internal static class RevisionHistoryReader
             _sections.Add(new PdfXRefSection(record.Offset + record.Padding, record.Kind == XRefSectionKind.Stream ? PdfXRefSectionKind.Stream : PdfXRefSectionKind.Table));
         }
 
-        /// <summary>Makes the newest table added a hybrid one, naming <paramref name="stream"/>, or a stream not read.</summary>
+        /// <summary>Makes the newest table added a hybrid one, naming <paramref name="stream"/>.</summary>
         /// <remarks>
         /// The chain records an <c>/XRefStm</c> right after the table whose trailer gives it — never after a stream, nor after a
         /// section missing, which has no trailer —: the newest section added is that table.
         /// </remarks>
-        public void NameStream(XRefSectionRecord? stream)
+        public void NameStream(XRefSectionRecord stream)
         {
             var table = _sections[^1];
-            _sections[^1] = table with { Kind = PdfXRefSectionKind.HybridTable, StreamOffset = stream is null ? table.StreamOffset : stream.Offset + stream.Padding };
+            _sections[^1] = table with { Kind = PdfXRefSectionKind.HybridTable, StreamOffset = stream.Offset + stream.Padding };
         }
+
+        /// <summary>Makes the newest table added a hybrid one, as <see cref="NameStream"/> does, naming a stream not read.</summary>
+        public void NameUnreadStream() => _sections[^1] = _sections[^1] with { Kind = PdfXRefSectionKind.HybridTable };
     }
 }

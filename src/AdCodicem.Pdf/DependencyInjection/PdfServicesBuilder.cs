@@ -75,6 +75,17 @@ public sealed class PdfServicesBuilder
         return this;
     }
 
+    /// <summary>Changes the options of the registered <see cref="IPdfSplitter"/>.</summary>
+    /// <param name="configure">Changes the options, from the options so far.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
+    public PdfServicesBuilder ConfigureSplitter(Action<PdfSplitOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        PdfServiceRegistration.AddStep<PdfSplitOptions>(Services, options => PdfSplitOptionsBuilder.Apply(options, configure));
+        return this;
+    }
+
     /// <summary>Changes the options of the registered <see cref="IPdfUnpacker"/>.</summary>
     /// <param name="configure">Changes the options, from the options so far.</param>
     /// <returns>This builder, to chain another call.</returns>

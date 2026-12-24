@@ -39,7 +39,7 @@ internal sealed class JpegContainer
     private const int JfifLength = 18;
 
     private readonly ImageCursor _cursor;
-    private readonly PdfLimitGuard _guard;
+    private readonly ImagePieceBudget _budget;
     private readonly bool _strip;
     private readonly ImagePieces _data;
     private readonly (long Offset, int Length)[] _profile = new (long, int)[256];
@@ -63,12 +63,12 @@ internal sealed class JpegContainer
     /// <summary>Where the stretch of the file kept, not yet among the pieces, starts.</summary>
     private long _kept;
 
-    private JpegContainer(ImageCursor cursor, PdfLimitGuard guard, bool strip)
+    private JpegContainer(ImageCursor cursor, ImagePieceBudget budget, bool strip)
     {
         _cursor = cursor;
-        _guard = guard;
+        _budget = budget;
         _strip = strip;
-        _data = new ImagePieces(guard);
+        _data = new ImagePieces(budget);
     }
 
     /// <summary>Tells a JPEG file by its first three bytes.</summary>
@@ -76,14 +76,14 @@ internal sealed class JpegContainer
 
     /// <summary>Reads the file <paramref name="cursor"/> walks.</summary>
     /// <param name="cursor">The file.</param>
-    /// <param name="guard">The guards it is read under.</param>
+    /// <param name="budget">What its pieces are counted against.</param>
     /// <param name="strip">Whether its metadata is left out of the image's data.</param>
     /// <param name="findings">Where what the page takes otherwise than the file says goes.</param>
     /// <returns>The file's one frame.</returns>
     /// <exception cref="PdfImageException">The headers are damaged, or the coding is one <c>DCTDecode</c> does not decode.</exception>
-    public static ImageFrame Read(ImageCursor cursor, PdfLimitGuard guard, bool strip, List<ImageFinding> findings)
+    public static ImageFrame Read(ImageCursor cursor, ImagePieceBudget budget, bool strip, List<ImageFinding> findings)
     {
-        var container = new JpegContainer(cursor, guard, strip);
+        var container = new JpegContainer(cursor, budget, strip);
         container.Walk();
         return container.Frame(findings);
     }
@@ -445,12 +445,11 @@ internal sealed class JpegContainer
         {
             Width = _width,
             Height = _height,
-            Data = _data,
             Filter = "DCTDecode",
 
             // Components named R, G and B in a file with neither marker are RGB, as the decoders in use take them, where
             // DCTDecode takes three components for a transformed color unless told.
-            DecodeParms = _namedRgb && !_jfif && !_adobe ? "<</ColorTransform 0>>" : null,
+            Tiles = ImageTile.Whole(_width, _height, _data, _namedRgb && !_jfif && !_adobe ? "<</ColorTransform 0>>" : null),
             BitsPerComponent = 8,
             ColorSpace = _components switch { 1 => "DeviceGray", 3 => "DeviceRGB", _ => "DeviceCMYK" },
             Profile = Profile(findings),
@@ -476,7 +475,7 @@ internal sealed class JpegContainer
 
         if (!_profileBroken)
         {
-            var data = new ImagePieces(_guard);
+            var data = new ImagePieces(_budget);
             var whole = true;
 
             for (var i = 1; i <= _profileCount; i++)

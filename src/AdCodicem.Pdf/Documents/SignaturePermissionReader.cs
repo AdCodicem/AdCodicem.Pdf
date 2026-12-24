@@ -346,7 +346,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
     /// An access permission as written: 1 to 3; <paramref name="absent"/> when absent or null, a null object being an absent
     /// entry (ISO 32000-2, 7.3.9); 1 when anything else.
     /// </summary>
-    private static int? ReadLevel(PdfObject? value, int? absent) => value switch
+    private static int? ReadLevel(PdfObject? value, int? absent = null) => value switch
     {
         null or PdfNull => absent,
         PdfInteger { Value: >= 1 and <= 3 } integer => (int)integer.Value,
@@ -385,7 +385,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
         var action = Include.Equals(name) ? PdfFieldLockAction.Include
             : Exclude.Equals(name) ? PdfFieldLockAction.Exclude
             : PdfFieldLockAction.All;
-        var permission = written ? ReadLevel(dictionary?.Get(Permission), absent: null) : null;
+        var permission = written ? ReadLevel(dictionary?.Get(Permission)) : null;
         var names = action == PdfFieldLockAction.All ? default : NamesOf(dictionary!.GetRaw(Fields));
 
         // Under /Exclude a name left out of the list locks one field more than the file says, which errs strict.

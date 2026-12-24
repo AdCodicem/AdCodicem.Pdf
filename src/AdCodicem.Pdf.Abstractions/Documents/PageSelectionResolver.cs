@@ -3,8 +3,8 @@ using System.Globalization;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// Finds the pages a <see cref="PdfPageSelection"/> names in a document. Memory follows the document's page count, whatever the
-/// items repeat; time, the pages the items name, each label looked for once.
+/// Finds the pages a <see cref="PdfPageSelection"/> names in a document. Memory follows the document's page count, and
+/// its bookmarks where one is named, whatever the items repeat; time, the pages the items name, each label and each bookmark looked for once.
 /// </summary>
 internal static class PageSelectionResolver
 {
@@ -15,11 +15,12 @@ internal static class PageSelectionResolver
     /// <param name="parameter">The parameter a refusal names.</param>
     /// <param name="repeated">The first of the pages given that is named again, or null.</param>
     /// <exception cref="ArgumentOutOfRangeException">An item names a page the document does not have.</exception>
-    /// <exception cref="ArgumentException">An item names a label no page shows.</exception>
+    /// <exception cref="ArgumentException">An item names a label no page shows, or a bookmark the outline lacks or that leads to no page.</exception>
     public static int[] Resolve(PdfPageSelectionItem[] items, IPdfDocument document, string who, string parameter, out int? repeated)
     {
         var count = document.Pages.Count;
         var labeled = Labeled(items, document);
+        var outline = PageSelectionOutline.Of(items, document);
 
         // The pages in the order they are named, and where each stands among them, from 1; 0 for a page not named, or taken out:
         // what is left of it before is passed over, and dropped once such leftovers are as many as the pages.
@@ -29,7 +30,7 @@ internal static class PageSelectionResolver
 
         foreach (var item in items)
         {
-            if (Bounds(item, count, labeled, who, parameter) is not var (first, last))
+            if (Bounds(item, count, labeled, outline, who, parameter) is not var (first, last))
             {
                 continue;
             }
@@ -115,7 +116,7 @@ internal static class PageSelectionResolver
     }
 
     /// <summary>Gives the first and the last page <paramref name="item"/> names, before its parity; null for an empty range.</summary>
-    private static (int First, int Last)? Bounds(PdfPageSelectionItem item, int count, Dictionary<string, List<int>>? labeled, string who, string parameter)
+    private static (int First, int Last)? Bounds(PdfPageSelectionItem item, int count, Dictionary<string, List<int>>? labeled, PageSelectionOutline? outline, string who, string parameter)
     {
         switch (item.Target)
         {
@@ -132,6 +133,10 @@ internal static class PageSelectionResolver
                 var next = ends.BinarySearch(first);
                 next = next < 0 ? ~next : next;
                 return (first, ends[next < ends.Count ? next : 0]);
+
+            case PageSelectionTarget.Outline:
+                var pages = outline!.Pages(item.Name!, count, out var fault);
+                return fault is null ? pages : throw new ArgumentException(Text($"{who} names the bookmark '{item.Name}', {fault}."), parameter);
 
             case PageSelectionTarget.Range:
                 var (start, end) = (Offset(item.First, count), Offset(item.Last, count));

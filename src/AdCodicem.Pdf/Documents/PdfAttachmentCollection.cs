@@ -940,7 +940,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             not > 0 => ConformanceClaims.None,
             4 when whole && XmpPacketReader.Read(bytes.Span, out _) is { } packet && ConformanceClaims.Of(packet) is { PdfAPart: 4 } read =>
                 new ConformanceClaims(4, read.PdfAConformance is "E" or "F" ? read.PdfAConformance : null, 0),
-            var part => new ConformanceClaims(part, null, 0),
+            var part => new ConformanceClaims(part),
         };
         _claimed = (key, claims);
         return claims;
@@ -1427,7 +1427,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 if (value.Resolve() is PdfDictionary specification)
                 {
                     _ = keyed.Add(value, specification);
-                    Add(value, specification, PdfAttachmentLevel.Document, null, null, key, associated.Contains(value, specification), place);
+                    Add(value, specification, PdfAttachmentLevel.Document, associated.Contains(value, specification), place, key: key);
                 }
             }
 
@@ -1435,7 +1435,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             {
                 if (!keyed.Contains(value, specification))
                 {
-                    Add(value, specification, PdfAttachmentLevel.Document, null, null, null, associated: true, place, position);
+                    Add(value, specification, PdfAttachmentLevel.Document, associated: true, place, position);
                 }
             }
         }
@@ -1446,7 +1446,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
 
             foreach (var (value, specification, position) in Entries(page.Dictionary.GetRaw(AF)))
             {
-                Add(value, specification, PdfAttachmentLevel.Page, page.Index, null, null, associated: true, place, position);
+                Add(value, specification, PdfAttachmentLevel.Page, associated: true, place, position, page.Index);
             }
 
             if (Walked(page.Dictionary.GetRaw(Annots)) is not { } annotations)
@@ -1472,14 +1472,14 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 if (annotation.GetName(PdfName.Subtype) == FileAttachment && annotation.GetRaw(FS) is { } fileRaw
                     && fileRaw.Resolve() is PdfDictionary file)
                 {
-                    Add(fileRaw, file, PdfAttachmentLevel.Page, page.Index, annotationId, null, associated: false, new Place(id, i));
+                    Add(fileRaw, file, PdfAttachmentLevel.Page, associated: false, new Place(id, i), page: page.Index, annotation: annotationId);
                 }
 
                 var held = annotationId is { } target ? new Place(target) : new Place(id, i);
 
                 foreach (var (value, specification, position) in Entries(annotation.GetRaw(AF)))
                 {
-                    Add(value, specification, PdfAttachmentLevel.Annotation, page.Index, annotationId, null, associated: true, held, position);
+                    Add(value, specification, PdfAttachmentLevel.Annotation, associated: true, held, position, page.Index, annotationId);
                 }
             }
         }
@@ -1521,12 +1521,12 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             PdfObject value,
             PdfDictionary specification,
             PdfAttachmentLevel level,
-            PdfPageIndex? page,
-            PdfObjectId? annotation,
-            PdfString? key,
             bool associated,
             Place place,
-            int position = -1)
+            int position = -1,
+            PdfPageIndex? page = null,
+            PdfObjectId? annotation = null,
+            PdfString? key = null)
         {
             var stream = Content(specification);
             var parameters = stream?.Dictionary.GetDictionary(Params);

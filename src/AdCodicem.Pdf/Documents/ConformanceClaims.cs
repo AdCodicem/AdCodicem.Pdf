@@ -10,13 +10,13 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="PdfAPart">The <c>pdfaid:part</c> claimed, 0 for none.</param>
 /// <param name="PdfAConformance">The <c>pdfaid:conformance</c>, upper case — <c>A</c>, <c>B</c>, <c>U</c> —, or null where none is given.</param>
 /// <param name="PdfUAPart">The <c>pdfuaid:part</c> claimed, 0 for none.</param>
-internal sealed record ConformanceClaims(int PdfAPart, string? PdfAConformance, int PdfUAPart)
+internal sealed record ConformanceClaims(int PdfAPart = 0, string? PdfAConformance = null, int PdfUAPart = 0)
 {
     /// <summary>The longest <c>pdfaid:conformance</c> kept: PDF/A's levels are one letter each (ISO 19005-1 to 4).</summary>
     internal const int MaxConformanceLength = 16;
 
     /// <summary>Gets the claims of a document that makes none.</summary>
-    public static ConformanceClaims None { get; } = new(0, null, 0);
+    public static ConformanceClaims None { get; } = new();
 
     /// <summary>Gets the PDF/A claim as a person reads it — <c>PDF/A-2a</c> —, or null.</summary>
     public string? PdfA => PdfAPart > 0 ? string.Create(CultureInfo.InvariantCulture, $"PDF/A-{PdfAPart}{PdfAConformance?.ToLowerInvariant()}") : null;

@@ -22,6 +22,13 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentOutOfRangeException>(() => PdfAssemblyOptions.CreateBuilder().CollateParts(0), "groupSize");
         Refuses<ArgumentNullException>(() => PdfAssemblyOptions.CreateBuilder().LabelPages(null!), "labels");
         Refuses<ArgumentException>(() => PdfAssemblyOptions.CreateBuilder().CarryXmp(default), "packet");
+        Refuses<ArgumentException>(() => PdfSplitOptions.CreateBuilder().SplitByRanges(ReadOnlySpan<string>.Empty), "selections");
+        Refuses<ArgumentException>(() => PdfSplitOptions.CreateBuilder().SplitByRanges(ReadOnlySpan<PdfPageSelection>.Empty), "selections");
+        Refuses<ArgumentNullException>(() => PdfSplitOptions.CreateBuilder().SplitByRanges("1", null!), "selections");
+        Refuses<ArgumentNullException>(() => PdfSplitOptions.CreateBuilder().SplitByRanges(PdfPageSelection.Parse("1"), null!), "selections");
+        Refuses<ArgumentOutOfRangeException>(() => PdfSplitOptions.CreateBuilder().SplitByPageCount(0), "pagesPerPart");
+        Refuses<ArgumentException>(() => PdfSplitOptions.CreateBuilder().NameFiles("{name}"), "FileNames");
+        Refuses<ArgumentException>(() => PdfSplitOptions.CreateBuilder().SaveWith(save => save.WriteIncrementally()), "SaveOptions");
         Refuses<ArgumentException>(() => PdfAssemblyPartOptions.CreateBuilder().Take(), "Pages");
         Refuses<ArgumentException>(() => PdfAssemblyPartOptions.CreateBuilder().GroupFieldsUnder("a.b"), "FieldGroupName");
         Refuses<ArgumentOutOfRangeException>(() => PdfReaderLimits.CreateBuilder().CapImagePieces(0), "MaxImagePieces");
@@ -34,6 +41,16 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentException>(() => PdfDocumentInformation.CreateBuilder().Titled("\0"), "Title");
         Refuses<ArgumentException>(() => PdfAttachmentSpec.CreateBuilder("a.txt", Stream.Null).OfType("text"), "value");
         Refuses<ArgumentException>(() => PdfAttachmentSpec.CreateBuilder(string.Empty, Stream.Null), "fileName");
+    }
+
+    [Fact]
+    public void The_parts_of_a_split_are_given_as_text_or_as_selections()
+    {
+        var expected = PdfSplitStrategy.ByRanges(PdfPageSelection.Parse("1-3"), PdfPageSelection.Parse("4-z"));
+
+        PdfSplitOptions.CreateBuilder().SplitByRanges("1-3", "4-z").Build().Strategy.Should().Be(expected);
+        PdfSplitOptions.CreateBuilder().SplitByRanges(PdfPageSelection.Parse("1-3"), PdfPageSelection.Parse("4-z")).Build().Strategy.Should().Be(expected);
+        FluentActions.Invoking(() => PdfSplitOptions.CreateBuilder().SplitByRanges("1-3", "4-")).Should().Throw<PdfPageSelectionException>();
     }
 
     [Fact]

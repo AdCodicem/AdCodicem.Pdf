@@ -938,7 +938,7 @@ internal sealed class ObjectStreamDependencies
         /// </param>
         public List<Need>? TakeNeeds(out int judging)
         {
-            var kept = Distinct(0, _judging, null);
+            var kept = Distinct(0, _judging);
             judging = kept?.Count ?? 0;
             return Distinct(_judging, _found.Count, kept);
         }
@@ -1168,7 +1168,7 @@ internal sealed class ObjectStreamDependencies
         /// Keeps, of the needs in <see cref="_found"/> from <paramref name="start"/> to <paramref name="end"/>, the first of
         /// each stream, in order, adding them to <paramref name="kept"/>; gives what it holds, null when it is none.
         /// </summary>
-        private List<Need>? Distinct(int start, int end, List<Need>? kept)
+        private List<Need>? Distinct(int start, int end, List<Need>? kept = null)
         {
             _needed.Clear();
 
@@ -2596,12 +2596,12 @@ internal sealed class ObjectStreamDependencies
         private Held Project(PdfObject value) => value switch
         {
             PdfStream stream => new Held(Parameters(stream.Dictionary), stream.Dictionary.GetRaw(PdfName.Length), isStream: true),
-            PdfDictionary dictionary => new Held(Parameters(dictionary), length: null, isStream: false),
+            PdfDictionary dictionary => new Held(Parameters(dictionary)),
 
             // No element past the bound is read, which needs no more than the bound: past it, nothing is added to it, which
             // could overflow — no bound at all is int.MaxValue (PdfReaderLimits.Unbounded), which no array's count exceeds.
-            PdfArray array when array.Count > maxFilters => new Held(Head(array, maxFilters), length: null, isStream: false),
-            _ => new Held(value, length: null, isStream: false),
+            PdfArray array when array.Count > maxFilters => new Held(Head(array, maxFilters)),
+            _ => new Held(value),
         };
 
         /// <summary>
@@ -2644,7 +2644,7 @@ internal sealed class ObjectStreamDependencies
     /// <param name="value">What decoding may read of its value.</param>
     /// <param name="length">The <c>/Length</c> of a stream, as written; null for anything else.</param>
     /// <param name="isStream">Whether the object is a stream.</param>
-    private sealed class Held(PdfObject value, PdfObject? length, bool isStream)
+    private sealed class Held(PdfObject value, PdfObject? length = null, bool isStream = false)
     {
         /// <summary>Gets what decoding may read of the object's value; of a stream, of its dictionary.</summary>
         public PdfObject Value { get; } = value;

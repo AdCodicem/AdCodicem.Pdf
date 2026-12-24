@@ -386,14 +386,10 @@ internal sealed partial class PdfFileReader
                         section,
                         leaveAt: -1,
                         leaveIsTable: false,
-                        streamsPlace,
-                        namedAgainStream,
-                        visited,
-                        sectionsAt,
-                        readOnlyThere,
                         out previous,
                         out hybrid,
-                        out _))
+                        out _,
+                        new ChainReached(visited, sectionsAt, streamsPlace, namedAgainStream, readOnlyThere)))
                 {
                     ownRevisionsStream = OwnRevisionsStream(section);
 
@@ -623,7 +619,7 @@ internal sealed partial class PdfFileReader
                 // read there and is no hybrid file's stream stands for none: the table's own stream is unknown.
                 // Reached through the white space before where that section starts, the naming falls short of it as a
                 // section read there does; reached inside its header's object number, by nothing.
-                var again = NameAgain(hybrid, section, sectionsAt.GetValueOrDefault(hybridReached), shortBy);
+                var again = NameAgain(hybrid, section, shortBy, sectionsAt.GetValueOrDefault(hybridReached));
 
                 if (again.ReadAs is { State: XRefSectionState.Read or XRefSectionState.Relocated, IsHybridStream: false } read)
                 {
@@ -679,7 +675,7 @@ internal sealed partial class PdfFileReader
                 var left = KeptPlace.None;
                 var lost = TryReadXRefSection(stream.Offset, stream, out _, out _) != XRefSectionState.Read &&
                     (stream.CutByLimit || DeclaresItselfASection(stream) ||
-                        !TryRelocateXRefSection(hybrid, stream, previousStart, previousTable, null, null, null, null, null, out _, out _, out left));
+                        !TryRelocateXRefSection(hybrid, stream, previousStart, previousTable, out _, out _, out left));
 
                 if (left == KeptPlace.Section)
                 {
@@ -699,7 +695,7 @@ internal sealed partial class PdfFileReader
                     // the /Prev reads, and is the guard's, not the file's: nothing is reported of it, and the index is
                     // not left incomplete for it, as for an /XRefStm that names an offset in the file past a guard that
                     // stopped the table (#156, #264, ADR 34).
-                    namedWithPrevious = NameAgain(hybrid, section, readAs: null, shortBy: 0);
+                    namedWithPrevious = NameAgain(hybrid, section, shortBy: 0);
                 }
                 else
                 {
@@ -1358,7 +1354,7 @@ internal sealed partial class PdfFileReader
     /// <returns>The record of the naming, whose <see cref="XRefSectionRecord.ReadAs"/> the <c>/Prev</c>'s reading sets.</returns>
     private XRefSectionRecord LeaveToPrevious(long offset, XRefSectionRecord table, string? pastGuard, int shortBy, bool reaches)
     {
-        var named = NameAgain(offset, table, readAs: null, shortBy);
+        var named = NameAgain(offset, table, shortBy);
 
         // What the /Prev names is not read yet: an offset outside the file holds nothing, one past a guard that ends the chain
         // at the table is the guard's to hide, and what any other holds is known once the /Prev reads it, which the validation
@@ -1430,14 +1426,14 @@ internal sealed partial class PdfFileReader
     /// <remarks>One record for each table the chain reads, at most: as many as the sections the chain may read.</remarks>
     /// <param name="offset">The offset the <c>/XRefStm</c> gives, as written.</param>
     /// <param name="table">The record of the table whose trailer gives it.</param>
-    /// <param name="readAs">The record of what the chain read, or looked for, there; null while that is unknown.</param>
     /// <param name="shortBy">
     /// The bytes of white space and comments between where the offset names and the first token of the section it reaches
     /// (<see cref="XRefSectionRecord.Padding"/>): none where it names that token — a byte of a stream's header's object
     /// number past the token's start among them, whatever byte of that number the stream's reading started at —, or the
     /// offset the chain reached it by.
     /// </param>
-    private XRefSectionRecord NameAgain(long offset, XRefSectionRecord table, XRefSectionRecord? readAs, int shortBy)
+    /// <param name="readAs">The record of what the chain read, or looked for, there; null while that is unknown.</param>
+    private XRefSectionRecord NameAgain(long offset, XRefSectionRecord table, int shortBy, XRefSectionRecord? readAs = null)
     {
         var again = new XRefSectionRecord("/XRefStm", PositionOf(offset), table.Offset)
         {

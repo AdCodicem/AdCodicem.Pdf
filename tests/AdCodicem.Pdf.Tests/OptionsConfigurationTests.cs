@@ -264,6 +264,51 @@ public class OptionsConfigurationTests
     }
 
     [Fact]
+    public void The_names_and_the_policies_of_a_split_are_set_by_the_keys_that_name_them()
+    {
+        var expected = new PdfSplitOptions
+        {
+            FileNames = "{label}",
+            FrontMatter = PdfSplitFrontMatter.FirstPart,
+            CrossPartLinks = PdfCrossPartLinks.Drop,
+            Attachments = PdfSplitAttachments.EveryPart,
+            SignedParts = PdfSignedPartPolicy.AttachOriginal,
+            CertifiedParts = PdfCertifiedPartPolicy.Insist,
+            Structure = PdfStructurePolicy.Drop,
+        };
+        Dictionary<string, string?> keys = new()
+        {
+            ["FileNames"] = "{label}",
+            ["FrontMatter"] = "FirstPart",
+            ["CrossPartLinks"] = "drop",
+            ["Attachments"] = "everypart",
+            ["SignedParts"] = "AttachOriginal",
+            ["CertifiedParts"] = "Insist",
+            ["Structure"] = "DROP",
+        };
+
+        using var whole = new ServiceCollection().AddAdCodicemPdf(Configuration(keys.ToDictionary(key => "Splitter:" + key.Key, key => key.Value))).BuildServiceProvider();
+        using var alone = new ServiceCollection().AddPdfSplitter(Configuration(keys)).BuildServiceProvider();
+
+        whole.GetRequiredService<IPdfSplitter>().Options.Should().Be(expected);
+        alone.GetRequiredService<IPdfSplitter>().Options.Should().Be(expected);
+        InitProperties(typeof(PdfSplitOptions)).Select(property => property.Name).Should().BeEquivalentTo(
+            nameof(PdfSplitOptions.FileNames),
+            nameof(PdfSplitOptions.FrontMatter),
+            nameof(PdfSplitOptions.CrossPartLinks),
+            nameof(PdfSplitOptions.Attachments),
+            nameof(PdfSplitOptions.SignedParts),
+            nameof(PdfSplitOptions.CertifiedParts),
+            nameof(PdfSplitOptions.Structure),
+            nameof(PdfSplitOptions.Strategy),
+            nameof(PdfSplitOptions.PageLabels),
+            nameof(PdfSplitOptions.SaveOptions));
+        Refusal(services => services.AddPdfSplitter(Configuration(new() { ["Strategy"] = "ByLabels" })))
+            .Should().Contain("'Strategy' is not an option of PdfSplitOptions").And.Contain("FileNames, FrontMatter, CrossPartLinks, Attachments, SignedParts, CertifiedParts, Structure");
+        Refusal(services => services.AddPdfSplitter(Configuration(new() { ["FileNames"] = "{name}" }))).Should().Contain("{name}");
+    }
+
+    [Fact]
     public void A_key_the_options_do_not_have_is_refused_with_its_path_and_the_keys_there_are()
     {
         Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Reader:ThrowOnLimits"] = "true" })))
@@ -354,6 +399,7 @@ public class OptionsConfigurationTests
             provider.GetService<IPdfValidator>();
             provider.GetService<IPdfRepairer>();
             provider.GetService<IPdfAssembler>();
+            provider.GetService<IPdfSplitter>();
             provider.GetService<IPdfUnpacker>();
         }).Message;
     }

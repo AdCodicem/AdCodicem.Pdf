@@ -26,9 +26,9 @@
             "minLength": 1
           },
           "pages": {
-            "description": "The pages the part gives, as the command line writes them after IN: page numbers from 1, z for the last, r2 for the second from the end, a-b for a range, backward when b comes before a, label: and a page label, :odd or :even after an item, ! before one to take its pages out, separated by commas (https://adcodicem.github.io/AdCodicem.Pdf/docs/reference/page-selection). Every page, in order, when left out.",
+            "description": "The pages the part gives, as the command line writes them after IN: page numbers from 1, z for the last, r2 for the second from the end, a-b for a range, backward when b comes before a, label: and a page label, outline: and the titles that lead to a bookmark, :odd or :even after an item, ! before one to take its pages out, separated by commas (https://adcodicem.github.io/AdCodicem.Pdf/docs/reference/page-selection). Every page, in order, when left out.",
             "type": "string",
-            "pattern": "^((z|r?0*[1-9][0-9]*)(-(z|r?0*[1-9][0-9]*))?(:odd|:even)?|label:([^,\\\\]|\\\\.)+)(,!?((z|r?0*[1-9][0-9]*)(-(z|r?0*[1-9][0-9]*))?(:odd|:even)?|label:([^,\\\\]|\\\\.)+))*$"
+            "pattern": "^((z|r?0*[1-9][0-9]*)(-(z|r?0*[1-9][0-9]*))?(:odd|:even)?|label:([^,\\\\]|\\\\.)+|outline:([^,/\\\\]|\\\\.)+(/([^,/\\\\]|\\\\.)+)*)(,!?((z|r?0*[1-9][0-9]*)(-(z|r?0*[1-9][0-9]*))?(:odd|:even)?|label:([^,\\\\]|\\\\.)+|outline:([^,/\\\\]|\\\\.)+(/([^,/\\\\]|\\\\.)+)*))*$"
           },
           "title": {
             "description": "PdfAssemblyPartOptions.Title: the bookmark the part's outline goes under, the /T of its structure's Part element.",
