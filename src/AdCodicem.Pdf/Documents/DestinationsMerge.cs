@@ -84,7 +84,7 @@ internal sealed class DestinationsMerge : CatalogMerge
 
     /// <summary>
     /// Gets why the output does not keep a PDF/UA-2 claim: a destination made for another part's links names no structure
-    /// element; null where none does. Known once every part is collected.
+    /// element, or one the caller's outline leads to; null where none does. Known once every part is collected.
     /// </summary>
     public string? PdfUA2Break { get; private set; }
 
@@ -245,6 +245,7 @@ internal sealed class DestinationsMerge : CatalogMerge
             if (output.Settings.Outline is { } outline)
             {
                 _own = new OwnOutline(outline, output);
+                PdfUA2Break = _own.Page is { } page ? OutlineEditor.Unstructured(page) : null;
             }
             else
             {
@@ -294,7 +295,7 @@ internal sealed class DestinationsMerge : CatalogMerge
         var source = part.Source;
         var map = _maps[source.Index];
         var (start, end) = _parts[source.Index];
-        var values = new Dictionary<PdfObjectId, PdfObject>();
+        var values = new Dictionary<PdfObjectId, (PdfObject Written, bool IsStructured)>();
         var reread = source.Reopened && start < end ? Reread(source) : null;
 
         for (var i = start; i < end; i++)
@@ -303,7 +304,14 @@ internal sealed class DestinationsMerge : CatalogMerge
             var candidate = _candidates[i];
             var value = candidate.Created is { } created ? Structural(part, map, created, candidate.Value!, output)
                 : candidate.Value ?? Again(reread!, candidate);
-            _tree.Add((candidate.WrittenKey ?? candidate.Key, Value(value, map, part, values)));
+            var key = candidate.WrittenKey ?? candidate.Key;
+            var (written, isStructured) = Value(value, map, part, values);
+            _tree.Add((key, written));
+
+            if (!isStructured && PdfUA2Break is null && _own?.Names(key) == true)
+            {
+                PdfUA2Break = OutlineEditor.Unstructured(key);
+            }
         }
 
         return map;
@@ -661,9 +669,11 @@ internal sealed class DestinationsMerge : CatalogMerge
 
     /// <summary>
     /// Gives the value a named destination kept is written as in the name tree, carried through its part's copier: one the
-    /// source holds as an object of its own written once, whatever number of keys name it (<paramref name="values"/>).
+    /// source holds as an object of its own written once, whatever number of keys name it (<paramref name="values"/>). And whether it
+    /// is written with a structure destination.
     /// </summary>
-    private static PdfObject Value(PdfObject value, DestinationMap map, in CatalogPart part, Dictionary<PdfObjectId, PdfObject> values)
+    private static (PdfObject Written, bool IsStructured) Value(
+        PdfObject value, DestinationMap map, in CatalogPart part, Dictionary<PdfObjectId, (PdfObject Written, bool IsStructured)> values)
     {
         var reference = value as PdfReference;
         PdfObjectId? shared = null;
@@ -674,6 +684,7 @@ internal sealed class DestinationsMerge : CatalogMerge
         }
 
         PdfObject written;
+        var isStructured = false;
 
         // A direct destination may be written a level deeper than its source held it, in the tree's leaf: bounded, it nests no
         // deeper than a destination does.
@@ -686,6 +697,7 @@ internal sealed class DestinationsMerge : CatalogMerge
             if (dictionary.GetRaw(Sd) is { } structure && DestinationMap.Structured(part.Copier, structure))
             {
                 entry.Set(Sd, DestinationMap.Bounded(structure));
+                isStructured = true;
             }
 
             written = reference is null ? part.Copier.Carry(entry, part.Buffer) : PdfObjectCopier.Own(part.Copier.WriteDirect(entry, part.Buffer));
@@ -697,10 +709,10 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         if (reference is not null)
         {
-            ReferenceChain.Remember(reference, values, shared, written);
+            ReferenceChain.Remember(reference, values, shared, (written, isStructured));
         }
 
-        return written;
+        return (written, isStructured);
     }
 
     /// <summary>A named destination kept: its key as its part holds it, a name or a string, and its value.</summary>

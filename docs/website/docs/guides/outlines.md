@@ -126,6 +126,11 @@ The format is the one [`outline-1.json`](https://adcodicem.github.io/AdCodicem.P
   or whose page the document lacks, as the action it equals, `GoTo`.
 - **A bookmark of a tagged document may name an element of its structure**, which JSON marks (`structure`) without holding
   it. `report` counts them: edit the outline with `Add`, `Move` and the others where those must stay.
+- **A document that claims PDF/UA-2 loses the claim** when a bookmark read from JSON that leads to a page is put in it:
+  PDF/UA-2 asks that a bookmark name the element it leads to, which JSON does not hold. So does one that leads to a named
+  destination which names no element; a bookmark that leads to a site or to another file changes nothing. The save's report says so
+  (`assembly.conformance-claim-removed`). A bookmark edited with `Add`, `Move` and the others keeps the element it named; one
+  given a page does not.
 - **Anything else is refused** with a `JsonException` that says where: a bookmark without a title, one that leads to two
   places, a member given twice.
 - **An import is bounded**, since the text may come from anywhere: 1,000 levels, a million bookmarks and 65,536 characters a

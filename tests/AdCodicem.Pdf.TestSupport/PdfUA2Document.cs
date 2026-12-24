@@ -20,11 +20,20 @@ public static class PdfUA2Document
 
     /// <summary>Builds the document.</summary>
     /// <param name="tagged">Whether the second page's square is an element's content; an artifact otherwise, on a page no element is on.</param>
-    public static byte[] Build(bool tagged = true)
+    /// <param name="catalog">What the catalog holds more, such as an outline or named destinations.</param>
+    /// <param name="objects">Objects it leads to, numbered from 20.</param>
+    public static byte[] Build(bool tagged = true, string catalog = "", params string[] objects)
     {
         var second = tagged ? "14 0 R" : "12 0 R";
-        return new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Lang (en) /MarkInfo << /Marked true >> /ViewerPreferences << /DisplayDocTitle true >> /Metadata 9 0 R /StructTreeRoot 10 0 R >>")
+        var builder = new TestPdfBuilder();
+
+        for (var at = 0; at < objects.Length; at++)
+        {
+            _ = builder.WithObject(20 + at, objects[at]);
+        }
+
+        return builder
+            .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /Lang (en) /MarkInfo << /Marked true >> /ViewerPreferences << /DisplayDocTitle true >> /Metadata 9 0 R /StructTreeRoot 10 0 R {catalog} >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 100 100] /Resources << >> >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R /StructParents 0 /Tabs /S /Annots [7 0 R] >>")
             .WithObject(4, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Tabs /S {(tagged ? "/StructParents 1" : string.Empty)} >>")

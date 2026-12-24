@@ -27,6 +27,7 @@ namespace AdCodicem.Pdf.Documents;
 internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bool>? admit = null, Action<PdfObject>? weigh = null)
 {
     private static readonly PdfName D = PdfName.Get("D");
+    private static readonly PdfName Sd = PdfName.Get("SD");
 
     /// <summary>The longest name whose answer is held, in bytes.</summary>
     private const int MaxHeld = 512;
@@ -43,6 +44,9 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
     private readonly Dictionary<PdfObjectId, PdfDestination?> _values = [];
 
     private readonly Dictionary<PdfObjectId, PdfDestination?> _explicit = [];
+
+    /// <summary>Whether each object a name's value is gives a structure destination beside its page's.</summary>
+    private readonly Dictionary<PdfObjectId, bool> _structured = [];
 
     /// <summary>The index of each page object, the first where the page tree lists it twice.</summary>
     private Dictionary<PdfObjectId, int>? _pages;
@@ -139,6 +143,33 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
 
         _namesByText ??= ByText(_names ??= Names());
         return _namesByText.TryGetValue(text, out read) ? PdfName.Get(read.Key) : PdfString.FromText(text);
+    }
+
+    /// <summary>
+    /// Tells whether the destination <paramref name="name"/>, a name or a string, names leads to a page, and gives no
+    /// structure destination (<c>/SD</c>, PDF 2.0) beside it.
+    /// </summary>
+    public bool LacksElement(PdfObject name)
+    {
+        if (Named(name) is null || Value(name is PdfName, KeyOf(name)) is not { } value)
+        {
+            return false;
+        }
+
+        if (value is not PdfReference reference)
+        {
+            return !IsStructured(value);
+        }
+
+        if (!_chain.TryRecall(reference, _structured, out var key, out var structured))
+        {
+            structured = IsStructured(_chain.Value(reference, key));
+            ReferenceChain.Remember(reference, _structured, key, structured);
+        }
+
+        return !structured;
+
+        static bool IsStructured(PdfObject held) => held is PdfDictionary dictionary && dictionary.GetRaw(Sd) is not (null or PdfNull);
     }
 
     /// <summary>

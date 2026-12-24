@@ -11,7 +11,8 @@ internal sealed record PdfOutlineOrigin(object Document, PdfObjectId Id)
 {
     /// <summary>
     /// Gets a value indicating whether the item's action holds more than where it leads: the actions that run after it
-    /// (<c>/Next</c>), whether it opens a window of its own (<c>/NewWindow</c>), or where in a file it opens, which could not be read.
+    /// (<c>/Next</c>), whether it opens a window of its own (<c>/NewWindow</c>), the structure element it leads to
+    /// (<c>/SD</c>), or where in a file it opens, which could not be read.
     /// </summary>
     public bool HoldsMore { get; init; }
 
