@@ -13,8 +13,8 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// A member stored uncompressed is read in place, in the portfolio's own file; a compressed one is decoded once to the scratch
-/// storage (<see cref="PdfUnpackOptions.ScratchStorage"/>). Neither is held in memory whole, but for one compressed by another
-/// filter than Flate, which is decoded under the document's reader limits first. The volume is written by a
+/// storage (<see cref="PdfUnpackOptions.ScratchStorage"/>). Neither is held in memory whole, but for one behind another
+/// filter than Flate, several filters or decoding parameters, which is decoded under the document's reader limits first. The volume is written by a
 /// <see cref="PdfAssembler"/>, a member at a time.
 /// </para>
 /// </remarks>

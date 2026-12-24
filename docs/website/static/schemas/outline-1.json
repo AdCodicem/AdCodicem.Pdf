@@ -52,6 +52,6 @@
         { "if": { "required": ["action"] }, "then": { "not": { "anyOf": [{ "required": ["page"] }, { "required": ["destination"] }, { "required": ["file"] }, { "required": ["attachment"] }] } } }
       ]
     },
-    "coordinate": { "description": "A coordinate of the page, in points.", "type": "number" }
+    "coordinate": { "description": "A coordinate of the page, in points; not written in the document where fit, Fit when absent, does not take it.", "type": "number" }
   }
 }
