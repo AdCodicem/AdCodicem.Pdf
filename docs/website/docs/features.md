@@ -75,7 +75,11 @@ the next preview.
 | Merge that keeps bookmarks, links, forms, layers, named destinations, attachments and page labels | ✅ Available |
 | Attachments and associated files, at document, page and annotation level | ✅ Available |
 | JPEG, JPEG 2000, TIFF and PNG images to pages without loss | ✅ Available |
+| Pages named by number, label or bookmark, odd or even, from the end, with exclusions; separately scanned fronts and backs collated | ✅ Available |
+| Bookmarks read, edited and put back, or carried as JSON under a published schema | ✅ Available |
 | Split by bookmark, size, page count or separator page | 📅 Planned — M07 |
+| Links between the files of a case kept: internal once the files are merged, remote again once the volume is split | 📅 Planned — M07 |
+| PDF portfolios read, and unpacked into one bookmarked volume | 📅 Planned — M07 |
 | Watermarks, stamps, headers, footers, overlay, N-up and imposition on existing documents | 📅 Planned — M09 |
 | Exhibit stamps ("Pièce n° 12") and Bates numbering, tagged as artifacts so accessible files stay so | 📅 Planned — M09 |
 | Annotations with generated appearances, selective flattening, and optional content (layers) | 📅 Planned — M11 |
