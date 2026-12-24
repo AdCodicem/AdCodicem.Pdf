@@ -7,6 +7,24 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-24 — M07's second wave, landed as one group (ADR 71)
+
+- **Asked by the maintainer**: the pull requests that were ready went into one, tested by one run of CI and merged by rebase, a
+  commit each. ADR 71 makes it a way to merge from now on. The settings that allow it are the maintainer's to change: this
+  session may not write them.
+- **Commit messages**: checked by the hook of web sessions ([#1195]), then by the required `pre-commit` check over each commit.
+- **Splits by file size** ([#1178]) **and at separator pages** ([#1200]), which end [#1114]. A part is measured by writing it, so
+  no part is longer than asked. On the USGS volume of 1902 (146.7 MB, heaviest page 2.2 MB) a split holds 0.5 to 0.9 MB. In
+  doubt, a page is no separator: an annotation without an appearance keeps it, which corrects M07.md.
+- **Links between pieces** ([#1116], in [#1199]): a link to a part's file leads into the volume, by default. LibreOffice's
+  `page3D2`, a destination no document defines, is read as page 2, and reported.
+- **Signature values** ([#925] and [#1014], in [#1188]): a copy leaves out those of fields the form does not reach.
+- **The tool**: `images`, `collate` and `outline` ([#1187]), `split` and `unpack` ([#1197]).
+- **Tests**: two ratios measured the reader's cache of 8,192 objects rather than the defense they name ([#1134], in [#1194]).
+- **Settled by the maintainer**: the names in ADR 69, ADR 70 and `M07.md`; `Parse` alone on `PdfOpenParameters`; `-o` writes into
+  a pipe or a device, and refuses a file that exists unless `--overwrite` is given ([#1189], [#1196]), in every verb.
+- **Filed**: [#1193] under M07; [#1177], [#1179], [#1180], [#1185] and [#1186] under M23.
+
 ## 2026-12-24 — M07's first wave: selection, splits, images, outlines, portfolios
 
 Twenty-one pull requests of parallel sessions. Each has its own journal in its body, with its review rounds, its mutants and
@@ -6990,3 +7008,20 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1181]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1181
 [#1182]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1182
 [#1183]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1183
+[#1134]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1134
+[#1177]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1177
+[#1179]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1179
+[#1180]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1180
+[#1185]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1185
+[#1186]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1186
+[#1189]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1189
+[#1193]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1193
+[#1196]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1196
+[#1178]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1178
+[#1187]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1187
+[#1188]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1188
+[#1194]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1194
+[#1195]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1195
+[#1197]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1197
+[#1199]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1199
+[#1200]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1200
