@@ -153,11 +153,11 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
 
         if (catalog.Get(PdfName.Metadata) is PdfStream stream)
         {
-            var bytes = ConformanceClaims.Decode(stream, out var whole);
-            part.Document.SplitReads?.CountMetadata(bytes.Length);
-            var reason = "its data does not decode whole";
+            // The parts of a split are each a write of its own, of the one document: the first reads the packet for them all.
+            var read = output.Settings.Reads?.Metadata ?? Read.Of(part.Document, stream);
+            output.Settings.Reads?.Metadata = read;
 
-            if ((whole ? XmpPacketReader.Read(bytes.Span, out reason) : null) is { } packet)
+            if (read.Packet is { } packet)
             {
                 _baseClaims = ConformanceClaims.Of(packet);
 
@@ -167,14 +167,14 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
                 }
                 else if (_baseClaims != ConformanceClaims.None || Settles(output))
                 {
-                    (_packet, _bytes, _claims) = (packet, bytes, _baseClaims);
+                    (_packet, _bytes, _claims) = (packet, read.Bytes, _baseClaims);
                 }
             }
             else
             {
-                _unparsed = reason;
+                _unparsed = read.Reason;
                 _baseClaims = null;
-                var scanned = new ConformanceClaims(PdfAClaim.Part(bytes.Span), PdfUAPart: PdfAClaim.Part(bytes.Span, PdfAClaim.PdfUANamespace));
+                var scanned = read.Scanned;
 
                 if (given is null)
                 {
@@ -579,6 +579,26 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
             {
                 removed.Add(property.Span);
             }
+        }
+    }
+
+    /// <summary>A document's metadata as it reads: what no write changes.</summary>
+    /// <param name="Bytes">The packet's bytes, as they decoded.</param>
+    /// <param name="Packet">The packet; null where its bytes do not parse, or did not decode whole.</param>
+    /// <param name="Reason">Why there is no packet; null where there is one.</param>
+    /// <param name="Scanned">What a scan of the bytes finds they claim, where there is no packet.</param>
+    internal sealed record Read(ReadOnlyMemory<byte> Bytes, XmpPacket? Packet, string? Reason, ConformanceClaims Scanned)
+    {
+        /// <summary>Reads the metadata <paramref name="stream"/> holds, of <paramref name="document"/>'s catalog.</summary>
+        public static Read Of(PdfDocument document, PdfStream stream)
+        {
+            var bytes = ConformanceClaims.Decode(stream, out var whole);
+            document.SplitReads?.CountMetadata(bytes.Length);
+            var reason = "its data does not decode whole";
+
+            return (whole ? XmpPacketReader.Read(bytes.Span, out reason) : null) is { } packet
+                ? new Read(bytes, packet, null, ConformanceClaims.None)
+                : new Read(bytes, null, reason, new ConformanceClaims(PdfAClaim.Part(bytes.Span), PdfUAPart: PdfAClaim.Part(bytes.Span, PdfAClaim.PdfUANamespace)));
         }
     }
 }

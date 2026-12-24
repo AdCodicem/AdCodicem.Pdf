@@ -6,8 +6,8 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// What the parts of a split share, which makes many copies of pages of one document unchanged between them
-/// (<see cref="AssemblySettings.Reads"/>): what a copy reads of every page, read once for them all, in numbers only; and how
-/// much of the document they read, each part reading its catalog whole, which
+/// (<see cref="AssemblySettings.Reads"/>): what a copy reads of every page, and what it reads of the structure and of the metadata,
+/// read once for them all; and how much of the document they read, each part reading its catalog whole, which
 /// <see cref="PdfReaderLimits.MaxSplitCatalogEntries"/> bounds.
 /// </summary>
 /// <remarks>
@@ -73,6 +73,18 @@ internal sealed class DocumentReads
 
     /// <summary>Gets or sets each page's index, which a destination is looked up by.</summary>
     public Dictionary<PdfObjectId, int>? Indexes { get; set; }
+
+    /// <summary>
+    /// Gets or sets what the structure tree holds, in numbers only: as many elements as the document's objects write, whose
+    /// number <see cref="PdfReaderLimits.MaxIndexEntries"/> bounds, and each one's length <see cref="PdfReaderLimits.MaxObjectLength"/>.
+    /// </summary>
+    public StructureIndex? Structure { get; set; }
+
+    /// <summary>
+    /// Gets or sets the catalog's metadata as it reads, the one value kept that is no number: its bytes and its text, which
+    /// <see cref="PdfReaderLimits.MaxDecodedStreamLength"/> bounds, and which each part held as it read them.
+    /// </summary>
+    public MetadataMerge.Read? Metadata { get; set; }
 
     /// <summary>Gets how many entries the parts read so far.</summary>
     internal long Entries => _weight / EntryWeight;

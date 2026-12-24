@@ -22,6 +22,21 @@ public class SplitCatalogLimitTests
     /// <summary>How many entries each list below has.</summary>
     private const int Many = 400;
 
+    [Theory]
+    [InlineData("structure elements")]
+    [InlineData("metadata longer to parse than to decode")]
+    public void What_the_parts_share_counts_once_for_them_all(string list)
+    {
+        // Read for each of the four parts, either takes more than the bound.
+        var (catalog, objects) = Catalog(list);
+        using var document = Open(catalog, 1_000, objects);
+        var written = 0;
+
+        _ = new PdfSplitter().Write(new PdfSplitter().Analyze(document), PdfSplitOutput.To(_ => Counted(ref written)));
+
+        written.Should().Be(4);
+    }
+
     [Fact]
     public void A_split_within_the_bound_is_written_whole()
     {
@@ -599,7 +614,7 @@ public class SplitCatalogLimitTests
             "associated files" => ($"/AF [{string.Concat(numbers.Select(_ => "90 0 R "))}]", [(90, "<< /Type /Filespec /F (a) >>")]),
             "layers" => ($"/OCProperties << /OCGs [{string.Concat(Enumerable.Repeat("90 0 R ", 8 * Many))}] /D << >> >>", [(90, "<< /Type /OCG /Name (a) >>")]),
             "metadata" => ("/Metadata 90 0 R", [(90, Metadata(1024 * Many))]),
-            "metadata longer to parse than to decode" => ("/Metadata 90 0 R", [(90, Metadata(20 * Many))]),
+            "metadata longer to parse than to decode" => ("/Metadata 90 0 R", [(90, Metadata(70 * Bound))]),
             "keys no merge knows" => (string.Concat(numbers.Select(number => $"/K{number} 1 ")), []),
             "permissions no one knows" => ($"/Perms << {string.Concat(numbers.Select(number => $"/K{number} 1 "))} >>", []),
             "name trees no one knows" => ($"/Names << {string.Concat(numbers.Select(number => $"/K{number} 1 "))} >>", []),
