@@ -52,12 +52,12 @@ public sealed class VeraPdfReferee(VeraPdfContainer container)
     }
 
     /// <summary>
-    /// Runs veraPDF's PDF/UA-1 profile on a document, whatever it claims, and gives the rules it fails — each as its clause and
+    /// Runs veraPDF's PDF/UA profile, part 1 or <paramref name="part"/>, on a document, whatever it claims, and gives the rules it fails — each as its clause and
     /// test number, <c>7.1-3</c> — with how many checks of each failed and what the rule asks.
     /// </summary>
-    public async Task<IReadOnlyDictionary<string, string>> FailedUa1RulesAsync(string path)
+    public async Task<IReadOnlyDictionary<string, string>> FailedUaRulesAsync(string path, int part = 1)
     {
-        var (_, stdout, stderr) = await container.RunAsync(VeraPdfContainer.VeraPdf, "--flavour", "ua1", "--format", "json", container.Map(path)).ConfigureAwait(false);
+        var (_, stdout, stderr) = await container.RunAsync(VeraPdfContainer.VeraPdf, "--flavour", $"ua{part}", "--format", "json", container.Map(path)).ConfigureAwait(false);
         var failed = new Dictionary<string, string>(StringComparer.Ordinal);
         var ran = false;
 
@@ -83,7 +83,7 @@ public sealed class VeraPdfReferee(VeraPdfContainer container)
 
                 foreach (var result in results.EnumerateArray())
                 {
-                    if (!result.GetProperty("profileName").GetString()!.StartsWith("PDF/UA-1", StringComparison.Ordinal))
+                    if (!result.GetProperty("profileName").GetString()!.StartsWith($"PDF/UA-{part}", StringComparison.Ordinal))
                     {
                         continue;
                     }
@@ -102,7 +102,7 @@ public sealed class VeraPdfReferee(VeraPdfContainer container)
             }
         }
 
-        return ran ? failed : throw new InvalidOperationException($"veraPDF ran no PDF/UA-1 profile on {path}:\n{stdout}{stderr}");
+        return ran ? failed : throw new InvalidOperationException($"veraPDF ran no PDF/UA-{part} profile on {path}:\n{stdout}{stderr}");
     }
 
     /// <summary>Says whether veraPDF upholds the document's PDF/A claim: false for a claim it rejects, or no claim.</summary>

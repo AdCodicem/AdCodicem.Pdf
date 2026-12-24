@@ -11,7 +11,7 @@ using AdCodicem.Pdf.TestSupport;
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// <see cref="PdfReaderLimits.MaxSplitCatalogEntries"/>: each part of a split reads the document's catalog whole, so what the
+/// <see cref="PdfReaderLimits.MaxSplitCatalogEntries"/>: each part of a split goes over lists of the document's catalog, so what the
 /// parts read of it is bounded all together, whatever the catalog holds many of.
 /// </summary>
 public class SplitCatalogLimitTests
@@ -21,6 +21,80 @@ public class SplitCatalogLimitTests
 
     /// <summary>How many entries each list below has.</summary>
     private const int Many = 400;
+
+    [Theory]
+    [InlineData("structure elements", 1_000)]
+    [InlineData("metadata longer to parse than to decode", 1_000)]
+    [InlineData("bookmarks that lead to pages", 1_000)]
+    [InlineData("named destinations", 1_000)]
+    public void What_the_parts_share_counts_once_for_them_all(string list, int bound)
+    {
+        // Read for each of the four parts, any of them takes more than its bound.
+        var (catalog, objects) = Catalog(list);
+        using var document = Open(catalog, bound, objects);
+        var written = 0;
+
+        _ = new PdfSplitter().Write(new PdfSplitter().Analyze(document), PdfSplitOutput.To(_ => Counted(ref written)));
+
+        written.Should().Be(4);
+    }
+
+    [Theory]
+    [InlineData("suffixes tried for a name every part keeps twice", 1_200)]
+    [InlineData("an array of the parent tree every page names", 2_000)]
+    [InlineData("fields", 1_300)]
+    [InlineData("a long name", 2_000)]
+    [InlineData("a destination of a long text", 1_500)]
+    [InlineData("long metadata", 26_000)]
+    public void What_each_part_does_with_what_they_share_counts(string list, int bound)
+    {
+        var (catalog, objects) = Catalog(list);
+        using var document = Open(catalog, bound, objects);
+        var splitter = new PdfSplitter();
+        var plan = splitter.Analyze(document);
+
+        FluentActions.Invoking(() => splitter.Write(plan, PdfSplitOutput.To(_ => new MemoryStream()))).Should().Throw<PdfLimitExceededException>()
+            .Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxSplitCatalogEntries));
+    }
+
+    [Theory]
+    [InlineData("destinations")]
+    [InlineData("bookmarks")]
+    [InlineData("bookmarks with one written in each")]
+    public void A_part_reads_nothing_of_what_it_leaves_out_past_what_its_report_lists(string list)
+    {
+        // Eleven lead to one page of forty, the eleventh with a text that weighs 400 entries: only that page's part is to go
+        // over it. The last bookmark opens a site, so that every part has one to reach past them.
+        var text = new string('t', 256 * 400);
+        var direct = list == "bookmarks" ? string.Empty : "/First << >>";
+        (string Catalog, (int, string)[] Objects) file = list == "destinations"
+            ? ("/Names << /Dests 90 0 R >>", [(90, $"<< /Names [{string.Concat(Enumerable.Range(1, 12).Select(number => $"(k{number:00}{(number == 11 ? text : "")}) [16 0 R /Fit] "))}] >>")])
+            : ("/Outlines 90 0 R", [
+                (90, "<< /First 100 0 R >>"),
+                .. Enumerable.Range(100, 11).Select(number => (number, $"<< /Title ({(number == 110 ? text : "t")}) /Dest [16 0 R /Fit] {direct} /Next {number + 1} 0 R >>")),
+                (111, "<< /Title (u) /A << /S /URI /URI (u) >> >>")]);
+        using var document = Open(file.Catalog, 8_000, file.Objects, pages: 40);
+        var written = 0;
+
+        _ = new PdfSplitter().Write(new PdfSplitter().Analyze(document), PdfSplitOutput.To(_ => Counted(ref written)));
+
+        written.Should().Be(40);
+    }
+
+    [Fact]
+    public void What_a_part_goes_over_without_reading_it_again_counts()
+    {
+        // An entry weighs 16: a node 4, a destination as much as a key, and its text as the text of an object.
+        var reads = new DocumentReads();
+
+        reads.CountNodes(40);
+        reads.Entries.Should().Be(10);
+        reads.CountDestination(0);
+        var key = reads.Entries;
+        key.Should().BeGreaterThan(10);
+        reads.CountDestination(25_600);
+        reads.Entries.Should().BeGreaterThanOrEqualTo(key + 100);
+    }
 
     [Fact]
     public void A_split_within_the_bound_is_written_whole()
@@ -84,7 +158,7 @@ public class SplitCatalogLimitTests
         thrown.Code.Should().Be(PdfDiagnosticCode.LimitSplitCatalog);
         thrown.LimitName.Should().Be(nameof(PdfReaderLimits.MaxSplitCatalogEntries));
         thrown.Message.Should().Be(
-            "The parts of a split read more than 300 entries of the document, whose catalog each part reads whole. Raise PdfReaderLimits.MaxSplitCatalogEntries to read past it.");
+            "The parts of a split read more than 300 entries of the document, each going over the lists its catalog holds. Raise PdfReaderLimits.MaxSplitCatalogEntries to read past it.");
     }
 
     [Theory]
@@ -585,6 +659,11 @@ public class SplitCatalogLimitTests
         return list switch
         {
             "outline" => ("/Outlines 90 0 R", [(90, "<< /First 100 0 R >>"), .. Each(number => $"<< /Title (t) {(number < 99 + Many ? $"/Next {number + 1} 0 R" : "")} >>")]),
+            "long metadata" => ("/Metadata 90 0 R", [(90, Metadata(1_000_000))]),
+            "a destination of a long text" => ("/Names << /Dests 90 0 R >>", [(90, $"<< /Names [(a) [16 0 R /Fit ({text})]] >>")]),
+            "suffixes tried for a name every part keeps twice" => ("/Dests << /a [/Fit] >> /Names << /Dests 90 0 R >>", [(90, $"<< /Names [(a) [/Fit] {string.Concat(Enumerable.Range(2, Many).Select(number => $"(a~{number}) 0 "))}] >>")]),
+            "an array of the parent tree every page names" => ("/StructTreeRoot 90 0 R /MarkInfo << /Marked true >>", [(90, "<< /Type /StructTreeRoot /K 100 0 R /ParentTree << /Nums [0 91 0 R] >> >>"), (91, $"[{string.Concat(Enumerable.Repeat("0 ", 8 * Many))}]"), (100, "<< /S /P /P 90 0 R >>"), (10, "/StructParents 0"), (12, "/StructParents 0"), (14, "/StructParents 0"), (16, "/StructParents 0")]),
+            "bookmarks that lead to pages" => ("/Outlines 90 0 R", [(90, "<< /First 100 0 R >>"), .. Each(number => $"<< /Title (t) /Dest [16 0 R /Fit] {(number < 99 + Many ? $"/Next {number + 1} 0 R" : "")} >>")]),
             "a long title" => ("/Outlines 90 0 R", [(90, "<< /First 100 0 R >>"), (100, $"<< /Title ({text}) >>")]),
             "named destinations" => ("/Names << /Dests 90 0 R >>", [(90, $"<< /Names [{string.Concat(numbers.Select(number => $"({number}) [16 0 R /Fit] "))}] >>")]),
             "a long name" => ("/Names << /Dests 90 0 R >>", [(90, $"<< /Names [({text}) [16 0 R /Fit]] >>")]),
@@ -599,7 +678,7 @@ public class SplitCatalogLimitTests
             "associated files" => ($"/AF [{string.Concat(numbers.Select(_ => "90 0 R "))}]", [(90, "<< /Type /Filespec /F (a) >>")]),
             "layers" => ($"/OCProperties << /OCGs [{string.Concat(Enumerable.Repeat("90 0 R ", 8 * Many))}] /D << >> >>", [(90, "<< /Type /OCG /Name (a) >>")]),
             "metadata" => ("/Metadata 90 0 R", [(90, Metadata(1024 * Many))]),
-            "metadata longer to parse than to decode" => ("/Metadata 90 0 R", [(90, Metadata(20 * Many))]),
+            "metadata longer to parse than to decode" => ("/Metadata 90 0 R", [(90, Metadata(70 * Bound))]),
             "keys no merge knows" => (string.Concat(numbers.Select(number => $"/K{number} 1 ")), []),
             "permissions no one knows" => ($"/Perms << {string.Concat(numbers.Select(number => $"/K{number} 1 "))} >>", []),
             "name trees no one knows" => ($"/Names << {string.Concat(numbers.Select(number => $"/K{number} 1 "))} >>", []),
@@ -653,9 +732,11 @@ public class SplitCatalogLimitTests
         return string.Create(CultureInfo.InvariantCulture, $"<< /Type /Metadata /Subtype /XML /Length {packet.Length} >>\nstream\n{packet}\nendstream");
     }
 
-    private static PdfDocument Open(string catalog, int bound, params (int Number, string Body)[] objects)
+    private static PdfDocument Open(string catalog, int bound, params (int Number, string Body)[] objects) => Open(catalog, bound, objects, pages: 4);
+
+    private static PdfDocument Open(string catalog, int bound, (int Number, string Body)[] objects, int pages)
     {
-        using var source = PdfSplitterTests.Document(4, catalog, objects);
+        using var source = PdfSplitterTests.Document(pages, catalog, objects);
         var file = new MemoryStream();
         _ = source.Save(file);
         return new PdfReader(reader => reader.Limit(limits => limits.CapSplitCatalogEntries(bound))).Open(file.ToArray());

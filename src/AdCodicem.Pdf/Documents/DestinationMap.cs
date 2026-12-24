@@ -20,7 +20,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// <b>A named destination</b> is looked up in the part's own names, which the merge of the name trees filled
-/// (<see cref="DestinationsMerge"/>): a name object and a string are two keys, as the catalog's <c>/Dests</c> and the
+/// (<see cref="DestinationsMerge"/>), then, in a split, in the whole document's, whose page the part lacks: a name object and a string are two keys, as the catalog's <c>/Dests</c> and the
 /// <c>/Dests</c> name tree hold them, each looked up by its bytes among its kind's keys, then among the other kind's, then —
 /// where no key has its bytes — by the text it reads as, as viewers compare keys (#933): a link naming <c>(chapter)</c> lands
 /// on a key held as <c>&lt;FEFF0063…&gt;</c>, and is written as the merged tree names it. Every name lands in the merged name
@@ -273,6 +273,33 @@ internal sealed class DestinationMap : ICopyRewriter
         return isExplicit;
     }
 
+    /// <summary>
+    /// Gives where <paramref name="value"/>, the value of a named destination, lands, and whether it is an explicit destination or
+    /// a dictionary holding one under <c>/D</c>: looked at once for one the source holds as an object of its own, however many
+    /// keys name it (<paramref name="looked"/>).
+    /// </summary>
+    public (bool Explicitly, Landing Landing) Look(PdfObject value, Dictionary<PdfObjectId, (bool Explicitly, Landing Landing)> looked)
+    {
+        PdfObjectId? shared = null;
+
+        if (value is PdfReference reference && TryRecall(reference, looked, out shared, out var known))
+        {
+            return known;
+        }
+
+        var read = value is PdfReference held ? Chain.Value(held, shared) : value;
+        var destination = read is PdfDictionary dictionary ? dictionary.GetRaw(D) : read;
+        var isExplicit = IsExplicit(destination);
+        var found = (isExplicit, isExplicit ? Resolve(destination) : new Landing(DestinationFate.Missing));
+
+        if (value is PdfReference kept)
+        {
+            ReferenceChain.Remember(kept, looked, shared, found);
+        }
+
+        return found;
+    }
+
     /// <summary>Gives where destination <paramref name="destination"/>, as a link, an action or an outline item holds it, lands.</summary>
     public Landing Resolve(PdfObject? destination)
     {
@@ -472,8 +499,8 @@ internal sealed class DestinationMap : ICopyRewriter
     private Landing LandHere(PdfObject? destination) => destination switch
     {
         PdfArray { Count: > 0 } explicitly => Explicit(explicitly),
-        PdfName name => Look(_names, _strings, name.Value, name),
-        PdfString text => Look(_strings, _names, Key(text), text),
+        PdfName name => Look(nameObject: true, name.Value, name),
+        PdfString text => Look(nameObject: false, Key(text), text),
         _ => Landing.AsItIs,
     };
 
@@ -482,7 +509,7 @@ internal sealed class DestinationMap : ICopyRewriter
         switch (array[0])
         {
             case PdfReference page when _pages.TryGetValue(page.Id, out var copy):
-                return Landing.AsItIs with { Target = copy };
+                return Landing.AsItIs with { Target = copy, Page = _indexes.TryGetValue(page.Id, out var place) ? place : null };
             case PdfReference page when _indexes.TryGetValue(page.Id, out var index):
                 return new Landing(DestinationFate.PageObjectLeftOut, Page: index);
             case PdfInteger number when number.Value >= 0 && number.Value < _list!.Count:
@@ -498,7 +525,7 @@ internal sealed class DestinationMap : ICopyRewriter
                         written.Add(Operand(array[at]));
                     }
 
-                    return new Landing(DestinationFate.Kept, written, Target: target);
+                    return new Landing(DestinationFate.Kept, written, index32, Target: target);
                 }
 
                 return new Landing(DestinationFate.PageLeftOut, Page: index32);
@@ -520,8 +547,28 @@ internal sealed class DestinationMap : ICopyRewriter
     /// kind — the catalog's <c>/Dests</c> for a name, the name tree for a string — and, where they lack it, among the other
     /// kind's, as viewers do; where no key has its bytes, by the text it reads as.
     /// </summary>
-    private Landing Look(Dictionary<string, Named> keys, Dictionary<string, Named> others, string key, PdfObject name) =>
-        keys.TryGetValue(key, out var named) || others.TryGetValue(key, out named) ? LandingOf(named, name) : ByText(key, name);
+    private Landing Look(bool nameObject, string key, PdfObject name) =>
+        TryFind(nameObject, key, out var named) || TryFind(!nameObject, key, out named) ? LandingOf(named, name) : ByText(key, name);
+
+    /// <summary>
+    /// Finds where the key <paramref name="key"/> of the kind <paramref name="nameObject"/> says lands: in a part of a split,
+    /// whose own keys alone were recorded, one of the whole document's (<see cref="Document.Whole"/>) goes to a page not copied.
+    /// </summary>
+    private bool TryFind(bool nameObject, string key, out Named named)
+    {
+        if ((nameObject ? _names : _strings).TryGetValue(key, out named))
+        {
+            return true;
+        }
+
+        if (Shared.Whole is not { } whole || !(nameObject ? whole.Names : whole.Strings).TryGetValue(key, out var left))
+        {
+            return false;
+        }
+
+        named = new Named(null, default, left.Page);
+        return true;
+    }
 
     /// <summary>
     /// Looks the named destination <paramref name="name"/>, whose bytes are <paramref name="key"/> and which no key has the
@@ -535,16 +582,17 @@ internal sealed class DestinationMap : ICopyRewriter
     private Landing ByText(string key, PdfObject name)
     {
         var text = NameKeys.TextOf(key);
+        var keys = Shared.Whole ?? Shared;
 
-        if (!Shared.Recoded)
+        if (!keys.Recoded)
         {
-            return !ReferenceEquals(text, key) && (_strings.TryGetValue(text, out var named) || _names.TryGetValue(text, out named))
+            return !ReferenceEquals(text, key) && (TryFind(nameObject: false, text, out var named) || TryFind(nameObject: true, text, out named))
                 ? LandingOf(named, name)
                 : new Landing(DestinationFate.Missing, Name: name);
         }
 
-        return (Shared.Texts ??= Texts(_names, _strings)).TryGetValue(text, out var found)
-            ? LandingOf((found.NameObject ? _names : _strings)[found.Key], name)
+        return (keys.Texts ??= Texts(keys.Names, keys.Strings)).TryGetValue(text, out var found) && TryFind(found.NameObject, found.Key, out var kept)
+            ? LandingOf(kept, name)
             : new Landing(DestinationFate.Missing, Name: name);
     }
 
@@ -893,6 +941,12 @@ internal sealed class DestinationMap : ICopyRewriter
                 }
             }
         }
+
+        /// <summary>
+        /// Gets the names of the whole document, for a part of a split, which records those that lead to its own pages alone;
+        /// null for any other copy, which records them all.
+        /// </summary>
+        public Document? Whole { get; init; }
 
         public IReadOnlyDictionary<PdfObjectId, PdfObjectId> Pages { get; }
 

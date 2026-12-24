@@ -33,6 +33,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         var layers = new OptionalContentMerge();
         var intents = new OutputIntentsMerge();
         var attachments = new AttachmentsMerge(settings.DocumentAttachments);
+        var destinations = new DestinationsMerge();
 
         // The structure goes first: its walk, before any page, maps each element of the tree to its number or to nothing,
         // so that no other family's copy climbs an element's /P into the tree.
@@ -50,8 +51,8 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
             new PermsMerge(),
             new RequirementsMerge(),
             attachments,
-            new MetadataMerge(intents, layers, attachments, settings.Structure),
-            new DestinationsMerge(),
+            new MetadataMerge(intents, layers, attachments, destinations, settings.Structure),
+            destinations,
             new NamesMerge(),
             new MediaAnnotationsReport(),
             new SignatureMaterialMerge(),

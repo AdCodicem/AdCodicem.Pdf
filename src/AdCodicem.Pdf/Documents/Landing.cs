@@ -8,7 +8,7 @@ namespace AdCodicem.Pdf.Documents;
 /// The value it is written as when it lands, where it is not the source's own, or the action that opens it in another part's
 /// file (<see cref="DestinationFate.Remote"/>); null otherwise.
 /// </param>
-/// <param name="Page">The index in its document of the page not copied it went to.</param>
+/// <param name="Page">The index in its document of the page it went to, copied or not; null for a named destination that lands, or for no page.</param>
 /// <param name="Name">
 /// The key of the named destination it named and that goes nowhere, a name or a string as the source holds it, for a report's
 /// message (<see cref="DestinationMap.Quote"/>).

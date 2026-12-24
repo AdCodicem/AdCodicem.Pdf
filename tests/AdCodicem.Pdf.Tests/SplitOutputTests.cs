@@ -213,6 +213,28 @@ public class SplitOutputTests
     }
 
     [Fact]
+    public void The_file_pages_were_inserted_from_is_never_an_output()
+    {
+        using var directory = new TempDirectory();
+        var path = Path.Combine(directory.Path, "2-Page 2.pdf");
+
+        using (var source = PdfSplitterTests.Document(1))
+        using (var file = File.Create(path))
+        {
+            _ = source.Pages.Extract(file, [(PdfPageIndex)0]);
+        }
+
+        var before = File.ReadAllBytes(path);
+        using var inserted = new PdfReader().Open(path);
+        using var document = PdfSplitterTests.Document(1);
+        document.Pages.Insert((PdfPageIndex)1, inserted);
+        var plan = Splitter.Analyze(document);
+
+        FluentActions.Invoking(() => Splitter.Write(plan, PdfSplitOutput.ToFolder(directory.Path, overwrite: true))).Should().Throw<ArgumentException>().WithParameterName("output").WithMessage("*a file the document is read from*");
+        File.ReadAllBytes(path).Should().Equal(before);
+    }
+
+    [Fact]
     public void A_folder_under_a_part_s_name_is_refused_even_to_overwrite()
     {
         using var directory = new TempDirectory();

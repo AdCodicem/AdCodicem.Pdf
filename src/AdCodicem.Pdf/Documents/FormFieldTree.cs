@@ -63,6 +63,9 @@ internal sealed class FormFieldTree
     /// <summary>Gets the fields and widgets, in the order the walk down met them: a node's kids come after it.</summary>
     public List<FormField> Nodes { get; }
 
+    /// <summary>Gets the place of each node in <see cref="Nodes"/>, by its object.</summary>
+    public Dictionary<PdfObjectId, int> Places => field ??= Placed();
+
     /// <summary>Gets the nodes <c>/Fields</c> names, in its order.</summary>
     public List<int> Tops { get; }
 
@@ -213,6 +216,18 @@ internal sealed class FormFieldTree
         }
 
         return new FormFieldTree(nodes, tops, direct, repaired);
+    }
+
+    private Dictionary<PdfObjectId, int> Placed()
+    {
+        var places = new Dictionary<PdfObjectId, int>(Nodes.Count);
+
+        for (var i = 0; i < Nodes.Count; i++)
+        {
+            places[Nodes[i].Id] = i;
+        }
+
+        return places;
     }
 
     /// <summary>

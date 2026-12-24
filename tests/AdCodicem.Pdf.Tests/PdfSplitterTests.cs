@@ -28,6 +28,26 @@ public class PdfSplitterTests
     }
 
     [Fact]
+    public void A_part_s_report_carries_what_its_own_reading_and_its_writing_raised()
+    {
+        // The second page's content is shorter than its /Length says, and the document is PDF 2.0, written as 1.7.
+        using var document = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Version /2.0 >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>")
+            .WithObject(5, "<< /Length 9 >>\nstream\nq Q\nendstream")
+            .BuildClassic(rootNumber: 1));
+        var splitter = new PdfSplitter(new PdfSplitOptions { Strategy = PdfSplitStrategy.ByPageCount(1), SaveOptions = new PdfSaveOptions { Version = PdfOutputVersion.Pdf17 } });
+
+        var parts = splitter.Write(splitter.Analyze(document), PdfSplitOutput.To(_ => new MemoryStream())).Parts;
+
+        parts[0].Report.Diagnostics.Should().NotContain(d => d.Diagnostic.Code == PdfDiagnosticCode.StreamLengthInvalid);
+        parts[1].Report.Diagnostics.Should().ContainSingle(d => d.Diagnostic.Code == PdfDiagnosticCode.StreamLengthInvalid);
+        parts.Select(part => part.Report.Diagnostics[^1].Diagnostic.Code).Should().AllBeEquivalentTo(PdfDiagnosticCode.WriteVersionRaised, "the writer's follow the document's");
+    }
+
+    [Fact]
     public void A_page_the_tree_lists_twice_goes_into_two_parts_and_not_twice_into_one()
     {
         var file = new TestPdfBuilder()
