@@ -9,8 +9,8 @@
     <!-- ADR 65: a value with a rule of its own is a value object. The generator and its analyzers build the abstractions
          and ship in no package; its runtime contracts, about 95 KB with no dependency of their own, are the one package
          the core ships. The two move together, a stable release only (NU5104). -->
-    <PackageVersion Include="AdCodicem.ValueObjects" Version="0.3.0" />
-    <PackageVersion Include="AdCodicem.ValueObjects.Abstractions" Version="0.3.0" />
+    <PackageVersion Include="AdCodicem.ValueObjects" Version="1.0.0" />
+    <PackageVersion Include="AdCodicem.ValueObjects.Abstractions" Version="1.0.0" />
   </ItemGroup>
 
   <ItemGroup Label="Rendering">
