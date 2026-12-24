@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -221,6 +222,125 @@ public class OutlinePdfUA2Tests
             Packet(heading).Should().Contain("pdfuaid:part");
             Fallen(none).Should().BeFalse();
         }
+    }
+
+    [Fact]
+    public void A_part_s_title_or_an_opening_given_takes_the_claim_out()
+    {
+        using var document = Structured();
+        var nested = new PdfAssemblyPartOptions { Title = "Part" };
+        var opening = new PdfAssemblyOptions { OpenAction = new PdfOpenAction(new PdfDestination((PdfPageIndex)1)) };
+
+        Told(PdfAssemblyOptions.Default, nested).Should().Equal(Item(0));
+        Told(opening, [null]).Should().Equal("The PDF/UA-2 claim was removed: the opening given leads to page 1, and names no structure element there (ISO 14289-2, 8.8).");
+        Told(opening, nested).Should().Equal([Item(0)], "a claim is removed once, for its first reason");
+        Told(PdfAssemblyOptions.Default, null, nested).Should().Equal(Item(2));
+        Told(PdfAssemblyOptions.Default, nested, nested).Should().Equal([Item(0)], "the first title is told");
+        Told(new PdfAssemblyOptions { PageOrder = PdfPageOrder.Collate() }, null, nested).Should().Equal([Item(1)], "the page is named by its place in the document");
+        Told(PdfAssemblyOptions.Default, nested with { Outline = PdfOutlinePlacement.Keep }).Should().BeEmpty("no bookmark carries the title");
+        Told(new PdfAssemblyOptions { Outline = PdfOutline.Empty }, nested).Should().BeEmpty("the caller's outline stands in for every part's");
+
+        static string Item(int page) => $"The PDF/UA-2 claim was removed: an outline item leads to page {page}, and names no structure element there (ISO 14289-2, 8.8).";
+
+        List<string> Told(PdfAssemblyOptions options, params PdfAssemblyPartOptions?[] parts)
+        {
+            var assembler = new PdfAssembler(options);
+            var output = new MemoryStream();
+            var report = assembler.Write(assembler.Analyze([.. parts.Select(part => PdfAssemblyPart.FromDocument(document, part))]), output);
+            using var merged = Open(output.ToArray());
+            Packet(merged).Contains("pdfuaid:part", StringComparison.Ordinal).Should().Be(!Fallen(report));
+            return [.. report.Entries.Where(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Select(entry => entry.Message)];
+        }
+    }
+
+    [Fact]
+    public void Several_items_that_name_no_element_take_the_claim_out_once_for_the_first()
+    {
+        const string prefix = "The PDF/UA-2 claim was removed: an outline item leads to";
+        const string suffix = "(ISO 14289-2, 8.8).";
+        var pages = new PdfOutline([Item(PdfOutlineTarget.ToPage((PdfPageIndex)1)), Item(PdfOutlineTarget.ToPage((PdfPageIndex)0))]);
+        var names = new PdfOutline([Item(PdfOutlineTarget.ToNamedDestination("aa")), Item(PdfOutlineTarget.ToNamedDestination("b"))]);
+
+        // The second key is "b" in UTF-16BE: an item names it by its text.
+        const string catalog = "/Names << /Dests << /Names [(aa) [4 0 R /Fit] <FEFF0062> [4 0 R /Fit]] >> >>";
+
+        Told(pages).Should().AllBe($"{prefix} page 1, and names no structure element there {suffix}");
+        Told(names).Should().AllBe($"{prefix} the named destination (aa), which names no structure element {suffix}");
+        Told(new PdfOutline([names.Items[1]])).Should().AllSatisfy(message => message.Should().StartWith($"{prefix} the named destination "));
+
+        static PdfOutlineItem Item(PdfOutlineTarget target) => new("A", target);
+
+        string[] Told(PdfOutline outline)
+        {
+            using var document = Open(PdfUA2Document.Build(catalog: catalog));
+            var (report, merged) = Assembled(outline, document);
+            merged.Dispose();
+            document.SetOutline(outline);
+            return [.. new[] { report, document.PendingReport }.Select(told => told.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Which.Message)];
+        }
+    }
+
+    [Fact]
+    public void Metadata_reached_through_another_object_loses_the_claim_where_it_is()
+    {
+        using var document = Open(PdfUA2Document.Build(objects: ["9 0 R"], catalog: "/Metadata 20 0 R"));
+
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("A", PdfOutlineTarget.ToPage((PdfPageIndex)1))]));
+
+        Packet(document).Should().NotContain("pdfuaid:part");
+        Encoding.UTF8.GetString(((PdfStream)document.GetObject(9)).Decode().Span).Should().NotContain("pdfuaid:part");
+    }
+
+    [Fact]
+    public void The_claim_alone_is_taken_out_of_metadata_that_is_encoded_and_claims_pdf_a_too()
+    {
+        using var document = Open(PdfUA2Document.Build());
+        var packet = Packet(document).Replace(
+            "<pdfuaid:part>", "<pdfaid:part xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\">4</pdfaid:part><pdfuaid:part>", StringComparison.Ordinal);
+        using var encoded = new MemoryStream();
+
+        using (var zlib = new ZLibStream(encoded, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            zlib.Write(Encoding.UTF8.GetBytes(packet));
+        }
+
+        var entries = new PdfDictionary();
+        entries.Set(PdfName.Filter, PdfName.Get("FlateDecode"));
+        entries.Set(PdfName.Get("Own"), PdfInteger.Create(7));
+        document.SetObject(new PdfObjectId(9, 0), new PdfStream(entries, PdfStreamData.FromMemory(encoded.ToArray())));
+
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("A", PdfOutlineTarget.ToPage((PdfPageIndex)1))]));
+
+        Packet(document).Should().Contain("<pdfaid:part").And.Contain("Two pages").And.NotContain("pdfuaid:part");
+        ((PdfStream)document.GetObject(9)).Dictionary.Select(entry => entry.Key.Value).Should().BeEquivalentTo("Type", "Subtype", "Own");
+    }
+
+    [Fact]
+    public void The_claim_is_read_once_however_many_items_the_outline_has()
+    {
+        const int items = 2_000;
+        using var document = Open(PdfUA2Document.Build(catalog: Names));
+        var outline = new PdfOutline([.. Enumerable.Repeat(new PdfOutlineItem("A", PdfOutlineTarget.ToNamedDestination("structured")), items)]);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        document.SetOutline(outline);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Packet(document).Should().Contain("pdfuaid:part");
+        allocated.Should().BeLessThan(12_000_000, "the packet is not parsed again for each item");
+    }
+
+    [Fact]
+    public void Pages_inserted_under_a_title_take_the_claim_out_and_name_where_they_land()
+    {
+        using var document = Structured();
+        using var inserted = Structured();
+
+        document.Pages.Insert((PdfPageIndex)1, inserted, new PdfAssemblyPartOptions { Title = "Inserted" });
+
+        document.PendingReport.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved)
+            .Which.Message.Should().StartWith("The PDF/UA-2 claim was removed: an outline item leads to page 1,");
+        Packet(document).Should().NotContain("pdfuaid:part");
     }
 
     [Theory]
