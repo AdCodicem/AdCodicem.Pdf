@@ -186,7 +186,7 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
             throw new ToolUsageException($"{output}: {exception.WithoutParameter()}");
         }
 
-        int Written() => archive ? 0 : plan.Parts.Count(part => File.Exists(Path.Combine(output, part.FileName)));
+        int Written() => plan.Parts.Count(part => File.Exists(Path.Combine(output, part.FileName)));
 
         // The parts a failure leaves are whole, and the next run would refuse to replace them.
         string Left() => Written() - there is var left and > 0

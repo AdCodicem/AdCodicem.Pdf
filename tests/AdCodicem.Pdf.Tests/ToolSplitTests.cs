@@ -207,6 +207,50 @@ public class ToolSplitTests
     }
 
     [Fact]
+    public void A_page_a_document_of_one_page_lacks_is_a_usage_error()
+    {
+        using var directory = new TempDirectory();
+        var one = ToolPagesTests.Write(
+            directory,
+            "one.pdf",
+            [
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 800] >>",
+            ]);
+
+        var run = ToolRun.Of("split", one, "--by", "ranges=1;9", "--dry-run");
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith("adpdf: Invalid pages '9'");
+    }
+
+    [Fact]
+    public void An_encrypted_document_is_unreadable()
+    {
+        var encrypted = Corpus.PathOf("documents/secured/qpdf-invoice-aes256.pdf");
+
+        var run = ToolRun.Of("split", encrypted, "--by", "count=1", "--dry-run");
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Error.Should().Be($"adpdf: {encrypted}: the document is encrypted, which this version cannot decrypt.\n");
+    }
+
+    [Fact]
+    public void A_path_shows_no_control_character()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows takes no such name.");
+        using var directory = new TempDirectory();
+        var five = ToolPagesTests.Write(directory, "fi\u001b[31mve.pdf", ToolPagesTests.FivePages);
+
+        var dry = ToolRun.Of("split", five, "--by", "count=5", "--dry-run");
+        var run = ToolRun.Of("split", five, "--by", "count=5", "-o", Path.Combine(directory.Path, "pa\u001b[31mrts"));
+
+        dry.Output.Should().StartWith("Would split ").And.Contain("fi\\u001b[31mve.pdf").And.NotContain("\u001b");
+        run.Output.Should().StartWith("Split ").And.Contain("fi\\u001b[31mve.pdf").And.Contain("pa\\u001b[31mrts").And.NotContain("\u001b");
+    }
+
+    [Fact]
     public void A_file_that_stops_being_read_while_it_is_analyzed_is_unreadable()
     {
         using var directory = new TempDirectory();
