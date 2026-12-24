@@ -644,7 +644,8 @@ public sealed record PdfReaderLimits
     /// and a few more once its metadata is stripped (<see cref="PdfImageMetadataPolicy.Strip"/>). A TIFF file has one for each
     /// strip or tile, two where the strips are PackBits or share JPEG tables, and eight for each frame; what its pages repeat of
     /// the file, a strip that two frames read otherwise or those tables, counts for
-    /// one more each 1,024 bytes, and so do those of samples the save compresses past sixteen times the file's length.
+    /// its pieces and one more each 1,024 bytes. Samples the save compresses count for one each 1,024 bytes past sixteen times the
+    /// file's length.
     /// </summary>
     /// <remarks>
     /// Reaching it refuses the image, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says, since half an image is none:
