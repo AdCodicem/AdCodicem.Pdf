@@ -381,13 +381,14 @@ public class CorpusToolTests
     }
 
     [Theory]
-    [InlineData("count=3")]
-    [InlineData("labels")]
-    [InlineData("ranges=1-2;z")]
-    public void Split_matches_the_api(string by)
+    [InlineData("vendor/us-federal/distiller6-cdc-west-nile-chinese-traditional.pdf", "count=3")]
+    [InlineData("vendor/us-federal/distiller6-cdc-west-nile-chinese-traditional.pdf", "labels")]
+    [InlineData("vendor/us-federal/distiller6-cdc-west-nile-chinese-traditional.pdf", "ranges=1-2;z")]
+    [InlineData("documents/signed/pyhanko-contract-fr-signed.pdf", "ranges=1-2;z")]
+    public void Split_matches_the_api(string file, string by)
     {
         using var directory = new TempDirectory();
-        var path = Corpus.PathOf("vendor/us-federal/distiller6-cdc-west-nile-chinese-traditional.pdf");
+        var path = Corpus.PathOf(file);
         var folder = Path.Combine(directory.Path, "parts");
 
         var run = ToolRun.Of("split", path, "--by", by, "-o", folder, "--json");

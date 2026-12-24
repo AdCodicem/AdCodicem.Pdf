@@ -110,6 +110,7 @@ public class ToolSplitTests
         var allowed = ToolRun.Of("split", certified, "--by", "count=1", "-o", folder, "--allow-invalidating-signatures");
 
         refused.ExitCode.Should().Be(ToolExitCode.Refused);
+        refused.Error.Should().NotContain(nameof(PdfCertifiedPartPolicy)).And.EndWith("\nPass --allow-invalidating-signatures to write it anyway.\n");
         allowed.ExitCode.Should().Be(ToolExitCode.Success, allowed.Error);
     }
 
@@ -160,6 +161,23 @@ public class ToolSplitTests
     }
 
     [Fact]
+    public void A_limit_that_stops_the_write_says_which_parts_are_there_and_how_to_lift_it()
+    {
+        using var directory = new TempDirectory();
+        var five = ToolPagesTests.Write(directory, "five.pdf", ToolPagesTests.FivePages);
+        var folder = Path.Combine(directory.Path, "parts");
+        var limited = new ToolApplication([new SplitCommand(new DocumentOpener(), options => new Limited(options))]);
+
+        var toFolder = ToolRun.Of(limited, "split", five, "--by", "count=2", "-o", folder);
+        var toArchive = ToolRun.Of(limited, "split", five, "--by", "count=2", "-o", folder + ".zip");
+
+        toFolder.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        toFolder.Error.Should().StartWith($"adpdf: {five}: ").And.EndWith($" Run with --no-limits to read past it, for a file you trust. 1 of 3 parts were written in {folder}: remove them, or name another folder, before another run.\n");
+        toArchive.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        toArchive.Error.Should().EndWith("for a file you trust.\n");
+    }
+
+    [Fact]
     public void A_file_that_stops_being_read_while_it_is_analyzed_is_unreadable()
     {
         using var directory = new TempDirectory();
@@ -170,6 +188,29 @@ public class ToolSplitTests
 
         run.ExitCode.Should().Be(ToolExitCode.Unreadable);
         run.Error.Should().Be($"adpdf: {five}: It failed.\n");
+    }
+
+    /// <summary>Writes the first part, then meets the limit, as a document whose catalog every part reads again does.</summary>
+    private sealed class Limited(PdfSplitOptions options) : IPdfSplitter
+    {
+        private readonly PdfSplitter _splitter = new(options);
+
+        public PdfSplitOptions Options => options;
+
+        public IPdfSplitPlan Analyze(IPdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) => _splitter.Analyze(document, progress, cancellationToken);
+
+        public PdfSplitResult Write(IPdfSplitPlan plan, PdfSplitOutput output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+        {
+            if (output is PdfFolderSplitOutput folder)
+            {
+                Directory.CreateDirectory(folder.Path);
+                File.WriteAllBytes(Path.Combine(folder.Path, plan.Parts[0].FileName), []);
+            }
+
+            throw new Diagnostics.PdfLimitExceededException(Diagnostics.PdfDiagnosticCode.LimitSplitCatalog, nameof(PdfReaderLimits.MaxSplitCatalogEntries), 1, "Too much. Raise PdfReaderLimits.MaxSplitCatalogEntries to read past it.");
+        }
+
+        public ValueTask<PdfSplitResult> WriteAsync(IPdfSplitPlan plan, PdfSplitOutput output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class Failing(PdfSplitOptions options) : IPdfSplitter

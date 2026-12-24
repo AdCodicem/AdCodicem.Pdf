@@ -19,13 +19,13 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
     private const string RangesPrefix = "ranges=";
 
     private static readonly ToolOption By =
-        new("--by", null, "STRATEGY", "Where a part starts: count=N, every N pages; labels, where the style or the prefix of the page labels changes; or 'ranges=1-3;4-z', a part for each selection of pages.");
-    private static readonly ToolOption Output = new("--output", "-o", "OUT", "The folder to write the parts in, made if missing, or a zip archive where OUT ends in .zip. No file is replaced.");
-    private static readonly ToolOption FileNames = new("--name", null, "PATTERN", "The names of the parts, of {index}, {title} and {label}; {index}-{title} by default.");
-    private static readonly ToolOption Attachments = new("--attachments", null, "PARTS", "Which parts carry the document's attached files: first, the default, every or none.");
+        new("--by", "Where a part starts: count=N, every N pages; labels, where the style or the prefix of the page labels changes; or 'ranges=1-3;4-z', a part for each selection of pages.", "STRATEGY");
+    private static readonly ToolOption Output = new("--output", "The folder to write the parts in, made if missing, or a zip archive where OUT ends in .zip. No file is replaced.", "OUT", "-o");
+    private static readonly ToolOption FileNames = new("--name", "The names of the parts, of {index}, {title} and {label}; {index}-{title} by default.", "PATTERN");
+    private static readonly ToolOption Attachments = new("--attachments", "Which parts carry the document's attached files: first, the default, every or none.", "PARTS");
     private static readonly ToolOption AllowInvalidating =
-        new("--allow-invalidating-signatures", null, null, "Split a certified document even though the parts carry no certification.");
-    private static readonly ToolOption DryRun = new("--dry-run", null, null, "Show the parts, and write nothing; no OUT is needed.");
+        new("--allow-invalidating-signatures", "Split a certified document even though the parts carry no certification.");
+    private static readonly ToolOption DryRun = new("--dry-run", "Show the parts, and write nothing; no OUT is needed.");
 
     /// <inheritdoc/>
     public string Name => "split";
@@ -59,7 +59,7 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
         }
 
         var plan = Analyze(splitter, document, input, cancellationToken);
-        var result = output is null ? null : Write(splitter, plan, output, cancellationToken);
+        var result = output is null ? null : Write(splitter, plan, input, output, cancellationToken);
 
         if (arguments.Has(ToolOption.Json.Name))
         {
@@ -160,13 +160,20 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
         }
     }
 
-    private static PdfSplitResult Write(IPdfSplitter splitter, IPdfSplitPlan plan, string output, CancellationToken cancellationToken)
+    private static PdfSplitResult Write(IPdfSplitter splitter, IPdfSplitPlan plan, string input, string output, CancellationToken cancellationToken)
     {
         var archive = output.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
 
         try
         {
             return splitter.Write(plan, archive ? PdfSplitOutput.ToZip(output) : PdfSplitOutput.ToFolder(output), cancellationToken: cancellationToken);
+        }
+        // The splitter wrote where no part's file was: those there now are its own, and the next run would refuse them.
+        catch (PdfLimitExceededException exception)
+        {
+            var written = archive ? 0 : plan.Parts.Count(part => File.Exists(Path.Combine(output, part.FileName)));
+            var left = written == 0 ? string.Empty : $" {written} of {plan.Parts.Count} parts were written in {output}: remove them, or name another folder, before another run.";
+            throw new ToolInputException($"{input}: {ToolApplication.ForTheTool(exception)}{left}", exception);
         }
         // The document is open and the plan its own: only the output is left to be refused, for a file the document is read from.
         catch (ArgumentException exception)
