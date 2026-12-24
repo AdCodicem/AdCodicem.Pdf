@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs, in a Claude Code web session, the git hook that checks each commit message before the commit is made, with
-# the commitlint hook of .pre-commit-config.yaml: the rules CI's "Conventional commits" check applies once the commits
-# are pushed, when a wrong line can only be corrected by rewriting them.
+# the commitlint hook of .pre-commit-config.yaml: CI's `pre-commit` check runs it once the commits are pushed, when a wrong
+# line can only be corrected by rewriting them.
 #
 # Not `pre-commit install`, which a contributor runs: its hooks set the changes not staged aside while they run, and
 # bring them back after, under a build or a measurement a session may have running in the same tree. `--all-files` is what

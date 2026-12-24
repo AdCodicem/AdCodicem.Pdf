@@ -77,6 +77,7 @@ A settled decision is not reopened without new evidence — that is what writing
 | [68](0068-the-case-file-operations-of-m07.md) | The case-file operations: selections, splits, images, outlines, links and portfolios | — |
 | [69](0069-every-options-type-has-a-fluent-builder.md) | Every options type has a fluent builder | — |
 | [70](0070-an-invalid-state-is-not-written.md) | An invalid state is not written: unions, closed records and no bare null | — |
+| [71](0071-ready-pull-requests-may-land-as-one-rebased.md) | Ready pull requests may land as one, rebased, a commit each | — |
 
 ## Decisions too small for a record of their own
 

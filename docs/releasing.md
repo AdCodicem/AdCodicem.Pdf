@@ -78,9 +78,11 @@ them with `npm ci --ignore-scripts`. `.github/scripts/next-version.mjs` computes
 would give the next release without a token or a push right, with the same analyzer at the same version; it
 agrees with semantic-release over every commit since `v0.1.0`.
 
-Pull requests are squash-merged, and the pull request's title becomes the commit on `main` that semantic-release
-reads. This is why the `pr-title` check, which lints that title as a Conventional Commit and is required before a
-merge, is not a style rule. A malformed title does not look untidy — it produces no release, silently.
+A pull request is squash-merged, and its title becomes the commit on `main` that semantic-release reads. This is why the
+`pr-title` check, which lints that title as a Conventional Commit and is required before a merge, is not a style rule. A
+malformed title does not look untidy — it produces no release, silently. Several pull requests may land as one, merged by
+rebase, whose commits semantic-release reads one by one ([ADR 71](adr/0071-ready-pull-requests-may-land-as-one-rebased.md)): the
+`pre-commit` check, required as well, lints the message of every commit.
 
 **Every package shares one version** and is published with the others, even when only one changed. They
 are tightly coupled — the satellites exist to extend the core — and one number keeps the API-compatibility
@@ -548,10 +550,10 @@ Without them the release job stops at its first step, before anything is publish
 | The Renovate App, installed on this repository, and exempt from `main-human-gates` | The App's installation; Settings → Rules → Rulesets, `main-human-gates`, Bypass list, mode *Exempt* | Renovate merges its non-major updates itself once the `main` ruleset's checks pass, without a rebase or a person ([ADR 55](adr/0055-renovate-replaces-dependabot-for-dependency-updates.md)) |
 | Dependabot alerts on; Dependabot version and security updates off | Settings → Code security | Renovate reads the alerts and opens the fixes |
 | CodeQL default setup off | Settings → Code security → Code scanning | `.github/workflows/codeql.yml`, the advanced setup, replaces it; both cannot run |
-| Squash merging only, with the pull request title and body as the commit; merge commits and rebase merging off | Settings → General → Pull Requests | The title decides the next version, and `pr-title` checks it |
+| Squash merging, with the pull request title and body as the commit, and rebase merging, for a group ([ADR 71](adr/0071-ready-pull-requests-may-land-as-one-rebased.md)); merge commits off | Settings → General → Pull Requests | The title decides the next version, and `pr-title` checks it; a group's commits do, and `pre-commit` checks them |
 | "Require contributors to sign off on web-based commits" | Settings → General | A merge or an edit made in the web interface carries a sign-off, as the `DCO` check asks of every other commit |
 | "Require actions to be pinned to a full-length commit SHA" | Settings → Actions → General | No workflow can run an action by tag |
-| The ruleset `main`: no deletion, no force push, linear history, pull requests only, squash only, review threads resolved, no approval required, the required status checks below, not strict. Bypass: the release App, *Always allow*; the Admin role, *For pull requests only* | Settings → Rules → Rulesets | Every change, bots' included, lands through a pull request whose checks passed. The release App pushes the release commit and the tag |
+| The ruleset `main`: no deletion, no force push, linear history, pull requests only, squash or rebase, review threads resolved, no approval required, the required status checks below, not strict. Bypass: the release App, *Always allow*; the Admin role, *For pull requests only* | Settings → Rules → Rulesets | Every change, bots' included, lands through a pull request whose checks passed. The release App pushes the release commit and the tag |
 | The ruleset `main-human-gates`: the same checks, strict (the branch up to date with `main`), plus code quality (errors) and code coverage (61 % at least). Exempt: the release App and the Renovate App | Settings → Rules → Rulesets | People meet the whole bar; the two bots meet `main`'s, so a Renovate update merges without being rebased onto `main` first |
 | Required status checks **`gate`**, **`pr-title`**, **`pre-commit`**, **`workflows`** and **`CodeQL`** | Both rulesets | `gate` succeeds only when every job of `ci.yml` has. The checks are job names: renaming one leaves every pull request waiting for a check that never reports |
 | Discussions, Sponsors | Settings → Features, and the GitHub account | The discussion template and `FUNDING.yml` |

@@ -210,8 +210,9 @@ over 2 MB, described in `tests/corpus/manifest.json` with origin `remote`, fetch
   test holds the tutorial's code blocks and outputs to it. A milestone names its pages by section.
 - Conventional commits (`feat:`, `fix:`, `perf:`, `docs:`, `test:`, `refactor:`, `build:`, `ci:`) — **these
   decide the version**: semantic-release reads them for every stable release, and the weekly preview for its
-  number (ADR 48, ADR 49), so a malformed message produces no release rather than an untidy log. Pull requests are
-  squash-merged with their title, which the `pr-title` check lints; `build(pack)` and `docs(readme)` release a patch.
+  number (ADR 48, ADR 49), so a malformed message produces no release rather than an untidy log. A pull request is
+  squash-merged with its title, which the `pr-title` check lints; ready ones may land as one, merged by rebase with a commit
+  each (ADR 71), and `pre-commit` lints every commit. `build(pack)` and `docs(readme)` release a patch.
 - **Sign off every commit** (`git commit -s`): the `DCO` check refuses a pull request with an unsigned one.
 - **A `commit-msg` hook runs commitlint** before each commit (`.claude/scripts/setup-commit-hook.sh`, which `SessionStart`
   runs): what it refuses, a body line over 100 characters most often, is rewritten, never skipped with `--no-verify`.

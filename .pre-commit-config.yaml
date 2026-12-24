@@ -1,6 +1,6 @@
 # https://pre-commit.com (or https://github.com/j178/prek, a compatible drop-in).
-# Run once: `pre-commit install`. CI runs every hook on every file (the `pre-commit` job), but commitlint, which reads a
-# commit's message: commits.yml checks those of a pull request.
+# Run once: `pre-commit install`. CI runs every hook on every file (the `pre-commit` job), then commitlint, which reads a
+# commit's message, on each commit of a pull request.
 # A later pass moves each `rev` to its latest release.
 
 # The vendored Arlington PDF Model stays byte for byte what upstream publishes: its lock
@@ -42,7 +42,7 @@ repos:
       - id: gitleaks
   - repo: local
     hooks:
-      # commitlint.config.mjs's rules, with the major commits.yml's action has, so that both give the same answer.
+      # commitlint.config.mjs's rules, in the hook and in CI alike.
       - id: commitlint
         name: Conventional Commits (commitlint)
         language: node
