@@ -731,7 +731,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
         // Reported once for the parts of a split, which spend one bound.
         if (!spent)
         {
-            guard.Reach(PdfLimit.ContentCheck, diagnostics: null, "The content of the pages copied was not all read for the resources it names: the pages left keep every resource they had.", _position);
+            guard.Reach(PdfLimit.ContentCheck, "The content of the pages copied was not all read for the resources it names: the pages left keep every resource they had.", _position);
         }
     }
 

@@ -51,7 +51,7 @@ internal sealed class DestinationIndex
             copied.Add(page, page);
         }
 
-        var map = new DestinationMap(document.Reader, list, whole, [], null);
+        var map = new DestinationMap(document.Reader, list, whole, []);
         var index = new DestinationIndex(whole, new PageEntries(whole.Indexes, list.Count), [], new HashSet<string>(StringComparer.Ordinal));
         var looked = new Dictionary<PdfObjectId, (bool Explicitly, Landing Landing)>();
 

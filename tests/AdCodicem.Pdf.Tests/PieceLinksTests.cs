@@ -502,8 +502,8 @@ public class PieceLinksTests
         using var document = PdfSplitterTests.Document(1, "", [
             (10, $"/Chain 1000 0 R /Annots [{string.Concat(Enumerable.Range(0, annotations).Select(at => $"<< /NM (n{at}) >> "))}]"),
             .. Enumerable.Range(0, chain).Select(link => (1_000 + link, link < chain - 1 ? $"<< /R /C /N (x) /T {1_001 + link} 0 R >>" : "<< /R /C /P 0 /A (lacking) >>"))]);
-        var target = new EmbeddedTarget(new DestinationMap(document.Reader, document.Pages.Listed(), new Dictionary<PdfObjectId, PdfObjectId>(), [], null), document);
-        document.Reader.BeginOperation(new OperationMonitor(null, CancellationToken.None));
+        var target = new EmbeddedTarget(new DestinationMap(document.Reader, document.Pages.Listed(), new Dictionary<PdfObjectId, PdfObjectId>(), []), document);
+        document.Reader.BeginOperation(new OperationMonitor(CancellationToken.None));
 
         // The chain as each of two actions holds it, the first link in the action itself.
         _ = target.Read(document.Pages[(PdfPageIndex)0].Dictionary.Get(PdfName.Get("Chain")), elsewhere: false);

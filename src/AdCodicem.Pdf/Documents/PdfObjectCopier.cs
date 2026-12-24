@@ -356,10 +356,13 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
     /// <summary>
     /// Has a reference to each object of the source <paramref name="exclusion"/> excludes written as a reference to nothing,
-    /// as one to a node of the page tree is, until another exclusion, or none (<see langword="null"/>), is used: a set the
-    /// copier asks rather than one it is given, so that excluding costs nothing per object excluded.
+    /// as one to a node of the page tree is, until another exclusion is used, or this one is let go (<see cref="ReleaseExclusion"/>): a
+    /// set the copier asks rather than one it is given, so that excluding costs nothing per object excluded.
     /// </summary>
-    public void UseExclusion(IExclusion? exclusion) => _exclusion = exclusion;
+    public void UseExclusion(IExclusion exclusion) => _exclusion = exclusion;
+
+    /// <summary>Lets go of the exclusion used (<see cref="UseExclusion"/>), and of what it holds: nothing is excluded any more.</summary>
+    public void ReleaseExclusion() => _exclusion = null;
 
     /// <summary>
     /// Writes page <paramref name="page"/> of the source as object <paramref name="target"/> under node
@@ -459,14 +462,23 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
     /// <summary>
     /// Has the entry <paramref name="key"/> of dictionary <paramref name="source"/> of the source written as
-    /// <paramref name="value"/> when the copy writes that dictionary, or left out when <paramref name="value"/> is null — its
-    /// other entries copied as they are, in place, with no copy of the dictionary made. The value is a scalar or an array of
+    /// <paramref name="value"/> when the copy writes that dictionary — its other entries copied as they are, in place, with no
+    /// copy of the dictionary made. The value is a scalar or an array of
     /// scalars, written as it is: a reference in it names an object of the output, built with <see cref="Own"/>, for the
     /// copier does not map it. Not for a page, which <see cref="WritePage"/> writes, nor a stream. Called before the
-    /// copy writes that dictionary; a later call for the same key replaces the earlier, and the entries are forgotten once
-    /// the dictionary is written.
+    /// copy writes that dictionary; a later call for the same key, here or to <see cref="LeaveOut"/>, replaces the earlier, and
+    /// the entries are forgotten once the dictionary is written.
     /// </summary>
-    public void Replace(PdfObjectId source, PdfName key, PdfObject? value)
+    public void Replace(PdfObjectId source, PdfName key, PdfObject value) => Replacements(source)[key] = value;
+
+    /// <summary>
+    /// Has the entry <paramref name="key"/> of dictionary <paramref name="source"/> of the source left out when the copy writes
+    /// that dictionary, under the terms of <see cref="Replace"/>.
+    /// </summary>
+    public void LeaveOut(PdfObjectId source, PdfName key) => Replacements(source)[key] = null;
+
+    /// <summary>Gives what the entries of dictionary <paramref name="source"/> are written as, by key: null where one is left out.</summary>
+    private Dictionary<PdfName, PdfObject?> Replacements(PdfObjectId source)
     {
         if (!_replaced.TryGetValue(source, out var entries))
         {
@@ -474,7 +486,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             _replaced.Add(source, entries);
         }
 
-        entries[key] = value;
+        return entries;
     }
 
     /// <summary>
@@ -493,7 +505,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// </summary>
     public void WriteAt(PdfObjectId target, PdfObject value, byte[] buffer)
     {
-        _queue.Enqueue(new Item(target, default, value, Shared: false));
+        _queue.Enqueue(new Item(target, value, shared: false));
         Drain(buffer);
     }
 
@@ -522,7 +534,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     public PdfReference WriteOnce(PdfObject value)
     {
         var target = _writer.Reserve();
-        _queue.Enqueue(new Item(target, default, value, Shared: false));
+        _queue.Enqueue(new Item(target, value, shared: false));
         return Own(target);
     }
 
@@ -655,7 +667,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// <summary>Writes object <paramref name="source"/>, reserved, under its number, and every object it leads to.</summary>
     public void WriteReserved(PdfObjectId source, byte[] buffer)
     {
-        _queue.Enqueue(new Item(_reserved[source], source, null, Shared: false));
+        _queue.Enqueue(new Item(_reserved[source], source, Shared: false));
         Drain(buffer);
     }
 
@@ -861,7 +873,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         }
 
         _targets.Add(id, mapped);
-        _queue.Enqueue(new Item(mapped, id, null, _shared));
+        _queue.Enqueue(new Item(mapped, id, _shared));
         return true;
     }
 
@@ -872,7 +884,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         {
             mapped = _writer.Reserve();
             _nulls.Add(id, mapped);
-            _queue.Enqueue(new Item(mapped, default, PdfNull.Instance, Shared: false));
+            _queue.Enqueue(new Item(mapped, PdfNull.Instance, shared: false));
         }
 
         return mapped;
@@ -882,7 +894,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     public PdfObjectId MapStream(PdfStream stream)
     {
         var mapped = _writer.Reserve();
-        _queue.Enqueue(new Item(mapped, default, stream, _shared));
+        _queue.Enqueue(new Item(mapped, stream, _shared));
         return mapped;
     }
 
@@ -978,7 +990,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
                         _shared = false;
                     }
 
-                    var replaced = Replaced(rewritten, item.Direct is null ? item.Source : null, item.Direct is null && _replaced.Remove(item.Source, out var given) ? given : null);
+                    var replaced = item.Direct is not null ? Replaced(rewritten)
+                        : _replaced.Remove(item.Source, out var given) ? ReplacedAsGiven(rewritten, item.Source, given)
+                        : Replaced(rewritten, item.Source);
 
                     if (replaced.Length > 0)
                     {
@@ -998,37 +1012,41 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     }
 
     /// <summary>
-    /// Gives what <paramref name="dictionary"/> is written with in place of its own entries: those the caller replaces
-    /// (<see cref="Replace"/>), <paramref name="given"/>; no <c>/Parent</c> unless the caller gives it, or unless the dictionary
-    /// is a popup whose markup the copy has given its number; no signature value; and its keys into the parent tree mapped or
-    /// left out, unless the caller gives them.
+    /// Gives what <paramref name="dictionary"/>, which the caller replaces no entry of, is written with in place of its own
+    /// entries: no <c>/Parent</c>, unless the dictionary is a popup whose markup the copy has given its number; no signature
+    /// value; and its keys into the parent tree mapped or left out.
     /// </summary>
-    private ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> Replaced(PdfDictionary dictionary, PdfObjectId? id, Dictionary<PdfName, PdfObject?>? given)
+    /// <param name="dictionary">The dictionary written.</param>
+    /// <param name="id">The object it is; none for a direct value.</param>
+    private ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> Replaced(PdfDictionary dictionary, PdfObjectId? id = null)
     {
-        if (given is null)
+        var count = 0;
+
+        if (dictionary.GetRaw(PdfName.Parent) is { } parent)
         {
-            var count = 0;
-
-            if (dictionary.GetRaw(PdfName.Parent) is { } parent)
-            {
-                // A popup opens over its markup: listed by the popup's page, the markup was given its number with it, and
-                // looking it up reads nothing.
-                _entries[count++] = new(
-                    PdfName.Parent,
-                    parent is PdfReference markup && dictionary.GetRaw(PdfName.Subtype) is PdfName subtype && subtype == Popup &&
-                    _targets.TryGetValue(markup.Id, out var written) ? Own(written) : null);
-            }
-
-            if (LeavesValueOut(dictionary, id))
-            {
-                _entries[count++] = new(V, null);
-            }
-
-            count = StructureKeys(dictionary, _entries, count, null);
-            return _entries.AsSpan(0, count);
+            // A popup opens over its markup: listed by the popup's page, the markup was given its number with it, and
+            // looking it up reads nothing.
+            _entries[count++] = parent is PdfReference markup && dictionary.GetRaw(PdfName.Subtype) is PdfName subtype && subtype == Popup &&
+                _targets.TryGetValue(markup.Id, out var written) ? new(PdfName.Parent, Own(written)) : PdfWriter.Without(PdfName.Parent);
         }
 
-        // A dictionary the caller replaces entries of, as a form's field: one of a few, written with entries of its own.
+        if (LeavesValueOut(dictionary, id))
+        {
+            _entries[count++] = PdfWriter.Without(V);
+        }
+
+        count = StructureKeys(dictionary, _entries, count);
+        return _entries.AsSpan(0, count);
+    }
+
+    /// <summary>
+    /// Gives what <paramref name="dictionary"/>, object <paramref name="id"/>, is written with in place of its own entries:
+    /// those the caller replaces (<see cref="Replace"/>) or leaves out (<see cref="LeaveOut"/>), <paramref name="given"/>; and,
+    /// unless they give them, no <c>/Parent</c>, no signature value, and its keys into the parent tree mapped or left out.
+    /// </summary>
+    private ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> ReplacedAsGiven(PdfDictionary dictionary, PdfObjectId id, Dictionary<PdfName, PdfObject?> given)
+    {
+        // One of a few, as a form's field: written with entries of its own.
         var entries = new KeyValuePair<PdfName, PdfObject?>[given.Count + 4];
         var at = 0;
 
@@ -1039,12 +1057,12 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
         if (!given.ContainsKey(PdfName.Parent))
         {
-            entries[at++] = new(PdfName.Parent, null);
+            entries[at++] = PdfWriter.Without(PdfName.Parent);
         }
 
         if (!given.ContainsKey(V) && LeavesValueOut(dictionary, id))
         {
-            entries[at++] = new(V, null);
+            entries[at++] = PdfWriter.Without(V);
         }
 
         at = StructureKeys(dictionary, entries, at, given);
@@ -1076,17 +1094,17 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
         if (signature)
         {
-            entries[count++] = new(V, null);
+            entries[count++] = PdfWriter.Without(V);
         }
 
         if (parent)
         {
-            entries[count++] = new(PdfName.Parent, null);
+            entries[count++] = PdfWriter.Without(PdfName.Parent);
         }
 
         if (structure)
         {
-            count = StructureKeys(dictionary, entries, count, null);
+            count = StructureKeys(dictionary, entries, count);
         }
         return count == entries.Length ? entries : entries.AsSpan(0, count).ToArray();
     }
@@ -1275,7 +1293,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// parent tree, mapped or left out, but those <paramref name="given"/> replaces.
     /// </summary>
     /// <returns>How many entries <paramref name="entries"/> then holds.</returns>
-    private int StructureKeys(PdfDictionary dictionary, KeyValuePair<PdfName, PdfObject?>[] entries, int count, Dictionary<PdfName, PdfObject?>? given)
+    private int StructureKeys(PdfDictionary dictionary, KeyValuePair<PdfName, PdfObject?>[] entries, int count, Dictionary<PdfName, PdfObject?>? given = null)
     {
         if (_structureKeys is null)
         {
@@ -1450,7 +1468,14 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     private static PdfArray Letter() => new([PdfInteger.Zero, PdfInteger.Zero, PdfInteger.Create(612), PdfInteger.Create(792)]);
 
     /// <summary>An object to write: its target, and the object of the source or the direct value it is written from.</summary>
-    private readonly record struct Item(PdfObjectId Target, PdfObjectId Source, PdfObject? Direct, bool Shared);
+    private readonly record struct Item(PdfObjectId Target, PdfObjectId Source, bool Shared)
+    {
+        public Item(PdfObjectId target, PdfObject direct, bool shared)
+            : this(target, default(PdfObjectId), shared) => Direct = direct;
+
+        /// <summary>Gets the direct value written; null for an object of the source.</summary>
+        public PdfObject? Direct { get; }
+    }
 
     /// <summary>A stream met and given its number, written when the copy settles.</summary>
     private readonly record struct Pending(PdfObjectId Target, PdfStream Stream, bool Shared);

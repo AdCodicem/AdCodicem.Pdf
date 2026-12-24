@@ -135,7 +135,7 @@ internal sealed class PieceLinks
     /// Where in a part a link leads, what it named that the document written lacks (<see cref="PieceInside.Lost"/>), and how its
     /// page was read where it does not say it plainly (<see cref="PieceInside.Read"/>).
     /// </summary>
-    private sealed record Place(PdfObject Destination, string? Lost, string? Read = null);
+    private sealed record Place(PdfObject Destination, string? Lost = null, string? Read = null);
 
     /// <summary>What is kept of a PDF file a string of the source names.</summary>
     /// <param name="Name">The file's name; null where none is known.</param>
@@ -404,14 +404,14 @@ internal sealed class PieceLinks
             switch (destination)
             {
                 case PdfNull:
-                    return new Place(Top(first), Lost: null);
+                    return new Place(Top(first));
 
                 case PdfName or PdfString:
                     return Named(destination, origin, first);
 
                 case PdfArray { Count: > 0 } array when array[0] is PdfInteger number:
                     return links.PageOf(origin, number.Value) is not { } page ? NoPage(number.Value, first)
-                        : new Place(DestinationReader.Remote(array) is { } read ? OpenActionReader.Written(read, PdfObjectCopier.Own(page)) : Top(page), Lost: null);
+                        : new Place(DestinationReader.Remote(array) is { } read ? OpenActionReader.Written(read, PdfObjectCopier.Own(page)) : Top(page));
 
                 default:
                     return new Place(Top(first), "a destination that names no page of another file");
@@ -421,8 +421,8 @@ internal sealed class PieceLinks
         /// <summary>Gives where the open parameters of <paramref name="file"/> lead, a name before a page, which it says more than.</summary>
         private Place ByParameters(LinkedFile file, int origin, PdfObjectId first) =>
             file.Opens.NamedDestination is { } name ? Named(PdfString.FromText(name), origin, first, file.WrittenName)
-            : file.Opens.Page is not { } page ? new Place(Shown(first, file.Opens.View), Lost: null)
-            : links.PageOf(origin, page.Value) is { } written ? new Place(Shown(written, file.Opens.View), Lost: null)
+            : file.Opens.Page is not { } page ? new Place(Shown(first, file.Opens.View))
+            : links.PageOf(origin, page.Value) is { } written ? new Place(Shown(written, file.Opens.View))
             : NoPage(page.Value, first);
 
         /// <summary>
@@ -448,7 +448,7 @@ internal sealed class PieceLinks
 
             if (landing.Fate == DestinationFate.Missing && PageNamed(name) is { } number && links.PageOf(origin, number - 1L) is { } read)
             {
-                return new Place(Top(read), Lost: null, string.Create(CultureInfo.InvariantCulture, $"page {number - 1}, read from the name {DestinationMap.Quote(name)}, which it does not hold"));
+                return new Place(Top(read), Read: string.Create(CultureInfo.InvariantCulture, $"page {number - 1}, read from the name {DestinationMap.Quote(name)}, which it does not hold"));
             }
 
             if (landing.Fate != DestinationFate.Kept)
@@ -462,7 +462,7 @@ internal sealed class PieceLinks
 
             // The part's own key is one object of its map; a name written as the link has it is the link's, or one several share.
             var lands = landing.Written is { } key ? map.Repeated(key) : landing.Name ?? name;
-            return new Place(lands is PdfString { Bytes.Length: > DestinationMap.MaxRepeated } ? map.WriteOnce(lands) : lands, Lost: null);
+            return new Place(lands is PdfString { Bytes.Length: > DestinationMap.MaxRepeated } ? map.WriteOnce(lands) : lands);
         }
 
         /// <summary>

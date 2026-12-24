@@ -81,7 +81,7 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
             return known;
         }
 
-        _frames.Push(new Frame(id, null));
+        _frames.Push(new Frame(id));
 
         while (_frames.Count > 0)
         {
@@ -128,7 +128,7 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
 
                 if (!_keys.ContainsKey(child) && !_open.Contains(child))
                 {
-                    _frames.Push(new Frame(child, null));
+                    _frames.Push(new Frame(child));
                 }
             }
         }
@@ -558,7 +558,7 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
     }
 
     /// <summary>An object whose key is worked out: its value once read, its references pushed above it.</summary>
-    private readonly record struct Frame(PdfObjectId Id, PdfObject? Value);
+    private readonly record struct Frame(PdfObjectId Id, PdfObject? Value = null);
 
     /// <summary>Orders names by their value, ordinal: the bytes a name is written with, in order.</summary>
     private sealed class NameOrder : IComparer<PdfName>
