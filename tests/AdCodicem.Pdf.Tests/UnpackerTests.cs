@@ -1467,6 +1467,102 @@ public sealed class UnpackerTests
         written.Attachments.Should().HaveCount(2);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void A_member_whose_content_only_a_rebuilt_index_finds_is_read_from_it_and_the_others_are_unpacked(bool inStream, bool unread)
+    {
+        using var document = new PdfReader().Open(PortfolioFile.FoundOnceRebuilt(inStream, unread));
+        document.Portfolio!.Members[0].Attachment.HasContent.Should().BeFalse("the index lists no object for it yet");
+        document.Attachments.First().HasContent.Should().Be(!unread, "reading the portfolio had the index rebuilt, but where what it misplaces is not read");
+
+        var (volume, report, plan) = Unpack(document);
+        plan.Dispose();
+        using var written = volume;
+
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefRebuilt);
+        document.Attachments.First().HasContent.Should().BeTrue("the attachments are listed again from the index rebuilt");
+        plan.Members[0].Outcome.Should().Be(new PdfKeptAttachment(PdfKeptAttachmentReason.NotPdf));
+        plan.Members[1].Outcome.Should().Be(new PdfUnpackedPages(1, 0));
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.PortfolioMemberAttached).Which.Message.Should().Contain("\"a.txt\"");
+        Bytes(written, "a").Should().Equal("text"u8.ToArray());
+    }
+
+    [Fact]
+    public void A_canceled_unpacking_does_not_rebuild_the_index()
+    {
+        using var document = new PdfReader().Open(PortfolioFile.FoundOnceRebuilt(inStream: false, unread: true));
+
+        new PdfUnpacker().Invoking(unpacker => unpacker.Analyze(document, cancellationToken: new CancellationToken(canceled: true))).Should().Throw<OperationCanceledException>();
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefRebuilt);
+
+        using var plan = new PdfUnpacker().Analyze(document, cancellationToken: Token);
+        plan.Members[0].Outcome.Should().Be(new PdfKeptAttachment(PdfKeptAttachmentReason.NotPdf), "the document is not left busy");
+    }
+
+    [Fact]
+    public void An_unpacking_canceled_as_a_nested_portfolio_s_index_is_settled_gives_no_plan()
+    {
+        // Objects nothing refers to, far apart: only the settling reads their headers.
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Collection << >> >>")
+            .WithObject(2, "<< /Type /Pages /Count 0 /Kids [] >>");
+
+        for (var number = 3; number < 100; number++)
+        {
+            _ = builder.WithObject(number, $"({new string('x', 5_000)})");
+        }
+
+        var nested = builder.BuildClassic(1);
+        using var source = new CancellationTokenSource();
+        long reads;
+        var alone = new CancelingSource(nested, source, 0);
+
+        using (var document = new PdfReader().Open(alone, ownsSource: false, cancellationToken: Token))
+        {
+            var opened = alone.Reads;
+            document.Reader.SettleIndex();
+            var settled = alone.Reads;
+            (settled - opened).Should().BeGreaterThan(10);
+            _ = document.Portfolio;
+            reads = alone.Reads - ((opened + settled) / 2);
+        }
+
+        // The portfolio, too deep, is the last thing read, and past its settling nothing asks for the token again: it is
+        // canceled half-way through, as many reads before the last as when it is read alone.
+        var file = new PortfolioFile().Stored("nested.pdf", nested).Build();
+        var whole = new CancelingSource(file, source, 0);
+        Analyze(whole, source.Token);
+        var canceled = new CancelingSource(file, source, whole.Reads - reads);
+
+        FluentActions.Invoking(() => Analyze(canceled, source.Token)).Should().Throw<OperationCanceledException>();
+
+        static void Analyze(CancelingSource file, CancellationToken token)
+        {
+            using var document = new PdfReader().Open(file, ownsSource: false, cancellationToken: Token);
+            using var plan = new PdfUnpacker(options => options.KeepCoverPages().CapNestingDepth(0)).Analyze(document, cancellationToken: token);
+            plan.Members[0].Outcome.Should().Be(new PdfKeptAttachment(PdfKeptAttachmentReason.TooDeep));
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void A_nested_portfolio_is_listed_from_its_index_rebuilt(bool inStream, bool unread)
+    {
+        using var document = Open(new PortfolioFile().Stored("nested.pdf", PortfolioFile.FoundOnceRebuilt(inStream, unread)));
+
+        var (volume, _, plan) = Unpack(document);
+        plan.Dispose();
+        using var written = volume;
+
+        plan.Members[0].Outcome.Should().BeOfType<PdfUnpackedPortfolio>().Which.Members.Select(member => member.Outcome).Should().Equal(
+            new PdfKeptAttachment(PdfKeptAttachmentReason.NotPdf), new PdfUnpackedPages(1, 0));
+        Bytes(written, "a").Should().Equal("text"u8.ToArray());
+    }
+
     // ---- Nested portfolios ----
 
     [Theory]

@@ -1654,6 +1654,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// <summary>Gets the number of indexed objects.</summary>
     public int ObjectCount => _xref.Count;
 
+    /// <summary>Gets a value indicating whether the index was rebuilt by scanning the file, which happens once at most.</summary>
+    public bool IndexRebuilt => _repaired;
+
     /// <summary>
     /// Gets the object numbers the index holds an entry for, free ones included: those it held when the enumeration began,
     /// whatever a rebuild does meanwhile (#167).

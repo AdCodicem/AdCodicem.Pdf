@@ -123,6 +123,9 @@ internal sealed class UnpackAnalysis : IDisposable
         }
 
         var from = (document.Diagnostics.Count, document.Diagnostics.SuppressedCount);
+
+        // Before the members are listed: a rebuild a later read set off would find files the listing had none for (#1210).
+        Settle(document, new OperationMonitor(cancellationToken));
         var portfolio = document.Portfolio
             ?? throw new ArgumentException("The document is no portfolio: its catalog has no /Collection. Its attachments are IPdfDocument.Attachments.", nameof(document));
         var analysis = new UnpackAnalysis(options, assembler, progress, cancellationToken);
@@ -158,6 +161,21 @@ internal sealed class UnpackAnalysis : IDisposable
         {
             analysis.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>Settles the index of <paramref name="document"/> under the operation's token, as a save does before it reads.</summary>
+    private static void Settle(PdfDocument document, OperationMonitor monitor)
+    {
+        var (started, walked) = (0, 0);
+
+        try
+        {
+            PageAssemblyWriter.Begin(document, monitor, ref started, ref walked);
+        }
+        finally
+        {
+            PageAssemblyWriter.End([document], started, walked);
         }
     }
 
@@ -489,6 +507,8 @@ internal sealed class UnpackAnalysis : IDisposable
                 {
                     throw new PdfEncryptedException("The member is encrypted.");
                 }
+
+                Settle(opened, _monitor);
             }
 
             if ((content.Nested?.Portfolio ?? opened!.Portfolio) is { } portfolio)
