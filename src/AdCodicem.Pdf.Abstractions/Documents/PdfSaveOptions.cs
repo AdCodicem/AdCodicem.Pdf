@@ -117,9 +117,10 @@ public sealed record PdfSaveOptions
 
     /// <summary>
     /// Gets a value indicating whether pages copied into a new document leave behind the resources — fonts, images, color
-    /// spaces — their content does not use. Defaults to true. An extraction (<see cref="IPdfPageCollection.Extract"/>) and each
-    /// part of an assembly that takes some of its document's pages (<see cref="PdfAssemblyPartOptions.Pages"/>) are written so;
-    /// a part that takes them all is copied as it is. So is each part of a split (<see cref="IPdfSplitter"/>), and a save of a document writes its resources whatever this says.
+    /// spaces — their content does not use. Defaults to true. An extraction (<see cref="IPdfPageCollection.Extract"/>), each
+    /// part of a split (<see cref="IPdfSplitter"/>) and each part of an assembly that takes some of its document's pages
+    /// (<see cref="PdfAssemblyPartOptions.Pages"/>) are written so. A part that takes them all is copied as it is, and a save of
+    /// a document writes its resources whatever this says.
     /// </summary>
     /// <remarks>
     /// A resource whose name the content writes anywhere is kept, in every category: what a page shows does not change. What is
