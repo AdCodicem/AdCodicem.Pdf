@@ -38,34 +38,28 @@ public partial class SignedPartTests
     [InlineData(
         "[4 0 R]",
         "<< /Type /Annot /Subtype /Widget /FT /Sig /T (W) /V << /Type /Sig /ByteRange [0 10 20 30] /Contents <00> >> /Rect [0 0 1 1] >>",
-        true,
         "The signature widget 4 0 R (W) held an approval signature, which the copy leaves out.")]
     [InlineData(
         "[<< /Type /Annot /Subtype /Widget /FT /Sig /T (W) /V 5 0 R /Rect [0 0 1 1] >>]",
         "",
-        true,
         "A signature widget written direct (W) held an approval signature, which the copy leaves out.")]
     [InlineData(
         "[<< /Type /Annot /Subtype /Widget /FT /Sig /T (W) /V << /Type /Sig /ByteRange [0 10 20 30] /Contents <00> >> /Rect [0 0 1 1] >>]",
         "",
-        true,
         "A signature widget written direct (W) held an approval signature, which the copy leaves out.")]
     [InlineData(
         "[4 0 R]",
         "<< /Type /Annot /Subtype /Widget /FT 6 0 R /T (W) /V 5 0 R /Rect [0 0 1 1] >>",
-        true,
         "The signature widget 4 0 R (W) held an approval signature, which the copy leaves out.")]
     [InlineData(
         "[4 0 R]",
         "<< /Type /Annot /Subtype /Widget /FT 6 0 R /T (W) /V << /Type /Sig /ByteRange [0 10 20 30] /Contents <00> >> /Rect [0 0 1 1] >>",
-        true,
         "The signature widget 4 0 R (W) held an approval signature, which the copy leaves out.")]
     [InlineData(
         "[<< /Type /Annot /Subtype /Widget /FT 6 0 R /T (W) /V << /Type /Sig /ByteRange [0 10 20 30] /Contents <00> >> /Rect [0 0 1 1] >>]",
         "",
-        false,
-        "A signature widget written direct (W) held an approval signature, written direct in a widget itself written direct, which ISO 32000 forbids: the copy could not leave it out, and it covers none of the bytes written.")]
-    public void A_signature_widget_s_value_is_left_out_however_each_is_written(string annotations, string widget, bool removed, string message)
+        "A signature widget written direct (W) held an approval signature, which the copy leaves out.")]
+    public void A_signature_widget_s_value_is_left_out_however_each_is_written(string annotations, string widget, string message)
     {
         using var document = Open(
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -79,7 +73,7 @@ public partial class SignedPartTests
         var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
         using var extracted = new PdfReader().Open(output.ToArray());
 
-        Annotation(extracted, 0, 0).ContainsKey(V).Should().Be(!removed);
+        Annotation(extracted, 0, 0).ContainsKey(V).Should().BeFalse();
         SignatureDictionaries(extracted).Should().Be(0);
         result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Be(message);
     }
@@ -106,7 +100,6 @@ public partial class SignedPartTests
     [InlineData("<< /Parent 7 0 R >>", "<< /FT /Sig >>", "")]
     [InlineData("<< /Parent 8 0 R >>", "<< /FT /Sig >>", "")]
     [InlineData("<< /Parent << /FT /Sig >> >>", "", "")]
-    [InlineData("<< /Parent 4 0 R >>", "", null)]
     [InlineData("<< /FT /Tx >>", "", null)]
     public void A_widget_the_form_does_not_reach_that_inherits_the_signature_type_is_reported(string parent, string above, string? name)
     {

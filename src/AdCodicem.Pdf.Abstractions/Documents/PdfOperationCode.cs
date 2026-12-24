@@ -319,8 +319,9 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// file the document written is not; a page copied that holds the field's widget carries the field and its appearance
     /// without it. So does a signature widget its pages hold that the form's field tree does not reach — one an earlier tool
     /// split from its form —, whose value is its own or that of the field above it, which makes the part signed as a field
-    /// does. One entry for each signature field of the part, and for each value such widgets hold, naming the first widget
-    /// that holds it; the message says what the signature was for, and where the part's original file was attached under
+    /// does. So does a field neither reaches that the copy meets otherwise, one an action names, which signs nothing: its part
+    /// is not signed for it, whatever the policy for signed parts. One entry for each signature field of the part, for each
+    /// value such widgets hold, naming the first widget that holds it, and for each signature met otherwise; the message says what a signature of a field or a widget was for, and where the part's original file was attached under
     /// <see cref="PdfSignedPartPolicy.AttachOriginal"/>.
     /// </summary>
     [KnownValue]

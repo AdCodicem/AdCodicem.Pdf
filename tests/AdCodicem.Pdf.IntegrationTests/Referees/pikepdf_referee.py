@@ -34,6 +34,9 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
     navigation PATH... for each document, where its bookmarks and links lead: every outline item depth first, with its
                        title, depth and the page it opens; every link annotation of every page, with the page it opens or
                        the URI it follows; each page's /Rotate; and the problems qpdf's --check finds in it
+    signature-dictionaries PATH...
+                       for each document, how many signature dictionaries its objects hold, direct ones included, whatever
+                       reaches them
     remote-links PATH... for each document, every link annotation whose action opens another file: its page, the file and
                        the name it opens there; the page each name of the document's own name tree opens; and the problems
 """
@@ -704,6 +707,29 @@ def navigation(paths):
     return {"documents": [_navigation_of(path) for path in paths]}
 
 
+def _signature_dictionaries_of(path):
+    count = 0
+    with pikepdf.open(path) as pdf:
+        # An indirect object is one of pdf.objects: what refers to it does not enter it again.
+        stack = [(value, True) for value in pdf.objects]
+        while stack:
+            value, top = stack.pop()
+            if not isinstance(value, pikepdf.Object) or (value.is_indirect and not top):
+                continue
+            if isinstance(value, (pikepdf.Dictionary, pikepdf.Stream)):
+                if "/ByteRange" in value or value.get("/Type") in (pikepdf.Name.Sig, pikepdf.Name.DocTimeStamp):
+                    count += 1
+                stack.extend((entry, False) for _, entry in value.items())
+            elif isinstance(value, pikepdf.Array):
+                stack.extend((entry, False) for entry in value)
+    return count
+
+
+def signature_dictionaries(paths):
+    """How many signature dictionaries each document holds: a copy of pages, whose bytes no signature covers, holds none."""
+    return {"documents": [_signature_dictionaries_of(path) for path in paths]}
+
+
 def _remote_links_of(path):
     pdf, said = open_saying(path)
     with pdf:
@@ -758,6 +784,8 @@ def main(arguments):
         answer = fields(arguments[1])
     elif command == "navigation":
         answer = navigation(arguments[1:])
+    elif command == "signature-dictionaries":
+        answer = signature_dictionaries(arguments[1:])
     elif command == "remote-links":
         answer = remote_links(arguments[1:])
     else:
