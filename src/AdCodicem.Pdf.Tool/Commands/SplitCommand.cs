@@ -83,7 +83,7 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
     {
         if (arguments.Has(FrontMatter.Name) && strategy is not PdfOutlineSplitStrategy)
         {
-            throw new ToolUsageException($"{FrontMatter.Name} takes {By.Name} outline: no other strategy has pages before the first part.");
+            throw new ToolUsageException($"{FrontMatter.Name} takes {By.Name} outline: only a split by bookmark has front matter.");
         }
 
         var options = new PdfSplitOptions

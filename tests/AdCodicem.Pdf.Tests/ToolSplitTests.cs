@@ -242,12 +242,14 @@ public class ToolSplitTests
             return new PdfSplitter(split);
         })]);
 
-        var run = ToolRun.Of(application, ["split", Corpus.PathOf("vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf"), "--by", by, .. options.Split(' ', StringSplitOptions.RemoveEmptyEntries), "--dry-run"]);
+        var run = ToolRun.Of(application, ["split", Corpus.PathOf("vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf"), "--by", by, .. options.Split(' ', StringSplitOptions.RemoveEmptyEntries), "--dry-run", "--json"]);
 
         run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
         given!.Strategy.Should().BeOfType<PdfOutlineSplitStrategy>().Which.Level.Should().Be(level);
         given.FrontMatter.Should().Be(frontMatter);
         given.CrossPartLinks.Should().Be(links);
+        using var json = JsonDocument.Parse(run.Output);
+        json.RootElement.GetProperty("by").GetProperty("level").GetInt32().Should().Be(level);
     }
 
     [Fact]

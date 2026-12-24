@@ -83,6 +83,20 @@ public class ToolUnpackTests
         document.RootElement.GetProperty("pages").GetInt32().Should().Be(1);
     }
 
+    [Theory]
+    [InlineData(32, true)]
+    [InlineData(33, false)]
+    public void Json_is_indented_as_long_as_members_are_32_deep_at_most(int depth, bool indented)
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, Nested(depth), "nested.pdf");
+
+        var run = ToolRun.Of("unpack", input, "--dry-run", "--no-limits", "--json");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        (run.Output.Count(character => character == '\n') > 1).Should().Be(indented);
+    }
+
     [Fact]
     public void A_member_after_a_nested_portfolio_is_shown_beside_it()
     {
@@ -122,7 +136,7 @@ public class ToolUnpackTests
     }
 
     [Fact]
-    public void A_write_that_fails_halfway_leaves_the_output_as_it_was()
+    public void An_output_there_is_replaced_by_a_whole_volume_alone()
     {
         using var directory = new TempDirectory();
         var output = ToolRun.WriteFile(directory, [1, 2, 3], "volume.pdf");
@@ -132,6 +146,8 @@ public class ToolUnpackTests
 
         run.ExitCode.Should().Be(ToolExitCode.OutputFailed);
         File.ReadAllBytes(output).Should().Equal(1, 2, 3);
+
+        ToolRun.Of("unpack", Portfolio, "-o", output).ExitCode.Should().Be(ToolExitCode.Success, "a volume whole takes the place of the file there");
     }
 
     [Fact]

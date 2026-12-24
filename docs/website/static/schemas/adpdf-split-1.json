@@ -140,7 +140,7 @@
               ],
               "properties": {
                 "code": {
-                  "description": "A code of PdfOperationCode: a family, assembly., image. or outline., and a kebab-case name.",
+                  "description": "A code of PdfOperationCode: a family, such as split., link. or assembly., and a kebab-case name.",
                   "type": "string",
                   "pattern": "^[a-z]+\\.[a-z0-9]+(-[a-z0-9]+)*$"
                 },
@@ -223,7 +223,7 @@
         ],
         "properties": {
           "code": {
-            "description": "A code of PdfOperationCode: a family, assembly., image. or outline., and a kebab-case name.",
+            "description": "A code of PdfOperationCode: a family, such as split., link. or assembly., and a kebab-case name.",
             "type": "string",
             "pattern": "^[a-z]+\\.[a-z0-9]+(-[a-z0-9]+)*$"
           },
