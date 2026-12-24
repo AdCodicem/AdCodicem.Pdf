@@ -12,14 +12,15 @@
 #
 # The images are pinned by digest, which Renovate updates (renovate.json); a person moves a line. Debian 12 and 13 name
 # OpenSSL's library differently (libssl3, libssl3t64), and AlmaLinux 8 has the oldest glibc the packages accept (2.28)
-# and OpenSSL 1.1.
+# and OpenSSL 1.1. Fedora comes from Docker Hub: quay.io rebuilds its image every day and drops the digest it replaces,
+# so that a pin holds a day at most there (#1190).
 set -euo pipefail
 
 images=(
   "deb docker.io/library/debian:12@sha256:b67460dbc208490b4a9bc304fbf64bdbba683ac535343686e2fe5639eeffd9e6"
   "deb docker.io/library/debian:13@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c"
   "rpm quay.io/almalinuxorg/almalinux:8@sha256:e85b75cd6ce05cd1e7616d4b2590077e0acc395e7ee73a9f887b17d1591b6ef3"
-  "rpm quay.io/fedora/fedora:45@sha256:278bbb8021a5529d295f10999b12253c788bd9c51552637ce1e66386a9669ca0"
+  "rpm docker.io/library/fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c"
 )
 
 packages="${1:?packages directory required}"
@@ -67,7 +68,9 @@ case "$1" in
   rpm)
     dnf install -y -q "$package" >/dev/null ;;
 esac
-[ "$(command -v adpdf)" = /usr/bin/adpdf ] || { echo "adpdf is not /usr/bin/adpdf." >&2; exit 1; }
+# Resolved: Fedora has one directory for /usr/bin and /usr/sbin, and its image looks in /usr/sbin first.
+found="$(command -v adpdf || true)"
+[ "$(readlink -f "$found")" = /usr/bin/adpdf ] || { echo "adpdf is ${found:-not found}, not /usr/bin/adpdf." >&2; exit 1; }
 [ "$(sha256sum < /usr/bin/adpdf)" = "$(sha256sum < /release/executable)" ] ||
   { echo "/usr/bin/adpdf is not the release'"'"'s executable." >&2; exit 1; }
 found="$(adpdf --version)"
