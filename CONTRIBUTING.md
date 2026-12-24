@@ -24,8 +24,9 @@ pre-commit install   # or: prek install
 ```
 
 The SDK is the one `global.json` pins, the .NET 11 SDK, band 11.0.1xx. [pre-commit](https://pre-commit.com/) runs the
-hooks of `.pre-commit-config.yaml` — whitespace, line endings, file size, and gitleaks for secrets — before each commit;
-CI runs the same hooks on every pull request.
+hooks of `.pre-commit-config.yaml` before each commit — whitespace, line endings, file size, and gitleaks for secrets —,
+then commitlint on its message: a type, a subject, and no line of the body over 100 characters. CI checks the same on
+every pull request. If you installed the hooks before commitlint was among them, run `pre-commit install` again.
 
 The integration tests run independent tools — qpdf today, more later — inside containers via
 [Testcontainers](https://dotnet.testcontainers.org/). Docker must be running; where it is not, those

@@ -163,6 +163,30 @@ public class SplitCatalogLimitTests
     }
 
     [Theory]
+    [InlineData(1, "an image every page shows", false)]
+    [InlineData(1_000_000, "an image every page shows", true)]
+    [InlineData(1, "scripts", false)] // Which the measures alone read.
+    [InlineData(1_000_000, "scripts", true)]
+    public void The_analysis_of_a_split_by_size_counts_what_it_measures(int most, string list, bool fits)
+    {
+        // By size, each of four parts measured reads the list, and one part of all the pages reads it once.
+        var (catalog, objects) = Catalog(list);
+        using var document = Open(catalog, 3 * Many, objects);
+        var splitter = new PdfSplitter(options => options.SplitBySize(most));
+
+        var analyze = FluentActions.Invoking(() => splitter.Analyze(document));
+
+        if (fits)
+        {
+            analyze.Should().NotThrow().Which.Parts.Should().ContainSingle();
+        }
+        else
+        {
+            analyze.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxSplitCatalogEntries));
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task The_parts_written_before_the_bound_stay(bool async)

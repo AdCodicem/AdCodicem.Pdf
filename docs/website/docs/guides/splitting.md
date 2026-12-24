@@ -1,6 +1,6 @@
 ---
 title: Split a document
-description: Make several documents of one — by ranges, by page count, by bookmark or where the page labels change —, name them, and write them to a folder, a zip archive or your own streams.
+description: Make several documents of one — by ranges, by page count, by file size, by bookmark or where the page labels change —, name them, and write them to a folder, a zip archive or your own streams.
 ---
 
 # Split a document
@@ -33,6 +33,7 @@ written, and do not edit it: the write refuses a plan whose document changed.
 | At each page, the default | `SplitByPageCount(1)` |
 | Every *n* pages | `SplitByPageCount(n)`; the last part may be shorter |
 | At pages you name | `SplitByRanges("1-3", "4-r2", "z")`, a [page selection](../reference/page-selection.md) for each part |
+| Before a file is too long | `SplitBySize(10_000_000)`: as many pages in each part as 10,000,000 bytes hold |
 | At each bookmark | `SplitByOutline()` for the top bookmarks, `SplitByOutline(2)` for those a level below |
 | Where the page labels change | `SplitByLabels()`: where their style or their prefix does, as from `i, ii, iii` to `1, 2, 3` |
 
@@ -55,6 +56,15 @@ below it as its own outline. Real outlines are not always so tidy, and the plan'
 ```csharp
 var splitter = new PdfSplitter(split => split.SplitByOutline().JoinFrontMatter().NameFiles("{index}-{title}"));
 ```
+
+### Split by size
+
+`Analyze` writes each part to measure it, and keeps nothing of it: it takes a few times as long as the write, and no
+part of the plan is longer than you asked. The one exception is a page that is too long by itself: it makes a part of its
+own, which the plan's report names (`split.page-over-size`). Write the plan with the splitter that made it, since other options
+would give other lengths. The links to other parts are counted under the longest names these may have, so a part with many
+holds a little less than it could. What the parts share, a font or a logo, is in each of them, so together they are longer than the
+document.
 
 ## Name the files
 

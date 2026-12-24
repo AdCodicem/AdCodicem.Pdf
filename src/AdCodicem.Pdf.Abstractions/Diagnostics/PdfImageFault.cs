@@ -11,4 +11,10 @@ public enum PdfImageFault
 
     /// <summary>The file's headers are damaged, or end before the image's data starts.</summary>
     Damaged,
+
+    /// <summary>
+    /// The image must be encoded otherwise, without loss, to be held by a page, which the caller refused
+    /// (<see cref="Documents.PdfImagePageOptions.AllowLosslessRewrites"/>).
+    /// </summary>
+    RewriteRefused,
 }

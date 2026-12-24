@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-outline-1.json",
+  "title": "adpdf outline --json, version 1",
+  "description": "What 'adpdf outline FILE export -o OUT --json' and 'adpdf outline FILE import JSON --json' write: how many bookmarks were exported or imported, the size of the file written and, for an import, the save's numbers and its PdfOperationReport. The bookmarks themselves follow outline-1.json, which an export without -o writes on the standard output in place of this document. Nothing in it depends on the time, the machine or the files' paths. Members may be added within version 1, none removed or given another meaning, so a reader ignores what it does not know.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "action",
+    "items",
+    "depth",
+    "bytesWritten",
+    "diagnostics"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-outline-1.json"
+    },
+    "action": {
+      "enum": [
+        "export",
+        "import"
+      ]
+    },
+    "items": {
+      "description": "PdfOutline.Count: the bookmarks, at every level.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "depth": {
+      "description": "PdfOutline.Depth: how deep they nest; 0 for none.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "mode": {
+      "description": "PdfSaveResult.Mode.",
+      "enum": [
+        "fullRewrite",
+        "incremental"
+      ]
+    },
+    "version": {
+      "description": "PdfSaveResult.Version: the version the file written declares.",
+      "type": "string",
+      "pattern": "^[12]\\.[0-9]$"
+    },
+    "bytesWritten": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "report": {
+      "description": "import: what the JSON held that the bookmarks do not, then PdfSaveResult.Report's entries, in their order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "description": "A code of PdfOperationCode: a family, assembly., image. or outline., and a kebab-case name.",
+            "type": "string",
+            "pattern": "^[a-z]+\\.[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "pageIndex": {
+            "description": "The page the entry concerns, counted from 0 in the document before the edit.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "object": {
+            "$ref": "#/$defs/objectId"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "description": "export: the reader's diagnostics; import: the save's.",
+      "$ref": "#/$defs/diagnostics"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "import"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "mode",
+          "version",
+          "report"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "objectId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "generation"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "information",
+              "repair",
+              "warning",
+              "conformanceLoss"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "description": "The byte offset in the file the diagnostic concerns.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

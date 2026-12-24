@@ -71,6 +71,18 @@ public sealed class PdfSplitOptionsBuilder
     }
 
     /// <summary>
+    /// Sets <see cref="PdfSplitOptions.Strategy"/> to a <see cref="PdfSizeSplitStrategy"/>: parts of so many bytes at most.
+    /// </summary>
+    /// <param name="maxPartLength">How many bytes each part's file has at most, unless it is of one page.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxPartLength"/> is less than 1.</exception>
+    public PdfSplitOptionsBuilder SplitBySize(long maxPartLength)
+    {
+        _options = _options with { Strategy = PdfSplitStrategy.BySize(maxPartLength) };
+        return this;
+    }
+
+    /// <summary>
     /// Sets <see cref="PdfSplitOptions.Strategy"/> to a <see cref="PdfOutlineSplitStrategy"/>: a part at each page a bookmark
     /// of <paramref name="level"/> leads to.
     /// </summary>

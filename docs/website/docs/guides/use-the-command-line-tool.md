@@ -1,12 +1,12 @@
 ---
 title: Use the command-line tool
-description: Describe a received PDF, validate it in a script, repair it, edit its pages, merge files and take out or attach files, reading the exit code and the JSON.
+description: Describe a received PDF, validate it in a script, repair it, edit its pages and bookmarks, merge or collate files, make a PDF of images and take out or attach files, reading the exit code and the JSON.
 ---
 
 # Use the command-line tool
 
 This guide puts `adpdf` to the tasks it has today: looking at a file, deciding in a script whether
-to accept it, repairing it, editing its pages, merging files, and taking out or attaching files. [The adpdf command](../reference/tool/index.md) lists every option, exit code and schema.
+to accept it, repairing it, editing its pages and its bookmarks, merging or collating files, making a PDF of images, and taking out or attaching files. [The adpdf command](../reference/tool/index.md) lists every option, exit code and schema.
 
 [Install the tool](installing-the-tool.md) first; `adpdf --version` says it is there.
 
@@ -130,9 +130,48 @@ the page mode, the viewer preferences —, write them in a plan and give it with
 adpdf merge -o case-file.pdf --plan case-file.json
 ```
 
-A plan that names no parts takes them from the command line, after it: with `{ "pageOrder": "duplex" }` in `duplex.json`,
-`adpdf merge -o scan.pdf --plan duplex.json fronts.pdf backs.pdf` puts together the two sides of a scan. [The merge plan](../reference/tool/index.md#merge-plan)
+A plan that names no parts takes them from the command line, after it. [The merge plan](../reference/tool/index.md#merge-plan)
 lists every member.
+
+## Put the two sides of a scan together
+
+```bash
+adpdf collate -o scan.pdf fronts.pdf backs.pdf --by duplex
+```
+
+A scanner without a duplex feeder gives the fronts in one file and, the stack turned over, the backs in another, from the
+last sheet to the first: `--by duplex` puts each back after its front. Add `=in-order` where the backs follow the order of
+the sheets. Without `--by`, a page of each part is taken in turn, and `--by pages=2` takes two. To set the other options of
+an assembly as well, give a plan with a `pageOrder` to `merge`.
+
+## Make a PDF of images
+
+```bash
+adpdf images -o case-photos.pdf front.jpg rear.jpg plate.png
+adpdf images -o case-photos.pdf --size a4 --margin 36 --strip-metadata front.jpg rear.jpg plate.png
+```
+
+Each image is a page, and each frame of a TIFF file one, at its true size up to an A4 sheet; `--size` gives every page one size instead. The image files' own
+data goes in the document, metadata included: **a photograph's location stays in the PDF file unless you add
+`--strip-metadata`**. The text counts by code what was assumed or changed, such as a resolution no file states, for which
+`--resolution` gives yours.
+
+## Edit its bookmarks
+
+```bash
+adpdf outline report.pdf export -o bookmarks.json
+adpdf outline report.pdf import bookmarks.json -o report.pdf
+```
+
+`export` writes the bookmarks as JSON, to edit by hand or in a program, and `import` replaces the document's by those of
+such a file; a page counts from 1. Without `-o`, `export` writes to the standard output, for `jq`:
+
+```bash
+adpdf outline report.pdf export | jq -r '.items[].title'
+```
+
+[Edit bookmarks](outlines.md#carry-it-as-json) describes the format. On a signed file, add `--incremental` to `import` to
+keep the signatures.
 
 ## Take out or attach files
 

@@ -62,7 +62,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 
 | Actor | What it does | With what rights |
 |---|---|---|
-| A person or a script that runs `adpdf` | Runs a verb over files it names — `info`, `validate`, `repair`, `pages`, `merge`, `attachments` — and reads the exit code, the text or the JSON | Its own: the tool reads the files it is given, writes only the output it is told to — a file, or for `attachments extract` the files in a directory —, and opens no socket |
+| A person or a script that runs `adpdf` | Runs a verb over files it names — `info`, `validate`, `repair`, `pages`, `merge`, `collate`, `images`, `outline`, `attachments` — and reads the exit code, the text or the JSON | Its own: the tool reads the files it is given, writes only the output it is told to — a file, or for `attachments extract` the files in a directory —, and opens no socket |
 | An application that references a package | Calls the public API: opens, validates and reads documents, in its own process | Its own: the library starts no process, opens no socket and reads no file it was not given |
 | The maintainer, [@AdCodicem](https://github.com/AdCodicem) | Reviews and merges pull requests, approves stable releases, owns the settings | Repository admin; the `nuget-stable` reviewer ([GOVERNANCE.md](GOVERNANCE.md)) |
 | A contributor | Opens issues, discussions and pull requests, signed off (DCO) | Read access; a fork's pull request runs CI with a read-only token and no secret |
@@ -117,7 +117,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   `pack-native.yml` pulls AlmaLinux 8's image from quay.io and installs its compiler from AlmaLinux's mirrors, and pulls
   the .NET SDK's Alpine image for Native AOT from mcr.microsoft.com, with packages from Alpine's mirrors. To build and
   check `adpdf`'s `.deb` and `.rpm`, `ci.yml`, `preview.yml` and `release.yml` pull nFPM's image from ghcr.io, Debian's
-  images from Docker Hub, AlmaLinux 8's and Fedora's from quay.io, and the packages each installs from those
+  and Fedora's images from Docker Hub, AlmaLinux 8's from quay.io, and the packages each installs from those
   distributions' mirrors. To build and check `adpdf`'s container image, the same workflows pull Alpine's image and
   Grype's from Docker Hub, packages from Alpine's mirrors, and Grype's vulnerability database from Anchore; `preview.yml`
   and `release.yml` push it to ghcr.io. The comparison
@@ -205,7 +205,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   `packaging/container/Dockerfile`, which Renovate moves, its release never. Grype (Apache-2.0) scans the image, in its
   own image, pinned by digest (`container-image-check.sh`); nothing of Grype is distributed.
 - **The release tooling and the documentation site** are npm packages pinned by `package-lock.json` and installed
-  with `npm ci --ignore-scripts`. GitHub Actions are pinned by commit SHA.
+  with `npm ci --ignore-scripts`. GitHub Actions are pinned by commit SHA. The pre-commit hooks are pinned by tag, and
+  commitlint, the one from npm, by exact version, without a lock: it runs where a commit is written, never in a release.
 - **Updates come from Renovate**, self-hosted, configured in `renovate.json`: a version is proposed once it has been
   public for seven days, grouped by ecosystem, and a major is left to a person
   ([ADR 55](docs/adr/0055-renovate-replaces-dependabot-for-dependency-updates.md)). Dependabot raises security alerts

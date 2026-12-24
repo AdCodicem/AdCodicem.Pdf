@@ -12,6 +12,7 @@ public sealed class PdfSplitOptionsBuilderTests() : OptionsBuilderTests<PdfSplit
     new("JoinFrontMatter", builder => builder.JoinFrontMatter(), options => options with { FrontMatter = PdfSplitFrontMatter.FirstPart }),
     new("LinkAcrossParts", builder => builder.LinkAcrossParts(), options => options with { CrossPartLinks = PdfCrossPartLinks.Remote }),
     new("DropCrossPartLinks", builder => builder.DropCrossPartLinks(), options => options with { CrossPartLinks = PdfCrossPartLinks.Drop }),
+    new("SplitBySize", builder => builder.SplitBySize(10_000_000), options => options with { Strategy = PdfSplitStrategy.BySize(10_000_000) }),
     new("NameFiles", builder => builder.NameFiles("{label}"), options => options with { FileNames = "{label}" }),
     new("AttachFilesToFirstPart", builder => builder.AttachFilesToFirstPart(), options => options with { Attachments = PdfSplitAttachments.FirstPart }),
     new("AttachFilesToEveryPart", builder => builder.AttachFilesToEveryPart(), options => options with { Attachments = PdfSplitAttachments.EveryPart }),

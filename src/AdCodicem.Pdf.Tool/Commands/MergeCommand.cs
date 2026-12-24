@@ -49,7 +49,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
 
         var output = arguments.Required(Output);
         var unbounded = arguments.Has(ToolOption.NoLimits.Name);
-        var inputs = plan?.Parts ?? ArgumentParts(arguments.Positionals);
+        var inputs = plan?.Parts ?? AssemblyParts.Named(arguments.Positionals);
 
         // The assembler refuses a base past the last part as it writes: named here, before any part is read.
         if (plan is not null && plan.Options.BasePart >= inputs.Count)
@@ -63,25 +63,14 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
             throw new ToolUsageException($"{plan.Path}: pageOrder is duplex, which takes two parts, the fronts then the backs, and {inputs.Count} {(inputs.Count == 1 ? "is" : "are")} merged.");
         }
 
-        var parts = new List<PdfAssemblyPart>(inputs.Count);
-
-        foreach (var (path, options) in inputs)
-        {
-            if (options.Pages is { } pages)
-            {
-                Check(path, pages, unbounded);
-            }
-
-            parts.Add(PdfAssemblyPart.FromFile(path, options));
-        }
-
+        var parts = AssemblyParts.From(inputs, opener, unbounded);
         var allowInvalidating = arguments.Has(AllowInvalidating.Name) || plan?.AllowInvalidatingSignatures == true;
         var assembler = Assembler((plan?.Options ?? new PdfAssemblyOptions()) with
         {
             ReaderOptions = DocumentOpener.ReaderOptions(unbounded),
             SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = allowInvalidating },
         }, plan);
-        var analyzed = Analyze(assembler, parts, cancellationToken);
+        var analyzed = assembler.AnalyzeParts(parts, cancellationToken);
 
         // The assembler refuses explicit ranges past the last page as it writes, once the pages are counted: named here first.
         if (plan?.Options.PageLabels is PdfExplicitPageLabels { Labels.Ranges: [.., var last] } && (int)last.StartIndex >= analyzed.PageCount)
@@ -97,22 +86,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
                 $"{plan.Path}: openAction opens at pageIndex {(int)opened.Page}, past the {analyzed.PageCount} page{(analyzed.PageCount == 1 ? "" : "s")} merged.");
         }
 
-        var file = new OutputFile(output, beside: true);
-        PdfOperationReport report;
-        long bytes;
-
-        try
-        {
-            (report, bytes) = Write(assembler, analyzed, file, cancellationToken);
-        }
-        catch
-        {
-            file.Discard();
-            throw;
-        }
-
-        file.Commit();
-        var result = new MergeResult(analyzed, bytes, report);
+        var result = assembler.WriteFile(analyzed, output, cancellationToken);
 
         if (arguments.Has(ToolOption.Json.Name))
         {
@@ -120,82 +94,10 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         }
         else
         {
-            var noun = analyzed.Parts.Count == 1 ? "part" : "parts";
-            console.Out.WriteLine($"Merged {analyzed.Parts.Count} {noun} into {output.Printable()}: {analyzed.PageCount} pages, {bytes} bytes.");
-            console.Out.WriteCountsByCode(report);
+            console.Out.WriteAssembly("Merged", result, output);
         }
 
         return ToolExitCode.Success;
-    }
-
-    /// <summary>The parts the command line names, each with the library's default options.</summary>
-    private static List<MergePlanPart> ArgumentParts(IReadOnlyList<string> arguments)
-    {
-        var parts = new List<MergePlanPart>(arguments.Count);
-
-        foreach (var argument in arguments)
-        {
-            var (path, pages) = Split(argument);
-            parts.Add(new MergePlanPart(path, new PdfAssemblyPartOptions { Pages = pages }));
-        }
-
-        return parts;
-    }
-
-    /// <summary>
-    /// Splits <c>IN:PAGES</c>: an argument that names a file as it stands is the whole file, so that a path holding a colon —
-    /// <c>C:\case\a.pdf</c> — is read as a path; otherwise the text after the longest start that names a file gives the pages,
-    /// or, where none does, after the first colon a selection follows, so that the refusal names the file.
-    /// </summary>
-    /// <exception cref="ToolUsageException">What follows a file is no selection.</exception>
-    internal static (string Path, PdfPageSelection? Pages) Split(string argument)
-    {
-        if (File.Exists(argument))
-        {
-            return (argument, null);
-        }
-
-        for (var colon = argument.LastIndexOf(':'); colon > 0; colon = argument.LastIndexOf(':', colon - 1))
-        {
-            if (colon < argument.Length - 1 && File.Exists(argument[..colon]))
-            {
-                return (argument[..colon], PageSelections.Parse(argument[(colon + 1)..]));
-            }
-        }
-
-        for (var colon = argument.IndexOf(':', StringComparison.Ordinal); colon >= 0; colon = argument.IndexOf(':', colon + 1))
-        {
-            if (colon > 0 && PdfPageSelection.TryParse(argument[(colon + 1)..], out var pages))
-            {
-                return (argument[..colon], pages);
-            }
-        }
-
-        return (argument, null);
-    }
-
-    /// <summary>
-    /// Checks <paramref name="pages"/> against the file at <paramref name="path"/>, so that pages it lacks, or named twice, are
-    /// refused as the command line's fault. The file is opened for that alone, and closed before the next: one part open at a
-    /// time.
-    /// </summary>
-    private void Check(string path, PdfPageSelection pages, bool unbounded)
-    {
-        using var document = opener.Open(path, allowEncrypted: false, unbounded);
-
-        if (document.Pages.Count == 0)
-        {
-            throw new ToolInputException($"{path}: the document has no page to take.");
-        }
-
-        try
-        {
-            _ = pages.ResolveIn(document, refuseRepeats: true);
-        }
-        catch (ToolUsageException exception)
-        {
-            throw new ToolUsageException($"{path}: {exception.Message}");
-        }
     }
 
     /// <summary>
@@ -214,59 +116,11 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         }
     }
 
-    private static IPdfAssemblyPlan Analyze(IPdfAssembler assembler, List<PdfAssemblyPart> parts, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return assembler.Analyze(parts, cancellationToken: cancellationToken);
-        }
-        catch (PdfEncryptedException exception)
-        {
-            throw new ToolInputException($"{exception.Message} A part cannot be encrypted until M16.", exception);
-        }
-        // A part its signature policy refuses is refused by the plan, before a byte is written: the refusal's own exit code.
-        catch (Exception exception) when (exception is (PdfException and not PdfSignatureInvalidationException) or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            throw new ToolInputException(exception is PdfException library ? ToolApplication.ForTheTool(library) : exception.Message, exception);
-        }
-    }
-
-    private static (PdfOperationReport Report, long Bytes) Write(IPdfAssembler assembler, IPdfAssemblyPlan plan, OutputFile file, CancellationToken cancellationToken)
-    {
-        try
-        {
-            using var stream = new FileStream(file.WritePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            var report = assembler.Write(plan, stream, cancellationToken: cancellationToken);
-            return (report, stream.Length);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or PdfWriteException)
-        {
-            throw new ToolOutputException($"{file.Output}: {exception.Message}", exception);
-        }
-    }
-
-    private static void WriteJson(Utf8JsonWriter writer, MergeResult result)
+    private static void WriteJson(Utf8JsonWriter writer, AssemblyResult result)
     {
         writer.WriteStartObject();
         writer.WriteString("$schema", SchemaUri);
-        writer.WriteStartArray("parts");
-
-        foreach (var part in result.Plan.Parts)
-        {
-            writer.WriteStartObject();
-            writer.WriteNumber("sourcePages", part.SourcePageCount);
-            writer.WriteNumber("pages", part.PageCount);
-            writer.WriteEndObject();
-        }
-
-        writer.WriteEndArray();
-        writer.WriteNumber("pages", result.Plan.PageCount);
-        writer.WriteNumber("bytesWritten", result.BytesWritten);
-        writer.WriteOperationEntries("report", result.Report);
-        writer.WriteOperationDiagnostics("diagnostics", result.Report);
-        writer.WriteNumber("suppressedDiagnostics", result.Report.SuppressedCount);
+        writer.WriteAssembly(result);
         writer.WriteEndObject();
     }
-
-    private sealed record MergeResult(IPdfAssemblyPlan Plan, long BytesWritten, PdfOperationReport Report);
 }

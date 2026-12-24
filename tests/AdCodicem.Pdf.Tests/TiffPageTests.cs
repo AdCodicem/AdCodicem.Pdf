@@ -1408,7 +1408,7 @@ public class TiffPageTests
 
         made.Codes.Should().Equal(PdfOperationCode.ImageRewritten);
         FluentActions.Invoking(() => ImagePage.Of(file, new PdfImagePageOptions { AllowLosslessRewrites = false })).Should().Throw<PdfImageException>()
-            .WithMessage("*AllowLosslessRewrites*").Which.Fault.Should().Be(PdfImageFault.Unsupported);
+            .WithMessage("*AllowLosslessRewrites*").Which.Fault.Should().Be(PdfImageFault.RewriteRefused);
     }
 
     [Theory]
