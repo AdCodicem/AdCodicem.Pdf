@@ -11,7 +11,7 @@ internal readonly record struct SplitPages(int[] Pages, string Title)
 {
     /// <summary>
     /// Gets the items of the document's outline that are the part's own, each with those below it; null where no bookmark cut
-    /// the document, whose parts carry the items that lead to their pages.
+    /// the document, or a repeated page started the part, which then carries the items that lead to its pages.
     /// </summary>
     public IReadOnlyList<PdfOutlineItem>? Outline { get; init; }
 
@@ -23,6 +23,12 @@ internal readonly record struct SplitPages(int[] Pages, string Title)
 
     /// <summary>The most characters of a page's label a title takes: a label may be as long as the reader's limit.</summary>
     private const int MaxLabel = 100;
+
+    /// <summary>
+    /// The most characters of a bookmark's title the parts repeated pages start take, more than a file's name holds: a title may
+    /// be megabytes long, and a page be listed again as often as the file has objects, so that the two would multiply.
+    /// </summary>
+    private const int MaxAgain = 200;
 
     /// <summary>The most runs of pages a title lists.</summary>
     private const int MaxRuns = 8;
@@ -90,9 +96,15 @@ internal readonly record struct SplitPages(int[] Pages, string Title)
     /// <summary>Gives the label of page <paramref name="page"/>, cut where it is long.</summary>
     public static string Label(PdfPageLabels labels, int page)
     {
-        var label = labels.GetLabel((PdfPageIndex)page);
-        return label.Length <= MaxLabel ? label : label[..(char.IsHighSurrogate(label[MaxLabel - 1]) ? MaxLabel - 1 : MaxLabel)];
+        return Cut(labels.GetLabel((PdfPageIndex)page), MaxLabel);
     }
+
+    /// <summary>Gives the title of a part that goes on with one titled <paramref name="title"/>, cut where it is long.</summary>
+    public static string Again(string title) => Cut(title.TrimStart(), MaxAgain);
+
+    /// <summary>Gives the first <paramref name="most"/> characters of <paramref name="text"/> at most, no surrogate pair cut in two.</summary>
+    private static string Cut(string text, int most) =>
+        text.Length <= most ? text : text[..(char.IsHighSurrogate(text[most - 1]) ? most - 1 : most)];
 
     private static int[] Run(int start, int end)
     {

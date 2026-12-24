@@ -81,6 +81,7 @@ internal static class PdfOperationCodes
     internal const string SplitFrontMatter = "split.front-matter";
     internal const string SplitBoundariesJoined = "split.boundaries-joined";
     internal const string SplitBoundariesReordered = "split.boundaries-reordered";
+    internal const string PageRepeated = "assembly.page-repeated";
     internal const string SplitPageOverSize = "split.page-over-size";
     internal const string LinkMadeRemote = "link.made-remote";
     internal const string LinkMadeInternal = "link.made-internal";

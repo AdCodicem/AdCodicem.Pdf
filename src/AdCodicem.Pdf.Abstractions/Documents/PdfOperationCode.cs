@@ -637,7 +637,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <summary>
     /// The strategy found nowhere to split a document of several pages — its pages have no labels, or labels whose style and
     /// prefix never change; no bookmark of the level leads to a page of it; no separator lies between two pages of it, or every page is
-    /// one —: one part holds them all, but the separators left out (<see cref="SplitPagesLeftOut"/>).
+    /// one —: one part holds them all, but the separators left out (<see cref="SplitPagesLeftOut"/>), unless a page the page tree
+    /// lists again starts another (<see cref="PageRepeated"/>).
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode SplitBoundaryMissing = Known(PdfOperationCodes.SplitBoundaryMissing);
@@ -663,6 +664,15 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode SplitPageOverSize = Known(PdfOperationCodes.SplitPageOverSize);
+
+    /// <summary>
+    /// The page tree lists one page object more than once, which no valid document does, and a document written cannot hold one
+    /// twice from the same part. A split starts another part at each page the part before holds already, wherever its strategy
+    /// starts the others: one entry for the split, counting them, on the first. An unpacking that keeps a portfolio's own pages
+    /// keeps each once, where it comes first: one entry for each such portfolio, counting those left out.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode PageRepeated = Known(PdfOperationCodes.PageRepeated);
 
     /// <summary>
     /// Pages come before the first bookmark a split starts a part at: they are a part of their own, or start the first part, as

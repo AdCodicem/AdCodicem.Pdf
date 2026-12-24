@@ -321,7 +321,7 @@ internal sealed class UnpackAnalysis : IDisposable
     private PartSignatures Signatures(PdfDocument document, AssemblySettings settings) =>
         PageAssemblyWriter.Inspect(document, [.. Enumerable.Range(0, document.Pages.Count)], new PartSignatures.Reads(), 0, several: false, settings, _monitor).Signatures;
 
-    /// <summary>Makes a portfolio's own pages a part; false for one that has none, and for a nested one whose pages cannot be, which is reported.</summary>
+    /// <summary>Makes a portfolio's own pages a part, one its tree lists again kept once; false for one that has none, and for a nested one whose pages cannot be, which is reported.</summary>
     private bool Cover(Frame frame)
     {
         if (frame.Document.Pages.Count == 0)
@@ -330,8 +330,11 @@ internal sealed class UnpackAnalysis : IDisposable
             return false;
         }
 
+        var once = RepeatedPages.Once(frame.Document.Pages.Listed());
         var part = PdfAssemblyPart.FromDocument(frame.Document, PdfAssemblyPartOptions.Default with
         {
+            Pages = once is null ? null : [.. once],
+
             // A nested one is a file of the portfolio around it, and stands beside its own members, which its pages link to.
             Names = frame.Member is { } member ? [.. NamesOf(frame.GroupOutside, member), .. NamesOf(frame.Group, member)] : [],
         });
@@ -340,6 +343,14 @@ internal sealed class UnpackAnalysis : IDisposable
         {
             Add(part, frame.Document, owned: false, frame.Group, frame.Member?.Name ?? "portfolio.pdf");
             _ = _covers.Add(_parts.Count - 1);
+
+            if (once is not null)
+            {
+                Report(
+                    PdfOperationCode.PageRepeated,
+                    string.Create(CultureInfo.InvariantCulture, $"The page tree of {frame.Named} lists again {CountText.Of(frame.Document.Pages.Count - once.Count, "page", "pages")} of its own: each is kept once, where it comes first."));
+            }
+
             return true;
         }
         catch (PdfSignatureInvalidationException exception)

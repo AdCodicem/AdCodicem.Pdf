@@ -14,6 +14,11 @@ namespace AdCodicem.Pdf.Documents;
 /// page the first of them to lead to one leads to. One with none, and the bookmarks above the level, are in no part's outline
 /// (<see cref="PdfOperationCode.OutlineItemDropped"/>).
 /// </para>
+/// <para>
+/// A part a page listed again starts (<see cref="PdfOperationCode.PageRepeated"/>) has the title of the one it continues, its
+/// first 200 characters where it is longer, and the bookmarks that lead to its own pages or out of the document, those
+/// above them included.
+/// </para>
 /// </remarks>
 public sealed record PdfOutlineSplitStrategy : PdfSplitStrategy
 {
