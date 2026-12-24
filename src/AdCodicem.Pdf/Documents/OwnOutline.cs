@@ -12,6 +12,9 @@ internal sealed class OwnOutline
     /// <summary>The names written as objects of their own (<see cref="OutlineLayout.IsPadded"/>), by the text an item gives.</summary>
     private readonly Dictionary<string, PdfObjectId> _padded = new(StringComparer.Ordinal);
 
+    /// <summary>The texts of the destinations its items name.</summary>
+    private readonly HashSet<string> _names = new(StringComparer.Ordinal);
+
     /// <summary>Lays <paramref name="outline"/> out and reserves its objects' numbers in <paramref name="output"/>.</summary>
     public OwnOutline(PdfOutline outline, CatalogOutput output)
     {
@@ -23,9 +26,25 @@ internal sealed class OwnOutline
             foreach (var node in _nodes)
             {
                 node.Id = output.Writer.Reserve();
+
+                switch (node.Item?.Target)
+                {
+                    case PdfPageTarget page:
+                        Page ??= page.Destination.Page;
+                        break;
+                    case PdfNamedDestinationTarget named:
+                        _ = _names.Add(named.Name);
+                        break;
+                }
             }
         }
     }
+
+    /// <summary>Gets the page the first item that leads to one by its place leads to; null where none does.</summary>
+    public PdfPageIndex? Page { get; }
+
+    /// <summary>Tells whether an item leads to the destination of the output whose key is <paramref name="key"/>.</summary>
+    public bool Names(PdfString key) => _names.Count > 0 && _names.Contains(NameKeys.TextOf(DestinationMap.Key(key)));
 
     /// <summary>Gets the outline's root; null for an empty one, which the document is written without.</summary>
     public PdfObjectId? Root => _nodes.Count > 1 ? _nodes[0].Id : null;

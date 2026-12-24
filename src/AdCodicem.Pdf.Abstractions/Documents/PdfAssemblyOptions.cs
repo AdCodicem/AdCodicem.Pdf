@@ -210,7 +210,8 @@ public sealed record PdfAssemblyOptions
     /// <see cref="IPdfAssembler.Write"/> or <see cref="IPdfAssembler.WriteAsync"/>, which refuse one past the last before
     /// anything is read or written. A named destination is the document written's, under the name it has there. An action
     /// <see cref="PdfOtherTarget"/> holds is the document's it was read from: its item is written without a target, reported
-    /// (<see cref="PdfOperationCode.OutlineActionDropped"/>).
+    /// (<see cref="PdfOperationCode.OutlineActionDropped"/>). An item that leads to a page, or to a named destination that names
+    /// no structure element, breaks a PDF/UA-2 claim, which is then removed (<see cref="PdfOperationCode.ConformanceClaimRemoved"/>).
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// An item shows a page in a <see cref="PdfDestinationFit.FitR"/> that lacks one of its four numbers.

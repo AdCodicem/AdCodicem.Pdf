@@ -25,7 +25,7 @@ namespace AdCodicem.Pdf.Documents;
 /// whose structure the policy leaves out counting as untagged, as the document keeps its own; when the version written is
 /// one the standard's part admits: PDF 1.7 at most for PDF/A-1 to PDF/A-3 and for PDF/UA-1; for PDF/UA, when the
 /// settling of the two forms leaves the packet the title it held; and for PDF/UA-2, when every destination a split made for
-/// another part's links names an element (<see cref="DestinationsMerge.PdfUA2Break"/>). A claim removed takes all the properties of its schema
+/// another part's links names an element, and every one the caller's outline leads to (<see cref="DestinationsMerge.PdfUA2Break"/>). A claim removed takes all the properties of its schema
 /// with it. M06 never repairs conformance: a claim the input already broke is kept while the merge breaks nothing more. A
 /// standard the base claims and the caller's packet claims none of is not carried, reported alike — a claim a scan finds in
 /// a base's packet that does not parse included.
@@ -459,7 +459,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
         {
             _pdfUA = !tagged ? ("the output carries no logical structure", null)
                 : layers.PdfUABreak is { } unnamed ? (unnamed, null)
-                : destinations.PdfUA2Break is { } unstructured ? (unstructured, null)
+                : _claims.PdfUAPart == 2 && destinations.PdfUA2Break is { } unstructured ? (unstructured, null)
                 : output.Version >= 20 && _claims.PdfUAPart < 2 ? ("the output is written in PDF 2.0, which PDF/UA-1 does not admit", null)
                 : _settled is not null && TitleTakenOut(packet, removed, added) ? ("the document information given takes out the title (dc:title), which PDF/UA asks for", null)
                 : null;
@@ -586,6 +586,12 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
 
         output.Report(PdfOperationCode.ConformanceClaimRemoved, $"The {claim} claim was removed: {why.Reason}.", why.Part);
 
+        AddClaims(packet, schema, removed);
+    }
+
+    /// <summary>Adds the places of the properties of <paramref name="schema"/>, an identification schema, to <paramref name="removed"/>.</summary>
+    internal static void AddClaims(XmpPacket packet, string schema, List<XmpSpan> removed)
+    {
         foreach (var property in packet.Claims)
         {
             if (property.Namespace == schema)
@@ -602,10 +608,13 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
     /// <param name="Reason">Why there is no packet; null where there is one.</param>
     internal sealed record Read(ReadOnlyMemory<byte> Bytes, ConformanceClaims Scanned, XmpPacket? Packet = null, string? Reason = null)
     {
-        /// <summary>Reads the metadata <paramref name="stream"/> holds, of <paramref name="document"/>'s catalog.</summary>
-        public static Read Of(PdfDocument document, PdfStream stream)
+        /// <summary>
+        /// Reads the metadata <paramref name="stream"/> holds, of <paramref name="document"/>'s catalog; <paramref name="guards"/>
+        /// as <see cref="ConformanceClaims.Decode"/> takes them.
+        /// </summary>
+        public static Read Of(PdfDocument document, PdfStream stream, PdfDiagnostics? guards = null)
         {
-            var bytes = ConformanceClaims.Decode(stream, out var whole);
+            var bytes = ConformanceClaims.Decode(stream, out var whole, guards);
             document.SplitReads?.CountMetadata(bytes.Length);
             var reason = "its data does not decode whole";
 
