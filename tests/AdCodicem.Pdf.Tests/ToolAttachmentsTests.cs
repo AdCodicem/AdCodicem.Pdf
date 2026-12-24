@@ -392,6 +392,20 @@ public class ToolAttachmentsTests
     }
 
     [Fact]
+    public void Remove_writes_over_the_file_named_whatever_it_holds()
+    {
+        // It takes numbers, no files: a shell has none to expand into its output.
+        using var directory = new TempDirectory();
+        var input = Carrying(directory);
+        var output = Source(directory, "a.txt", "a");
+
+        ToolRun.Of("attachments", input, "remove", "1", "-o", output).ExitCode.Should().Be(ToolExitCode.Success);
+
+        using var document = new PdfReader().Open(output);
+        document.Attachments.Count.Should().Be(3);
+    }
+
+    [Fact]
     public void Add_takes_an_empty_description_as_free_text_may_be()
     {
         using var directory = new TempDirectory();
