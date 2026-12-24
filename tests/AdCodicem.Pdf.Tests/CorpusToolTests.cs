@@ -2,6 +2,7 @@ using System.Text.Json;
 using AdCodicem.Pdf.Cli;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
 using Json.Schema;
 
@@ -265,6 +266,36 @@ public class CorpusToolTests
 
         using var merged = new PdfReader().Open(output);
         merged.Pages.Count.Should().Be(2, file);
+    }
+
+    [Fact]
+    public void Merge_leads_the_links_between_the_parts_of_a_split_back_into_the_volume()
+    {
+        // The parts of a guide split by its outline link to one another's files; put back together, every link is internal again.
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "merged.pdf");
+        using var source = new PdfReader().Open(Corpus.PathOf("vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf"));
+        var splitter = new PdfSplitter(split => split.SplitByOutline());
+        var plan = splitter.Analyze(source);
+        var paths = plan.Parts.Select(part => Path.Combine(directory.Path, part.FileName)).ToList();
+        _ = splitter.Write(plan, PdfSplitOutput.To(part => File.Create(paths[part.Index])));
+
+        var run = ToolRun.Of(["merge", "-o", output, .. paths, "--json"]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(MergeSchema.Value, json, "the parts of a split");
+        paths.Sum(Remote).Should().BePositive();
+        Remote(output).Should().Be(0);
+        json.RootElement.GetProperty("report").EnumerateArray().Select(entry => entry.GetProperty("code").GetString())
+            .Should().Contain("link.made-internal").And.NotContain(["link.unresolved", "link.destination-missing", "link.ambiguous"]);
+
+        static int Remote(string path)
+        {
+            using var document = new PdfReader().Open(path);
+            return document.Pages.Sum(page => (page.Dictionary.Get(PdfName.Get("Annots"))?.AsArray() ?? [])
+                .Count(annotation => annotation.AsDictionary()?.Get(PdfName.Get("A"))?.AsDictionary()?.Get(PdfName.Get("S")) is PdfName { Value: "GoToR" }));
+        }
     }
 
     [Fact]

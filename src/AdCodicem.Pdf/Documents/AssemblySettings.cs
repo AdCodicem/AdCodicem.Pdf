@@ -70,6 +70,12 @@ internal sealed record AssemblySettings
     /// </summary>
     public OutlineItems? OutlineItems { get; init; }
 
+    /// <summary>
+    /// Gets what becomes of the parts' links to one another's files, and the names each part answers to
+    /// (<see cref="Documents.PieceLinks"/>); null to leave every link to a file as its part has it.
+    /// </summary>
+    public (PdfInternalPieceLinks Options, IReadOnlyList<IReadOnlyList<string>> Names)? PieceLinks { get; init; }
+
     /// <summary>Gets the viewer preferences that replace the base's, each one set; null to keep the base's as they are.</summary>
     public PdfViewerPreferences? ViewerPreferences { get; init; }
 

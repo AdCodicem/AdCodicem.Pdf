@@ -20,6 +20,12 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentException>(() => PdfAssemblyOptions.CreateBuilder().SaveWith(save => save.WriteIncrementally()), "SaveOptions");
         Refuses<ArgumentException>(() => PdfAssemblyOptions.CreateBuilder().OpenAt(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.FitR }), "OpenAction");
         Refuses<ArgumentOutOfRangeException>(() => PdfAssemblyOptions.CreateBuilder().CollateParts(0), "groupSize");
+        Refuses<ArgumentOutOfRangeException>(() => PdfAssemblyOptions.CreateBuilder().LinkPieces((PdfPieceLinkMatching)9), "matching");
+        Refuses<ArgumentOutOfRangeException>(() => PdfAssemblyOptions.CreateBuilder().LinkPieces(unresolved: (PdfUnresolvedPieceLinks)9), "unresolved");
+        Refuses<ArgumentNullException>(() => _ = new PdfAssemblyOptions { PieceLinks = null! }, "PieceLinks");
+        Refuses<ArgumentNullException>(() => PdfAssemblyPartOptions.CreateBuilder().KnownAs(null!), "names");
+        Refuses<ArgumentNullException>(() => _ = new PdfAssemblyPartOptions { Names = null! }, "Names");
+        Refuses<ArgumentException>(() => PdfAssemblyPartOptions.CreateBuilder().KnownAs("a.pdf", " "), "Names");
         Refuses<ArgumentNullException>(() => PdfAssemblyOptions.CreateBuilder().LabelPages(null!), "labels");
         Refuses<ArgumentException>(() => PdfAssemblyOptions.CreateBuilder().CarryXmp(default), "packet");
         Refuses<ArgumentException>(() => PdfSplitOptions.CreateBuilder().SplitByRanges(ReadOnlySpan<string>.Empty), "selections");

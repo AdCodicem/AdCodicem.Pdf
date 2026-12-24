@@ -219,6 +219,30 @@ public sealed class PdfAssemblyOptionsBuilder
         return this;
     }
 
+    /// <summary>
+    /// Sets <see cref="PdfAssemblyOptions.PieceLinks"/> to a <see cref="PdfInternalPieceLinks"/>: a link to a part's file leads
+    /// into the document written.
+    /// </summary>
+    /// <param name="matching">How the file a link opens is compared with the parts' names: by its file name, by default.</param>
+    /// <param name="unresolved">What becomes of a link to a PDF file that is none of the parts: kept, by default.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A value is not one its type defines.</exception>
+    public PdfAssemblyOptionsBuilder LinkPieces(
+        PdfPieceLinkMatching matching = PdfPieceLinkMatching.FileName,
+        PdfUnresolvedPieceLinks unresolved = PdfUnresolvedPieceLinks.Keep)
+    {
+        _options = _options with { PieceLinks = PdfPieceLinks.Internal(matching, unresolved) };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfAssemblyOptions.PieceLinks"/> to <see cref="PdfPieceLinks.Untouched"/>.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfAssemblyOptionsBuilder LeavePieceLinks()
+    {
+        _options = _options with { PieceLinks = PdfPieceLinks.Untouched };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfAssemblyOptions.PageMode"/> to <see cref="PdfPageMode.UseOutlines"/>.</summary>
     /// <returns>This builder, to chain another call.</returns>
     public PdfAssemblyOptionsBuilder OpenWithOutlines()

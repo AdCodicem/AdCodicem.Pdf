@@ -38,6 +38,8 @@ internal sealed class DestinationsMerge : CatalogMerge
 {
     private static readonly PdfName D = PdfName.Get("D");
     private static readonly PdfName Sd = PdfName.Get("SD");
+    private static readonly PdfName Base = PdfName.Get("Base");
+    private static readonly PdfName UriKey = PdfName.Get("URI");
     private static readonly PdfName OpenAction = PdfName.Get("OpenAction");
 
     private readonly List<DestinationMap> _maps = [];
@@ -51,6 +53,9 @@ internal sealed class DestinationsMerge : CatalogMerge
     private readonly List<(PdfString Key, PdfObject Value)> _tree = [];
     private readonly OutlineAssembly _outlines = new();
     private bool _given;
+
+    /// <summary>The parts' links to one another's files; null where they are left as they are.</summary>
+    private PieceLinks? _pieces;
 
     /// <summary>Whether the part of a split claims PDF/UA-2, which <see cref="Structural"/> writes for; null until it is asked.</summary>
     private bool? _claimsPdfUA2;
@@ -111,6 +116,13 @@ internal sealed class DestinationsMerge : CatalogMerge
         var map = part.IsOrigin
             ? new DestinationMap(document.Reader, list, new DestinationMap.Document(list, Pages(part, list, output), index?.Whole.Indexes) { Whole = index?.Whole }, output.Entries, part.Reported) { CrossPart = output.Settings.CrossPart }
             : new DestinationMap(document.Reader, list, _maps[part.Origin].Shared, output.Entries, part.Reported);
+
+        if (output.Settings.PieceLinks is { } pieces)
+        {
+            _pieces ??= new PieceLinks(pieces.Options, pieces.Names, _maps, _documents!, output);
+            map.Pieces = new PieceLinks.View(_pieces, map, pieces.Names[part.Index], LinkedFile.IsOnServer(part.Catalog.GetDictionary(UriKey)?.Get(Base) as PdfString));
+        }
+
         _maps.Add(map);
         reads?.Indexes = map.Shared.Indexes;
         var start = _candidates.Count;
@@ -248,6 +260,7 @@ internal sealed class DestinationsMerge : CatalogMerge
         }
 
         map.Attach(part.Copier);
+        map.Pieces?.Bind(part.Source.Document);
     }
 
     /// <inheritdoc/>

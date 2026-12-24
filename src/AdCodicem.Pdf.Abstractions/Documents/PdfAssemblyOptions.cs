@@ -109,6 +109,21 @@ public sealed record PdfAssemblyOptions
     } = PdfPageOrder.Sequential;
 
     /// <summary>
+    /// Gets what becomes of the parts' links to one another's files; <see cref="PdfPieceLinks.Internal"/> by default, which
+    /// makes them lead into the document written.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    public PdfPieceLinks PieceLinks
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value, nameof(PieceLinks));
+            field = value;
+        }
+    } = PdfPieceLinks.Internal();
+
+    /// <summary>
     /// Gets the viewer preferences set on the document over the base part's (<see cref="BasePart"/>), each one given
     /// replacing its own, or null to keep the base part's as they are. By default the window shows the document's title, as
     /// PDF/UA-1 requires.

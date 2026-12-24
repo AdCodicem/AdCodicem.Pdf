@@ -26,6 +26,12 @@ internal sealed class UnpackAnalysis : IDisposable
     /// <summary>How far into a file its <c>%PDF-</c> is looked for, as Acrobat does.</summary>
     private const int HeadLength = 1024;
 
+    /// <summary>
+    /// The longest path a member is found by, in characters: what Linux opens, and more than Windows extracts files under unless
+    /// it is told otherwise. No link that opened a file of an extracted portfolio wrote a longer one.
+    /// </summary>
+    private const int MaxPath = 4_096;
+
     /// <summary>How many characters of a title, or of a nested portfolio, count for a member against <see cref="PdfUnpackOptions.MaxMembers"/>.</summary>
     private const int CharactersPerMember = 4096;
 
@@ -77,6 +83,8 @@ internal sealed class UnpackAnalysis : IDisposable
     private readonly AssemblySettings _signing;
     private OperationMonitor _monitor;
     private long _opened;
+    private readonly bool _comparesPaths;
+    private readonly List<(OutlineGroup? Group, PdfPortfolioMember Member)> _left = [];
     private long _listed;
     private int _pastCount;
 
@@ -90,6 +98,7 @@ internal sealed class UnpackAnalysis : IDisposable
         _monitor = new OperationMonitor(cancellationToken);
         _signing = AssemblySettings.Default with { SignedParts = assembler.Options.SignedParts, CertifiedParts = assembler.Options.CertifiedParts };
         _cancellationToken = cancellationToken;
+        _comparesPaths = assembler.Options.PieceLinks is PdfInternalPieceLinks { Matching: PdfPieceLinkMatching.RelativePath };
     }
 
     /// <summary>What a file's first bytes say it is, or why it gives none.</summary>
@@ -140,7 +149,7 @@ internal sealed class UnpackAnalysis : IDisposable
                 members,
                 assembler,
                 analysis._parts.End(),
-                new UnpackSettings(analysis._groups, analysis._names, analysis._covers, files),
+                new UnpackSettings(analysis._groups, analysis._names, analysis._covers, files, analysis._left),
                 analysis._entries,
                 analysis._nested,
                 analysis._scratch);
@@ -273,6 +282,11 @@ internal sealed class UnpackAnalysis : IDisposable
     /// </summary>
     private void Drop(Frame frame)
     {
+        if (frame.Member is { } own)
+        {
+            _left.Add((frame.GroupOutside, own));
+        }
+
         var listed = new HashSet<PdfObjectId>();
 
         foreach (var attachment in frame.Document.Attachments)
@@ -316,7 +330,11 @@ internal sealed class UnpackAnalysis : IDisposable
             return false;
         }
 
-        var part = PdfAssemblyPart.FromDocument(frame.Document, PdfAssemblyPartOptions.Default);
+        var part = PdfAssemblyPart.FromDocument(frame.Document, PdfAssemblyPartOptions.Default with
+        {
+            // A nested one is a file of the portfolio around it, and stands beside its own members, which its pages link to.
+            Names = frame.Member is { } member ? [.. NamesOf(frame.GroupOutside, member), .. NamesOf(frame.Group, member)] : [],
+        });
 
         try
         {
@@ -421,7 +439,7 @@ internal sealed class UnpackAnalysis : IDisposable
         {
             if (content.MakesPages)
             {
-                var pages = PdfAssemblyPart.FromImage(content.File.Open, options: PdfAssemblyPartOptions.Default with { Title = title });
+                var pages = PdfAssemblyPart.FromImage(content.File.Open, options: OptionsOf(frame, member, title));
                 var image = ImageDocument.Open(PdfImageSource.FromStream(content.File.Open), PdfImagePageOptions.Default, _reader.Options.Limits, _cancellationToken, cost: cost);
                 opened = image.Document;
 
@@ -520,10 +538,10 @@ internal sealed class UnpackAnalysis : IDisposable
                     opened = null;
                 }
 
-                return Enter(content.Nested!.Value.Document, portfolio, member, title, new OutlineGroup(title, frame.GroupOf(member)), signatures);
+                return Enter(content.Nested!.Value.Document, portfolio, member, title, new OutlineGroup(title, frame.GroupOf(member), LinkedFile.FileNameOf(member.Name)), signatures);
             }
 
-            var part = PdfAssemblyPart.FromFactory(content.File, PdfAssemblyPartOptions.Default with { Title = title });
+            var part = PdfAssemblyPart.FromFactory(content.File, OptionsOf(frame, member, title));
             Add(part, opened!, owned: true, frame.GroupOf(member), member.Name);
             content.Used = true;
             frame.Unpacked.Add(new PdfUnpackedMember(member, title, new PdfUnpackedPages(opened!.Pages.Count, _parts.Count - 1)));
@@ -623,6 +641,41 @@ internal sealed class UnpackAnalysis : IDisposable
         _ => exception.Message.TrimEnd('.'),
     };
 
+    private PdfAssemblyPartOptions OptionsOf(Frame frame, PdfPortfolioMember member, string title) =>
+        PdfAssemblyPartOptions.Default with { Title = title, Names = NamesOf(frame.GroupOf(member), member) };
+
+    /// <summary>
+    /// Gives what the links of the other members find <paramref name="member"/> by: its file's name, after those of the folders
+    /// of <paramref name="group"/> where whole paths are compared; none past the longest path a system extracts files under.
+    /// </summary>
+    private string[] NamesOf(OutlineGroup? group, PdfPortfolioMember member)
+    {
+        if (LinkedFile.FileNameOf(member.Name) is not { } name)
+        {
+            return [];
+        }
+
+        if (!_comparesPaths)
+        {
+            return [name];
+        }
+
+        var folders = new Stack<string>();
+        var length = name.Length;
+
+        for (; group is not null; group = group.Parent)
+        {
+            if (group.Folder is not { } folder || (length += folder.Length + 1) > MaxPath)
+            {
+                return [];
+            }
+
+            folders.Push(folder);
+        }
+
+        return [string.Join('/', folders.Append(name))];
+    }
+
     private void Add(PdfAssemblyPart part, PdfDocument document, bool owned, OutlineGroup? group, string name, ImageDocument? image = null)
     {
         _parts.Add(part, document, owned, image);
@@ -649,10 +702,11 @@ internal sealed class UnpackAnalysis : IDisposable
         Attach(frame, member, title, reason);
     }
 
-    private static void Attach(Frame frame, PdfPortfolioMember member, string title, PdfKeptAttachmentReason reason)
+    private void Attach(Frame frame, PdfPortfolioMember member, string title, PdfKeptAttachmentReason reason)
     {
         frame.Unpacked.Add(new PdfUnpackedMember(member, title, new PdfKeptAttachment(reason)));
         frame.Files.Add(new UnpackSettings.File(frame.Document, member.Attachment, member.Key));
+        _left.Add((frame.GroupOf(member), member));
     }
 
     /// <summary>Tells what an embedded file is from its first bytes, and gives where a PDF's are read.</summary>
@@ -880,6 +934,9 @@ internal sealed class UnpackAnalysis : IDisposable
 
         /// <summary>Gets the bookmark it is under; null for the outermost, whose members are at the top level.</summary>
         public OutlineGroup? Group { get; } = group;
+
+        /// <summary>Gets the folder a nested one is in, in the portfolio around it; null for none.</summary>
+        public OutlineGroup? GroupOutside => Group?.Parent;
 
         /// <summary>Gets the part its first would be.</summary>
         public int FirstPart { get; } = firstPart;

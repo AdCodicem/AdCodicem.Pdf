@@ -35,7 +35,7 @@
         { "id": "page-selection", "name": "Pages named by number, label or bookmark, odd or even, from the end, with exclusions; separately scanned fronts and backs collated", "milestones": ["M07"], "status": "available" },
         { "id": "outline-editing", "name": "Bookmarks read, edited and put back, or carried as JSON under a published schema", "milestones": ["M07"], "status": "available" },
         { "id": "split", "name": "Split by bookmark, size, page count or separator page", "milestones": ["M07"], "status": "planned" },
-        { "id": "piece-links", "name": "Links between the files of a case kept: internal once the files are merged, remote again once the volume is split", "milestones": ["M07"], "status": "planned" },
+        { "id": "piece-links", "name": "Links between the files of a case kept: internal once the files are merged, remote again once the volume is split", "milestones": ["M07"], "status": "available" },
         { "id": "portfolios", "name": "PDF portfolios read, and unpacked into one bookmarked volume", "milestones": ["M07"], "status": "available" },
         { "id": "stamps", "name": "Watermarks, stamps, headers, footers, overlay, N-up and imposition on existing documents", "milestones": ["M09"], "status": "planned" },
         { "id": "exhibits", "name": "Exhibit stamps (\"Pièce n° 12\") and Bates numbering, tagged as artifacts so accessible files stay so", "milestones": ["M09"], "status": "planned", "headline": true },
