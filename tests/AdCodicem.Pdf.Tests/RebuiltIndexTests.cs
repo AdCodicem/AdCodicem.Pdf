@@ -1,6 +1,7 @@
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
 
 namespace AdCodicem.Pdf.Tests;
@@ -13,6 +14,11 @@ public class RebuiltIndexTests
 {
     /// <summary>An object nothing refers to.</summary>
     private const int Unread = 14;
+
+    /// <summary>What an XMP packet says of a claim of PDF/A-1b.</summary>
+    private const string Claim =
+        "<?xpacket begin='' id='W5M0MpCehiHzreSzNTczkc9d'?><x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>" +
+        "<rdf:Description rdf:about='' xmlns:pdfaid='http://www.aiim.org/pdfa/ns/id/' pdfaid:part='1' pdfaid:conformance='B'/></rdf:RDF></x:xmpmeta><?xpacket end='w'?>";
 
     [Theory]
     [InlineData(2, false)]
@@ -199,6 +205,81 @@ public class RebuiltIndexTests
         plan.Report.Contains(PdfOperationCode.SplitPagesLeftOut).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(17)]
+    [InlineData(19)]
+    public void A_file_attached_joins_those_only_a_rebuilt_index_finds(int hidden)
+    {
+        using var document = Open(Damaged(hidden));
+
+        _ = document.Attachments.Add(Attached("c.txt"));
+
+        Files(document).Should().Equal("a.txt", "b.txt", "c.txt");
+        Files(Saved(document)).Should().Equal("a.txt", "b.txt", "c.txt");
+    }
+
+    [Fact]
+    public void A_file_replaced_or_removed_leaves_those_only_a_rebuilt_index_finds()
+    {
+        using var removed = Open(Damaged(hidden: 17));
+        using var replaced = Open(Damaged(hidden: 17));
+
+        removed.Attachments.Remove(removed.Attachments.First());
+        _ = replaced.Attachments.Replace(replaced.Attachments.First(), Attached("c.txt"));
+
+        Files(removed).Should().Equal("b.txt");
+        Files(Saved(removed)).Should().Equal("b.txt");
+        Files(replaced).Should().BeEquivalentTo("b.txt", "c.txt");
+        Files(Saved(replaced)).Should().BeEquivalentTo("b.txt", "c.txt");
+    }
+
+    [Fact]
+    public void A_file_a_rebuilt_index_no_longer_finds_is_neither_replaced_nor_removed()
+    {
+        // The table leads to an older node of the tree than the file's last, which lists no a.txt.
+        using var document = Open([.. Damaged(), .. "\n16 0 obj\n<< /Limits [(z) (z)] /Names [(z) 19 0 R] >>\nendobj\n"u8]);
+        using var other = Open([.. Damaged(), .. "\n16 0 obj\n<< /Limits [(z) (z)] /Names [(z) 19 0 R] >>\nendobj\n"u8]);
+        var (listed, removed) = (document.Attachments.First(), other.Attachments.First());
+
+        document.Invoking(open => open.Attachments.Replace(listed, Attached("c.txt"))).Should().Throw<ArgumentException>().WithMessage("*no longer lists*");
+        other.Invoking(open => open.Attachments.Remove(removed)).Should().Throw<ArgumentException>().WithMessage("*no longer lists*");
+
+        Files(document).Should().Equal(Files(other)).And.Equal("b.txt", "b.txt");
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(15)]
+    public void A_file_is_attached_to_a_page_or_an_annotation_only_a_rebuilt_index_finds(int hidden)
+    {
+        using var paged = Open(Damaged(hidden));
+        using var pinned = Open(Damaged(hidden));
+        using var annotated = Open(Damaged(hidden));
+
+        _ = paged.Attachments.Add((PdfPageIndex)1, Attached("c.txt"));
+        _ = pinned.Attachments.Add((PdfPageIndex)1, new PdfRectangle(0, 0, 9, 9), Attached("c.txt"));
+        _ = annotated.Attachments.Add(new PdfObjectId(21), Attached("c.txt"));
+
+        foreach (var document in new[] { paged, pinned, annotated })
+        {
+            Files(document).Should().BeEquivalentTo("a.txt", "b.txt", "c.txt");
+            using var saved = Saved(document);
+            Files(saved).Should().BeEquivalentTo("a.txt", "b.txt", "c.txt");
+            Widths(saved).Should().Equal(801, 802, 803);
+            saved.Attachments.Single(file => file.FileName == "c.txt").Page.Should().Be((PdfPageIndex)1);
+        }
+    }
+
+    [Fact]
+    public void A_file_attached_is_judged_by_the_claim_only_a_rebuilt_index_finds()
+    {
+        using var document = Open(Damaged(hidden: 22));
+        using var other = Open(Damaged(hidden: 22));
+
+        document.Invoking(open => open.Attachments.Add(Attached("c.txt"))).Should().Throw<PdfConformanceException>();
+        other.Invoking(open => open.Attachments.Replace(open.Attachments.First(), Attached("c.txt"))).Should().Throw<PdfConformanceException>();
+    }
+
     [Fact]
     public void Labels_and_an_outline_are_read_again_once_the_index_is_rebuilt()
     {
@@ -247,20 +328,25 @@ public class RebuiltIndexTests
         return Open(output.ToArray());
     }
 
+    private static PdfAttachmentSpec Attached(string name) => new(name, () => new MemoryStream([1]));
+
+    private static List<string?> Files(PdfDocument document) => [.. document.Attachments.Select(file => file.FileName)];
+
     private static List<int> Widths(PdfDocument document) => [.. document.Pages.Select(page => (int)page.MediaBox.Width)];
 
     /// <summary>
     /// Three pages, 801 to 803 wide, the last two under a node of their own, labeled A-1, A-2 and B-1, under an outline of two
-    /// items, the first with one within, whose table leads out of the file for <paramref name="misplaced"/>, which has the index
-    /// rebuilt once read, and marks <paramref name="hidden"/> free though the file holds it.
+    /// items, the first with one within, and two files attached, a.txt and b.txt, each under a node of its own. Its table leads out of the file for <paramref name="misplaced"/>, which has the index
+    /// rebuilt once read, and marks <paramref name="hidden"/> free though the file holds it. Hiding its metadata, 22, alone
+    /// has it claim PDF/A-1.
     /// </summary>
     private static byte[] Damaged(int hidden = 0, int misplaced = Unread, string contents = "0 0 1 1 re f")
     {
         var file = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /PageLabels << /Kids [7 0 R 11 0 R] >> /Outlines 8 0 R >>")
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /PageLabels << /Kids [7 0 R 11 0 R] >> /Outlines 8 0 R /Names << /EmbeddedFiles << /Kids [16 0 R 17 0 R] >> >> /Metadata 22 0 R >>")
             .WithObject(2, "<< /Type /Pages /Count 3 /Kids [3 0 R 15 0 R] >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 801 9] /Contents 6 0 R >>")
-            .WithObject(4, "<< /Type /Page /Parent 15 0 R /MediaBox [0 0 802 9] /Contents 10 0 R >>")
+            .WithObject(4, "<< /Type /Page /Parent 15 0 R /MediaBox [0 0 802 9] /Contents 10 0 R /Annots [21 0 R] >>")
             .WithObject(5, "<< /Type /Page /Parent 15 0 R /MediaBox [0 0 803 9] /Contents 6 0 R >>")
             .Stream(6, "", "0 0 1 1 re f")
             .WithObject(7, "<< /Limits [0 0] /Nums [0 << /S /D /P (A-) >>] >>")
@@ -272,6 +358,13 @@ public class RebuiltIndexTests
             .WithObject(13, "<< /Title (Two) /Parent 8 0 R /Prev 9 0 R /Dest [5 0 R /Fit] >>")
             .WithObject(Unread, "<< >>")
             .WithObject(15, "<< /Type /Pages /Parent 2 0 R /Count 2 /Kids [4 0 R 5 0 R] >>")
+            .WithObject(16, "<< /Limits [(a) (a)] /Names [(a) 18 0 R] >>")
+            .WithObject(17, "<< /Limits [(b) (b)] /Names [(b) 19 0 R] >>")
+            .WithObject(18, "<< /Type /Filespec /F (a.txt) /EF << /F 20 0 R >> >>")
+            .WithObject(19, "<< /Type /Filespec /F (b.txt) /EF << /F 20 0 R >> >>")
+            .Stream(20, "/Type /EmbeddedFile", "file")
+            .WithObject(21, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Border [0 0 0] >>")
+            .Stream(22, "/Type /Metadata /Subtype /XML", hidden == 22 ? Claim : "<x/>")
             .BuildClassic(1);
         var text = Encoding.Latin1.GetString(file);
         var rows = text.IndexOf("0000000000 65535 f", text.LastIndexOf("\nxref", StringComparison.Ordinal), StringComparison.Ordinal);
