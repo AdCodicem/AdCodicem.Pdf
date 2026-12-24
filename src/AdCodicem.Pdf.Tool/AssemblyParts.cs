@@ -5,6 +5,19 @@ namespace AdCodicem.Pdf.Cli;
 /// <summary>The parts of an assembly, as a command line names them: <c>IN[:PAGES]</c>, each a file and the pages it gives.</summary>
 internal static class AssemblyParts
 {
+    /// <summary>What the parts' links to one another's files become.</summary>
+    public static readonly ToolOption Links =
+        new("--links", "What a link that opens another part's file becomes: internal, the default, which leads to that part's pages in OUT, or keep, as it is.", "POLICY");
+
+    /// <summary>What <see cref="Links"/> asks for, the library's default without it.</summary>
+    /// <exception cref="ToolUsageException">The value is no policy.</exception>
+    public static PdfPieceLinks LinksOf(ToolArguments arguments) => arguments.Value(Links.Name) switch
+    {
+        null or "internal" => PdfPieceLinks.Internal(),
+        "keep" => PdfPieceLinks.Untouched,
+        var value => throw new ToolUsageException($"Invalid value '{value.Printable()}' of {Links.Name}: internal or keep."),
+    };
+
     /// <summary>The parts the command line names, each with the library's default options.</summary>
     public static List<MergePlanPart> Named(IReadOnlyList<string> arguments)
     {

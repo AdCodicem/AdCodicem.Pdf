@@ -10,7 +10,8 @@ The documents of a case file often link to one another: the pleading opens `exhi
 pages of one volume, that link still opens a file, which the reader of the volume may not have. An assembly therefore makes
 it lead to the page of the volume where the exhibit now is, and says so in its report.
 
-This is on by default. `LeavePieceLinks()` leaves every link to a file as it is.
+This is on by default. `LeavePieceLinks()` leaves every link to a file as it is, as `--links keep` does for [`adpdf merge` and
+`adpdf collate`](../reference/tool/index.md).
 
 ## What a part answers to
 

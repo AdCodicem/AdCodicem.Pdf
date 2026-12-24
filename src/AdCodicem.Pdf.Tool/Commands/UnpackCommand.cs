@@ -37,7 +37,7 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
 
     /// <inheritdoc/>
     public IReadOnlyList<ToolOption> Options { get; } =
-        [Output, TitleField, MakeImagePages, KeepCoverPages, RefuseSignedMembers, DryRun, NoLimits, ToolOption.Json];
+        [Output, OutputFile.Overwrite, TitleField, MakeImagePages, KeepCoverPages, RefuseSignedMembers, DryRun, NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -47,15 +47,12 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
         var output = dryRun ? null : arguments.Required(Output);
 
         // The received portfolio is evidence, and the volume does not hold it whole.
-        if (output is not null)
+        if (output is not null && OutputFile.SameFile(input, output))
         {
-            if (OutputFile.SameFile(input, output))
-            {
-                throw new ToolUsageException($"{output}: is the portfolio itself, which the volume would replace.");
-            }
-
-            OutputFile.RefuseAnotherFile(output);
+            throw new ToolUsageException($"{output}: is the portfolio itself, which the volume would replace.");
         }
+
+        using var file = output is null ? null : OutputFile.For(output, arguments, console);
 
         var unbounded = arguments.Has(NoLimits.Name);
         var unpacker = unpackers(OptionsOf(arguments, unbounded));
@@ -74,13 +71,12 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
         }
 
         using var plan = Analyze(unpacker, document, input, cancellationToken);
-        var written = output is null
-            ? null
-            : new OutputFile(output, beside: true).Write(stream =>
-            {
-                var report = unpacker.Write(plan, stream, cancellationToken: cancellationToken);
-                return new Volume(stream.Length, report, [.. report.Entries.Select(entry => ForTheTool(entry))]);
-            });
+        var written = file?.Write(stream =>
+        {
+            var report = unpacker.Write(plan, stream, cancellationToken: cancellationToken);
+            return new Volume(stream.Length, report, [.. report.Entries.Select(entry => ForTheTool(entry))]);
+        });
+        file?.Commit();
 
         if (arguments.Has(ToolOption.Json.Name))
         {

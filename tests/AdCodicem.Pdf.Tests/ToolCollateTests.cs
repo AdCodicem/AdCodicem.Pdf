@@ -31,7 +31,7 @@ public class ToolCollateTests
 
         var one = ToolRun.Of("collate", "-o", output, five);
         ToolPagesTests.Widths(output).Should().Equal(100, 200, 300, 400, 500);
-        var uneven = ToolRun.Of("collate", "-o", output, five, $"{five}:1");
+        var uneven = ToolRun.Of("collate", "-o", output, "--overwrite", five, $"{five}:1");
 
         one.Output.Should().StartWith($"Collated 1 part into {output}: 5 pages, ").And.NotContain("assembly.page-counts-uneven");
         uneven.Output.Should().Contain("  assembly.page-counts-uneven: 1\n");

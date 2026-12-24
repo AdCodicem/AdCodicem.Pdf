@@ -202,7 +202,7 @@ public class ToolPagesTests
         ToolRun.Of("pages", input, "-o", output, "rotate", "1,3").ExitCode.Should().Be(ToolExitCode.Success);
         Rotations(output).Should().Equal(90, 0, 180, 0, 0);
 
-        var run = ToolRun.Of("pages", input, "-o", output, "rotate", "3", "--degrees", "-90");
+        var run = ToolRun.Of("pages", input, "-o", output, "--overwrite", "rotate", "3", "--degrees", "-90");
         run.ExitCode.Should().Be(ToolExitCode.Success);
         run.Output.Should().StartWith($"Turned 1 page into {output}: 5 pages, full rewrite,");
         Rotations(output).Should().Equal(0, 0, 0, 0, 0);

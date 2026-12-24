@@ -17,11 +17,15 @@ public class ToolOutputTests
         using var directory = new TempDirectory();
         var output = ToolRun.WriteFile(directory, [1, 2, 3], "out.bin");
 
-        var write = () => new OutputFile(output, beside: true).Write<int>(stream =>
+        var write = () =>
         {
-            stream.WriteByte(9);
-            throw Of(failure);
-        });
+            using var file = new ReplacedOutput(output, overwrite: true);
+            return file.Write<int>(stream =>
+            {
+                stream.WriteByte(9);
+                throw Of(failure);
+            });
+        };
 
         var exception = write.Should().Throw<Exception>().Which;
         exception.Should().BeOfType(thrown);
@@ -92,11 +96,15 @@ public class ToolOutputTests
         using var directory = new TempDirectory();
         var output = Path.Combine(directory.Path, new string('n', 255));
 
-        new OutputFile(output, beside: true).Write(stream =>
+        using (var file = new ReplacedOutput(output, overwrite: false))
         {
-            stream.WriteByte(1);
-            return true;
-        });
+            file.Write(stream =>
+            {
+                stream.WriteByte(1);
+                return true;
+            });
+            file.Commit();
+        }
 
         Directory.GetFiles(directory.Path).Should().Equal(output);
     }

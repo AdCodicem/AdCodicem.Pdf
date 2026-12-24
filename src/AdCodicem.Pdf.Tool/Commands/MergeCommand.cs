@@ -30,7 +30,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
     public string Synopsis => "merge -o OUT [--plan PLAN] IN[:PAGES]...";
 
     /// <inheritdoc/>
-    public IReadOnlyList<ToolOption> Options { get; } = [Output, Plan, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
+    public IReadOnlyList<ToolOption> Options { get; } = [Output, OutputFile.Overwrite, Plan, AssemblyParts.Links, ToolOption.KeepUnusedResources, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -48,6 +48,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         }
 
         var output = arguments.Required(Output);
+        var links = AssemblyParts.LinksOf(arguments);
         var unbounded = arguments.Has(ToolOption.NoLimits.Name);
         var inputs = plan?.Parts ?? AssemblyParts.Named(arguments.Positionals);
 
@@ -63,12 +64,22 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
             throw new ToolUsageException($"{plan.Path}: pageOrder is duplex, which takes two parts, the fronts then the backs, and {inputs.Count} {(inputs.Count == 1 ? "is" : "are")} merged.");
         }
 
+        foreach (var read in (ReadOnlySpan<string?>)[plan?.Path, plan?.MetadataPath])
+        {
+            if (read is not null && OutputFile.SameFile(read, output))
+            {
+                throw new ToolUsageException($"{output}: is a file the plan is read from; name another file after -o.");
+            }
+        }
+
+        using var file = OutputFile.For(output, arguments, console, [.. inputs.Select(part => part.Path)]);
         var parts = AssemblyParts.From(inputs, opener, unbounded);
         var allowInvalidating = arguments.Has(AllowInvalidating.Name) || plan?.AllowInvalidatingSignatures == true;
         var assembler = Assembler((plan?.Options ?? new PdfAssemblyOptions()) with
         {
+            PieceLinks = links,
             ReaderOptions = DocumentOpener.ReaderOptions(unbounded),
-            SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = allowInvalidating },
+            SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = allowInvalidating, PruneResources = !arguments.Has(ToolOption.KeepUnusedResources.Name) },
         }, plan);
         var analyzed = assembler.AnalyzeParts(parts, cancellationToken);
 
@@ -86,7 +97,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
                 $"{plan.Path}: openAction opens at pageIndex {(int)opened.Page}, past the {analyzed.PageCount} page{(analyzed.PageCount == 1 ? "" : "s")} merged.");
         }
 
-        var result = assembler.WriteFile(analyzed, output, cancellationToken);
+        var result = assembler.WriteFile(analyzed, file, cancellationToken);
 
         if (arguments.Has(ToolOption.Json.Name))
         {

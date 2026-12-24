@@ -10,6 +10,10 @@ internal sealed record ToolOption(string Name, string Description, string? Value
     /// <summary>Every verb's <c>--json</c>.</summary>
     public static ToolOption Json { get; } = new("--json", "Write the result as JSON on the standard output.");
 
+    /// <summary>What turns the pruning off, in every verb that takes some of a document's pages into another.</summary>
+    public static ToolOption KeepUnusedResources { get; } =
+        new("--keep-unused-resources", "Keep the fonts, images and other resources that the pages taken do not use, instead of leaving them behind.");
+
     /// <summary>
     /// Every verb's <c>--no-limits</c>: reads the files under <see cref="Documents.PdfReaderLimits.Unbounded"/>, for a file
     /// its user trusts that reaches one of the reader's guards.

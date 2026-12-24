@@ -78,7 +78,7 @@ public class ToolImagesTests
 
         byte[] Written(params string[] options)
         {
-            var run = ToolRun.Of(["images", "-o", output, image, .. options]);
+            var run = ToolRun.Of(["images", "-o", output, "--overwrite", image, .. options]);
             run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
             return File.ReadAllBytes(output);
         }
@@ -116,7 +116,7 @@ public class ToolImagesTests
         var scan = Corpus.PathOf("documents/scan/pillow-examiner-guidance-g4.tif");
 
         var text = ToolRun.Of("images", "-o", output, scan, wide);
-        var json = ToolRun.Of("images", "-o", output, scan, wide, "--json");
+        var json = ToolRun.Of("images", "-o", output, "--overwrite", scan, wide, "--json");
 
         using var document = new PdfReader().Open(output);
         var pages = document.Pages.Count;
@@ -244,41 +244,6 @@ public class ToolImagesTests
         run.ExitCode.Should().Be(ToolExitCode.Usage);
         run.Error.Should().StartWith($"adpdf: {tall}: is one of the images, which the document would replace.\n");
         File.ReadAllBytes(tall).Should().Equal(before);
-    }
-
-    [Fact]
-    public void The_first_image_a_shell_expands_after_the_option_is_not_replaced()
-    {
-        // 'adpdf images -o *.png' is run as 'images -o tall.png wide.png'.
-        using var directory = new TempDirectory();
-        var (wide, tall, output) = Files(directory);
-        var damaged = ToolRun.WriteFile(directory, PngFiles.Signature, "damaged.png");
-        var unsupported = ToolRun.WriteFile(directory, [.. "GIF89a"u8], "unsupported.gif");
-        var one = ToolRun.WriteFile(directory, [1], "one.bin");
-        var late = ToolRun.WriteFile(directory, [.. new byte[1020], .. "%PDF-1.7"u8], "late.bin");
-
-        foreach (var image in (string[])[tall, damaged, unsupported, one, late])
-        {
-            var before = File.ReadAllBytes(image);
-            var run = ToolRun.Of("images", "-o", image, wide);
-            run.ExitCode.Should().Be(ToolExitCode.Usage);
-            run.Error.Should().StartWith($"adpdf: {image}: exists and does not read as a PDF file, which the document would replace.");
-            File.ReadAllBytes(image).Should().Equal(before);
-        }
-
-        // One that cannot be opened is not replaced either: a move over it would not say so.
-        using (new FileStream(tall, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-        {
-            ToolRun.Of("images", "-o", tall, wide).ExitCode.Should().Be(ToolExitCode.Usage);
-        }
-
-        // An empty file, the document of an earlier run, and one whose header is not its first bytes, are replaced.
-        var led = ToolRun.WriteFile(directory, [.. new byte[1019], .. "%PDF-1.7"u8], "led.pdf");
-        ToolRun.Of("images", "-o", led, wide).ExitCode.Should().Be(ToolExitCode.Success);
-        File.WriteAllBytes(output, []);
-        ToolRun.Of("images", "-o", output, wide).ExitCode.Should().Be(ToolExitCode.Success);
-        ToolRun.Of("images", "-o", output, tall).ExitCode.Should().Be(ToolExitCode.Success);
-        Sizes(output).Should().Equal((72, 144));
     }
 
     [Theory]

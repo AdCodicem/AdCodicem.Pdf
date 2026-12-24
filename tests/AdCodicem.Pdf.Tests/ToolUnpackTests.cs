@@ -142,25 +142,12 @@ public class ToolUnpackTests
         var output = ToolRun.WriteFile(directory, [.. "%PDF-1.7"u8], "volume.pdf");
         var application = new ToolApplication([new UnpackCommand(new DocumentOpener(), options => new Reporting(options, null))]);
 
-        var run = ToolRun.Of(application, "unpack", Portfolio, "-o", output);
+        var run = ToolRun.Of(application, "unpack", Portfolio, "-o", output, "--overwrite");
 
         run.ExitCode.Should().Be(ToolExitCode.OutputFailed);
         File.ReadAllBytes(output).Should().Equal([.. "%PDF-1.7"u8]);
 
-        ToolRun.Of("unpack", Portfolio, "-o", output).ExitCode.Should().Be(ToolExitCode.Success, "a volume whole takes the place of the file there");
-    }
-
-    [Fact]
-    public void A_file_there_that_is_no_pdf_is_not_replaced()
-    {
-        using var directory = new TempDirectory();
-        var photograph = ToolRun.WriteFile(directory, [1, 2, 3], "photograph.jpg");
-
-        var run = ToolRun.Of("unpack", Portfolio, "-o", photograph);
-
-        run.ExitCode.Should().Be(ToolExitCode.Usage);
-        run.Error.Should().StartWith($"adpdf: {photograph}: exists and does not read as a PDF file, which the document would replace. Name the PDF file to write after -o.\n");
-        File.ReadAllBytes(photograph).Should().Equal(1, 2, 3);
+        ToolRun.Of("unpack", Portfolio, "-o", output, "--overwrite").ExitCode.Should().Be(ToolExitCode.Success, "a volume whole takes the place of the file there");
     }
 
     [Fact]
