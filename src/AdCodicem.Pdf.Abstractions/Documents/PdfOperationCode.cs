@@ -287,8 +287,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// part of a split leads to a page on which no structure element a destination can name has content (PDF/UA-2). A PDF/UA-2 claim is removed as well where
     /// what the library writes leads to a place of the document without naming a structure element: an item of the caller's outline,
     /// in an assembly (<see cref="PdfAssemblyOptions.Outline"/>) and in a document edited (<see cref="IPdfDocument.SetOutline"/>),
-    /// the bookmark of a part's title (<see cref="PdfAssemblyPartOptions.Title"/>), or the opening given
-    /// (<see cref="PdfAssemblyOptions.OpenAction"/>). Where the
+    /// the bookmark of a part's title (<see cref="PdfAssemblyPartOptions.Title"/>), the opening given
+    /// (<see cref="PdfAssemblyOptions.OpenAction"/>), or a link to another part made internal (<see cref="LinkMadeInternal"/>). Where the
     /// base's packet does not parse, so that its claim can neither be checked nor taken out, the metadata is left out. A
     /// standard the base claims and the caller's packet claims none of is not carried, reported alike, naming the base. One
     /// entry for each claim removed, naming it, its reason and the part that broke it, if one did.

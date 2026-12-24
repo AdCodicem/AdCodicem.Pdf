@@ -85,7 +85,8 @@ internal sealed class DestinationsMerge : CatalogMerge
     /// <summary>
     /// Gets why the output does not keep a PDF/UA-2 claim: a destination made for another part's links names no structure
     /// element, or what the merge writes leads to a page without one — the bookmark of a part's title, one of the caller's
-    /// outline, the opening given —; null where none does. Known once every part is collected.
+    /// outline, the opening given, a link to another part made internal —; null where none does. Known once the merge wrote its
+    /// keys (<see cref="Write"/>).
     /// </summary>
     public string? PdfUA2Break { get; private set; }
 
@@ -312,6 +313,8 @@ internal sealed class DestinationsMerge : CatalogMerge
             var (written, isStructured) = Value(value, map, part, values);
             _tree.Add((key, written));
 
+            candidate.IsStructured = isStructured;
+
             if (!isStructured && PdfUA2Break is null && _own?.Names(key) == true)
             {
                 PdfUA2Break = OutlineEditor.Unstructured(key);
@@ -483,6 +486,15 @@ internal sealed class DestinationsMerge : CatalogMerge
     /// <inheritdoc/>
     public override void Write(CatalogOutput output)
     {
+        if (_pieces is { } pieces)
+        {
+            // Every link is written by now, and every name's value.
+            PdfUA2Break ??= pieces.LeadsToPage ? "a link to another part, made internal, leads to a page, and names no structure element there (ISO 14289-2, 8.8)"
+                : _candidates.Find(candidate => !candidate.IsStructured && pieces.LeadsTo(candidate.WrittenKey ?? candidate.Key)) is { } unstructured
+                    ? $"a link to another part, made internal, leads to the named destination {DestinationMap.Quote(unstructured.WrittenKey ?? unstructured.Key)}, which names no structure element (ISO 14289-2, 8.8)"
+                : null;
+        }
+
         if (_tree.Count > 0)
         {
             NameTreeWriter.Sort(_tree);
@@ -735,5 +747,8 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         /// <summary>Gets where it leads, for one made for the links of a split's other parts; null for one of the document's.</summary>
         public PdfDestination? Created { get; init; }
+
+        /// <summary>Gets or sets a value indicating whether it is written with a structure destination.</summary>
+        public bool IsStructured { get; set; }
     }
 }

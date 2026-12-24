@@ -344,6 +344,60 @@ public class OutlinePdfUA2Tests
     }
 
     [Theory]
+    [InlineData("/S /GoToR /F (b.pdf) /D [1 /Fit]", "a page, and names no structure element there")]
+    [InlineData("/S /URI /URI (b.pdf)", "a page, and names no structure element there")]
+    [InlineData("/S /GoToR /F (b.pdf) /D (lacking)", "a page, and names no structure element there")]
+    [InlineData("/S /GoToR /F (b.pdf) /D (bare)", "the named destination (bare~2), which names no structure element")]
+    [InlineData("/S /GoToR /F (b.pdf) /D /held", "the named destination (held~2), which names no structure element")]
+    [InlineData("/S /URI /URI (b.pdf#nameddest=b%61re)", "the named destination (bare~2), which names no structure element")]
+    [InlineData("/S /GoToR /F (b.pdf) /D (structured)", null)]
+    [InlineData("/S /GoToR /F (b.pdf#nameddest=bare) /D (structured)", null)]
+    [InlineData("/S /GoToR /F (c.pdf) /D [1 /Fit]", null)]
+    public void A_link_to_another_part_made_internal_takes_the_claim_out_where_it_names_no_element(string action, string? broken)
+    {
+        string[] objects = ["<< /Type /Outlines /First 21 0 R /Last 21 0 R /Count 1 >>", $"<< /Title (Second) /Parent 20 0 R /A << {action} >> >>", "null", "[4 0 R /Fit]"];
+        using var bookmarked = Open(PdfUA2Document.Build(catalog: $"{Root} {Names}", objects: objects));
+        using var linked = Open(PdfUA2Document.Build(catalog: Names, objects: ["null", $"<< {action} >>", "null", "[4 0 R /Fit]"]));
+        using var other = Open(PdfUA2Document.Build(catalog: Names, objects: ["null", "null", "null", "[4 0 R /Fit]"]));
+        var link = ((PdfDictionary)linked.GetObject(7)).Clone();
+        link.Set(PdfName.Get("A"), linked.GetObject(21));
+        linked.SetObject(new PdfObjectId(7, 0), link);
+
+        foreach (var first in new[] { bookmarked, linked })
+        {
+            var assembler = new PdfAssembler();
+            var output = new MemoryStream();
+            var report = assembler.Write(
+                assembler.Analyze([PdfAssemblyPart.FromDocument(first, new PdfAssemblyPartOptions { Names = ["a.pdf"] }), PdfAssemblyPart.FromDocument(other, new PdfAssemblyPartOptions { Names = ["b.pdf"] })]), output);
+            using var merged = Open(output.ToArray());
+
+            report.Entries.Where(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Select(entry => entry.Message).Should().Equal(broken is null
+                ? []
+                : [$"The PDF/UA-2 claim was removed: a link to another part, made internal, leads to {broken} (ISO 14289-2, 8.8)."]);
+            Packet(merged).Contains("pdfuaid:part", StringComparison.Ordinal).Should().Be(broken is null);
+        }
+    }
+
+    [Fact]
+    public void A_long_key_that_reads_as_a_short_name_is_read_once_however_many_links_of_another_part_name_it()
+    {
+        const int links = 2_000;
+        var key = $"FEFF{string.Concat(Enumerable.Repeat("001B0065006E001B", 12_500))}0041";
+        var annotations = string.Concat(Enumerable.Repeat("<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /A << /S /GoToR /F (b.pdf) /D (A) >> >> ", links));
+        using var first = PdfSplitterTests.Document(1, "", (10, $"/Annots [{annotations}]"));
+        using var second = PdfSplitterTests.Document(1, $"/Names << /Dests << /Names [<{key}> [10 0 R /Fit]] >> >>");
+        var assembler = new PdfAssembler();
+        var plan = assembler.Analyze([PdfAssemblyPart.FromDocument(first), PdfAssemblyPart.FromDocument(second, new PdfAssemblyPartOptions { Names = ["b.pdf"] })]);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var report = assembler.Write(plan, new MemoryStream());
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        report.Entries.Count(entry => entry.Code == PdfOperationCode.LinkMadeInternal).Should().Be(links);
+        allocated.Should().BeLessThan(100_000_000, "the key is made a text of 200,000 bytes for each reading of it, 400 MB for 2,000 links");
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(3)]
     public void A_claim_of_another_part_of_PDF_UA_stays(int part)
