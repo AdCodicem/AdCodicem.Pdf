@@ -748,7 +748,7 @@ public interface IPdfDocument : IDisposable
     /// <see cref="OpenAction"/>'s is, its page an index as the outline is read, which a later edit of the pages does not
     /// change. A <c>/C</c> past 0 to 1 is brought into it, and one that is no color is none. An item's structure element, its
     /// <c>/SE</c>, is not given, nor, but for a <see cref="PdfOtherTarget"/>, what its action holds beside where it leads: the
-    /// actions after it, a window of its own.
+    /// actions after it, a window of its own, the structure element it leads to.
     /// </para>
     /// <para>
     /// An encrypted document's titles, names and URIs are given as the file holds them, encrypted, which the library cannot
@@ -795,7 +795,10 @@ public interface IPdfDocument : IDisposable
     /// not change is not written again. What an edit makes the document lose is in the report of the save
     /// (<see cref="PdfSaveResult.Report"/>): <see cref="PdfOperationCode.OutlineActionShortened"/>,
     /// <see cref="PdfOperationCode.OutlineActionDropped"/>, <see cref="PdfOperationCode.OutlineStructureDropped"/> and
-    /// <see cref="PdfOperationCode.OutlineCut"/>. Each call reports what it makes lose, an earlier one's entries kept.
+    /// <see cref="PdfOperationCode.OutlineCut"/>. An item that leads to a page, or to a named destination that names no structure
+    /// element, names none: where one is written in a document that claims PDF/UA-2, which asks for one, the claim is removed
+    /// (<see cref="PdfOperationCode.ConformanceClaimRemoved"/>), while an item that leads where it did keeps the element it named.
+    /// Each call reports what it makes lose, an earlier one's entries kept.
     /// </para>
     /// <para>
     /// A page is one of the document as its pages stand now. A destination's name and an attachment's are written as given,

@@ -49,6 +49,7 @@ internal sealed class OutlineReader
     private static readonly PdfName NewWindow = PdfName.Get("NewWindow");
     private static readonly PdfName R = PdfName.Get("R");
     private static readonly PdfName Fs = PdfName.Get("FS");
+    private static readonly PdfName Sd = PdfName.Get("SD");
     internal static readonly PdfName Se = PdfName.Get("SE");
     private static readonly PdfName S = PdfName.Get("S");
     private static readonly PdfName T = PdfName.Get("T");
@@ -158,6 +159,9 @@ internal sealed class OutlineReader
 
     /// <summary>Gives what names the destination <paramref name="name"/> reads as (<see cref="DestinationReader.KeyFor"/>).</summary>
     public PdfObject KeyFor(string name) => _destinations.KeyFor(name);
+
+    /// <summary>Tells whether <paramref name="name"/> leads to a page and to no element (<see cref="DestinationReader.LacksElement"/>).</summary>
+    public bool LacksElement(PdfObject name) => _destinations.LacksElement(name);
 
     private void Walk(PdfDictionary outlines)
     {
@@ -286,6 +290,7 @@ internal sealed class OutlineReader
     {
         var target = ActionTarget(action);
         return (target, action.GetRaw(Next) is not (null or PdfNull) || action.GetRaw(NewWindow) is not (null or PdfNull)
+            || action.GetRaw(Sd) is not (null or PdfNull)
             || (target is PdfRemoteTarget { Destination.Value: null } or PdfEmbeddedTarget { Destination.Value: null } && IsPresent(action, D)));
     }
 

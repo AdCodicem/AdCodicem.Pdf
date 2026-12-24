@@ -174,6 +174,30 @@ internal static class MetadataPlanner
     }
 
     /// <summary>
+    /// Gives the metadata stream that holds <paramref name="packet"/>, uncompressed, with the entries of <paramref name="stream"/>,
+    /// the one it takes the place of, that do not say how its data is encoded.
+    /// </summary>
+    internal static PdfStream Written(byte[] packet, PdfStream? stream = null)
+    {
+        var dictionary = new PdfDictionary();
+
+        if (stream is not null)
+        {
+            foreach (var (key, value) in stream.Dictionary)
+            {
+                if (Array.IndexOf(StreamEntriesDropped, key) < 0)
+                {
+                    dictionary.Set(key, value);
+                }
+            }
+        }
+
+        dictionary.Set(PdfName.Type, MetadataType);
+        dictionary.Set(PdfName.Subtype, Xml);
+        return new PdfStream(dictionary, PdfStreamData.FromMemory(packet));
+    }
+
+    /// <summary>
     /// Settles the nine entries for a document made of parts (M06; #1037), as <see cref="Plan"/> settles them for a full
     /// rewrite: the base part's <c>/Info</c> and packet stand for the file's, <paramref name="info"/> for the dictionary the
     /// caller set, <paramref name="packet"/> for the packet they set, reporting into <paramref name="diagnostics"/>. The
@@ -811,21 +835,6 @@ internal static class MetadataPlanner
             }
 
             var bytes = packet is null ? XmpPacketWriter.Create(settled.Added) : XmpPacketWriter.Edit(packet, settled.Removed, settled.Added);
-            var dictionary = new PdfDictionary();
-
-            if (stream is not null)
-            {
-                foreach (var (key, value) in stream.Dictionary)
-                {
-                    if (Array.IndexOf(StreamEntriesDropped, key) < 0)
-                    {
-                        dictionary.Set(key, value);
-                    }
-                }
-            }
-
-            dictionary.Set(PdfName.Type, MetadataType);
-            dictionary.Set(PdfName.Subtype, Xml);
             var target = stream is not null && metadataEntry is PdfReference reference ? reference.Id : default;
 
             if (stream?.Dictionary.GetRaw(PdfName.Length) is PdfReference length)
@@ -833,7 +842,7 @@ internal static class MetadataPlanner
                 _ = unwritten.Add(length.Id.Number);
             }
 
-            return new MetadataPlan(settled.InfoReplaced, settled.Info, unwritten, new PdfStream(dictionary, PdfStreamData.FromMemory(bytes)), target);
+            return new MetadataPlan(settled.InfoReplaced, settled.Info, unwritten, Written(bytes, stream), target);
         }
 
         /// <summary>

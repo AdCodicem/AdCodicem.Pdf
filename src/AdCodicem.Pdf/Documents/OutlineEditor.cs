@@ -1,5 +1,7 @@
+using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -34,6 +36,21 @@ internal sealed class OutlineEditor
     private readonly List<PdfOperationEntry> _entries = [];
     private readonly ContainerWalk _walk = new();
     private int _structured;
+
+    /// <summary>Whether the document claims PDF/UA-2 and no item broke the claim yet; null until an item written asks.</summary>
+    private bool? _claimsPdfUA2;
+
+    /// <summary>The names found to break no PDF/UA-2 claim, each looked at once however many items lead by it: a key may be long, and read as a short name.</summary>
+    private readonly HashSet<PdfObject> _structuredNames = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The document's metadata, as it reads; null until an item written asks, and where it has none that parses.</summary>
+    private (XmpPacket Packet, PdfStream Stream)? _metadata;
+
+    /// <summary>
+    /// What takes the PDF/UA-2 claim an item broke out: the metadata written again, or none where its packet does not parse and
+    /// the claim cannot be taken out of it; null where no item broke one.
+    /// </summary>
+    private (PdfStream? Written, PdfObjectId? Id)? _unclaimed;
 
     /// <summary>What names each destination, by the text an item gives: one object, however many items name it.</summary>
     private readonly Dictionary<string, PdfObject> _names = new(StringComparer.Ordinal);
@@ -73,11 +90,22 @@ internal sealed class OutlineEditor
     public const string Unread = "An outline item's destination could not be read, or leads to no page, where the item was read: the item was written without a target.";
 
     /// <summary>What the report says of an action cut to where it leads.</summary>
-    public const string Shortened = "An outline item's action held more than where it led, the actions after it or its window: the item was written without the rest.";
+    public const string Shortened = "An outline item's action held more than where it led, the actions after it, its window or its structure destination: the item was written without the rest.";
 
     /// <summary>What the report says of <paramref name="count"/> items whose structure element the document written lacks.</summary>
     public static string Unstructured(int count) =>
         $"The outline holds {CountText.Of(count, "item", "items")} that named an element of another document's logical structure, or one taken out since: each was written without it.";
+
+    /// <summary>Why an item that leads to page <paramref name="page"/> breaks a PDF/UA-2 claim.</summary>
+    public static string Unstructured(PdfPageIndex page) =>
+        string.Create(CultureInfo.InvariantCulture, $"an outline item leads to page {page.Value}, and names no structure element there {Clause}");
+
+    /// <summary>Why an item that leads to the destination <paramref name="name"/> names breaks a PDF/UA-2 claim.</summary>
+    public static string Unstructured(PdfObject name) =>
+        $"an outline item leads to the named destination {DestinationMap.Quote(name)}, which names no structure element {Clause}";
+
+    /// <summary>What asks that a destination within its document name an element, as veraPDF's PDF/UA-2 profile states it.</summary>
+    private const string Clause = "(ISO 14289-2, 8.8)";
 
     /// <summary>Puts <paramref name="outline"/>, whose pages the caller checked, in <paramref name="document"/>.</summary>
     /// <exception cref="InvalidOperationException">The document has no catalog of its own, or no object number is left.</exception>
@@ -237,6 +265,7 @@ internal sealed class OutlineEditor
         {
             var (key, value) = OutlineLayout.Written(target, PageAt, NameOf);
             edited.Set(key, value);
+            Break(target, value);
 
             if (target is PdfNamedDestinationTarget named && OutlineLayout.IsPadded(value, named.Name))
             {
@@ -261,6 +290,62 @@ internal sealed class OutlineEditor
 
         void Report(PdfOperationCode code, string message) =>
             _entries.Add(new PdfOperationEntry(code, message, ObjectId: read is null ? null : item.Origin!.Id));
+    }
+
+    /// <summary>
+    /// Finds whether an item written with <paramref name="value"/>, which leads to <paramref name="target"/>, breaks a PDF/UA-2
+    /// claim: a destination within the document is to name a structure element. One an item's object had already is the
+    /// document's own, whatever it lacks. The claim is read once, for the first item that could break it.
+    /// </summary>
+    private void Break(PdfOutlineTarget target, PdfObject value)
+    {
+        if (_claimsPdfUA2 == false || target is not (PdfPageTarget or PdfNamedDestinationTarget))
+        {
+            return;
+        }
+
+        var held = _document.Catalog.GetRaw(PdfName.Metadata);
+
+        if (_claimsPdfUA2 is null && held.Resolved() is PdfStream stream)
+        {
+            var read = MetadataMerge.Read.Of(_document, stream, _document.Diagnostics);
+            _claimsPdfUA2 = (read.Packet is { } packet ? ConformanceClaims.Of(packet) : read.Scanned).PdfUAPart == 2;
+            _metadata = read.Packet is { } parsed ? (parsed, stream) : null;
+        }
+
+        if ((_claimsPdfUA2 ??= false) && Unnamed(target, value) is { } reason)
+        {
+            _claimsPdfUA2 = false;
+            Unclaim(reason, (held as PdfReference)?.Target());
+        }
+    }
+
+    /// <summary>Gives why an item written with <paramref name="value"/> names no structure element; null where it names one, or leads nowhere.</summary>
+    private string? Unnamed(PdfOutlineTarget target, PdfObject value) =>
+        target is PdfPageTarget page ? Unstructured(page.Destination.Page)
+        : _structuredNames.Add(value) && _reader.LacksElement(value) ? Unstructured(value)
+        : null;
+
+    /// <summary>
+    /// Has the PDF/UA-2 claim, broken for <paramref name="reason"/>, taken out of the document's metadata, object
+    /// <paramref name="id"/>, and reported; or the metadata out of the catalog where its packet does not parse, so that the claim
+    /// cannot be.
+    /// </summary>
+    private void Unclaim(string reason, PdfObjectId? id = null)
+    {
+        if (_metadata is not var (packet, stream))
+        {
+            _unclaimed = (null, null);
+            _entries.Add(new PdfOperationEntry(
+                PdfOperationCode.ConformanceClaimRemoved,
+                $"The PDF/UA-2 claim no longer holds: {reason}. The metadata makes it in a packet that does not parse, which it cannot be taken out of: the metadata was left out."));
+            return;
+        }
+
+        var removed = new List<XmpSpan>();
+        MetadataMerge.AddClaims(packet, XmpPropertyInfo.PdfUAIdentification, removed);
+        _unclaimed = (MetadataPlanner.Written(XmpPacketWriter.Edit(packet, removed, []), stream), id);
+        _entries.Add(new PdfOperationEntry(PdfOperationCode.ConformanceClaimRemoved, $"The PDF/UA-2 claim was removed: {reason}."));
     }
 
     /// <summary>
@@ -447,6 +532,19 @@ internal sealed class OutlineEditor
         else if (RootOf(catalogId)?.Id != _nodes[0].Id)
         {
             changed.Set(PdfName.Outlines, _document.ReferenceTo(_nodes[0].Id));
+        }
+
+        switch (_unclaimed)
+        {
+            case { Written: { } metadata, Id: { } id }:
+                _document.RecordWritten(id, metadata, added: false);
+                break;
+            case { Written: { } metadata }:
+                changed.Set(PdfName.Metadata, metadata);
+                break;
+            case { Written: null }:
+                changed.Remove(PdfName.Metadata);
+                break;
         }
 
         if (changed.Changed is { } written)

@@ -1,0 +1,52 @@
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+
+namespace AdCodicem.Pdf.IntegrationTests;
+
+/// <summary>
+/// The bookmarks of a PDF/UA-2 document held to veraPDF's profile of it (#1212): one the library writes to a page breaks the claim,
+/// which it then takes out of the metadata, and one that keeps the element it named does not.
+/// </summary>
+[Collection(VeraPdfCollection.Name)]
+public class OutlineVeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutput output)
+{
+    private const string Names = "/Names << /Dests << /Names [(bare) [4 0 R /Fit] (structured) << /D [4 0 R /Fit] /SD [14 0 R /Fit] >>] >> >>";
+
+    private readonly VeraPdfReferee _veraPdf = new(referee);
+
+    [Theory]
+    [InlineData("/A << /S /GoTo /D [4 0 R /Fit] /SD [14 0 R /Fit] >>", true)]
+    [InlineData("/Dest (structured)", true)]
+    [InlineData("/Dest [4 0 R /Fit]", false)]
+    [InlineData("/Dest (bare)", false)]
+    public async Task A_bookmark_keeps_the_claim_where_it_names_an_element(string leads, bool held)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var token = TestContext.Current.CancellationToken;
+        var name = $"ua2-outline-{(held ? "held" : "broken")}-{(leads.Contains('(') ? "named" : "page")}";
+        var file = PdfUA2Document.Build(
+            catalog: $"/Outlines 20 0 R {Names}", objects: ["<< /Type /Outlines /First 21 0 R /Last 21 0 R /Count 1 >>", $"<< /Title (Second) /Parent 20 0 R {leads} >>"]);
+        var (given, put, edited) = (output.PathOf($"{name}-given.pdf"), output.PathOf($"{name}-put.pdf"), output.PathOf($"{name}-edited.pdf"));
+        await File.WriteAllBytesAsync(given, file, token);
+
+        // What the document says of its own bookmark is what the library is to say of one it writes alike.
+        (await _veraPdf.FailedUaRulesAsync(given, part: 2)).Keys.Should().BeEquivalentTo(held ? [] : (string[])["8.8-1"]);
+
+        using (var document = new PdfReader().Open(file, cancellationToken: token))
+        {
+            document.SetOutline(new PdfOutline([document.Outline.Items[0] with { Title = "Edited" }]));
+            document.Save(edited, cancellationToken: token).Report.Entries.Should().BeEmpty();
+        }
+
+        (await _veraPdf.FailedUaRulesAsync(edited, part: 2)).Keys.Should().BeEquivalentTo(held ? [] : (string[])["8.8-1"]);
+
+        using (var document = new PdfReader().Open(PdfUA2Document.Build(catalog: Names), cancellationToken: token))
+        {
+            PdfOutlineTarget written = leads.Contains('(') ? PdfOutlineTarget.ToNamedDestination(held ? "structured" : "bare") : PdfOutlineTarget.ToPage((PdfPageIndex)1);
+            document.SetOutline(new PdfOutline([new PdfOutlineItem("Second", written)]));
+            var claimed = !document.Save(put, cancellationToken: token).Report.Entries.Any(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved);
+            claimed.Should().Be(held && leads.Contains('('));
+            (await _veraPdf.FailedUaRulesAsync(put, part: 2)).Keys.Should().BeEquivalentTo(claimed ? [] : (string[])["5-1", "8.8-1"], "5-1 is the claim, which was taken out");
+        }
+    }
+}
