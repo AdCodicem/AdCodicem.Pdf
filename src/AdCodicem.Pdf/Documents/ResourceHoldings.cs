@@ -12,9 +12,9 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Two totals, each under a bound of its own: what is let go with the page (<see cref="MaxHeld"/>) and what is kept for the part
-/// (<see cref="MaxKept"/>). Past either, <paramref name="full"/> is told, once, and the caller keeps every resource from there.
-/// They bound no reading: a page of a valid file past them is copied whole, and reported.
+/// One total, under <see cref="PdfReaderLimits.MaxResourceSearchMemory"/>: what is let go with the page (<see cref="Held"/>) and what is kept
+/// for the part (<see cref="KeptForPart"/>), the categories the page before listed and the reader's tables with them. Past it, <paramref name="full"/> is told, once, and the
+/// caller keeps every resource from there.
 /// </para>
 /// <para>
 /// The figures are the memory of the runtime's own collections and of the object model, about, a table counted at twice its
@@ -22,29 +22,13 @@ namespace AdCodicem.Pdf.Documents;
 /// behind a reference is not, the reader's cache answering for it.
 /// </para>
 /// </remarks>
+/// <param name="bound">The most held, in bytes, about.</param>
 /// <param name="tables">Gives how many entries the reader's tables of what was loaded hold, which it keeps for the search (<see cref="PdfObjectCopier.ReloadTables"/>).</param>
-/// <param name="full">Told, in words, which total passed its bound.</param>
-internal sealed class ResourceHoldings(Func<int> tables, Action<string> full)
+/// <param name="full">Told where the total passed the bound.</param>
+internal sealed class ResourceHoldings(long bound, Func<int> tables, Action full)
 {
-    /// <summary>
-    /// The most kept for one page, in bytes, about: some thirty thousand forms it leads to for the first time, or a hundred and
-    /// fifty thousand resources they give and use.
-    /// </summary>
-    internal const int MaxHeld = 64 * 1024 * 1024;
-
-    /// <summary>
-    /// The most kept for the part, in bytes, about. What was met is a bit an object, so that a document of millions of objects
-    /// numbered in a row takes a few megabytes; numbers far apart, which only a file made for it names, take the most.
-    /// </summary>
-    internal const int MaxKept = 64 * 1024 * 1024;
-
-    /// <summary>
-    /// The most the names that reach further take, a name counted as its length and <see cref="NameCost"/>. Real content holds a
-    /// few dozen, a structure's tags most: a holder is given each of them, so that their number is work, too.
-    /// </summary>
-    internal const int MaxSpread = 64 * 1024;
-
-    private const int NameCost = 16;
+    /// <summary>What a name that reaches further takes beside its characters: the string, and its places in a list and in a set.</summary>
+    private const int NameCost = 96;
 
     /// <summary>What a holder takes, its records and the dictionary it is written with.</summary>
     private const int HolderCost = 1024;
@@ -77,7 +61,6 @@ internal sealed class ResourceHoldings(Func<int> tables, Action<string> full)
 
     private readonly List<string> _spread = [.. Implicit];
     private readonly HashSet<string> _spreadSet = new(Implicit, StringComparer.Ordinal);
-    private int _spreadLength;
 
     /// <summary>What was met, by what it was met as, one of a dozen.</summary>
     private readonly Dictionary<PdfName, Numbers> _met = [];
@@ -104,6 +87,11 @@ internal sealed class ResourceHoldings(Func<int> tables, Action<string> full)
 
     private bool _told;
 
+    /// <summary>What the categories the page at hand listed take, and those only the page before it did.</summary>
+    private long _heldListed;
+
+    private long _heldBefore;
+
     /// <summary>Gets what is kept for the page at hand, in bytes, about.</summary>
     public long Held { get; private set; }
 
@@ -123,6 +111,7 @@ internal sealed class ResourceHoldings(Func<int> tables, Action<string> full)
         Clear(_listed);
         ClearPage();
         Held = 0;
+        (_heldBefore, _heldListed) = (_heldListed, 0);
     }
 
     /// <summary>Lets go of everything: the search ended.</summary>
@@ -132,7 +121,13 @@ internal sealed class ResourceHoldings(Func<int> tables, Action<string> full)
         Clear(_listedBefore);
         ClearPage();
         _met.Clear();
+        _spread.Clear();
+        _spread.TrimExcess();
+        _spreadSet.Clear();
+        _spreadSet.TrimExcess();
         Held = 0;
+        _heldListed = 0;
+        _heldBefore = 0;
         KeptForPart = 0;
     }
 
@@ -155,18 +150,19 @@ internal sealed class ResourceHoldings(Func<int> tables, Action<string> full)
         if (block)
         {
             KeptForPart += BlockCost;
-            CheckPart();
+            Check();
         }
 
         return first;
     }
 
-    /// <summary>Tells the caller where what is kept for the part, the reader's tables included, passed its bound.</summary>
-    public void CheckPart()
+    /// <summary>Tells the caller, once, where what is held, the reader's tables included, passed the bound.</summary>
+    public void Check()
     {
-        if (KeptForPart + ((long)tables() * BlockCost) > MaxKept)
+        if (!_told && Held + _heldBefore + KeptForPart + ((long)tables() * BlockCost) > bound)
         {
-            Tell("the pages lead to objects numbered further apart than are followed");
+            _told = true;
+            full();
         }
     }
 
@@ -178,13 +174,15 @@ internal sealed class ResourceHoldings(Func<int> tables, Action<string> full)
             return;
         }
 
-        if (_spreadLength + name.Length + NameCost > MaxSpread)
+        KeptForPart += NameCost + (2L * name.Length);
+        Check();
+
+        // One name may be as long as a stream decodes to.
+        if (_told)
         {
-            Tell("its forms, patterns and fonts name more resources they do not give than are followed");
             return;
         }
 
-        _spreadLength += name.Length + NameCost;
         var text = name.ToString();
         _ = _spreadSet.Add(text);
         _spread.Add(text);
@@ -240,7 +238,8 @@ internal sealed class ResourceHoldings(Func<int> tables, Action<string> full)
 
         if (_listedBefore.TryGetValue(key, out category))
         {
-            HoldMore(category.Size);
+            _heldBefore -= category.Size;
+            HoldListed(category);
             _listed.Add(key, category);
         }
 
@@ -257,7 +256,7 @@ internal sealed class ResourceHoldings(Func<int> tables, Action<string> full)
         var size = Measure(entries);
         weight = size.Weight;
         var category = new Category(name, entries, CategoryCost + (entries.Count * (long)EntryCost) + size.Held);
-        HoldMore(category.Size);
+        HoldListed(category);
         _listed.Add(KeyOf(name, value), category);
         return category;
     }
@@ -431,23 +430,17 @@ internal sealed class ResourceHoldings(Func<int> tables, Action<string> full)
         }
     }
 
+    private void HoldListed(Category category)
+    {
+        _heldListed += category.Size;
+        HoldMore(category.Size);
+    }
+
     private void HoldMore(long size)
     {
         Held += size;
 
-        if (Held > MaxHeld)
-        {
-            Tell("the page leads to more forms, patterns, fonts and resources than are held at once");
-        }
-    }
-
-    private void Tell(string why)
-    {
-        if (!_told)
-        {
-            _told = true;
-            full(why);
-        }
+        Check();
     }
 
     /// <summary>What a value weighs where it is written, and what it takes in memory.</summary>

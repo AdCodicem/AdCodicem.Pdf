@@ -67,6 +67,8 @@ namespace AdCodicem.Pdf.Diagnostics
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitRebuildReads;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitResourceSearch;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitSignatureClassification;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitSplitCatalog;
@@ -2128,6 +2130,7 @@ namespace AdCodicem.Pdf.Documents
         public int MaxPortfolioLength { get; init; }
         public int MaxProfileDecodeLength { get; init; }
         public int MaxRebuildReadPasses { get; init; }
+        public int MaxResourceSearchMemory { get; init; }
         public int MaxSignatureClassifications { get; init; }
         public int MaxSplitCatalogEntries { get; init; }
         public int MaxStreamLength { get; init; }
@@ -2156,6 +2159,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapPortfolioLength(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapProfileDecodeLength(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapRebuildReadPasses(int limit) { }
+        public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapResourceSearchMemory(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapSignatureClassifications(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapSplitCatalogEntries(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapStreamLength(int limit) { }

@@ -66,8 +66,8 @@ own, which the plan's report names (`split.page-over-size`). Write the plan with
 would give other lengths. The links to other parts are counted under the longest names these may have, so a part with many
 holds a little less than it could. What the parts share, a font or a logo, is in each of them, so together they are longer than the
 document. Finding the resources the pages do not use is bounded by [`MaxContentCheckLength`](../reference/reader-limits.md) for
-the whole document, and each measure counts. Past it, the parts left keep every resource they had, which the report of each names
-(`assembly.resources-kept`), and are measured with them. A document of tens of thousands of pages may need the limit raised.
+the whole document, and each measure counts; the memory it takes is bounded by `MaxResourceSearchMemory`, for each part. Past the first, the parts left keep every resource they had; past the second, the pages left of that part do. The report of each names it
+(`assembly.resources-kept`), and it is measured with them. A document of tens of thousands of pages may need the first raised.
 
 ### Split a batch at its separators
 

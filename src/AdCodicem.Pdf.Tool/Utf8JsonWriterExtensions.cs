@@ -115,7 +115,7 @@ internal static class Utf8JsonWriterExtensions
                     writer.WriteObjectId("object", id);
                 }
 
-                writer.WriteString("message", entry.Message);
+                writer.WriteString("message", ToolApplication.ForTheTool(entry).Message);
                 writer.WriteEndObject();
             }
 

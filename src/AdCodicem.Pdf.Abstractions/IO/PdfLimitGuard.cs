@@ -80,6 +80,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.ProfileDecode => limits.MaxProfileDecodeLength,
         PdfLimit.ImagePieces => limits.MaxImagePieces,
         PdfLimit.SplitCatalog => limits.MaxSplitCatalogEntries,
+        PdfLimit.ResourceSearch => limits.MaxResourceSearchMemory,
         _ => limits.MaxTrailerLength,
     };
 
@@ -113,7 +114,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         var ceiling = limit is PdfLimit.XRefSectionCount or PdfLimit.IndexEntries or PdfLimit.FilterChain or PdfLimit.RebuildReads
             or PdfLimit.ObjectStreamDecodes or PdfLimit.NestingDepth or PdfLimit.NestedLoads or PdfLimit.ContentCheck
             or PdfLimit.SignatureClassifications or PdfLimit.ProfileDecode or PdfLimit.OutlineLength or PdfLimit.PortfolioLength
-            or PdfLimit.ImagePieces or PdfLimit.SplitCatalog
+            or PdfLimit.ImagePieces or PdfLimit.SplitCatalog or PdfLimit.ResourceSearch
             ? int.MaxValue
             : limit == PdfLimit.PageLabelLength ? PdfPageLabels.MaxStringLength : Array.MaxLength;
         return Bound(limit) >= ceiling
@@ -203,6 +204,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.ProfileDecode => PdfDiagnosticCode.LimitProfileDecode,
         PdfLimit.ImagePieces => PdfDiagnosticCode.LimitImagePieces,
         PdfLimit.SplitCatalog => PdfDiagnosticCode.LimitSplitCatalog,
+        PdfLimit.ResourceSearch => PdfDiagnosticCode.LimitResourceSearch,
         _ => PdfDiagnosticCode.LimitTrailer,
     };
 
@@ -227,6 +229,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.ProfileDecode => nameof(PdfReaderLimits.MaxProfileDecodeLength),
         PdfLimit.ImagePieces => nameof(PdfReaderLimits.MaxImagePieces),
         PdfLimit.SplitCatalog => nameof(PdfReaderLimits.MaxSplitCatalogEntries),
+        PdfLimit.ResourceSearch => nameof(PdfReaderLimits.MaxResourceSearchMemory),
         _ => nameof(PdfReaderLimits.MaxTrailerLength),
     };
 

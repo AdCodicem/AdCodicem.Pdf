@@ -11,7 +11,7 @@ public class ResourceHoldingsTests
     private static readonly PdfName Role = PdfName.Get("Role");
     private static readonly PdfName States = PdfName.Get("ExtGState");
 
-    private readonly List<string> _told = [];
+    private int _told;
     private int _tables;
 
     [Fact]
@@ -42,7 +42,7 @@ public class ResourceHoldingsTests
     [Fact]
     public void A_string_direct_in_a_category_counts_its_length()
     {
-        var holdings = Holdings();
+        var holdings = Holdings(64 * 1024 * 1024);
         var text = new PdfString(new byte[1024 * 1024]);
 
         for (var i = 0; i < 63; i++)
@@ -50,21 +50,21 @@ public class ResourceHoldingsTests
             _ = holdings.List(States, new PdfDictionary(), Entries(text), out _);
         }
 
-        _told.Should().BeEmpty();
+        _told.Should().Be(0);
 
         _ = holdings.List(States, new PdfDictionary(), Entries(text), out _);
 
-        _told.Should().ContainSingle();
+        _told.Should().Be(1);
     }
 
     [Fact]
     public void A_name_direct_in_a_category_counts_its_length()
     {
-        var holdings = Holdings();
+        var holdings = Holdings(64 * 1024 * 1024);
 
         _ = holdings.List(States, new PdfDictionary(), Entries(PdfName.Get(new string('n', 32 * 1024 * 1024))), out _);
 
-        _told.Should().ContainSingle();
+        _told.Should().Be(1);
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class ResourceHoldingsTests
 
         first.Held.Should().BeInRange(60 * 1024 * 1024, 61 * 1024 * 1024);
         second.Held.Should().BeInRange(60 * 1024 * 1024, 61 * 1024 * 1024);
-        _told.Should().BeEmpty();
+        _told.Should().Be(0);
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public class ResourceHoldingsTests
     [Fact]
     public void Objects_met_in_a_row_take_a_bit_and_objects_far_apart_end_the_search()
     {
-        var holdings = Holdings();
+        var holdings = Holdings(4_000_000);
 
         for (var number = 1; number <= 1_000_000; number++)
         {
@@ -147,20 +147,20 @@ public class ResourceHoldingsTests
         holdings.Meet(Role, new PdfObjectId(1_000_000, 0)).Should().BeFalse();
         holdings.Meet(Role, new PdfObjectId(1_000_000, 1)).Should().BeTrue("another generation is another object");
         holdings.Meet(States, new PdfObjectId(1_000_000, 0)).Should().BeTrue("it was met as something else");
-        _told.Should().BeEmpty();
+        _told.Should().Be(0);
 
-        for (var i = 0; i < ResourceHoldings.MaxKept / 80; i++)
+        for (var i = 0; i < 4_000_000 / 80; i++)
         {
             _ = holdings.Meet(States, new PdfObjectId(2_000_000 + (i * 64), 0));
         }
 
-        _told.Should().ContainSingle();
+        _told.Should().Be(1);
     }
 
     [Fact]
     public void What_is_kept_for_the_part_outlives_its_pages_and_the_readers_tables_count_with_it()
     {
-        var holdings = Holdings();
+        var holdings = Holdings(1_000);
         _ = holdings.Meet(Role, new PdfObjectId(1, 0));
         var kept = holdings.KeptForPart;
 
@@ -169,9 +169,15 @@ public class ResourceHoldingsTests
         holdings.KeptForPart.Should().Be(kept).And.BePositive();
         holdings.Meet(Role, new PdfObjectId(1, 0)).Should().BeFalse();
 
-        _tables = ResourceHoldings.MaxKept / 80;
-        holdings.CheckPart();
-        _told.Should().ContainSingle();
+        // One of the 1,000 bytes' twelve entries is kept already.
+        _tables = 11;
+        holdings.Check();
+        _told.Should().Be(0);
+
+        _tables = 12;
+        holdings.Check();
+        holdings.Check();
+        _told.Should().Be(1);
     }
 
     [Fact]
@@ -214,7 +220,35 @@ public class ResourceHoldingsTests
         (holdings.Held, holdings.KeptForPart, holdings.Holders).Should().Be((0, 0, 0));
         holdings.Listed(States, value).Should().BeNull();
         holdings.TryDequeue(out _).Should().BeFalse();
+        holdings.Spread.Should().Be(0);
+        holdings.Reaches("DefaultGray").Should().BeFalse();
         holdings.Meet(Role, new PdfObjectId(1, 0)).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Released_the_account_counts_nothing_of_the_pages_before(bool turned)
+    {
+        const int category = 512 + 128 + (64 + 64 + 2 + 64);
+        var holdings = Holdings(category);
+        _ = holdings.List(States, new PdfDictionary(), Entries(PdfInteger.Zero), out _);
+
+        if (turned)
+        {
+            holdings.BeginPage();
+        }
+
+        holdings.Release();
+
+        if (!turned)
+        {
+            holdings.BeginPage();
+        }
+
+        _ = holdings.List(States, new PdfDictionary(), Entries(PdfInteger.Zero), out _);
+
+        _told.Should().Be(0);
     }
 
     [Fact]
@@ -259,19 +293,19 @@ public class ResourceHoldingsTests
     }
 
     [Fact]
-    public void A_page_may_hold_as_much_as_its_bound_and_no_more_which_is_told_once()
+    public void As_much_as_the_bound_may_be_held_and_no_more_which_is_told_once()
     {
-        var holdings = Holdings();
+        var holdings = Holdings(1_000);
 
-        _ = holdings.Queue(States, Array(new PdfString(new byte[ResourceHoldings.MaxHeld - 64 - 128])));
+        _ = holdings.Queue(States, Array(new PdfString(new byte[1_000 - 64 - 128])));
 
-        holdings.Held.Should().Be(ResourceHoldings.MaxHeld);
-        _told.Should().BeEmpty();
+        holdings.Held.Should().Be(1_000);
+        _told.Should().Be(0);
 
         _ = holdings.Queue(States, PdfName.Get("a"));
         _ = holdings.Queue(States, PdfName.Get("a"));
 
-        _told.Should().ContainSingle();
+        _told.Should().Be(1);
 
         static PdfArray Array(PdfObject value)
         {
@@ -282,29 +316,94 @@ public class ResourceHoldingsTests
     }
 
     [Fact]
-    public void Names_that_reach_further_are_kept_up_to_their_bound_each_once()
+    public void What_the_page_and_the_part_hold_counts_together()
     {
-        var holdings = Holdings();
+        // A value of a page, 64 and 64 more in the queue, a name of the part's, 96 and two a character, and an object met, 80.
+        var holdings = Holdings(128 + 98 + 80);
+        _ = holdings.Queue(States, new PdfDictionary());
+        holdings.Reach("a");
+        _ = holdings.Meet(Role, new PdfObjectId(1, 0));
+        (holdings.Held, holdings.KeptForPart).Should().Be((128, 178));
+        _told.Should().Be(0);
+
+        _ = holdings.Meet(States, new PdfObjectId(1, 0));
+
+        _told.Should().Be(1);
+    }
+
+    [Fact]
+    public void What_the_page_before_listed_counts_until_the_page_after_the_next()
+    {
+        // A category of one entry takes 512, 128 more for the entry and 194 for its dictionary.
+        const int category = 512 + 128 + (64 + 64 + 2 + 64);
+        var holdings = Holdings((2 * category) + 64);
+        var (first, second) = (new PdfDictionary(), new PdfDictionary());
+        _ = holdings.List(States, first, Entries(PdfInteger.Zero), out _);
+        holdings.Held.Should().Be(category);
+
+        // The next page lists it again, which counts it once, and another.
+        holdings.BeginPage();
+        _ = holdings.Listed(States, first);
+        _ = holdings.List(States, second, Entries(PdfInteger.Zero), out _);
+        _told.Should().Be(0);
+
+        // Both are held still on the page after, where one more is too much.
+        holdings.BeginPage();
+        _told.Should().Be(0);
+        _ = holdings.List(States, new PdfDictionary(), Entries(PdfInteger.Zero), out _);
+        _told.Should().Be(1);
+    }
+
+    [Fact]
+    public void What_a_page_listed_is_let_go_two_pages_later()
+    {
+        const int category = 512 + 128 + (64 + 64 + 2 + 64);
+        var holdings = Holdings((2 * category) + 64);
+
+        for (var page = 0; page < 6; page++)
+        {
+            holdings.BeginPage();
+            _ = holdings.List(States, new PdfDictionary(), Entries(PdfInteger.Zero), out _);
+        }
+
+        _told.Should().Be(0);
+    }
+
+    [Fact]
+    public void Names_that_reach_further_are_kept_up_to_the_bound_each_once()
+    {
+        // A name of 52 characters takes 200.
+        var holdings = Holdings(10 * 200);
         holdings.Spread.Should().Be(3);
         (holdings.SpreadAt(0), holdings.SpreadAt(1), holdings.SpreadAt(2)).Should().Be(("DefaultGray", "DefaultRGB", "DefaultCMYK"), "content names them by writing a device color");
 
-        // 1,024 names of 48 characters, 16 more each: the bound.
-        for (var i = 0; i < ResourceHoldings.MaxSpread / 64; i++)
+        for (var i = 0; i < 10; i++)
         {
-            holdings.Reach($"{i:D48}");
-            holdings.Reach($"{i:D48}");
+            holdings.Reach($"{i:D52}");
+            holdings.Reach($"{i:D52}");
         }
 
-        holdings.Spread.Should().Be(3 + (ResourceHoldings.MaxSpread / 64));
-        _told.Should().BeEmpty();
+        holdings.Spread.Should().Be(3 + 10);
+        _told.Should().Be(0);
 
         holdings.Reach("one more");
 
-        _told.Should().ContainSingle();
+        _told.Should().Be(1);
         holdings.Reaches("one more").Should().BeFalse();
     }
 
-    private ResourceHoldings Holdings() => new(() => _tables, _told.Add);
+    [Fact]
+    public void Without_a_bound_nothing_is_too_much()
+    {
+        var holdings = Holdings();
+
+        _tables = int.MaxValue;
+        holdings.Check();
+
+        _told.Should().Be(0);
+    }
+
+    private ResourceHoldings Holdings(long bound = long.MaxValue) => new(bound, () => _tables, () => _told++);
 
     private static PdfDictionary Entries(PdfObject value, string key = "a")
     {

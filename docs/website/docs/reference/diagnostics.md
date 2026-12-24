@@ -169,8 +169,9 @@ Codes are stable: they are part of the public contract, because callers filter o
 | `limit.portfolio` | A portfolio, read as a value (`IPdfDocument.Portfolio`), holds more than `MaxPortfolioLength` characters of fields, folders and values: they are read up to there, the rest left out, and every member is listed. Reported once each time the portfolio is read, with no position ([`LimitPortfolio`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitPortfolio)) |
 | `limit.image-pieces` | An image file made a page would be put together from more pieces of its file than `MaxImagePieces`: the image is refused, always as a `PdfLimitExceededException`, never as a diagnostic ([`LimitImagePieces`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitImagePieces)) |
 | `limit.split-catalog` | The parts of a split read more than `MaxSplitCatalogEntries` entries of the document, all together. It is the code of the `PdfLimitExceededException` the split throws, never one of the document's diagnostics ([`LimitSplitCatalog`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitSplitCatalog)) |
+| `limit.resource-search` | Finding the resources the pages copied use took more memory than `MaxResourceSearchMemory` lets it: the pages left keep every resource they had, which the report names (`assembly.resources-kept`). Reported once a part, or once a split, and once more as a split by size is analyzed, at the content last read ([`LimitResourceSearch`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitResourceSearch)) |
 
-The eighteen `limit.*` codes report the reader's own limits, not faults of the file; each message names the property of
+The `limit.*` codes report the reader's own limits, not faults of the file; each message names the property of
 `PdfReaderLimits` that lifts it. They are listed with their defaults in [Reader limits](reader-limits.md).
 
 ### Codes the revision history reports

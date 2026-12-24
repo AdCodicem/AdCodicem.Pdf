@@ -11,6 +11,8 @@ namespace AdCodicem.Pdf.Cli;
 /// </summary>
 internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
 {
+    private static readonly string Unlimited = $"it may without {ToolOption.NoLimits.Name}";
+
     /// <summary>The application with every verb this version has.</summary>
     public static ToolApplication CreateDefault()
     {
@@ -150,11 +152,14 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
 
     /// <summary>
     /// Gives <paramref name="entry"/> without the library's policy its message names as what let a certification be voided: the
-    /// tool's user gave an option, or nothing.
+    /// tool's user gave an option, or nothing; and with the option that lifts it in place of the limit that ended the search for
+    /// unused resources.
     /// </summary>
     internal static PdfOperationEntry ForTheTool(PdfOperationEntry entry) => entry with
     {
-        Message = entry.Message.Replace($", as {nameof(PdfCertifiedPartPolicy)}.{nameof(PdfCertifiedPartPolicy.Insist)} allowed", string.Empty, StringComparison.Ordinal),
+        Message = entry.Message.Replace($", as {nameof(PdfCertifiedPartPolicy)}.{nameof(PdfCertifiedPartPolicy.Insist)} allowed", string.Empty, StringComparison.Ordinal)
+            .Replace($"{nameof(PdfReaderLimits)}.{nameof(PdfReaderLimits.MaxResourceSearchMemory)} lets it", Unlimited, StringComparison.Ordinal)
+            .Replace($"{nameof(PdfReaderLimits)}.{nameof(PdfReaderLimits.MaxContentCheckLength)} lets it", Unlimited, StringComparison.Ordinal),
     };
 
     /// <summary>
