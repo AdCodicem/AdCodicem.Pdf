@@ -32,14 +32,13 @@ internal sealed class ToolConsole : IDisposable
 
     /// <summary>
     /// The layout of every JSON the tool writes, the validation report's: indented by two spaces, lines ended by a line
-    /// feed, and only what JSON requires escaped. Portfolios nest as deep as their file does where the limits are lifted.
+    /// feed, and only what JSON requires escaped.
     /// </summary>
     public static JsonWriterOptions JsonOptions { get; } = new()
     {
         Indented = true,
         IndentSize = 2,
         NewLine = "\n",
-        MaxDepth = int.MaxValue,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 

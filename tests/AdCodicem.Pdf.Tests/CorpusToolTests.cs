@@ -453,7 +453,8 @@ public class CorpusToolTests
         File.ReadAllBytes(output).AsSpan().SequenceEqual(written.ToArray()).Should().BeTrue("the tool writes what the unpacker writes");
         using var json = JsonDocument.Parse(run.Output);
         Evaluate(UnpackSchema.Value, json, string.Join(' ', arguments));
-        Reported(json, report);
+        using var worded = JsonDocument.Parse(run.Output.Replace("--keep-cover-pages keeps them.", "PdfCoverPagePolicy.Keep keeps them.", StringComparison.Ordinal));
+        Reported(worded, report);
         json.RootElement.GetProperty("members").EnumerateArray().Select(member => member.GetProperty("title").GetString()).Should().Equal(plan.Members.Select(member => member.Title));
         using var planned = JsonDocument.Parse(dry.Output);
         Evaluate(UnpackSchema.Value, planned, "a dry run");

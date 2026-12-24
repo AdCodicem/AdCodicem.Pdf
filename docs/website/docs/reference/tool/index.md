@@ -91,12 +91,12 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `split` | `--allow-invalidating-signatures` | Splits a certified document, which is otherwise refused with exit code 4. The parts of a signed one never carry its signatures, which is reported. |
 | `split` | `--dry-run` | Shows the parts, and writes nothing. |
 | `unpack` | `-o`, `--output OUT` | The file to write. Required, but with `--dry-run`. Written beside its final place and moved into it, as for `repair`; refused, with exit code 2, where it is `FILE`, which the volume does not hold whole. |
-| `unpack` | `--title-field KEY` | The key of the portfolio's field that titles the bookmarks. Each member's description by default, or its file name. |
+| `unpack` | `--title-field KEY` | The key of the portfolio's field that titles the bookmarks. Each member's description by default, or its file name. A key no field has is refused with exit code 2, naming the fields. |
 | `unpack` | `--make-image-pages` | Makes pages of the images, which stay attached by default. |
 | `unpack` | `--keep-cover-pages` | Keeps the portfolio's own pages, which are dropped by default, and reported. |
 | `unpack` | `--refuse-signed-members` | Refuses, with exit code 4, a portfolio with a signed or certified member. By default its pages are carried without the signature, and the signed original is attached to the first of them. |
 | `unpack` | `--dry-run` | Shows what each member becomes, and writes nothing. |
-| `unpack` | `--no-limits` | As for every verb, and it also lifts the bounds of an unpacking: 8 levels of nested portfolios, 10,000 members and 8 GiB of temporary files. |
+| `unpack` | `--no-limits` | As for every verb, and it also lifts the bounds of an unpacking, 10,000 members and 8 GiB of temporary files, and raises that of nested portfolios from 8 levels to 400. |
 
 ### Page actions and ranges
 

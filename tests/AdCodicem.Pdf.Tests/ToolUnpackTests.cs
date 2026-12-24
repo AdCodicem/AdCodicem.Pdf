@@ -45,7 +45,7 @@ public class ToolUnpackTests
         using var directory = new TempDirectory();
         var nested = PortfolioFile.Pages(100);
 
-        for (var depth = 0; depth < 9; depth++)
+        for (var depth = 0; depth < 10; depth++)
         {
             nested = new PortfolioFile().Stored($"level{depth}.pdf", nested).Build();
         }
@@ -56,7 +56,7 @@ public class ToolUnpackTests
         var whole = ToolRun.Of("unpack", input, "--dry-run", "--no-limits");
         var json = ToolRun.Of("unpack", input, "--dry-run", "--no-limits", "--json");
 
-        bounded.Output.Should().Contain("  level8.pdf: a portfolio of 1\n    level7.pdf: a portfolio of 1\n").And.NotContain("tooDeep");
+        bounded.Output.Should().Contain("  level9.pdf: a portfolio of 1\n    level8.pdf: a portfolio of 1\n").And.Contain("level1.pdf: attached, nested too deep, without --no-limits\n");
         whole.Output.Should().Contain("level0.pdf: 1 page\n");
         using var document = JsonDocument.Parse(json.Output);
         document.RootElement.GetProperty("dryRun").GetBoolean().Should().BeTrue();
@@ -65,11 +65,77 @@ public class ToolUnpackTests
     }
 
     [Fact]
+    public void Without_limits_a_portfolio_nested_past_what_the_tool_can_show_stays_attached()
+    {
+        using var directory = new TempDirectory();
+        var nested = PortfolioFile.Pages(100);
+
+        for (var depth = 0; depth < 402; depth++)
+        {
+            nested = new PortfolioFile().Stored("m.pdf", nested).Build();
+        }
+
+        var input = ToolRun.WriteFile(directory, nested, "nested.pdf");
+
+        var run = ToolRun.Of("unpack", input, "-o", Path.Combine(directory.Path, "volume.pdf"), "--no-limits", "--json");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        run.Output.Should().Contain("\"reason\": \"tooDeep\"").And.NotContain("Raise PdfUnpackOptions").And.NotContain("Run with --no-limits");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void No_limits_lifts_the_bounds_of_the_unpacking(bool unbounded)
+    {
+        PdfUnpackOptions? given = null;
+        var application = new ToolApplication([new UnpackCommand(new DocumentOpener(), options =>
+        {
+            given = options;
+            return new PdfUnpacker(options);
+        })]);
+
+        (unbounded ? ToolRun.Of(application, "unpack", Portfolio, "--dry-run", "--no-limits") : ToolRun.Of(application, "unpack", Portfolio, "--dry-run")).ExitCode.Should().Be(ToolExitCode.Success);
+
+        var defaults = PdfUnpackOptions.Default;
+        given!.MaxNestingDepth.Should().Be(unbounded ? 400 : defaults.MaxNestingDepth);
+        given.MaxMembers.Should().Be(unbounded ? int.MaxValue : defaults.MaxMembers);
+        given.MaxScratchLength.Should().Be(unbounded ? long.MaxValue : defaults.MaxScratchLength);
+        given.AssemblyOptions.ReaderOptions.Limits.Should().Be(unbounded ? PdfReaderLimits.Unbounded : new PdfReaderLimits());
+    }
+
+    [Fact]
+    public void The_report_names_the_tools_options()
+    {
+        using var directory = new TempDirectory();
+        var nested = PortfolioFile.Pages(100);
+
+        for (var depth = 0; depth < 10; depth++)
+        {
+            nested = new PortfolioFile().Stored("m.pdf", nested).Build();
+        }
+
+        var run = ToolRun.Of("unpack", ToolRun.WriteFile(directory, nested, "nested.pdf"), "-o", Path.Combine(directory.Path, "volume.pdf"), "--json");
+
+        run.Output.Should().Contain("--keep-cover-pages keeps them.").And.Contain("Run with --no-limits to unpack past it, for a file you trust.")
+            .And.NotContain("PdfUnpackOptions").And.NotContain("PdfCoverPagePolicy");
+    }
+
+    [Fact]
+    public void A_title_field_the_portfolio_lacks_is_refused_with_those_it_has()
+    {
+        var run = ToolRun.Of("unpack", Portfolio, "--dry-run", "--title-field", "Nope");
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith("adpdf: Invalid value 'Nope' of --title-field: the portfolio has the fields ").And.Contain("Numero");
+    }
+
+    [Fact]
     public void A_signed_member_is_refused_when_asked()
     {
         using var directory = new TempDirectory();
         var signed = File.ReadAllBytes(Corpus.PathOf("documents/signed/pyhanko-contract-fr-signed.pdf"));
-        var input = ToolRun.WriteFile(directory, new PortfolioFile().Stored("signed.pdf", signed).Build(), "portfolio.pdf");
+        var input = ToolRun.WriteFile(directory, new PortfolioFile().Stored("a: PdfSignedMemberPolicy.pdf", signed).Build(), "portfolio.pdf");
         var output = Path.Combine(directory.Path, "volume.pdf");
 
         var refused = ToolRun.Of("unpack", input, "-o", output, "--refuse-signed-members");
@@ -77,7 +143,7 @@ public class ToolUnpackTests
         var carried = ToolRun.Of("unpack", input, "-o", output);
 
         refused.ExitCode.Should().Be(ToolExitCode.Refused);
-        refused.Error.Should().StartWith($"adpdf: refused: {input}: ").And.EndWith(", which --refuse-signed-members refuses.\n").And.NotContain(nameof(PdfSignedMemberPolicy));
+        refused.Error.Should().StartWith($"adpdf: refused: {input}: ").And.EndWith("; --refuse-signed-members refuses it.\n").And.Contain("a: PdfSignedMemberPolicy.pdf").And.NotContain("PdfSignedMemberPolicy.Refuse").And.NotContain("AttachOriginal");
         carried.ExitCode.Should().Be(ToolExitCode.Success, carried.Error);
     }
 

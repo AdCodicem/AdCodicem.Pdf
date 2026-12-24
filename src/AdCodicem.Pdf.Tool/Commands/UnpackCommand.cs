@@ -13,6 +13,12 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
     /// <summary>The schema the JSON follows.</summary>
     public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-unpack-1.json";
 
+    /// <summary>
+    /// How deep portfolios nest under <c>--no-limits</c>: far past any a person made, and less than the 1,000 levels the JSON holds,
+    /// two for each portfolio, or the stack.
+    /// </summary>
+    private const int UnboundedNesting = 400;
+
     private static readonly ToolOption Output = new("--output", "-o", "OUT", "The file to write; not FILE itself, which the volume does not hold whole.");
     private static readonly ToolOption TitleField = new("--title-field", null, "KEY", "The portfolio's field that titles the bookmarks; each member's description by default.");
     private static readonly ToolOption MakeImagePages = new("--make-image-pages", null, null, "Make pages of the images, which stay attached by default.");
@@ -58,13 +64,20 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
             throw new ToolInputException($"{input}: the document is no portfolio. Run adpdf attachments to list the files it carries.");
         }
 
+        // A key no field has titles nothing: a slip of the command line, which the volume would only report.
+        if (arguments.Value(TitleField.Name) is { } key && !document.Portfolio.Fields.Any(field => field.Key == key))
+        {
+            var keys = string.Join(", ", document.Portfolio.Fields.Select(field => field.Key));
+            throw new ToolUsageException($"Invalid value '{key}' of {TitleField.Name}: the portfolio has {(keys.Length == 0 ? "no field" : $"the fields {keys}")}.");
+        }
+
         using var plan = Analyze(unpacker, document, input, cancellationToken);
         var written = output is null
             ? null
             : new OutputFile(output, beside: true).Write(stream =>
             {
                 var report = unpacker.Write(plan, stream, cancellationToken: cancellationToken);
-                return new Volume(stream.Length, report);
+                return new Volume(stream.Length, report, [.. report.Entries.Select(entry => entry with { Message = ForTheTool(entry.Message, unbounded) })]);
             });
 
         if (arguments.Has(ToolOption.Json.Name))
@@ -91,7 +104,7 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
         };
 
         return unbounded
-            ? options with { MaxNestingDepth = int.MaxValue, MaxMembers = int.MaxValue, MaxScratchLength = long.MaxValue }
+            ? options with { MaxNestingDepth = UnboundedNesting, MaxMembers = int.MaxValue, MaxScratchLength = long.MaxValue }
             : options;
     }
 
@@ -104,9 +117,9 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
         catch (PdfSignatureInvalidationException exception)
         {
             // What follows names the library's policies; the tool has its option.
-            var policy = exception.Message.IndexOf($": {nameof(PdfSignedMemberPolicy)}.", StringComparison.Ordinal);
+            var policy = exception.Message.LastIndexOf($": {nameof(PdfSignedMemberPolicy)}.", StringComparison.Ordinal);
             var message = policy < 0 ? exception.Message : exception.Message[..policy];
-            throw new ToolRefusedException($"{input}: {message}, which {RefuseSignedMembers.Name} refuses.", exception);
+            throw new ToolRefusedException($"{input}: {message}; {RefuseSignedMembers.Name} refuses it.", exception);
         }
         catch (PdfException exception)
         {
@@ -119,8 +132,27 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
         // The document is open: what fails now is a compressed member decoded to a scratch file.
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new ToolOutputException($"{input}: a member could not be decoded to a temporary file: {exception.Message}", exception);
+            throw new ToolOutputException($"{input}: a member could not be read, or decoded to a temporary file: {exception.Message}", exception);
         }
+    }
+
+    /// <summary>
+    /// Gives a report's <paramref name="message"/> with the members of the library's options it names turned into the tool's
+    /// options; a remedy already taken is left out.
+    /// </summary>
+    private static string ForTheTool(string message, bool unbounded)
+    {
+        var raise = message.LastIndexOf($" Raise {nameof(PdfUnpackOptions)}.", StringComparison.Ordinal);
+
+        if (raise >= 0)
+        {
+            return unbounded ? message[..raise] : $"{message[..raise]} Run with {NoLimits.Name} to unpack past it, for a file you trust.";
+        }
+
+        return message
+            .Replace($"{nameof(PdfCoverPagePolicy)}.{nameof(PdfCoverPagePolicy.Keep)} keeps", $"{KeepCoverPages.Name} keeps", StringComparison.Ordinal)
+            .Replace($"{nameof(PdfReaderLimits)}.{nameof(PdfReaderLimits.MaxDecodedStreamLength)} admits", $"the reader's limits admit, which {NoLimits.Name} lifts", StringComparison.Ordinal)
+            .Replace($", as {nameof(PdfCertifiedPartPolicy)}.{nameof(PdfCertifiedPartPolicy.Insist)} allowed", string.Empty, StringComparison.Ordinal);
     }
 
     private static void WriteText(TextWriter writer, IPdfUnpackPlan plan, string? output, Volume? written)
@@ -166,8 +198,8 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
         PdfKeptAttachmentReason.Image => "an image",
         PdfKeptAttachmentReason.Encrypted => "encrypted",
         PdfKeptAttachmentReason.Unreadable => "unreadable",
-        PdfKeptAttachmentReason.TooDeep => "nested too deep",
-        PdfKeptAttachmentReason.PastLimit => "past a limit",
+        PdfKeptAttachmentReason.TooDeep => $"nested too deep, without {ToolOption.NoLimits.Name}",
+        PdfKeptAttachmentReason.PastLimit => $"past a limit, which {ToolOption.NoLimits.Name} lifts",
         _ => reason.ToCamelCase(),
     };
 
@@ -181,7 +213,7 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
 
         if (state.Written is { } written)
         {
-            writer.WriteWritten(written.BytesWritten, written.Report);
+            writer.WriteWritten(written.BytesWritten, written.Report, written.Entries);
         }
 
         writer.WriteEndObject();
@@ -225,6 +257,6 @@ internal sealed class UnpackCommand(IDocumentOpener opener, Func<PdfUnpackOption
         writer.WriteEndArray();
     }
 
-    /// <summary>What the write gave: the size of the volume, and the service's report.</summary>
-    private sealed record Volume(long BytesWritten, PdfOperationReport Report);
+    /// <summary>What the write gave: the size of the volume, the service's report, and its entries in the tool's words.</summary>
+    private sealed record Volume(long BytesWritten, PdfOperationReport Report, IReadOnlyList<PdfOperationEntry> Entries);
 }
