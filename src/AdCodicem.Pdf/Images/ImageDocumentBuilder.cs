@@ -216,6 +216,7 @@ internal sealed class ImageDocumentBuilder
                 break;
             case ImageComputedData computed when !_computed.Add(computed):
                 _budget.Repeat(tile.Data.Length);
+                _budget.Take(computed.Source.Count); // Each is read again, and hashed again.
                 break;
         }
 

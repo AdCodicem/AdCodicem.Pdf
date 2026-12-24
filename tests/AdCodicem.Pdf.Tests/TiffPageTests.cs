@@ -1230,6 +1230,27 @@ public class TiffPageTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
+    public void Data_made_as_it_is_read_counts_the_stretches_it_is_made_from_for_each_page_that_repeats_it(int runs)
+    {
+        // PackBits of reversed bits, a run of one byte and a byte that says nothing, over and over: two frames of two heights.
+        var file = new TiffFile();
+        var data = file.Put([.. Enumerable.Repeat<byte[]>([0, 0x55, 1], runs).SelectMany(run => run)]);
+
+        foreach (var height in (int[])[36, 37])
+        {
+            _ = file.Directory(Fields(file, Shorts(Height, height), Shorts(RowsPerStrip, height), Shorts(Compression, 32773), Shorts(266, 2), Longs(StripOffsets, data), Longs(StripByteCounts, runs * 3)));
+        }
+
+        var bytes = file.ToArray();
+
+        // Eight pieces for each frame, three for the data, and each stretch twice.
+        Open(bytes, 19 + (2 * runs)).Document.Dispose();
+        FluentActions.Invoking(() => Open(bytes, 18 + (2 * runs))).Should().Throw<PdfLimitExceededException>();
+    }
+
     [Fact]
     public void A_strip_said_longer_than_it_is_costs_no_other_frame()
     {
