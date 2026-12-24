@@ -11,8 +11,12 @@ internal readonly record struct ExifData(int Orientation, ImageResolution? Resol
     private const int XResolutionTag = 0x011A;
     private const int YResolutionTag = 0x011B;
     private const int ResolutionUnitTag = 0x0128;
+    private const int Byte = 1;
     private const int Short = 3;
+    private const int Long = 4;
     private const int Rational = 5;
+    private const int SignedShort = 8;
+    private const int SignedLong = 9;
 
     /// <summary>
     /// Reads the first directory of <paramref name="tiff"/>, the segment's bytes from its byte order mark on. A segment that is
@@ -44,7 +48,7 @@ internal readonly record struct ExifData(int Orientation, ImageResolution? Resol
         var at = (int)directory;
         var count = UInt16(tiff, at, little);
         at += 2;
-        var (orientation, unit) = (1, 2);
+        var (orientation, unit) = (1u, 2u);
         double? x = null, y = null;
 
         for (var i = 0; i < count && at <= tiff.Length - 12; i++, at += 12)
@@ -59,11 +63,11 @@ internal readonly record struct ExifData(int Orientation, ImageResolution? Resol
 
             switch (tag)
             {
-                case OrientationTag when type == Short && UInt16(tiff, at + 8, little) is >= 1 and <= 8 and var value:
+                case OrientationTag when Whole(tiff.Slice(at + 8, 4), type, little) is { } value and >= 1 and <= 8:
                     orientation = value;
                     break;
-                case ResolutionUnitTag when type == Short:
-                    unit = UInt16(tiff, at + 8, little);
+                case ResolutionUnitTag when Whole(tiff.Slice(at + 8, 4), type, little) is { } value:
+                    unit = value;
                     break;
                 case XResolutionTag when type == Rational:
                     x = Quotient(tiff, UInt32(tiff, at + 8, little), little);
@@ -82,8 +86,20 @@ internal readonly record struct ExifData(int Orientation, ImageResolution? Resol
             _ => null,
         };
 
-        return new ExifData(orientation, resolution);
+        return new ExifData((int)orientation, resolution);
     }
+
+    /// <summary>
+    /// Gives the whole number the four bytes of an entry of one value hold, in the integer types <see cref="TiffDirectory.Numbers"/>
+    /// takes: some writers do not give a tag the type EXIF asks for. A negative one comes out past what any tag here can be.
+    /// </summary>
+    private static uint? Whole(ReadOnlySpan<byte> value, int type, bool little) => type switch
+    {
+        Byte => value[0],
+        Short or SignedShort => (uint)UInt16(value, 0, little),
+        Long or SignedLong => UInt32(value, 0, little),
+        _ => null,
+    };
 
     private static double? Quotient(ReadOnlySpan<byte> tiff, uint offset, bool little) =>
         offset <= tiff.Length - 8 && UInt32(tiff, (int)offset + 4, little) is > 0 and var divisor

@@ -342,11 +342,12 @@ public class PngPageTests
     }
 
     [Theory]
-    [InlineData(2, false)]
-    [InlineData(6, true)]
-    public void The_exif_chunk_gives_the_orientation_and_a_resolution_the_file_does_not(int type, bool interlaced)
+    [InlineData(2, false, 3)]
+    [InlineData(6, true, 3)]
+    [InlineData(2, false, 4)]
+    public void The_exif_chunk_gives_the_orientation_and_a_resolution_the_file_does_not(int type, bool interlaced, int whole)
     {
-        var exif = PngFiles.Chunk("eXIf", ImageFiles.Exif(6, (72, 1), (72, 1), 2)[10..]);
+        var exif = PngFiles.Chunk("eXIf", ImageFiles.Exif(6, (72, 1), (72, 1), 2, whole: whole)[10..]);
         var second = PngFiles.Chunk("eXIf", ImageFiles.Exif(3)[10..]);
 
         using var made = ImagePage.Of(File(120, 80, 8, type, PngFiles.Samples(120, 80, 8, type), interlaced, exif, second));
