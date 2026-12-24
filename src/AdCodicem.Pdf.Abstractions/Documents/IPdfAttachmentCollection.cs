@@ -8,7 +8,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The attachments are listed when first asked for, and again once the document has changed. An edit waits in the document's
+/// The attachments are listed when first asked for, and again once the document has changed, or its index was rebuilt. An edit waits in the document's
 /// change set, as every edit does, and is written by the next save, as a full rewrite or an incremental update; it gives the
 /// attachment as the document now lists it. The bytes of an attachment added are read only by a save
 /// (<see cref="PdfAttachmentSpec.Content"/>).

@@ -2,8 +2,8 @@ namespace AdCodicem.Pdf.Documents;
 
 public sealed partial class PdfDocument
 {
-    /// <summary>The outline last read, and the state of the change set it was read in; null until asked for.</summary>
-    private (PdfOutline Outline, long State)? _outline;
+    /// <summary>The outline last read, and the state of the change set and of the index it was read in; null until asked for.</summary>
+    private (PdfOutline Outline, long State, bool Rebuilt)? _outline;
 
     /// <summary>Gets what stands for the document in the outline items read from it, which do not hold it.</summary>
     internal object Identity { get; } = new();
@@ -16,13 +16,13 @@ public sealed partial class PdfDocument
             ThrowIfDisposed();
             ThrowIfSavePending();
 
-            if (_outline is { } kept && kept.State == ChangeState)
+            if (_outline is { } kept && kept.State == ChangeState && kept.Rebuilt == _reader.IndexRebuilt)
             {
                 return kept.Outline;
             }
 
             // Read within a walk of the library, a cut its guard makes is that walk's: the outline serves it, and is not kept.
-            var (cuts, within) = (_reader.WalkCuts, _reader.WalkDepth > 0);
+            var (cuts, within, rebuilt) = (_reader.WalkCuts, _reader.WalkDepth > 0, _reader.IndexRebuilt);
             _reader.BeginWalk("reading of the outline");
 
             try
@@ -31,7 +31,7 @@ public sealed partial class PdfDocument
 
                 if (!within || _reader.WalkCuts == cuts)
                 {
-                    _outline = (outline, ChangeState);
+                    _outline = (outline, ChangeState, rebuilt);
                 }
 
                 return outline;

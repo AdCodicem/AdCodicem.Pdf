@@ -317,6 +317,24 @@ internal static class PageAssemblyWriter
         }
     }
 
+    /// <summary>
+    /// Settles the index of <paramref name="document"/> under the operation's token, as a save does before it reads: what is
+    /// listed before a rebuild a later read sets off may lack pages or files the file holds.
+    /// </summary>
+    internal static void Settle(PdfDocument document, OperationMonitor monitor)
+    {
+        var (started, walked) = (0, 0);
+
+        try
+        {
+            Begin(document, monitor.WithoutProgress(), ref started, ref walked);
+        }
+        finally
+        {
+            End([document], started, walked);
+        }
+    }
+
     /// <summary>Begins the save's operation and walk on <paramref name="document"/>, its index settled, counting what began.</summary>
     internal static void Begin(PdfDocument document, OperationMonitor monitor, ref int started, ref int walked)
     {

@@ -20,6 +20,9 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// <see cref="_list"/>, or -1 when it cut none: such a list serves the walk it was read within alone (#984).
     /// </summary>
     private int _cutIn = -1;
+
+    /// <summary>Whether the index was rebuilt when <see cref="_list"/> was walked, and when <see cref="_labels"/> were read.</summary>
+    private (bool List, bool Labels) _rebuilt;
     private PdfPageLabels? _labels;
     private long _labelsState;
 
@@ -50,7 +53,10 @@ public sealed class PdfPageCollection : IPdfPageCollection
         {
             var list = List();
 
-            if (_labels is { } labels && _labelsState == _document.ChangeState)
+            // Taken before the read, which may set the rebuild off half-way.
+            var rebuilt = _document.Reader.IndexRebuilt;
+
+            if (_labels is { } labels && _labelsState == _document.ChangeState && _rebuilt.Labels == rebuilt)
             {
                 return labels;
             }
@@ -58,6 +64,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             // The state is kept once the labels are read: a read that throws leaves none to serve again.
             var read = PageLabelReader.Read(_document, list.Count);
             _labelsState = _document.ChangeState;
+            _rebuilt.Labels = rebuilt;
             return _labels = read;
         }
     }
@@ -106,7 +113,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             AssemblySettings.For(options));
     }
 
-    /// <summary>Gives the list of pages, walked again when the document changed since it was walked.</summary>
+    /// <summary>Gives the list of pages, walked again when the document changed or its index was rebuilt since it was walked.</summary>
     internal PageList Listed() => List();
 
     private static int[] Numbers(ReadOnlySpan<PdfPageIndex> indexes)
@@ -124,6 +131,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// <inheritdoc/>
     public void Rotate(PdfPageIndex index, PdfPageRotation turn)
     {
+        // Before the page is read, as every edit of the pages: its object is written back whole.
+        _document.SettleIndex();
         var page = this[index];
 
         if (page.Id is not { } id || _document.GetObject(id) is not PdfDictionary dictionary)
@@ -311,6 +320,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         part ??= PdfAssemblyPartOptions.Default;
         options ??= PdfPageInsertOptions.Default;
+        from.SettleIndex();
         var pages = PdfAssembler.Select(part, from, 1, nameof(part));
 
         // The pages listed from here on are the ones the insertion goes into: an edit made while it reads, from a callback,
@@ -349,7 +359,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
     public void InsertImage(PdfPageIndex index, PdfImageSource source, PdfImagePageOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(source.Value, nameof(source));
-        _document.ThrowIfDisposed();
+        _document.SettleIndex();
         ArgumentOutOfRangeException.ThrowIfGreaterThan((int)index, Count, nameof(index));
         var image = ImageDocument.Open(source, options ?? PdfImagePageOptions.Default, _document.Options.Limits, default);
 
@@ -373,7 +383,11 @@ public sealed class PdfPageCollection : IPdfPageCollection
     }
 
     /// <inheritdoc/>
-    public void AddBlank(PdfRectangle size) => InsertBlank(PdfPageIndex.Create(Count), size);
+    public void AddBlank(PdfRectangle size)
+    {
+        _document.SettleIndex();
+        InsertBlank(PdfPageIndex.Create(Count), size);
+    }
 
     /// <summary>
     /// Plans the write of <paramref name="kept"/>, the labels an edit leaves, and takes the numbers it needs, before the edit's
@@ -478,6 +492,9 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// <summary>Gives the list of pages, refusing a tree an edit cannot change in place.</summary>
     private PageList Editable()
     {
+        // Before the pages are listed: the first change would settle the index, and the list walked again after a rebuild would
+        // not be the one the edit is made in.
+        _document.SettleIndex();
         var list = List();
 
         if (!list.Regular || list.NodeCount == 0)
@@ -505,8 +522,9 @@ public sealed class PdfPageCollection : IPdfPageCollection
         value == Math.Floor(value) && Math.Abs(value) < 1e15 ? PdfInteger.Create((long)value) : new PdfReal(value);
 
     /// <summary>
-    /// Gives the list of pages, walking the tree again when the document changed since it was walked, or when the walks' guard
-    /// cut a read of that walk and the walk of the library it read within has ended (#984).
+    /// Gives the list of pages, walking the tree again when the document changed since it was walked, when its index was rebuilt
+    /// since, which may find the pages it had none for (#1232), or when the walks' guard cut a read of that walk and the walk of
+    /// the library it read within has ended (#984).
     /// </summary>
     /// <remarks>
     /// A walk's guard cuts a read within one of the library's walks alone, and the walk that met the cut is refused once it
@@ -518,7 +536,10 @@ public sealed class PdfPageCollection : IPdfPageCollection
     {
         var reader = _document.Reader;
 
-        if (_list is { } list && _state == _document.ChangeState && (_cutIn < 0 || reader.WalkCutsAtBegin == _cutIn))
+        // Taken before the walk, which may set the rebuild off half-way.
+        var rebuilt = reader.IndexRebuilt;
+
+        if (_list is { } list && _state == _document.ChangeState && _rebuilt.List == rebuilt && (_cutIn < 0 || reader.WalkCutsAtBegin == _cutIn))
         {
             return list;
         }
@@ -529,6 +550,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         // Kept once walked: a walk that throws leaves no list to serve again.
         _state = _document.ChangeState;
+        _rebuilt.List = rebuilt;
         _cutIn = reader.WalkCuts != cuts ? reader.WalkCutsAtBegin : -1;
 
         if (walk.Partial)

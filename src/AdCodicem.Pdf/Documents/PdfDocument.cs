@@ -959,6 +959,22 @@ public sealed partial class PdfDocument : IPdfDocument
             return changes;
         }
 
+        SettleIndex();
+        return _changes = new PdfChangeSet();
+    }
+
+    /// <summary>
+    /// Settles the index, reading the file alone (<see cref="PdfFileReader.SettleIndex"/>): before the first edit, and before what an
+    /// edit is made of is read, which a rebuild after it could contradict. Does nothing while the document is busy: the edit is
+    /// refused then, and a rebuild a load set off is that load's to finish.
+    /// </summary>
+    internal void SettleIndex()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
         BeginFileRead();
 
         try
@@ -969,8 +985,6 @@ public sealed partial class PdfDocument : IPdfDocument
         {
             EndFileRead();
         }
-
-        return _changes = new PdfChangeSet();
     }
 
     /// <summary>

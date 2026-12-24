@@ -249,6 +249,9 @@ public class SplitBySizeTests
             }
         });
         using var document = new PdfReader(reader => reader.Limit(limits => limits.CapSplitCatalogEntries(canceled ? 1_000_000 : 500))).Open(source, ownsSource: false);
+
+        // Settling the index reads the headers of the whole file, which any split does first: the looking alone is watched.
+        document.Reader.SettleIndex();
         _ = document.Pages.Listed();
         watching = true;
 
