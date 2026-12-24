@@ -643,8 +643,11 @@ public sealed class PdfAssembler : IPdfAssembler
     private PdfCertifiedPartPolicy CertifiedParts =>
         Options.SaveOptions.AllowInvalidatingSignatures ? PdfCertifiedPartPolicy.Insist : Options.CertifiedParts;
 
+    /// <summary>What a caller whose part names a page twice can do.</summary>
+    private const string PartAdvice = "Give the document as two parts instead";
+
     /// <summary>Gives the pages of <paramref name="document"/> a part of <paramref name="options"/> takes, in order.</summary>
-    internal static int[] Select(PdfAssemblyPartOptions options, PdfDocument document, int part, string parameter)
+    internal static int[] Select(PdfAssemblyPartOptions options, PdfDocument document, int part, string parameter, string advice = PartAdvice)
     {
         if (options.Pages is not { } selection)
         {
@@ -663,7 +666,7 @@ public sealed class PdfAssembler : IPdfAssembler
         if (repeated is { } page)
         {
             throw new ArgumentException(
-                Text($"Part {part} names page {page + 1} twice: a page taken twice from one part would share its content with itself. Give the document as two parts instead."),
+                Text($"Part {part} names page {page + 1} twice: a page taken twice from one part would share its content with itself. {advice}."),
                 parameter);
         }
 
@@ -674,7 +677,7 @@ public sealed class PdfAssembler : IPdfAssembler
     /// Refuses <paramref name="pages"/> where they take one page object twice, which a tree that lists it twice gives two indexes:
     /// copied once each, the two would share their content.
     /// </summary>
-    internal static void RefuseRepeated(PdfDocument document, int[] pages, int part, string parameter)
+    internal static void RefuseRepeated(PdfDocument document, int[] pages, int part, string parameter, string advice = PartAdvice)
     {
         var list = document.Pages.Listed();
         var objects = new HashSet<PdfObjectId>();
@@ -684,7 +687,7 @@ public sealed class PdfAssembler : IPdfAssembler
             if (list[page].Id is { Number: > 0 } id && !objects.Add(id))
             {
                 throw new ArgumentException(
-                    Text($"Part {part} takes page {page}, a page object its tree lists twice, taken already under another index: copied twice from one part, it would share its content with itself. Give the document as two parts instead."),
+                    Text($"Part {part} takes page {page + 1}, a page object its tree lists twice, taken already under another index: copied twice from one part, it would share its content with itself. {advice}."),
                     parameter);
             }
         }

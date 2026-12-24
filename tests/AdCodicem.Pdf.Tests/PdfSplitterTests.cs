@@ -58,8 +58,7 @@ public class PdfSplitterTests
         using var document = new PdfReader().Open(file);
 
         new PdfSplitter().Analyze(document).Parts.Should().HaveCount(2);
-        FluentActions.Invoking(() => new PdfSplitter(split => split.SplitByPageCount(2)).Analyze(document))
-            .Should().Throw<ArgumentException>().WithMessage("Part 0 takes page 1, a page object its tree lists twice*").WithParameterName("document");
+        new PdfSplitter(split => split.SplitByPageCount(2)).Analyze(document).Parts.Should().HaveCount(2);
     }
 
     [Theory]

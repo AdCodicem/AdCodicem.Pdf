@@ -7,6 +7,10 @@ namespace AdCodicem.Pdf.Documents;
 /// before a part is too long a file (<see cref="PdfSizeSplitStrategy"/>), or after a page that separates two documents
 /// (<see cref="PdfSeparatorSplitStrategy"/>). Immutable.
 /// </summary>
+/// <remarks>
+/// Under every strategy but the ranges, a page object the page tree lists again starts another part where the part before
+/// holds it already (<see cref="PdfOperationCode.PageRepeated"/>); a range that names one twice is refused.
+/// </remarks>
 public closed record PdfSplitStrategy
 {
     /// <summary>Gives the strategy that makes a part of each of <paramref name="selections"/>, in order.</summary>

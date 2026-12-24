@@ -133,7 +133,8 @@ This option decides for the members in place of the `SignedParts` and `Certified
 ### Keep the portfolio's own pages
 
 The cover is left out, and reported. `KeepCoverPages()` puts it first. It is kept as well where no member gives a page, so
-that the volume always has one.
+that the volume always has one. A page of the cover that a damaged portfolio lists twice is kept once, and reported
+(`assembly.page-repeated`).
 
 ### Set how the volume is written
 
