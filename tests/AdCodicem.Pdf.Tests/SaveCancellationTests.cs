@@ -332,8 +332,18 @@ public sealed class SaveCancellationTests
         // Saved once first, so that both measures read a document whose reads are made. A memory stream completes every
         // write at once, so an asynchronous save runs to its end on this thread, where the measure counts.
         _ = Save(document, output, options, async, null, default);
-        var without = Allocations.Least(() => Save(document, output, options, async, null, default), out _);
-        var with = Allocations.Least(() => Save(document, output, options, async, reports, cancellation.Token), out _);
+        var (without, with, rounds) = (long.MaxValue, long.MaxValue, 0);
+
+        // The platform's incremental hash, which a save uses, allocates 224 bytes more the first time after a collection, and
+        // the collections other tests cause can fall before every save of one measure and of none of the other (#1167). What it
+        // adds is met by some saves alone, so the least of each over a few rounds is what the save allocates; what a token or a
+        // reporter cost would be in every save.
+        do
+        {
+            without = Math.Min(without, Allocations.Least(() => Save(document, output, options, async, null, default), out _));
+            with = Math.Min(with, Allocations.Least(() => Save(document, output, options, async, reports, cancellation.Token), out _));
+        }
+        while (with != without && ++rounds < 10);
 
         with.Should().Be(without);
         reports.Count.Should().BeGreaterThan(0);
