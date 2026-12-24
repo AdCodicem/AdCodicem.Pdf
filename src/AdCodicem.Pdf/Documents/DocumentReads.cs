@@ -91,6 +91,19 @@ internal sealed class DocumentReads
     public long Searched { get; set; }
 
     /// <summary>
+    /// Gets or sets how many pages of the part being written leave unused resources behind, as its measure did; null where the
+    /// search finds how far it goes. A part whose pages are pruned further than those measured may be longer: each page pruned
+    /// is written with resources of its own.
+    /// </summary>
+    public int? PruneUntil { get; set; }
+
+    /// <summary>
+    /// Gets or sets how many pages of the last part left unused resources behind before <see cref="Searched"/> was spent; null
+    /// where it was not.
+    /// </summary>
+    public int? PrunedUntil { get; set; }
+
+    /// <summary>
     /// Gets or sets what the structure tree holds, in numbers only: as many elements as the document's objects write, whose
     /// number <see cref="PdfReaderLimits.MaxIndexEntries"/> bounds, and each one's length <see cref="PdfReaderLimits.MaxObjectLength"/>.
     /// </summary>

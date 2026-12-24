@@ -39,6 +39,46 @@ public class SplitBySizeTests
     }
 
     [Theory]
+    [InlineData(458_010, 108_719)]
+    [InlineData(918_466, 163_079)]
+    [InlineData(1_300_639, 163_079)]
+    [InlineData(2_000, 163_079)]
+    public void A_part_measured_with_the_resources_a_guard_kept_is_written_with_them(int limit, int most)
+    {
+        // A page pruned has resources of its own, where those kept are shared: a part pruned further than when it was measured
+        // could be longer than the bound.
+        var reader = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = limit } });
+        using var document = reader.Open(Corpus.PathOf("vendor/lu-legilux/fop22-legilux-memorial-seal-renewed-timestamps.pdf"));
+        var splitter = new PdfSplitter(options => options.SplitBySize(most).TakeCertifiedParts());
+
+        var plan = splitter.Analyze(document);
+        var reached = document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitContentCheck);
+        var result = splitter.Write(plan, PdfSplitOutput.To(_ => new MemoryStream()));
+
+        reached.Should().Be(1);
+        document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitContentCheck).Should().Be(1, "the write has no search left to bound");
+        result.Parts.Should().OnlyContain(part => part.BytesWritten <= most);
+        result.Parts[^1].Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ResourcesKept)
+            .Which.Message.Should().Contain("measured the part with them");
+    }
+
+    [Fact]
+    public void A_part_measured_without_the_resources_its_pages_do_not_use_is_written_without_them()
+    {
+        using var document = new PdfReader().Open(Corpus.PathOf("vendor/lu-legilux/fop22-legilux-memorial-seal-renewed-timestamps.pdf"));
+        var pruned = new PdfSplitter(options => options.SplitBySize(100_000).TakeCertifiedParts());
+        var kept = new PdfSplitter(options => options.SplitBySize(100_000).TakeCertifiedParts().KeepUnusedResources());
+
+        var fewer = pruned.Analyze(document);
+        var more = kept.Analyze(document);
+        var result = pruned.Write(fewer, PdfSplitOutput.To(_ => new MemoryStream()));
+
+        fewer.Parts.Should().HaveCountLessThan(more.Parts.Count);
+        result.Parts.Should().OnlyContain(part => part.BytesWritten <= 100_000 && !part.Report.Contains(PdfOperationCode.ResourcesKept));
+        Lengths(kept, more).Should().OnlyContain(length => length <= 100_000);
+    }
+
+    [Theory]
     [InlineData(PdfSplitAttachments.FirstPart)]
     [InlineData(PdfSplitAttachments.EveryPart)]
     [InlineData(PdfSplitAttachments.None)]
@@ -78,7 +118,7 @@ public class SplitBySizeTests
         using var document = new PdfReader().Open(source, ownsSource: false);
         opened = true;
 
-        FluentActions.Invoking(() => new PdfSplitter(options => options.SplitBySize(150_000)).Analyze(document))
+        FluentActions.Invoking(() => new PdfSplitter(options => options.SplitBySize(150_000).KeepUnusedResources()).Analyze(document))
             .Should().Throw<IOException>().WithMessage("The disk is gone.");
     }
 
