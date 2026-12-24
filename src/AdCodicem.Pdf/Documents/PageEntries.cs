@@ -19,9 +19,6 @@ internal sealed class PageEntries(Dictionary<PdfObjectId, int> indexes, int page
     /// <summary>The entries every part keeps: they lead to no page a part could lack.</summary>
     private readonly List<int> _everywhere = [];
 
-    /// <summary>Gets how many entries were added.</summary>
-    public int Count => _before.Count;
-
     /// <summary>Adds the next entry, which leads to page <paramref name="page"/> of the document.</summary>
     public void Add(PdfObjectId page)
     {

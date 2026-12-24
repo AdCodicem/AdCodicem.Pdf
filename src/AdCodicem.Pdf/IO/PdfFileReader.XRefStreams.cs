@@ -1338,7 +1338,7 @@ internal sealed partial class PdfFileReader
     /// Gives how many rows of <paramref name="row"/> bytes or more the data of cross-reference stream
     /// <paramref name="stream"/> holds at most, and how long it decodes to, when its filters are written direct and decode
     /// it whole; null otherwise: a value of them a reference holds is read as the chain reads one, and its decoding is what
-    /// the section's reading does. The decoding is given no diagnostics of its own, and reports what it meets into those of
+    /// the section's reading does. The decoding reports what it meets into the diagnostics of
     /// the stream's document, as any decoding of the stream does: the caller rolls them back where it is to keep nothing of
     /// it (<see cref="TryReadXRefStream"/>).
     /// </summary>
@@ -1357,7 +1357,7 @@ internal sealed partial class PdfFileReader
         }
 
         var decoded = Filters.PdfFilterPipeline.Decode(
-            stream, diagnostics: null, endHidden: false, reachedBefore: false, out var leftEncoded, out var cut, out undecoded);
+            stream, stream.Data.LimitGuard.DocumentDiagnostics, endHidden: false, reachedBefore: false, out var leftEncoded, out var cut, out undecoded);
         return leftEncoded || cut || undecoded ? null : (decoded.Length / row, decoded.Length);
     }
 

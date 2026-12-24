@@ -188,7 +188,7 @@ internal sealed class OutlineAssembly
         {
             case PdfReference reference:
                 var list = part.Document.Pages.Listed();
-                var whole = new DestinationMap(part.Document.Reader, list, destinations.Whole, [], null);
+                var whole = new DestinationMap(part.Document.Reader, list, destinations.Whole, []);
                 var held = _items;
                 _items = walked;
 

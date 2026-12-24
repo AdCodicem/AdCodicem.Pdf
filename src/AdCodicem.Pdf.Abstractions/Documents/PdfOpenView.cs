@@ -22,7 +22,7 @@ public closed record PdfOpenView
     /// <param name="zoom">The magnification, 1 for 100 %.</param>
     /// <returns>The view.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="zoom"/> is not a positive, finite number.</exception>
-    public static PdfZoomView Magnified(double zoom) => new(Positive(zoom, nameof(zoom)), corner: null);
+    public static PdfZoomView Magnified(double zoom) => new(Positive(zoom, nameof(zoom)));
 
     /// <summary>Gives the view of the page magnified by <paramref name="zoom"/>, a point of it at the window's upper left corner.</summary>
     /// <param name="zoom">The magnification, 1 for 100 %.</param>

@@ -1521,15 +1521,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </summary>
     private bool _olderNumberedPast;
 
-    /// <summary>Initializes a reader for no document, its references resolving through it, and opens it.</summary>
-    public PdfFileReader(
-        PdfFileSource source, PdfDiagnostics diagnostics, PdfLimitGuard guard, int cacheCapacity, bool ownsSource)
-        : this(source, diagnostics, guard, cacheCapacity, ownsSource, referenceSource: null) =>
-        Open();
-
     /// <summary>
-    /// Initializes a reader whose references resolve through <paramref name="referenceSource"/>, or through the reader when
-    /// it is null, without reading anything: <see cref="Open"/> reads the file. A document builds its reader so, giving it
+    /// Initializes a reader whose references resolve through <paramref name="referenceSource"/>, or through the reader where
+    /// none is given, without reading anything: <see cref="Open"/> reads the file. A document builds its reader so, giving it
     /// its own source before a reference is parsed (#191).
     /// </summary>
     internal PdfFileReader(
@@ -1538,7 +1532,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         PdfLimitGuard guard,
         int cacheCapacity,
         bool ownsSource,
-        IPdfObjectSource? referenceSource)
+        IPdfObjectSource? referenceSource = null)
     {
         _source = source;
         _diagnostics = diagnostics;
@@ -1569,7 +1563,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>
     /// Opens the reader: indexes the file from its cross-reference sections, or rebuilds the index, and reads the catalog
-    /// and the version it declares. Called once, by the constructor that opens or by the document that built the reader.
+    /// and the version it declares. Called once, by what built the reader.
     /// </summary>
     internal void Open()
     {
@@ -1804,7 +1798,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         NamesAnotherGeneration(id) ? ObjectPresence.Missing : GetPresence(id.Number);
 
     /// <inheritdoc/>
-    void IPdfReferenceChainObserver.ChainCut(PdfReference start) => ReportChainCut(start, null);
+    void IPdfReferenceChainObserver.ChainCut(PdfReference start) => ReportChainCut(start);
 
     /// <inheritdoc/>
     void IPdfReferenceChainObserver.ChainCut(PdfReference start, PdfObjectId loopsBackTo) => ReportChainCut(start, loopsBackTo);
@@ -1813,7 +1807,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// Reports the chain of references from <paramref name="start"/> cut, described from <paramref name="known"/>, where it
     /// loops back to as the caller followed it, or, where null, from the chain read again.
     /// </summary>
-    private void ReportChainCut(PdfReference start, PdfObjectId? known)
+    private void ReportChainCut(PdfReference start, PdfObjectId? known = null)
     {
         // Noted only while the record has room, as the references under another generation are: once full, it counts what
         // it drops, no message written. The chain is described first: reading it again may throw, at a guard, or fill the

@@ -3,7 +3,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <summary>The view of a page magnified, made with <see cref="PdfOpenView.Magnified(double)"/>: <c>zoom=150</c> or <c>zoom=150,36,72</c>.</summary>
 public sealed record PdfZoomView : PdfOpenView
 {
-    internal PdfZoomView(double zoom, (double Left, double Top)? corner) => (Zoom, Left, Top) = (zoom, corner?.Left, corner?.Top);
+    internal PdfZoomView(double zoom, (double Left, double Top)? corner = null) => (Zoom, Left, Top) = (zoom, corner?.Left, corner?.Top);
 
     /// <summary>Gets the magnification, 1 for 100 %.</summary>
     public double Zoom { get; }

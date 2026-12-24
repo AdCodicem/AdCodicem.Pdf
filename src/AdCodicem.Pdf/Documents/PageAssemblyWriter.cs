@@ -305,7 +305,7 @@ internal static class PageAssemblyWriter
         try
         {
             Begin(document, monitor.WithoutProgress(), ref started, ref walked);
-            var inspected = (PartSignaturePolicy.Find(document, pages, form, reads, index, several, settings), version ?? VersionNeed.Of(document));
+            var inspected = (PartSignaturePolicy.Find(document, pages, reads, index, several, settings, form), version ?? VersionNeed.Of(document));
 
             // A part opened again for each pass does not take its version need again: one a cut read lowered is refused here.
             DocumentRewriter.ThrowIfCut(document.Reader, document.Reader.WalkCutsAtBegin);
@@ -1034,9 +1034,8 @@ internal static class PageAssemblyWriter
             entries.Add(new PdfOperationEntry(
                 PdfOperationCode.SignatureNotCarried,
                 $"{(field is { } id ? $"The signature field {id}" : "A signature field written direct")}, which is not of the form, held a signature, which the copy leaves out.",
-                null,
-                field,
-                part));
+                ObjectId: field,
+                Part: part));
         }
     }
 }

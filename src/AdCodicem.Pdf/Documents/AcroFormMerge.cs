@@ -336,7 +336,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             {
                 foreach (var key in FieldKeys)
                 {
-                    copier.Replace(node.Id, key, null);
+                    copier.LeaveOut(node.Id, key);
                 }
 
                 parent = node.Role == FormFieldRole.Parted ? node.Split : parent;
@@ -347,7 +347,16 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                 // Read again, null where a guard cut the read: the assembly refuses the insertion for the cut once this returns.
                 var held = part.Source.Document.GetObject(node.Id).AsDictionary();
                 copier.Replace(node.Id, PdfName.Kids, HeldKids(tree, node, held, part));
-                copier.Replace(node.Id, PdfName.Parent, held?.GetRaw(PdfName.Parent) is { } own ? copier.Carry(own, part.Buffer) : null);
+
+                if (held?.GetRaw(PdfName.Parent) is { } own)
+                {
+                    copier.Replace(node.Id, PdfName.Parent, copier.Carry(own, part.Buffer));
+                }
+                else
+                {
+                    copier.LeaveOut(node.Id, PdfName.Parent);
+                }
+
                 continue;
             }
             else if (node.HasKids || node.Joined is not null)
@@ -355,7 +364,14 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                 copier.Replace(node.Id, PdfName.Kids, Kids(tree, node));
             }
 
-            copier.Replace(node.Id, PdfName.Parent, parent.Number > 0 ? PdfObjectCopier.Own(parent) : null);
+            if (parent.Number > 0)
+            {
+                copier.Replace(node.Id, PdfName.Parent, PdfObjectCopier.Own(parent));
+            }
+            else
+            {
+                copier.LeaveOut(node.Id, PdfName.Parent);
+            }
 
             if (node.NewName is { } name)
             {
@@ -2162,7 +2178,14 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                 return false;
             }
 
-            part.Copier.Replace(node.Id, AA, split.Widget(part, output));
+            if (split.Widget(part, output) is { } widget)
+            {
+                part.Copier.Replace(node.Id, AA, widget);
+            }
+            else
+            {
+                part.Copier.LeaveOut(node.Id, AA);
+            }
 
             if (keep)
             {
