@@ -175,6 +175,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     /// </summary>
     private PdfAttachment[] Add(PdfAttachmentSpec[] specs, string parameter)
     {
+        _document.SettleIndex();
         var catalogId = CatalogId();
         var catalog = Catalog();
 
@@ -299,6 +300,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     public PdfAttachment Add(PdfObjectId annotation, PdfAttachmentSpec spec)
     {
         ArgumentNullException.ThrowIfNull(spec);
+        _document.SettleIndex();
 
         if (!Annotated(annotation))
         {
@@ -322,6 +324,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     {
         ArgumentNullException.ThrowIfNull(attachment);
         ArgumentNullException.ThrowIfNull(spec);
+        _document.SettleIndex();
         var (listed, place) = Locate(attachment);
         var relationship = spec.Relationship ?? listed.Relationship;
 
@@ -391,6 +394,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     public void Remove(PdfAttachment attachment)
     {
         ArgumentNullException.ThrowIfNull(attachment);
+        _document.SettleIndex();
         var (listed, place) = Locate(attachment);
         var associated = Associated();
 
@@ -957,6 +961,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     /// <exception cref="InvalidOperationException">The page is no page object of its own.</exception>
     private PdfObjectId PageId(PdfPageIndex page)
     {
+        _document.SettleIndex();
         var held = _document.Pages[page];
 
         if (held.Id is not { } id || _document.GetObject(id) is not PdfDictionary)
