@@ -190,16 +190,24 @@ public sealed class RepairHostileTests
     /// </summary>
     private const double RestatedGrowth = 10;
 
-    /// <summary>The pages that name one array of content streams, holding as many items, whose finding the cap keeps or not.</summary>
+    /// <summary>The pages that name one array of content streams, whose finding the cap keeps or not.</summary>
     private const int SharedContentsPages = 8_000;
 
+    /// <summary>The items of the array those pages share, where it is long; beside it, the same pages share one of two.</summary>
+    private const int SharedContentsItems = 32_000;
+
     /// <summary>
-    /// The most the repair of the pages sharing one array of content streams may grow, in processor time, from a quarter of
-    /// the pages to all of them: work that read the array once a page grows sixteen times. Where a remedy names the array, the
-    /// loss accounting's walk took 11.5 times as long, once a page that names it (#872), and 3.9 to 5.8 times once an array,
-    /// measured on 2026-12-11.
+    /// The most the repair of the pages sharing the long array may take, in processor time, times that of as many pages
+    /// sharing the short one: 0.4 to 1.7 times measured on 2026-12-24, where the array is looked through once, and 9 to 70
+    /// times where it is looked through once a page that names it (#859, #872).
     /// </summary>
-    private const double SharedContentsGrowth = 10;
+    /// <remarks>
+    /// Both documents hold the same objects but for the array, so that the reader's cache serves both alike. It did not serve
+    /// alike the documents of a quarter of the pages and of all of them that the test compared before: it held every object of
+    /// the shorter, but not of the longer, whose pages took up to three times as long each, and the measure passed its bound
+    /// now and then (#1134).
+    /// </remarks>
+    private const double SharedContentsRatio = 4;
 
     public static TheoryData<PdfRepairMode> Modes => [PdfRepairMode.Conservative, PdfRepairMode.Rebuild];
 
@@ -419,31 +427,16 @@ public sealed class RepairHostileTests
 
     [Theory]
     [MemberData(nameof(Modes))]
-    public void Pages_sharing_one_array_of_content_streams_past_the_cap_four_times_as_many_take_less_than_ten_times_as_long(PdfRepairMode mode)
-    {
-        // Each page names the one array, which holds as many items as there are pages: the references to nothing in it are
-        // counted, and left out, once an array, not once a page that names it (#859).
-        var quarter = SharedContents(SharedContentsPages / 4, pastTheCap: true);
-        _ = Fastest(quarter, mode);
-        var shorter = Fastest(quarter, mode);
-        var longer = Fastest(SharedContents(SharedContentsPages, pastTheCap: true), mode);
-
-        (longer / shorter).Should().BeLessThan(SharedContentsGrowth, $"{SharedContentsPages} pages against {SharedContentsPages / 4} ({mode}): {longer.TotalMilliseconds:F0} ms against {shorter.TotalMilliseconds:F0} ms");
-    }
+    public void Pages_sharing_a_long_array_of_content_streams_past_the_cap_take_little_longer_than_pages_sharing_a_short_one(PdfRepairMode mode) =>
+        // The references to nothing in the array are counted, and left out, once an array, not once a page that names it (#859).
+        LongSharedContentsTakeLittleLonger(pastTheCap: true, mode);
 
     [Theory]
     [MemberData(nameof(Modes))]
-    public void Pages_sharing_one_array_of_content_streams_a_remedy_names_four_times_as_many_take_less_than_ten_times_as_long(PdfRepairMode mode)
-    {
+    public void Pages_sharing_a_long_array_of_content_streams_a_remedy_names_take_little_longer_than_pages_sharing_a_short_one(PdfRepairMode mode) =>
         // The array's finding is kept, and its remedy has the loss accounting read which page each content stream belongs to:
         // the array is walked once, not once a page that names it (#872).
-        var quarter = SharedContents(SharedContentsPages / 4, pastTheCap: false);
-        _ = Fastest(quarter, mode);
-        var shorter = Fastest(quarter, mode);
-        var longer = Fastest(SharedContents(SharedContentsPages, pastTheCap: false), mode);
-
-        (longer / shorter).Should().BeLessThan(SharedContentsGrowth, $"{SharedContentsPages} pages against {SharedContentsPages / 4} ({mode}): {longer.TotalMilliseconds:F0} ms against {shorter.TotalMilliseconds:F0} ms");
-    }
+        LongSharedContentsTakeLittleLonger(pastTheCap: false, mode);
 
     [Theory]
     [InlineData(SharedContentsPages / 4)]
@@ -452,7 +445,7 @@ public sealed class RepairHostileTests
     {
         // The array holds as many items as there are pages, each of which names it: walked once a page that names it, its
         // items would be walked the square of the pages (#872).
-        using var document = new PdfReader().Open(SharedContents(pages, pastTheCap: false));
+        using var document = new PdfReader().Open(SharedContents(pages, items: pages, pastTheCap: false));
         var monitor = default(OperationMonitor);
 
         var contents = LossAccounting.PageContents.Of(document, ref monitor);
@@ -667,11 +660,11 @@ public sealed class RepairHostileTests
 
     /// <summary>
     /// A document of <paramref name="pages"/> pages, objects 2,000 onward, each naming as its <c>/Contents</c> the one array
-    /// that follows them, which names object 9, which the file lacks, then stream 4 as many times as there are pages less
-    /// one. Where <paramref name="pastTheCap"/>, the 1,001 objects from 100, which array 5 the catalog names lists, each name
-    /// an object the file lacks: their findings fill the validation's cap before the array's.
+    /// that follows them, of <paramref name="items"/> items: object 9, which the file lacks, then stream 4 again
+    /// and again. Where <paramref name="pastTheCap"/>, the 1,001 objects from 100, which array 5 the catalog names lists,
+    /// each name an object the file lacks: their findings fill the validation's cap before the array's.
     /// </summary>
-    private static byte[] SharedContents(int pages, bool pastTheCap)
+    private static byte[] SharedContents(int pages, int items, bool pastTheCap)
     {
         var array = 2000 + pages;
         var builder = new TestPdfBuilder()
@@ -679,7 +672,7 @@ public sealed class RepairHostileTests
             .WithObject(2, $"<< /Type /Pages /Kids [{string.Concat(Enumerable.Range(2000, pages).Select(number => $"{number} 0 R "))}] /Count {pages} >>")
             .Stream(4, string.Empty, "BT ET")
             .WithObject(5, $"[{string.Concat(Enumerable.Range(100, 1001).Select(number => $"{number} 0 R "))}]")
-            .WithObject(array, $"[9 0 R {string.Concat(Enumerable.Repeat("4 0 R ", pages - 1))}]");
+            .WithObject(array, $"[9 0 R {string.Concat(Enumerable.Repeat("4 0 R ", items - 1))}]");
 
         for (var number = 100; number < 1101; number++)
         {
@@ -692,6 +685,20 @@ public sealed class RepairHostileTests
         }
 
         return builder.BuildClassic(1, trailerEntries: Id);
+    }
+
+    /// <summary>
+    /// Holds the repair of the pages sharing the long array of content streams to <see cref="SharedContentsRatio"/>.
+    /// </summary>
+    private static void LongSharedContentsTakeLittleLonger(bool pastTheCap, PdfRepairMode mode)
+    {
+        // A first measure, dropped, has the code compiled at its last tier.
+        var many = SharedContents(SharedContentsPages, SharedContentsItems, pastTheCap);
+        _ = Fastest(many, mode);
+        var shorter = Fastest(SharedContents(SharedContentsPages, items: 2, pastTheCap), mode);
+        var longer = Fastest(many, mode);
+
+        (longer / shorter).Should().BeLessThan(SharedContentsRatio, $"{SharedContentsPages} pages sharing {SharedContentsItems} items against 2 ({mode}): {longer.TotalMilliseconds:F0} ms against {shorter.TotalMilliseconds:F0} ms");
     }
 
     /// <summary>The least processor time of three repairs of <paramref name="input"/>, each of a document opened for it.</summary>
