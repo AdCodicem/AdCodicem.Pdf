@@ -42,6 +42,10 @@ A selection may also be a value, as `SplitByRanges([0..3], [3..^1])`. With range
 or into none: the plan's report says how many pages are left out. Where the labels never change, or no bookmark leads to a
 page, the document makes one part, and the report says that too.
 
+A damaged document may list one page twice. No part can hold it twice, so the second starts another part, whatever the
+strategy, and the plan's report counts such pages (`assembly.page-repeated`). A range that names both is refused: put
+them in two ranges.
+
 ### Split by bookmark
 
 Each part is titled by the bookmark that opens it, runs to the page before the next one's, and keeps that bookmark and those

@@ -450,20 +450,106 @@ public sealed class UnpackerTests
         report.Entries.Single(entry => entry.Code == PdfOperationCode.PortfolioMemberUnreadable).Message.Should().Contain($"\"bad.pdf\" {said}").And.NotContain("Part ").And.NotContain("(Parameter");
     }
 
-    [Fact]
-    public void A_nested_portfolio_whose_own_pages_cannot_be_copied_leaves_them_out_and_keeps_its_files()
+    [Theory]
+    [InlineData(true, true, "801,802,101")]
+    [InlineData(false, true, "101")]
+    [InlineData(true, false, "801,802")]
+    [InlineData(false, false, "801,802")]
+    public void A_portfolio_whose_tree_lists_one_of_its_own_pages_again_keeps_it_once(bool keep, bool gives, string widths)
     {
-        var nested = Encoding.Latin1.GetString(new PortfolioFile { Covers = [801, 802] }.Stored("note.txt", "note"u8.ToArray()).Build())
-            .Replace("[1000 0 R 1001 0 R ]", "[1000 0 R 1000 0 R ]", StringComparison.Ordinal);
-        using var document = Open(new PortfolioFile().Stored("nested.pdf", Encoding.Latin1.GetBytes(nested)).Stored("one.pdf", One));
+        var file = Repeating();
+        using var document = Open(gives ? file.Stored("one.pdf", One) : file);
+
+        var (volume, report, plan) = Unpack(document, options => _ = keep ? options.KeepCoverPages() : options);
+        plan.Dispose();
+        using var written = volume;
+
+        string.Join(',', Widths(written)).Should().Be(widths);
+        report.Entries.Where(entry => entry.Code == PdfOperationCode.PageRepeated).Select(entry => entry.Message)
+            .Should().Equal(widths == "101" ? [] : ["The page tree of the portfolio lists again 2 pages of its own: each is kept once, where it comes first."]);
+        report.Contains(PdfOperationCode.PortfolioCoverDropped).Should().Be(widths == "101");
+        report.Contains(PdfOperationCode.PortfolioCoverKept).Should().Be(!keep && !gives);
+    }
+
+    [Fact]
+    public void A_nested_portfolio_whose_tree_lists_one_of_its_own_pages_again_keeps_it_once_and_its_files()
+    {
+        using var document = Open(new PortfolioFile().Stored("nested.pdf", Repeating().Stored("note.txt", "note"u8.ToArray()).Build()).Stored("one.pdf", One));
 
         var (volume, report, plan) = Unpack(document);
         plan.Dispose();
         using var written = volume;
 
-        Widths(written).Should().Equal(101);
+        Widths(written).Should().Equal(801, 802, 101);
         Bytes(written, "note.txt").Should().Equal("note"u8.ToArray());
-        report.Entries.Should().Contain(entry => entry.Code == PdfOperationCode.PortfolioCoverDropped && entry.Message == "The pages of the portfolio \"nested.pdf\" cannot be copied, and are left out: its page tree lists one page twice.");
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.PageRepeated)
+            .Which.Message.Should().Be("The page tree of the portfolio \"nested.pdf\" lists again 2 pages of its own: each is kept once, where it comes first.");
+    }
+
+    [Fact]
+    public void A_portfolio_s_own_pages_written_in_the_tree_itself_repeat_none()
+    {
+        using var document = Open(new PortfolioFile { Catalog = "/Pages 3 0 R" }.WithObject(3, "<< /Type /Pages /Count 2 /Kids [<< /Type /Page /Parent 3 0 R /MediaBox [0 0 801 100] >> << /Type /Page /Parent 3 0 R /MediaBox [0 0 802 100] >>] >>"));
+
+        var (volume, report, plan) = Unpack(document, options => options.KeepCoverPages());
+        plan.Dispose();
+        using var written = volume;
+
+        Widths(written).Should().Equal(801, 802);
+        report.Contains(PdfOperationCode.PageRepeated).Should().BeFalse();
+    }
+
+    /// <summary>A portfolio whose tree lists its two pages, then each again.</summary>
+    private static PortfolioFile Repeating() => new PortfolioFile { Covers = [801, 802], Catalog = "/Pages 3 0 R" }
+        .WithObject(3, "<< /Type /Pages /Count 4 /Kids [1000 0 R 1001 0 R 1000 0 R 1001 0 R] >>");
+
+    [Fact]
+    public void A_nested_portfolio_whose_own_pages_a_limit_cuts_leaves_them_out_and_keeps_its_files()
+    {
+        // The save's walk may decode an object stream again as much as its own first decodings weighed. The search for the
+        // signatures decodes the three first; reading the member's filter then holds the largest, which the cover's search has
+        // not to decode first, so that it may decode less again than it needs.
+        const int large = 17 * 1024 * 1024;
+        var file = new HandWrittenFile(version: "1.5");
+        var at = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /Collection << >> /Names << /EmbeddedFiles << /Names [(note.txt) 4 0 R] >> >> /AcroForm << /Fields [11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R] >> >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>"),
+            [3] = file.Object(3, $"<< /Type /Page /Parent 2 0 R /Annots [{string.Join(' ', Enumerable.Range(100, 100).Select(static number => $"{number} 0 R"))}] >>"),
+            [4] = file.Object(4, "<< /Type /Filespec /F (note.txt) /EF << /F 5 0 R >> >>"),
+            [5] = file.Object(5, "<< /Type /EmbeddedFile /Length 9 /Filter 17 0 R >>\nstream\n6E6F7465>\nendstream"),
+        };
+
+        // Enough annotations to let go of what the reader's cache holds.
+        for (var number = 100; number < 200; number++)
+        {
+            at[number] = file.Object(number, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>");
+        }
+
+        at[21] = file.PaddedObjectStream(21, [(11, "<< /FT /Tx /T (a) >>"), (17, "/ASCIIHexDecode")], 30 * 1024 * 1024);
+        at[22] = file.PaddedObjectStream(22, [(12, "<< /FT /Tx /T (b) >>"), (14, "<< /FT /Tx /T (d) >>"), (16, "<< /FT /Tx /T (f) >>")], large);
+        at[23] = file.PaddedObjectStream(23, [(13, "<< /FT /Tx /T (c) >>"), (15, "<< /FT /Tx /T (e) >>")], large);
+        file.CompressedCrossReferenceStream(
+            200,
+            201,
+            number => number switch
+            {
+                11 => (2, 21, 0),
+                17 => (2, 21, 1),
+                12 or 14 or 16 => (2, 22, (number - 12) / 2),
+                13 or 15 => (2, 23, (number - 13) / 2),
+                _ => at.TryGetValue(number, out var offset) ? (1, (int)offset, 0) : (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        using var document = Open(new PortfolioFile().Stored("nested.pdf", file.Bytes.ToArray()).Stored("one.pdf", One));
+
+        using var plan = new PdfUnpacker(options => options.AssembleWith(assembly => assembly.ReadWith(reader =>
+            reader.CacheObjects(0).Limit(limits => limits.CapObjectStreamDecodePasses(1))))).Analyze(document, cancellationToken: Token);
+
+        plan.PageCount.Should().Be(1, "the other member gives its page");
+        (plan.Members[0].Outcome is PdfUnpackedPortfolio).Should().BeTrue("its member is unpacked, whatever becomes of its own pages");
+        ((PdfUnpackPlan)plan).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.PortfolioCoverDropped
+            && entry.Message.StartsWith("The pages of the portfolio \"nested.pdf\" cannot be copied, and are left out: ", StringComparison.Ordinal));
     }
 
     [Fact]

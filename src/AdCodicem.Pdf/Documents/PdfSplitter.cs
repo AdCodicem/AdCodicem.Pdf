@@ -118,7 +118,6 @@ public sealed class PdfSplitter : IPdfSplitter
         {
             monitor.Check();
             var (pages, title) = found[p];
-            PdfAssembler.RefuseRepeated(source, pages, p, nameof(document));
 
             // The form is searched once, and what the pages' search reads shared by the parts: a policy that refuses the
             // document refuses it here, before a byte is written.
@@ -206,7 +205,8 @@ public sealed class PdfSplitter : IPdfSplitter
     /// <remarks>
     /// Each part is what <see cref="IPdfPageCollection.Extract"/> writes of its pages, under this splitter's options: the pages'
     /// labels, their form fields, their logical structure, the named destinations and bookmarks that lead to them — or, in a
-    /// split by bookmark, the bookmarks that open the part, with those below them. A link to a page of another part opens that
+    /// split by bookmark, the bookmarks that open the part, with those below them, but in a part a page listed again starts
+    /// (<see cref="PdfOperationCode.PageRepeated"/>). A link to a page of another part opens that
     /// part's file or is removed, as <see cref="PdfSplitOptions.CrossPartLinks"/> says of the splitter that made the plan, and
     /// is reported. The memory a write holds follows the heaviest page, not the number of
     /// parts.
@@ -374,19 +374,59 @@ public sealed class PdfSplitter : IPdfSplitter
     /// </summary>
     private List<SplitPages> Find(PdfDocument document, List<PdfOperationEntry> entries, DocumentReads work, OperationMonitor monitor)
     {
-        var count = document.Pages.Count;
-        return Options.Strategy switch
+        if (Options.Strategy is PdfRangeSplitStrategy given)
         {
-            PdfRangeSplitStrategy ranges => ByRanges(document, ranges, entries),
-            PdfPageCountSplitStrategy pages => ByPageCount(count, pages.PagesPerPart),
-            PdfLabelSplitStrategy => ByLabels(document.Pages.Labels, count, entries),
-            PdfOutlineSplitStrategy outline => ByOutline(document.Outline, outline.Level, count, entries),
-            PdfSeparatorSplitStrategy separated => BySeparator(document, separated.Separator, entries, work, monitor),
-            PdfSizeSplitStrategy size => BySize(document, size.MaxPartLength, entries, work, monitor),
+            return ByRanges(document, given, entries);
+        }
+
+        var count = document.Pages.Count;
+        var repeated = new RepeatedPages(document.Pages.Listed());
+        var parts = Options.Strategy switch
+        {
+            PdfPageCountSplitStrategy pages => ByPageCount(count, pages.PagesPerPart, repeated),
+            PdfLabelSplitStrategy => ByLabels(document.Pages.Labels, count, entries, repeated),
+            PdfOutlineSplitStrategy outline => ByOutline(document.Outline, outline.Level, count, entries, repeated),
+            PdfSeparatorSplitStrategy separated => BySeparator(document, separated.Separator, entries, repeated, work, monitor),
+            PdfSizeSplitStrategy size => BySize(document, size.MaxPartLength, entries, repeated, work, monitor),
+            PdfRangeSplitStrategy => throw new UnreachableException(),
         };
+
+        if (repeated.Count > 0)
+        {
+            entries.Add(new PdfOperationEntry(
+                PdfOperationCode.PageRepeated,
+                Text($"The page tree lists again {CountText.Of(repeated.Count, "page", "pages")} the part before holds: each starts another part, page {repeated.First.Page + 1} the first."),
+                PageIndex: (PdfPageIndex)repeated.First.Page,
+                Part: repeated.First.Part));
+        }
+
+        return parts;
     }
 
-    private List<SplitPages> ByOutline(PdfOutline outline, int level, int count, List<PdfOperationEntry> entries)
+    /// <summary>
+    /// Adds to <paramref name="parts"/> the pages from <paramref name="start"/> up to <paramref name="end"/>, excluded: one part, or
+    /// several where the page tree repeats a page among them.
+    /// </summary>
+    private static void Add(List<SplitPages> parts, RepeatedPages repeated, int start, int end, Func<int, int, SplitPages> titled)
+    {
+        for (var from = start; from < end;)
+        {
+            if (from > start)
+            {
+                repeated.Start(from, parts.Count);
+            }
+
+            var to = Math.Min(end, repeated.End(from));
+            parts.Add(titled(from, to));
+            from = to;
+        }
+    }
+
+    /// <summary>Says what becomes of a document its strategy found nowhere to split.</summary>
+    private static string Unsplit(List<SplitPages> parts, string whole) =>
+        parts.Count == 1 ? whole : "only the pages its tree lists again start a part";
+
+    private List<SplitPages> ByOutline(PdfOutline outline, int level, int count, List<PdfOperationEntry> entries, RepeatedPages repeated)
     {
         var (found, left, reordered) = OutlineSplit.Find(outline, level, count, joined: Options.FrontMatter == PdfSplitFrontMatter.FirstPart);
         var parts = new List<SplitPages>(found.Count);
@@ -402,14 +442,16 @@ public sealed class PdfSplitter : IPdfSplitter
 
         if (found is [{ Mark: < 0 }])
         {
+            Add(parts, repeated, 0, count, SplitPages.Numbered);
+
             if (count > 1)
             {
                 entries.Add(new PdfOperationEntry(
                     PdfOperationCode.SplitBoundaryMissing,
-                    Text($"No bookmark of level {level} leads to a page of the document: one part holds it whole.")));
+                    Text($"No bookmark of level {level} leads to a page of the document: {Unsplit(parts, "one part holds it whole")}.")));
             }
 
-            return [SplitPages.Numbered(0, count)];
+            return parts;
         }
 
         if (front > 0)
@@ -423,19 +465,30 @@ public sealed class PdfSplitter : IPdfSplitter
 
         foreach (var part in found)
         {
+            var first = parts.Count;
+            Add(parts, repeated, part.First, part.End, part.Openers is [var opener, ..] && !string.IsNullOrWhiteSpace(opener.Title)
+                ? (start, end) => SplitPages.Titled(start, end, start == part.First ? opener.Title : SplitPages.Again(opener.Title))
+                : SplitPages.Numbered);
+
+            // Where a repeated page cuts it, its bookmarks go with the page they mark, which the pages joined before it may be
+            // parted from; the parts after that one carry the bookmarks that lead to their pages, as where no bookmark cuts. Pages no
+            // bookmark opens carry none, unless some go with them, which then lead to one of their parts.
+            var opened = part.Mark < 0 ? first : parts.FindIndex(first, held => held.Pages[^1] >= part.Mark);
+            IReadOnlyList<PdfOutlineItem>? apart = part.Items.Count > part.Openers.Count ? null : [];
+
+            for (var at = first; at < (part.Mark < 0 ? parts.Count : opened + 1); at++)
+            {
+                parts[at] = parts[at] with { Outline = at == opened ? part.Outline() : apart };
+            }
+
             if (part.Openers.Count > 1)
             {
                 entries.Add(new PdfOperationEntry(
                     PdfOperationCode.SplitBoundariesJoined,
                     Text($"{part.Openers.Count} bookmarks of level {level} lead to page {part.Mark + 1}: they open one part."),
                     PageIndex: (PdfPageIndex)part.Mark,
-                    Part: parts.Count));
+                    Part: opened));
             }
-
-            var pages = part.Openers is [var first, ..] && !string.IsNullOrWhiteSpace(first.Title)
-                ? SplitPages.Titled(part.First, part.End, first.Title)
-                : SplitPages.Numbered(part.First, part.End);
-            parts.Add(pages with { Outline = part.Outline() });
         }
 
         if (reordered > 0)
@@ -455,6 +508,9 @@ public sealed class PdfSplitter : IPdfSplitter
         return parts;
     }
 
+    /// <summary>What a caller whose range names a page twice can do.</summary>
+    private const string RangeAdvice = "Name it in another range instead";
+
     private static List<SplitPages> ByRanges(PdfDocument document, PdfRangeSplitStrategy strategy, List<PdfOperationEntry> entries)
     {
         var parts = new List<SplitPages>(strategy.Selections.Count);
@@ -462,7 +518,8 @@ public sealed class PdfSplitter : IPdfSplitter
 
         foreach (var selection in strategy.Selections)
         {
-            var pages = PdfAssembler.Select(new PdfAssemblyPartOptions { Pages = selection }, document, parts.Count, nameof(document));
+            var pages = PdfAssembler.Select(new PdfAssemblyPartOptions { Pages = selection }, document, parts.Count, nameof(document), RangeAdvice);
+            PdfAssembler.RefuseRepeated(document, pages, parts.Count, nameof(document), RangeAdvice);
 
             foreach (var page in pages)
             {
@@ -484,25 +541,26 @@ public sealed class PdfSplitter : IPdfSplitter
         return parts;
     }
 
-    private static List<SplitPages> ByPageCount(int count, int pagesPerPart)
+    private static List<SplitPages> ByPageCount(int count, int pagesPerPart, RepeatedPages repeated)
     {
         var parts = new List<SplitPages>(((count - 1) / pagesPerPart) + 1);
 
         for (var start = 0L; start < count; start += pagesPerPart)
         {
-            parts.Add(SplitPages.Numbered((int)start, (int)Math.Min(start + pagesPerPart, count)));
+            Add(parts, repeated, (int)start, (int)Math.Min(start + pagesPerPart, count), SplitPages.Numbered);
         }
 
         return parts;
     }
 
-    private List<SplitPages> BySeparator(PdfDocument document, PdfPageSeparator separator, List<PdfOperationEntry> entries, DocumentReads work, OperationMonitor monitor)
+    private List<SplitPages> BySeparator(PdfDocument document, PdfPageSeparator separator, List<PdfOperationEntry> entries, RepeatedPages repeated, DocumentReads work, OperationMonitor monitor)
     {
         var count = document.Pages.Count;
         var separators = Separators(document, separator, work, monitor);
         var found = separators.Count(static page => page);
         var kept = Options.Separators == PdfSplitSeparators.Keep;
         var parts = new List<SplitPages>();
+        var runs = 0;
 
         // Where the pages of the part being put together start, its separators first where they are kept.
         var start = kept ? 0 : Next(separators, 0, separator: false);
@@ -512,13 +570,14 @@ public sealed class PdfSplitter : IPdfSplitter
             var content = Next(separators, start, separator: false);
             var end = Next(separators, content, separator: true);
             var next = Next(separators, end, separator: false);
-            parts.Add(SplitPages.Numbered(start, kept && next == count ? count : end));
+            Add(parts, repeated, start, kept && next == count ? count : end, SplitPages.Numbered);
+            runs++;
             start = kept && next < count ? end : next;
         }
 
-        if (parts.Count == 0)
+        if (runs == 0)
         {
-            parts.Add(SplitPages.Numbered(0, count));
+            Add(parts, repeated, 0, count, SplitPages.Numbered);
         }
         else if (found > 0 && !kept)
         {
@@ -528,13 +587,13 @@ public sealed class PdfSplitter : IPdfSplitter
                 PageIndex: (PdfPageIndex)Next(separators, 0, separator: true)));
         }
 
-        if (parts.Count == 1 && count > 1)
+        if (runs <= 1 && count > 1)
         {
             entries.Add(new PdfOperationEntry(
                 PdfOperationCode.SplitBoundaryMissing,
                 found == count
-                    ? "Every page is a separator: one part holds the whole document."
-                    : "No separator lies between two pages of the document: one part holds all those that are in one."));
+                    ? $"Every page is a separator: {Unsplit(parts, "one part holds the whole document")}."
+                    : $"No separator lies between two pages of the document: {Unsplit(parts, "one part holds all those that are in one")}."));
         }
 
         return parts;
@@ -570,7 +629,7 @@ public sealed class PdfSplitter : IPdfSplitter
         return separators;
     }
 
-    private List<SplitPages> BySize(PdfDocument document, long most, List<PdfOperationEntry> entries, DocumentReads work, OperationMonitor monitor)
+    private List<SplitPages> BySize(PdfDocument document, long most, List<PdfOperationEntry> entries, RepeatedPages repeated, DocumentReads work, OperationMonitor monitor)
     {
         var parts = new List<SplitPages>();
         CrossPartTargets? links = null;
@@ -581,7 +640,7 @@ public sealed class PdfSplitter : IPdfSplitter
         var packer = new SplitPacker(document.Pages.Count, most, new PageLengths(document, Check), Measure)
         {
             WholeFirst = document.Source.Length <= most,
-            End = Ends(document.Pages.Listed()),
+            End = repeated.End,
         };
 
         // What the estimates read counts as what the measures do, each part's again.
@@ -603,6 +662,11 @@ public sealed class PdfSplitter : IPdfSplitter
                         Text($"Page {start + 1} alone makes a part of more than {CountText.Bytes(most)}."),
                         PageIndex: (PdfPageIndex)start,
                         Part: parts.Count));
+                }
+
+                if (start > 0 && repeated.End(parts[^1].Pages[0]) == start)
+                {
+                    repeated.Start(start, parts.Count);
                 }
 
                 parts.Add(SplitPages.Numbered(start, end) with { PruneUntil = pruned[end] });
@@ -668,35 +732,11 @@ public sealed class PdfSplitter : IPdfSplitter
         }
     }
 
-    /// <summary>
-    /// Gives, by the page a part starts with, the page it ends before at the latest: one whose object it holds already, which
-    /// a part cannot hold twice.
-    /// </summary>
-    private static Func<int, int> Ends(PageList list)
-    {
-        var ends = new int[list.Count];
-        var next = new Dictionary<PdfObjectId, int>();
-        var end = list.Count;
-
-        for (var page = list.Count - 1; page >= 0; page--)
-        {
-            if (next.TryGetValue(list[page].Id, out var again))
-            {
-                end = Math.Min(end, again);
-            }
-
-            next[list[page].Id] = page;
-            ends[page] = end;
-        }
-
-        return start => ends[start];
-    }
-
     /// <summary>Gives whether part <paramref name="part"/> carries the files attached to the document as a whole.</summary>
     private bool Carries(int part) =>
         Options.Attachments == PdfSplitAttachments.EveryPart || (Options.Attachments == PdfSplitAttachments.FirstPart && part == 0);
 
-    private static List<SplitPages> ByLabels(PdfPageLabels labels, int count, List<PdfOperationEntry> entries)
+    private static List<SplitPages> ByLabels(PdfPageLabels labels, int count, List<PdfOperationEntry> entries, RepeatedPages repeated)
     {
         var parts = new List<SplitPages>();
         var start = 0;
@@ -709,23 +749,26 @@ public sealed class PdfSplitter : IPdfSplitter
             // A range that numbers on, or again, in the same style and with the same prefix starts no part.
             if (at > start && (current is null || range.Style != current.Style || !string.Equals(range.Prefix, current.Prefix, StringComparison.Ordinal)))
             {
-                parts.Add(SplitPages.Labeled(start, at, labels));
+                Add(parts, repeated, start, at, Titled);
                 start = at;
             }
 
             current = range;
         }
 
-        parts.Add(SplitPages.Labeled(start, count, labels));
+        var changes = start > 0;
+        Add(parts, repeated, start, count, Titled);
 
-        if (parts.Count == 1 && count > 1)
+        if (!changes && count > 1)
         {
             entries.Add(new PdfOperationEntry(
                 PdfOperationCode.SplitBoundaryMissing,
-                "The style and the prefix of the pages' labels never change: one part holds the whole document."));
+                $"The style and the prefix of the pages' labels never change: {Unsplit(parts, "one part holds the whole document")}."));
         }
 
         return parts;
+
+        SplitPages Titled(int first, int end) => SplitPages.Labeled(first, end, labels);
     }
 
     /// <summary>Counts the files attached to <paramref name="document"/> as a whole.</summary>

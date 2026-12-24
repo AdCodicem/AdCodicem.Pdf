@@ -319,7 +319,7 @@ public class PdfAssemblerTests
             .BuildClassic(rootNumber: 1));
 
         var all = () => _assembler.Analyze([PdfAssemblyPart.FromDocument(document)]);
-        all.Should().Throw<ArgumentException>().WithMessage("Part 0 takes page 1, a page object its tree lists twice*").WithParameterName("parts");
+        all.Should().Throw<ArgumentException>().WithMessage("Part 0 takes page 2, a page object its tree lists twice*").WithParameterName("parts");
 
         var plan = _assembler.Analyze([PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)1)] })]);
         plan.PageCount.Should().Be(1, "one index of the page object is taken once");
