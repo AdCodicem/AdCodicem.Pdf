@@ -459,7 +459,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
         {
             _pdfUA = !tagged ? ("the output carries no logical structure", null)
                 : layers.PdfUABreak is { } unnamed ? (unnamed, null)
-                : _claims.PdfUAPart == 2 && destinations.PdfUA2Break is { } unstructured ? (unstructured, null)
+                : _claims.PdfUAPart == 2 && destinations.PdfUA2Break is { } unstructured ? unstructured
                 : output.Version >= 20 && _claims.PdfUAPart < 2 ? ("the output is written in PDF 2.0, which PDF/UA-1 does not admit", null)
                 : _settled is not null && TitleTakenOut(packet, removed, added) ? ("the document information given takes out the title (dc:title), which PDF/UA asks for", null)
                 : null;

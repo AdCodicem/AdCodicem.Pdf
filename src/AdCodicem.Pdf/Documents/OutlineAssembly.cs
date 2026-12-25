@@ -63,6 +63,9 @@ internal sealed class OutlineAssembly
     /// </summary>
     public PdfPageIndex? Page { get; private set; }
 
+    /// <summary>Gets the part, as a report names it, whose title that item carries; null for a group's.</summary>
+    public int? TitledPart { get; private set; }
+
     /// <summary>
     /// Reads the outline of <paramref name="part"/>, and decides what of it stays. A document given as several parts
     /// (<paramref name="document"/>, its parts) has its outline read once, at its first part: each top-level item, with the
@@ -94,7 +97,7 @@ internal sealed class OutlineAssembly
 
         if (part.Outline == PdfOutlinePlacement.Nest)
         {
-            top = Add(new Item(default, top) { Title = part.Title ?? string.Empty, FirstPage = part.Pages.Length > 0 ? part.FirstPage : -1 });
+            top = Add(new Item(default, top) { Title = part.Title ?? string.Empty, FirstPage = part.Pages.Length > 0 ? part.FirstPage : -1, TitledPart = part.Reported });
         }
 
         if (output.Settings is { OutlineItems: null, Reads: { } reads })
@@ -361,6 +364,7 @@ internal sealed class OutlineAssembly
             if (Page is null && item.FirstPage >= 0)
             {
                 Page = (PdfPageIndex)output.Tree.Position(item.FirstPage);
+                TitledPart = item.TitledPart;
             }
 
             var parent = _items[item.Parent];
@@ -789,6 +793,9 @@ internal sealed class OutlineAssembly
 
         /// <summary>Gets or sets the page a part's title item leads to, by its rank among those the parts give; -1 for none.</summary>
         public int FirstPage { get; init; } = -1;
+
+        /// <summary>Gets the part whose title the item carries, as a report names it; null for another item.</summary>
+        public int? TitledPart { get; init; }
 
         public bool Open { get; init; }
 

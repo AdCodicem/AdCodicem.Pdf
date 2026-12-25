@@ -871,9 +871,10 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
 
     private void WritePart(PdfObjectId part)
     {
-        var element = new PdfDictionary(6);
+        var element = new PdfDictionary(7);
         element.Set(PdfName.Type, StructElem);
         element.Set(S, PartType);
+        _merge.SetNamespace(element, _output);
         element.Set(P, PdfObjectCopier.Own(_merge.DocumentElement));
 
         if (_source.Title is { Length: > 0 } title)

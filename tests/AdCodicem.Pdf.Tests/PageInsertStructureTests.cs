@@ -332,6 +332,23 @@ public class PageInsertStructureTests
     }
 
     [Fact]
+    public void The_Part_element_of_pages_inserted_in_a_document_in_PDF_2_0_is_in_that_version_s_namespace()
+    {
+        var file = PdfUA2Document.Build();
+        using var document = new PdfReader().Open(file);
+        using var source = new PdfReader().Open(file);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        var root = Root(document);
+        var part = Kids(Resolve(Kids(root).Should().ContainSingle().Subject)).Single(kid => Type(kid) == "Part");
+        var space = Resolve(part).GetRaw(PdfName.Get("NS"))!;
+        Resolve(space).GetText(PdfName.Get("NS")).Should().Be("http://iso.org/pdf2/ssn");
+        root.GetArray(Namespaces)!.Select(Number).Should().Contain(Number(space)).And.StartWith(16).And.HaveCount(3);
+        document.PendingReport.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
     public void The_pages_keys_start_past_the_next_key_the_document_names()
     {
         using var document = Tagged(["A"], next: 10);

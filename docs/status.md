@@ -27,7 +27,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     type has its builder ([#1126]), and the internal code passes no bare null but two, kept on purpose ([#1140]).
   - **The review** ([#1123], `docs/reviews/M07.md`), by a fresh session: 29 findings kept, 15 fixed with it, 8 filed under M07
     ([#1209] to [#1216]), 5 under M23 ([#1217] to [#1221]). The eight, the three found while paying them ([#1223], [#1225],
-    [#1226]) and one the group's checks found ([#1232]) are paid in one group. Left under M23 by them: [#1224], [#1227] to [#1231] and [#1233].
+    [#1226]) and one the group's checks found ([#1232]) are paid in one group. Left under M23 by them: [#1224], [#1228] to [#1231]
+    and [#1233]; [#1227], a merge of PDF/UA-2 documents that broke the claim it kept, is paid on 2026-12-25,
+    and its review filed [#1236] and [#1237], two rarer shapes that still do.
   - **Memory, against the heaviest page or header**: a split of the USGS volume of 1902 holds 0.5 to 0.9 MB, its heaviest
     page 2.2 MB; of Title 42 of the US Code, 6.3 MB, bound 12 MB; of the 1000-page journal, 0.9 to 1.0 MB; of the Kernel
     guide by bookmark, 7 to 10.9 MB, bound 22 MB. A plan of 1,000 parts holds 0.54 MB. A volume of 100 images allocates
@@ -2832,3 +2834,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1231]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1231
 [#1232]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1232
 [#1233]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1233
+[#1236]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1236
+[#1237]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1237

@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-25 — The elements a merge adds are in PDF 2.0's namespace, as PDF/UA-2 asks ([#1227])
+
+- **The issue's diagnosis was wrong, its measurement right**: the merge writes one `Document` element under the root, as asked.
+  What veraPDF refuses (8.2.5.2-2) is its namespace: it named none, which puts it in PDF 1.7's.
+- **The claim is made true rather than taken out**: written in PDF 2.0, the `Document` and `Part` elements a merge or an
+  insertion adds name PDF 2.0's standard structure namespace, one object for each merge or insertion. veraPDF passes both
+  policies, merged and inserted. A document in PDF 1.7 is written as before.
+- **A claim removed for one part names it** (`PdfOperationEntry.Part`): the one whose title, or whose link made internal, the entry's
+  message tells of; none where the caller's outline, opening or a folder's bookmark does.
+- **Left under M23**, both there before and found by the review: pages inserted inside a section ([#1236]), and a document given
+  as several parts whose links lose their structure destination ([#1237]), keep a claim that veraPDF refuses.
+
 ## 2026-12-24 — M07 closed: what its review found, paid as one group
 
 - **Twelve issues, one pull request, a commit each** (ADR 71): the eight the review filed ([#1209] to [#1216]) and the three
@@ -7112,3 +7124,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1231]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1231
 [#1232]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1232
 [#1233]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1233
+[#1236]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1236
+[#1237]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1237

@@ -7,7 +7,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// Under <see cref="Nest"/> and <see cref="Keep"/> alike, a document of one part — pages extracted from one document — keeps
 /// its structure's shape: its top-level elements under the structure root, as its source has them, pruned of what lay only
-/// on pages left out.
+/// on pages left out. The elements added to a document in PDF 2.0 name that version's standard structure namespace, as
+/// PDF/UA-2 asks of the root's <c>Document</c> element.
 /// </remarks>
 public enum PdfStructurePolicy
 {
