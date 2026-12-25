@@ -72,7 +72,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   Foundation and the Store, chosen in [#1086] and [#1088], are set aside. [#1089] plans where `adpdf` is distributed:
   macOS and Linux through a Homebrew tap of the project's own, [#1084]; winget through a manifest in winget-pkgs,
   [#1085]; then a Scoop bucket, a container image and `.deb` and `.rpm` packages. The tap,
-  [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap), updates itself: its daily `update` workflow
+  [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap), updates itself: its `update` workflow, every six hours since 2026-12-25,
   checks the executables of the release it follows against the release's attestation, renders the formula, installs
   and tests it on macOS Arm64 and Linux x64, checks that Homebrew left the macOS executable unquarantined, and commits
   it. The preview of 2026-12-21 stopped before publishing, its notes refusing the hyphen of the platform packages' IDs
