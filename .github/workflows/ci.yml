@@ -226,7 +226,7 @@ jobs:
   integration:
     name: Integration tests (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     permissions:
       contents: read
     strategy:
@@ -263,9 +263,9 @@ jobs:
       # the same versions answer here and on a developer's machine (docs/corpus.md, The referees). Docker is present on
       # GitHub runners, so a referee that fails to start fails the run here (ADR 27); where Docker is absent, as in a
       # sandbox, the tests skip rather than fail.
-      # Some 7 to 10 minutes once #669 put every update and 2.0 rewrite to poppler and pikepdf as well.
+      # Some 12 minutes a shard since M07, and 16 on a runner a third slower, as one was on 2026-12-25.
       - name: Integration tests
-        timeout-minutes: 15
+        timeout-minutes: 20
         env:
           ADCODICEM_REFEREE_REQUIRED: "true"
           SHARD: ${{ matrix.shard }}
