@@ -18,6 +18,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   message tells of; none where the caller's outline, opening or a folder's bookmark does.
 - **Left under M23**, both there before and found by the review: pages inserted inside a section ([#1236]), and a document given
   as several parts whose links lose their structure destination ([#1237]), keep a claim that veraPDF refuses.
+- **The integration step's limit goes from 15 to 20 minutes**: a shard takes about 12 since M07, and a runner a third slower on every
+  tool reached the limit with thirty files left.
 - **The Homebrew tap stayed a preview behind for three days**: GitHub gave its macOS test no machine on the 23rd, 24th and 25th.
   Its workflow now runs every six hours rather than daily (the maintainer's choice, over a retry workflow as here and over
   publishing without macOS); a run asked again the same evening published `0.2.0-preview.1172`.
