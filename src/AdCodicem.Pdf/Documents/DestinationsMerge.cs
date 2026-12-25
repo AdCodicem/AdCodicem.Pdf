@@ -86,9 +86,9 @@ internal sealed class DestinationsMerge : CatalogMerge
     /// Gets why the output does not keep a PDF/UA-2 claim: a destination made for another part's links names no structure
     /// element, or what the merge writes leads to a page without one — the bookmark of a part's title, one of the caller's
     /// outline, the opening given, a link to another part made internal —; null where none does. Known once the merge wrote its
-    /// keys (<see cref="Write"/>).
+    /// keys (<see cref="Write"/>). With it, the part that breaks it, as a report names it; null where no one part does.
     /// </summary>
-    public string? PdfUA2Break { get; private set; }
+    public (string Reason, int? Part)? PdfUA2Break { get; private set; }
 
     /// <inheritdoc/>
     public override bool Owns(PdfName key) => key == PdfName.Dests || key == PdfName.Outlines || key == OpenAction;
@@ -122,7 +122,7 @@ internal sealed class DestinationsMerge : CatalogMerge
         if (output.Settings.PieceLinks is { } pieces)
         {
             _pieces ??= new PieceLinks(pieces.Options, pieces.Names, _maps, _documents!, output);
-            map.Pieces = new PieceLinks.View(_pieces, map, pieces.Names[part.Index], LinkedFile.IsOnServer(part.Catalog.GetDictionary(UriKey)?.Get(Base) as PdfString));
+            map.Pieces = new PieceLinks.View(_pieces, map, pieces.Names[part.Index], LinkedFile.IsOnServer(part.Catalog.GetDictionary(UriKey)?.Get(Base) as PdfString), part.Reported);
         }
 
         _maps.Add(map);
@@ -253,8 +253,8 @@ internal sealed class DestinationsMerge : CatalogMerge
                 _outlines.Link(output);
             }
 
-            PdfUA2Break = (_own is null ? _outlines.Page : _own.Page) is { } page ? OutlineEditor.Unstructured(page)
-                : output.Settings.OpenAction?.Destination is { } opening ? string.Create(CultureInfo.InvariantCulture, $"the opening given leads to page {opening.Page.Value}, and names no structure element there (ISO 14289-2, 8.8)")
+            PdfUA2Break = (_own is null ? _outlines.Page : _own.Page) is { } page ? (OutlineEditor.Unstructured(page), _own is null ? _outlines.TitledPart : null)
+                : output.Settings.OpenAction?.Destination is { } opening ? (string.Create(CultureInfo.InvariantCulture, $"the opening given leads to page {opening.Page.Value}, and names no structure element there (ISO 14289-2, 8.8)"), null)
                 : null;
         }
 
@@ -317,7 +317,7 @@ internal sealed class DestinationsMerge : CatalogMerge
 
             if (!isStructured && PdfUA2Break is null && _own?.Names(key) == true)
             {
-                PdfUA2Break = OutlineEditor.Unstructured(key);
+                PdfUA2Break = (OutlineEditor.Unstructured(key), null);
             }
         }
 
@@ -365,7 +365,7 @@ internal sealed class DestinationsMerge : CatalogMerge
             return entry;
         }
 
-        PdfUA2Break ??= string.Create(CultureInfo.InvariantCulture, $"a link of another part leads to page {created.Page.Value} of the document, on which no structure element a destination can name has content (ISO 14289-2, 8.8)");
+        PdfUA2Break ??= (string.Create(CultureInfo.InvariantCulture, $"a link of another part leads to page {created.Page.Value} of the document, on which no structure element a destination can name has content (ISO 14289-2, 8.8)"), null);
         return value;
     }
 
@@ -489,9 +489,10 @@ internal sealed class DestinationsMerge : CatalogMerge
         if (_pieces is { } pieces)
         {
             // Every link is written by now, and every name's value.
-            PdfUA2Break ??= pieces.LeadsToPage ? "a link to another part, made internal, leads to a page, and names no structure element there (ISO 14289-2, 8.8)"
-                : _candidates.Find(candidate => !candidate.IsStructured && pieces.LeadsTo(candidate.WrittenKey ?? candidate.Key)) is { } unstructured
-                    ? $"a link to another part, made internal, leads to the named destination {DestinationMap.Quote(unstructured.WrittenKey ?? unstructured.Key)}, which names no structure element (ISO 14289-2, 8.8)"
+            int? leading = null;
+            PdfUA2Break ??= pieces.LeadsToPage ? ("a link to another part, made internal, leads to a page, and names no structure element there (ISO 14289-2, 8.8)", pieces.LeadingPart)
+                : _candidates.Find(candidate => !candidate.IsStructured && pieces.LeadsTo(candidate.WrittenKey ?? candidate.Key, out leading)) is { } unstructured
+                    ? ($"a link to another part, made internal, leads to the named destination {DestinationMap.Quote(unstructured.WrittenKey ?? unstructured.Key)}, which names no structure element (ISO 14289-2, 8.8)", leading)
                 : null;
         }
 

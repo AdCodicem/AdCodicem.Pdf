@@ -64,6 +64,9 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 {
+    /// <summary>The standard structure namespace of PDF 2.0 (ISO 32000-2, 14.8.6.1).</summary>
+    private const string StandardNamespace = "http://iso.org/pdf2/ssn";
+
     private static readonly PdfName AcroForm = PdfName.Get("AcroForm");
     private static readonly PdfName AF = PdfName.Get("AF");
     private static readonly PdfName ClassMap = PdfName.Get("ClassMap");
@@ -71,7 +74,9 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     private static readonly PdfName IDTree = PdfName.Get("IDTree");
     private static readonly PdfName K = PdfName.Get("K");
     private static readonly PdfName Marked = PdfName.Get("Marked");
+    private static readonly PdfName Namespace = PdfName.Get("Namespace");
     private static readonly PdfName Namespaces = PdfName.Get("Namespaces");
+    private static readonly PdfName NS = PdfName.Get("NS");
     private static readonly PdfName MarkedContentReference = PdfName.Get("MCR");
     private static readonly PdfName ObjectReference = PdfName.Get("OBJR");
     private static readonly PdfName P = PdfName.Get("P");
@@ -127,6 +132,7 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
     private PdfObjectId _root;
     private PdfObjectId _document;
+    private PdfObjectId _namespace;
     private StructurePart? _current;
     private PdfObject? _lang;
     private bool _suspects;
@@ -449,9 +455,10 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
         }
         else
         {
-            var document = new PdfDictionary(4);
+            var document = new PdfDictionary(5);
             document.Set(PdfName.Type, StructElem);
             document.Set(S, DocumentType);
+            SetNamespace(document, output);
             document.Set(P, PdfObjectCopier.Own(_root));
 
             if (TopElements.Count > 0)
@@ -461,6 +468,14 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
             writer.WriteObject(_document, document, own, output.ObjectStreams);
             root.Set(K, PdfObjectCopier.Own(_document));
+        }
+
+        if (_namespace != default)
+        {
+            var standard = new PdfDictionary(2);
+            standard.Set(PdfName.Type, Namespace);
+            standard.Set(NS, PdfString.FromText(StandardNamespace));
+            writer.WriteObject(_namespace, standard, own, output.ObjectStreams);
         }
 
         var parentTree = new NumberTree.Built();
@@ -540,6 +555,27 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
         }
 
         output.Catalog.Set(PdfName.MarkInfo, markInfo);
+    }
+
+    /// <summary>
+    /// Puts <paramref name="element"/>, a <c>Document</c> or a <c>Part</c> the merge writes, in the standard structure namespace of
+    /// PDF 2.0, where the output is written in it: an element that names none is in PDF 1.7's, and PDF/UA-2 asks the root's one
+    /// <c>Document</c> element to be in PDF 2.0's (ISO 14289-2, 8.2.5.2).
+    /// </summary>
+    internal void SetNamespace(PdfDictionary element, CatalogOutput output)
+    {
+        if (output.Version < 20)
+        {
+            return;
+        }
+
+        if (_namespace == default)
+        {
+            _namespace = output.Writer.Reserve();
+            NamespacesWritten.Add(PdfObjectCopier.Own(_namespace));
+        }
+
+        element.Set(NS, PdfObjectCopier.Own(_namespace));
     }
 
     /// <summary>Gives the parent tree the next key.</summary>

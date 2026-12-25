@@ -32,6 +32,37 @@ public class StructureVeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutpu
             $"the volume fails only what a part failed; it fails {string.Join("; ", after.Select(rule => $"{rule.Key}, {rule.Value}"))}");
     }
 
+    [Theory]
+    [InlineData(PdfStructurePolicy.Nest, null)]
+    [InlineData(PdfStructurePolicy.Keep, null)]
+    [InlineData(PdfStructurePolicy.Nest, 1)]
+    [InlineData(PdfStructurePolicy.Keep, 1)]
+    public async Task Documents_that_claim_PDF_UA_2_keep_the_claim_and_hold_to_it_once_merged_or_inserted(PdfStructurePolicy policy, int? insertedAt)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var token = TestContext.Current.CancellationToken;
+        using var first = new PdfReader().Open(PdfUA2Document.Build(), cancellationToken: token);
+        using var second = new PdfReader().Open(PdfUA2Document.Build(), cancellationToken: token);
+        var path = output.PathOf($"ua2-structure-{policy}-{(insertedAt is null ? "merged" : "inserted")}.pdf");
+        PdfOperationReport report;
+
+        if (insertedAt is { } at)
+        {
+            first.Pages.Insert((PdfPageIndex)at, second, options: new PdfPageInsertOptions { Structure = policy });
+            report = first.Save(path, cancellationToken: token).Report;
+        }
+        else
+        {
+            var assembler = new PdfAssembler(new PdfAssemblyOptions { Structure = policy });
+            await using var stream = File.Create(path);
+            report = await assembler.WriteAsync(
+                assembler.Analyze([PdfAssemblyPart.FromDocument(first), PdfAssemblyPart.FromDocument(second)], cancellationToken: token), stream, cancellationToken: token);
+        }
+
+        report.Entries.Should().BeEmpty("the claim is kept");
+        (await _veraPdf.FailedUaRulesAsync(path, part: 2)).Keys.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task A_form_whose_widgets_elements_its_tree_does_not_reach_fails_no_PDF_UA_rule_it_passed_once_copied()
     {

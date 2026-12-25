@@ -225,6 +225,50 @@ public class OutlinePdfUA2Tests
     }
 
     [Fact]
+    public void A_part_s_title_that_takes_the_claim_out_is_reported_with_its_part()
+    {
+        using var document = Structured();
+        var nested = new PdfAssemblyPartOptions { Title = "Part" };
+
+        Broken(PdfAssemblyOptions.Default, null, nested, nested).Should().Be(1);
+        Broken(PdfAssemblyOptions.Default, nested).Should().BeNull("a document of one part names none");
+        Broken(new PdfAssemblyOptions { OpenAction = new PdfOpenAction(new PdfDestination((PdfPageIndex)1)) }, null, null).Should().BeNull("the caller gave the opening");
+        Broken(new PdfAssemblyOptions { Outline = new PdfOutline([new PdfOutlineItem("A", PdfOutlineTarget.ToPage((PdfPageIndex)1))]) }, null, nested).Should().BeNull("the caller gave the outline");
+
+        int? Broken(PdfAssemblyOptions options, params PdfAssemblyPartOptions?[] parts)
+        {
+            var assembler = new PdfAssembler(options);
+            var report = assembler.Write(assembler.Analyze([.. parts.Select(part => PdfAssemblyPart.FromDocument(document, part))]), new MemoryStream());
+            return report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Which.Part;
+        }
+    }
+
+    [Theory]
+    [InlineData("[1 /Fit]")]
+    [InlineData("(bare)")]
+    public void A_link_made_internal_that_takes_the_claim_out_is_reported_with_the_part_that_holds_it(string place)
+    {
+        using var other = Open(PdfUA2Document.Build(catalog: Names, objects: ["null", "null", "null", "[4 0 R /Fit]"]));
+        using var linking = Open(PdfUA2Document.Build(
+            catalog: Root, objects: ["<< /Type /Outlines /First 21 0 R /Last 21 0 R /Count 1 >>", $"<< /Title (Other) /Parent 20 0 R /A << /S /GoToR /F (a.pdf) /D {place} >> >>"]));
+        using var silent = Structured();
+        var assembler = new PdfAssembler();
+
+        var report = assembler.Write(
+            assembler.Analyze(
+            [
+                PdfAssemblyPart.FromDocument(other, new PdfAssemblyPartOptions { Names = ["a.pdf"] }),
+                PdfAssemblyPart.FromDocument(linking),
+                PdfAssemblyPart.FromDocument(silent),
+                PdfAssemblyPart.FromDocument(linking),
+            ]),
+            new MemoryStream());
+
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved)
+            .Which.Part.Should().Be(1, "it is the first to hold one");
+    }
+
+    [Fact]
     public void A_part_s_title_or_an_opening_given_takes_the_claim_out()
     {
         using var document = Structured();

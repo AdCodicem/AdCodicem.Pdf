@@ -75,9 +75,19 @@ internal sealed class PieceLinks
     /// <summary>Gets a value indicating whether a link made internal, written, leads to a page, and so names no structure element.</summary>
     public bool LeadsToPage { get; private set; }
 
-    /// <summary>Tells whether a link made internal, written, leads to the destination of the document written whose key is <paramref name="key"/>.</summary>
-    public bool LeadsTo(PdfString key) =>
-        _named.Count > 0 && _named.TryGetValue(NameKeys.TextOf(DestinationMap.Key(key)), out var name) && name.IsLed;
+    /// <summary>Gets the part the first of those links is of, as a report names it.</summary>
+    public int? LeadingPart { get; private set; }
+
+    /// <summary>
+    /// Tells whether a link made internal, written, leads to the destination of the document written whose key is
+    /// <paramref name="key"/>, and gives the part the first is of, as a report names it.
+    /// </summary>
+    public bool LeadsTo(PdfString key, out int? part)
+    {
+        var name = _named.Count > 0 ? _named.GetValueOrDefault(NameKeys.TextOf(DestinationMap.Key(key))) : null;
+        part = name?.LeadingPart;
+        return name is { IsLed: true };
+    }
 
     /// <summary>Gives the destination whose key is <paramref name="key"/>, <paramref name="shared"/> where a part's map holds it for every link.</summary>
     private Name NameOf(PdfString key, bool shared)
@@ -105,8 +115,18 @@ internal sealed class PieceLinks
     /// <summary>A named destination a link of another part named.</summary>
     internal sealed class Name
     {
-        /// <summary>Gets or sets a value indicating whether a link that leads to it was written.</summary>
-        public bool IsLed { get; set; }
+        /// <summary>Gets a value indicating whether a link that leads to it was written.</summary>
+        public bool IsLed { get; private set; }
+
+        /// <summary>Gets the part the first of those links is of, as a report names it.</summary>
+        public int? LeadingPart { get; private set; }
+
+        /// <summary>Records a link of <paramref name="part"/> that leads to it, written.</summary>
+        public void Lead(int? part)
+        {
+            LeadingPart = IsLed ? LeadingPart : part;
+            IsLed = true;
+        }
     }
 
     /// <summary>Gives what an action that opens <paramref name="landing"/>'s file did, after what holds it, for a report, and its code.</summary>
@@ -191,7 +211,8 @@ internal sealed class PieceLinks
     /// <param name="map">Where the part's own destinations land, whose chains of references the links are read through.</param>
     /// <param name="names">The names the part answers to.</param>
     /// <param name="onServer">Whether the part's relative addresses are of a server's.</param>
-    internal sealed class View(PieceLinks links, DestinationMap map, IReadOnlyList<string> names, bool onServer)
+    /// <param name="part">The part, as a report names it.</param>
+    internal sealed class View(PieceLinks links, DestinationMap map, IReadOnlyList<string> names, bool onServer, int? part)
     {
         private static readonly PdfName D = PdfName.Get("D");
         private static readonly PdfName F = PdfName.Get("F");
@@ -288,10 +309,11 @@ internal sealed class PieceLinks
             // Its /SD, an element of the other file, goes with the keys that open it: PDF/UA-2 asks for one.
             if (landing.Name is { } name)
             {
-                name.IsLed = true;
+                name.Lead(part);
             }
             else
             {
+                links.LeadingPart = links.LeadsToPage ? links.LeadingPart : part;
                 links.LeadsToPage = true;
             }
 

@@ -14,6 +14,7 @@ public partial class StructureMergeTests
 {
     private static readonly PdfName C = PdfName.Get("C");
     private static readonly PdfName K = PdfName.Get("K");
+    private static readonly PdfName NS = PdfName.Get("NS");
     private static readonly PdfName RoleMap = PdfName.Get("RoleMap");
     private static readonly PdfName P = PdfName.Get("P");
     private static readonly PdfName Pg = PdfName.Get("Pg");
@@ -98,6 +99,60 @@ public partial class StructureMergeTests
         }
 
         result.Report.Entries.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(PdfStructurePolicy.Nest)]
+    [InlineData(PdfStructurePolicy.Keep)]
+    public void The_elements_a_merge_adds_to_a_document_in_PDF_2_0_are_in_that_version_s_namespace(PdfStructurePolicy policy)
+    {
+        using var first = new PdfReader().Open(PdfUA2Document.Build());
+        using var second = new PdfReader().Open(PdfUA2Document.Build());
+
+        var (result, merged) = Merge(policy, new(first, [0, 1]), new(second, [0, 1]));
+
+        using (merged)
+        {
+            merged.Version.ToString().Should().Be("2.0");
+            var root = Root(merged);
+            var document = Resolve(root.GetRaw(K));
+            document.GetName(S)!.Value.Should().Be("Document");
+            var space = Ref(document.GetRaw(NS));
+            merged.GetObject(space).Should().BeOfType<PdfDictionary>().Which.Should().Match<PdfDictionary>(
+                named => named.GetName(PdfName.Type)!.Value == "Namespace" && named.GetText(NS) == "http://iso.org/pdf2/ssn");
+            root.GetArray(PdfName.Get("Namespaces"))!.Select(Ref).Should().HaveCount(3, "one is each part's own").And.OnlyHaveUniqueItems().And.Contain(space);
+            var kids = document.GetArray(K)!;
+            kids.Count.Should().Be(2);
+
+            for (var p = 0; p < kids.Count; p++)
+            {
+                var kid = (PdfDictionary)kids.Resolved(p);
+                kid.GetName(S)!.Value.Should().Be(policy == PdfStructurePolicy.Nest ? "Part" : "Document");
+                (Ref(kid.GetRaw(NS)) == space).Should().Be(policy == PdfStructurePolicy.Nest, "a part's own element keeps the namespace it names");
+            }
+        }
+
+        result.Report.Entries.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(PdfOutputVersion.Pdf17)]
+    [InlineData(PdfOutputVersion.Pdf20)]
+    public void The_elements_a_merge_adds_name_a_namespace_only_where_the_version_written_has_them(PdfOutputVersion version)
+    {
+        using var first = Tagged("en");
+        using var second = Tagged("en");
+        var output = new MemoryStream();
+
+        _ = PageAssemblyWriter.Write([new(first, [0, 1]), new(second, [0, 1])], output, new PdfSaveOptions { Version = version }, default, new AssemblySettings());
+
+        using var merged = new PdfReader().Open(output.ToArray());
+        var root = Root(merged);
+        var document = Resolve(root.GetRaw(K));
+        var named = version == PdfOutputVersion.Pdf20;
+        document.ContainsKey(NS).Should().Be(named);
+        ((PdfDictionary)document.GetArray(K)!.Resolved(0)).ContainsKey(NS).Should().Be(named);
+        root.ContainsKey(PdfName.Get("Namespaces")).Should().Be(named);
     }
 
     [Fact]
