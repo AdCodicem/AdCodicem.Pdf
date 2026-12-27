@@ -257,7 +257,7 @@ jobs:
         timeout-minutes: 5
         run: |
           docker pull alpine:3.21
-          docker pull verapdf/cli:v1.30.4@sha256:33c75662a7e35b4984b1debb67b6be92aaa7831137d3b78f555f67662f8e2733
+          docker pull verapdf/cli:v1.30.4@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88
 
       # These run the independent referees — qpdf, poppler, MuPDF, pikepdf, pyHanko, veraPDF — inside containers, so
       # the same versions answer here and on a developer's machine (docs/corpus.md, The referees). Docker is present on
