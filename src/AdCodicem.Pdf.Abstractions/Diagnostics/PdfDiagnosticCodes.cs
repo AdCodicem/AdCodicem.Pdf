@@ -93,4 +93,6 @@ internal static class PdfDiagnosticCodes
     internal const string FontProgramGlyphMalformed = "font-program.glyph-malformed";
     internal const string FontProgramCompositeCycle = "font-program.composite-cycle";
     internal const string FontProgramUnsupported = "font-program.unsupported";
+    internal const string ContentInlineImageEndGuessed = "content.inline-image-end-guessed";
+    internal const string ContentOperandsDropped = "content.operands-dropped";
 }

@@ -23,6 +23,9 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 public sealed record PdfReaderLimits
 {
+    /// <summary><see cref="MaxNestingDepth"/>'s default, which the parser follows and the serializer writes where neither is given another.</summary>
+    internal const int DefaultNestingDepth = 128;
+
     /// <summary>The guards in force when none are supplied.</summary>
     public static PdfReaderLimits Default { get; } = new();
 
@@ -446,7 +449,7 @@ public sealed record PdfReaderLimits
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxNestingDepth));
             field = value;
         }
-    } = 128;
+    } = DefaultNestingDepth;
 
     /// <summary>
     /// Gets how many objects may be loaded while loading another, the first load counted. Defaults to 64: real documents

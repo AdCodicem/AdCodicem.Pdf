@@ -1,4 +1,5 @@
 using System.Reflection;
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
@@ -12,6 +13,9 @@ public class OptionsBuilderCoverageTests
         typeof(PdfDestination),
         typeof(PdfOpenParameters),
         typeof(PdfOutlineItem),
+
+        // What one operator sets, said in an initializer: a value, as a color is.
+        typeof(PdfGraphicsState),
 
         // What a portfolio holds, which a file gives and no caller sets.
         typeof(PdfPortfolioField),

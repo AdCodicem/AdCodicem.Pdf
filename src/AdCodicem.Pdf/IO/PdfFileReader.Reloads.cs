@@ -26,6 +26,9 @@ internal sealed partial class PdfFileReader
     /// </summary>
     internal long ReloadingCost { get; private set; }
 
+    /// <summary>Gets a value indicating whether what is loaded again is counted.</summary>
+    internal bool CountsReloads => _loadedOnce is not null;
+
     /// <summary>Gets how many entries the tables of what was loaded and decoded hold, each of sixty-four numbers in a row.</summary>
     internal int ReloadTables => (_loadedOnce?.Count ?? 0) + (_decodedOnce?.Count ?? 0);
 

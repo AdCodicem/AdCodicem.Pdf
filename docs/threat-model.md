@@ -1064,6 +1064,22 @@ Known gaps:
   the parts read, not what they write: 0.43 MB of 2,000 pages and 2,000 links writes 786 MB in 33 s, and a file under
   2 MB some 11 GB, by extrapolation, before `MaxSplitCatalogEntries` refuses it.
 
+## Content streams
+
+M08 opened it. What a page, a form or a pattern draws is decoded, joined into one sequence (`PdfContentSequence`) and read as
+operators with their operands (`PdfContentReader`), which `PdfContentBalance` counts. No public operation reads content so
+yet: the first is [M09]'s, which appends to received pages. The search for the resources a page uses, public since M07, reads
+the names alone (`PdfContentNames`), and is described with the copy of pages (*Pages and assembly*).
+
+| Threat | Defense | Held by | Fuzzed |
+|---|---|---|---|
+| An array of content that names one stream a million times, or streams that decode to more than memory holds | Each element weighs a fixed cost, what loading objects again took, and, for a stream, its encoded data and what every one of its filters gives, Flate's readings of its data again included, against `MaxContentCheckLength`: none is decoded once the bound is reached. The sequence is cut at `MaxDecodedStreamLength`, each a guard that reports itself or throws under `ThrowOnLimit` | `ContentSequenceTests` | — |
+| Operands without end before an operator, or none after them | 256 are kept, an internal bound no valid content reaches — an operator takes 33 at most —, the rest read and dropped, reported (`content.operands-dropped`) | `ContentReaderTests` | Yes |
+| Containers that nest without end, or lose their end | They are passed over by counting, never recursing, and end at the operator met inside them; one given as an object is parsed under the parser's own depth | `ContentReaderTests` | Yes |
+| An inline image whose length, dimensions or filters lie: data taken for operators, or operators for data | A length, given or computed in checked 64-bit arithmetic, is believed only where an `EI` follows it, past 64 bytes of white space at most; otherwise the data ends at the first `EI` that 15 bytes of text follow — or text up to a string, a comment or a name, where white space comes before the `EI` —, the content searched to its end for one at most once, or, where none is and for ASCII85 or hexadecimal data, at the first between white space or right after the end marker, reported (`content.inline-image-end-guessed`), and without one runs to the end | `ContentReaderTests`, `CorpusContentTests` | Yes |
+| Reading that never ends, or that costs the square of the content | Every read advances past what it took, and looks back at a token at most; an image's end looks at 64 bytes past its length, and at 15 past each `EI` | `ContentReaderTests` | Yes |
+| Faults by the million, each formatted for a dropped report | Each kind is reported once for each content read | `ContentReaderTests` | — |
+
 ## Font programs
 
 `PdfFontProgram` reads one face of a TrueType or OpenType font, alone or in a collection, or a CFF font alone: its directory and its metrics as it is
@@ -1220,7 +1236,7 @@ before it writes code.
 | Revisions; signature coverage: `/ByteRange`, `/Contents` | [M04] | ADR 18 | Iterative walks. The revision history and a revision's view are written (*Revisions*), signature coverage too (*Signatures*). |
 | Copying objects between documents, catalog structures, embedded files, portfolios | [M06], [M07] | ADR 17, 37 | Written for M06 (*Pages and assembly*): copies never follow `/Parent`, `/P` or outline links, with an explicit stack; attachments streamed under the source's guards; a file name from the PDF becomes an output path through `AttachmentsCommand.SafeFileName` (*The command line*). Portfolios unpacked by M07 (*Pages and assembly*), nested 8 deep by default. |
 | Image files as pages: JPEG, JPEG 2000, TIFF, PNG | [M07] | ADR 42 | Written (*Pages and assembly*): container parsers in the core, bounded and fuzzed, under the limits of the assembler's reader options or of the document an image is inserted in. |
-| Content streams: tokenizing, rewriting, interpreting | [M07], [M08], [M15] | ADR 15, 34 | Guards on operations, glyphs and graphics state depth arrive with the interpreter ([M15]). Open: received content rewritten through `PdfContentWriter`, whose state machine throws `InvalidOperationException` on sequences damaged pages hold. |
+| Content streams: rewriting, interpreting | [M09], [M15] | ADR 15, 34 | Reading them is written (*Content streams*). Guards on operations, glyphs and graphics state depth arrive with the interpreter ([M15]). Open: received content rewritten through `PdfContentWriter`, whose state machine throws `InvalidOperationException` on sequences damaged pages hold. |
 | Font programs: WOFF, WOFF2, Type 1, CMaps | [M08] | ADR 11, 34, 43 | The sfnt container, its outlines and CFF are written (*Font programs*). `MaxCharstringOperations` (65,536) joins `PdfReaderLimits` (ADR 34, amended); composite glyphs walked iteratively; WOFF2 sizes checked before allocation; fonts fuzzed nightly. |
 | Barcode payloads, and `barcode:` URLs from template data | [M10], [M12] | ADR 38 | Payloads end in the typed exception or a parse error within a time and allocation budget. |
 | Annotations, rich text (`/RC`), optional content | [M11] | ADR 34, 37 | `/RC` parsed with `XmlReader`, DTDs prohibited; iterative walks with visited sets. |
@@ -1284,6 +1300,7 @@ before it writes code.
 [M05]: milestones/M05.md
 [M06]: milestones/M06.md
 [M07]: milestones/M07.md
+[M09]: milestones/M09.md
 [M10]: milestones/M10.md
 [M11]: milestones/M11.md
 [M14]: milestones/M14.md

@@ -1,12 +1,15 @@
+using System.Text;
+using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.TestSupport;
 
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// The page content's target of the mutation campaign (<see cref="FuzzingTests"/>): whether a page is blank by its content
+/// The page content's targets of the mutation campaign (<see cref="FuzzingTests"/>): whether a page is blank by its content
 /// (<see cref="BlankPages"/>) is told of every mutant the reader opens, its index settled as a split settles it, the same way
-/// twice, inside the same budgets.
+/// twice, inside the same budgets; and content itself, given to its reader (<see cref="PdfContentReader"/>) as it is.
 /// </summary>
 /// <remarks>
 /// The seed is a small document made here, whose content, forms and annotations are not compressed, so that a mutation falls in
@@ -51,6 +54,61 @@ public sealed class FuzzingContentTests
         }
 
         told.Should().OnlyContain(count => count > 0, "mutants reach both answers");
+    }
+
+    [Fact]
+    public void Mutated_content_is_read_to_its_end_the_same_way_twice()
+    {
+        var original = Encoding.Latin1.GetBytes(
+            "q 0.24 0 0 -0.24 0 841.92 cm /P <</MCID 0 /L [(a) <62>]>> BDC BT /F1 9 Tf [(a\\)) -20 <62>] TJ ET EMC Q\n"
+            + "BI /W 2 /H 2 /BPC 8 /CS /G ID abEI EI\nBI /W 1 /H 1 /IM true /F [/AHx] ID 00> EI 4 Tr q");
+        var (images, guessed) = (0, 0);
+
+        for (var seed = 0; seed < FuzzingTests.Iterations * Share; seed++)
+        {
+            var mutated = FuzzingTests.Mutate(original, seed);
+
+            FuzzingTests.Survives(
+                () =>
+                {
+                    var diagnostics = new PdfDiagnostics();
+                    var reader = new PdfContentReader(mutated, diagnostics);
+                    var last = -1;
+
+                    while (reader.Read())
+                    {
+                        if (reader.Position <= last)
+                        {
+                            throw new InvalidOperationException("a read did not advance");
+                        }
+
+                        last = reader.Position;
+
+                        foreach (var operand in reader.Operands)
+                        {
+                            _ = reader.ToObject(operand);
+                        }
+
+                        if (reader.Operator.SequenceEqual("BI"u8))
+                        {
+                            _ = reader.ToDictionary(reader.Image);
+                            images++;
+                            guessed += reader.Image.Guessed ? 1 : 0;
+                        }
+                    }
+
+                    reader.Dispose();
+
+                    if (PdfContentBalance.Of(mutated, new PdfDiagnostics()) != PdfContentBalance.Of(mutated, new PdfDiagnostics()))
+                    {
+                        throw new InvalidOperationException("content is balanced once and not the next time");
+                    }
+                },
+                mutated,
+                $"content, seed {seed}");
+        }
+
+        guessed.Should().BePositive().And.BeLessThan(images, "mutants reach images of both kinds");
     }
 
     private static byte[] Seed()

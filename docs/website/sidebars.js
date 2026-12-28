@@ -115,6 +115,7 @@ const sidebars = {
         'concepts/pages',
         'concepts/merge-fidelity',
         'concepts/links-between-pieces',
+        'concepts/text-and-content-streams',
       ],
     },
   ],

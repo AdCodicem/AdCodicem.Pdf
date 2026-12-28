@@ -68,8 +68,8 @@ internal readonly ref struct PdfToken
     /// <summary>Gets the value of a real token: the double nearest to the decimal written.</summary>
     /// <remarks>
     /// It is an infinity when the number is too large for a double: when it rounds past <see cref="double.MaxValue"/>. A reader of real tokens reports it under
-    /// <see cref="Diagnostics.PdfDiagnosticCode.SyntaxNumberOutOfRange"/> and reads null, as the object parser does; the
-    /// content stream reader M08 plans is to do the same.
+    /// <see cref="Diagnostics.PdfDiagnosticCode.SyntaxNumberOutOfRange"/> and reads null, as the object parser and the
+    /// content reader do.
     /// </remarks>
     public double Real { get; }
 
