@@ -15,7 +15,7 @@ internal static class Adler32
     public const uint Initial = 1;
 
     /// <summary>The modulus of both sums.</summary>
-    private const uint Modulus = 65521;
+    internal const uint Modulus = 65521;
 
     /// <summary>
     /// The most bytes summed between two reductions: the largest n for which 255 n (n + 1) / 2 + (n + 1) (65,521 - 1)

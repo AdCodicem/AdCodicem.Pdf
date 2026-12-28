@@ -604,7 +604,7 @@ public class ResourceUsageTests
     [InlineData(false)]
     public void Looking_for_the_line_ending_that_makes_a_checksum_agree_is_weighed(bool damaged)
     {
-        // Eighty stored line feeds, each a candidate that decodes the megabyte after it again: some 64 decodings for one.
+        // Eighty stored line feeds, whose edits have the megabyte after them read again: some four decodings for one.
         byte[] plain = [.. Enumerable.Repeat((byte)'\n', 80), .. Enumerable.Repeat((byte)' ', 1 << 20), .. "/F1 1 Tf"u8];
         using var encoded = new MemoryStream();
 
@@ -624,7 +624,7 @@ public class ResourceUsageTests
             builder.WithObject(page, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Font << /F1 5 0 R /F2 5 0 R >> >> >>");
         }
 
-        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 20_000_000 } }).Open(builder.BuildClassic(rootNumber: 1));
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 7_000_000 } }).Open(builder.BuildClassic(rootNumber: 1));
 
         using var extracted = Extract(document, out var report);
 
