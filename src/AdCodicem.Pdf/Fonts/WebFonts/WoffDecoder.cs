@@ -25,7 +25,7 @@ internal static class WoffDecoder
         {
             tables[i] = Entry.Read(ref header);
 
-            if (tables[i].Compressed > tables[i].Length || tables[i].Offset > data.Length || tables[i].Compressed > data.Length - tables[i].Offset)
+            if (tables[i].Compressed > tables[i].Length || tables[i].Compressed + (long)tables[i].Offset > data.Length)
             {
                 throw WebFontException.Malformed("has a table that lies outside it");
             }

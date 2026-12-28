@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
@@ -103,6 +104,11 @@ public class WebFontDecoderTests
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(100_000);
         WebFontDecoder.Decode(Woff(("aaaa", new byte[52], null)), 80).Value.Should().BeOfType<SfntData>("header, entry and table take 80 bytes");
         WebFontDecoder.Decode(Woff(("aaaa", new byte[52], null)), 79).Value.Should().BeOfType<WebFontFault>();
+
+        // The first of two tables does not decompress, which is not found out where the second passes the bound.
+        var damaged = Changed(Woff(("aaaa", new byte[52], null), ("bbbb", new byte[52], null)), 84, 0xFF);
+        WebFontDecoder.Decode(damaged, 147).Value.Should().BeOfType<WebFontFault>().Which.Kind.Should().Be(WebFontFaultKind.TooLong);
+        WebFontDecoder.Decode(damaged, 148).Value.Should().BeOfType<WebFontFault>().Which.Kind.Should().Be(WebFontFaultKind.Malformed);
     }
 
     [Fact]
@@ -195,6 +201,7 @@ public class WebFontDecoderTests
     [InlineData(new byte[] { 253, 3, 232 }, 1000)]
     [InlineData(new byte[] { 255, 47 }, 300)]
     [InlineData(new byte[] { 254, 94 }, 600)]
+    [InlineData(new byte[] { 253, 255, 255 }, 65535)]
     public void A_number_takes_one_byte_to_three(byte[] written, int number)
     {
         var glyphs = new Glyphs();
@@ -213,6 +220,7 @@ public class WebFontDecoderTests
         for (var at = 14; points < number; at += 2)
         {
             glyph[at].Should().Be(0x3D);
+            glyph[at + 1].Should().Be((byte)Math.Min(255, number - points - 1), "a flag is repeated as often as it can be");
             points += 1 + glyph[at + 1];
         }
 
@@ -279,6 +287,7 @@ public class WebFontDecoderTests
         Fault(Woff2(new Table("cmap", [1]), new Table("cmap", [2]))).Message.Should().Be("has two tables of one name");
         Fault(Woff2(new Table("loca", [1], Transformed: true))).Message.Should().Be("gives data to a loca table it says is made from glyf");
         Fault([.. file[..49], 0xFF, 0xFF, 0xFF, 0xFF, 0x7F]).Message.Should().Be("holds a length that is not written as one", "it takes more than 32 bits");
+        Fault([.. file[..49], 0x90, 0x80, 0x80, 0x80, 3, .. file[50..]]).Message.Should().Be("holds a length that is not written as one", "it takes one bit more than 32");
     }
 
     [Fact]
@@ -291,6 +300,10 @@ public class WebFontDecoderTests
         Fault(Woff2(MadeLoca)).Message.Should().Be(Alone);
         Fault(Woff2(glyphs, new Table("loca", [0, 0]))).Message.Should().Be(Alone);
         Fault(Woff2(new Table("glyf", [0]), MadeLoca)).Message.Should().Be(Alone);
+
+        // Two fonts of one loca, each with a glyf of its own.
+        Fault(Woff2File(SfntTags.Collection, [glyphs, MadeLoca, glyphs], [0, 1, 0, 0, 2, 2, .. Number(TrueType), 0, 1, 2, .. Number(TrueType), 1, 2]))
+            .Message.Should().Be(Alone);
 
         // Two fonts of one glyf, each with a loca of its own, which one transform does not give.
         Fault(Woff2File(SfntTags.Collection, [glyphs, MadeLoca, MadeLoca], [0, 1, 0, 0, 2, 2, .. Number(TrueType), 0, 1, 2, .. Number(TrueType), 0, 2]))
@@ -324,6 +337,8 @@ public class WebFontDecoderTests
         Broken(glyphs => glyphs.Boxes[0] = 0b0010_0000).Should().Be("has a composite glyph without a box");
         Broken(glyphs => glyphs.Contours[3] = 200).Should().Be(Hidden, "it has more contours than counts of points");
         Broken(glyphs => glyphs.Overlaps = []).Should().Be(Hidden);
+        Broken(glyphs => (glyphs.Count, glyphs.Overlaps) = (64, [0, 0])).Should().Be(Hidden, "the table is 128 bytes long, two for each glyph");
+        Broken(glyphs => (glyphs.Count, glyphs.Overlaps) = (65, [0, 0])).Should().Be("has a transformed glyf table shorter than its glyphs ask for");
         Broken(glyphs => glyphs.Count = 40_000).Should().Be("has a transformed glyf table shorter than its glyphs ask for");
         Broken(glyphs =>
         {
@@ -348,7 +363,10 @@ public class WebFontDecoderTests
         Font(Decode(Woff2(Glyf(Composite(22_000, isLong: true)), MadeLoca)))["loca"].Should().Equal(0, 0, 0, 0, 0, 2, 0x03, 0xAC);
         Font(Decode(Woff2(Glyf(Composite(21_843, isLong: false)), MadeLoca)))["loca"].Should().Equal(0, 0, 0xFF, 0xFE);
 
-        static Glyphs Composite(int components, bool isLong)
+        // 131,072 bytes, whose half is the first number that does not fit.
+        Fault(Woff2(Glyf(Composite(21_843, isLong: false, lastOnWords: true)), MadeLoca)).Message.Should().Be("has more glyph data than its loca table can locate");
+
+        static Glyphs Composite(int components, bool isLong, bool lastOnWords = false)
         {
             var glyphs = new Glyphs { Long = isLong };
             glyphs.Contours.AddRange([0xFF, 0xFF]);
@@ -356,8 +374,10 @@ public class WebFontDecoderTests
 
             for (var i = 1; i <= components; i++)
             {
-                glyphs.Composites.AddRange([0, (byte)(i < components ? 0x20 : 0), 0, 0, 0, 0]);
+                glyphs.Composites.AddRange([0, (byte)(i < components ? 0x20 : lastOnWords ? 1 : 0), 0, 0, 0, 0]);
             }
+
+            glyphs.Composites.AddRange(lastOnWords ? [0, 0] : []);
 
             return glyphs;
         }
@@ -376,6 +396,7 @@ public class WebFontDecoderTests
         Fault(Woff2(Without("head"))).Message.Should().Be(Lacking);
         Fault(Woff2(Without("glyf", "loca"))).Message.Should().Be(Lacking);
         Fault(Woff2([.. Without("glyf", "loca"), new("glyf", Outlines)])).Message.Should().Be(Lacking);
+        Fault(Woff2([.. Without("glyf", "loca"), new("loca", Locations(false))])).Message.Should().Be(Lacking);
         Fault(Woff2([.. Without("maxp"), new("maxp", Maxp(4)[..5])])).Message.Should().Be(Lacking);
         Fault(Woff2([.. Without("hhea"), new("hhea", Hhea(0))])).Message.Should().Be(Wrong);
         Fault(Woff2([.. Without("hhea"), new("hhea", Hhea(5))])).Message.Should().Be(Wrong);
@@ -386,9 +407,65 @@ public class WebFontDecoderTests
         Fault(Woff2([.. Without("glyf", "loca"), new("glyf", Outlines[..29]), new("loca", Locations(false))]))
             .Message.Should().Be("has a glyph that lies outside its glyf table");
 
+        // The last glyph, a header and no more.
+        Table[] headers = [.. Without("glyf", "loca"), new("loca", [0, 0, 0, 0, 0, 0, 0, 0, 0, 5])];
+        Font(Decode(Woff2([.. headers, new("glyf", [0, 0, 0, 7, 0, 0, 0, 0, 0, 0])])))["hmtx"].Should().Equal(1, 0xF4, 0, 0, 2, 0x58, 0, 0, 0, 0, 0, 7);
+        Fault(Woff2([.. headers, new("glyf", [0, 0, 0, 7, 0, 0, 0, 0, 0])])).Message.Should().Be("has a glyph that lies outside its glyf table");
+
         Table[] Without(params string[] tags) => [.. sound.Where(table => !tags.Contains(table.Tag))];
 
         static Table Hmtx(byte flags) => new("hmtx", [flags, 1, 0xF4, 2, 0x58], Transformed: true);
+    }
+
+    [Fact]
+    public void A_font_may_have_an_advance_for_each_of_its_glyphs()
+    {
+        Table[] tables = [Glyf(FourGlyphs(false)), new("head", Head(false)), new("hhea", Hhea(4)), new("hmtx", [3, 0, 1, 0, 2, 0, 3, 0, 4], Transformed: true), MadeLoca, new("maxp", Maxp(4))];
+
+        Font(Decode(Woff2(tables)))["hmtx"].Should().Equal(0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 1, 0, 4, 0, 5);
+    }
+
+    [Fact]
+    public void Glyphs_that_fill_the_memory_rented_have_the_place_after_the_last()
+    {
+        var glyphs = new Glyphs { Boxes = { 0, 0, 0, 0 } };
+        glyphs.Contours.AddRange(new byte[32]);
+
+        Font(Decode(Woff2(Glyf(glyphs), MadeLoca)))["loca"].Should().Equal(new byte[34]);
+    }
+
+    [Fact]
+    public void A_head_too_short_for_the_checksum_of_the_file_leaves_the_table_after_it_as_it_is()
+    {
+        Font(Decode(Woff2(new("head", new byte[8]), new("hhea", [1, 2, 3, 4]))))["hhea"].Should().Equal(1, 2, 3, 4);
+    }
+
+    [Fact]
+    public void A_directory_may_be_as_long_as_the_file_lets_it()
+    {
+        // One byte of Brotli, an empty stream, is left past the one table, and past the one font of no table.
+        byte[] table = [.. "wOF2"u8, .. Number(TrueType), .. new byte[4], 0, 1, .. new byte[6], .. Number(1), .. new byte[24], 8, 0];
+        Font(Decode([.. table, 6]))["cvt "].Should().BeEmpty();
+
+        byte[] collection = [.. table[..4], .. Number(SfntTags.Collection), .. table[8..], 0, 1, 0, 0];
+        Decode([.. collection, 1, 0, .. Number(TrueType), 6]).Value.Should().BeOfType<SfntData>().Which.Bytes.Length.Should().Be(28);
+        Fault([.. collection, 2, 0, .. Number(TrueType), 6]).Message.Should().Be("ends inside its directory of fonts");
+        Fault([.. collection, 1, 2, .. Number(TrueType), 0, 0]).Message.Should().Be(Hidden, "its list is whole, its data is not");
+        Fault([.. collection, 1, 3, .. Number(TrueType), 0, 0]).Message.Should().Be("ends inside its directory of fonts");
+    }
+
+    [Theory]
+    [InlineData(200, 0)]
+    [InlineData(60, 41)]
+    public void The_stored_lengths_are_summed_against_the_longest_taken_as_the_directory_is_read(byte first, byte second)
+    {
+        // A table past the bound is refused before the next entry, whose transform does not exist, is read.
+        byte[] entries = [8, .. first < 128 ? [first] : new byte[] { 0x81, (byte)(first - 128) }, 9, second, 0x40, 0];
+        byte[] file = [.. "wOF2"u8, .. Number(TrueType), .. new byte[4], 0, 3, .. new byte[34], .. entries, 0];
+
+        WebFontDecoder.Decode(file, 100).Value.Should().BeOfType<WebFontFault>().Which.Kind.Should().Be(WebFontFaultKind.TooLong);
+        WebFontDecoder.Decode(file, first + second).Value.Should().BeOfType<WebFontFault>().Which.Kind.Should().Be(WebFontFaultKind.Malformed);
+        WebFontDecoder.Decode(file, first + second - 1).Value.Should().BeOfType<WebFontFault>().Which.Kind.Should().Be(WebFontFaultKind.TooLong);
     }
 
     [Fact]
@@ -413,6 +490,26 @@ public class WebFontDecoderTests
         WebFontDecoder.Decode(file, 9_623).Value.Should().BeOfType<WebFontFault>().Which.Kind.Should().Be(WebFontFaultKind.TooLong);
         WebFontDecoder.Decode(file, 9_624).Value.Should().Be(new WebFontFault(WebFontFaultKind.TooLong, "decodes to more than 9624 bytes"), "the collection's own header is counted later");
         WebFontDecoder.Decode(file, 20_000).Value.Should().Be(new WebFontFault(WebFontFaultKind.Malformed, "has two tables of one name"));
+
+        // The second list names a table that is not there, which only a list that is read says.
+        font[^1] = 1;
+        file = Woff2File(SfntTags.Collection, [new("cmap", [1])], [0, 1, 0, 0, 2, .. font[..^1], 0, .. font]);
+        WebFontDecoder.Decode(file, 9_623).Value.Should().BeOfType<WebFontFault>().Which.Kind.Should().Be(WebFontFaultKind.TooLong);
+        WebFontDecoder.Decode(file, 9_624).Value.Should().BeOfType<WebFontFault>().Which.Kind.Should().Be(WebFontFaultKind.Malformed);
+    }
+
+    [Fact]
+    public void Memory_used_before_leaves_nothing_in_a_font()
+    {
+        byte[] file = Woff2File(SfntTags.Collection, [new("cmap", [1])], [0, 2, 0, 0, 1, 1, .. Number(TrueType), 0]);
+        var expected = Decode(file).Value.Should().BeOfType<SfntData>().Which.Bytes.ToArray();
+        expected[16..28].Should().AllBeEquivalentTo((byte)0, "the collection says it has no signature");
+
+        var rented = ArrayPool<byte>.Shared.Rent(4096);
+        rented.AsSpan().Fill(0xFF);
+        ArrayPool<byte>.Shared.Return(rented);
+
+        Decode(file).Value.Should().BeOfType<SfntData>().Which.Bytes.ToArray().Should().Equal(expected);
     }
 
     [Fact]

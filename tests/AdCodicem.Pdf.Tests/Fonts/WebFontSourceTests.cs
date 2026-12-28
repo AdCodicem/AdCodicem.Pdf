@@ -75,6 +75,15 @@ public class WebFontSourceTests
     }
 
     [Fact]
+    public void A_source_of_a_signature_alone_is_a_web_font_cut_short()
+    {
+        using var source = PdfFileSource.FromMemory("wOFF"u8.ToArray());
+
+        FluentActions.Invoking(() => WebFontSource.Open(source, PdfLimitGuard.Default, new PdfDiagnostics())).Should().Throw<PdfFontFormatException>()
+            .WithMessage("The web font ends before the data it announces.");
+    }
+
+    [Fact]
     public void A_web_font_the_runtime_cannot_decompress_is_reported()
     {
         var diagnostics = new PdfDiagnostics();
