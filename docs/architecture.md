@@ -70,10 +70,14 @@ IO/           PdfLexer (tokens), PdfObjectParser (objects), Filters/ (Flate with
               PdfWriter (forward-only output).
 Documents/    IPdfReader and PdfReader (open), PdfDocument (save), PdfReaderOptions and PdfReaderLimits, PdfPage,
               PdfPageCollection, attribute inheritance, cross-document deep copy, assembly; PdfResourceUsage, which
-              finds the resources a page copied uses by the names its content writes, reading no operator (M07).
+              finds the resources a page copied uses by the names its content may be read to hold (M07).
 Fonts/        TrueType and OpenType parsing, metrics, subsetting, Type0/CIDFontType2 embedding,
               the ToUnicode CMap, the font registry and family resolution.
-Content/      Content stream writing; the content stream interpreter used by extraction (M15).
+Content/      PdfContentWriter, whose state machine lets through only what reads back as it was said, PdfFormWriter and
+              the resource scope that names what they draw (M08), in the abstractions, since a page's writer hands one
+              out. Internal, in the core: PdfContentReader, operators and operands over a page's streams joined into
+              one sequence (PdfContentSequence); PdfContentBalance, what that sequence leaves open or takes from before
+              it; PdfContentNames, every name any reader may find in it. The interpreter of extraction (M15).
 Structure/    The logical structure tree (tagged PDF), marked content, the parent tree.
 Security/     RC4 and AES decryption and encryption, permissions; MD5, RC4 and AES managed wherever
               the platform lacks them, browser WebAssembly first (ADR 41).
@@ -203,7 +207,8 @@ separate types, separate severity scales, and vocabularies that never share a co
 The writer only ever moves forward: it alone knows byte offsets. As built in M03:
 
 - **`PdfObjectSerializer`** writes every COS type into an `IBufferWriter<byte>` as the reader's parser reads it back,
-  allocating nothing, and refuses what no file holds (`PdfWriteException`).
+  allocating nothing, and refuses what no file holds (`PdfWriteException`). It lies in the abstractions, for the content
+  writer's operands.
 - **`PdfWriter`**, internal, writes a file forward only through one pooled 64 KB output buffer: the header and its binary
   marker, objects under numbers **reserved ahead** — so that an object refers to one not written yet —, streams of known
   length copied as they are encoded, or compressed on the fly behind an **indirect `/Length`** written after them, object

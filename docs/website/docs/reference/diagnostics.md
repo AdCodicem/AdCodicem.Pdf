@@ -213,6 +213,16 @@ refused, with `PdfFontFormatException`.
 | `font-program.composite-cycle` | A composite glyph is a part of itself, through the glyphs it is made of: it is not followed there. Warning, once a font ([`FontProgramCompositeCycle`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_FontProgramCompositeCycle)) |
 | `font-program.unsupported` | The font holds what the library does not read: outlines in a `CFF2` table, bitmaps alone, characters mapped in a format of `cmap` other than 0, 2, 4, 6, 12, 13 and 14, or in East Asian encodings alone; or it is variable, and used at its default instance. Warning ([`FontProgramUnsupported`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_FontProgramUnsupported)) |
 
+### Codes the content of a page reports
+
+They come from reading what a page or a form draws, which no public operation does yet: they are documented ahead of those that
+will.
+
+| Code | Meaning |
+|---|---|
+| `content.inline-image-end-guessed` | An inline image does not say how long its data is, or not truthfully, and the data is encoded or in a color space the image does not give: it was taken to end at the first `EI` that text follows, as operators are, or, where none is and for ASCII85 or hexadecimal data, at the first between white space or right after the marker that ends such data, which bytes of the data may be. Warning, once for each content read ([`ContentInlineImageEndGuessed`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_ContentInlineImageEndGuessed)) |
+| `content.operands-dropped` | An operator is given more than 256 operands, where none takes more than 33: those past them are dropped. Warning, once for each content read ([`ContentOperandsDropped`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_ContentOperandsDropped)) |
+
 ### Codes a save reports
 
 A save reports in its own diagnostics, `PdfSaveResult.Diagnostics`, never in the document's: what it changed of the

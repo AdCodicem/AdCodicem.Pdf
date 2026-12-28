@@ -813,7 +813,9 @@
               "attachment.related-files-ignored",
               "attachment.tree-entries-ignored",
               "names.tree-entries-ignored",
-              "outline.items-ignored"
+              "outline.items-ignored",
+              "content.inline-image-end-guessed",
+              "content.operands-dropped"
             ]
           },
           "uniqueItems": true

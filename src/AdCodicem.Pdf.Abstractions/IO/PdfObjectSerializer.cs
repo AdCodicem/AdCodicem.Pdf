@@ -47,7 +47,7 @@ internal sealed class PdfObjectSerializer
     /// nests without end, and comes back to the set within as many containers as its loop holds. Below it, the objects
     /// written pay nothing for the check, and a loop under the default bound meets the bound first.
     /// </summary>
-    private const int CheckedFromDepth = PdfObjectParser.DefaultMaxDepth;
+    private const int CheckedFromDepth = Documents.PdfReaderLimits.DefaultNestingDepth;
 
     /// <summary>A literal string's bytes that are written escaped: a parenthesis, a backslash and a carriage return.</summary>
     private static readonly SearchValues<byte> LiteralEscaped = SearchValues.Create("()\\\r"u8);
@@ -67,7 +67,7 @@ internal sealed class PdfObjectSerializer
     /// <param name="maxDepth">
     /// How deeply containers may nest, the parser's bound: the document's <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>.
     /// </param>
-    public PdfObjectSerializer(int maxDepth = PdfObjectParser.DefaultMaxDepth)
+    public PdfObjectSerializer(int maxDepth = Documents.PdfReaderLimits.DefaultNestingDepth)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDepth);
         MaxDepth = maxDepth;

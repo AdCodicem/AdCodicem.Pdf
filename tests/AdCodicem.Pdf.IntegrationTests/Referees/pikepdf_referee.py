@@ -42,12 +42,19 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
                        remove_unreferenced_resources takes out, and how many it leaves
     remote-links PATH... for each document, every link annotation whose action opens another file: its page, the file and
                        the name it opens there; the page each name of the document's own name tree opens; and the problems
+    content PATH... [--page N]
+                       for each document, for each page, what parse_content_stream reads its content as: how many
+                       operations, a digest of them written one a line (_operation_lines), and what a walk of them leaves
+                       open; or why pikepdf cannot parse it. With --page, that page's lines themselves, and its content
+                       as qpdf decodes it, in base 64
 """
 
+import base64
 import hashlib
-
 import json
 import os
+import re
+import struct
 import sys
 import tempfile
 
@@ -60,6 +67,10 @@ pikepdf.set_object_conversion_mode("explicit")
 # The trailer entries that make the document's graph: /Size, /Prev, /XRefStm and /ID describe the file a writer made,
 # and a cross-reference stream's own entries (/Type, /W, /Index, /Filter, /Length) come along in qpdf's trailer.
 GRAPH_ROOTS = ("/Root", "/Info", "/Encrypt")
+
+
+# What ISO 32000-2, 7.2.3 names white space.
+WHITE_SPACE = b"\0\t\n\f\r "
 
 
 def is_null(value):
@@ -792,6 +803,106 @@ def remote_links(paths):
     return {"documents": [_remote_links_of(path) for path in paths]}
 
 
+def _bits(value):
+    """A number's bits as a double's, which nothing rounds nor formats."""
+    return struct.pack(">d", float(value)).hex()
+
+
+def _name(written):
+    """A name as qpdf writes it, its bytes in hexadecimal: text would not tell a byte from the UTF-8 it may spell."""
+    return "/" + re.sub(rb"#([0-9a-fA-F]{2})", lambda escape: bytes([int(escape[1], 16)]), written[1:]).hex()
+
+
+def _key(key):
+    """A dictionary's key: pikepdf gives its bytes as UTF-8, each one that is none a surrogate."""
+    return "/" + key[1:].encode("utf-8", "surrogateescape").hex()
+
+
+def _operand(value):
+    """An operand, in a notation of its own the library's test writes the same: kind, then value."""
+    if value is None or value is True or value is False:
+        return {None: "null", True: "true", False: "false"}[value]
+    kind = value._type_code
+    if kind == pikepdf.ObjectType.null:
+        return "null"
+    if kind == pikepdf.ObjectType.boolean:
+        return "true" if bool(value) else "false"
+    if kind in (pikepdf.ObjectType.integer, pikepdf.ObjectType.real):
+        return "n" + _bits(value)
+    if kind == pikepdf.ObjectType.name_:
+        return _name(value.unparse())
+    if kind == pikepdf.ObjectType.string:
+        return "s" + bytes(value).hex()
+    if kind == pikepdf.ObjectType.array:
+        return "[" + " ".join(_operand(item) for item in value) + "]"
+    if kind == pikepdf.ObjectType.dictionary:
+        return "<" + " ".join(sorted(_key(key) + " " + _operand(item) for key, item in value.items() if not is_null(item))) + ">"
+    raise ValueError(f"an operand of type {kind}")
+
+
+def _operation_lines(page):
+    """A page's operations, one a line: its operands, then its operator; an inline image's entries and data, then BI."""
+    for instruction in pikepdf.parse_content_stream(page):
+        if isinstance(instruction, pikepdf.ContentStreamInlineImage):
+            image = instruction.iimage
+            # qpdf counts the white space before EI in the data, whatever the image says of its length.
+            entries = _operand(image.obj).replace("/" + b"L".hex() + " ", "/" + b"Length".hex() + " ")
+            yield f"{entries} {image._data._inline_image_raw_bytes().rstrip(WHITE_SPACE).hex()} BI"
+        else:
+            yield " ".join([*(_operand(operand) for operand in instruction.operands), str(instruction.operator)])
+
+
+def _balance(lines):
+    """What the operations leave open, walked: the restores and marked-content ends nothing of them answers, the saves and
+    marked contents left open, whether the end lies in a text object, and whether a cm outside every save transforms the rest."""
+    restores = saves = ends = marks = 0
+    in_text = transforms = False
+    for line in lines:
+        operator = line.rsplit(" ", 1)[-1]
+        if operator == "q":
+            saves += 1
+        elif operator == "Q":
+            saves, restores = (saves - 1, restores) if saves else (0, restores + 1)
+        elif operator == "cm":
+            transforms = transforms or saves == 0
+        elif operator in ("BT", "ET"):
+            in_text = operator == "BT"
+        elif operator in ("BMC", "BDC"):
+            marks += 1
+        elif operator == "EMC":
+            marks, ends = (marks - 1, ends) if marks else (0, ends + 1)
+    return [restores, saves, int(in_text), ends, marks, int(transforms)]
+
+
+def _content_of(path):
+    try:
+        with pikepdf.open(path) as pdf:
+            answers = []
+            for page in pdf.pages:
+                try:
+                    lines = list(_operation_lines(page))
+                except Exception as error:  # pylint: disable=broad-except
+                    answers.append({"refused": f"{type(error).__name__}: {error}"})
+                    continue
+                digest = hashlib.sha256("\n".join(lines).encode("latin-1", "backslashreplace")).hexdigest()
+                answers.append({"operations": len(lines), "digest": digest, "balance": _balance(lines)})
+            return {"pages": answers}
+    except (pikepdf.PdfError, pikepdf.PasswordError) as error:
+        return {"refused": str(error)}
+
+
+def content(arguments):
+    """What pikepdf reads the content of each page as, or, with --page N, the operations of that page."""
+    if "--page" in arguments:
+        with pikepdf.open(arguments[0]) as pdf:
+            page = pdf.pages[int(arguments[2])]
+            contents = page.obj.Contents
+            streams = contents if isinstance(contents, pikepdf.Array) else [contents]
+            data = b"\n".join(stream.read_bytes() for stream in streams)
+            return {"lines": list(_operation_lines(page)), "data": base64.b64encode(data).decode("ascii")}
+    return {"documents": [_content_of(path) for path in arguments]}
+
+
 def main(arguments):
     command = arguments[0]
     if command == "isomorphic":
@@ -826,6 +937,8 @@ def main(arguments):
         answer = unreferenced(arguments[1:])
     elif command == "remote-links":
         answer = remote_links(arguments[1:])
+    elif command == "content":
+        answer = content(arguments[1:])
     else:
         raise SystemExit(f"unknown command {command}")
     json.dump(answer, sys.stdout)
