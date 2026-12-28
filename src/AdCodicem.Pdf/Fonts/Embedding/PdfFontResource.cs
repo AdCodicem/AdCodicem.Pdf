@@ -52,7 +52,7 @@ internal sealed class PdfFontResource
     public void Write(PdfWriter writer, PdfObjectId id, bool compressed, bool listsGlyphs)
     {
         var subset = _subsetter.Finish();
-        
+
         // The tag says that a program is a subset (ISO 32000-1, 9.6.4), which one that holds the whole face is not.
         var name = PdfName.Get(_face.Permissions.AllowsSubsetting ? $"{subset.Tag}+{NameOf(_face)}" : NameOf(_face));
         var (descendant, descriptor, characters, file) = (writer.Reserve(), writer.Reserve(), writer.Reserve(), writer.Reserve());

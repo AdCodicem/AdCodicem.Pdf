@@ -18,4 +18,8 @@ They are under the SIL Open Font License 1.1, whose text and the fonts' copyrigh
 first lines say how to run it. Neither Noto font has a reserved name, so a subset may keep it; STIX's terms ask that a
 modified copy change its name, so it is used unmodified.
 
+[`build/shape_runs.py`](build/shape_runs.py) makes `shaped-runs.json`: the glyphs HarfBuzz gives for a few texts with these fonts, each font named with
+its checksum. The library draws such glyphs and shapes none; the runs are committed so that no test project takes a native
+dependency.
+
 [`build/build_web_fonts.py`](build/build_web_fonts.py) makes the web fonts from the files beside it, with fontTools and Google's `woff2_compress`.

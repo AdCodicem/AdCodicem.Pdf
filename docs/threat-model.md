@@ -1099,6 +1099,12 @@ options, the styles and the content are the application's own.
 
 `SimpleTextTests` holds these, over any string by a property.
 
+`DrawGlyphs` takes a run a shaper made of such a text (`PdfGlyphRun`). The run refuses a glyph its face lacks, a cluster outside its text
+and clusters that go both ways, so that drawing it reads nothing outside either; a place too far for a number of a file is refused before
+anything is written (`GlyphRunText.RefuseOutOfReach`). A text past the 256 UTF-16 units a code maps to at most (`UnicodeMap.MaxLength`) is said once beside its
+glyphs, so that glyphs of a long cluster do not each repeat it, and a face whose font is full goes on in another (`EmbeddedFace`).
+`GlyphRunTests` and `PdfFontResourceTests` hold these.
+
 ## Font programs
 
 `PdfFontProgram` reads one face of a TrueType or OpenType font, alone or in a collection, or a CFF font alone: its directory and its metrics as it is

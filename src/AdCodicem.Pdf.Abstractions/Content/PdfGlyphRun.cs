@@ -13,7 +13,7 @@ public sealed class PdfGlyphRun
     private readonly PdfGlyph[] _glyphs;
 
     /// <summary>Creates a run.</summary>
-    /// <param name="face">The face the glyphs are of.</param>
+    /// <param name="face">The face the glyphs are of, one of those the document was given.</param>
     /// <param name="text">The text they draw, which is what a reader of the document extracts.</param>
     /// <param name="glyphs">The glyphs, from left to right, their clusters all ascending or all descending, as a shaper gives them.</param>
     /// <exception cref="ArgumentNullException"><paramref name="face"/> or <paramref name="text"/> is null.</exception>
