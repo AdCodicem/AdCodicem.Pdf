@@ -7,6 +7,17 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-28 — M08: web fonts, and a memory test that depended on its neighbors
+
+- **WOFF 1.0 and WOFF 2.0** ([#1248]) are decoded whole in memory, under `MaxFontLength`, then read as any font; one that is longer, or
+  decodes to more, is refused, since it gives nothing until it is decoded whole. The lengths the format calls `totalSfntSize` and
+  `origLength` are hints and are not read, where the milestone file checked them. What comes out is what fontTools and Google's
+  `woff2` give, a collection's `checksumAdjustment` apart, left at 0.
+- **Filed**: [#1266], under M23, no test holds what is rented past a gigabyte, which takes a font of that size.
+- **`main` failed once** on the search for a line ending ([#810]), 85 KB allocated for a budget of 64. The search rents its arrays, and the
+  tests beside it had taken all those of 64 KB the shared pool had, so it was given a new one. The budget has room for the
+  arrays of 32 and 64 KB now, and still refuses a hundred bytes an edit, which a change made on purpose confirmed.
+
 ## 2026-12-28 — M08's first slices: font programs, content streams, and the resumable inflater
 
 - **Font programs** ([#1240], [#1241]): one internal parser for TrueType, OpenType, collections and the bare CFF a PDF embeds. Its
@@ -7171,6 +7182,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1240]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1240
 [#1241]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1241
 [#1242]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1242
+[#1248]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1248
 [#1254]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1254
 [#1255]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1255
 [#1256]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1256
@@ -7178,3 +7190,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1259]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1259
 [#1262]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1262
 [#1265]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1265
+[#1266]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1266

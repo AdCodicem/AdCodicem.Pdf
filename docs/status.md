@@ -15,13 +15,15 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   adversarial review [#1252] last, beside the debts filed under it, [#34], which slice 10 closes, and [#810], and the
   `help wanted` that moved to it with M07's closing. Parallel sessions write them, as M07's.
   - **In** (2026-12-28): the tables, metrics and character maps of TrueType and OpenType fonts ([#1240]), their outlines, `glyf`
-    and CFF ([#1241]), content streams written, read as operators and checked for balance ([#1242]), and the resumable inflater
-    that repairs a Flate checksum wherever the changed line ending lies ([#810]). Nothing generates a document yet.
-  - **Under way**: generation and the standard 14 fonts ([#1243]), the subsetters ([#1244], [#1245]), WOFF and WOFF2 ([#1248]),
-    `adpdf fonts` ([#1250]). Then embedding ([#1246]), the registry ([#1247]), which also pays [#1254] and [#1255], the
-    Liberation set ([#1249]) and the budgets ([#1251]).
+    and CFF ([#1241]), content streams written, read as operators and checked for balance ([#1242]), WOFF 1.0 and WOFF 2.0
+    decoded into them ([#1248]), and the resumable inflater that repairs a Flate checksum wherever the changed line ending lies
+    ([#810]). Nothing generates a document yet.
+  - **Under way**: generation and the standard 14 fonts ([#1243]), the subsetters ([#1244], [#1245]) and `adpdf fonts`
+    ([#1250]). Then embedding ([#1246]), the registry ([#1247]), which also pays [#1254] and [#1255], the Liberation set
+    ([#1249]) and the budgets ([#1251]).
   - **Measured**: a font opens in 0.67 µs; a character is mapped and measured in 15 ns; a glyph's box takes 60 ns (`glyf`) and
-    446 ns (CFF); an operator takes 24.5 ns to write and 64.7 ns to read. Each but the opening allocates nothing.
+    446 ns (CFF); an operator takes 24.5 ns to write and 64.7 ns to read. Each but the opening allocates nothing. A Latin web font
+    is decoded in 192 µs (WOFF 1.0) and 668 µs (WOFF 2.0).
 - **Last milestone closed**: **M07 — Case-file completion** (`docs/milestones/M07.md`), on 2026-12-24: its exit criteria ticked,
   the remote rows on `Remote corpus` run 272, green on the closing branch at `bd1dd72c`, with all 251 remote documents, and
   every issue filed under the [M07 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/8) closed. It opened on
