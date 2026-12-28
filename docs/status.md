@@ -8,9 +8,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: M08 — Fonts, text and content streams (`docs/milestones/M08.md`), next by the roadmap's order, not
-  started: its slices open as issues when it starts, beside the debts filed under it, [#34] and [#810], and the
-  `help wanted` that moved to it with M07's closing.
+- **Current milestone**: M08 — Fonts, text and content streams (`docs/milestones/M08.md`), opened on 2026-12-28. The maintainer
+  settled its public API that day (ADR 72): generation in sequence through `IPdfGenerator`, a font registry that is a service,
+  five font value objects, the reader of content streams internal, and the Liberation set shipped as the release's own files
+  compressed with Brotli, in place of WOFF2 (ADR 73, to come with its slice). Its slices are issues [#1240] to [#1251], the
+  adversarial review [#1252] last, beside the debts filed under it, [#34], which slice 10 closes, and [#810], and the
+  `help wanted` that moved to it with M07's closing. No code yet.
 - **Last milestone closed**: **M07 — Case-file completion** (`docs/milestones/M07.md`), on 2026-12-24: its exit criteria ticked,
   the remote rows on `Remote corpus` run 272, green on the closing branch at `bd1dd72c`, with all 251 remote documents, and
   every issue filed under the [M07 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/8) closed. It opened on
@@ -1556,8 +1559,10 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M08 — fonts, text and content streams (`docs/milestones/M08.md`): open its slices as issues, beside [#34], [#810] and the
-`help wanted` already filed under it.
+M08 — fonts, text and content streams (`docs/milestones/M08.md`): its slices run in parallel sessions, as M07's did. First
+the font programs and their subsetting ([#1240], [#1241], [#1244], [#1245]), the content streams and the generation ([#1242],
+[#1243]), and the resumable inflater ([#810]), then WOFF ([#1248]) and `adpdf fonts` ([#1250]); once those are in, the
+embedding ([#1246]), the registry ([#1247]), the Liberation set ([#1249]), and the budgets and the site ([#1251]).
 
 M07 — case-file completion (`docs/milestones/M07.md`), closed on 2026-12-24: its slices [#1110] to [#1122]; the debts filed
 under it and found on the way; the adversarial review [#1123] (`docs/reviews/M07.md`) and the twelve issues that followed it.
@@ -2836,3 +2841,16 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1233]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1233
 [#1236]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1236
 [#1237]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1237
+[#1240]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1240
+[#1241]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1241
+[#1242]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1242
+[#1243]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1243
+[#1244]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1244
+[#1245]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1245
+[#1246]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1246
+[#1247]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1247
+[#1248]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1248
+[#1249]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1249
+[#1250]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1250
+[#1251]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1251
+[#1252]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1252

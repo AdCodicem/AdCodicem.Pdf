@@ -1,0 +1,112 @@
+# 72. The text, font and generation API of M08
+
+Date: 2026-12-28
+
+## Status
+
+Accepted on 2026-12-28 by the maintainer, through the questions put when M08 opened, the names included. To be implemented by
+M08's slices. Builds on [ADR 64](0064-every-service-is-an-interface-and-an-implementation.md) (every service is an interface and
+an implementation), [ADR 65](0065-a-value-with-a-rule-of-its-own-is-a-value-object.md) (value objects),
+[ADR 69](0069-every-options-type-has-a-fluent-builder.md) (fluent builders) and
+[ADR 70](0070-an-invalid-state-is-not-written.md) (an invalid state is not written).
+
+## Context
+
+M08's milestone file was written before those four records. It drew a static `PdfDocumentBuilder.Create(output, options)`, a
+`PdfFontRegistryBuilder` that gives a registry with no interface, font families as strings, weights as integers, and a public
+reader of content streams. In the meantime a builder has come to mean what builds an options record (ADR 69), an operation a
+service (ADR 64), and a value with a rule a value object (ADR 65).
+
+M09's stamps, M10's barcodes, M12's engine, M16's fields and M21's conversion all write through what M08 ships, so its shape is
+settled before its slices, which run in parallel sessions, begin.
+
+## Decision
+
+**Generating a document is a service, used in sequence.**
+
+- `IPdfGenerator`, implemented by `PdfGenerator`, is built with a font registry and `PdfGenerationOptions`. `Begin(output)` gives an
+  `IPdfDocumentWriter`; `AddPage(size)` an `IPdfPageWriter`; `Finish()` the `PdfOperationReport`.
+- **Adding a page finishes the one before**, and finishing the document finishes the last: a caller closes nothing. A page that is
+  finished refuses every later call.
+- `AddPageAsync` and `FinishAsync` give the finished page to the stream through its asynchronous writes, for an HTTP response.
+- **What writes forward is a `Writer`**: `IPdfDocumentWriter`, `IPdfPageWriter`, `PdfContentWriter`, `PdfFormWriter` for a form
+  XObject. `Builder` stays for options.
+
+**The font registry is a service of its own**, shared by every service that draws text.
+
+- `IPdfFontRegistry`, implemented by `PdfFontRegistry`, is built with `PdfFontRegistryOptions`, whose builder adds fonts from a
+  path, bytes or a stream, and folders. A collection registers every one of its faces. Nothing is scanned unless `AddFolder` asks.
+- `Measure(text, style)` is the registry's, so that a caller can lay out before it opens a document.
+- It is registered as the other services are, `ConfigureFonts` and `ConfigureGenerator`.
+
+**What names or measures a font is a value object**, in place of a string, an integer or an enumeration:
+
+| Type | Over | Rule | Named values |
+|---|---|---|---|
+| `PdfFontFamily` | `string` | Not blank, no control character; compared without case | `Serif`, `SansSerif`, `Monospace` |
+| `PdfFontWeight` | `int` | 1 to 1000 | The nine of CSS, `Thin` to `Black` |
+| `PdfFontWidth` | `double` | A percentage above 0 | The nine of CSS, `UltraCondensed` to `UltraExpanded` |
+| `PdfStandardFont` | `string` | One of the 14 | The 14, `Helvetica` to `ZapfDingbats` |
+| `PdfScript` | `string` | An ISO 15924 code, four letters | The scripts Unicode's `Script` property names |
+
+A family is written `(PdfFontFamily)"Inter"`: no member takes a string for it. Sizes and coordinates stay `double`.
+
+**Text and color.**
+
+- `PdfTextStyle` is an immutable record with its builder. `PdfColor` is a closed record: `PdfGrayColor`, `PdfRgbColor` and
+  `PdfCmykColor`. `PdfRgbColor`, a structure that bookmarks use, becomes one of its cases.
+- A page draws a line, `DrawText(text, x, y, style)`; a block, `DrawText(text, rectangle, style, b => …)`, wrapped at spaces and
+  aligned, which gives a `PdfTextFit`, the height used and the text left over; and glyphs already shaped, `DrawGlyphs`. Neither
+  hyphenation nor justification: M12's. Coordinates are points from the bottom left corner, as everywhere in the library.
+- `PdfContentWriter` says PDF's operators in words, chained, without an allocation per operator: `Save`, `Transform`,
+  `Rectangle`, `Stroke`, `Fill`, `Clip`, `DrawForm`, `Restore`. A call out of place throws `InvalidOperationException`.
+- **The reader of content streams and the balance analysis stay internal**: M09 and M15, which need them, are in the core.
+
+**Fonts and conformance.**
+
+- **`Helvetica`, `Arial`, `Times` and `Courier` give an embedded face** of the same widths, Liberation, when the caller registered
+  none under that name. A standard 14 font, never embedded, is asked for by `UseStandardFont(PdfStandardFont.Helvetica)`, and the
+  conformance it costs is reported.
+- **A character no face covers is drawn as a visible box**, its text still extractable, and reported by name.
+  `RefuseMissingCharacters` makes the call that would draw it throw instead.
+- **The conformance target stays internal until M13**, whose claim the library can then hold. M08's tests set it, so that what a
+  target changes in the fonts is ready.
+
+The names the maintainer settled:
+
+| Builder | Methods |
+|---|---|
+| Generation | `WritePdf17` / `WritePdf20`, `DescribedBy(i => …)` / `WithoutInformation`, `SetDocumentId` / `DeriveDocumentId`, `Compress` / `StoreUncompressed`, `DrawMissingCharacters` / `RefuseMissingCharacters` |
+| Font registry | `AddFont`, `AddFolder`, `UseForSerif`, `UseForSansSerif`, `UseForMonospace`, `UseForScript`, `EmbedRestrictedFonts` / `RefuseRestrictedFonts`, `Limit(l => …)` / `WithoutLimits`; `AddLiberationFonts` in `AdCodicem.Pdf.Fonts` |
+| Font added (`PdfFontOptions`) | `KnownAs`, `OfWeight`, `OfWidth`, `Upright` / `Italic` / `Oblique`, `AsDescribed` |
+| Text style | `InFamily`, `UseStandardFont`, `OfSize`, `Regular` / `Bold` / `OfWeight`, `Upright` / `Italic` / `Oblique`, `OfWidth`, `Colored`, `SpaceCharactersBy`, `SpaceWordsBy`, `ScaleHorizontallyTo`, `Filled` / `Outlined` / `Invisible`, `SynthesizeStyles` / `RefuseSynthesis`, `InLanguage` |
+| Text block | `AlignLeft` / `AlignCenter` / `AlignRight`, `SpaceLinesBy` |
+| Reader limits | `CapFontLength`, `CapCharstringOperations` |
+
+**`adpdf fonts FILE [--json]`** prints the columns of `pdffonts`, then what our parser made of each embedded program, and ends with
+how many fonts the file has and how many are not embedded.
+
+## Rejected alternatives
+
+- **A document written inside a lambda**: `Finish` could not be forgotten, but a second form would be needed for asynchronous
+  code, and pages would nest.
+- **`Builder` for the writers**, as the milestone file had it: two meanings of one word in one API.
+- **Fonts declared in the generator's options**: M09, M12 and M21 would each declare them again, and read the files again.
+- **A string overload of `InFamily`** beside the value object: two ways to say one thing, as the `int` indexer of pages was
+  (ADR 65).
+- **An RGB color alone**: a black text written in RGB, which printers avoid, and a signature to change later.
+- **A public reader of content streams**: an API to hold for a need no caller has stated. It can be made public when one does.
+- **Drawing scopes as lambdas** in place of `Save` and `Restore`: an allocation wherever the lambda captures.
+- **A standard 14 font for its bare name**: the font that silently voids a PDF/A claim would be one name away.
+- **Refusing a missing character by default**: one emoji in a free text would fail a document.
+- **A public conformance target now**: M08 writes neither the metadata nor the output intent that a claim needs.
+
+## Consequences
+
+- `PdfRgbColor` changes from a structure to a record. No stable release has shipped it (ADR 30).
+- Two services are added, `IPdfGenerator` and `IPdfFontRegistry`. A generator refuses a registry that is not the library's, as a
+  service refuses a document it did not open (ADR 64).
+- Later milestones add to these types: M13 the conformance target and the structure on `IPdfDocumentWriter`, M16 the form fields.
+  Their files, written with the former names, are renamed with this record.
+- The set of fonts itself, its sizes, its license and its package are [M08](../milestones/M08.md)'s slice 10, which records them in
+  ADR 73.

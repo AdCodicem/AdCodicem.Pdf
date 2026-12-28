@@ -7,6 +7,22 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-28 — M08 opened: its public API, ADR 72
+
+- **The milestone file predated ADR 64, 65, 69 and 70**, as M07's had predated ADR 63 and 64: its static `PdfDocumentBuilder`, its
+  registry with no interface and its strings for font families are put in the shape those records ask for, and the later milestones'
+  files follow the new names.
+- **The maintainer chose**: pages added in sequence, each finishing the one before; `Writer` for what writes forward, `Builder`
+  staying for options; a font registry that is a service of its own; a value object for each of a font's family, weight and width, the
+  14 standard fonts and scripts; the reader of content streams internal; `Helvetica` and its like giving an embedded face; a
+  missing character drawn by default and refused on request; `adpdf fonts` with `pdffonts`' columns and our parser's verdict.
+- **The Liberation set is no longer WOFF2**: measured, the twelve faces take 1.66 MB as WOFF2 and 1.95 MB as Brotli over the
+  release's files. The OFL counts a change of format as a modification, which the reserved name forbids, and its FAQ's exception for
+  WOFF asks for unchanged data, where WOFF2 encodes the outlines again. The larger one raises no question.
+- **What the measurement also found**: the set has no ballot box (U+2610, U+2611), which M12 and M17 will need from elsewhere, and
+  its Mono faces no U+202F. Its five widths that are not Helvetica's are Arial's.
+- **Two slices more than the file had**: `adpdf fonts` needs only the parser, so it leaves the slice of the budgets and the site.
+
 ## 2026-12-25 — The elements a merge adds are in PDF 2.0's namespace, as PDF/UA-2 asks ([#1227])
 
 - **The issue's diagnosis was wrong, its measurement right**: the merge writes one `Document` element under the root, as asked.
