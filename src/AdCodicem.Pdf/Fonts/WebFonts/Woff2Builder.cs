@@ -35,7 +35,7 @@ internal sealed class Woff2Builder(ReadOnlyMemory<byte> data, Woff2Table[] table
 
         if (collection is { } version)
         {
-            font.AppendUInt32(SfntTags.Collection);
+            font.AppendUInt32(FontTag.Collection);
             font.AppendUInt32(version);
             font.AppendUInt32((uint)fonts.Length);
             offsets = font.Length;
@@ -63,7 +63,7 @@ internal sealed class Woff2Builder(ReadOnlyMemory<byte> data, Woff2Table[] table
         }
 
         // It is a checksum of the whole file, which a collection's fonts are not held to.
-        if (collection is null && IndexOf(fonts[0].Tables, SfntTags.Head) is >= 0 and var head)
+        if (collection is null && IndexOf(fonts[0].Tables, FontTag.Head) is >= 0 and var head)
         {
             font.WriteAdjustment(_written[head]!.Value.Offset, _written[head]!.Value.Length);
         }
@@ -97,12 +97,12 @@ internal sealed class Woff2Builder(ReadOnlyMemory<byte> data, Woff2Table[] table
                     End(index, start);
                     break;
 
-                case { Tag: SfntTags.Hmtx }:
+                case { Tag: FontTag.Hmtx }:
                     WriteMetrics(own, index);
                     break;
 
                 // In the order of their tags, a font's glyf comes first and gives its loca with it.
-                case { Tag: SfntTags.Glyf } when IndexOf(own, SfntTags.Loca) is >= 0 and var locations && tables[locations].Transformed && _written[locations] is null:
+                case { Tag: FontTag.Glyf } when IndexOf(own, FontTag.Loca) is >= 0 and var locations && tables[locations].Transformed && _written[locations] is null:
                     WriteGlyphs(index, locations);
                     break;
 
@@ -137,8 +137,8 @@ internal sealed class Woff2Builder(ReadOnlyMemory<byte> data, Woff2Table[] table
         const int WithoutProportional = 1;
         const int WithoutMonospaced = 2;
         var reader = new FontDataReader(SourceOf(tables[metrics]));
-        var glyphCount = ReadUInt16(own, SfntTags.Maxp, GlyphCountOffset);
-        var metricCount = ReadUInt16(own, SfntTags.Hhea, MetricCountOffset);
+        var glyphCount = ReadUInt16(own, FontTag.Maxp, GlyphCountOffset);
+        var metricCount = ReadUInt16(own, FontTag.Hhea, MetricCountOffset);
         var flags = reader.ReadByte();
 
         if (flags is 0 or > (WithoutProportional | WithoutMonospaced) || metricCount == 0 || metricCount > glyphCount)
@@ -149,9 +149,9 @@ internal sealed class Woff2Builder(ReadOnlyMemory<byte> data, Woff2Table[] table
         var advances = reader.Read(sizeof(ushort) * (long)metricCount);
         var proportional = (flags & WithoutProportional) == 0 ? reader.Read(sizeof(ushort) * (long)metricCount) : default;
         var monospaced = (flags & WithoutMonospaced) == 0 ? reader.Read(sizeof(ushort) * (long)(glyphCount - metricCount)) : default;
-        var glyphs = IndexOf(own, SfntTags.Glyf);
-        var locations = IndexOf(own, SfntTags.Loca);
-        var isLong = ReadUInt16(own, SfntTags.Head, LocationFormatOffset) != 0;
+        var glyphs = IndexOf(own, FontTag.Glyf);
+        var locations = IndexOf(own, FontTag.Loca);
+        var isLong = ReadUInt16(own, FontTag.Head, LocationFormatOffset) != 0;
 
         if (glyphs < 0 || locations < 0)
         {
@@ -217,7 +217,7 @@ internal sealed class Woff2Builder(ReadOnlyMemory<byte> data, Woff2Table[] table
         var length = font.Length - start;
         var tag = tables[index].Tag;
 
-        if (tag == SfntTags.Head)
+        if (tag == FontTag.Head)
         {
             font.ClearAdjustment(start, length);
         }

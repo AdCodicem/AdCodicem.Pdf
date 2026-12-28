@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
+using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Fonts.WebFonts;
 
 namespace AdCodicem.Pdf.Tests.Fonts;
@@ -252,7 +253,7 @@ public class WebFontDecoderTests
     {
         // Two fonts of a cmap each, and one glyf and loca.
         var bytes = Decode(Woff2File(
-            SfntTags.Collection,
+            FontTag.Collection,
             [new("cmap", [1]), Glyf(FourGlyphs(false)), MadeLoca, new("cmap", [2])],
             [.. Number(version), 2, 3, .. Number(TrueType), 0, 1, 2, 3, .. "OTTO"u8, 3, 1, 2])).Value.Should().BeOfType<SfntData>().Which.Bytes.ToArray();
 
@@ -303,11 +304,11 @@ public class WebFontDecoderTests
         Fault(Woff2(new Table("glyf", [0]), MadeLoca)).Message.Should().Be(Alone);
 
         // Two fonts of one loca, each with a glyf of its own.
-        Fault(Woff2File(SfntTags.Collection, [glyphs, MadeLoca, glyphs], [0, 1, 0, 0, 2, 2, .. Number(TrueType), 0, 1, 2, .. Number(TrueType), 1, 2]))
+        Fault(Woff2File(FontTag.Collection, [glyphs, MadeLoca, glyphs], [0, 1, 0, 0, 2, 2, .. Number(TrueType), 0, 1, 2, .. Number(TrueType), 1, 2]))
             .Message.Should().Be(Alone);
 
         // Two fonts of one glyf, each with a loca of its own, which one transform does not give.
-        Fault(Woff2File(SfntTags.Collection, [glyphs, MadeLoca, MadeLoca], [0, 1, 0, 0, 2, 2, .. Number(TrueType), 0, 1, 2, .. Number(TrueType), 0, 2]))
+        Fault(Woff2File(FontTag.Collection, [glyphs, MadeLoca, MadeLoca], [0, 1, 0, 0, 2, 2, .. Number(TrueType), 0, 1, 2, .. Number(TrueType), 0, 2]))
             .Message.Should().Be(Alone);
     }
 
@@ -318,7 +319,7 @@ public class WebFontDecoderTests
         Collection([0, 1, 0, 0, 253, 0xFF, 0xFF, 1]).Should().Be("ends inside its directory of fonts");
         Collection([0, 1, 0, 0, 1, 253, 0xFF, 0xFF, .. Number(TrueType), 0]).Should().Be("ends inside its directory of fonts");
 
-        static string Collection(byte[] directory) => Fault(Woff2File(SfntTags.Collection, [new("cmap", [1])], directory)).Message;
+        static string Collection(byte[] directory) => Fault(Woff2File(FontTag.Collection, [new("cmap", [1])], directory)).Message;
     }
 
     [Fact]
@@ -448,7 +449,7 @@ public class WebFontDecoderTests
         byte[] table = [.. "wOF2"u8, .. Number(TrueType), .. new byte[4], 0, 1, .. new byte[6], .. Number(1), .. new byte[24], 8, 0];
         Font(Decode([.. table, 6]))["cvt "].Should().BeEmpty();
 
-        byte[] collection = [.. table[..4], .. Number(SfntTags.Collection), .. table[8..], 0, 1, 0, 0];
+        byte[] collection = [.. table[..4], .. Number(FontTag.Collection), .. table[8..], 0, 1, 0, 0];
         Decode([.. collection, 1, 0, .. Number(TrueType), 6]).Value.Should().BeOfType<SfntData>().Which.Bytes.Length.Should().Be(28);
         Fault([.. collection, 2, 0, .. Number(TrueType), 6]).Message.Should().Be("ends inside its directory of fonts");
         Fault([.. collection, 1, 2, .. Number(TrueType), 0, 0]).Message.Should().Be(Hidden, "its list is whole, its data is not");
@@ -486,7 +487,7 @@ public class WebFontDecoderTests
     {
         // Two fonts of 300 tables each: 12 + 300 × 16 bytes of directory a font, for a byte an index. 300 is 255, then 47.
         byte[] font = [255, 47, .. Number(TrueType), .. new byte[300]];
-        var file = Woff2File(SfntTags.Collection, [new("cmap", [1])], [0, 1, 0, 0, 2, .. font, .. font]);
+        var file = Woff2File(FontTag.Collection, [new("cmap", [1])], [0, 1, 0, 0, 2, .. font, .. font]);
 
         WebFontDecoder.Decode(file, 9_623).Value.Should().BeOfType<WebFontFault>().Which.Kind.Should().Be(WebFontFaultKind.TooLong);
         WebFontDecoder.Decode(file, 9_624).Value.Should().Be(new WebFontFault(WebFontFaultKind.TooLong, "decodes to more than 9624 bytes"), "the collection's own header is counted later");
@@ -494,7 +495,7 @@ public class WebFontDecoderTests
 
         // The second list names a table that is not there, which only a list that is read says.
         font[^1] = 1;
-        file = Woff2File(SfntTags.Collection, [new("cmap", [1])], [0, 1, 0, 0, 2, .. font[..^1], 0, .. font]);
+        file = Woff2File(FontTag.Collection, [new("cmap", [1])], [0, 1, 0, 0, 2, .. font[..^1], 0, .. font]);
         WebFontDecoder.Decode(file, 9_623).Value.Should().BeOfType<WebFontFault>().Which.Kind.Should().Be(WebFontFaultKind.TooLong);
         WebFontDecoder.Decode(file, 9_624).Value.Should().BeOfType<WebFontFault>().Which.Kind.Should().Be(WebFontFaultKind.Malformed);
     }
@@ -502,7 +503,7 @@ public class WebFontDecoderTests
     [Fact]
     public void Memory_used_before_leaves_nothing_in_a_font()
     {
-        byte[] file = Woff2File(SfntTags.Collection, [new("cmap", [1])], [0, 2, 0, 0, 1, 1, .. Number(TrueType), 0]);
+        byte[] file = Woff2File(FontTag.Collection, [new("cmap", [1])], [0, 2, 0, 0, 1, 1, .. Number(TrueType), 0]);
         var expected = Decode(file).Value.Should().BeOfType<SfntData>().Which.Bytes.ToArray();
         expected[16..28].Should().AllBeEquivalentTo((byte)0, "the collection says it has no signature");
 
@@ -538,7 +539,7 @@ public class WebFontDecoderTests
         byte[][] files =
         [
             Woff2File(TrueType, tables, [], compress: false),
-            Woff2File(SfntTags.Collection, tables, [0, 1, 0, 0, 2, 6, .. Number(TrueType), 0, 1, 2, 3, 4, 5, 2, .. Number(TrueType), 0, 1], compress: false),
+            Woff2File(FontTag.Collection, tables, [0, 1, 0, 0, 2, 6, .. Number(TrueType), 0, 1, 2, 3, 4, 5, 2, .. Number(TrueType), 0, 1], compress: false),
             Woff(("glyf", new byte[300], null), ("loca", [1, 2, 3], null)),
         ];
         var random = new Random(1248);

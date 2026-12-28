@@ -31,7 +31,7 @@ internal static class Woff2Decoder
         var compressed = reader.ReadUInt32();
         reader.Read(HeaderLength - reader.Position);
         var tables = ReadDirectory(ref reader, count, maxLength, out var length);
-        uint? collection = flavor == SfntTags.Collection ? reader.ReadUInt32() : null;
+        uint? collection = flavor == FontTag.Collection ? reader.ReadUInt32() : null;
         var fonts = collection is null ? [new Woff2Font(flavor, [.. Enumerable.Range(0, count)])] : ReadFonts(ref reader, tables.Length, maxLength);
         var source = reader.Read(compressed);
         var decompressed = ArrayPool<byte>.Shared.Rent(Math.Max(1, length));
@@ -72,10 +72,10 @@ internal static class Woff2Decoder
             var version = flags >> 6;
 
             // Of glyf and loca, 0 is the transform and 3 the table as it is; of every other table, 0 is the table as it is.
-            var outlines = tag is SfntTags.Glyf or SfntTags.Loca;
+            var outlines = tag is FontTag.Glyf or FontTag.Loca;
             var transformed = outlines ? version != 3 : version != 0;
 
-            if (transformed && !(outlines ? version == 0 : tag == SfntTags.Hmtx && version == 1))
+            if (transformed && !(outlines ? version == 0 : tag == FontTag.Hmtx && version == 1))
             {
                 throw WebFontException.Malformed("has a table under a transform that does not exist");
             }
@@ -83,7 +83,7 @@ internal static class Woff2Decoder
             var original = reader.ReadBase128();
             var stored = transformed ? reader.ReadBase128() : original;
 
-            if (transformed && tag == SfntTags.Loca && stored != 0)
+            if (transformed && tag == FontTag.Loca && stored != 0)
             {
                 throw WebFontException.Malformed("gives data to a loca table it says is made from glyf");
             }
