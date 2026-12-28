@@ -10,6 +10,23 @@ internal sealed class FontSet
     /// <summary>The families the fallback goes through, one each time a face names a new one its own; the faces without a family are in none.</summary>
     private readonly List<List<RegisteredFont>> _order = [];
 
+    /// <summary>
+    /// The family of the Liberation fonts that stands for another where no font registered answers to its name: the generic ones, and those
+    /// whose widths it has.
+    /// </summary>
+    private static readonly Dictionary<PdfFontFamily, PdfFontFamily> Substitutes = new()
+    {
+        [PdfFontFamily.SansSerif] = (PdfFontFamily)"Liberation Sans",
+        [(PdfFontFamily)"Arial"] = (PdfFontFamily)"Liberation Sans",
+        [(PdfFontFamily)"Helvetica"] = (PdfFontFamily)"Liberation Sans",
+        [PdfFontFamily.Serif] = (PdfFontFamily)"Liberation Serif",
+        [(PdfFontFamily)"Times"] = (PdfFontFamily)"Liberation Serif",
+        [(PdfFontFamily)"Times New Roman"] = (PdfFontFamily)"Liberation Serif",
+        [PdfFontFamily.Monospace] = (PdfFontFamily)"Liberation Mono",
+        [(PdfFontFamily)"Courier"] = (PdfFontFamily)"Liberation Mono",
+        [(PdfFontFamily)"Courier New"] = (PdfFontFamily)"Liberation Mono",
+    };
+
     /// <summary>The first face of each family, weight, width and slope.</summary>
     private readonly Dictionary<(PdfFontFamily, PdfFontWeight, PdfFontWidth, PdfFontSlope), RegisteredFont> _styles = [];
     private readonly HashSet<PdfFontFamily> _ordered = [];
@@ -71,22 +88,26 @@ internal sealed class FontSet
     /// <summary>Adds the faces of the families <paramref name="name"/> stands for that are registered to <paramref name="families"/>.</summary>
     public void Find(PdfFontFamily name, List<List<RegisteredFont>> families)
     {
-        // A generic family for which the options name none is a name like another, which a font may have been given.
-        if (_generic.TryGetValue(name, out var names) && names.Count > 0)
+        var before = families.Count;
+
+        if (_generic.TryGetValue(name, out var names))
         {
             foreach (var family in names)
             {
                 Add(family);
             }
         }
-        else
+
+        // A generic family for which the options name none that is registered is a name like another, which a font may have been given.
+        if (families.Count == before)
         {
             Add(name);
         }
 
         void Add(PdfFontFamily family)
         {
-            if (_families.TryGetValue(family, out var faces))
+            if (_families.TryGetValue(family, out var faces)
+                || (Substitutes.TryGetValue(family, out var substitute) && _families.TryGetValue(substitute, out faces)))
             {
                 families.Add(faces);
             }

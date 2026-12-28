@@ -86,13 +86,11 @@ fail() {
 
 # What can change the bytes or the metadata of a package, apart from Directory.Packages.props, which is
 # filtered below. src/ holds the code, the generated Arlington tables and the solution filter the pack goes
-# through. README.md, assets/icon.png, NOTICE and the Arlington model's LICENSE are packed into the core and
-# the tool's packages (Directory.Build.props, src/AdCodicem.Pdf/AdCodicem.Pdf.csproj,
-# src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj). release-pack.sh holds the pack command line, and
+# through. README.md, assets/icon.png, NOTICE, LICENSE and the licenses of the data under tools/ are packed, each
+# into the packages whose project names it (Directory.Build.props, src/*/*.csproj). release-pack.sh holds the pack command line, and
 # native-pack.sh the container and the toolchain the Linux Native AOT packages are packed with. Not docs/ or
 # the site, which no package carries; not tests/, samples/, benchmarks/ or the rest of tools/, which the pack
-# never builds (the Arlington tables it generates are committed under src/); not LICENSE, which
-# PackageLicenseExpression replaces; not .editorconfig, which changes diagnostics only; not the solution, which
+# never builds (the tables it generates are committed under src/); not .editorconfig, which changes diagnostics only; not the solution, which
 # selects projects and changes nothing in them; not the workflows. The SDK is not an input either: the
 # workflows install the latest patch of the feature band global.json pins, and a new one publishes nothing by
 # itself; nor, for the same reason, are the digests of the images pack-native.yml packs in. A file that comes
@@ -102,7 +100,11 @@ inputs=(
   README.md
   assets/icon.png
   NOTICE
+  LICENSE
   tools/AdCodicem.Pdf.Arlington/model/LICENSE
+  tools/AdCodicem.Pdf.StandardFonts/source/MustRead.txt
+  tools/AdCodicem.Pdf.StandardFonts/source/glyphlist.txt
+  tools/AdCodicem.Pdf.UnicodeTables/source/license.txt
   Directory.Build.props
   Directory.Build.targets
   Directory.Build.rsp

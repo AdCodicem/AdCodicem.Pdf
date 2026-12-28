@@ -108,7 +108,7 @@ builds this step by step, with what it prints for a sound file and a damaged one
 
 ## Packages
 
-Three packages exist today, as previews: the core's contracts, the core, and the command-line tool. Everything else is
+Four packages exist today, as previews: the core's contracts, the core, its fonts, and the command-line tool. Everything else is
 planned, in the order `docs/roadmap.md` gives.
 
 | Package | Contents | State |
@@ -116,7 +116,7 @@ planned, in the order `docs/roadmap.md` gives.
 | `AdCodicem.Pdf.Abstractions` | The core's contracts: the service interfaces, the object model, the options, the reports and the diagnostics | Published as previews, with `AdCodicem.Pdf` |
 | `AdCodicem.Pdf` | Object model, lazy reader, validation, streaming writer, revisions, pages, assembly, fonts, logical structure, security, extraction, redaction | Published as previews |
 | `AdCodicem.Pdf.Tool` | The command-line tool, `adpdf`: `info`, `validate`, `repair`, `pages`, `merge`, `collate`, `images`, `outline`, `split`, `unpack`, `attachments` and `fonts` | Published as previews since M06 |
-| `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono | Planned, M08 |
+| `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono | Published as previews, from M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes | Planned, M10 |
 | `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF | Planned, M12 |
 | `AdCodicem.Pdf.AspNetCore` | Dependency-injection and `IResult` integration | Planned, M12 |
@@ -186,5 +186,6 @@ check is worth saying plainly:
 
 MIT. The core package also carries tables derived from the PDF Association's
 [Arlington PDF Model](https://github.com/pdf-association/arlington-pdf-model), under the Apache License 2.0: its
-notice is in [NOTICE](NOTICE), which the package carries with the license's text. Everything in this repository is
+notice is in [NOTICE](NOTICE), which the package carries with the license's text. The Liberation fonts, all of them in
+`AdCodicem.Pdf.Fonts` and one in the core, are under the SIL Open Font License 1.1, which NOTICE gives too. Everything in this repository is
 written in English.

@@ -1,0 +1,10 @@
+[assembly: System.Reflection.AssemblyMetadata("IsAotCompatible", "True")]
+[assembly: System.Reflection.AssemblyMetadata("IsTrimmable", "True")]
+[assembly: System.Reflection.AssemblyMetadata("RepositoryUrl", "https://github.com/adcodicem/adcodicem.pdf")]
+namespace AdCodicem.Pdf.Fonts
+{
+    public static class PdfLiberationFontsExtensions
+    {
+        public static AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder AddLiberationFonts(this AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder builder) { }
+    }
+}

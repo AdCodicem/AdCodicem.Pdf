@@ -47,6 +47,16 @@ the slope, then the weight. A text asked in 600 where the family has 400 and 700
 Where only an upright regular face is left for a bold or an italic, the style says whether its letters may be thickened or slanted, with
 `SynthesizeStyles`. A face so made is a poor one, and is no substitute for the real.
 
+### The fonts the library carries
+
+A container has no fonts, so the library carries some, the Liberation fonts: one in the core, for a registry given none, and twelve in
+the `AdCodicem.Pdf.Fonts` package. They were drawn to the widths of Arial, Times New Roman and Courier New, so that a line ends at the
+same word in either. That is why a style that asks for one of the three, or for Helvetica, Times or Courier, gets the Liberation font where
+the application registered none of that name. Adobe's own Helvetica and Times are not quite Arial and Times New Roman: `¯`, `±`,
+`µ`, `·` and `÷` have another width in them.
+
+Unlike the standard fonts of the same names, these are embedded: the page looks the same everywhere.
+
 ### A font for each character
 
 Few fonts have every character, so the choice is made for each one, as a reader sees it: a letter with its accents, or an emoji with its

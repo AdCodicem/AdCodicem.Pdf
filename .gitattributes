@@ -11,6 +11,7 @@
 *.ico binary
 *.woff binary
 *.woff2 binary
+*.br binary
 *.zip binary
 *.gz binary
 *.dll binary
@@ -32,6 +33,9 @@ tools/AdCodicem.Pdf.StandardFonts/source/** -text
 
 # The Unicode Character Database's files, byte for byte as Unicode publishes them.
 tools/AdCodicem.Pdf.UnicodeTables/source/** -text
+
+# The Liberation fonts' license, byte for byte as their release holds it.
+src/AdCodicem.Pdf.Fonts/Faces/LICENSE -text
 
 # The corpus's documents keep the bytes their manifest entry pins, an XML invoice's or an e-mail's line endings included.
 tests/corpus/documents/** -text

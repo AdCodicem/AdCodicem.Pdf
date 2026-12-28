@@ -28,7 +28,7 @@ internal sealed class FontLoader(PdfFontRegistryOptions options, PdfLimitGuard g
     /// <summary>Gets what was noticed, which nothing but the library adds to.</summary>
     public PdfDiagnostics Diagnostics { get; } = new() { IsReaderRecord = true };
 
-    /// <summary>Reads every font of the options, in order.</summary>
+    /// <summary>Reads every font of the options, in order; the core's own face where they give none.</summary>
     /// <exception cref="PdfFontFormatException">A file or bytes given as a font hold none the library draws.</exception>
     /// <exception cref="PdfLimitExceededException">A web font given is longer than the limit, or decodes to more.</exception>
     /// <exception cref="IOException">A file or a folder cannot be read.</exception>
@@ -53,6 +53,14 @@ internal sealed class FontLoader(PdfFontRegistryOptions options, PdfLimitGuard g
 
                     break;
             }
+        }
+
+        if (Fonts.Fonts.Count == 0)
+        {
+            // Decompressed again when it is measured, rather than held; and trusted, so that the caller's limits are not for it.
+            Func<PdfFileSource> open = static () => PdfFileSource.FromMemory(OwnFace.Read());
+            using var font = open();
+            Fonts.Add(new RegisteredFont(PdfFontProgram.Open(font, PdfLimitGuard.Default, new PdfDiagnostics()).ReadFace(), open, 0, isOwn: true));
         }
     }
 

@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.Fonts;
 /// <summary>What an <see cref="IPdfFontRegistry"/> holds, and which of it a text falls back on. Immutable, and safe to share.</summary>
 public sealed record PdfFontRegistryOptions
 {
-    /// <summary>Gets the options of a registry that holds no font.</summary>
+    /// <summary>Gets the options of a registry given no font, which holds the library's own alone, Liberation Sans Regular.</summary>
     public static PdfFontRegistryOptions Default { get; } = new();
 
     /// <summary>
@@ -26,7 +26,7 @@ public sealed record PdfFontRegistryOptions
         }
     } = [];
 
-    /// <summary>Gets the families that <see cref="PdfFontFamily.Serif"/> stands for, the preferred one first. None by default.</summary>
+    /// <summary>Gets the families that <see cref="PdfFontFamily.Serif"/> stands for, the preferred one first. None by default. Where none of them is registered, it is Liberation Serif, if that one is.</summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
     /// <exception cref="ArgumentException">A family is the default value, or a generic one.</exception>
     public IReadOnlyList<PdfFontFamily> SerifFamilies
@@ -35,7 +35,7 @@ public sealed record PdfFontRegistryOptions
         init => field = Families(value, nameof(SerifFamilies));
     } = [];
 
-    /// <summary>Gets the families that <see cref="PdfFontFamily.SansSerif"/> stands for, the preferred one first. None by default.</summary>
+    /// <summary>Gets the families that <see cref="PdfFontFamily.SansSerif"/> stands for, the preferred one first. None by default. Where none of them is registered, it is Liberation Sans, if that one is.</summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
     /// <exception cref="ArgumentException">A family is the default value, or a generic one.</exception>
     public IReadOnlyList<PdfFontFamily> SansSerifFamilies
@@ -44,7 +44,7 @@ public sealed record PdfFontRegistryOptions
         init => field = Families(value, nameof(SansSerifFamilies));
     } = [];
 
-    /// <summary>Gets the families that <see cref="PdfFontFamily.Monospace"/> stands for, the preferred one first. None by default.</summary>
+    /// <summary>Gets the families that <see cref="PdfFontFamily.Monospace"/> stands for, the preferred one first. None by default. Where none of them is registered, it is Liberation Mono, if that one is.</summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
     /// <exception cref="ArgumentException">A family is the default value, or a generic one.</exception>
     public IReadOnlyList<PdfFontFamily> MonospaceFamilies
