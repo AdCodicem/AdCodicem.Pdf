@@ -7,6 +7,19 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-28 — M08: fonts embedded, and runs of glyphs drawn
+
+- **Embedding** ([#1246]): `DrawGlyphs` draws a run a shaper made, with its face embedded as a `Type0` font. What the rounding of the
+  declared widths leaves is carried from a glyph to the next, so that no error adds up. A cluster several glyphs draw says its text, and a
+  code maps to one text, so ligatures, marks and glyphs out of order extract as the text given. A stamp drawn with a registry given no
+  font embeds the core's own face, and passes veraPDF's font clauses of PDF/A-1b, PDF/A-2u and PDF/UA-1.
+- **One font for each face, never two**, where the milestone file started a second subset once the numbers ran out: a hand-made font
+  made it embed a whole program for each glyph drawn. Past the numbers, the page says the text.
+- **The smallest subsets** ([#1267]) are filled up with blank glyphs to ten: FreeType bounds the loops of a font's instructions by its
+  number of glyphs, and refused every glyph of a subset of two.
+- **The documents under way share one opened file for each face**, closed with the last that finishes or fails. A document given up holds
+  that one until it is collected, since a caller has nothing to dispose of: a question for the maintainer.
+
 ## 2026-12-28 — M08: the Liberation fonts
 
 - **`AdCodicem.Pdf.Fonts`** ([#1249], which closes [#34]): the twelve Liberation fonts, 1.97 MB, registered by `AddLiberationFonts`. The
@@ -7250,6 +7263,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1243]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1243
 [#1244]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1244
 [#1245]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1245
+[#1246]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1246
 [#1249]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1249
 [#1250]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1250
 [#1267]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1267
