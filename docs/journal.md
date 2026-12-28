@@ -7,6 +7,27 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-28 — M08's first slices: font programs, content streams, and the resumable inflater
+
+- **Font programs** ([#1240], [#1241]): one internal parser for TrueType, OpenType, collections and the bare CFF a PDF embeds. Its
+  advances, character maps and boxes are FreeType's and fontTools', on the test fonts and on the corpus's embedded programs.
+  Where a font's preferred character map is cut short, the one that maps the most characters is taken: over 1,178 real faces,
+  whole and cut, none loses a character. Filed under M08 for the registry: [#1254], bold faces that state a regular weight, and
+  [#1255], a symbol font that finds none of the ordinary characters it draws.
+- **Content streams** ([#1242]): what is out of place is refused where it is written, and nothing of it is written. A matrix's scaling
+  elements keep ten decimals, where every other number has four: 72/2540 at four misplaces the far corner of an A4 page by a
+  point. The reader agrees with pikepdf's on every page of the corpus but 11, each listed with its reason. Filed under M23:
+  [#1256], [#1257].
+- **The inflater** ([#810]) decodes an edit only until it falls back in step with the data as it is, so that the search is linear: the
+  damaged Word document's object 3, left damaged in 4.4 ms, is repaired in 0.76. What it finds is decoded again by the
+  framework's before it is kept. Hand-made zeros after stored line feeds go from 0.44 to 1.1 s; [#1259], under M23, has the rest.
+- **A trap of the compiler** ([#1262]): under runtime async, SDK 11.0.101 accepts a span kept across an `await`, which then reads wrong
+  data. The issue said that `src/` had no async method; it has, and a build without the feature named one such place, in the
+  incremental update. What it writes is held in memory and never suspends, so no file is known to be wrong. CI builds the
+  solution once without runtime async, where the compiler refuses it. 11.0.101 is the latest release; daily builds of 11.0.200
+  and 12.0 refuse the span, that of 11.0.103 does not: [#1265], under M23, moves to that band once it is out.
+- **macOS** was not checked by the first merge of the day: GitHub gave that leg no machine in three attempts.
+
 ## 2026-12-28 — M08 opened: its public API, ADR 72
 
 - **The milestone file predated ADR 64, 65, 69 and 70**, as M07's had predated ADR 63 and 64: its static `PdfDocumentBuilder`, its
@@ -7147,3 +7168,13 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1233]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1233
 [#1236]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1236
 [#1237]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1237
+[#1240]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1240
+[#1241]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1241
+[#1242]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1242
+[#1254]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1254
+[#1255]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1255
+[#1256]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1256
+[#1257]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1257
+[#1259]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1259
+[#1262]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1262
+[#1265]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1265
