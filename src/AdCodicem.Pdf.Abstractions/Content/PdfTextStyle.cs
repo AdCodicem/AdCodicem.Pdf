@@ -105,7 +105,7 @@ public sealed record PdfTextStyle
             : throw new ArgumentOutOfRangeException(nameof(CharacterSpacing), value, "The spacing is no finite number a reader holds.");
     }
 
-    /// <summary>Gets the room added after each space, in points, less than none to tighten the text; 0 by default.</summary>
+    /// <summary>Gets the room added after each space, whatever its width but for the no-break space U+00A0, and after a tab or a line break, in points, less than none to tighten the text; 0 by default.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is no finite number a reader holds.</exception>
     public double WordSpacing
     {

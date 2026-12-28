@@ -12,7 +12,7 @@ namespace AdCodicem.Pdf.Fonts;
 internal sealed class CharstringInterpreter(CffFont font, int mostOperations)
 {
     /// <summary>The most operands before an operator (TN 5177, appendix B): no valid charstring has more.</summary>
-    private const int MaxOperands = 48;
+    internal const int MaxOperands = 48;
 
     /// <summary>The most calls within one another (TN 5177, appendix B): no valid charstring nests more, so that recursion ends here.</summary>
     public const int MaxDepth = 10;
@@ -63,6 +63,9 @@ internal sealed class CharstringInterpreter(CffFont font, int mostOperations)
         /// <summary>Nothing: the glyph has ended, or has a fault.</summary>
         End,
     }
+
+    /// <summary>Gets how many operators the last charstring run had executed.</summary>
+    public int Operations => _operations;
 
     /// <summary>Runs the charstring of <paramref name="glyph"/>.</summary>
     /// <param name="glyph">One of the font's.</param>

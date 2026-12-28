@@ -74,7 +74,9 @@ Documents/    IPdfReader and PdfReader (open), PdfDocument (save), PdfReaderOpti
               PdfGenerator, whose document writer gives the output each page as it finishes; a page and a form are drawn
               on alike, through IPdfCanvas (M08).
 Fonts/        The standard 14 fonts: metrics, encodings and glyph list, generated from Adobe's files by
-              tools/ and committed (ADR 44), and the simple Type1 dictionaries that name them (M08). TrueType and OpenType parsing, metrics, subsetting, Type0/CIDFontType2 embedding,
+              tools/ and committed (ADR 44), and the simple Type1 dictionaries that name them (M08). Registry/ holds
+              what PdfFontRegistry reads of the fonts an application gives, and chooses a face for each cluster of a text by the
+              style's families, the script and the order given, from what each face states and covers (M08). TrueType and OpenType parsing, metrics, subsetting, Type0/CIDFontType2 embedding,
               the ToUnicode CMap, the font registry and family resolution.
 Content/      PdfContentWriter, whose state machine lets through only what reads back as it was said, PdfFormWriter and
               the resource scope that names what they draw (M08), in the abstractions, since a page's writer hands one

@@ -629,7 +629,7 @@ public class WebFontDecoderTests
     }
 
     /// <summary>Writes a WOFF 1.0 file, a table stored where zlib does not shorten it, with the length each gives, or its own.</summary>
-    private static byte[] Woff(params (string Tag, byte[] Data, int? Length)[] tables)
+    internal static byte[] Woff(params (string Tag, byte[] Data, int? Length)[] tables)
     {
         var body = new List<byte>();
         List<byte> file = [.. "wOFF"u8, .. Number(TrueType), .. new byte[4], 0, (byte)tables.Length, .. new byte[30]];

@@ -1,12 +1,12 @@
 ---
 title: Register the services for dependency injection
-description: Register the reader, the validator, the repairer, the assembler, the splitter, the unpacker and the generator in a service container, set their options in code or in appsettings.json, and replace one in a test.
+description: Register the reader, the validator, the repairer, the assembler, the splitter, the unpacker, the generator and the fonts in a service container, set their options in code or in appsettings.json, and replace one in a test.
 ---
 
 # Register the services for dependency injection
 
 This guide shows how to make the library's services — `IPdfReader`, `IPdfValidator`, `IPdfRepairer`, `IPdfAssembler`,
-`IPdfSplitter`, `IPdfUnpacker` and `IPdfGenerator` — available to
+`IPdfSplitter`, `IPdfUnpacker`, `IPdfGenerator` and `IPdfFontRegistry` — available to
 an application built on `Microsoft.Extensions.DependencyInjection`: an ASP.NET Core application, a worker, a console
 with a generic host. The registration comes with `AdCodicem.Pdf` itself; on .NET 11 it needs no other package.
 
@@ -29,7 +29,7 @@ public sealed class UploadChecker(IPdfReader reader, IPdfValidator validator)
 
 ## Register every service
 
-One call registers the seven services with their default options:
+One call registers the eight services with their default options:
 
 ```csharp
 builder.Services.AddAdCodicemPdf();
@@ -45,7 +45,8 @@ builder.Services.AddAdCodicemPdf(pdf => pdf
     .ConfigureRepairer(repairer => repairer.Rebuild())
     .ConfigureAssembler(assembler => assembler.KeepStructure())
     .ConfigureUnpacker(unpacker => unpacker.CapMembers(500))
-    .ConfigureGenerator(generator => generator.WritePdf20()));
+    .ConfigureGenerator(generator => generator.WritePdf20())
+    .ConfigureFonts(fonts => fonts.AddFolder("fonts").UseForSansSerif((PdfFontFamily)"Inter")));
 ```
 
 A callback changes the builder it is given, and what it returns is not read: `ConfigureReader(_ => new PdfReaderOptions { … })`
@@ -66,7 +67,7 @@ changes what it names, and a registration without options keeps them all.
 
 ## Set the options in appsettings.json
 
-Give the section that holds the options. Its `Reader`, `Validator`, `Repairer`, `Assembler`, `Splitter`, `Unpacker` and `Generator` sections set each service's
+Give the section that holds the options. Its `Reader`, `Validator`, `Repairer`, `Assembler`, `Splitter`, `Unpacker`, `Generator` and `Fonts` sections set each service's
 options, under the names of their properties; a section you leave out keeps its defaults. The `Assembler` section sets the
 options that describe an application's policy — the reader's options its parts are opened under, and what becomes of
 signed and certified parts, colliding fields and the structure —; those that describe the documents it makes, such as the
@@ -75,7 +76,7 @@ attachments, the structure, the front matter, the links across parts, what becom
 the `Reader` section's: give the limits in both where both read untrusted files. The `Unpacker` section names every option of
 the unpacker: `ScratchStorage` is the path of a directory, and `AssemblyOptions` a section with the keys of `Assembler`,
 which the unpacker does not read. The `Generator` section sets the version written, the language, the compression and what becomes of a missing
-character; what a document says of itself is set in code.
+character; what a document says of itself is set in code. The `Fonts` section sets `EmbedRestrictedFonts` and `Limits`; the fonts are [registered in code](registering-fonts.md).
 
 ```json
 {
@@ -101,7 +102,7 @@ the section applies after it, so code can still adjust what the configuration se
 Inside the `Reader`, `Validator`, `Repairer`, `Assembler`, `Splitter`, `Unpacker` and `Generator` sections, a misspelled key is an error, not a key silently ignored:
 resolving the service throws an `InvalidOperationException` that names the key's path and the keys the options have.
 So does a value of the wrong kind, or one the option refuses. A section of another name is left to the packages that
-extend the library, so check the spelling of those seven: a misspelled one leaves its service's options as they were. The [`PdfServiceCollectionExtensions`](../reference/api/Microsoft.Extensions.DependencyInjection.PdfServiceCollectionExtensions.md)
+extend the library, so check the spelling of those eight: a misspelled one leaves its service's options as they were. The [`PdfServiceCollectionExtensions`](../reference/api/Microsoft.Extensions.DependencyInjection.PdfServiceCollectionExtensions.md)
 reference lists the keys of each section.
 
 ## Check the options at startup

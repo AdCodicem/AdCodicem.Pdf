@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Repair;
 using AdCodicem.Pdf.Validation;
 using Microsoft.Extensions.DependencyInjection;
@@ -54,6 +55,12 @@ internal static class PdfServiceRegistration
     {
         AddFactory(services, PdfGenerationOptions.Default, static (validation, name, options) => validation.Validate(name, options));
         services.TryAddSingleton<IPdfGenerator>(static provider => new PdfGenerator(provider.GetRequiredService<IOptions<PdfGenerationOptions>>().Value));
+    }
+
+    public static void AddFontRegistry(IServiceCollection services)
+    {
+        AddFactory(services, PdfFontRegistryOptions.Default, static (validation, name, options) => validation.Validate(name, options));
+        services.TryAddSingleton<IPdfFontRegistry>(static provider => new PdfFontRegistry(provider.GetRequiredService<IOptions<PdfFontRegistryOptions>>().Value));
     }
 
     /// <summary>Registers a change to the options, applied after those registered before it.</summary>

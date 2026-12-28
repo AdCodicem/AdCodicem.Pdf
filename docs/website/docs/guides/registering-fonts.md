@@ -1,0 +1,109 @@
+---
+title: Register fonts
+description: Register font files, folders and web fonts, name the families a generic one stands for, choose the font of a script, and see which font draws which character.
+---
+
+# Register fonts
+
+A text whose style names a family needs a font registry. This guide builds one, and shows what it chooses.
+
+## Give it font files
+
+```csharp
+using AdCodicem.Pdf.Fonts;
+
+var fonts = new PdfFontRegistry(options => options
+    .AddFont("fonts/Inter-Regular.ttf")
+    .AddFont("fonts/Inter-Bold.ttf")
+    .AddFont("fonts/NotoSansCJK.ttc")
+    .UseForSansSerif((PdfFontFamily)"Inter"));
+```
+
+`AddFont` takes a path, bytes in memory or a stream, of a TrueType, an OpenType or a web font (WOFF, WOFF 2.0). Of a collection, every
+face is registered. Each font says its own family, weight, width and slope. A file that holds no font the library draws, one of bitmaps
+among them, throws a `PdfFontFormatException`.
+
+Build the registry once and keep it: it reads every file as it is built, and serves any number of threads afterward. Leave the files
+where they are: the library reads them again when it measures or draws with them.
+
+`AddFolder` registers every font file of a folder and of those within it. One that holds no font, or cannot be read, is left out and reported,
+rather than refused:
+
+```csharp
+var fonts = new PdfFontRegistry(options => options.AddFolder("fonts"));
+
+foreach (var diagnostic in fonts.Diagnostics)
+{
+    Console.WriteLine($"{diagnostic.Severity}: {diagnostic.Message}");
+}
+```
+
+The library never looks at the fonts of the machine unless you give their folder. Your documents then depend on the machine.
+
+## Correct what a font says of itself
+
+Some fonts name themselves badly, or are not what they say. Say it in their place:
+
+```csharp
+var fonts = new PdfFontRegistry(options => options
+    .AddFont("fonts/brand-07.otf", font => font.KnownAs((PdfFontFamily)"Brand").OfWeight(PdfFontWeight.Bold)));
+```
+
+The font answers to `Brand` and to none of its own names.
+
+## Say what a generic family stands for
+
+`UseForSerif`, `UseForSansSerif` and `UseForMonospace` name the families of the three generic ones, the preferred one first. A style that names no
+family asks for a sans-serif.
+
+## Choose the font of a script
+
+A character the style's families lack is looked for in every font registered, in the order you gave them. To decide yourself, name
+the families of its script:
+
+```csharp
+var fonts = new PdfFontRegistry(options => options
+    .AddFolder("fonts")
+    .UseForSansSerif((PdfFontFamily)"Inter")
+    .UseForScript(PdfScript.Han, (PdfFontFamily)"Noto Sans CJK SC")
+    .UseForScript(PdfScript.Arabic, (PdfFontFamily)"Noto Naskh Arabic"));
+```
+
+This matters most for Han, whose characters a Japanese, a Korean and a Chinese font draw each in their own way. Japanese is written in
+three scripts: give `Hiragana` and `Katakana` the same font as `Han`, or its sentences are drawn from two.
+
+## See what is chosen
+
+`Resolve` gives the faces that draw a text, and `Measure` its width in points, before anything is drawn:
+
+```csharp
+using AdCodicem.Pdf.Content;
+
+var style = PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)"Inter").OfSize(11).Build();
+
+foreach (var run in fonts.Resolve(text, style))
+{
+    Console.WriteLine($"{run.Face.Family} {run.Face.StyleName}: {text[run.Range]}{(run.IsMissing ? " (no font has it)" : "")}");
+}
+
+var width = fonts.Measure(text, style);
+```
+
+Drawing on a page with a registered font is not built yet: [Generate a document](generating-a-document.md) uses the standard ones.
+
+## Use a font whose license forbids embedding
+
+A font can state that it may not be embedded. It is then left out of the registry, with a warning, since a document embeds what it draws
+with. Where your license gives you the right the font does not state, say so with `EmbedRestrictedFonts()`.
+
+## Register it as a service
+
+```csharp
+builder.Services.AddPdfFontRegistry(fonts => fonts.AddFolder("fonts").UseForSansSerif((PdfFontFamily)"Inter"));
+```
+
+`IPdfFontRegistry` is then a singleton, whose fonts are read the first time it is resolved.
+[Register the services](register-the-services.md) covers the rest.
+
+[Fonts](../concepts/fonts.md) explains how a face is chosen, and
+[the diagnostics](../reference/diagnostics.md#codes-a-font-registry-reports) what a registry reports.

@@ -51,6 +51,20 @@ Adobe (http://www.adobe.com/), licensed under the BSD 3-Clause license. Both
 notices are licenses/adobe/core-14-afm.txt and licenses/adobe/glyphlist.txt in
 the NuGet packages, and the files above in the source repository.
 
+This product includes data derived from the Unicode Character Database
+(https://www.unicode.org/ucd/), the tables of
+src/AdCodicem.Pdf/Unicode/UnicodeScriptData.g.cs and
+UnicodeCompositionData.g.cs, and the names of
+src/AdCodicem.Pdf.Abstractions/Fonts/PdfScript.g.cs. They were changed: reduced
+to lookup tables. The files themselves are vendored unmodified in
+tools/AdCodicem.Pdf.UnicodeTables/source/:
+
+  Copyright (c) 1991-2026 Unicode, Inc.
+
+They are licensed under the Unicode License V3, whose text is
+licenses/unicode/license.txt in the NuGet packages, and
+tools/AdCodicem.Pdf.UnicodeTables/source/license.txt in the source repository.
+
 adpdf's Native AOT executables, in the AdCodicem.Pdf.Tool packages of each
 platform and attached to each GitHub Release, compile in the .NET runtime and
 libraries, Copyright (c) .NET Foundation and Contributors, licensed under the

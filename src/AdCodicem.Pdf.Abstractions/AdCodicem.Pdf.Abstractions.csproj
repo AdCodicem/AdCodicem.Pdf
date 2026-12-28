@@ -12,6 +12,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The names of PdfScript are derived from the Unicode Character Database: its notice travels with the package. -->
+    <None Include="$(MSBuildThisFileDirectory)../../NOTICE" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../../tools/AdCodicem.Pdf.UnicodeTables/source/license.txt" Pack="true" PackagePath="licenses/unicode/license.txt" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- ADR 65: the generator writes the value objects when the abstractions build, and ships in no package; the contracts
          its code calls at run time are the package's one dependency. -->
     <PackageReference Include="AdCodicem.ValueObjects" PrivateAssets="all" />

@@ -3,6 +3,7 @@ using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Fonts.Standard;
+using AdCodicem.Pdf.Unicode;
 using FsCheck;
 using FsCheck.Fluent;
 
@@ -344,15 +345,21 @@ public class SimpleTextTests
                 continue;
             }
 
-            Holds(character.ToString(), ComposedCharacters.TryCompose(character, '\0', out var alone) ? alone : null);
+            Holds(character.ToString(), Composed(character.ToString()));
 
             foreach (var mark in Marks)
             {
-                Holds($"{character}{mark}", ComposedCharacters.TryCompose(character, mark, out var composed) ? composed : null);
+                Holds($"{character}{mark}", Composed($"{character}{mark}"));
             }
         }
 
         others.Should().BeEmpty();
+
+        static char? Composed(string text)
+        {
+            var composed = new int[UnicodeComposition.Room];
+            return UnicodeComposition.Compose(text, composed) == 1 ? (char)composed[0] : null;
+        }
 
         // Unicode's answer is one character an encoding has where ours is, and the same.
         void Holds(string text, char? ours)

@@ -25,6 +25,8 @@ benchmarks/                 BenchmarkDotNet; run on demand, never on every push
 tools/
   AdCodicem.Pdf.Arlington/  generator of the Arlington tables, and the model it reads, vendored with a lock;
                             run by hand, checked by a unit test, never packed
+  AdCodicem.Pdf.UnicodeTables/  generator of the tables of scripts and of composition, and the files of the Unicode
+                            Character Database it reads, vendored; run by hand, checked by a unit test, never packed
 samples/                    runnable examples referencing src/ directly
 docs/                       project documents, and the Docusaurus site under docs/website
 ```

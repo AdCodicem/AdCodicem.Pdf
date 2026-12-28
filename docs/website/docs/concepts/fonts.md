@@ -32,8 +32,38 @@ document read once and thrown away.
 ## Fonts chosen by family
 
 A style that asks for no standard font names families, the preferred one first, with a weight, a width and a slope, as a style sheet
-does. Such a font is one the application registers, and the document embeds it. That is not built yet: a text whose style names a
-family is refused, rather than drawn in a font nobody chose.
+does. The fonts are those the application gives an [`IPdfFontRegistry`](../reference/api/AdCodicem.Pdf.Fonts.IPdfFontRegistry.md), and
+no other: a registry that read the machine's would draw one document on a desktop and another in a container.
+[Register fonts](../guides/registering-fonts.md) builds one.
+
+The registry says which font draws what, and how wide a text is. Drawing with it is not built yet: a page refuses a text whose style names
+a family, rather than draw it in a font nobody chose.
+
+### The nearest face
+
+A family is a set of faces, and a style asks for one that may not be there. The nearest is taken by the rules of CSS: the width first, then
+the slope, then the weight. A text asked in 600 where the family has 400 and 700 is drawn in 700.
+
+Where only an upright regular face is left for a bold or an italic, the style says whether its letters may be thickened or slanted, with
+`SynthesizeStyles`. A face so made is a poor one, and is no substitute for the real.
+
+### A font for each character
+
+Few fonts have every character, so the choice is made for each one, as a reader sees it: a letter with its accents, or an emoji with its
+modifiers, comes from one font whole. A letter and its accents written apart, as macOS writes the names of files, are the one character
+they make where the font has it. The style's families are asked first, then those the options name for the character's script,
+then every font registered, in order.
+
+A space, a digit or a comma belongs to every script. It stays in the font of the last letter before it where that has it, so that a
+sentence in Greek does not change font at each word. A check mark taken from a font of signs takes nothing after it along.
+
+A character no font has is drawn as the box that the first of the style's fonts has for that. A font of symbols, whose letters are signs, is never fallen back
+on for a letter: only a style that names it gets them.
+
+### What a font allows
+
+A font states whether it may be embedded. That is a license, not a lock: the file can be read either way. The registry leaves out one that
+says it may not, unless the application says it has the right.
 
 ## From a character to a glyph
 

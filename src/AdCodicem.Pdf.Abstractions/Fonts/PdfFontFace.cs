@@ -91,4 +91,35 @@ public sealed class PdfFontFace
 
     /// <summary>Gets the characters the face has a glyph for.</summary>
     public PdfFontCoverage Coverage { get; }
+
+    /// <summary>Gets whether the face is a font of symbols, whose glyph for an ordinary character is a sign that is not that character.</summary>
+    internal bool IsSymbolic { get; init; }
+
+    /// <summary>Gives the face as an application has it: what <paramref name="options"/> says of it, in place of what it says.</summary>
+    internal PdfFontFace DescribedBy(PdfFontOptions options) => options == PdfFontOptions.Default
+        ? this
+        : new PdfFontFace(options.Weight ?? Weight, options.Width ?? Width, Permissions, Coverage)
+        {
+            Family = options.Family ?? Family,
+            FamilyNames = options.Family is { } family ? [family] : FamilyNames,
+            StyleName = StyleName,
+            StyleNames = StyleNames,
+            PostScriptName = PostScriptName,
+            Slope = options.Slope ?? Slope,
+            UnitsPerEm = UnitsPerEm,
+            GlyphCount = GlyphCount,
+            Ascender = Ascender,
+            Descender = Descender,
+            LineGap = LineGap,
+            CapHeight = CapHeight,
+            XHeight = XHeight,
+            UnderlinePosition = UnderlinePosition,
+            UnderlineThickness = UnderlineThickness,
+            StrikeoutPosition = StrikeoutPosition,
+            StrikeoutThickness = StrikeoutThickness,
+            ItalicAngle = ItalicAngle,
+            IsMonospaced = IsMonospaced,
+            BoundingBox = BoundingBox,
+            IsSymbolic = IsSymbolic,
+        };
 }
