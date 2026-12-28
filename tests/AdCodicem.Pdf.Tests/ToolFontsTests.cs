@@ -1,5 +1,8 @@
 using System.Text.Json;
 using AdCodicem.Pdf.Cli;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Fonts;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -17,7 +20,7 @@ public class ToolFontsTests
             .WithObject(6, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
             .WithObject(7, "<< /Type /Font /Subtype /Type3 /Encoding << /Differences [32 /space] >> /CharProcs << >> >>")
             .WithObject(10, "<< /Type /FontDescriptor /FontFile2 11 0 R >>")
-            .Stream(11, "", [0, 1, 0, 0, 0, 0])
+            .Stream(11, "", TestFonts.Read(TestFonts.NotoSansLatin))
             .Stream(12, "", "")
             .BuildClassic(rootNumber: 1));
 
@@ -26,7 +29,7 @@ public class ToolFontsTests
         run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
         run.Output.Should().Be(
             "NAME         TYPE              ENCODING  EMB SUB UNI  OBJECT     PROGRAM\n" +
-            "ABCDEF+Lato  TrueType          WinAnsi   yes yes yes  5 0        TrueType\n" +
+            "ABCDEF+Lato  TrueType          WinAnsi   yes yes yes  5 0        TrueType, 361 glyphs\n" +
             "Helvetica    Type 1            Builtin   no  no  no   6 0        -\n" +
             "[none]       Type 3            Custom    yes no  no   7 0        -\n" +
             "\n" +
@@ -162,7 +165,7 @@ public class ToolFontsTests
             .WithObject(5, "<< /Type /Font /Subtype /TrueType /BaseFont /Lato /FontDescriptor 10 0 R >>")
             .WithObject(6, "<< /Type /Font /Subtype /TrueType /BaseFont /Lato /FontDescriptor 10 0 R /Encoding /WinAnsiEncoding >>")
             .WithObject(10, "<< /Type /FontDescriptor /FontFile2 11 0 R >>")
-            .Stream(11, "/Filter /ASCIIHexDecode", "00010000")
+            .Stream(11, "/Filter /ASCIIHexDecode", Convert.ToHexString(TestFonts.Read(TestFonts.NotoSansLatin)))
             .BuildClassic(rootNumber: 1));
 
         var text = ToolRun.Of("fonts", input).Output;
@@ -171,6 +174,32 @@ public class ToolFontsTests
         text.Split('\n').Count(line => line.Contains("filter.", StringComparison.Ordinal)).Should().Be(2);
         json.RootElement.GetProperty("fonts").EnumerateArray()
             .Select(font => font.GetProperty("program").GetProperty("diagnostics").GetArrayLength()).Should().Equal(1, 1);
+    }
+
+    [Fact]
+    public void A_program_that_holds_no_face_has_no_count_of_glyphs()
+    {
+        var program = Single(Embedding("ttcf\0\u0001\0\0\0\0\0\0"u8.ToArray())).GetProperty("program");
+
+        program.GetProperty("format").GetString().Should().Be("TrueType");
+        program.TryGetProperty("glyphs", out _).Should().BeFalse();
+        program.GetProperty("diagnostics").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public void A_program_whose_face_starts_past_the_guard_is_reported_and_refused_where_the_guards_throw()
+    {
+        // A collection of one face, at offset 16, of which 16 bytes are read.
+        var file = Embedding([.. "ttcf\0\u0001\0\0\0\0\0\u0001\0\0\0\u0010"u8, .. new byte[12]]).BuildClassic(rootNumber: 1);
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxFontLength = 16 } };
+        using var document = new PdfReader(options).Open(file);
+        using var throwing = new PdfReader(options with { ThrowOnLimit = true }).Open(file);
+
+        var program = DocumentFonts.List(document).Should().ContainSingle().Which.Program!;
+
+        program.GlyphCount.Should().BeNull();
+        program.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitFontLength);
+        FluentActions.Invoking(() => DocumentFonts.List(throwing)).Should().Throw<PdfLimitExceededException>();
     }
 
     [Fact]
@@ -185,6 +214,12 @@ public class ToolFontsTests
         .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
         .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
         .WithObject(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /Font << {fonts} >> >> >>");
+
+    /// <summary>A document of one TrueType font, which embeds <paramref name="program"/>.</summary>
+    private static TestPdfBuilder Embedding(byte[] program) => Page("/A 5 0 R")
+        .WithObject(5, "<< /Type /Font /Subtype /TrueType /BaseFont /Lato /FontDescriptor 10 0 R >>")
+        .WithObject(10, "<< /Type /FontDescriptor /FontFile2 11 0 R >>")
+        .Stream(11, "", program);
 
     /// <summary>Gives the one font the tool lists of a document, as its JSON.</summary>
     private static JsonElement Single(TestPdfBuilder document)

@@ -120,7 +120,7 @@ internal static class DocumentFonts
         }
 
         const string Suffix = "Encoding";
-        return encoding is PdfName name && FontNames.Encodings.Contains(name.Value) ? name.Value[..^Suffix.Length] : "Builtin";
+        return encoding is PdfName name && Validation.FontNames.Encodings.Contains(name.Value) ? name.Value[..^Suffix.Length] : "Builtin";
     }
 
     /// <summary>Names a composite font's CMap: a predefined one, or the name an embedded one gives itself.</summary>
@@ -144,7 +144,9 @@ internal static class DocumentFonts
             {
                 var diagnostics = new PdfDiagnostics();
                 var data = PdfFilterPipeline.Decode(stream, diagnostics);
-                program = new DocumentFontProgram(reference.Id, FormatOf(data.Span), diagnostics);
+                var format = FormatOf(data.Span);
+                var glyphs = format is FontProgramFormat.TrueType or FontProgramFormat.OpenTypeCff ? CountGlyphs(data, stream.Data.LimitGuard, diagnostics) : null;
+                program = new DocumentFontProgram(reference.Id, format, glyphs, diagnostics);
                 programs.Add(reference.Id.Number, program);
             }
 
@@ -152,6 +154,31 @@ internal static class DocumentFonts
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Opens a program and reads its advances, for how many glyphs it has and what is wrong with it. Its characters are not read: a
+    /// font a document embeds may do without them.
+    /// </summary>
+    private static int? CountGlyphs(ReadOnlyMemory<byte> data, PdfLimitGuard guard, PdfDiagnostics diagnostics)
+    {
+        using var source = PdfFileSource.FromMemory(data);
+
+        try
+        {
+            var program = PdfFontProgram.Open(source, guard, diagnostics);
+            _ = program.AdvanceOf(0);
+            return program.GlyphCount;
+        }
+        catch (PdfFontFormatException)
+        {
+            return null;
+        }
+        catch (PdfLimitExceededException) when (!guard.ThrowsOnLimit)
+        {
+            // The face starts past the guard, which was reported when the program was opened.
+            return null;
+        }
     }
 
     private static FontProgramFormat FormatOf(ReadOnlySpan<byte> data) => data switch

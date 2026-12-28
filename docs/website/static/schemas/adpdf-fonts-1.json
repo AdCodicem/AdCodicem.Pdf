@@ -93,6 +93,12 @@
                   "OpenType (CFF)"
                 ]
               },
+              "glyphs": {
+                "description": "How many glyphs the program says it holds; absent for a program the library does not read.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
+              },
               "diagnostics": {
                 "description": "What decoding the program's stream and reading the program met.",
                 "type": "array",

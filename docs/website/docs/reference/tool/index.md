@@ -215,7 +215,7 @@ stands, are left out.
 ```
 NAME                 TYPE              ENCODING  EMB SUB UNI  OBJECT     PROGRAM
 Arial                TrueType          WinAnsi   no  no  no   138 0      -
-MPONNK+Arial,Bold    TrueType          Builtin   yes yes no   141 0      TrueType
+MPONNK+Arial,Bold    TrueType          Builtin   yes yes no   141 0      TrueType, 1296 glyphs
 
 2 fonts, 1 not embedded
 ```
@@ -229,7 +229,7 @@ MPONNK+Arial,Bold    TrueType          Builtin   yes yes no   141 0      TrueTyp
 | `SUB` | Whether the name starts with a subset's tag |
 | `UNI` | Whether the font has a `/ToUnicode` map |
 | `OBJECT` | The font's object number and generation; for a font written in a resource dictionary, the object that holds it and the font's name there |
-| `PROGRAM` | What the embedded program is, by its own bytes; the lines under a font are what reading it met |
+| `PROGRAM` | What the embedded program is, by its own bytes, and how many glyphs a TrueType or an OpenType one says it holds; the lines under a font are what reading it met, under the [`font-program.*` codes](../diagnostics.md) among others |
 
 A font that is not embedded does not change the exit code; `validate` reports it as `font.not-embedded`.
 
@@ -280,7 +280,7 @@ meaning: a reader ignores what it does not know. Each document ends with a line 
 | `repair` | [`adpdf-repair-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-repair-1.json), the [`PdfRepairReport`](../api/AdCodicem.Pdf.Repair.PdfRepairReport.md) |
 | `merge` | [`adpdf-merge-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-1.json): each part's page counts, the file's size and the assembly's [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md), its entries under `report`, its diagnostics — what reading each part raised, then what the write did — under `diagnostics`, and those past what a record keeps counted under `suppressedDiagnostics` |
 | `collate` | [`adpdf-collate-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-collate-1.json): the order, as a merge plan's `pageOrder` writes it, then what `merge` writes |
-| `fonts` | [`adpdf-fonts-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-fonts-1.json): each font as the text lists it, the object of the program it embeds, then how many are not embedded and what the reader met |
+| `fonts` | [`adpdf-fonts-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-fonts-1.json): each font as the text lists it, the object of the program it embeds, its format, its `glyphs` and what reading it met, then how many are not embedded and what the reader met |
 | `images` | [`adpdf-images-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-images-1.json): each image and the pages it gives, then the pages, the file's size and the report, as `merge` writes them |
 | `outline` | [`adpdf-outline-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-outline-1.json): how many bookmarks were exported to a file or imported and how deep they nest, the file's size and, for an import, the save's numbers and its report |
 | `split` | [`adpdf-split-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-split-1.json): the strategy, then each part's file name, title and pages, counted from 1, with its size and its report once written, and the plan's own report; `dryRun` says whether nothing was written |

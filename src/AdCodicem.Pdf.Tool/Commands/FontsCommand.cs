@@ -121,6 +121,12 @@ internal sealed class FontsCommand(IDocumentOpener opener) : IToolCommand
                 writer.WriteStartObject("program");
                 writer.WriteObjectId("object", program.Object);
                 writer.WriteString("format", FormatName(program.Format));
+
+                if (program.GlyphCount is { } glyphs)
+                {
+                    writer.WriteNumber("glyphs", glyphs);
+                }
+
                 writer.WriteDiagnostics("diagnostics", program.Diagnostics);
                 writer.WriteEndObject();
             }
@@ -155,7 +161,12 @@ internal sealed class FontsCommand(IDocumentOpener opener) : IToolCommand
         return font.Key is { } key ? $"{id} /{key.Value.Printable()}" : id;
     }
 
-    private static string ProgramOf(DocumentFont font) => font.Program is { } program ? FormatName(program.Format) : "-";
+    private static string ProgramOf(DocumentFont font) => font.Program switch
+    {
+        null => "-",
+        { GlyphCount: { } count } program => string.Create(CultureInfo.InvariantCulture, $"{FormatName(program.Format)}, {count} {(count == 1 ? "glyph" : "glyphs")}"),
+        var program => FormatName(program.Format),
+    };
 
     /// <summary>The type, in the words of <c>pdffonts</c>.</summary>
     private static string TypeName(DocumentFontType type) => type switch
