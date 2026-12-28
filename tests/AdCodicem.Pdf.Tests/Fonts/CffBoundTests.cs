@@ -66,10 +66,10 @@ public class CffBoundTests
     public void An_operator_has_forty_eight_operands_at_most(int written, int read)
     {
         Span<double> operands = stackalloc double[CffDictReader.MaxOperands];
-        var reader = new CffDictReader([.. Enumerable.Repeat((byte)140, written), 5], operands);
+        var reader = new CffDictReader([.. Enumerable.Range(0, written).SelectMany(_ => (byte[])[0x1E, 0x1A, 0x5F]), 5], operands);
 
         reader.Next(out _).Should().BeTrue();
-        reader.Operands.Length.Should().Be(read);
+        reader.Operands.ToArray().Should().Equal(Enumerable.Repeat(1.5, read));
     }
 
     [Theory]
@@ -165,8 +165,8 @@ public class CffBoundTests
     [InlineData(1, true)]
     public void The_dicts_of_a_font_have_together_as_many_bytes_as_it_has(int more, bool isTold)
     {
-        // Two Private DICTs that overlap: the first of 40 bytes, the second of what the Font DICTs, 11 bytes each, and the first leave.
-        byte[] Build(int length) => Dicts([Entry(18, 40, 1), Entry(18, length - 40 - 22 + more, 1)]);
+        // Two Private DICTs that overlap: the first of 40 bytes, the second of what the Top DICT, of 37, the Font DICTs, of 11 each, and the first leave.
+        byte[] Build(int length) => [.. Dicts([Entry(18, 40, 1), Entry(18, length - 37 - 22 - 40 + more, 1)]), .. new byte[100]];
 
         var font = CffFont.Read(Build(Build(0).Length))!;
 
@@ -215,6 +215,32 @@ public class CffBoundTests
         var font = CffFont.Read((byte[])[.. Dicts([Entry(18, 6, length)]), .. Entry(20, 321)])!;
 
         (font.FontDicts[0].DefaultWidth, font.Problem).Should().Be((321, null));
+    }
+
+    [Theory]
+    [InlineData("1E1C99FF", 1E-99)]
+    [InlineData("1E1C100F", 0)] // 1E-100
+    [InlineData("1E1C309F", 0)] // 1E-309
+    [InlineData("1E9999C99F", 9999E-99)]
+    [InlineData("1E1B100F", 1E100)]
+    [InlineData("1E1BFF", 0)] // An exponent of no digit.
+    [InlineData("1E1A5F", 1.5)]
+    public void A_real_number_too_small_for_a_font_to_mean_is_0(string number, double expected)
+    {
+        Span<double> operands = stackalloc double[CffDictReader.MaxOperands];
+        var reader = new CffDictReader(Convert.FromHexString(number + "0F"), operands);
+
+        reader.Next(out _).Should().BeTrue();
+        reader.Operands.ToArray().Should().Equal(expected);
+    }
+
+    [Fact]
+    public void An_index_starts_where_it_was_read()
+    {
+        var index = CffIndex.Read(Convert.FromHexString("FF00010101020304050607"), 1);
+
+        (index.StartsAt(0), index.StartsAt(1), index.StartsAt(2)).Should().Be((false, true, false));
+        CffIndex.Read(new byte[2], 0).StartsAt(-3).Should().BeFalse("it has no object, and no place");
     }
 
     [Fact]

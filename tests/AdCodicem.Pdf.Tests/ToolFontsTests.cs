@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using AdCodicem.Pdf.Cli;
 using AdCodicem.Pdf.Diagnostics;
@@ -47,6 +50,10 @@ public class ToolFontsTests
     [InlineData("/Subtype /Type1", "/FontFile", "\u0000\u0001\u0000\u0000", "TrueType", "TrueType")]
     [InlineData("/Subtype /TrueType", "/FontFile2", "nothing", "TrueType", "unknown")]
     [InlineData("/Subtype /Type7", "/FontFile2", "nothing", "unknown", "unknown")]
+    [InlineData("/Subtype /Type1", "/FontFile3", "\u0002\u0000\u0004\u0001", "Type 1", "unknown")]
+    [InlineData("/Subtype /Type1", "/FontFile3", "\u0001\u0000\u0003\u0001", "Type 1", "unknown")]
+    [InlineData("/Subtype /Type1", "/FontFile3", "\u0001\u0000\u0004\u0000", "Type 1", "unknown")]
+    [InlineData("/Subtype /Type1", "/FontFile3", "\u0001\u0000\u0004\u0005", "Type 1", "unknown")]
     [InlineData("/Subtype /Type0", "/FontFile2", "ttcf", "CID TrueType", "TrueType")]
     [InlineData("/Subtype /Type0", "/FontFile3", "\u0001\u0000\u0004\u0002", "CID Type 0C", "CFF")]
     [InlineData("/Subtype /Type0", "/FontFile3", "OTTO", "CID Type 0C (OT)", "OpenType (CFF)")]
@@ -72,13 +79,16 @@ public class ToolFontsTests
     [InlineData("/Subtype /Type0 /DescendantFonts [7]", "CID Type 0")]
     [InlineData("/Subtype /TrueType /FontDescriptor << /FontFile2 99 0 R >>", "TrueType")]
     [InlineData("/Subtype /Type1 /FontDescriptor << /FontFile (not a stream) >>", "Type 1")]
+    [InlineData("/Subtype /Type3 /FontDescriptor 10 0 R", "Type 3")]
     [InlineData("", "unknown")]
     public void A_font_without_a_program_is_what_its_dictionary_says(string entries, string type)
     {
-        var font = Single(Page("/A 5 0 R").WithObject(5, $"<< /Type /Font /BaseFont /Lato {entries} >>"));
+        var font = Single(Page("/A 5 0 R").WithObject(5, $"<< /Type /Font /BaseFont /Lato {entries} >>")
+            .WithObject(10, "<< /Type /FontDescriptor /FontFile2 11 0 R >>")
+            .Stream(11, "", "true"));
 
         font.GetProperty("type").GetString().Should().Be(type);
-        font.GetProperty("embedded").GetBoolean().Should().BeFalse();
+        font.GetProperty("embedded").GetBoolean().Should().Be(type == "Type 3");
         font.TryGetProperty("program", out _).Should().BeFalse();
     }
 
@@ -146,18 +156,70 @@ public class ToolFontsTests
     }
 
     [Fact]
+    public void A_font_that_is_no_dictionary_is_left_out()
+    {
+        Listed(Page("/A 5 0 R /B 6 0 R").WithObject(5, "7").WithObject(6, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>"))
+            .Select(font => font.Name).Should().Equal("Courier");
+    }
+
+    [Fact]
+    public void A_font_that_a_rebuild_makes_no_dictionary_while_the_fonts_are_read_is_left_out()
+    {
+        // The descriptor of the first font is said to be past the end of the file, which has the reader rebuild its index: the
+        // second font is then its last definition, a number.
+        var text = Encoding.Latin1.GetString(Page("/A 5 0 R /B 6 0 R")
+            .WithObject(5, "<< /Type /Font /Subtype /TrueType /BaseFont /Lato /FontDescriptor 7 0 R >>")
+            .WithObject(6, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj\n6 0 obj\n42")
+            .WithObject(7, "<< /Type /FontDescriptor >>")
+            .BuildClassic(rootNumber: 1));
+        var place = text.IndexOf("7 0 obj", StringComparison.Ordinal).ToString("D10", CultureInfo.InvariantCulture);
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text.Replace(place, "0000999999", StringComparison.Ordinal)));
+
+        DocumentFonts.List(document).Select(font => font.Name).Should().Equal("Lato");
+        document.WasRepaired.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Fonts_written_in_place_are_read_in_the_object_that_holds_them()
+    {
+        var fonts = Listed(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 9 9] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << /Font << /A << /Type /Font /Subtype /Type1 /BaseFont /First >> >> >> >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R /Resources << /Font << /A << /Type /Font /Subtype /Type1 /BaseFont /Second >> >> >> >>"));
+
+        fonts.Select(font => (font.Name, font.Object.Number)).Should().Equal(("First", 3), ("Second", 4));
+    }
+
+    [Fact]
+    public void Listing_stops_where_it_is_canceled()
+    {
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        using var empty = new PdfReader().Open(Page("").BuildClassic(rootNumber: 1));
+        FluentActions.Invoking(() => DocumentFonts.List(empty, canceled.Token)).Should().Throw<OperationCanceledException>();
+
+        // Canceled by the first thing the listing reads, the font, which the streams keep far from what opening reads.
+        using var later = new CancellationTokenSource();
+        var source = new CancelingSource(Page("/A 5 0 R").Stream(4, "", new byte[1_000_000]).WithObject(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>").Stream(6, "", new byte[1_000_000]).BuildClassic(rootNumber: 1), later, 0);
+        using var document = new PdfReader().Open(source, ownsSource: true);
+        source.CancelAtRead = source.Reads + 1;
+        FluentActions.Invoking(() => DocumentFonts.List(document, later.Token)).Should().Throw<OperationCanceledException>();
+    }
+
+    [Fact]
     public void A_name_that_holds_an_escape_or_is_very_long_neither_drives_the_terminal_nor_widens_the_table()
     {
         using var directory = new TempDirectory();
         var name = new string('L', 60);
         var input = ToolRun.WriteFile(directory, Page("/A 5 0 R /B 6 0 R")
             .WithObject(5, "<< /Type /Font /Subtype /Type1 /BaseFont /La#1Bto >>")
-            .WithObject(6, $"<< /Type /Font /Subtype /Type1 /BaseFont /{name} >>")
+            .WithObject(6, $"<< /Type /Font /Subtype /Type0 /BaseFont /{name} /Encoding /{name} >>")
             .BuildClassic(rootNumber: 1));
 
         var output = ToolRun.Of("fonts", input).Output;
 
-        output.Should().StartWith("NAME" + new string(' ', 44) + "  TYPE").And.Contain("\nLa\\u001bto ").And.Contain($"\n{name}  Type 1 ");
+        output.Should().StartWith("NAME" + new string(' ', 44) + "  TYPE              ENCODING" + new string(' ', 40) + "  EMB").And.Contain("\nLa\\u001bto ").And.Contain($"\n{name}  CID Type 0        {name}  no ");
     }
 
     [Fact]
@@ -177,6 +239,28 @@ public class ToolFontsTests
         text.Split('\n').Count(line => line.Contains("filter.", StringComparison.Ordinal)).Should().Be(2);
         json.RootElement.GetProperty("fonts").EnumerateArray()
             .Select(font => font.GetProperty("program").GetProperty("diagnostics").GetArrayLength()).Should().Equal(1, 1);
+    }
+
+    [Fact]
+    public void A_program_that_two_fonts_name_is_read_once()
+    {
+        var fonts = Listed(Page("/A 5 0 R /B 6 0 R")
+            .WithObject(5, "<< /Type /Font /Subtype /TrueType /BaseFont /Lato /FontDescriptor << /FontFile2 11 0 R >> >>")
+            .WithObject(6, "<< /Type /Font /Subtype /TrueType /BaseFont /Lato /FontDescriptor << /FontFile2 11 0 R >> >>")
+            .Stream(11, "", TestFonts.Read(TestFonts.NotoSansLatin)));
+
+        fonts[1].Program.Should().BeSameAs(fonts[0].Program);
+    }
+
+    [Fact]
+    public void The_advances_of_a_program_are_read_for_what_is_wrong_with_them()
+    {
+        var program = TestFonts.Read(TestFonts.NotoSansLatin);
+        var entry = program.AsSpan().IndexOf("hmtx"u8);
+        program[BinaryPrimitives.ReadInt32BigEndian(program.AsSpan(entry + 8))] ^= 1;
+
+        Listed(Embedding(program)).Should().ContainSingle().Which.Program!.Diagnostics.Should()
+            .ContainSingle(entry => entry.Code == PdfDiagnosticCode.FontProgramChecksumMismatch && entry.Message.Contains("hmtx"));
     }
 
     [Fact]
@@ -253,6 +337,23 @@ public class ToolFontsTests
         json.RootElement.GetProperty("notEmbedded").GetInt32().Should().Be(1_000);
     }
 
+    [Fact]
+    public void Json_is_written_as_the_fonts_are_described()
+    {
+        using var directory = new TempDirectory();
+        var fonts = string.Concat(Enumerable.Range(0, 1_000).Select(font => $"/F{font} << /Type /Font /Subtype /Type1 /BaseFont /Courier{font} >> "));
+        var input = ToolRun.WriteFile(directory, Page(fonts).BuildClassic(rootNumber: 1));
+        using var output = new LargestWrite();
+
+        using (var console = new ToolConsole(output, Stream.Null))
+        {
+            ToolApplication.CreateDefault().Run(["fonts", input, "--json"], console, TestContext.Current.CancellationToken).Should().Be(ToolExitCode.Success);
+        }
+
+        output.Length.Should().BeGreaterThan(200_000);
+        output.Largest.Should().BeLessThan(80_000);
+    }
+
     [Theory]
     [InlineData("abc", 3, "abc")]
     [InlineData("abcd", 3, "abc…")]
@@ -296,6 +397,21 @@ public class ToolFontsTests
     }
 
     [Fact]
+    public void A_program_counts_for_no_more_than_is_read_of_it()
+    {
+        // Two programs of 100,000 bytes, of which a thousand are read.
+        var program = new byte[100_000];
+        "true"u8.CopyTo(program);
+        var file = Page("/A 5 0 R /B 6 0 R")
+            .WithObject(5, "<< /Type /Font /Subtype /TrueType /BaseFont /Lato /FontDescriptor << /FontFile2 11 0 R >> >>")
+            .WithObject(6, "<< /Type /Font /Subtype /TrueType /BaseFont /Lato /FontDescriptor << /FontFile2 12 0 R >> >>")
+            .Stream(11, "", program).Stream(12, "", program).BuildClassic(rootNumber: 1);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxStreamLength = 1_000, MaxContentCheckLength = 3_000 } }).Open(file);
+
+        DocumentFonts.List(document).Select(font => font.Program!.Format).Should().Equal(FontProgramFormat.TrueType, FontProgramFormat.TrueType);
+    }
+
+    [Fact]
     public void An_encrypted_document_is_refused()
     {
         ToolRun.Of("fonts", Corpus.PathOf(Corpus.PathsWhere(document => document.Expect.Encrypted && document.Origin != "remote")[0]))
@@ -314,6 +430,12 @@ public class ToolFontsTests
         .WithObject(10, "<< /Type /FontDescriptor /FontFile2 11 0 R >>")
         .Stream(11, "", program);
 
+    private static IReadOnlyList<DocumentFont> Listed(TestPdfBuilder document)
+    {
+        using var opened = new PdfReader().Open(document.BuildClassic(rootNumber: 1));
+        return DocumentFonts.List(opened);
+    }
+
     /// <summary>Gives the one font the tool lists of a document, as its JSON.</summary>
     private static JsonElement Single(TestPdfBuilder document)
     {
@@ -322,5 +444,19 @@ public class ToolFontsTests
         run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
         using var json = JsonDocument.Parse(run.Output);
         return json.RootElement.GetProperty("fonts").EnumerateArray().Should().ContainSingle().Which.Clone();
+    }
+
+    /// <summary>Keeps how long the longest write was.</summary>
+    private sealed class LargestWrite : MemoryStream
+    {
+        public int Largest { get; private set; }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            Largest = Math.Max(Largest, count);
+            base.Write(buffer, offset, count);
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer) => Write(buffer.ToArray(), 0, buffer.Length);
     }
 }

@@ -179,8 +179,8 @@ internal static class DocumentFonts
 
     /// <summary>
     /// Reads the programs of a document's fonts, each once — fonts share one where a producer writes it for two encodings —, until
-    /// what was read and decoded passes <see cref="PdfReaderLimits.MaxContentCheckLength"/>, counted as the validator counts it: a file of some kilobytes may hold thousands that each decode to
-    /// <see cref="PdfReaderLimits.MaxDecodedStreamLength"/>.
+    /// what was read and decoded comes to <see cref="PdfReaderLimits.MaxContentCheckLength"/>, counted as the validator counts it: a file
+    /// of some kilobytes may hold thousands that each decode to <see cref="PdfReaderLimits.MaxDecodedStreamLength"/>.
     /// </summary>
     private sealed class ProgramReading(PdfLimitGuard guard)
     {

@@ -23,7 +23,7 @@ internal sealed class CffFont
     /// <summary>The Font DICT of each glyph; empty where all have the first.</summary>
     private readonly byte[] _fontDictOf = [];
 
-    /// <summary>How much of the Font DICTs and Private DICTs is still read: those of a sound font lie apart, and hold less than it.</summary>
+    /// <summary>How much of the Font DICTs and Private DICTs is still read: those of a sound font, and its Top DICT, lie apart, and hold less than it.</summary>
     private long _unread;
 
     private ushort[]? _characters;
@@ -32,7 +32,7 @@ internal sealed class CffFont
     private CffFont(ReadOnlyMemory<byte> font, string? name, CffIndex globalSubroutines, ReadOnlySpan<byte> top)
     {
         _font = font;
-        _unread = font.Length;
+        _unread = font.Length - top.Length;
         Name = name;
         GlobalSubroutines = globalSubroutines;
 
