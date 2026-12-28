@@ -100,9 +100,10 @@ public class CorpusFontTests(PythonRefereeContainer referee, RefereeOutput outpu
             using var source = PdfFileSource.FromMemory(font.Bytes);
             var program = PdfFontProgram.Open(source, PdfLimitGuard.Default, diagnostics);
 
-            // The length the subtable states is six bytes too long, and its runs are whole: the characters counted by hand in its bytes are there.
+            // The length the subtable states is six bytes too long, and its runs are whole: the characters counted by hand in its bytes are there,
+            // twice, for these are fonts of symbols, whose codes of one byte draw them too.
             answer.Problem.Should().StartWith("TTLibError: cmap subtable is truncated", font.Name);
-            program.ReadCoverage().Count.Should().Be(count, font.Name);
+            program.ReadCoverage().Count.Should().Be(2 * count, font.Name);
             FontComparison.Advances(program).Should().Equal(answer.Advances, font.Name);
             diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.FontProgramTableTruncated).Which.Message.Should().Contain("format 4");
         }
