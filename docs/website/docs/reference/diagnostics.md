@@ -223,6 +223,15 @@ will.
 | `content.inline-image-end-guessed` | An inline image does not say how long its data is, or not truthfully, and the data is encoded or in a color space the image does not give: it was taken to end at the first `EI` that text follows, as operators are, or, where none is and for ASCII85 or hexadecimal data, at the first between white space or right after the marker that ends such data, which bytes of the data may be. Warning, once for each content read ([`ContentInlineImageEndGuessed`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_ContentInlineImageEndGuessed)) |
 | `content.operands-dropped` | An operator is given more than 256 operands, where none takes more than 33: those past them are dropped. Warning, once for each content read ([`ContentOperandsDropped`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_ContentOperandsDropped)) |
 
+### Codes a generated document reports
+
+[`IPdfDocumentWriter.Finish`](api/AdCodicem.Pdf.Documents.IPdfDocumentWriter.md) gives them among its report's diagnostics.
+
+| Code | Raised when |
+|---|---|
+| `text.code-point-not-covered` | A text was drawn with characters its font has no glyph for, each drawn as a box, and still found and copied as the character asked; the message lists their code points with their counts, the first 64 in their order and how many are left out. Warning, once for each font ([`TextCodePointNotCovered`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_TextCodePointNotCovered)) |
+| `text.standard-font-not-embedded` | The document was drawn with one of the 14 standard fonts, which is not embedded. Warning in PDF 2.0, which deprecates it, once for each such font; not reported in PDF 1.7 ([`TextStandardFontNotEmbedded`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_TextStandardFontNotEmbedded)) |
+
 ### Codes a save reports
 
 A save reports in its own diagnostics, `PdfSaveResult.Diagnostics`, never in the document's: what it changed of the

@@ -95,4 +95,6 @@ internal static class PdfDiagnosticCodes
     internal const string FontProgramUnsupported = "font-program.unsupported";
     internal const string ContentInlineImageEndGuessed = "content.inline-image-end-guessed";
     internal const string ContentOperandsDropped = "content.operands-dropped";
+    internal const string TextCodePointNotCovered = "text.code-point-not-covered";
+    internal const string TextStandardFontNotEmbedded = "text.standard-font-not-embedded";
 }

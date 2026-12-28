@@ -1,4 +1,6 @@
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
 
@@ -49,6 +51,29 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentException>(() => PdfDocumentInformation.CreateBuilder().Titled("\0"), "Title");
         Refuses<ArgumentException>(() => PdfAttachmentSpec.CreateBuilder("a.txt", Stream.Null).OfType("text"), "value");
         Refuses<ArgumentException>(() => PdfAttachmentSpec.CreateBuilder(string.Empty, Stream.Null), "fileName");
+        Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InFamily(), "families");
+        Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InFamily(PdfFontFamily.Serif, default), "families");
+        Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().UseStandardFont(default), "font");
+        Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().OfWeight(default), "Weight");
+        Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().OfWidth(default), "Width");
+        Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().OfSize(0), "Size");
+        Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().OfSize(0.00004), "Size");
+        Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().OfSize(double.NaN), "Size");
+        Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().SpaceCharactersBy(double.PositiveInfinity), "CharacterSpacing");
+        Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().SpaceWordsBy(double.NaN), "WordSpacing");
+        Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().ScaleHorizontallyTo(-1), "HorizontalScale");
+        Refuses<ArgumentOutOfRangeException>(() => _ = new PdfTextStyle { Slope = (PdfFontSlope)9 }, "Slope");
+        Refuses<ArgumentOutOfRangeException>(() => _ = new PdfTextStyle { Painting = (PdfTextPainting)9 }, "Painting");
+        Refuses<ArgumentNullException>(() => _ = new PdfTextStyle { Font = null! }, "Font");
+        Refuses<ArgumentNullException>(() => _ = new PdfTextStyle { Color = null! }, "value");
+        Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InLanguage(string.Empty), "Language");
+        Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InLanguage("fr_FR"), "Language");
+        Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InLanguage("fr-"), "Language");
+        Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InLanguage("abcdefghi"), "Language");
+        Refuses<ArgumentOutOfRangeException>(() => PdfTextBlockOptions.CreateBuilder().SpaceLinesBy(0), "LineSpacing");
+        Refuses<ArgumentOutOfRangeException>(() => _ = new PdfTextBlockOptions { Alignment = (PdfTextAlignment)9 }, "Alignment");
+        Refuses<ArgumentOutOfRangeException>(() => _ = new PdfGenerationOptions { Version = (PdfOutputVersion)99 }, "Version");
+        Refuses<ArgumentOutOfRangeException>(() => _ = new PdfGenerationOptions { MissingCharacters = (PdfMissingCharacterPolicy)9 }, "MissingCharacters");
     }
 
     [Fact]

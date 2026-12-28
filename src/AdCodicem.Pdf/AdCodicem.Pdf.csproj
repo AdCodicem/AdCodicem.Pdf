@@ -16,6 +16,8 @@
          package, and so does the license's text (Apache-2.0, section 4). PackageLicenseExpression stays MIT. -->
     <None Include="$(MSBuildThisFileDirectory)../../NOTICE" Pack="true" PackagePath="\" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)../../tools/AdCodicem.Pdf.Arlington/model/LICENSE" Pack="true" PackagePath="licenses/arlington-pdf-model/" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../../tools/AdCodicem.Pdf.StandardFonts/source/MustRead.txt" Pack="true" PackagePath="licenses/adobe/core-14-afm.txt" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../../tools/AdCodicem.Pdf.StandardFonts/source/glyphlist.txt" Pack="true" PackagePath="licenses/adobe/glyphlist.txt" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

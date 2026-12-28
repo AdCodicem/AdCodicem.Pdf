@@ -1,0 +1,364 @@
+using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
+using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Fonts.Standard;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>A new document under way: a page's objects written as it finishes, the fonts, the page tree and the catalog last.</summary>
+[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "A document writer is finished, not disposed of: Finish and Fail dispose of what it holds, and nothing it holds outlives the managed heap.")]
+internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, IPdfReferenceMap
+{
+    private readonly PdfGenerationOptions _options;
+    private readonly HeldOutput _output;
+    private readonly PdfWriter _writer;
+    private readonly PageContentBuffer _content;
+    private readonly GrowingPageTree _tree;
+    private readonly Dictionary<PdfStandardFont, StandardFontResource> _fonts = [];
+
+    /// <summary>The objects the content of a page or a form may name.</summary>
+    private readonly HashSet<int> _given = new(SeededComparer.Instance);
+
+    private GeneratedPage? _page;
+    private State _state;
+
+    public GeneratedDocument(Stream output, PdfGenerationOptions options)
+    {
+        _options = options;
+        _output = new HeldOutput(output);
+        _writer = new PdfWriter(_output, options.Version == PdfOutputVersion.Pdf20 ? "2.0" : "1.7", crossReferenceStream: options.Compress, objectStreams: options.Compress);
+        _content = new PageContentBuffer(options.Compress);
+        _tree = new GrowingPageTree(_writer, options.Compress);
+    }
+
+    private enum State
+    {
+        Open,
+
+        /// <summary>The task of an asynchronous call gives the stream what is held.</summary>
+        Giving,
+        Failed,
+        Finished,
+    }
+
+    /// <summary>Gets how the text of its pages is laid: one, since one page is drawn at a time.</summary>
+    public SimpleText Text { get; } = new();
+
+    /// <summary>Gets a value indicating whether a character no font has is refused rather than drawn as a box.</summary>
+    public bool RefusesMissingCharacters => _options.MissingCharacters == PdfMissingCharacterPolicy.Refuse;
+
+    /// <inheritdoc/>
+    public IPdfPageWriter AddPage(PdfPageSize size)
+    {
+        ArgumentNullException.ThrowIfNull(size);
+        CompletePage();
+
+        try
+        {
+            _output.Pass();
+            WritePage();
+            return Begin(size);
+        }
+        catch
+        {
+            Fail();
+            throw;
+        }
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<IPdfPageWriter> AddPageAsync(PdfPageSize size, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(size);
+        cancellationToken.ThrowIfCancellationRequested();
+        CompletePage();
+
+        try
+        {
+            _output.Hold();
+            WritePage();
+            _state = State.Giving;
+            await _output.GiveAsync(cancellationToken).ConfigureAwait(false);
+            _state = State.Open;
+            return Begin(size);
+        }
+        catch
+        {
+            Fail();
+            throw;
+        }
+    }
+
+    /// <inheritdoc/>
+    public PdfReference AddForm(PdfFormWriter form)
+    {
+        ArgumentNullException.ThrowIfNull(form);
+        ThrowIfOver();
+        var stream = form.FinishAs(_options.Compress);
+        CheckReferences(stream.Dictionary, nameof(form));
+        var id = _writer.Reserve();
+
+        try
+        {
+            var data = stream.Data.GetBytes();
+            _writer.BeginStream(id, stream.Dictionary, data.Length, this).Write(data.Span);
+            _writer.EndStream();
+        }
+        catch
+        {
+            Fail();
+            throw;
+        }
+
+        return Give(id);
+    }
+
+    /// <inheritdoc/>
+    public PdfOperationReport Finish(IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        CompleteLastPage();
+
+        try
+        {
+            _output.Pass();
+            var report = WriteEnd(new OperationMonitor(progress, cancellationToken));
+            Close(State.Finished);
+            return report;
+        }
+        catch
+        {
+            Fail();
+            throw;
+        }
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<PdfOperationReport> FinishAsync(IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        CompleteLastPage();
+
+        try
+        {
+            _output.Hold();
+            var report = WriteEnd(new OperationMonitor(progress, cancellationToken));
+            _state = State.Giving;
+            await _output.GiveAsync(cancellationToken).ConfigureAwait(false);
+            Close(State.Finished);
+            return report;
+        }
+        catch
+        {
+            Fail();
+            throw;
+        }
+    }
+
+    /// <summary>Gives the document's resource of <paramref name="font"/>, written when the document finishes.</summary>
+    /// <exception cref="NotSupportedException">The font is one of a family, which only a registered font has.</exception>
+    public StandardFontResource FontOf(PdfTextFont font)
+    {
+        if (font is not PdfStandardTextFont { Font: var standard })
+        {
+            throw new NotSupportedException($"The style names the font family {font}, and this version draws with the 14 standard fonts alone: PdfTextStyleBuilder.UseStandardFont names one.");
+        }
+
+        if (!_fonts.TryGetValue(standard, out var resource))
+        {
+            _fonts.Add(standard, resource = new StandardFontResource(StandardFontMetrics.Find(standard.Value)!));
+        }
+
+        return resource;
+    }
+
+    /// <summary>Gives what names <paramref name="font"/> in a page's content, its number reserved the first time it is drawn with.</summary>
+    public PdfReference ReferenceTo(StandardFontResource font) => font.Reference ??= Give(_writer.Reserve());
+
+    /// <inheritdoc/>
+    /// <remarks>What is written is not kept: a reference of a document under way names an object, and reads as null.</remarks>
+    public PdfObject GetObject(PdfObjectId id) => PdfNull.Instance;
+
+    /// <inheritdoc/>
+    public bool TryMap(PdfReference reference, out PdfObjectId mapped)
+    {
+        mapped = reference.Id;
+        return ReferenceEquals(reference.Source, this) && _given.Contains(reference.Id.Number)
+            ? true
+            : throw new ArgumentException($"The content draws the object {reference.Id}, which this document did not give.");
+    }
+
+    /// <inheritdoc/>
+    public bool TryMap(PdfObjectId id, out PdfObjectId mapped)
+    {
+        mapped = id;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public PdfObjectId MapNothing(PdfObjectId id) => id;
+
+    /// <inheritdoc/>
+    public PdfObjectId MapStream(PdfStream stream) =>
+        throw new ArgumentException("The content draws with a dictionary that holds a stream, which a file has only as an object of its own.");
+
+    private PdfReference Give(PdfObjectId id)
+    {
+        _given.Add(id.Number);
+        return new PdfReference(id, this);
+    }
+
+    private GeneratedPage Begin(PdfPageSize size) => _page = new GeneratedPage(this, _content, size);
+
+    /// <summary>Finishes the content of the page under way, which stays the document's where something is left open in it.</summary>
+    private void CompletePage()
+    {
+        ThrowIfOver();
+
+        if (_page is not { } page)
+        {
+            return;
+        }
+
+        page.Complete();
+
+        try
+        {
+            CheckReferences(page.Resources, null);
+        }
+        catch
+        {
+            Fail();
+            throw;
+        }
+    }
+
+    private void CompleteLastPage()
+    {
+        ThrowIfOver();
+
+        if (_page is null)
+        {
+            throw new InvalidOperationException("The document has no page: AddPage adds one.");
+        }
+
+        CompletePage();
+    }
+
+    /// <summary>Refuses content that names what is not this document's, before a byte of what names it is written.</summary>
+    private void CheckReferences(PdfDictionary dictionary, string? parameter)
+    {
+        try
+        {
+            new PdfObjectSerializer(PdfObjectParser.DefaultMaxDepth).Write(dictionary, new ArrayBufferWriter<byte>(), this);
+        }
+        catch (ArgumentException refusal) when (refusal.ParamName is null)
+        {
+            throw new ArgumentException(refusal.Message, parameter, refusal);
+        }
+    }
+
+    private void WritePage()
+    {
+        if (_page is not { } page)
+        {
+            return;
+        }
+
+        _page = null;
+        var content = _writer.Reserve();
+        var stream = new PdfDictionary(2);
+
+        if (_options.Compress)
+        {
+            stream.Set(PdfName.Filter, PdfName.FlateDecode);
+        }
+
+        _writer.WriteStream(content, stream, _content.Finish());
+        _content.Clear();
+
+        var id = _writer.Reserve();
+        var box = new PdfArray(4);
+        box.Add(PdfInteger.Create(0));
+        box.Add(PdfInteger.Create(0));
+        box.Add(new PdfReal(page.Size.Width));
+        box.Add(new PdfReal(page.Size.Height));
+        var dictionary = new PdfDictionary(5);
+        dictionary.Set(PdfName.Type, PdfName.Page);
+        dictionary.Set(PdfName.Parent, Own(_tree.Add(id)));
+        dictionary.Set(PdfName.Get("MediaBox"), box);
+        dictionary.Set(PdfName.Contents, Own(content));
+        dictionary.Set(PdfName.Resources, page.Resources);
+        _writer.WriteObject(id, dictionary, BalancedPageTree.OwnNumbers.Instance, _options.Compress);
+    }
+
+    private PdfOperationReport WriteEnd(OperationMonitor monitor)
+    {
+        WritePage();
+        monitor.Start(PdfProgressStage.Writing, _tree.Count);
+        var diagnostics = new PdfDiagnostics();
+
+        foreach (var font in _fonts.Values)
+        {
+            if (font.Reference is { } reference)
+            {
+                font.Write(_writer, reference.Id, _options.Compress);
+                font.Report(diagnostics, _options);
+            }
+        }
+
+        var catalog = new PdfDictionary(2);
+        catalog.Set(PdfName.Type, PdfName.Catalog);
+        catalog.Set(PdfName.Pages, Own(_tree.Finish()));
+        var trailer = new PdfDictionary(2);
+        trailer.Set(PdfName.Root, Own(Write(catalog)));
+
+        if (_options.Information is { } information && MetadataPlanner.Info(information) is { Count: > 0 } info)
+        {
+            trailer.Set(PdfName.Info, Own(Write(info)));
+        }
+
+        monitor.Check();
+        var id = _options.DocumentId;
+        _writer.Finish(trailer, id is null ? default : id.Permanent.Span, id is null ? default : id.Changing.Span);
+        monitor.End(_tree.Count);
+        return new PdfOperationReport([], diagnostics.Select(static diagnostic => new PdfOperationDiagnostic(diagnostic)), diagnostics.SuppressedCount);
+    }
+
+    private PdfObjectId Write(PdfDictionary dictionary)
+    {
+        var id = _writer.Reserve();
+        _writer.WriteObject(id, dictionary, BalancedPageTree.OwnNumbers.Instance, _options.Compress);
+        return id;
+    }
+
+    private static PdfReference Own(PdfObjectId id) => PdfObjectCopier.Own(id);
+
+    private void Fail() => Close(State.Failed);
+
+    private void Close(State state)
+    {
+        _state = state;
+        _page?.Abandon();
+        _page = null;
+        _writer.Dispose();
+        _content.Dispose();
+    }
+
+    private void ThrowIfOver()
+    {
+        if (_state != State.Open)
+        {
+            throw new InvalidOperationException(_state switch
+            {
+                State.Finished => "The document is finished.",
+                State.Giving => "An asynchronous call is under way: await its task before the next.",
+                _ => "The document failed earlier: what the stream was given is no document.",
+            });
+        }
+    }
+}

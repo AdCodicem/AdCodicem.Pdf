@@ -151,6 +151,32 @@ public class OptionsConfigurationTests
     }
 
     [Fact]
+    public void How_a_generator_writes_is_set_by_the_keys_that_name_it()
+    {
+        using var provider = new ServiceCollection()
+            .AddAdCodicemPdf(Configuration(new()
+            {
+                ["Generator:Version"] = "pdf20",
+                ["Generator:Compress"] = "false",
+                ["Generator:MissingCharacters"] = "Refuse",
+            }))
+            .BuildServiceProvider();
+
+        provider.GetRequiredService<IPdfGenerator>().Options.Should().Be(
+            new PdfGenerationOptions { Version = PdfOutputVersion.Pdf20, Compress = false, MissingCharacters = PdfMissingCharacterPolicy.Refuse });
+
+        // Read from the record itself, so that an option added later is either bound or listed here as code's to set.
+        InitProperties(typeof(PdfGenerationOptions)).Select(property => property.Name).Should().BeEquivalentTo(
+            nameof(PdfGenerationOptions.Version),
+            nameof(PdfGenerationOptions.Compress),
+            nameof(PdfGenerationOptions.MissingCharacters),
+            nameof(PdfGenerationOptions.Information),
+            nameof(PdfGenerationOptions.DocumentId));
+        Refusal(services => services.AddPdfGenerator(Configuration(new() { ["DocumentId"] = "00" })))
+            .Should().Contain("'DocumentId' is not an option of PdfGenerationOptions").And.Contain("Version, Compress, MissingCharacters");
+    }
+
+    [Fact]
     public void Every_option_of_an_unpacker_is_set_by_the_key_that_names_it()
     {
         using var provider = new ServiceCollection()
@@ -405,6 +431,7 @@ public class OptionsConfigurationTests
             provider.GetService<IPdfAssembler>();
             provider.GetService<IPdfSplitter>();
             provider.GetService<IPdfUnpacker>();
+            provider.GetService<IPdfGenerator>();
         }).Message;
     }
 }

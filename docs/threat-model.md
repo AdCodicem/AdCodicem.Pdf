@@ -1080,6 +1080,25 @@ the names alone (`PdfContentNames`), and is described with the copy of pages (*P
 | Reading that never ends, or that costs the square of the content | Every read advances past what it took, and looks back at a token at most; an image's end looks at 64 bytes past its length, and at 15 past each `EI` | `ContentReaderTests` | Yes |
 | Faults by the million, each formatted for a dropped report | Each kind is reported once for each content read | `ContentReaderTests` | — |
 
+## Text drawn on a page
+
+M08 opened it. The caller of `IPdfPageWriter.DrawText` may give it what a user typed: any string, whole or not in UTF-16. The
+options, the styles and the content are the application's own.
+
+- **A text only ever writes text.** `SimpleText` turns each character into a code of the font or into a hexadecimal string in the
+  property list of a missing one; the writer escapes the first and serializes the second, so that no character ends a string or
+  starts an operator.
+- **Laying a text costs its length.** Each line starts where the last ended, and looks again at no more than the word it could not
+  hold. What is left over is the end of the text given, not a copy, so that a text laid over any number of pages costs its length once.
+  A cluster of combining marks is one box however long it is, and only a letter and one mark compose.
+- **The same text gives the same bytes on every host.** What a letter and its accent make is listed (`ComposedCharacters`), not asked of
+  the platform, whose answer depends on its globalization data.
+- **Nothing breaks on half a character.** A surrogate alone is a missing character, whose text is U+FFFD.
+- **A report has a bounded length**: it lists 64 code points of a font at most, and counts the others (`MissingCharacters`). The counts
+  hold an entry a code point, 1,114,112 at most.
+
+`SimpleTextTests` holds these, over any string by a property.
+
 ## Font programs
 
 `PdfFontProgram` reads one face of a TrueType or OpenType font, alone or in a collection, or a CFF font alone: its directory and its metrics as it is

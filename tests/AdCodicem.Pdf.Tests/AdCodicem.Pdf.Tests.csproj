@@ -27,6 +27,8 @@
     <!-- The generator of the Arlington tables, whose tests regenerate them and compare them with the committed file.
          Under an alias: it compiles the core's ArlingtonEncoding.cs too, and its copy must not shadow the core's. -->
     <ProjectReference Include="../../tools/AdCodicem.Pdf.Arlington/AdCodicem.Pdf.Arlington.csproj" Aliases="ArlingtonTool" />
+    <!-- The generator of the standard 14 fonts' tables, held the same way. -->
+    <ProjectReference Include="../../tools/AdCodicem.Pdf.StandardFonts/AdCodicem.Pdf.StandardFonts.csproj" />
     <!-- The inlining check, whose reading of the runtime's tiers and decisions its tests hold. -->
     <ProjectReference Include="../AdCodicem.Pdf.InliningCheck/AdCodicem.Pdf.InliningCheck.csproj" />
     <!-- The tutorials' programs, which a test runs to hold their output to what each tutorial shows. -->

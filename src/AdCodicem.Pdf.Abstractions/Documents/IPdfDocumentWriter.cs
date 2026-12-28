@@ -1,0 +1,74 @@
+using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>Writes a new document, a page after another (<see cref="IPdfGenerator.Begin"/>).</summary>
+/// <remarks>
+/// <para>
+/// Adding a page finishes the one before, which is written and let go of: memory follows the heaviest page, not their number. The
+/// synchronous and the asynchronous methods write the same bytes, and may be mixed.
+/// </para>
+/// <para>
+/// A document is not safe to share between threads, and refuses every call until the task of an asynchronous one completes. One never finished is no document: what the stream was given is to be discarded, as
+/// it is where a write to the stream failed or was canceled, after which every call is refused.
+/// </para>
+/// </remarks>
+public interface IPdfDocumentWriter
+{
+    /// <summary>Adds a page, finishing the one before.</summary>
+    /// <param name="size">The page's size.</param>
+    /// <returns>What draws on the page, until the next is added or the document finished.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="size"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The content of the page before draws an object that is not this document's. It cannot be taken back: neither can the document be
+    /// finished.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document is finished, or an earlier write failed; or the content of the page before leaves something open
+    /// (<see cref="PdfContentWriter.Finish"/>), and stays the document's page, to be completed.
+    /// </exception>
+    /// <exception cref="IOException">The stream cannot be written.</exception>
+    IPdfPageWriter AddPage(PdfPageSize size);
+
+    /// <summary>Adds a page as <see cref="AddPage"/> does, giving the one before to the stream through its asynchronous writes.</summary>
+    /// <param name="size">The page's size.</param>
+    /// <param name="cancellationToken">Cancels the write, and is given to the stream's.</param>
+    /// <returns>The task, whose result draws on the page; it fails as <see cref="AddPage"/> throws.</returns>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    ValueTask<IPdfPageWriter> AddPageAsync(PdfPageSize size, CancellationToken cancellationToken = default);
+
+    /// <summary>Adds a form, which any number of pages then draw (<see cref="PdfContentWriter.DrawForm"/>), written once.</summary>
+    /// <remarks>
+    /// The form is written with the pages: at once where the last page was added by <see cref="AddPage"/>, otherwise held until the next is
+    /// added.
+    /// </remarks>
+    /// <param name="form">The form, which this finishes.</param>
+    /// <returns>What names the form in the content of this document's pages and forms.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="form"/> is null.</exception>
+    /// <exception cref="ArgumentException">The form draws an object that is not this document's.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document is finished, or an earlier write failed; or the form is finished already, or its content leaves something open.
+    /// </exception>
+    /// <exception cref="IOException">The stream cannot be written.</exception>
+    PdfReference AddForm(PdfFormWriter form);
+
+    /// <summary>Finishes the last page and the document: nothing is written to it after.</summary>
+    /// <param name="progress">Where the write reports how far it has gone, one unit a page listed, or null.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>What was drawn otherwise than asked, as diagnostics.</returns>
+    /// <exception cref="ArgumentException">The content of the last page draws an object that is not this document's.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document has no page, is finished, or an earlier write failed; or the content of the last page leaves something open, and stays
+    /// to be completed.
+    /// </exception>
+    /// <exception cref="IOException">The stream cannot be written.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled: what was written so far stays in the stream.</exception>
+    PdfOperationReport Finish(IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Finishes the document as <see cref="Finish"/> does, giving it to the stream through its asynchronous writes.</summary>
+    /// <param name="progress">Where the write reports how far it has gone, or null.</param>
+    /// <param name="cancellationToken">Cancels the write, and is given to the stream's.</param>
+    /// <returns>The task, whose result is <see cref="Finish"/>'s report; it fails as <see cref="Finish"/> throws.</returns>
+    ValueTask<PdfOperationReport> FinishAsync(IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
+}

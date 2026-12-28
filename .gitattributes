@@ -27,6 +27,9 @@ package-lock.json linguist-generated
 # (tools/AdCodicem.Pdf.Arlington/model/model.lock) holds each file's SHA-256, so no line ending is converted.
 tools/AdCodicem.Pdf.Arlington/model/** -text
 
+# Adobe's font metrics and glyph list, byte for byte as they were taken.
+tools/AdCodicem.Pdf.StandardFonts/source/** -text
+
 # The corpus's documents keep the bytes their manifest entry pins, an XML invoice's or an e-mail's line endings included.
 tests/corpus/documents/** -text
 tests/corpus/vendor/** -text

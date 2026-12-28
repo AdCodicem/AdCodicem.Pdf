@@ -5,7 +5,8 @@
 
 # The vendored Arlington PDF Model stays byte for byte what upstream publishes: its lock
 # (tools/AdCodicem.Pdf.Arlington/model/model.lock) holds each file's SHA-256, so no hook rewrites it.
-exclude: ^tools/AdCodicem\.Pdf\.Arlington/model/
+# Adobe's font metrics and glyph list (tools/AdCodicem.Pdf.StandardFonts/source) stay as they were taken too.
+exclude: ^tools/AdCodicem\.Pdf\.(Arlington/model|StandardFonts/source)/
 
 # What `pre-commit install` installs, and when a hook runs that does not say: with neither, gitleaks would run twice.
 default_install_hook_types: [pre-commit, commit-msg]

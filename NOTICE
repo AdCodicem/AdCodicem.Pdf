@@ -33,6 +33,24 @@ packages, LICENSE-arlington-pdf-model beside the executables a GitHub Release
 attaches, and tools/AdCodicem.Pdf.Arlington/model/LICENSE in the source
 repository.
 
+This product includes data derived from Adobe's metrics of the 14 PDF core
+fonts, the tables of src/AdCodicem.Pdf/Fonts/Standard/StandardFontData.g.cs.
+They were changed: reduced to lookup tables. The files themselves are vendored
+unmodified, with the notice they are distributed under, in
+tools/AdCodicem.Pdf.StandardFonts/source/:
+
+  Copyright (c) 1985, 1987, 1988, 1989, 1990, 1991, 1992, 1993, 1997 Adobe
+  Systems Incorporated. All Rights Reserved. Helvetica and Times are
+  trademarks of Linotype-Hell AG and/or its subsidiaries. ITC Zapf Dingbats is
+  a registered trademark of International Typeface Corporation.
+
+It also includes data derived from the Adobe Glyph List
+(https://github.com/adobe-type-tools/agl-aglfn), the tables of
+src/AdCodicem.Pdf/Fonts/Standard/AdobeGlyphList.g.cs, Copyright 2002-2019
+Adobe (http://www.adobe.com/), licensed under the BSD 3-Clause license. Both
+notices are licenses/adobe/core-14-afm.txt and licenses/adobe/glyphlist.txt in
+the NuGet packages, and the files above in the source repository.
+
 adpdf's Native AOT executables, in the AdCodicem.Pdf.Tool packages of each
 platform and attached to each GitHub Release, compile in the .NET runtime and
 libraries, Copyright (c) .NET Foundation and Contributors, licensed under the
