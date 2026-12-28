@@ -220,6 +220,27 @@ jobs:
           files: TestResults/coverage.cobertura.xml
           fail_ci_if_error: false
 
+  # Compiled for runtime async (ADR 56), a span kept across an await reads wrong data once the method resumes, and SDK
+  # 11.0.101 says nothing (#1262). Without the feature the compiler refuses it (CS4007): everything is built so, once,
+  # and nothing of it is run or packed.
+  spans:
+    name: Spans across an await
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build without runtime async
+        run: dotnet build AdCodicem.Pdf.slnx -c Release -p:UseRuntimeAsync=false
+
   # Two shards on two runners, each under the same bounds: the Python referees' collection (pikepdf, pyHanko), and
   # every other class — qpdf, poppler, MuPDF, pdfsig, veraPDF, pdf.js and what has no collection —, so that a class
   # added lands in a shard whatever its collection. The step had reached its 15 minutes as one job (#940).
@@ -570,7 +591,7 @@ jobs:
   gate:
     name: gate
     if: always()
-    needs: [build, timing, integration, docs, workflows, release-scripts, dco, changes, native, packages]
+    needs: [build, timing, spans, integration, docs, workflows, release-scripts, dco, changes, native, packages]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

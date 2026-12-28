@@ -837,15 +837,15 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             await WriteOne(catalogId, catalog, catalogEntries, buffer, cancellationToken).ConfigureAwait(false);
         }
 
-        // The plan's objects the change set does not hold: the file's /Info or packet written again, or new ones.
-        foreach (var id in (ReadOnlySpan<PdfObjectId>)[_infoId, _packetId])
+        // The plan's objects the change set does not hold: the file's /Info or packet written again, or new ones. An
+        // array, since a span does not outlive the await (#1262).
+        foreach (var id in (PdfObjectId[])[_infoId, _packetId])
         {
             if (id != default && changes?.Holds(id.Number) != true)
             {
                 await WriteOne(id, Planned(id)!, [], buffer, cancellationToken).ConfigureAwait(false);
             }
         }
-
     }
 
     /// <summary>Writes object <paramref name="id"/>, then the direct streams it holds; a dictionary with <paramref name="replaced"/> in place of its entries of those keys.</summary>
