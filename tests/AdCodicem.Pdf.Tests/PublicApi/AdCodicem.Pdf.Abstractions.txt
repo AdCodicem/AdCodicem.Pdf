@@ -290,6 +290,8 @@ namespace AdCodicem.Pdf.Diagnostics
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramCompositeCycle;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramEmbeddingRestricted;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramGlyphMalformed;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramTableMissing;
@@ -297,6 +299,10 @@ namespace AdCodicem.Pdf.Diagnostics
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramTableTruncated;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramUnsupported;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontRegistryDuplicateFace;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontRegistryFileSkipped;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode HeaderMissing;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -3180,6 +3186,14 @@ namespace AdCodicem.Pdf.Documents
 }
 namespace AdCodicem.Pdf.Fonts
 {
+    public interface IPdfFontRegistry
+    {
+        AdCodicem.Pdf.Diagnostics.PdfDiagnostics Diagnostics { get; }
+        System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontFace> Faces { get; }
+        AdCodicem.Pdf.Fonts.PdfFontRegistryOptions Options { get; }
+        double Measure(string text, AdCodicem.Pdf.Content.PdfTextStyle style);
+        System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontRun> Resolve(string text, AdCodicem.Pdf.Content.PdfTextStyle style);
+    }
     public readonly struct PdfCodePointRange : System.IEquatable<AdCodicem.Pdf.Fonts.PdfCodePointRange>
     {
         public PdfCodePointRange(int First, int Last) { }
@@ -3191,6 +3205,12 @@ namespace AdCodicem.Pdf.Fonts
         public int Count { get; }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfCodePointRange> Ranges { get; }
         public bool Covers(int codePoint) { }
+    }
+    public sealed record PdfFontData : AdCodicem.Pdf.Fonts.PdfFontSource, System.IEquatable<AdCodicem.Pdf.Fonts.PdfFontData>
+    {
+        public PdfFontData(System.ReadOnlyMemory<byte> bytes, AdCodicem.Pdf.Fonts.PdfFontOptions? options = null) { }
+        public System.ReadOnlyMemory<byte> Bytes { get; }
+        public AdCodicem.Pdf.Fonts.PdfFontOptions Options { get; }
     }
     public enum PdfFontEmbedding
     {
@@ -3288,6 +3308,39 @@ namespace AdCodicem.Pdf.Fonts
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
     }
+    public sealed record PdfFontFile : AdCodicem.Pdf.Fonts.PdfFontSource, System.IEquatable<AdCodicem.Pdf.Fonts.PdfFontFile>
+    {
+        public PdfFontFile(string path, AdCodicem.Pdf.Fonts.PdfFontOptions? options = null) { }
+        public AdCodicem.Pdf.Fonts.PdfFontOptions Options { get; }
+        public string Path { get; }
+    }
+    public sealed record PdfFontFolder : AdCodicem.Pdf.Fonts.PdfFontSource, System.IEquatable<AdCodicem.Pdf.Fonts.PdfFontFolder>
+    {
+        public PdfFontFolder(string path) { }
+        public string Path { get; }
+    }
+    public sealed record PdfFontOptions : System.IEquatable<AdCodicem.Pdf.Fonts.PdfFontOptions>
+    {
+        public PdfFontOptions() { }
+        public AdCodicem.Pdf.Fonts.PdfFontFamily? Family { get; init; }
+        public AdCodicem.Pdf.Fonts.PdfFontSlope? Slope { get; init; }
+        public AdCodicem.Pdf.Fonts.PdfFontWeight? Weight { get; init; }
+        public AdCodicem.Pdf.Fonts.PdfFontWidth? Width { get; init; }
+        public static AdCodicem.Pdf.Fonts.PdfFontOptions Default { get; }
+        public AdCodicem.Pdf.Fonts.PdfFontOptionsBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Fonts.PdfFontOptionsBuilder CreateBuilder() { }
+    }
+    public sealed class PdfFontOptionsBuilder
+    {
+        public AdCodicem.Pdf.Fonts.PdfFontOptionsBuilder AsDescribed() { }
+        public AdCodicem.Pdf.Fonts.PdfFontOptions Build() { }
+        public AdCodicem.Pdf.Fonts.PdfFontOptionsBuilder Italic() { }
+        public AdCodicem.Pdf.Fonts.PdfFontOptionsBuilder KnownAs(AdCodicem.Pdf.Fonts.PdfFontFamily family) { }
+        public AdCodicem.Pdf.Fonts.PdfFontOptionsBuilder Oblique() { }
+        public AdCodicem.Pdf.Fonts.PdfFontOptionsBuilder OfWeight(AdCodicem.Pdf.Fonts.PdfFontWeight weight) { }
+        public AdCodicem.Pdf.Fonts.PdfFontOptionsBuilder OfWidth(AdCodicem.Pdf.Fonts.PdfFontWidth width) { }
+        public AdCodicem.Pdf.Fonts.PdfFontOptionsBuilder Upright() { }
+    }
     public sealed record PdfFontPermissions : System.IEquatable<AdCodicem.Pdf.Fonts.PdfFontPermissions>
     {
         public PdfFontPermissions(AdCodicem.Pdf.Fonts.PdfFontEmbedding Embedding, bool AllowsSubsetting, bool AllowsOutlines) { }
@@ -3295,11 +3348,61 @@ namespace AdCodicem.Pdf.Fonts
         public bool AllowsSubsetting { get; init; }
         public AdCodicem.Pdf.Fonts.PdfFontEmbedding Embedding { get; init; }
     }
+    public sealed record PdfFontRegistryOptions : System.IEquatable<AdCodicem.Pdf.Fonts.PdfFontRegistryOptions>
+    {
+        public PdfFontRegistryOptions() { }
+        public bool EmbedRestrictedFonts { get; init; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontSource> Fonts { get; init; }
+        public AdCodicem.Pdf.Documents.PdfReaderLimits Limits { get; init; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontFamily> MonospaceFamilies { get; init; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontFamily> SansSerifFamilies { get; init; }
+        public System.Collections.Generic.IReadOnlyDictionary<AdCodicem.Pdf.Fonts.PdfScript, System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontFamily>> ScriptFamilies { get; init; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontFamily> SerifFamilies { get; init; }
+        public static AdCodicem.Pdf.Fonts.PdfFontRegistryOptions Default { get; }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder CreateBuilder() { }
+    }
+    public sealed class PdfFontRegistryOptionsBuilder
+    {
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder AddFolder(string path) { }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder AddFont(System.IO.Stream font) { }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder AddFont(System.ReadOnlyMemory<byte> font) { }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder AddFont(string path) { }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder AddFont(System.IO.Stream font, System.Action<AdCodicem.Pdf.Fonts.PdfFontOptionsBuilder> configure) { }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder AddFont(System.ReadOnlyMemory<byte> font, System.Action<AdCodicem.Pdf.Fonts.PdfFontOptionsBuilder> configure) { }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder AddFont(string path, System.Action<AdCodicem.Pdf.Fonts.PdfFontOptionsBuilder> configure) { }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptions Build() { }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder EmbedRestrictedFonts() { }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder Limit(System.Action<AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder> configure) { }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder RefuseRestrictedFonts() { }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder UseForMonospace([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Fonts.PdfFontFamily> families) { }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder UseForSansSerif([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Fonts.PdfFontFamily> families) { }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder UseForScript(AdCodicem.Pdf.Fonts.PdfScript script, [System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Fonts.PdfFontFamily> families) { }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder UseForSerif([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Fonts.PdfFontFamily> families) { }
+        public AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder WithoutLimits() { }
+    }
+    public sealed record PdfFontRun : System.IEquatable<AdCodicem.Pdf.Fonts.PdfFontRun>
+    {
+        public PdfFontRun(AdCodicem.Pdf.Fonts.PdfFontFace Face, System.Range Range, bool SynthesizesBold = false, bool SynthesizesOblique = false, bool IsMissing = false) { }
+        public AdCodicem.Pdf.Fonts.PdfFontFace Face { get; init; }
+        public bool IsMissing { get; init; }
+        public System.Range Range { get; init; }
+        public bool SynthesizesBold { get; init; }
+        public bool SynthesizesOblique { get; init; }
+    }
     public enum PdfFontSlope
     {
         Upright = 0,
         Italic = 1,
         Oblique = 2,
+    }
+    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
+            typeof(AdCodicem.Pdf.Fonts.PdfFontData),
+            typeof(AdCodicem.Pdf.Fonts.PdfFontFile),
+            typeof(AdCodicem.Pdf.Fonts.PdfFontFolder)})]
+    public abstract record PdfFontSource : System.IEquatable<AdCodicem.Pdf.Fonts.PdfFontSource>
+    {
+        protected PdfFontSource() { }
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<int>(Description="A font\'s weight, from 1 to 1000: 400 is regular, 700 bold.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Fonts.PdfFontWeight.ValueTypeConverter))]
@@ -3438,6 +3541,397 @@ namespace AdCodicem.Pdf.Fonts
             public override AdCodicem.Pdf.Fonts.PdfFontWidth ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
             public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Fonts.PdfFontWidth value, System.Text.Json.JsonSerializerOptions options) { }
             public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Fonts.PdfFontWidth value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="The ISO 15924 code of a script, such as Latn.", ExplicitConversionFromValue=true, Unicode=false)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Fonts.PdfScript.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Fonts.PdfScript.ValueJsonConverter))]
+    public readonly struct PdfScript : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectNormalizer<string>, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Fonts.PdfScript, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Fonts.PdfScript>, System.IEquatable<AdCodicem.Pdf.Fonts.PdfScript>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Fonts.PdfScript>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Fonts.PdfScript>
+    {
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Adlam;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Ahom;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript AnatolianHieroglyphs;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Arabic;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Armenian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Avestan;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Balinese;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Bamum;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript BassaVah;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Batak;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Bengali;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Bhaiksuki;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Bopomofo;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Brahmi;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Braille;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Buginese;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Buhid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript CanadianAboriginal;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Carian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript CaucasianAlbanian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Chakma;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Cham;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Cherokee;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Chorasmian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Coptic;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Cuneiform;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Cypriot;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript CyproMinoan;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Cyrillic;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Deseret;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Devanagari;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript DivesAkuru;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Dogra;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Duployan;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript EgyptianHieroglyphs;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Elbasan;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Elymaic;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Ethiopic;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Garay;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Georgian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Glagolitic;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Gothic;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Grantha;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Greek;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Gujarati;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript GunjalaGondi;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Gurmukhi;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript GurungKhema;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Han;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Hangul;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript HanifiRohingya;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Hanunoo;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Hatran;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Hebrew;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Hiragana;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript ImperialAramaic;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript InscriptionalPahlavi;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript InscriptionalParthian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Javanese;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Kaithi;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Kannada;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Katakana;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Kawi;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript KayahLi;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Kharoshthi;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript KhitanSmallScript;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Khmer;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Khojki;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Khudawadi;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript KiratRai;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Lao;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Latin;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Lepcha;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Limbu;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript LinearA;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript LinearB;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Lisu;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Lycian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Lydian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Mahajani;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Makasar;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Malayalam;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Mandaic;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Manichaean;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Marchen;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript MasaramGondi;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Medefaidrin;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript MeeteiMayek;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript MendeKikakui;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript MeroiticCursive;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript MeroiticHieroglyphs;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Miao;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Modi;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Mongolian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Mro;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Multani;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Myanmar;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Nabataean;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript NagMundari;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Nandinagari;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript NewTaiLue;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Newa;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Nko;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Nushu;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript NyiakengPuachueHmong;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Ogham;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript OlChiki;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript OlOnal;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript OldHungarian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript OldItalic;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript OldNorthArabian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript OldPermic;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript OldPersian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript OldSogdian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript OldSouthArabian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript OldTurkic;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript OldUyghur;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Oriya;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Osage;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Osmanya;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript PahawhHmong;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Palmyrene;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript PauCinHau;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript PhagsPa;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Phoenician;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript PsalterPahlavi;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Rejang;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Runic;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Samaritan;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Saurashtra;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Sharada;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Shavian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Siddham;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript SignWriting;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Sinhala;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Sogdian;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript SoraSompeng;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Soyombo;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Sundanese;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Sunuwar;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript SylotiNagri;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Syriac;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Tagalog;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Tagbanwa;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript TaiLe;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript TaiTham;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript TaiViet;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Takri;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Tamil;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Tangsa;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Tangut;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Telugu;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Thaana;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Thai;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Tibetan;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Tifinagh;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Tirhuta;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Todhri;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Toto;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript TuluTigalari;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Ugaritic;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Vai;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Vithkuqi;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Wancho;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript WarangCiti;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Yezidi;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript Yi;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfScript ZanabazarSquare;
+        public string Value { get; }
+        public static System.Collections.Immutable.ImmutableArray<AdCodicem.Pdf.Fonts.PdfScript> KnownValues { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Fonts.PdfScript other) { }
+        public bool Equals(AdCodicem.Pdf.Fonts.PdfScript other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Fonts.PdfScript Create(string value) { }
+        public static AdCodicem.Pdf.Fonts.PdfScript CreateUnchecked(string value) { }
+        public static string Normalize(string value) { }
+        public static string NormalizeValue(string value) { }
+        public static AdCodicem.Pdf.Fonts.PdfScript Parse(string s) { }
+        public static AdCodicem.Pdf.Fonts.PdfScript Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Fonts.PdfScript Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Fonts.PdfScript result) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Fonts.PdfScript result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Fonts.PdfScript result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Fonts.PdfScript result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Fonts.PdfScript result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Fonts.PdfScript result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Fonts.PdfScript result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in string value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in string value) { }
+        public static AdCodicem.Pdf.Fonts.PdfScript op_Explicit(string value) { }
+        public static bool operator !=(AdCodicem.Pdf.Fonts.PdfScript left, AdCodicem.Pdf.Fonts.PdfScript right) { }
+        public static bool operator <(AdCodicem.Pdf.Fonts.PdfScript left, AdCodicem.Pdf.Fonts.PdfScript right) { }
+        public static bool operator <=(AdCodicem.Pdf.Fonts.PdfScript left, AdCodicem.Pdf.Fonts.PdfScript right) { }
+        public static bool operator ==(AdCodicem.Pdf.Fonts.PdfScript left, AdCodicem.Pdf.Fonts.PdfScript right) { }
+        public static bool operator >(AdCodicem.Pdf.Fonts.PdfScript left, AdCodicem.Pdf.Fonts.PdfScript right) { }
+        public static bool operator >=(AdCodicem.Pdf.Fonts.PdfScript left, AdCodicem.Pdf.Fonts.PdfScript right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Fonts.PdfScript>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Fonts.PdfScript Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Fonts.PdfScript ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Fonts.PdfScript value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Fonts.PdfScript value, System.Text.Json.JsonSerializerOptions options) { }
         }
         public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
         {
@@ -4860,6 +5354,33 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Fonts.PdfCodePointRange.ToString() : System.String
 // AdCodicem.Pdf.Fonts.PdfCodePointRange.op_Equality(AdCodicem.Pdf.Fonts.PdfCodePointRange left, AdCodicem.Pdf.Fonts.PdfCodePointRange right) : System.Boolean
 // AdCodicem.Pdf.Fonts.PdfCodePointRange.op_Inequality(AdCodicem.Pdf.Fonts.PdfCodePointRange left, AdCodicem.Pdf.Fonts.PdfCodePointRange right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontData.Equals(AdCodicem.Pdf.Fonts.PdfFontData other) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontData.Equals(AdCodicem.Pdf.Fonts.PdfFontSource other) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontData.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontData.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Fonts.PdfFontData.ToString() : System.String
+// AdCodicem.Pdf.Fonts.PdfFontData.op_Equality(AdCodicem.Pdf.Fonts.PdfFontData left, AdCodicem.Pdf.Fonts.PdfFontData right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontData.op_Inequality(AdCodicem.Pdf.Fonts.PdfFontData left, AdCodicem.Pdf.Fonts.PdfFontData right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontFile.Equals(AdCodicem.Pdf.Fonts.PdfFontFile other) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontFile.Equals(AdCodicem.Pdf.Fonts.PdfFontSource other) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontFile.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontFile.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Fonts.PdfFontFile.ToString() : System.String
+// AdCodicem.Pdf.Fonts.PdfFontFile.op_Equality(AdCodicem.Pdf.Fonts.PdfFontFile left, AdCodicem.Pdf.Fonts.PdfFontFile right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontFile.op_Inequality(AdCodicem.Pdf.Fonts.PdfFontFile left, AdCodicem.Pdf.Fonts.PdfFontFile right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontFolder.Equals(AdCodicem.Pdf.Fonts.PdfFontFolder other) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontFolder.Equals(AdCodicem.Pdf.Fonts.PdfFontSource other) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontFolder.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontFolder.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Fonts.PdfFontFolder.ToString() : System.String
+// AdCodicem.Pdf.Fonts.PdfFontFolder.op_Equality(AdCodicem.Pdf.Fonts.PdfFontFolder left, AdCodicem.Pdf.Fonts.PdfFontFolder right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontFolder.op_Inequality(AdCodicem.Pdf.Fonts.PdfFontFolder left, AdCodicem.Pdf.Fonts.PdfFontFolder right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontOptions.Equals(AdCodicem.Pdf.Fonts.PdfFontOptions other) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontOptions.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontOptions.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Fonts.PdfFontOptions.ToString() : System.String
+// AdCodicem.Pdf.Fonts.PdfFontOptions.op_Equality(AdCodicem.Pdf.Fonts.PdfFontOptions left, AdCodicem.Pdf.Fonts.PdfFontOptions right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontOptions.op_Inequality(AdCodicem.Pdf.Fonts.PdfFontOptions left, AdCodicem.Pdf.Fonts.PdfFontOptions right) : System.Boolean
 // AdCodicem.Pdf.Fonts.PdfFontPermissions.Deconstruct(out AdCodicem.Pdf.Fonts.PdfFontEmbedding Embedding, out System.Boolean AllowsSubsetting, out System.Boolean AllowsOutlines) : System.Void
 // AdCodicem.Pdf.Fonts.PdfFontPermissions.Equals(AdCodicem.Pdf.Fonts.PdfFontPermissions other) : System.Boolean
 // AdCodicem.Pdf.Fonts.PdfFontPermissions.Equals(System.Object obj) : System.Boolean
@@ -4867,6 +5388,25 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Fonts.PdfFontPermissions.ToString() : System.String
 // AdCodicem.Pdf.Fonts.PdfFontPermissions.op_Equality(AdCodicem.Pdf.Fonts.PdfFontPermissions left, AdCodicem.Pdf.Fonts.PdfFontPermissions right) : System.Boolean
 // AdCodicem.Pdf.Fonts.PdfFontPermissions.op_Inequality(AdCodicem.Pdf.Fonts.PdfFontPermissions left, AdCodicem.Pdf.Fonts.PdfFontPermissions right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontRegistryOptions.Equals(AdCodicem.Pdf.Fonts.PdfFontRegistryOptions other) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontRegistryOptions.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontRegistryOptions.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Fonts.PdfFontRegistryOptions.ToString() : System.String
+// AdCodicem.Pdf.Fonts.PdfFontRegistryOptions.op_Equality(AdCodicem.Pdf.Fonts.PdfFontRegistryOptions left, AdCodicem.Pdf.Fonts.PdfFontRegistryOptions right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontRegistryOptions.op_Inequality(AdCodicem.Pdf.Fonts.PdfFontRegistryOptions left, AdCodicem.Pdf.Fonts.PdfFontRegistryOptions right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontRun.Deconstruct(out AdCodicem.Pdf.Fonts.PdfFontFace Face, out System.Range Range, out System.Boolean SynthesizesBold, out System.Boolean SynthesizesOblique, out System.Boolean IsMissing) : System.Void
+// AdCodicem.Pdf.Fonts.PdfFontRun.Equals(AdCodicem.Pdf.Fonts.PdfFontRun other) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontRun.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontRun.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Fonts.PdfFontRun.ToString() : System.String
+// AdCodicem.Pdf.Fonts.PdfFontRun.op_Equality(AdCodicem.Pdf.Fonts.PdfFontRun left, AdCodicem.Pdf.Fonts.PdfFontRun right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontRun.op_Inequality(AdCodicem.Pdf.Fonts.PdfFontRun left, AdCodicem.Pdf.Fonts.PdfFontRun right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontSource.Equals(AdCodicem.Pdf.Fonts.PdfFontSource other) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontSource.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontSource.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Fonts.PdfFontSource.ToString() : System.String
+// AdCodicem.Pdf.Fonts.PdfFontSource.op_Equality(AdCodicem.Pdf.Fonts.PdfFontSource left, AdCodicem.Pdf.Fonts.PdfFontSource right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontSource.op_Inequality(AdCodicem.Pdf.Fonts.PdfFontSource left, AdCodicem.Pdf.Fonts.PdfFontSource right) : System.Boolean
 // AdCodicem.Pdf.Objects.PdfObjectId.Deconstruct(out System.Int32 Number, out System.Int32 Generation) : System.Void
 // AdCodicem.Pdf.Objects.PdfObjectId.Equals(AdCodicem.Pdf.Objects.PdfObjectId other) : System.Boolean
 // AdCodicem.Pdf.Objects.PdfObjectId.Equals(System.Object obj) : System.Boolean

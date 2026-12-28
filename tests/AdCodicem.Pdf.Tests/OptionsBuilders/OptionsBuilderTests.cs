@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Fonts;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -163,9 +164,14 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
     private static bool Same(object? left, object? right) => (left, right) switch
     {
         (ReadOnlyMemory<byte> first, ReadOnlyMemory<byte> second) => first.Span.SequenceEqual(second.Span),
-        (IEnumerable first and not string, IEnumerable second) => first.Cast<object>().SequenceEqual(second.Cast<object>()),
+        (IEnumerable first and not string, IEnumerable second) => Same(first.Cast<object>().ToArray(), second.Cast<object>().ToArray()),
+        (KeyValuePair<PdfScript, IReadOnlyList<PdfFontFamily>> first, KeyValuePair<PdfScript, IReadOnlyList<PdfFontFamily>> second) =>
+            first.Key == second.Key && Same(first.Value, second.Value),
+        (PdfFontData first, PdfFontData second) => Same(first.Bytes, second.Bytes) && first.Options == second.Options,
         _ => Equals(left, right),
     };
+
+    private static bool Same(object[] left, object[] right) => left.Length == right.Length && left.Zip(right).All(pair => Same(pair.First, pair.Second));
 
     /// <summary>A method of the builder, called with a value other than the default, and what it makes of any options.</summary>
     protected sealed record Verb(string Name, Func<TBuilder, TBuilder> Call, Func<TOptions, TOptions> Expected);

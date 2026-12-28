@@ -295,6 +295,18 @@ public class CharstringTests
     }
 
     [Fact]
+    public void What_a_charstring_executes_is_counted_in_what_the_font_costs()
+    {
+        var file = new CffFile { Glyphs = [Code("endchar"), Code("0 hmoveto " + string.Concat(Enumerable.Repeat("1 1 rlineto ", 100)) + "endchar")] };
+        var (program, _) = Open(file.ToArray());
+        var before = program.Cost;
+
+        _ = program.RunCharstring(1);
+
+        program.Cost.Should().Be(before + (102 * 48));
+    }
+
+    [Fact]
     public void Each_glyph_past_the_operators_throws_where_the_caller_asked_for_it()
     {
         var file = new CffFile { Glyphs = [Code("endchar"), Code("0 hmoveto 1 1 rlineto endchar"), Code("0 hmoveto 1 1 rlineto endchar")] };

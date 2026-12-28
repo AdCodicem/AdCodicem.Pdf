@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Repair;
 using AdCodicem.Pdf.Validation;
 using Microsoft.Extensions.Configuration;
@@ -178,6 +179,28 @@ public class OptionsConfigurationTests
             .Should().Contain("'DocumentId' is not an option of PdfGenerationOptions").And.Contain("Version, Language, Compress, MissingCharacters");
         Refusal(services => services.AddPdfGenerator(Configuration(new() { ["Language"] = "French, of France" })))
             .Should().Contain("Language");
+    }
+
+    [Fact]
+    public void How_fonts_are_read_is_set_by_the_keys_that_name_it_and_which_by_code()
+    {
+        using var provider = new ServiceCollection()
+            .AddAdCodicemPdf(Configuration(new() { ["Fonts:EmbedRestrictedFonts"] = "true", ["Fonts:Limits:MaxFontLength"] = "100000" }))
+            .BuildServiceProvider();
+
+        provider.GetRequiredService<IPdfFontRegistry>().Options.Should().Be(
+            new PdfFontRegistryOptions { EmbedRestrictedFonts = true, Limits = new PdfReaderLimits { MaxFontLength = 100_000 } });
+
+        InitProperties(typeof(PdfFontRegistryOptions)).Select(property => property.Name).Should().BeEquivalentTo(
+            nameof(PdfFontRegistryOptions.EmbedRestrictedFonts),
+            nameof(PdfFontRegistryOptions.Limits),
+            nameof(PdfFontRegistryOptions.Fonts),
+            nameof(PdfFontRegistryOptions.SerifFamilies),
+            nameof(PdfFontRegistryOptions.SansSerifFamilies),
+            nameof(PdfFontRegistryOptions.MonospaceFamilies),
+            nameof(PdfFontRegistryOptions.ScriptFamilies));
+        Refusal(services => services.AddPdfFontRegistry(Configuration(new() { ["Fonts:0"] = "a.ttf" })))
+            .Should().Contain("'Fonts' is not an option of PdfFontRegistryOptions").And.Contain("EmbedRestrictedFonts, Limits");
     }
 
     [Fact]
@@ -436,6 +459,7 @@ public class OptionsConfigurationTests
             provider.GetService<IPdfSplitter>();
             provider.GetService<IPdfUnpacker>();
             provider.GetService<IPdfGenerator>();
+            provider.GetService<IPdfFontRegistry>();
         }).Message;
     }
 }

@@ -11,6 +11,25 @@ namespace AdCodicem.Pdf.Tests.Fonts;
 public class FontCharacterTests
 {
     [Fact]
+    public void A_font_of_symbols_covers_its_codes_and_the_bytes_that_stand_for_them_whatever_the_runs()
+    {
+        // The runs below U+F000 meet those brought down from it: they are joined.
+        var (program, _) = Open(Sound().With("cmap", Cmap((3, 0, Groups(13, null, (0x41, 0x43, 1), (0xEFFF, 0xF041, 1), (0xF044, 0x10FFFF, 1))))).ToArray());
+
+        program.ReadCoverage().Ranges.Should().Equal(
+            new PdfCodePointRange(0, 0xFF), new PdfCodePointRange(0xEFFF, 0xF041), new PdfCodePointRange(0xF044, 0x10FFFF));
+        program.Cost.Should().BeInRange(0x100000, 0x120000, "every code gone through counts");
+    }
+
+    [Fact]
+    public void A_mac_os_font_covers_what_its_one_byte_codes_stand_for_and_no_other()
+    {
+        var (program, _) = Open(Sound().With("cmap", Cmap((1, 0, Groups(13, null, (0x41, 0x42, 1), (0x8E, 0x8E, 1), (0x100, 0x10FFFF, 1))))).ToArray());
+
+        program.ReadCoverage().Ranges.Should().Equal(new PdfCodePointRange(0x41, 0x42), new PdfCodePointRange(0xE9, 0xE9));
+    }
+
+    [Fact]
     public void Format_0_maps_the_codes_of_one_byte()
     {
         byte[] glyphs = new byte[256];

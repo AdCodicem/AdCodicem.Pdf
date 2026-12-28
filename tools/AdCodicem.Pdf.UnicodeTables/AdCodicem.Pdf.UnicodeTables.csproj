@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Generates the tables of the Unicode Character Database the runtime's CharUnicodeInfo lacks, from the files in source/, each
+       into the assembly that reads it (ADR 43). Run by hand, never by the build; a unit test generates them in memory and compares
+       them with the committed files, as the other generated tables' do (ADR 44). -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AdCodicem.Pdf.UnicodeTables</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdCodicem.Pdf.Tests" />
+  </ItemGroup>
+
+</Project>

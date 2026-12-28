@@ -5,6 +5,7 @@ using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts.Standard;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.Unicode;
 
 namespace AdCodicem.Pdf.Content;
 
@@ -439,7 +440,7 @@ internal sealed class SimpleText
         var metrics = Font.Metrics;
         var encoding = metrics.Encoding;
 
-        if (character is (>= '\n' and <= '\r') or '\u0085' or '\u2028' or '\u2029')
+        if (UnicodeText.IsLineBreak(character))
         {
             var length = character == '\r' && at + 1 < text.Length && text[at + 1] == '\n' ? 2 : 1;
             return breaks
@@ -457,7 +458,7 @@ internal sealed class SimpleText
 
         if (cluster == 1)
         {
-            if (IsIgnorable(character))
+            if (UnicodeText.IsIgnorable(character))
             {
                 return new Piece(PieceKind.Nothing, 1);
             }
@@ -467,9 +468,13 @@ internal sealed class SimpleText
                 return new Piece(PieceKind.Code, 1, code, metrics.WidthOf(code, encoding));
             }
 
-            if (WhiteSpaceWidth(character, metrics) is var width and >= 0)
+            if (UnicodeText.IsWhiteSpace(character))
             {
-                return new Piece(PieceKind.WhiteSpace, 1, Space, width);
+                return new Piece(PieceKind.WhiteSpace, 1, Space, UnicodeText.WhiteSpaceWidth(
+                    character,
+                    metrics.WidthOf(Space, encoding),
+                    metrics.WidthOf((byte)'0', encoding),
+                    metrics.WidthOf((byte)'.', encoding)));
             }
         }
 
@@ -479,61 +484,20 @@ internal sealed class SimpleText
     /// <summary>Gives what draws one or several characters seen as one: the one they are once composed, where the encoding has it.</summary>
     private Piece NextOf(ReadOnlySpan<char> cluster, SimpleEncoding encoding)
     {
-        var (first, second, count) = ('\0', '\0', 0);
+        Span<int> composed = stackalloc int[UnicodeComposition.Room];
 
-        foreach (var character in cluster)
+        return UnicodeComposition.Compose(cluster, composed) switch
         {
-            if (IsIgnorable(character))
-            {
-                continue;
-            }
-
-            // No three characters compose into one that a standard font has.
-            if (++count > 2)
-            {
-                break;
-            }
-
-            (first, second) = count == 1 ? (character, '\0') : (first, character);
-        }
-
-        if (count == 0)
-        {
-            return new Piece(PieceKind.Nothing, cluster.Length);
-        }
-
-        return ComposedCharacters.TryCompose(first, second, out var composed) && count <= 2 && encoding.TryEncode(composed, out var code)
-            ? new Piece(PieceKind.Code, cluster.Length, code, Font.Metrics.WidthOf(code, encoding))
-            : new Piece(PieceKind.Missing, cluster.Length, Space, BoxAdvance);
+            0 => new Piece(PieceKind.Nothing, cluster.Length),
+            1 when composed[0] <= char.MaxValue && encoding.TryEncode((char)composed[0], out var code) =>
+                new Piece(PieceKind.Code, cluster.Length, code, Font.Metrics.WidthOf(code, encoding)),
+            _ => new Piece(PieceKind.Missing, cluster.Length, Space, BoxAdvance),
+        };
     }
 
     /// <summary>Determines whether a line may end after <paramref name="character"/>: a space, but those that forbid it.</summary>
     private static bool IsBreakingSpace(char character) =>
         character is ' ' or '\t' or '\u1680' or (>= '\u2000' and <= '\u200B' and not '\u2007') or '\u205F' or '\u3000';
-
-    /// <summary>Determines whether <paramref name="character"/> shows nothing where nothing shapes the text (Unicode's Default_Ignorable_Code_Point).</summary>
-    private static bool IsIgnorable(char character) =>
-        character is '\u00AD' or '\u034F' or '\u061C' or (>= '\u180B' and <= '\u180F') or (>= '\u200B' and <= '\u200F') or (>= '\u202A' and <= '\u202E')
-            or (>= '\u2060' and <= '\u206F') or (>= '\uFE00' and <= '\uFE0F') or '\uFEFF';
-
-    /// <summary>Gives how wide a white space the encoding lacks is, in thousandths of the size, or -1 where <paramref name="character"/> is none.</summary>
-    private static double WhiteSpaceWidth(char character, StandardFontMetrics metrics) => character switch
-    {
-        '\u00A0' or '\u1680' => metrics.WidthOf(Space, metrics.Encoding),
-        '\u2000' or '\u2002' => 500,
-        '\u2001' or '\u2003' or '\u3000' => 1000,
-        '\u2004' => 1000 / 3d,
-        '\u2005' => 250,
-        '\u2006' => 1000 / 6d,
-
-        // As wide as a digit, and as a period, where the font has them; Symbol does, and ZapfDingbats has an ornament of its own there.
-        '\u2007' => metrics.WidthOf((byte)'0', metrics.Encoding),
-        '\u2008' => metrics.WidthOf((byte)'.', metrics.Encoding),
-        '\u2009' or '\u202F' => 200,
-        '\u200A' => 100,
-        '\u205F' => 4000 / 18d,
-        _ => -1,
-    };
 
     /// <summary>A line: what it holds of the text, and how wide that is without the spaces it was broken at.</summary>
     private readonly record struct Line(int Start, int End, double Width);

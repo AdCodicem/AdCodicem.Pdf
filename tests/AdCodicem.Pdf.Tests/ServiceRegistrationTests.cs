@@ -1,5 +1,6 @@
 using AdCodicem.Pdf.DependencyInjection;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Repair;
 using AdCodicem.Pdf.Validation;
 using Microsoft.Extensions.Configuration;
@@ -39,6 +40,23 @@ public class ServiceRegistrationTests
         provider.GetRequiredService<IPdfUnpacker>().Options.Should().Be(PdfUnpackOptions.Default);
         provider.GetRequiredService<IPdfGenerator>().Should().BeOfType<PdfGenerator>().And.BeSameAs(provider.GetRequiredService<IPdfGenerator>());
         provider.GetRequiredService<IPdfGenerator>().Options.Should().Be(PdfGenerationOptions.Default);
+        provider.GetRequiredService<IPdfFontRegistry>().Should().BeOfType<PdfFontRegistry>().And.BeSameAs(provider.GetRequiredService<IPdfFontRegistry>());
+        provider.GetRequiredService<IPdfFontRegistry>().Options.Should().Be(PdfFontRegistryOptions.Default);
+    }
+
+    [Fact]
+    public void The_registered_fonts_are_those_every_call_added()
+    {
+        using var provider = new ServiceCollection()
+            .AddPdfFontRegistry(new PdfFontRegistryOptions { EmbedRestrictedFonts = true })
+            .AddPdfFontRegistry(fonts => fonts.AddFont(TestFonts.PathOf(TestFonts.NotoSansLatin)))
+            .AddAdCodicemPdf(pdf => pdf.ConfigureFonts(fonts => fonts.AddFont(TestFonts.PathOf(TestFonts.Stix))))
+            .BuildServiceProvider();
+
+        var registry = provider.GetRequiredService<IPdfFontRegistry>();
+
+        registry.Faces.Select(face => face.PostScriptName).Should().Equal("NotoSans-Regular", "STIX-Regular");
+        registry.Options.EmbedRestrictedFonts.Should().BeTrue();
     }
 
     [Fact]
@@ -384,6 +402,12 @@ public class ServiceRegistrationTests
         Assert.Throws<ArgumentNullException>(() => services.AddPdfGenerator((Microsoft.Extensions.Configuration.IConfiguration)null!));
         Assert.Throws<ArgumentNullException>(() => services.AddPdfGenerator((Action<PdfGenerationOptionsBuilder>)null!));
         Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureGenerator(null!)));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfFontRegistry());
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfFontRegistry(configuration));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfFontRegistry(_ => { }));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfFontRegistry((Microsoft.Extensions.Configuration.IConfiguration)null!));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfFontRegistry((Action<PdfFontRegistryOptionsBuilder>)null!));
+        Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureFonts(null!)));
         Assert.Throws<ArgumentNullException>(() => none.AddPdfSplitter());
         Assert.Throws<ArgumentNullException>(() => none.AddPdfSplitter(configuration));
         Assert.Throws<ArgumentNullException>(() => services.AddPdfSplitter((Microsoft.Extensions.Configuration.IConfiguration)null!));

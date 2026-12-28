@@ -1169,6 +1169,27 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode FontProgramUnsupported = Known(PdfDiagnosticCodes.FontProgramUnsupported);
 
     /// <summary>
+    /// A font says that its license forbids embedding it, or its outlines. A font registry leaves it out: warning; or registers it, as its
+    /// options ask: information.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode FontProgramEmbeddingRestricted = Known(PdfDiagnosticCodes.FontProgramEmbeddingRestricted);
+
+    /// <summary>
+    /// A file of a folder of fonts, or a face of a collection, holds no font the library draws, or the file cannot be read, and it is left
+    /// out of the registry. A font file registered by its own path is refused by an exception instead. Warning.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode FontRegistryFileSkipped = Known(PdfDiagnosticCodes.FontRegistryFileSkipped);
+
+    /// <summary>
+    /// A face registered has the family, the weight, the width and the slope of one registered before it, which is the one chosen for them:
+    /// it draws only the characters no face before it has. Information.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode FontRegistryDuplicateFace = Known(PdfDiagnosticCodes.FontRegistryDuplicateFace);
+
+    /// <summary>
     /// A content stream holds an inline image that does not say how long its data is, or not truthfully, and whose data is encoded, or
     /// in a color space the image does not give: its data was taken to end at the first <c>EI</c> that text follows, as operators
     /// are, or, where none is and for ASCII85 or hexadecimal data, at the first between white space or right after the marker that

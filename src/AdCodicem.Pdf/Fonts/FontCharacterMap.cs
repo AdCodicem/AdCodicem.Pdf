@@ -42,6 +42,23 @@ internal sealed class FontCharacterMap
     /// <summary>Gets how many runs were read of the table, those that say nothing or overlap others among them: what reading it cost.</summary>
     public int RunsRead { get; }
 
+    /// <summary>Gets how many codes the runs have: what going through them all costs.</summary>
+    public int Codes
+    {
+        get
+        {
+            var codes = 0;
+
+            // No two runs share a code: they have as many as Unicode at most.
+            foreach (ref readonly var segment in _segments.AsSpan())
+            {
+                codes += segment.Last - segment.First + 1;
+            }
+
+            return codes;
+        }
+    }
+
     /// <summary>Gets the runs of codes the subtable maps, sorted, none sharing a code with another; some of their codes may have no glyph.</summary>
     public ReadOnlySpan<CharacterMapSegment> Segments => _segments;
 

@@ -30,6 +30,9 @@ tools/AdCodicem.Pdf.Arlington/model/** -text
 # Adobe's font metrics and glyph list, byte for byte as they were taken.
 tools/AdCodicem.Pdf.StandardFonts/source/** -text
 
+# The Unicode Character Database's files, byte for byte as Unicode publishes them.
+tools/AdCodicem.Pdf.UnicodeTables/source/** -text
+
 # The corpus's documents keep the bytes their manifest entry pins, an XML invoice's or an e-mail's line endings included.
 tests/corpus/documents/** -text
 tests/corpus/vendor/** -text

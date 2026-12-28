@@ -60,6 +60,7 @@ internal sealed class PdfFontProgram
     private FontCharacterMap? _characters;
     private FontVariationMap? _variations;
     private bool _isMacRoman;
+    private bool _isSymbolic;
     private bool _isMapped;
 
     private GlyfTable? _glyphs;
@@ -166,6 +167,30 @@ internal sealed class PdfFontProgram
         }
     }
 
+    /// <summary>Gets whether the font has outlines the library draws; that it has none was reported when it was opened.</summary>
+    // An empty glyf is a font of blank glyphs where loca places them all; a font of bitmaps alone may have one too.
+    public bool HasOutlines =>
+        HasTable(FontTag.Cff) || (IndexOf(FontTag.Glyf) is var glyf and >= 0 && (_tables[glyf].Length > 0 || PlacesEveryGlyph()));
+
+    /// <summary>
+    /// Gets what reading the font has cost so far, in bytes: those read of the source, one read twice counted twice, and, for what a few
+    /// bytes can ask for much of — runs of characters, the codes gone through, a byte each, names, the operators of a charstring —, what each takes at most.
+    /// </summary>
+    public long Cost { get; private set; }
+
+    /// <summary>
+    /// Gets whether the font maps its characters as a font of symbols does, in a subtable of its own codes: what it draws for an ordinary
+    /// character is a sign of its choice.
+    /// </summary>
+    public bool IsSymbolic
+    {
+        get
+        {
+            LoadCharacters();
+            return _isSymbolic;
+        }
+    }
+
     /// <summary>Gives how many faces <paramref name="source"/> holds: those a collection lists, as far as the source goes, and one otherwise.</summary>
     public static int CountFaces(PdfFileSource source)
     {
@@ -221,6 +246,13 @@ internal sealed class PdfFontProgram
         LoadCharacters();
         var code = _isMacRoman ? MacRoman.CodeOf(codePoint) : codePoint;
         var glyph = _characters?.GlyphOf(code) ?? 0;
+
+        // A font of symbols has the codes of one byte at U+F000 above, where Windows and FreeType look them up too.
+        if (glyph == 0 && IsSymbolic && code is >= 0 and <= byte.MaxValue)
+        {
+            glyph = _characters!.GlyphOf(SymbolCodes + code);
+        }
+
         return glyph < GlyphCount ? glyph : 0;
     }
 
@@ -287,6 +319,9 @@ internal sealed class PdfFontProgram
         var bound = _guard.Bound(PdfLimit.CharstringOperations);
         var result = (_charstrings ??= new CharstringInterpreter(Cff!, bound)).Run(glyph, use);
 
+        // An operator reads as many operands as a charstring's stack holds, at most.
+        Cost += CharstringInterpreter.MaxOperands * (long)_charstrings.Operations;
+
         // Where the caller asked for an exception, each such glyph throws it: none is taken as empty in silence.
         if (result.Fault == CharstringFault.Limit && (_guard.ThrowsOnLimit || !_operationsReported))
         {
@@ -326,6 +361,7 @@ internal sealed class PdfFontProgram
         var post = LoadTable(FontTag.Post, MaxHeaderLength).Span;
         var nameTable = LoadTable(FontTag.Name, MaxNamesLength).Span;
         var names = FontNames.Read(nameTable);
+        Cost += names.Families.Sum(family => NameCost + (2 * family.Value.Length)) + names.Styles.Sum(style => NameCost + (2 * style.Length));
 
         if (names.IsTruncated && !nameTable.IsEmpty)
         {
@@ -334,14 +370,13 @@ internal sealed class PdfFontProgram
                 "The font's name table ends before the names it lists do, or gives more text than the names of a font are; those before are read.");
         }
 
-        var weight = os2.UInt16At(4);
         var width = os2.UInt16At(6);
         var selection = os2.UInt16At(62);
         var line = LineOf(os2, selection);
         var hasHeights = os2.UInt16At(0) >= 2;
 
         return new PdfFontFace(
-            PdfFontWeight.TryCreate(weight, out var stated) ? stated : _isBold ? PdfFontWeight.Bold : PdfFontWeight.Regular,
+            WeightOf(os2.UInt16At(4), selection),
             WidthOf(width),
             PermissionsOf(os2.UInt16At(8)),
             ReadCoverage())
@@ -368,6 +403,7 @@ internal sealed class PdfFontProgram
             ItalicAngle = (int)post.UInt32At(4) / 65536.0,
             IsMonospaced = post.UInt32At(12) != 0,
             BoundingBox = _boundingBox,
+            IsSymbolic = IsSymbolic,
         };
     }
 
@@ -400,38 +436,57 @@ internal sealed class PdfFontProgram
             return new PdfFontCoverage([]);
         }
 
-        if (!_isMacRoman)
+        var mapped = _characters.MappedTo(GlyphCount);
+        Cost += _characters.Codes + (RunCost * mapped.Count);
+        var ranges = new List<PdfCodePointRange>(mapped);
+
+        // The encoding's codes, in the order of the characters they stand for: a font of symbols has those of one byte beside its own.
+        if (_isMacRoman)
         {
-            return new PdfFontCoverage([.. _characters.MappedTo(GlyphCount)]);
+            ranges.Clear();
+
+            foreach (var range in mapped)
+            {
+                for (var code = range.First; code <= Math.Min(range.Last, byte.MaxValue); code++)
+                {
+                    var character = MacRoman.CharacterOf((byte)code);
+                    ranges.Add(new PdfCodePointRange(character, character));
+                }
+            }
+        }
+        else if (_isSymbolic)
+        {
+            foreach (var range in mapped)
+            {
+                var (first, last) = (Math.Max(range.First, SymbolCodes), Math.Min(range.Last, SymbolCodes + byte.MaxValue));
+
+                if (first <= last)
+                {
+                    ranges.Add(new PdfCodePointRange(first - SymbolCodes, last - SymbolCodes));
+                }
+            }
+        }
+        else
+        {
+            return new PdfFontCoverage([.. mapped]);
         }
 
-        // The encoding's codes, in the order of the characters they stand for.
-        var characters = new List<int>();
+        ranges.Sort((left, right) => left.First.CompareTo(right.First));
+        var apart = new List<PdfCodePointRange>(ranges.Count);
 
-        foreach (var range in _characters.MappedTo(GlyphCount))
+        foreach (var range in ranges)
         {
-            for (var code = range.First; code <= Math.Min(range.Last, byte.MaxValue); code++)
+            if (apart.Count == 0 || apart[^1].Last < range.First - 1)
             {
-                characters.Add(MacRoman.CharacterOf((byte)code));
+                apart.Add(range);
+            }
+            else if (range.Last > apart[^1].Last)
+            {
+                apart[^1] = apart[^1] with { Last = range.Last };
             }
         }
 
-        characters.Sort();
-        var ranges = new List<PdfCodePointRange>();
-
-        foreach (var character in characters)
-        {
-            if (ranges.Count > 0 && ranges[^1].Last == character - 1)
-            {
-                ranges[^1] = ranges[^1] with { Last = character };
-            }
-            else
-            {
-                ranges.Add(new PdfCodePointRange(character, character));
-            }
-        }
-
-        return new PdfFontCoverage([.. ranges]);
+        return new PdfFontCoverage([.. apart]);
     }
 
     /// <summary>
@@ -513,6 +568,18 @@ internal sealed class PdfFontProgram
             rest.CopyTo(word);
             return ((ReadOnlySpan<byte>)word).UInt32At(0);
         }
+    }
+
+    /// <summary>
+    /// Gives the weight <c>OS/2</c> states, but for a face that states the regular one and says twice, there and in <c>head</c>, that it is
+    /// bold: some bold faces of Noto do (#1254).
+    /// </summary>
+    private PdfFontWeight WeightOf(int stated, int selection)
+    {
+        const int Bold = 0x20;
+        return !PdfFontWeight.TryCreate(stated, out var weight) || (weight == PdfFontWeight.Regular && (selection & Bold) != 0)
+            ? _isBold ? PdfFontWeight.Bold : PdfFontWeight.Regular
+            : weight;
     }
 
     private static PdfFontWidth WidthOf(int value) => value switch
@@ -616,8 +683,7 @@ internal sealed class PdfFontProgram
             Warn(PdfDiagnosticCode.FontProgramUnsupported, "The font is variable; it is used at its default instance.");
         }
 
-        // An empty glyf is a font of blank glyphs where loca places them all; a font of bitmaps alone may have one too.
-        if (HasTable(FontTag.Cff) || (IndexOf(FontTag.Glyf) is var glyf and >= 0 && (_tables[glyf].Length > 0 || PlacesEveryGlyph())))
+        if (HasOutlines)
         {
             return;
         }
@@ -788,14 +854,17 @@ internal sealed class PdfFontProgram
             isTold |= characters.IsTruncated;
 
             // Counted only where there is a choice: a sound font's first subtable is whole.
-            var mapped = characters.IsTruncated || best >= 0 ? characters.CountMapped(GlyphCount) : 0;
+            var isCounted = characters.IsTruncated || best >= 0;
+            var mapped = isCounted ? characters.CountMapped(GlyphCount) : 0;
+            Cost += isCounted ? characters.Codes : 0;
 
             if (mapped > best && (mapped > 0 || !characters.IsTruncated))
             {
-                (_characters, _isMacRoman, best) = (characters, rank == MacRomanRank, mapped);
+                (_characters, _isMacRoman, _isSymbolic, best) = (characters, rank == MacRomanRank, rank == SymbolRank, mapped);
             }
 
             held += characters.RunsRead;
+            Cost += RunCost * characters.RunsRead;
 
             // Past the runs a sound subtable can hold, the others are the same bytes read again.
             if (!characters.IsTruncated || held > FontCharacterMap.MaxGroups)
@@ -832,8 +901,20 @@ internal sealed class PdfFontProgram
 
     private const int RankCount = 10;
 
+    /// <summary>What a run of characters costs, in bytes: to read, to sort and to keep.</summary>
+    private const long RunCost = 32;
+
+    /// <summary>What a name costs beside its text, in bytes.</summary>
+    private const long NameCost = 200;
+
     /// <summary>The rank of the one encoding looked up in otherwise than by Unicode.</summary>
     private const int MacRomanRank = RankCount - 1;
+
+    /// <summary>The rank of a font of symbols' own codes.</summary>
+    private const int SymbolRank = MacRomanRank - 1;
+
+    /// <summary>Where a font of symbols has the codes of one byte.</summary>
+    private const int SymbolCodes = 0xF000;
 
     /// <summary>Gives where the first subtable of a rank is listed; -1 where none is.</summary>
     private static int RecordOf(ReadOnlySpan<byte> cmap, int count, int rank)
@@ -883,6 +964,8 @@ internal sealed class PdfFontProgram
         {
             return default;
         }
+
+        Cost += held;
 
         if (_source.TryLend(offset, held, out var lent))
         {
