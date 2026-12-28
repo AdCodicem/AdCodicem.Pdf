@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
@@ -458,19 +459,11 @@ public class PdfGeneratorTests
         FluentActions.Invoking(() => kept!.DrawText("a", 0, 0, GeneratedText.Helvetica)).Should().Throw<InvalidOperationException>().WithMessage("The form is finished.");
         FluentActions.Invoking(() => kept!.Content.Save()).Should().Throw<InvalidOperationException>();
 
-        FluentActions.Invoking(() => document.AddForm(box, form =>
-        {
-            kept = form;
-            throw new TimeoutException();
-        })).Should().Throw<TimeoutException>();
+        FluentActions.Invoking(() => document.AddForm(box, Fail)).Should().Throw<TimeoutException>();
         FluentActions.Invoking(() => kept!.DrawText("a", 0, 0, GeneratedText.Helvetica)).Should().Throw<InvalidOperationException>().WithMessage("The form is finished.");
 
         FluentActions.Invoking(() => document.AddForm(box, form => form.Content.Save())).Should().Throw<InvalidOperationException>().WithMessage("*Restore answers each Save*");
-        FluentActions.Invoking(() => document.AddForm(box, form =>
-        {
-            kept = form;
-            throw new TimeoutException();
-        })).Should().Throw<TimeoutException>();
+        FluentActions.Invoking(() => document.AddForm(box, Fail)).Should().Throw<TimeoutException>();
         FluentActions.Invoking(() => kept!.Content).Should().Throw<InvalidOperationException>().WithMessage("The form is finished.");
         document.AddPage(PdfPageSize.A4);
         FluentActions.Invoking(() => document.AddForm(box, form =>
@@ -482,6 +475,12 @@ public class PdfGeneratorTests
         other.AddPage(PdfPageSize.A4);
         FluentActions.Invoking(() => other.AddForm(box, _ => other.Finish(cancellationToken: Token))).Should().Throw<InvalidOperationException>().WithMessage("The document is finished.");
         FluentActions.Invoking(() => document.AddForm(box, _ => Assert.Fail("The form of a finished document is not drawn."))).Should().Throw<InvalidOperationException>().WithMessage("The document is finished.");
+
+        void Fail(IPdfCanvas form)
+        {
+            kept = form;
+            throw new TimeoutException();
+        }
     }
 
     [Fact]
@@ -506,11 +505,49 @@ public class PdfGeneratorTests
     }
 
     [Fact]
+    public void A_form_is_drawn_by_a_lambda_of_one_call_or_of_a_block_and_by_a_method()
+    {
+        var (file, _) = GeneratedText.Generate(document =>
+        {
+            var box = new PdfRectangle(0, 0, 100, 20);
+            var forms = new[]
+            {
+                document.AddForm(box, form => form.DrawText("call", 0, 0, GeneratedText.Helvetica)),
+                document.AddForm(box, form => { form.DrawText("block", 0, 0, GeneratedText.Helvetica); }),
+                document.AddForm(box, Draw),
+            };
+            var page = document.AddPage(PdfPageSize.A4);
+            Array.ForEach(forms, form => page.Content.DrawForm(form));
+        });
+
+        using var read = new PdfReader().Open(file);
+        read.Pages.Should().ContainSingle();
+        read.Diagnostics.Should().BeEmpty();
+
+        static void Draw(IPdfCanvas form) => form.DrawText("method", 0, 0, GeneratedText.Helvetica);
+    }
+
+    // Marked so that what it calls compiles: nothing else that calls it does.
+    [Fact]
+    [Obsolete("Calls what the compiler refuses.")]
+    public void A_drawing_that_awaits_is_refused_as_it_compiles()
+    {
+        var document = new PdfGenerator().Begin(Stream.Null);
+
+        FluentActions.Invoking(() => document.AddForm(PdfRectangle.A4, async form => await Task.Yield())).Should().Throw<NotSupportedException>().WithMessage("*await the data before*");
+        FluentActions.Invoking(() => document.AddForm(PdfRectangle.A4, Draw)).Should().Throw<NotSupportedException>();
+        typeof(IPdfDocumentWriter).GetMethod(nameof(IPdfDocumentWriter.AddForm), [typeof(PdfRectangle), typeof(Func<IPdfCanvas, Task>)])!
+            .GetCustomAttribute<ObsoleteAttribute>()!.IsError.Should().BeTrue();
+
+        static async Task Draw(IPdfCanvas form) => await Task.Yield();
+    }
+
+    [Fact]
     public void A_form_s_box_and_drawing_are_held_to_what_a_form_takes()
     {
         var document = new PdfGenerator().Begin(Stream.Null);
 
-        FluentActions.Invoking(() => document.AddForm(PdfRectangle.A4, null!)).Should().Throw<ArgumentNullException>().WithParameterName("draw");
+        FluentActions.Invoking(() => document.AddForm(PdfRectangle.A4, (Action<IPdfCanvas>)null!)).Should().Throw<ArgumentNullException>().WithParameterName("draw");
         FluentActions.Invoking(() => document.AddForm(default, _ => { })).Should().Throw<ArgumentException>().WithParameterName("box");
         FluentActions.Invoking(() => document.AddForm(new PdfRectangle(0, 0, 1e300, 9), _ => { })).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("box");
     }

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Objects;
 
@@ -63,10 +64,7 @@ public interface IPdfDocumentWriter
     /// as usable as it was, though the fonts it drew with stay in it and the characters they lack in its report.
     /// </remarks>
     /// <param name="box">What the form shows, in its own coordinates: what is drawn past it is not shown.</param>
-    /// <param name="draw">
-    /// Draws the form, which is finished when this returns. It is synchronous: an <c>async</c> lambda loses what follows its first
-    /// <c>await</c>, which throws where nothing catches it.
-    /// </param>
+    /// <param name="draw">Draws the form, which is finished when this returns; an <c>async</c> lambda does not compile.</param>
     /// <returns>What names the form in the content of this document's pages and forms.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="draw"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="box"/> covers no area; or the form draws an object that is not this document's.</exception>
@@ -82,6 +80,20 @@ public interface IPdfDocumentWriter
     /// </code>
     /// </example>
     PdfReference AddForm(PdfRectangle box, Action<IPdfCanvas> draw);
+
+    /// <summary>Refuses, as the caller compiles, a drawing that awaits: the form is finished when the call returns.</summary>
+    /// <remarks>
+    /// Without it an <c>async</c> lambda would be an <see cref="Action{T}"/>, whose drawing past its first <c>await</c> is lost. The compiler
+    /// chooses it too for a lambda that does nothing but throw, which a method says instead.
+    /// </remarks>
+    /// <param name="box">What the form shows.</param>
+    /// <param name="draw">The drawing.</param>
+    /// <returns>Nothing: it throws.</returns>
+    /// <exception cref="NotSupportedException">Always, where a caller reaches it all the same.</exception>
+    [Obsolete("A form is drawn at once: await the data before the call, then draw.", error: true)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    PdfReference AddForm(PdfRectangle box, Func<IPdfCanvas, Task> draw) =>
+        throw new NotSupportedException("A form is drawn at once: await the data before the call, then draw.");
 
     /// <summary>Finishes the last page and the document: nothing is written to it after.</summary>
     /// <param name="progress">Where the write reports how far it has gone, one unit a page listed, or null.</param>

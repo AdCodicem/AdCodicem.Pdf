@@ -71,7 +71,8 @@ page.Content.Save().Transform(1, 0, 0, 1, 0, 782).DrawForm(letterhead).Restore()
 ```
 
 The rectangle is what the form shows, in its own coordinates, which `Transform` places on the page. The form is finished when the
-lambda returns, so the lambda awaits nothing, and it belongs to the document it was added to: another document refuses it.
+lambda returns, so an `async` lambda does not compile: await the data before the call. The form belongs to the document it was
+added to: another document refuses it.
 
 For a form with a matrix or a transparency group, a translucent watermark for instance, give `AddForm` a
 [`PdfFormWriter`](../reference/api/AdCodicem.Pdf.Content.PdfFormWriter.md) whose `Content` draws the form that holds the text.

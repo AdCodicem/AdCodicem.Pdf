@@ -660,6 +660,8 @@ namespace AdCodicem.Pdf.Documents
     {
         AdCodicem.Pdf.Objects.PdfReference AddForm(AdCodicem.Pdf.Content.PdfFormWriter form);
         AdCodicem.Pdf.Objects.PdfReference AddForm(AdCodicem.Pdf.Documents.PdfRectangle box, System.Action<AdCodicem.Pdf.Documents.IPdfCanvas> draw);
+        [System.Obsolete("A form is drawn at once: await the data before the call, then draw.", true)]
+        AdCodicem.Pdf.Objects.PdfReference AddForm(AdCodicem.Pdf.Documents.PdfRectangle box, System.Func<AdCodicem.Pdf.Documents.IPdfCanvas, System.Threading.Tasks.Task> draw);
         AdCodicem.Pdf.Documents.IPdfPageWriter AddPage(AdCodicem.Pdf.Documents.PdfPageSize size);
         System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.IPdfPageWriter> AddPageAsync(AdCodicem.Pdf.Documents.PdfPageSize size, System.Threading.CancellationToken cancellationToken = default);
         AdCodicem.Pdf.Documents.PdfOperationReport Finish(System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
