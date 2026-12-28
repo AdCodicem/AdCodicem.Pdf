@@ -7,6 +7,7 @@ namespace AdCodicem.Pdf.DependencyInjection
     {
         public Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureAssembler(System.Action<AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder> configure) { }
+        public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureGenerator(System.Action<AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder> configure) { }
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureReader(System.Action<AdCodicem.Pdf.Documents.PdfReaderOptionsBuilder> configure) { }
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureRepairer(System.Action<AdCodicem.Pdf.Repair.PdfRepairOptionsBuilder> configure) { }
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureSplitter(System.Action<AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder> configure) { }
@@ -75,6 +76,14 @@ namespace AdCodicem.Pdf.Documents
         public void SetInfo(AdCodicem.Pdf.Objects.PdfDictionary info) { }
         public void SetObject(AdCodicem.Pdf.Objects.PdfObjectId id, AdCodicem.Pdf.Objects.PdfObject value) { }
         public void SetOutline(AdCodicem.Pdf.Documents.PdfOutline outline) { }
+    }
+    public sealed class PdfGenerator : AdCodicem.Pdf.Documents.IPdfGenerator
+    {
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public PdfGenerator(AdCodicem.Pdf.Documents.PdfGenerationOptions? options = null) { }
+        public PdfGenerator(System.Action<AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder> configure) { }
+        public AdCodicem.Pdf.Documents.PdfGenerationOptions Options { get; }
+        public AdCodicem.Pdf.Documents.IPdfDocumentWriter Begin(System.IO.Stream output) { }
     }
     public sealed class PdfPageCollection : AdCodicem.Pdf.Documents.IPdfPageCollection, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.Generic.IReadOnlyCollection<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.IEnumerable
     {
@@ -190,6 +199,9 @@ namespace Microsoft.Extensions.DependencyInjection
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfAssembler(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Documents.PdfAssemblyOptions? options = null) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfAssembler(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfAssembler(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder> configure) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfGenerator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Documents.PdfGenerationOptions? options = null) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfGenerator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfGenerator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder> configure) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfReader(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Documents.PdfReaderOptions? options = null) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfReader(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfReader(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Documents.PdfReaderOptionsBuilder> configure) { }

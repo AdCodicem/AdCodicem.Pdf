@@ -70,14 +70,17 @@ IO/           PdfLexer (tokens), PdfObjectParser (objects), Filters/ (Flate with
               PdfWriter (forward-only output).
 Documents/    IPdfReader and PdfReader (open), PdfDocument (save), PdfReaderOptions and PdfReaderLimits, PdfPage,
               PdfPageCollection, attribute inheritance, cross-document deep copy, assembly; PdfResourceUsage, which
-              finds the resources a page copied uses by the names its content may be read to hold (M07).
-Fonts/        TrueType and OpenType parsing, metrics, subsetting, Type0/CIDFontType2 embedding,
+              finds the resources a page copied uses by the names its content may be read to hold (M07). IPdfGenerator and
+              PdfGenerator, whose document writer gives the output each page as it finishes (M08).
+Fonts/        The standard 14 fonts: metrics, encodings and glyph list, generated from Adobe's files by
+              tools/ and committed (ADR 44), and the simple Type1 dictionaries that name them (M08). TrueType and OpenType parsing, metrics, subsetting, Type0/CIDFontType2 embedding,
               the ToUnicode CMap, the font registry and family resolution.
 Content/      PdfContentWriter, whose state machine lets through only what reads back as it was said, PdfFormWriter and
               the resource scope that names what they draw (M08), in the abstractions, since a page's writer hands one
               out. Internal, in the core: PdfContentReader, operators and operands over a page's streams joined into
               one sequence (PdfContentSequence); PdfContentBalance, what that sequence leaves open or takes from before
-              it; PdfContentNames, every name any reader may find in it. The interpreter of extraction (M15).
+              it; PdfContentNames, every name any reader may find in it. SimpleText, the core's own path from a text to a
+              page, a glyph a character. The interpreter of extraction (M15).
 Structure/    The logical structure tree (tagged PDF), marked content, the parent tree.
 Security/     RC4 and AES decryption and encryption, permissions; MD5, RC4 and AES managed wherever
               the platform lacks them, browser WebAssembly first (ADR 41).

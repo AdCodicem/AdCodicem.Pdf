@@ -50,6 +50,12 @@ internal static class PdfServiceRegistration
         services.TryAddSingleton<IPdfUnpacker>(static provider => new PdfUnpacker(provider.GetRequiredService<IOptions<PdfUnpackOptions>>().Value));
     }
 
+    public static void AddGenerator(IServiceCollection services)
+    {
+        AddFactory(services, PdfGenerationOptions.Default, static (validation, name, options) => validation.Validate(name, options));
+        services.TryAddSingleton<IPdfGenerator>(static provider => new PdfGenerator(provider.GetRequiredService<IOptions<PdfGenerationOptions>>().Value));
+    }
+
     /// <summary>Registers a change to the options, applied after those registered before it.</summary>
     public static void AddStep<TOptions>(IServiceCollection services, Func<TOptions, TOptions> apply)
         where TOptions : class

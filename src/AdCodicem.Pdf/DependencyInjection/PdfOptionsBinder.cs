@@ -121,6 +121,17 @@ internal static class PdfOptionsBinder
         new(nameof(PdfSplitOptions.Structure), static (options, section) => options with { Structure = Named<PdfStructurePolicy>(section) }),
     ];
 
+    /// <summary>
+    /// The generator's options configuration sets. What the documents say of themselves and their identifier belong to the documents an
+    /// application makes, which code sets.
+    /// </summary>
+    private static readonly OptionBinding<PdfGenerationOptions>[] GeneratorBindings =
+    [
+        new(nameof(PdfGenerationOptions.Version), static (options, section) => options with { Version = Named<PdfOutputVersion>(section) }),
+        new(nameof(PdfGenerationOptions.Compress), static (options, section) => options with { Compress = Boolean(section) }),
+        new(nameof(PdfGenerationOptions.MissingCharacters), static (options, section) => options with { MissingCharacters = Named<PdfMissingCharacterPolicy>(section) }),
+    ];
+
     /// <summary>What a value of an <see cref="int"/> option is, a number past its range included.</summary>
     private static readonly string WholeNumber = string.Create(CultureInfo.InvariantCulture, $"a whole number from {int.MinValue} to {int.MaxValue}");
 
@@ -168,6 +179,13 @@ internal static class PdfOptionsBinder
     /// <returns>The options with the section's values.</returns>
     /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
     public static PdfSplitOptions Bind(IConfiguration configuration, PdfSplitOptions options) => Bind(configuration, options, SplitterBindings);
+
+    /// <summary>Sets generation options from a configuration section.</summary>
+    /// <param name="configuration">The section whose keys name the options.</param>
+    /// <param name="options">The options so far.</param>
+    /// <returns>The options with the section's values.</returns>
+    /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
+    public static PdfGenerationOptions Bind(IConfiguration configuration, PdfGenerationOptions options) => Bind(configuration, options, GeneratorBindings);
 
     private static TOptions Bind<TOptions>(IConfiguration configuration, TOptions options, OptionBinding<TOptions>[] bindings)
     {

@@ -37,6 +37,8 @@ public class ServiceRegistrationTests
         splitter.Options.Should().Be(PdfSplitOptions.Default);
         provider.GetRequiredService<IPdfUnpacker>().Should().BeOfType<PdfUnpacker>().And.BeSameAs(provider.GetRequiredService<IPdfUnpacker>());
         provider.GetRequiredService<IPdfUnpacker>().Options.Should().Be(PdfUnpackOptions.Default);
+        provider.GetRequiredService<IPdfGenerator>().Should().BeOfType<PdfGenerator>().And.BeSameAs(provider.GetRequiredService<IPdfGenerator>());
+        provider.GetRequiredService<IPdfGenerator>().Options.Should().Be(PdfGenerationOptions.Default);
     }
 
     [Fact]
@@ -283,6 +285,8 @@ public class ServiceRegistrationTests
             .AddPdfSplitter(splitter => splitter.LeaveFilesOut())
             .AddPdfUnpacker(new PdfUnpackOptions { MaxMembers = 5 })
             .AddPdfUnpacker(unpacker => unpacker.KeepCoverPages())
+            .AddPdfGenerator(new PdfGenerationOptions { Compress = false })
+            .AddPdfGenerator(generator => generator.WritePdf20())
             .BuildServiceProvider();
 
         provider.GetRequiredService<IPdfReader>().Options.Should().Be(
@@ -292,6 +296,7 @@ public class ServiceRegistrationTests
         provider.GetRequiredService<IPdfAssembler>().Options.Should().Be(new PdfAssemblyOptions { FieldCollisions = PdfFieldCollisionPolicy.Nest });
         provider.GetRequiredService<IPdfUnpacker>().Options.Should().Be(new PdfUnpackOptions { MaxMembers = 5, CoverPages = PdfCoverPagePolicy.Keep });
         provider.GetRequiredService<IPdfSplitter>().Options.Should().Be(new PdfSplitOptions { Attachments = PdfSplitAttachments.None });
+        provider.GetRequiredService<IPdfGenerator>().Options.Should().Be(new PdfGenerationOptions { Compress = false, Version = PdfOutputVersion.Pdf20 });
     }
 
     [Fact]
@@ -314,6 +319,7 @@ public class ServiceRegistrationTests
             .AddSingleton<IPdfRepairer, PdfRepairer>()
             .AddSingleton<IPdfAssembler, PdfAssembler>()
             .AddSingleton<IPdfUnpacker, PdfUnpacker>()
+            .AddSingleton<IPdfGenerator, PdfGenerator>()
             .BuildServiceProvider();
         using var given = new ServiceCollection().AddSingleton(options).AddSingleton<IPdfReader, PdfReader>().BuildServiceProvider();
 
@@ -322,6 +328,7 @@ public class ServiceRegistrationTests
         defaults.GetRequiredService<IPdfRepairer>().Options.Should().BeSameAs(PdfRepairOptions.Default);
         defaults.GetRequiredService<IPdfAssembler>().Options.Should().BeSameAs(PdfAssemblyOptions.Default);
         defaults.GetRequiredService<IPdfUnpacker>().Options.Should().BeSameAs(PdfUnpackOptions.Default);
+        defaults.GetRequiredService<IPdfGenerator>().Options.Should().BeSameAs(PdfGenerationOptions.Default);
         given.GetRequiredService<IPdfReader>().Options.Should().BeSameAs(options);
         ActivatorUtilities.CreateInstance<PdfReader>(defaults).Options.Should().BeSameAs(PdfReaderOptions.Default);
         ActivatorUtilities.CreateInstance<PdfReader>(defaults, options).Options.Should().BeSameAs(options);
@@ -369,6 +376,12 @@ public class ServiceRegistrationTests
         Assert.Throws<ArgumentNullException>(() => services.AddPdfUnpacker((Microsoft.Extensions.Configuration.IConfiguration)null!));
         Assert.Throws<ArgumentNullException>(() => services.AddPdfUnpacker((Action<PdfUnpackOptionsBuilder>)null!));
         Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureUnpacker(null!)));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfGenerator());
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfGenerator(configuration));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfGenerator(_ => { }));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfGenerator((Microsoft.Extensions.Configuration.IConfiguration)null!));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfGenerator((Action<PdfGenerationOptionsBuilder>)null!));
+        Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureGenerator(null!)));
         Assert.Throws<ArgumentNullException>(() => none.AddPdfSplitter());
         Assert.Throws<ArgumentNullException>(() => none.AddPdfSplitter(configuration));
         Assert.Throws<ArgumentNullException>(() => services.AddPdfSplitter((Microsoft.Extensions.Configuration.IConfiguration)null!));

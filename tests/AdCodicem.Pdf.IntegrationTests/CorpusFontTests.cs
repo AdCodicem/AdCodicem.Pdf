@@ -144,4 +144,24 @@ public class CorpusFontTests(PythonRefereeContainer referee, RefereeOutput outpu
         fonts.Should().NotBeEmpty();
         code.Should().Match(expected => expected == null || diagnostics.Any(entry => entry.Code.Value == expected));
     }
+
+    /// <summary>
+    /// The widths of Times and Helvetica that producers wrote are Adobe's, which the library has, to a unit, but for the codes named here.
+    /// FineReader took the signs macron, plus-minus, mu and division (175, 177, 181, 247) from another font, and gives the codes
+    /// WinAnsiEncoding leaves unused the width of a glyph it calls none, where ISO 32000 has them show a bullet. The multifunction
+    /// printer's fonts are from before the euro (128), and give what is none of its characters another width (160, 173).
+    /// </summary>
+    [Theory]
+    [InlineData("vendor/opf-format-corpus/groff-distiller405-mac-usgs-gps-noise-spectra.pdf", "Times Helvetica")]
+    [InlineData("vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf", "Times", 127, 129, 141, 143, 144, 157, 175, 177, 181, 247)]
+    [InlineData("vendor/us-federal/hp-mfp-acrobat-ocr-nih-report.pdf", "Times", 128, 160, 173)]
+    [InlineData("vendor/opf-format-corpus/distiller6-pscript5-va-bariatric-bibliography.pdf", "Times")]
+    public void Standard_14_widths_are_the_producers_widths(string file, string families, params int[] others)
+    {
+        var widths = StandardFontWidth.Of(file);
+
+        widths.Select(width => width.Font.Split('-')[0]).Distinct().Should().BeEquivalentTo(families.Split(' '));
+        widths.Should().HaveCountGreaterThan(50);
+        widths.Where(width => Math.Abs(width.Theirs - width.Ours) > 1).Select(width => width.Code).Distinct().Should().BeEquivalentTo(others);
+    }
 }

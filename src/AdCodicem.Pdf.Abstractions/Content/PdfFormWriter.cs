@@ -112,10 +112,21 @@ public sealed class PdfFormWriter
     /// <exception cref="InvalidOperationException">
     /// The form is finished already, or its content cannot be (<see cref="PdfContentWriter.Finish"/>).
     /// </exception>
-    public PdfStream Finish()
+    public PdfStream Finish() => FinishAs(compress: true);
+
+    /// <summary>Finishes the form as <see cref="Finish"/> does, its content left as it is unless told to compress it.</summary>
+    /// <param name="compress">Whether the content is compressed where that makes it smaller.</param>
+    /// <returns>The form.</returns>
+    internal PdfStream FinishAs(bool compress)
     {
         _dictionary.Set(PdfName.Resources, Content.Finish());
         var data = _content.WrittenMemory;
+
+        if (!compress)
+        {
+            return new PdfStream(_dictionary, PdfStreamData.FromMemory(data));
+        }
+
         using var compressed = new MemoryStream();
 
         using (var deflate = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true))

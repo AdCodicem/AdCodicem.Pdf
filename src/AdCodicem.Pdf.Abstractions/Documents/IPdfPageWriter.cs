@@ -1,0 +1,87 @@
+using AdCodicem.Pdf.Content;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>Draws on a page of a new document (<see cref="IPdfDocumentWriter.AddPage"/>).</summary>
+/// <remarks>
+/// Coordinates are in points, from the page's bottom left corner, upward. What is drawn last covers what was drawn before. A page
+/// finished, by the next one added or by the end of the document, refuses every call.
+/// </remarks>
+public interface IPdfPageWriter
+{
+    /// <summary>Gets the page's size.</summary>
+    PdfPageSize Size { get; }
+
+    /// <summary>Gets what writes the page's content operator by operator, for lines, areas and forms.</summary>
+    /// <remarks>
+    /// It draws the forms <see cref="IPdfDocumentWriter.AddForm"/> gave; a font or an image of the caller's own has no way into the document yet.
+    /// Text is drawn between two of its calls, outside a path or a text object. The transformation, the clipping and the opacity set there
+    /// hold for the text drawn after; its colors and its text settings do not. The page finishes it.
+    /// </remarks>
+    PdfContentWriter Content { get; }
+
+    /// <summary>Draws a line of text.</summary>
+    /// <param name="text">The text, drawn on one line: a line break or a tab in it is drawn as a space.</param>
+    /// <param name="x">Where the text starts.</param>
+    /// <param name="y">The height of its baseline, what its letters stand on.</param>
+    /// <param name="style">How it looks.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="style"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="x"/> or <paramref name="y"/> is no finite number a reader holds.</exception>
+    /// <exception cref="ArgumentException">
+    /// The text holds a character no font given has, and <see cref="PdfGenerationOptions.MissingCharacters"/> refuse it; or the text would reach
+    /// farther than the numbers of a PDF file go. Nothing is drawn.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The style names families: this version draws with the 14 standard fonts alone.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The page is finished; or <see cref="Content"/> was left in a path or a text object.
+    /// </exception>
+    void DrawText(string text, double x, double y, PdfTextStyle style);
+
+    /// <summary>
+    /// Draws a text in a rectangle, from its top: on as many lines as it takes, broken at spaces, at its own line breaks, and within a
+    /// word wider than the rectangle.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="rectangle">The rectangle. A line whose height does not fit in what is left of it is not drawn.</param>
+    /// <param name="style">How the text looks.</param>
+    /// <param name="block">How it is laid; <see cref="PdfTextBlockOptions.Default"/> when null.</param>
+    /// <returns>
+    /// The height drawn, and the text left over, which another rectangle, on the next page, takes. A rectangle lower than a line takes none.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="style"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An edge of <paramref name="rectangle"/> is no number a reader holds.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="rectangle"/> has no width; or the text drawn holds a character no font given has, and
+    /// <see cref="PdfGenerationOptions.MissingCharacters"/> refuse it; or the text would reach
+    /// farther than the numbers of a PDF file go. Nothing is drawn.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The style names families: this version draws with the 14 standard fonts alone.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The page is finished; or <see cref="Content"/> was left in a path or a text object.
+    /// </exception>
+    PdfTextFit DrawText(string text, PdfRectangle rectangle, PdfTextStyle style, PdfTextBlockOptions? block = null);
+
+    /// <summary>
+    /// Draws a text in a rectangle as <see cref="DrawText(string, PdfRectangle, PdfTextStyle, PdfTextBlockOptions?)"/> does: what another
+    /// rectangle left over (<see cref="PdfTextFit.Remaining"/>), most often.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="rectangle">The rectangle. A line whose height does not fit in what is left of it is not drawn.</param>
+    /// <param name="style">How the text looks.</param>
+    /// <param name="block">How it is laid; <see cref="PdfTextBlockOptions.Default"/> when null.</param>
+    /// <returns>
+    /// The height drawn, and the text left over, which another rectangle, on the next page, takes. A rectangle lower than a line takes none.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="style"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An edge of <paramref name="rectangle"/> is no number a reader holds.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="rectangle"/> has no width; or the text drawn holds a character no font given has, and
+    /// <see cref="PdfGenerationOptions.MissingCharacters"/> refuse it; or the text would reach
+    /// farther than the numbers of a PDF file go. Nothing is drawn.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The style names families: this version draws with the 14 standard fonts alone.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The page is finished; or <see cref="Content"/> was left in a path or a text object.
+    /// </exception>
+    PdfTextFit DrawText(ReadOnlyMemory<char> text, PdfRectangle rectangle, PdfTextStyle style, PdfTextBlockOptions? block = null);
+}

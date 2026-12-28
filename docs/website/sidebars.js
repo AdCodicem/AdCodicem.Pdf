@@ -41,6 +41,7 @@ const sidebars = {
         'guides/portfolios',
         'guides/images-to-pdf',
         'guides/splitting',
+        'guides/generating-a-document',
         'guides/installing-the-tool',
         {
           type: 'category',
@@ -116,6 +117,7 @@ const sidebars = {
         'concepts/merge-fidelity',
         'concepts/links-between-pieces',
         'concepts/text-and-content-streams',
+        'concepts/fonts',
       ],
     },
   ],

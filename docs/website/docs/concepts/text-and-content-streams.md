@@ -1,10 +1,10 @@
 ---
-title: Content streams
+title: Text and content streams
 sidebar_position: 14
-description: What a content stream is, why the writer of one holds a caller to PDF's order of operators, how it names resources, what it leaves the caller to know, and what drawing costs.
+description: What a content stream is, why the writer of one holds a caller to PDF's order of operators, how it names resources, what it leaves the caller to know, what drawing costs, and what becomes of a text drawn on a page.
 ---
 
-# Content streams
+# Text and content streams
 
 What a PDF page shows is written in a small language of its own: a sequence of operators, each after its operands, that a
 viewer runs from the first to the last. `0.9 0.9 1 rg` picks a color, `0 0 200 40 re` outlines a rectangle, `f` fills it.
@@ -73,3 +73,24 @@ writer was given. A page of ten thousand operators costs the garbage collector w
 Coordinates and lengths keep four decimals at most: at a point's scale, a ten-thousandth is some 35 nanometers, and more
 digits only make a file larger. What multiplies them, the first four elements of a matrix, keeps ten below 100,000, since its error grows
 with what it scales: with four, a drawing in hundredths of a millimeter would miss the corner of an A4 page by a point. PDF knows no exponent notation, so a number too large to be written without one is refused.
+
+## From a text to a page
+
+A page of a [document being generated](../guides/generating-a-document.md) draws a text by itself: `DrawText` finds the glyph of
+each character and writes the operators. It is a simple path, made for the text a library writes on pages — a heading, a page
+number, a letter — rather than for typography: one character is one glyph, in the order they are written, with neither kerning nor
+ligatures. What it makes sure of is that a reader finds the text again:
+
+- **Every space is drawn.** A gap would look the same, and an extractor would have to guess whether it is a space. The narrow
+  no-break space French sets before a colon is drawn as a space of its own width and says which character it is, in an
+  `/ActualText`, which extractors read in place of what is shown.
+- **A character the font lacks is a box**, never nothing and never another letter. The box says which character it stands for in the
+  same way, so that a search still finds it, and the report of the document lists what was missing.
+- **What shows nothing is not drawn**: a soft hyphen, a joiner or a direction mark leaves no trace, for nothing here breaks a word or
+  shapes a script.
+
+An accent written as a character of its own is drawn with its letter where the font has the two as one, as `é` is. Scripts whose
+letters change with their neighbors, or that run from right to left, need a shaper, which this path is not.
+
+A text drawn leaves the graphics state as it found it. It keeps the transformation, the clipping and the opacity the caller set
+around it, since those place it, and sets everything else its style says.

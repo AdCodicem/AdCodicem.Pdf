@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Generates the tables of the standard 14 fonts, StandardFontData.g.cs, and of the Adobe Glyph List,
+       AdobeGlyphList.g.cs, in src/AdCodicem.Pdf/Fonts/Standard, from Adobe's files (source/) and two tables of the
+       repository's. Run by hand, never by the build; a unit test generates them in memory and compares them with the
+       committed files, as the Arlington tables' does (ADR 44). -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AdCodicem.Pdf.StandardFonts</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdCodicem.Pdf.Tests" />
+  </ItemGroup>
+
+</Project>

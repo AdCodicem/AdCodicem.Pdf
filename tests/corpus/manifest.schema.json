@@ -815,7 +815,9 @@
               "names.tree-entries-ignored",
               "outline.items-ignored",
               "content.inline-image-end-guessed",
-              "content.operands-dropped"
+              "content.operands-dropped",
+              "text.code-point-not-covered",
+              "text.standard-font-not-embedded"
             ]
           },
           "uniqueItems": true

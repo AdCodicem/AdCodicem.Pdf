@@ -57,6 +57,8 @@
   <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
     <None Include="$(MSBuildThisFileDirectory)../../NOTICE" Pack="true" PackagePath="\" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)../../tools/AdCodicem.Pdf.Arlington/model/LICENSE" Pack="true" PackagePath="licenses/arlington-pdf-model/" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../../tools/AdCodicem.Pdf.StandardFonts/source/MustRead.txt" Pack="true" PackagePath="licenses/adobe/core-14-afm.txt" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../../tools/AdCodicem.Pdf.StandardFonts/source/glyphlist.txt" Pack="true" PackagePath="licenses/adobe/glyphlist.txt" Visible="false" />
   </ItemGroup>
 
   <!-- A Native AOT executable compiles in the .NET runtime and libraries (MIT), with the third-party software they include:

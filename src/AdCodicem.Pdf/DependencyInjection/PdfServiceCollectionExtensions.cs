@@ -10,8 +10,8 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Registers the library's services for dependency injection (ADR 64): <see cref="IPdfReader"/>, <see cref="IPdfValidator"/>,
-/// <see cref="IPdfRepairer"/>, <see cref="IPdfAssembler"/>, <see cref="IPdfSplitter"/> and
-/// <see cref="IPdfUnpacker"/>, each a singleton built with its immutable options, which a
+/// <see cref="IPdfRepairer"/>, <see cref="IPdfAssembler"/>, <see cref="IPdfSplitter"/>,
+/// <see cref="IPdfUnpacker"/> and <see cref="IPdfGenerator"/>, each a singleton built with its immutable options, which a
 /// configuration section, a callback or the options themselves set.
 /// </summary>
 /// <remarks>
@@ -49,10 +49,13 @@ public static class PdfServiceCollectionExtensions
     /// <summary>The section that sets the unpacker's options.</summary>
     private const string UnpackerSection = "Unpacker";
 
+    /// <summary>The section that sets the generator's options.</summary>
+    private const string GeneratorSection = "Generator";
+
     /// <summary>
     /// Registers every service of the library: <see cref="IPdfReader"/>, <see cref="IPdfValidator"/>,
-    /// <see cref="IPdfRepairer"/>, <see cref="IPdfAssembler"/>, <see cref="IPdfSplitter"/> and
-    /// <see cref="IPdfUnpacker"/>, with the options registered for them before, or their
+    /// <see cref="IPdfRepairer"/>, <see cref="IPdfAssembler"/>, <see cref="IPdfSplitter"/>,
+    /// <see cref="IPdfUnpacker"/> and <see cref="IPdfGenerator"/>, with the options registered for them before, or their
     /// defaults, as <paramref name="configure"/> changes them.
     /// </summary>
     /// <param name="services">The service collection.</param>
@@ -68,6 +71,7 @@ public static class PdfServiceCollectionExtensions
         PdfServiceRegistration.AddAssembler(services);
         PdfServiceRegistration.AddSplitter(services);
         PdfServiceRegistration.AddUnpacker(services);
+        PdfServiceRegistration.AddGenerator(services);
         configure?.Invoke(new PdfServicesBuilder(services));
         return services;
     }
@@ -81,9 +85,9 @@ public static class PdfServiceCollectionExtensions
     /// The section that holds the options: its <c>Reader</c> section sets <see cref="PdfReaderOptions"/>, its
     /// <c>Validator</c> section <see cref="PdfValidatorOptions"/>, its <c>Repairer</c> section
     /// <see cref="PdfRepairOptions"/>, its <c>Assembler</c> section <see cref="PdfAssemblyOptions"/>, its <c>Splitter</c>
-    /// section <see cref="PdfSplitOptions"/> and its <c>Unpacker</c>
-    /// section <see cref="PdfUnpackOptions"/>, as the method of
-    /// each service says. A section missing leaves its options as they were, and one of these six that holds a value
+    /// section <see cref="PdfSplitOptions"/>, its <c>Unpacker</c>
+    /// section <see cref="PdfUnpackOptions"/> and its <c>Generator</c> section <see cref="PdfGenerationOptions"/>, as the method of
+    /// each service says. A section missing leaves its options as they were, and one of these seven that holds a value
     /// rather than keys is an error; a section of another name is left to the packages that extend the library, so a
     /// misspelled section name is not reported.
     /// </param>
@@ -114,6 +118,7 @@ public static class PdfServiceCollectionExtensions
         services.AddPdfAssembler(configuration.GetSection(AssemblerSection));
         services.AddPdfSplitter(configuration.GetSection(SplitterSection));
         services.AddPdfUnpacker(configuration.GetSection(UnpackerSection));
+        services.AddPdfGenerator(configuration.GetSection(GeneratorSection));
         configure?.Invoke(new PdfServicesBuilder(services));
         return services;
     }
@@ -437,6 +442,56 @@ public static class PdfServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configuration);
         PdfServiceRegistration.AddUnpacker(services);
         PdfServiceRegistration.AddStep<PdfUnpackOptions>(services, options => PdfOptionsBinder.Bind(configuration, options));
+        return services;
+    }
+
+    /// <summary>Registers <see cref="IPdfGenerator"/>, with <paramref name="options"/> if given.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="options">The generator's options, or null to keep those registered before, or the defaults.</param>
+    /// <returns>The service collection, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> is null.</exception>
+    public static IServiceCollection AddPdfGenerator(this IServiceCollection services, PdfGenerationOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        PdfServiceRegistration.AddGenerator(services);
+        if (options is not null)
+        {
+            PdfServiceRegistration.AddStep<PdfGenerationOptions>(services, _ => options);
+        }
+
+        return services;
+    }
+
+    /// <summary>Registers <see cref="IPdfGenerator"/>, with the options <paramref name="configure"/> changes.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configure">Changes the generator's options, from those registered before, or the defaults.</param>
+    /// <returns>The service collection, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configure"/> is null.</exception>
+    public static IServiceCollection AddPdfGenerator(this IServiceCollection services, Action<PdfGenerationOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configure);
+        PdfServiceRegistration.AddGenerator(services);
+        PdfServiceRegistration.AddStep<PdfGenerationOptions>(services, options => PdfGenerationOptionsBuilder.Apply(options, configure));
+        return services;
+    }
+
+    /// <summary>Registers <see cref="IPdfGenerator"/>, with the options <paramref name="configuration"/> sets.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configuration">
+    /// The section whose keys name properties of <see cref="PdfGenerationOptions"/>: <c>Version</c> and <c>MissingCharacters</c>, the names of
+    /// their values, and <c>Compress</c>. What the documents say of themselves and their identifier are those of the documents an
+    /// application makes, which code sets. A key missing leaves its option as it was.
+    /// </param>
+    /// <returns>The service collection, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configuration"/> is null.</exception>
+    /// <remarks>The section is read, and its errors reported, as <see cref="AddPdfReader(IServiceCollection, IConfiguration)"/> says.</remarks>
+    public static IServiceCollection AddPdfGenerator(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        PdfServiceRegistration.AddGenerator(services);
+        PdfServiceRegistration.AddStep<PdfGenerationOptions>(services, options => PdfOptionsBinder.Bind(configuration, options));
         return services;
     }
 }

@@ -1186,6 +1186,21 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfDiagnosticCode ContentOperandsDropped = Known(PdfDiagnosticCodes.ContentOperandsDropped);
 
+    /// <summary>
+    /// A text was drawn with characters its font has no glyph for, each drawn as a box, and still found and copied as the character
+    /// asked. The message lists their code points with their counts, the first 64 in their order and how many are left out. Warning, once
+    /// for each font of the document.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode TextCodePointNotCovered = Known(PdfDiagnosticCodes.TextCodePointNotCovered);
+
+    /// <summary>
+    /// A document was drawn with one of the 14 standard fonts, which is not embedded: its letters are those of the reader's own font.
+    /// Warning in PDF 2.0, which deprecates it, once for each such font; not reported in PDF 1.7.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode TextStandardFontNotEmbedded = Known(PdfDiagnosticCodes.TextStandardFontNotEmbedded);
+
     /// <summary>Gets whether the code is one of the <c>limit.*</c> codes, under which a guard reached is reported.</summary>
     internal bool IsLimit => Value.StartsWith("limit.", StringComparison.Ordinal);
 

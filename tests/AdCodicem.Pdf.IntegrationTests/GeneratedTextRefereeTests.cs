@@ -1,0 +1,79 @@
+using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Fonts;
+
+namespace AdCodicem.Pdf.IntegrationTests;
+
+/// <summary>
+/// M08's fourth slice: a document generated with the standard 14 fonts passes <c>qpdf --check</c>, and poppler and MuPDF, two engines that
+/// share nothing, extract the text it was drawn with.
+/// </summary>
+[Collection(RefereeCollection.Name)]
+public class GeneratedTextRefereeTests(RefereeContainer referee, RefereeOutput output)
+{
+    /// <summary>What is drawn, a line each: French, whose colon follows a narrow no-break space and whose thousands a no-break one, some of the marks WinAnsi adds, and a name the font lacks.</summary>
+    private static readonly string[] Latin =
+    [
+        "Pièce n° 2 — « Été »",
+        "Œuvre reçue : 1 234,50 €",
+        "‘one’ “two” … ™ • ½",
+        "M. Ж. Попов",
+        "Wrapped text",
+    ];
+
+    [Theory]
+    [InlineData(PdfOutputVersion.Pdf17, true)]
+    [InlineData(PdfOutputVersion.Pdf17, false)]
+    [InlineData(PdfOutputVersion.Pdf20, true)]
+    public async Task Generated_text_extracts_as_it_was_written(PdfOutputVersion version, bool compress)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var path = output.PathOf($"generated-text-{version}-{compress}.pdf");
+        await File.WriteAllBytesAsync(path, Generate(new PdfGenerationOptions { Version = version, Compress = compress }), TestContext.Current.CancellationToken);
+
+        var (check, stdout, stderr) = await referee.RunAsync("qpdf", "--check", referee.Map(path));
+        (check, stderr).Should().Be((0, string.Empty), stdout);
+
+        var (poppler, repairs) = await new PopplerReferee(referee).TextAsync(path);
+        repairs.Should().BeEmpty();
+        string[] drawn = [.. Enumerable.Repeat(Latin, 12).SelectMany(lines => lines), "αβγ ≤ ∞"];
+
+        // Poppler finds no word in a line of ornaments, whose spaces it leaves out.
+        Lines(poppler!).Should().Equal([.. drawn, "✓✔✗"]);
+
+        var (exitCode, mupdf, errors) = await referee.RunAsync("mutool", "draw", "-F", "txt", referee.Map(path));
+        exitCode.Should().Be(0, errors);
+        Lines(mupdf).Should().Equal([.. drawn, "✓ ✔ ✗"]);
+    }
+
+    /// <summary>Draws a page for each of the twelve Latin fonts, and one for the two of symbols.</summary>
+    private static byte[] Generate(PdfGenerationOptions options)
+    {
+        using var file = new MemoryStream();
+        var document = new PdfGenerator(options).Begin(file);
+        var fonts = PdfStandardFont.KnownValues.Where(font => font != PdfStandardFont.Symbol && font != PdfStandardFont.ZapfDingbats).ToList();
+        fonts.Should().HaveCount(12);
+
+        foreach (var font in fonts)
+        {
+            var page = document.AddPage(PdfPageSize.A4);
+            var style = PdfTextStyle.CreateBuilder().UseStandardFont(font).OfSize(12).InLanguage("fr").Build();
+
+            for (var i = 0; i < Latin.Length - 1; i++)
+            {
+                page.DrawText(i == 1 ? "Œuvre reçue\u202F: 1\u00A0234,50 €" : Latin[i], 72, 760 - (i * 40), style);
+            }
+
+            _ = page.DrawText(Latin[^1], new PdfRectangle(72, 500, 400, 560), style with { CharacterSpacing = 0.2, HorizontalScale = 90 }, block => block.AlignRight());
+        }
+
+        var symbols = document.AddPage(PdfPageSize.A4);
+        symbols.DrawText("αβγ ≤ ∞", 72, 760, style => style.UseStandardFont(PdfStandardFont.Symbol));
+        symbols.DrawText("✓ ✔ ✗", 72, 720, style => style.UseStandardFont(PdfStandardFont.ZapfDingbats));
+        _ = document.Finish(cancellationToken: TestContext.Current.CancellationToken);
+        return file.ToArray();
+    }
+
+    /// <summary>The lines a text has. Both engines give any white space as a space.</summary>
+    private static string[] Lines(string text) => text.Split(['\n', '\r', '\f'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}

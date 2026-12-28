@@ -1,0 +1,110 @@
+---
+title: Generate a document
+description: Make a PDF page by page, draw lines, blocks of text and shapes on it, repeat a letterhead, send it as it is written, and read what was drawn otherwise than asked.
+---
+
+# Generate a document
+
+`PdfGenerator` writes a new document to a stream, a page after another:
+
+```csharp
+using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Fonts;
+
+var generator = new PdfGenerator(options => options.DescribedBy(information => information.Titled("Statement")));
+var heading = PdfTextStyle.CreateBuilder().UseStandardFont(PdfStandardFont.HelveticaBold).OfSize(18).Build();
+var body = PdfTextStyle.CreateBuilder().UseStandardFont(PdfStandardFont.Helvetica).OfSize(11).Build();
+
+using var output = File.Create("statement.pdf");
+var document = generator.Begin(output);
+
+var page = document.AddPage(PdfPageSize.A4);
+page.DrawText("Statement", 72, 760, heading);
+page.DrawText("Nothing is owed.", 72, 730, body);
+
+var report = document.Finish();
+```
+
+Coordinates are in points, seventy-two to an inch, from the page's bottom left corner, upward. A document that is not finished is
+none: discard what the stream was given if an exception comes before `Finish` returns.
+
+For now a text is drawn with one of the 14 fonts every PDF reader has, which the document names and does not embed.
+[Fonts](../concepts/fonts.md) says what that costs. A style that names a family instead throws `NotSupportedException`.
+
+## Lay a text over several pages
+
+`DrawText` with a rectangle breaks the text into lines, and gives back what did not fit. Draw that on the next page:
+
+```csharp
+var area = new PdfRectangle(72, 72, 523, 720);
+
+for (var left = text.AsMemory(); !left.IsEmpty;)
+{
+    left = document.AddPage(PdfPageSize.A4).DrawText(left, area, body, block => block.SpaceLinesBy(1.4)).Remaining;
+}
+```
+
+Give a rectangle at least a line high, or no line is ever drawn. To place something under the text, take the `Height` of what it
+returns off the rectangle's top.
+
+## Draw lines, areas and forms
+
+`Content` writes the page's own operators ([Text and content streams](../concepts/text-and-content-streams.md)):
+
+```csharp
+page.Content.SetStrokeColor(new PdfGrayColor(0.6)).SetLineWidth(0.5).MoveTo(72, 750).LineTo(523, 750).Stroke();
+```
+
+What several pages repeat is written once, as a form, and drawn by each:
+
+```csharp
+var letterhead = new PdfFormWriter(new PdfRectangle(0, 0, 595, 60));
+letterhead.Content.SetFillColor(new PdfRgbColor(0.1, 0.2, 0.5)).Rectangle(0, 0, 595, 60).Fill();
+var form = document.AddForm(letterhead);
+
+page.Content.Save().Transform(1, 0, 0, 1, 0, 782).DrawForm(form).Restore();
+```
+
+A form belongs to the document it was added to: another document refuses it. It holds lines and areas for now, and no text: draw the
+letterhead's words on each page.
+
+## Send the document as it is written
+
+A page is given to the stream when the next one is added, so memory follows the heaviest page, not their number. Where the stream
+takes asynchronous writes only, as an ASP.NET Core response does, add the pages and finish the document with the asynchronous
+methods, which write the same bytes:
+
+```csharp
+var document = generator.Begin(response.Body);
+
+foreach (var line in lines)
+{
+    var page = await document.AddPageAsync(PdfPageSize.A4, cancellationToken);
+    page.DrawText(line, 72, 760, body);
+}
+
+await document.FinishAsync(cancellationToken: cancellationToken);
+```
+
+## Decide what becomes of a missing character
+
+A character the font lacks is drawn as a box, and `Finish` reports it under
+[`text.code-point-not-covered`](../reference/diagnostics.md#codes-a-generated-document-reports), with the code points and how many
+times each was drawn:
+
+```csharp
+foreach (var diagnostic in report.Diagnostics)
+{
+    logger.LogWarning("{Code}: {Message}", diagnostic.Diagnostic.Code, diagnostic.Diagnostic.Message);
+}
+```
+
+To refuse such a text instead, build the generator with `RefuseMissingCharacters`: `DrawText` throws, names the characters, and
+leaves the page as it was.
+
+## Get the same file twice
+
+Two documents drawn by the same calls under the same options have the same bytes. No date is the clock's: give one with
+`DescribedBy(information => information.CreatedOn(…))` if you want one. `SetDocumentId` gives the file's identifier where it must not
+follow from its content.
