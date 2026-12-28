@@ -22,9 +22,6 @@ internal sealed class SimpleText
     /// <summary>How wide the box drawn for a missing character is, in thousandths of the size, its margins included.</summary>
     internal const int BoxAdvance = 600;
 
-    /// <summary>What an outline, and the edge of a box, is wide: this part of the size.</summary>
-    private const double OutlineRatio = 1 / 30d;
-
     /// <summary>What a width that is computed may pass the one it is held to by, for its last digits.</summary>
     private const double Tolerance = 1 + 1e-9;
 
@@ -219,7 +216,7 @@ internal sealed class SimpleText
             content.BeginMarkedContent(Span, properties);
         }
 
-        Set(content, font, shared);
+        TextSettings.Set(content, font, _style, shared, strokes: _missing);
 
         for (var i = 0; i < _lines.Count; i++)
         {
@@ -253,56 +250,6 @@ internal sealed class SimpleText
             || !ContentNumber.IsWritable(_style.HorizontalScale * BoxAdvance / Font.Metrics.WidthOf(Space, Font.Metrics.Encoding)))
         {
             throw new ArgumentException("The text reaches farther than a number of a PDF file does.");
-        }
-    }
-
-    private void Set(PdfContentWriter content, PdfReference font, bool shared)
-    {
-        if (_style.Painting == PdfTextPainting.Filled && (shared || _style.Color != PdfColor.Black))
-        {
-            content.SetFillColor(_style.Color);
-        }
-
-        if (_style.Painting == PdfTextPainting.Outlined || (_missing && _style.Painting != PdfTextPainting.Invisible))
-        {
-            content.SetStrokeColor(_style.Color).SetLineWidth(_style.Size * OutlineRatio);
-
-            if (shared)
-            {
-                content.SetDash([]);
-            }
-        }
-
-        content.SetFont(font, _style.Size);
-
-        if (shared || _style.CharacterSpacing != 0)
-        {
-            content.SetCharacterSpacing(_style.CharacterSpacing);
-        }
-
-        if (shared || _style.WordSpacing != 0)
-        {
-            content.SetWordSpacing(_style.WordSpacing);
-        }
-
-        if (shared || _style.HorizontalScale != 100)
-        {
-            content.SetHorizontalScaling(_style.HorizontalScale);
-        }
-
-        if (shared || _style.Painting != PdfTextPainting.Filled)
-        {
-            content.SetTextRenderingMode(_style.Painting switch
-            {
-                PdfTextPainting.Outlined => PdfTextRenderingMode.Stroke,
-                PdfTextPainting.Invisible => PdfTextRenderingMode.Invisible,
-                _ => PdfTextRenderingMode.Fill,
-            });
-        }
-
-        if (shared)
-        {
-            content.SetTextRise(0);
         }
     }
 

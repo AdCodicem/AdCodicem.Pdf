@@ -16,9 +16,9 @@ public class FontSubsetRefereeTests(PythonRefereeContainer referee, RefereeOutpu
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
-        // Each face twice: a glyph of three, two texts for some, then a few glyphs alone.
+        // Each face twice: a glyph of three, two texts for some, then a few glyphs alone, then one.
         var subsets = TestFonts.Faces
-            .SelectMany(face => new[] { (face.File, face.Face, Step: 3), (face.File, face.Face, Step: 50) })
+            .SelectMany(face => new[] { (face.File, face.Face, Step: 3), (face.File, face.Face, Step: 50), (face.File, face.Face, Step: int.MaxValue) })
             .Select(item => (Name: $"{item.File} {item.Face}, a glyph of {item.Step}", Bytes: TestFonts.Read(item.File), item.Face, item.Step))
             .Select(item => (item.Name, item.Bytes, item.Face, Subset: SubsetOf(item.Bytes, item.Face, item.Step)))
             .ToList();
@@ -37,9 +37,10 @@ public class FontSubsetRefereeTests(PythonRefereeContainer referee, RefereeOutpu
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var subsets = Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Origin != "remote")
             .SelectMany(file => EmbeddedFonts.Of(file, "FontFile2").Concat(EmbeddedFonts.Of(file, "FontFile3")))
-            .Select(font => (font.Name, font.Bytes, Subset: SubsetOf(font.Bytes, 0, step: 4)))
+            .SelectMany(font => new[] { (font.Name, font.Bytes, Step: 4), (Name: $"{font.Name}, a glyph alone", font.Bytes, Step: int.MaxValue) })
+            .Select(item => (item.Name, item.Bytes, Subset: SubsetOf(item.Bytes, 0, item.Step)))
             .ToList();
-        subsets.Should().HaveCountGreaterThan(390);
+        subsets.Should().HaveCountGreaterThan(780);
 
         var answers = await _fonts.CompareAsync([.. subsets.Select(item => (item.Bytes, 0, item.Subset))]);
 
@@ -51,13 +52,14 @@ public class FontSubsetRefereeTests(PythonRefereeContainer referee, RefereeOutpu
             refused.Remove(name).Should().BeTrue();
         }
 
-        refused.Should().BeEmpty();
+        refused.Select(pair => $"{pair.Key}: {string.Join("; ", pair.Value)}").Should().BeEmpty();
     }
 
     /// <summary>What the referees refuse of a subset for what its source has.</summary>
     private static readonly (string Font, string Problem)[] Refused =
     [
         ("indesign-irs-pub1-chinese-traditional-195", "reserved bit 7 must be set to zero"),
+        ("indesign-irs-pub1-chinese-traditional-195, a glyph alone", "reserved bit 7 must be set to zero"),
     ];
 
     private static FontSubset SubsetOf(byte[] font, int face, int step)
@@ -66,11 +68,11 @@ public class FontSubsetRefereeTests(PythonRefereeContainer referee, RefereeOutpu
         var program = PdfFontProgram.Open(PdfFileSource.FromMemory(font), PdfLimitGuard.Default, new PdfDiagnostics(), face);
 
         // From the last, so that the numbers are not the source's.
-        for (var glyph = program.GlyphCount - 1; glyph > 0; glyph -= step)
+        for (var glyph = program.GlyphCount - 1; glyph > 0; glyph -= Math.Min(step, glyph))
         {
             subsetter.TryAdd(glyph, string.Create(CultureInfo.InvariantCulture, $"{glyph}"), out _).Should().BeTrue();
 
-            if (glyph % 5 == 0)
+            if (glyph % 5 == 0 && step < glyph)
             {
                 subsetter.TryAdd(glyph, "another text", out _).Should().BeTrue();
             }

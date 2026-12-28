@@ -22,6 +22,12 @@ internal sealed class FontSubsetter
     /// <summary>The most glyphs a font holds: <c>maxp</c> counts them on 16 bits.</summary>
     public const int MaxGlyphs = 65_535;
 
+    /// <summary>
+    /// The fewest glyphs of a program with instructions. FreeType bounds the loops of a font's instructions by its number of glyphs, 100
+    /// for each: with one or two, those of a face hinted by loops, as ttfautohint's are, stop midway, and its glyphs are drawn askew (#1267).
+    /// </summary>
+    private const int LeastHinted = 10;
+
     private readonly PdfFontProgram _program;
     private readonly GlyfComponents? _components;
 
@@ -29,7 +35,8 @@ internal sealed class FontSubsetter
     private readonly int[] _numbers;
 
     private readonly List<int> _sources = [0];
-    private readonly List<string> _texts = [string.Empty];
+    /// <summary>What each number stands for; null for one no content shows yet.</summary>
+    private readonly List<string?> _texts = [string.Empty];
 
     /// <summary>The texts of the pairs whose glyph had a number already, for another text, each once.</summary>
     private readonly Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> _otherTexts =
@@ -43,8 +50,10 @@ internal sealed class FontSubsetter
     private bool _isFull;
 
     /// <summary>Starts a subset of <paramref name="program"/>, which stays open until it is written.</summary>
+    /// <param name="program">The font.</param>
+    /// <param name="isWhole">Whether it holds every glyph of the font, by its own number, used or not: a license may ask for no less.</param>
     /// <exception cref="PdfFontFormatException">The font has no outline the library reads: there is nothing to embed.</exception>
-    public FontSubsetter(PdfFontProgram program)
+    public FontSubsetter(PdfFontProgram program, bool isWhole = false)
     {
         if (program.GlyphCount == 0 || (program.Glyphs is null && program.Cff is null))
         {
@@ -60,6 +69,18 @@ internal sealed class FontSubsetter
             Meet(0);
             _componentCount = _components.Found.Count;
         }
+
+        for (var glyph = 1; isWhole && glyph < program.GlyphCount; glyph++)
+        {
+            _numbers[glyph] = glyph;
+            _sources.Add(glyph);
+            _texts.Add(null);
+        }
+
+        for (var glyph = 1; isWhole && _components is not null && glyph < program.GlyphCount; glyph++)
+        {
+            Meet(glyph);
+        }
     }
 
     /// <summary>Gets how many numbers were given, <c>.notdef</c>'s among them.</summary>
@@ -68,8 +89,8 @@ internal sealed class FontSubsetter
     /// <summary>Gives the glyph of the source <paramref name="number"/> draws.</summary>
     public int GlyphOf(int number) => _sources[number];
 
-    /// <summary>Gives the text <paramref name="number"/> stands for; empty for number 0.</summary>
-    public string TextOf(int number) => _texts[number];
+    /// <summary>Gives the text <paramref name="number"/> stands for; empty for number 0, and for one that is not used.</summary>
+    public string TextOf(int number) => _texts[number] ?? string.Empty;
 
     /// <summary>Gives the number of <paramref name="glyph"/> standing for <paramref name="text"/>, a new one at its first use.</summary>
     /// <param name="glyph">A glyph of the source.</param>
@@ -85,8 +106,14 @@ internal sealed class FontSubsetter
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(glyph, _numbers.Length);
         number = _numbers[glyph];
 
-        if ((number > 0 || glyph == 0) && text.SequenceEqual(_texts[number]))
+        if ((number > 0 || glyph == 0) && _texts[number] is { } first && text.SequenceEqual(first))
         {
+            return true;
+        }
+
+        if (number > 0 && _texts[number] is null)
+        {
+            _texts[number] = text.ToString();
             return true;
         }
 
@@ -142,8 +169,16 @@ internal sealed class FontSubsetter
             }
         }
 
-        var program = _components is null ? CffSubsetWriter.Write(_program, sources) : TrueTypeSubsetWriter.Write(_program, sources, numbers, _components);
-        return new FontSubset(program, _components is null, TagOf(program), sources);
+        if (_components is null)
+        {
+            var font = CffSubsetWriter.Write(_program, sources);
+            return new FontSubset(font, true, TagOf(font), sources, 0);
+        }
+
+        var isHinted = _program.HasTable(FontTag.Fpgm) || _program.HasTable(FontTag.Prep);
+        var blanks = isHinted ? Math.Max(0, LeastHinted - sources.Count) : 0;
+        var program = TrueTypeSubsetWriter.Write(_program, sources, numbers, _components, blanks);
+        return new FontSubset(program, false, TagOf(program), sources, blanks);
     }
 
     /// <summary>Tells whether the subset can take one more glyph and what it is made of, which it then counts.</summary>

@@ -16,7 +16,8 @@ Of "read", the list is a file of one font a line, a face's index after a tab. Th
 
 Of "subset", the list is a file of one subset a line, after a tab each: the source, its face's index, the subset, and the glyph of the source
 each of its glyphs is, separated by commas. The answer is a JSON array of what is wrong with each, a list of sentences, empty where nothing is:
-the sanitizer refuses it, a glyph is not drawn as the source's is, by fontTools without hints and by FreeType at 1,000 pixels an em, its em has not the units of the source's, or a glyph
+the sanitizer refuses it, a glyph is not drawn as the source's is, by fontTools without hints and by FreeType at 1,000 pixels an em, nor, where it has any, as its
+instructions have it at 16, its em has not the units of the source's, or a glyph
 of a CFF font has not its number as its CID. A bare CFF font is given to the sanitizer in an sfnt made around it here.
 """
 
@@ -205,9 +206,9 @@ def drawings_of(path, index):
     return draw
 
 
-def rendered(face, glyph):
-    """The advance and the contours of a glyph at 1,000 pixels an em, in 64ths, the contours in an order of their own."""
-    if freetype.FT_Load_Glyph(face._FT_Face, glyph, freetype.FT_LOAD_NO_HINTING | freetype.FT_LOAD_NO_BITMAP):
+def rendered(face, glyph, hinting=freetype.FT_LOAD_NO_HINTING):
+    """The advance and the contours of a glyph at the size set, in 64ths, the contours in an order of their own."""
+    if freetype.FT_Load_Glyph(face._FT_Face, glyph, hinting | freetype.FT_LOAD_NO_BITMAP):
         return None
     outline, contours, start = face.glyph.outline, [], 0
     for end in outline.contours:
@@ -270,9 +271,18 @@ def subset_answer(source, index, subset, glyphs):
     before.set_char_size(1000 * 64)
     after.set_char_size(1000 * 64)
     numbers = numbers_of(before, source)
-    return wrong + [
+    wrong += [
         f"FreeType draws glyph {number} otherwise than glyph {glyph} of the source"
         for number, glyph in enumerate(glyphs) if not alike(rendered(before, numbers[glyph]), rendered(after, number))]
+    if bare or not {"fpgm", "prep"} & set(TTFont(subset, lazy=True).keys()):
+        # FreeType hints a font without instructions by what its glyphs have in common, which a subset changes.
+        return wrong
+    before.set_pixel_sizes(0, 16)
+    after.set_pixel_sizes(0, 16)
+    return wrong + [
+        f"FreeType hints glyph {number} otherwise than glyph {glyph} of the source"
+        for number, glyph in enumerate(glyphs)
+        if not alike(rendered(before, numbers[glyph], freetype.FT_LOAD_TARGET_MONO), rendered(after, number, freetype.FT_LOAD_TARGET_MONO))]
 
 
 def main(command, listed):
