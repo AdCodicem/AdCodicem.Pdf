@@ -42,4 +42,15 @@ public sealed class PdfTextStyleBuilderTests() : OptionsBuilderTests<PdfTextStyl
     /// <summary>The values a value object names.</summary>
     private static IEnumerable<T> Named<T>() =>
         typeof(T).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static).Where(field => field.FieldType == typeof(T)).Select(field => (T)field.GetValue(null)!);
+
+    [Fact]
+    public void The_families_of_a_font_are_named_in_order_one_at_least()
+    {
+        var families = new PdfFamilyTextFont((PdfFontFamily)"Lato", PdfFontFamily.Serif);
+
+        families.Families.Should().Equal((PdfFontFamily)"Lato", PdfFontFamily.Serif);
+        families.ToString().Should().Be("Lato, serif");
+        FluentActions.Invoking(() => new PdfFamilyTextFont()).Should().Throw<ArgumentException>().WithParameterName("families").WithMessage("*one family at least*");
+        FluentActions.Invoking(() => new PdfFamilyTextFont(PdfFontFamily.Serif, default)).Should().Throw<ArgumentException>().WithParameterName("families").WithMessage("*names none*");
+    }
 }

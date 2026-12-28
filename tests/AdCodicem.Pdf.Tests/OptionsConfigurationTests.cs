@@ -157,23 +157,27 @@ public class OptionsConfigurationTests
             .AddAdCodicemPdf(Configuration(new()
             {
                 ["Generator:Version"] = "pdf20",
+                ["Generator:Language"] = "fr-FR",
                 ["Generator:Compress"] = "false",
                 ["Generator:MissingCharacters"] = "Refuse",
             }))
             .BuildServiceProvider();
 
         provider.GetRequiredService<IPdfGenerator>().Options.Should().Be(
-            new PdfGenerationOptions { Version = PdfOutputVersion.Pdf20, Compress = false, MissingCharacters = PdfMissingCharacterPolicy.Refuse });
+            new PdfGenerationOptions { Version = PdfOutputVersion.Pdf20, Language = "fr-FR", Compress = false, MissingCharacters = PdfMissingCharacterPolicy.Refuse });
 
         // Read from the record itself, so that an option added later is either bound or listed here as code's to set.
         InitProperties(typeof(PdfGenerationOptions)).Select(property => property.Name).Should().BeEquivalentTo(
             nameof(PdfGenerationOptions.Version),
+            nameof(PdfGenerationOptions.Language),
             nameof(PdfGenerationOptions.Compress),
             nameof(PdfGenerationOptions.MissingCharacters),
             nameof(PdfGenerationOptions.Information),
             nameof(PdfGenerationOptions.DocumentId));
         Refusal(services => services.AddPdfGenerator(Configuration(new() { ["DocumentId"] = "00" })))
-            .Should().Contain("'DocumentId' is not an option of PdfGenerationOptions").And.Contain("Version, Compress, MissingCharacters");
+            .Should().Contain("'DocumentId' is not an option of PdfGenerationOptions").And.Contain("Version, Language, Compress, MissingCharacters");
+        Refusal(services => services.AddPdfGenerator(Configuration(new() { ["Language"] = "French, of France" })))
+            .Should().Contain("Language");
     }
 
     [Fact]

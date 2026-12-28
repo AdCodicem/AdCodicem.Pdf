@@ -607,6 +607,13 @@ namespace AdCodicem.Pdf.Documents
         void Remove(AdCodicem.Pdf.Documents.PdfAttachment attachment);
         AdCodicem.Pdf.Documents.PdfAttachment Replace(AdCodicem.Pdf.Documents.PdfAttachment attachment, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec);
     }
+    public interface IPdfCanvas
+    {
+        AdCodicem.Pdf.Content.PdfContentWriter Content { get; }
+        AdCodicem.Pdf.Content.PdfTextFit DrawText(System.ReadOnlyMemory<char> text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, AdCodicem.Pdf.Content.PdfTextStyle style, AdCodicem.Pdf.Content.PdfTextBlockOptions? block = null);
+        AdCodicem.Pdf.Content.PdfTextFit DrawText(string text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, AdCodicem.Pdf.Content.PdfTextStyle style, AdCodicem.Pdf.Content.PdfTextBlockOptions? block = null);
+        void DrawText(string text, double x, double y, AdCodicem.Pdf.Content.PdfTextStyle style);
+    }
     public interface IPdfDocument : System.IDisposable
     {
         AdCodicem.Pdf.Documents.IPdfAttachmentCollection Attachments { get; }
@@ -646,6 +653,7 @@ namespace AdCodicem.Pdf.Documents
     public interface IPdfDocumentWriter
     {
         AdCodicem.Pdf.Objects.PdfReference AddForm(AdCodicem.Pdf.Content.PdfFormWriter form);
+        AdCodicem.Pdf.Objects.PdfReference AddForm(AdCodicem.Pdf.Documents.PdfRectangle box, System.Action<AdCodicem.Pdf.Documents.IPdfCanvas> draw);
         AdCodicem.Pdf.Documents.IPdfPageWriter AddPage(AdCodicem.Pdf.Documents.PdfPageSize size);
         System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.IPdfPageWriter> AddPageAsync(AdCodicem.Pdf.Documents.PdfPageSize size, System.Threading.CancellationToken cancellationToken = default);
         AdCodicem.Pdf.Documents.PdfOperationReport Finish(System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
@@ -669,13 +677,9 @@ namespace AdCodicem.Pdf.Documents
         void RemoveAt([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Documents.PdfPageIndex> indexes);
         void Rotate(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.PdfPageRotation turn);
     }
-    public interface IPdfPageWriter
+    public interface IPdfPageWriter : AdCodicem.Pdf.Documents.IPdfCanvas
     {
-        AdCodicem.Pdf.Content.PdfContentWriter Content { get; }
         AdCodicem.Pdf.Documents.PdfPageSize Size { get; }
-        AdCodicem.Pdf.Content.PdfTextFit DrawText(System.ReadOnlyMemory<char> text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, AdCodicem.Pdf.Content.PdfTextStyle style, AdCodicem.Pdf.Content.PdfTextBlockOptions? block = null);
-        AdCodicem.Pdf.Content.PdfTextFit DrawText(string text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, AdCodicem.Pdf.Content.PdfTextStyle style, AdCodicem.Pdf.Content.PdfTextBlockOptions? block = null);
-        void DrawText(string text, double x, double y, AdCodicem.Pdf.Content.PdfTextStyle style);
     }
     public interface IPdfReader
     {
@@ -1036,6 +1040,14 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfAttachmentSpecBuilder WithoutRelationship() { }
         public AdCodicem.Pdf.Documents.PdfAttachmentSpecBuilder WithoutType() { }
     }
+    public static class PdfCanvasExtensions
+    {
+        public static AdCodicem.Pdf.Content.PdfTextFit DrawText(this AdCodicem.Pdf.Documents.IPdfCanvas canvas, System.ReadOnlyMemory<char> text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, AdCodicem.Pdf.Content.PdfTextStyle style, System.Action<AdCodicem.Pdf.Content.PdfTextBlockOptionsBuilder> block) { }
+        public static AdCodicem.Pdf.Content.PdfTextFit DrawText(this AdCodicem.Pdf.Documents.IPdfCanvas canvas, System.ReadOnlyMemory<char> text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, System.Action<AdCodicem.Pdf.Content.PdfTextStyleBuilder> style, System.Action<AdCodicem.Pdf.Content.PdfTextBlockOptionsBuilder>? block = null) { }
+        public static AdCodicem.Pdf.Content.PdfTextFit DrawText(this AdCodicem.Pdf.Documents.IPdfCanvas canvas, string text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, AdCodicem.Pdf.Content.PdfTextStyle style, System.Action<AdCodicem.Pdf.Content.PdfTextBlockOptionsBuilder> block) { }
+        public static AdCodicem.Pdf.Content.PdfTextFit DrawText(this AdCodicem.Pdf.Documents.IPdfCanvas canvas, string text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, System.Action<AdCodicem.Pdf.Content.PdfTextStyleBuilder> style, System.Action<AdCodicem.Pdf.Content.PdfTextBlockOptionsBuilder>? block = null) { }
+        public static void DrawText(this AdCodicem.Pdf.Documents.IPdfCanvas canvas, string text, double x, double y, System.Action<AdCodicem.Pdf.Content.PdfTextStyleBuilder> style) { }
+    }
     public enum PdfCertifiedPartPolicy
     {
         Refuse = 0,
@@ -1362,6 +1374,7 @@ namespace AdCodicem.Pdf.Documents
         public bool Compress { get; init; }
         public AdCodicem.Pdf.Documents.PdfDocumentId? DocumentId { get; init; }
         public AdCodicem.Pdf.Documents.PdfDocumentInformation? Information { get; init; }
+        public string? Language { get; init; }
         public AdCodicem.Pdf.Documents.PdfMissingCharacterPolicy MissingCharacters { get; init; }
         public AdCodicem.Pdf.Documents.PdfOutputVersion Version { get; init; }
         public static AdCodicem.Pdf.Documents.PdfGenerationOptions Default { get; }
@@ -1375,10 +1388,12 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder DeriveDocumentId() { }
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder DescribedBy(System.Action<AdCodicem.Pdf.Documents.PdfDocumentInformationBuilder> configure) { }
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder DrawMissingCharacters() { }
+        public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder InLanguage(string language) { }
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder RefuseMissingCharacters() { }
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder SetDocumentId(AdCodicem.Pdf.Documents.PdfDocumentId documentId) { }
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder StoreUncompressed() { }
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder WithoutInformation() { }
+        public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder WithoutLanguage() { }
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder WritePdf17() { }
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder WritePdf20() { }
     }
@@ -2296,14 +2311,6 @@ namespace AdCodicem.Pdf.Documents
     public sealed record PdfPageTarget : AdCodicem.Pdf.Documents.PdfOutlineTarget, System.IEquatable<AdCodicem.Pdf.Documents.PdfPageTarget>
     {
         public AdCodicem.Pdf.Documents.PdfDestination Destination { get; }
-    }
-    public static class PdfPageWriterExtensions
-    {
-        public static AdCodicem.Pdf.Content.PdfTextFit DrawText(this AdCodicem.Pdf.Documents.IPdfPageWriter page, System.ReadOnlyMemory<char> text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, AdCodicem.Pdf.Content.PdfTextStyle style, System.Action<AdCodicem.Pdf.Content.PdfTextBlockOptionsBuilder> block) { }
-        public static AdCodicem.Pdf.Content.PdfTextFit DrawText(this AdCodicem.Pdf.Documents.IPdfPageWriter page, System.ReadOnlyMemory<char> text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, System.Action<AdCodicem.Pdf.Content.PdfTextStyleBuilder> style, System.Action<AdCodicem.Pdf.Content.PdfTextBlockOptionsBuilder>? block = null) { }
-        public static AdCodicem.Pdf.Content.PdfTextFit DrawText(this AdCodicem.Pdf.Documents.IPdfPageWriter page, string text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, AdCodicem.Pdf.Content.PdfTextStyle style, System.Action<AdCodicem.Pdf.Content.PdfTextBlockOptionsBuilder> block) { }
-        public static AdCodicem.Pdf.Content.PdfTextFit DrawText(this AdCodicem.Pdf.Documents.IPdfPageWriter page, string text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, System.Action<AdCodicem.Pdf.Content.PdfTextStyleBuilder> style, System.Action<AdCodicem.Pdf.Content.PdfTextBlockOptionsBuilder>? block = null) { }
-        public static void DrawText(this AdCodicem.Pdf.Documents.IPdfPageWriter page, string text, double x, double y, System.Action<AdCodicem.Pdf.Content.PdfTextStyleBuilder> style) { }
     }
     public sealed record PdfPerPartPageLabels : AdCodicem.Pdf.Documents.PdfPageLabelPlan, System.IEquatable<AdCodicem.Pdf.Documents.PdfPerPartPageLabels> { }
     public enum PdfPieceLinkMatching

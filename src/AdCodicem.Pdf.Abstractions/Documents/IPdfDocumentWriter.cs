@@ -53,6 +53,36 @@ public interface IPdfDocumentWriter
     /// <exception cref="IOException">The stream cannot be written.</exception>
     PdfReference AddForm(PdfFormWriter form);
 
+    /// <summary>
+    /// Adds a form drawn as a page is, text included, as <see cref="AddForm(PdfFormWriter)"/> adds one made beforehand, which a matrix or a
+    /// transparency group takes.
+    /// </summary>
+    /// <remarks>
+    /// The colors and the text settings of its text are the style's, whatever was set where the form is shown; the transformation, the
+    /// clipping and the opacity are those in force there. An exception <paramref name="draw"/> throws leaves the form out and the document
+    /// as usable as it was, though the fonts it drew with stay in it and the characters they lack in its report.
+    /// </remarks>
+    /// <param name="box">What the form shows, in its own coordinates: what is drawn past it is not shown.</param>
+    /// <param name="draw">
+    /// Draws the form, which is finished when this returns. It is synchronous: an <c>async</c> lambda loses what follows its first
+    /// <c>await</c>, which throws where nothing catches it.
+    /// </param>
+    /// <returns>What names the form in the content of this document's pages and forms.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="draw"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="box"/> covers no area; or the form draws an object that is not this document's.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An edge of <paramref name="box"/> is no number a reader holds.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document is finished, or an earlier write failed; or the content of the form was finished, or leaves something open.
+    /// </exception>
+    /// <exception cref="IOException">The stream cannot be written.</exception>
+    /// <example>
+    /// <code>
+    /// var letterhead = document.AddForm(new PdfRectangle(0, 0, 595, 60), form =&gt; form.DrawText("ACME", 40, 24, heading));
+    /// page.Content.DrawForm(letterhead);
+    /// </code>
+    /// </example>
+    PdfReference AddForm(PdfRectangle box, Action<IPdfCanvas> draw);
+
     /// <summary>Finishes the last page and the document: nothing is written to it after.</summary>
     /// <param name="progress">Where the write reports how far it has gone, one unit a page listed, or null.</param>
     /// <param name="cancellationToken">Cancels the write.</param>

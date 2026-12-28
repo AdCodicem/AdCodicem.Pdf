@@ -48,7 +48,7 @@ for (var left = text.AsMemory(); !left.IsEmpty;)
 Give a rectangle at least a line high, or no line is ever drawn. To place something under the text, take the `Height` of what it
 returns off the rectangle's top.
 
-## Draw lines, areas and forms
+## Draw lines and areas
 
 `Content` writes the page's own operators ([Text and content streams](../concepts/text-and-content-streams.md)):
 
@@ -56,18 +56,35 @@ returns off the rectangle's top.
 page.Content.SetStrokeColor(new PdfGrayColor(0.6)).SetLineWidth(0.5).MoveTo(72, 750).LineTo(523, 750).Stroke();
 ```
 
-What several pages repeat is written once, as a form, and drawn by each:
+## Repeat a letterhead
+
+What several pages repeat is written once, as a form, and drawn by each. A form is drawn as a page is, text included:
 
 ```csharp
-var letterhead = new PdfFormWriter(new PdfRectangle(0, 0, 595, 60));
-letterhead.Content.SetFillColor(new PdfRgbColor(0.1, 0.2, 0.5)).Rectangle(0, 0, 595, 60).Fill();
-var form = document.AddForm(letterhead);
+var letterhead = document.AddForm(new PdfRectangle(0, 0, 595, 60), form =>
+{
+    form.Content.SetFillColor(new PdfRgbColor(0.1, 0.2, 0.5)).Rectangle(0, 0, 595, 2).Fill();
+    form.DrawText("ACME", 40, 24, heading);
+});
 
-page.Content.Save().Transform(1, 0, 0, 1, 0, 782).DrawForm(form).Restore();
+page.Content.Save().Transform(1, 0, 0, 1, 0, 782).DrawForm(letterhead).Restore();
 ```
 
-A form belongs to the document it was added to: another document refuses it. It holds lines and areas for now, and no text: draw the
-letterhead's words on each page.
+The rectangle is what the form shows, in its own coordinates, which `Transform` places on the page. The form is finished when the
+lambda returns, so the lambda awaits nothing, and it belongs to the document it was added to: another document refuses it.
+
+For a form with a matrix or a transparency group, a translucent watermark for instance, give `AddForm` a
+[`PdfFormWriter`](../reference/api/AdCodicem.Pdf.Content.PdfFormWriter.md) whose `Content` draws the form that holds the text.
+
+## Say the language of the document
+
+A screen reader reads a text aloud in the language it is told. Give the document's to the generator, as a BCP 47 tag, and a
+text's own to its style where it differs:
+
+```csharp
+var generator = new PdfGenerator(options => options.InLanguage("fr-FR"));
+var english = body.ToBuilder().InLanguage("en").Build();
+```
 
 ## Send the document as it is written
 

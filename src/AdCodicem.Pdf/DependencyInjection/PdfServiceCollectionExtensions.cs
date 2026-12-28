@@ -480,7 +480,7 @@ public static class PdfServiceCollectionExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="configuration">
     /// The section whose keys name properties of <see cref="PdfGenerationOptions"/>: <c>Version</c> and <c>MissingCharacters</c>, the names of
-    /// their values, and <c>Compress</c>. What the documents say of themselves and their identifier are those of the documents an
+    /// their values, <c>Language</c> and <c>Compress</c>. What the documents say of themselves and their identifier are those of the documents an
     /// application makes, which code sets. A key missing leaves its option as it was.
     /// </param>
     /// <returns>The service collection, to chain another call.</returns>

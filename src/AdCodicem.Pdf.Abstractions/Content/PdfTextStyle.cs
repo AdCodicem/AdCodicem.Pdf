@@ -133,7 +133,7 @@ public sealed record PdfTextStyle
     public string? Language
     {
         get;
-        init => field = value is null || IsTag(value)
+        init => field = value is null || LanguageTag.IsTag(value)
             ? value
             : throw new ArgumentException("A language is a BCP 47 tag, such as en or fr-FR.", nameof(Language));
     }
@@ -145,21 +145,4 @@ public sealed record PdfTextStyle
     /// <summary>Gives a builder that starts from this style, which stays as it is.</summary>
     /// <returns>The builder.</returns>
     public PdfTextStyleBuilder ToBuilder() => new(this);
-
-    private static bool IsTag(string value)
-    {
-        var length = 0;
-
-        foreach (var character in value)
-        {
-            length = char.IsAsciiLetterOrDigit(character) ? length + 1 : character == '-' && length > 0 ? 0 : int.MaxValue;
-
-            if (length > 8)
-            {
-                return false;
-            }
-        }
-
-        return length > 0;
-    }
 }

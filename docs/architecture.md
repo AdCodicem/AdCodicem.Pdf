@@ -71,7 +71,8 @@ IO/           PdfLexer (tokens), PdfObjectParser (objects), Filters/ (Flate with
 Documents/    IPdfReader and PdfReader (open), PdfDocument (save), PdfReaderOptions and PdfReaderLimits, PdfPage,
               PdfPageCollection, attribute inheritance, cross-document deep copy, assembly; PdfResourceUsage, which
               finds the resources a page copied uses by the names its content may be read to hold (M07). IPdfGenerator and
-              PdfGenerator, whose document writer gives the output each page as it finishes (M08).
+              PdfGenerator, whose document writer gives the output each page as it finishes; a page and a form are drawn
+              on alike, through IPdfCanvas (M08).
 Fonts/        The standard 14 fonts: metrics, encodings and glyph list, generated from Adobe's files by
               tools/ and committed (ADR 44), and the simple Type1 dictionaries that name them (M08). TrueType and OpenType parsing, metrics, subsetting, Type0/CIDFontType2 embedding,
               the ToUnicode CMap, the font registry and family resolution.

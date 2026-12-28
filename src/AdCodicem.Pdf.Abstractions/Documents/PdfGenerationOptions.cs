@@ -1,3 +1,5 @@
+using AdCodicem.Pdf.Content;
+
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>How documents are generated. Immutable, and safe to share.</summary>
@@ -21,6 +23,19 @@ public sealed record PdfGenerationOptions
     /// here.
     /// </summary>
     public PdfDocumentInformation? Information { get; init; }
+
+    /// <summary>
+    /// Gets the language of the documents, as an IETF BCP 47 tag such as <c>fr-FR</c>, which a screen reader says them in but where a
+    /// text says its own (<see cref="PdfTextStyle.Language"/>); null, not said, by default.
+    /// </summary>
+    /// <exception cref="ArgumentException">The value is not made of letters and digits in groups of one to eight, separated by hyphens.</exception>
+    public string? Language
+    {
+        get;
+        init => field = value is null || LanguageTag.IsTag(value)
+            ? value
+            : throw new ArgumentException("A language is a BCP 47 tag, such as en or fr-FR.", nameof(Language));
+    }
 
     /// <summary>
     /// Gets the file identifier written, or null, the default, for one computed from the bytes written: the same for the same document.

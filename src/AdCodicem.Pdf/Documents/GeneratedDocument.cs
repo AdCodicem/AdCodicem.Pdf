@@ -97,24 +97,27 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
     public PdfReference AddForm(PdfFormWriter form)
     {
         ArgumentNullException.ThrowIfNull(form);
+        return AddForm(form, nameof(form));
+    }
+
+    /// <inheritdoc/>
+    public PdfReference AddForm(PdfRectangle box, Action<IPdfCanvas> draw)
+    {
+        ArgumentNullException.ThrowIfNull(draw);
         ThrowIfOver();
-        var stream = form.FinishAs(_options.Compress);
-        CheckReferences(stream.Dictionary, nameof(form));
-        var id = _writer.Reserve();
+        var form = new PdfFormWriter(box);
+        var canvas = new GeneratedForm(this, form);
 
         try
         {
-            var data = stream.Data.GetBytes();
-            _writer.BeginStream(id, stream.Dictionary, data.Length, this).Write(data.Span);
-            _writer.EndStream();
+            draw(canvas);
         }
-        catch
+        finally
         {
-            Fail();
-            throw;
+            canvas.Close();
         }
 
-        return Give(id);
+        return AddForm(form, nameof(draw));
     }
 
     /// <inheritdoc/>
@@ -205,6 +208,32 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
     /// <inheritdoc/>
     public PdfObjectId MapStream(PdfStream stream) =>
         throw new ArgumentException("The content draws with a dictionary that holds a stream, which a file has only as an object of its own.");
+
+    /// <summary>Finishes a form and writes it.</summary>
+    /// <param name="form">The form.</param>
+    /// <param name="parameter">What the caller calls what drew it.</param>
+    private PdfReference AddForm(PdfFormWriter form, string parameter)
+    {
+        // What draws a form may have finished the document.
+        ThrowIfOver();
+        var stream = form.FinishAs(_options.Compress);
+        CheckReferences(stream.Dictionary, parameter);
+        var id = _writer.Reserve();
+
+        try
+        {
+            var data = stream.Data.GetBytes();
+            _writer.BeginStream(id, stream.Dictionary, data.Length, this).Write(data.Span);
+            _writer.EndStream();
+        }
+        catch
+        {
+            Fail();
+            throw;
+        }
+
+        return Give(id);
+    }
 
     private PdfReference Give(PdfObjectId id)
     {
@@ -311,9 +340,15 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
             }
         }
 
-        var catalog = new PdfDictionary(2);
+        var catalog = new PdfDictionary(3);
         catalog.Set(PdfName.Type, PdfName.Catalog);
         catalog.Set(PdfName.Pages, Own(_tree.Finish()));
+
+        if (_options.Language is { } language)
+        {
+            catalog.Set(PdfName.Lang, PdfString.FromText(language));
+        }
+
         var trailer = new PdfDictionary(2);
         trailer.Set(PdfName.Root, Own(Write(catalog)));
 
@@ -343,13 +378,15 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
     private void Close(State state)
     {
         _state = state;
-        _page?.Abandon();
+        _page?.Close();
         _page = null;
         _writer.Dispose();
         _content.Dispose();
     }
 
-    private void ThrowIfOver()
+    /// <summary>Refuses a call the document takes no more.</summary>
+    /// <exception cref="InvalidOperationException">The document is finished or failed, or an asynchronous call is under way.</exception>
+    public void ThrowIfOver()
     {
         if (_state != State.Open)
         {

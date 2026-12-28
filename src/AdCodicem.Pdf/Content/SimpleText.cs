@@ -208,7 +208,7 @@ internal sealed class SimpleText
     /// <param name="step">How far each is under the one before.</param>
     /// <param name="width">The width they are aligned in.</param>
     /// <param name="alignment">How they are.</param>
-    /// <param name="shared">Whether the caller writes this content too, and may have set what a text does not say.</param>
+    /// <param name="shared">Whether the caller writes this content too, and may have set what a text does not say; or it starts with what another set.</param>
     public void Draw(PdfContentWriter content, PdfReference font, double x, double y, double step, double width, PdfTextAlignment alignment, bool shared)
     {
         if (_style.Language is { } language)
