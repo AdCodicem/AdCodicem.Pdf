@@ -3,6 +3,7 @@ using AdCodicem.Pdf.Cli;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Tests.Fonts;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -176,6 +177,17 @@ public class ToolFontsTests
         text.Split('\n').Count(line => line.Contains("filter.", StringComparison.Ordinal)).Should().Be(2);
         json.RootElement.GetProperty("fonts").EnumerateArray()
             .Select(font => font.GetProperty("program").GetProperty("diagnostics").GetArrayLength()).Should().Equal(1, 1);
+    }
+
+    [Fact]
+    public void A_cff_program_embedded_as_it_is_has_a_count_of_glyphs()
+    {
+        var cff = new CffFile { Glyphs = [CffFile.Code("endchar"), CffFile.Code("endchar"), CffFile.Code("endchar")], PredefinedSet = 0 }.ToArray();
+        var program = Single(Embedding(cff)).GetProperty("program");
+
+        program.GetProperty("format").GetString().Should().Be("CFF");
+        program.GetProperty("glyphs").GetInt32().Should().Be(3);
+        program.GetProperty("diagnostics").GetArrayLength().Should().Be(0);
     }
 
     [Fact]

@@ -224,7 +224,7 @@ internal static class DocumentFonts
 
             var data = PdfFilterPipeline.Decode(stream, diagnostics);
             var format = FormatOf(data.Span);
-            var glyphs = format is FontProgramFormat.TrueType or FontProgramFormat.OpenTypeCff ? CountGlyphs(data, stream.Data.LimitGuard, diagnostics) : null;
+            var glyphs = format is FontProgramFormat.TrueType or FontProgramFormat.OpenTypeCff or FontProgramFormat.Cff ? CountGlyphs(data, stream.Data.LimitGuard, diagnostics) : null;
             return new DocumentFontProgram(id, format, glyphs, diagnostics);
         }
     }

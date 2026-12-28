@@ -229,7 +229,7 @@ MPONNK+Arial,Bold    TrueType          Builtin   yes yes no   141 0      TrueTyp
 | `SUB` | Whether the name starts with a subset's tag |
 | `UNI` | Whether the font has a `/ToUnicode` map |
 | `OBJECT` | The font's object number and generation; for a font written in a resource dictionary, the object that holds it and the font's name there |
-| `PROGRAM` | What the embedded program is, by its own bytes, and how many glyphs a TrueType or an OpenType one says it holds; the lines under a font are what reading it met, under the [`font-program.*` codes](../diagnostics.md) among others |
+| `PROGRAM` | What the embedded program is, by its own bytes, and how many glyphs it says it holds, unless it is a Type 1 one; the lines under a font are what reading it met, under the [`font-program.*` codes](../diagnostics.md) among others |
 
 A name of more than 256 characters is cut. The programs are read until they decode to [`MaxContentCheckLength`](../reader-limits.md), 1 GB; those left are
 `unknown`, and `limit.content-check` says so.
