@@ -11,19 +11,21 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 - **Current milestone**: M08 — Fonts, text and content streams (`docs/milestones/M08.md`), opened on 2026-12-28. The maintainer
   settled its public API that day (ADR 72): generation in sequence through `IPdfGenerator`, a font registry that is a service,
   five font value objects, the reader of content streams internal, and the Liberation set shipped as the release's own files
-  compressed with Brotli, in place of WOFF2 (ADR 73, to come with its slice). Its slices are issues [#1240] to [#1251], the
-  adversarial review [#1252] last, beside the debts filed under it, [#34], which slice 10 closes, and [#810], and the
+  compressed with Brotli, in place of WOFF2 (ADR 73, to come with its slice). Its slices are issues [#1240] to [#1251] and
+  [#1272], the adversarial review [#1252] last, beside the debts filed under it, [#34], which slice 10 closes, and [#810], and the
   `help wanted` that moved to it with M07's closing. Parallel sessions write them, as M07's.
-  - **In** (2026-12-28): the tables, metrics and character maps of TrueType and OpenType fonts ([#1240]), their outlines, `glyf`
-    and CFF ([#1241]), content streams written, read as operators and checked for balance ([#1242]), WOFF 1.0 and WOFF 2.0
-    decoded into them ([#1248]), and the resumable inflater that repairs a Flate checksum wherever the changed line ending lies
-    ([#810]). Nothing generates a document yet.
-  - **Under way**: generation and the standard 14 fonts ([#1243]), the subsetters ([#1244], [#1245]) and `adpdf fonts`
-    ([#1250]). Then embedding ([#1246]), the registry ([#1247]), which also pays [#1254] and [#1255], the Liberation set
-    ([#1249]) and the budgets ([#1251]).
+  - **In** (2026-12-28): a document generated page by page, with text drawn in the standard 14 fonts, which are named and not
+    embedded ([#1243]), text in what several pages repeat and the document's language ([#1272]); `adpdf fonts` ([#1250]). Inside
+    the library: the tables, metrics and character maps of TrueType and OpenType fonts ([#1240]), their outlines, `glyf` and CFF
+    ([#1241]), their subsets ([#1244], [#1245]), content streams written, read as operators and checked for balance ([#1242]),
+    WOFF 1.0 and WOFF 2.0 decoded ([#1248]), and the resumable inflater that repairs a Flate checksum wherever the changed line
+    ending lies ([#810]). A style that names a family is refused until the registry is there.
+  - **Under way**: embedding ([#1246]), with the hinting of the smallest subsets ([#1267]), the registry ([#1247]), which also pays
+    [#1254] and [#1255], and the Liberation set ([#1249]). Then the budgets and the site ([#1251]).
   - **Measured**: a font opens in 0.67 µs; a character is mapped and measured in 15 ns; a glyph's box takes 60 ns (`glyf`) and
     446 ns (CFF); an operator takes 24.5 ns to write and 64.7 ns to read. Each but the opening allocates nothing. A Latin web font
-    is decoded in 192 µs (WOFF 1.0) and 668 µs (WOFF 2.0).
+    is decoded in 192 µs (WOFF 1.0) and 668 µs (WOFF 2.0). A page of about 5,300 characters is generated in some 250 µs, and 100
+    of them in 27 ms, 830 KB allocated in all. A subset is written in some 29 µs (`glyf`) and 72 µs (CFF), short runs both.
 - **Last milestone closed**: **M07 — Case-file completion** (`docs/milestones/M07.md`), on 2026-12-24: its exit criteria ticked,
   the remote rows on `Remote corpus` run 272, green on the closing branch at `bd1dd72c`, with all 251 remote documents, and
   every issue filed under the [M07 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/8) closed. It opened on
@@ -1570,9 +1572,8 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 ## Next concrete step
 
 M08 — fonts, text and content streams (`docs/milestones/M08.md`): its slices run in parallel sessions, as M07's did. First
-the font programs and their subsetting ([#1240], [#1241], [#1244], [#1245]), the content streams and the generation ([#1242],
-[#1243]), and the resumable inflater ([#810]), then WOFF ([#1248]) and `adpdf fonts` ([#1250]); once those are in, the
-embedding ([#1246]), the registry ([#1247]), the Liberation set ([#1249]), and the budgets and the site ([#1251]).
+the embedding ([#1246]) and the registry ([#1247]), which text in any family waits for, then the Liberation set ([#1249]), the
+budgets and the site ([#1251]), and the adversarial review ([#1252]). What is in is listed at the top of this file.
 
 M07 — case-file completion (`docs/milestones/M07.md`), closed on 2026-12-24: its slices [#1110] to [#1122]; the debts filed
 under it and found on the way; the adversarial review [#1123] (`docs/reviews/M07.md`) and the twelve issues that followed it.
@@ -2866,3 +2867,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1252]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1252
 [#1254]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1254
 [#1255]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1255
+[#1267]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1267
+[#1272]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1272
