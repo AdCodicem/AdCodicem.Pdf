@@ -1,0 +1,42 @@
+using System.Text;
+using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Diagnostics;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>M08's third slice: what content leaves open, or takes from before it, on each shape the corpus has.</summary>
+public class ContentBalanceTests
+{
+    [Theory]
+    [InlineData("", 0, 0, false, 0, 0, false)]
+    [InlineData("q 1 0 0 1 0 0 cm Q", 0, 0, false, 0, 0, false)]
+    [InlineData("0.24 0 0 -0.24 0 841.92 cm q Q", 0, 0, false, 0, 0, true, "as Chromium and ReportLab open a page")]
+    [InlineData("q q Q 1 0 0 1 0 0 cm Q 1 0 0 1 0 0 cm", 0, 0, false, 0, 0, true)]
+    [InlineData("q", 0, 1, false, 0, 0, false, "as PDFKit leaves a page")]
+    [InlineData("q q Q q", 0, 2, false, 0, 0, false)]
+    [InlineData("Q Q q Q Q", 3, 0, false, 0, 0, false)]
+    [InlineData("Q q", 1, 1, false, 0, 0, false, "a q does not answer the Q before it")]
+    [InlineData("BT (a) Tj", 0, 0, true, 0, 0, false)]
+    [InlineData("BT ET BT", 0, 0, true, 0, 0, false)]
+    [InlineData("BT ET", 0, 0, false, 0, 0, false)]
+    [InlineData("/P BMC /P <<>> BDC EMC", 0, 0, false, 0, 1, false)]
+    [InlineData("EMC /P /M BDC EMC EMC", 0, 0, false, 2, 0, false)]
+    [InlineData("(q Q cm BT) Tj /q gs % q\n BI /F /Fl ID q\nEI", 0, 0, false, 0, 0, false, "operators alone count")]
+    [InlineData("/P MP /P <<>> DP BX EX qq cmx BMX", 0, 0, false, 0, 0, false)]
+    public void What_content_leaves_open_is_told(
+        string content, int unansweredRestores, int openSaves, bool endsInText, int unansweredMarkEnds, int openMarkedContent, bool transformsOutsideSaves, string because = "")
+    {
+        PdfContentBalance.Of(Encoding.Latin1.GetBytes(content), new PdfDiagnostics())
+            .Should().Be(new PdfContentBalance(unansweredRestores, openSaves, endsInText, unansweredMarkEnds, openMarkedContent, transformsOutsideSaves), because);
+    }
+
+    [Fact]
+    public void What_reading_the_content_meets_is_reported()
+    {
+        var diagnostics = new PdfDiagnostics();
+
+        _ = PdfContentBalance.Of("BI /F /Fl ID a EI"u8.ToArray(), diagnostics);
+
+        diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.ContentInlineImageEndGuessed);
+    }
+}

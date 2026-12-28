@@ -1144,6 +1144,24 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfDiagnosticCode FontProgramUnsupported = Known(PdfDiagnosticCodes.FontProgramUnsupported);
 
+    /// <summary>
+    /// A content stream holds an inline image that does not say how long its data is, or not truthfully, and whose data is encoded, or
+    /// in a color space the image does not give: its data was taken to end at the first <c>EI</c> that text follows, as operators
+    /// are, or, where none is and for ASCII85 or hexadecimal data, at the first between white space or right after the marker that
+    /// ends such data (ISO 32000-1, 8.9.7), which bytes of the data may be. ISO 32000-2 has the
+    /// image give its length, <c>/L</c>, for that reason. Warning, with no position, the byte of the decoded content in the message,
+    /// reported once each time the content is read.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode ContentInlineImageEndGuessed = Known(PdfDiagnosticCodes.ContentInlineImageEndGuessed);
+
+    /// <summary>
+    /// A content stream gives an operator more than 256 operands, where none takes more than 33: those past them are dropped.
+    /// Warning, with no position, the byte of the decoded content in the message, reported once each time the content is read.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode ContentOperandsDropped = Known(PdfDiagnosticCodes.ContentOperandsDropped);
+
     /// <summary>Gets whether the code is one of the <c>limit.*</c> codes, under which a guard reached is reported.</summary>
     internal bool IsLimit => Value.StartsWith("limit.", StringComparison.Ordinal);
 

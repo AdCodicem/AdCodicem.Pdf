@@ -28,7 +28,7 @@ internal ref struct PdfObjectParser
     internal const int EndObjLookahead = 64;
 
     /// <summary>The nesting a parser follows when it is given none, <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>'s default.</summary>
-    internal const int DefaultMaxDepth = 128;
+    internal const int DefaultMaxDepth = Documents.PdfReaderLimits.DefaultNestingDepth;
 
     private static ReadOnlySpan<byte> EndStreamKeyword => StreamEnds.EndStreamKeyword;
 

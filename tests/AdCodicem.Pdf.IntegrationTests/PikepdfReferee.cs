@@ -220,6 +220,32 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
         return documents;
     }
 
+    /// <summary>
+    /// Reads the content of each page of each document, as qpdf's tokenizer and pikepdf's <c>parse_content_stream</c> have it; null for
+    /// a document pikepdf cannot open. One run of the referee reads them all.
+    /// </summary>
+    public async Task<IReadOnlyList<IReadOnlyList<PikepdfContent>?>> ContentAsync(IReadOnlyList<string> paths)
+    {
+        using var answer = await RunAsync(["content", .. paths.Select(container.Map)]).ConfigureAwait(false);
+        return [.. answer.RootElement.GetProperty("documents").EnumerateArray().Select(document =>
+            document.TryGetProperty("pages", out var pages) ? pages.EnumerateArray().Select(Content).ToList() : null)];
+
+        static PikepdfContent Content(JsonElement page) =>
+            page.TryGetProperty("refused", out var refused)
+                ? new PikepdfContent(refused.GetString(), 0, null, [])
+                : new PikepdfContent(null, page.GetProperty("operations").GetInt32(), page.GetProperty("digest").GetString(), Numbers(page.GetProperty("balance")));
+    }
+
+    /// <summary>
+    /// Reads the operations of one page's content, written one a line as <see cref="ContentLines"/> writes the library's, and the
+    /// content itself as qpdf decodes it.
+    /// </summary>
+    public async Task<(IReadOnlyList<string> Lines, byte[] Content)> ContentLinesAsync(string path, int page)
+    {
+        using var answer = await RunAsync("content", container.Map(path), "--page", page.ToString(System.Globalization.CultureInfo.InvariantCulture)).ConfigureAwait(false);
+        return (Strings(answer.RootElement.GetProperty("lines")), answer.RootElement.GetProperty("data").GetBytesFromBase64());
+    }
+
     private static List<int> Numbers(JsonElement array)
     {
         var numbers = new List<int>();

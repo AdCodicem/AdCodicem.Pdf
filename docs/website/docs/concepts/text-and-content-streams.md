@@ -1,0 +1,75 @@
+---
+title: Content streams
+sidebar_position: 14
+description: What a content stream is, why the writer of one holds a caller to PDF's order of operators, how it names resources, what it leaves the caller to know, and what drawing costs.
+---
+
+# Content streams
+
+What a PDF page shows is written in a small language of its own: a sequence of operators, each after its operands, that a
+viewer runs from the first to the last. `0.9 0.9 1 rg` picks a color, `0 0 200 40 re` outlines a rectangle, `f` fills it.
+[`PdfContentWriter`](../reference/api/AdCodicem.Pdf.Content.PdfContentWriter.md) writes that language with a verb for each
+operator, named for what it does rather than for its letters:
+
+```csharp
+content.Save()
+    .Transform(1, 0, 0, 1, 72, 720)
+    .SetFillColor(new PdfRgbColor(0.9, 0.9, 1))
+    .Rectangle(0, 0, 200, 40)
+    .Fill()
+    .Restore();
+```
+
+It stays that close to the format on purpose. A layer that placed boxes and broke lines would decide for the caller what a
+table or a letterhead is; this one is what such a layer is written with.
+
+## Why the order is checked
+
+PDF gives each operator a place. A path is begun, then painted, and nothing comes between; text is shown between the two
+operators that open and close a text object, in a font chosen before; the coordinates are never transformed inside a text
+object; every graphics state saved is restored. A viewer that meets an operator out of place may skip it, stop there, or
+draw something else, and two viewers seldom do the same: the mistake shows on the reader's screen, not on the author's.
+
+So the writer knows where it stands, and refuses a verb out of place with an `InvalidOperationException` that says what is
+open, at the call that is wrong. Nothing of a refused call is written: a caller who catches the exception goes on from a
+sound stream. `Finish` refuses likewise while a path, a text object, a saved state or a marked-content sequence is open.
+What the writer lets through reads back as the same operations, in this library and in others.
+
+An `ET` closes what `BT` opened, and a `Q` what `q` did, but a font does not follow that rule as one might expect: it is part
+of the graphics state, so one set after a `Save` is gone after its `Restore`. The writer keeps account of that too, and
+refuses text no font is in force for, as it refuses the components of a color no color space is in force for.
+
+## Names are the writer's business
+
+An operator cannot hold a font or an image. It names one, and a dictionary beside the content, its *resources*, says which
+object the name stands for. The writer takes the object's reference and makes the name: the first font is `F1`, the first
+image or form `X1`, and the same object asked for twice keeps its name. `Finish` gives the resources, for whatever holds the
+content — a page, a form, a pattern — to carry.
+
+A [`PdfGraphicsState`](../reference/api/AdCodicem.Pdf.Content.PdfGraphicsState.md) — opacity, blend mode, line style set
+together — is a value rather than an object: two that say the same are written once.
+
+Content that several pages repeat, a letterhead or a watermark, is better written once, as a *form*:
+[`PdfFormWriter`](../reference/api/AdCodicem.Pdf.Content.PdfFormWriter.md) holds its own content writer and resources, and
+each page draws it with one operator. A form can also be a transparency group, painted as a whole and then blended, where
+its parts would otherwise show through one another.
+
+## What the writer does not know
+
+The writer checks the order of what it is told, not its meaning. Three things remain the caller's:
+
+- **What a reference leads to.** The writer sees a number. A font given where an image is expected is written, and draws
+  nothing.
+- **How a font encodes text.** `ShowText` takes the codes of the font in force, which are not characters: `ShowText` with one
+  byte a code is right for a simple font, and with two for a composite one.
+- **What is marked.** Marked content is what ties what is drawn to a document's structure, so that a screen reader follows
+  it. The writer balances the marks; what they say is the caller's.
+
+## What drawing costs
+
+An operator allocates nothing, but the first time an object is named and where a buffer has to grow, and what it writes goes straight to the buffer the
+writer was given. A page of ten thousand operators costs the garbage collector what a page of ten does.
+
+Coordinates and lengths keep four decimals at most: at a point's scale, a ten-thousandth is some 35 nanometers, and more
+digits only make a file larger. What multiplies them, the first four elements of a matrix, keeps ten below 100,000, since its error grows
+with what it scales: with four, a drawing in hundredths of a millimeter would miss the corner of an A4 page by a point. PDF knows no exponent notation, so a number too large to be written without one is refused.

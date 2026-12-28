@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Text;
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.IO.Filters;
@@ -13,11 +13,9 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Conservative by construction.</b> A name starts at a solidus, whatever holds it, so the scan takes every solidus of a
-/// content stream for one — in an operand, a property list, an inline image's dictionary or its data, a string, a comment —,
-/// and keeps the resources of that name in every category. It reads no operator and no token: no unknown operator, unbalanced
-/// string or inline image whose end readers place differently can hide a name from it. A name kept for nothing costs bytes; one
-/// lost would break the page.
+/// <b>Conservative by construction.</b> It takes every name content may be read to hold, whatever holds it (<see cref="PdfContentNames"/>),
+/// and keeps the resources of that name in every category: no reader finds a name there it does not. A name kept for nothing
+/// costs bytes; one lost would break the page.
 /// </para>
 /// <para>
 /// <b>What holds content.</b> The page; the forms it draws and the appearances of its annotations; tiling patterns, Type 3
@@ -545,51 +543,15 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     /// <returns>Whether the data ends in a name.</returns>
     private bool Names(ResourceHoldings.Holder holder, ReadOnlySpan<byte> data)
     {
-        // A name longer than any resource's selects none of them: only where it may reach further is it read whole.
-        Span<byte> bytes = stackalloc byte[128];
-        Span<char> characters = stackalloc char[128];
+        var names = new PdfContentNames(data, stackalloc byte[PdfContentNames.Room], stackalloc char[PdfContentNames.Room]);
 
-        while (!_stopped)
+        while (!_stopped && names.MoveNext())
         {
-            var solidus = data.IndexOf((byte)'/');
-
-            if (solidus < 0)
-            {
-                return false;
-            }
-
             Weigh(NameCost);
-            data = data[(solidus + 1)..];
-            var end = 0;
-
-            while (end < data.Length && PdfCharacters.IsRegular(data[end]))
-            {
-                end++;
-            }
-
-            var raw = data[..end];
-
-            if (raw.Length <= bytes.Length)
-            {
-                var length = PdfStringDecoder.UnescapeName(raw, bytes, out _);
-                _ = Encoding.Latin1.GetChars(bytes[..length], characters);
-                Named(holder, characters[..length]);
-            }
-            else
-            {
-                // No generator writes one: ISO 32000-1 let a name hold 127 bytes at most (Annex C).
-                Named(holder, PdfStringDecoder.DecodeName(raw, out _));
-            }
-
-            if (end == data.Length)
-            {
-                return true;
-            }
-
-            data = data[end..];
+            Named(holder, names.Current);
         }
 
-        return false;
+        return names.EndsInName;
     }
 
     /// <summary>Keeps the resources <paramref name="name"/> selects: a page's are its own; any other holder's may lie further.</summary>

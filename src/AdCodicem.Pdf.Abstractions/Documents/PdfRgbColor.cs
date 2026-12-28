@@ -2,9 +2,9 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// A color in the <c>DeviceRGB</c> color space (ISO 32000-1, 8.6.4.3): the amounts of red, green and blue, each from 0, none,
-/// to 1, all of it. The default is black.
+/// to 1, all of it.
 /// </summary>
-public readonly record struct PdfRgbColor
+public sealed record PdfRgbColor : PdfColor
 {
     /// <summary>Initializes a color.</summary>
     /// <param name="red">The amount of red, from 0 to 1.</param>
@@ -26,7 +26,4 @@ public readonly record struct PdfRgbColor
 
     /// <summary>Gets the amount of blue, from 0 to 1.</summary>
     public double Blue { get; }
-
-    private static double Amount(double value, string name) =>
-        value is >= 0 and <= 1 ? value : throw new ArgumentOutOfRangeException(name, value, "A color's amount is from 0 to 1.");
 }
