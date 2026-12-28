@@ -288,6 +288,7 @@ public class WebFontDecoderTests
         Fault(Woff2(new Table("loca", [1], Transformed: true))).Message.Should().Be("gives data to a loca table it says is made from glyf");
         Fault([.. file[..49], 0xFF, 0xFF, 0xFF, 0xFF, 0x7F]).Message.Should().Be("holds a length that is not written as one", "it takes more than 32 bits");
         Fault([.. file[..49], 0x90, 0x80, 0x80, 0x80, 3, .. file[50..]]).Message.Should().Be("holds a length that is not written as one", "it takes one bit more than 32");
+        Fault([.. file[..49], 0x81, 0x80, 0x80, 0x80, 0x80]).Message.Should().Be("holds a length that is not written as one", "it does not end with its fifth byte, the last of the file");
     }
 
     [Fact]

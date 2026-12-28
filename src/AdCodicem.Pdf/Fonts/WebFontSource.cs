@@ -32,7 +32,8 @@ internal static class WebFontSource
             return source;
         }
 
-        var maxLength = guard.Bound(PdfLimit.FontLength);
+        // The guard may stand above what an array holds, where one is rented for the font.
+        var maxLength = Math.Min(guard.Bound(PdfLimit.FontLength), Array.MaxLength);
 
         if (source.Length > maxLength)
         {
