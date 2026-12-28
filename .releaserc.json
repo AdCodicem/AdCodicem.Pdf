@@ -23,14 +23,14 @@
             { "type": "fix", "section": "Bug fixes" },
             { "type": "perf", "section": "Performance" },
             { "type": "build", "scope": "pack", "section": "Packaging" },
-            { "type": "docs", "section": "Documentation", "hidden": false },
+            { "type": "docs", "section": "Documentation", "effect": "changelog" },
             { "type": "revert", "section": "Reverts" },
-            { "type": "refactor", "hidden": true },
-            { "type": "build", "hidden": true },
-            { "type": "ci", "hidden": true },
-            { "type": "test", "hidden": true },
-            { "type": "style", "hidden": true },
-            { "type": "chore", "hidden": true }
+            { "type": "refactor", "effect": "hidden" },
+            { "type": "build", "effect": "hidden" },
+            { "type": "ci", "effect": "hidden" },
+            { "type": "test", "effect": "hidden" },
+            { "type": "style", "effect": "hidden" },
+            { "type": "chore", "effect": "hidden" }
           ]
         }
       }
