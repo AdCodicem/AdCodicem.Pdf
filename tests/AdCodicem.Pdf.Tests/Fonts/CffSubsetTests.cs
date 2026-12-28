@@ -808,14 +808,14 @@ public class CffSubsetTests
         return [.. start, .. Enumerable.Repeat(line, lines).SelectMany(bytes => bytes), .. Enumerable.Repeat((byte)139, rest), .. Code("endchar")];
     }
 
-    /// <summary>A subset where each glyph stands for that many texts.</summary>
+    /// <summary>A subset where each glyph stands for that many texts, and <paramref name="once"/>, unless it is 0, for one.</summary>
     private static (FontSubset Result, PdfFontProgram Subset) Repeated(PdfFontProgram source, int texts, int once, params int[] glyphs)
     {
         var subsetter = new FontSubsetter(source);
 
         for (var text = 0; text < texts; text++)
         {
-            _ = text == 1 && subsetter.TryAdd(once, "once", out _);
+            _ = text == 1 && once > 0 && subsetter.TryAdd(once, "once", out _);
 
             foreach (var glyph in glyphs)
             {

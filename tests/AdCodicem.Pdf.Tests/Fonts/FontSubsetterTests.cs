@@ -22,12 +22,15 @@ public class FontSubsetterTests
         Add(subsetter, 36, "A").Should().Be(1);
         Add(subsetter, 100, "μ").Should().Be(3);
         Add(subsetter, 100, "µ").Should().Be(2);
-        Add(subsetter, 0, "?").Should().Be(0);
+        Add(subsetter, 0, "").Should().Be(0);
         Add(subsetter, 100, "").Should().Be(4);
+        Add(subsetter, 0, "字").Should().Be(5);
+        Add(subsetter, 0, "字").Should().Be(5);
+        Add(subsetter, 0, "").Should().Be(0);
 
-        subsetter.Count.Should().Be(5);
-        Enumerable.Range(0, 5).Select(subsetter.GlyphOf).Should().Equal(0, 36, 100, 100, 100);
-        Enumerable.Range(0, 5).Select(subsetter.TextOf).Should().Equal("", "A", "µ", "μ", "");
+        subsetter.Count.Should().Be(6);
+        Enumerable.Range(0, 6).Select(subsetter.GlyphOf).Should().Equal(0, 36, 100, 100, 100, 0);
+        Enumerable.Range(0, 6).Select(subsetter.TextOf).Should().Equal("", "A", "µ", "μ", "", "字");
     }
 
     [Theory]
