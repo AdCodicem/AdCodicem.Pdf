@@ -32,6 +32,29 @@ internal sealed class FontFile
         ["loca"] = new byte[202],
     };
 
+    /// <summary>Gives a font of exactly the given glyphs.</summary>
+    public static FontFile Font(bool hasLongOffsets, params byte[][] glyphs)
+    {
+        var offsets = new List<int> { 0 };
+
+        foreach (var glyph in glyphs)
+        {
+            offsets.Add(offsets[^1] + glyph.Length);
+        }
+
+        return Sound()
+            .With("head", Head(longOffsets: hasLongOffsets ? 1 : 0))
+            .With("maxp", Words(0, 0x5000, glyphs.Length))
+            .With("glyf", [.. glyphs.SelectMany(glyph => glyph)])
+            .With("loca", hasLongOffsets ? Longs([.. offsets.Select(offset => (long)offset)]) : Words([.. offsets.Select(offset => offset / 2)]));
+    }
+
+    /// <summary>Gives a glyph of one contour, its box and nothing more.</summary>
+    public static byte[] Simple(int left, int bottom, int right, int top) => [.. Words(1, left, bottom, right, top), 0, 0];
+
+    /// <summary>Gives a glyph made of others.</summary>
+    public static byte[] Made(params int[] parts) => [.. Words(-1, 0, 0, 1, 1), .. parts.SelectMany((part, i) => Words(i < parts.Length - 1 ? 0x20 : 0, part, 0))];
+
     /// <summary>Gives the 16-bit numbers, big-endian.</summary>
     public static byte[] Words(params int[] values) => [.. values.SelectMany(value => (byte[])[(byte)(value >> 8), (byte)value])];
 

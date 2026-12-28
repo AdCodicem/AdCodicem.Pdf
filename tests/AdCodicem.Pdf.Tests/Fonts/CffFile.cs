@@ -85,6 +85,12 @@ internal sealed class CffFile
     /// <summary>Gets what is added to the Top DICT.</summary>
     public byte[] Top { get; init; } = [];
 
+    /// <summary>Gets the font's name.</summary>
+    public string Name { get; init; } = "Hand-Made";
+
+    /// <summary>Gets what is added to each Private DICT.</summary>
+    public byte[] Private { get; init; } = [];
+
     /// <summary>Gets how many bytes an offset of the charstrings' INDEX takes.</summary>
     public int OffsetSize { get; init; } = 2;
 
@@ -144,10 +150,10 @@ internal sealed class CffFile
             .. Entry(16, Encoding is null ? PredefinedEncoding : places[1]), .. Entry(17, places[2]),
             .. Select is null ? Entry(18, PrivateLength, places[5]) : [.. Entry(0x0C24, places[4]), .. Entry(0x0C25, places[3])],
         ];
-        return [1, 0, 4, 2, .. Index([System.Text.Encoding.ASCII.GetBytes("Hand-Made")]), .. Index([top]), .. Index([]), .. Index(Global)];
+        return [1, 0, 4, 2, .. Index([System.Text.Encoding.ASCII.GetBytes(Name)]), .. Index([top]), .. Index([]), .. Index(Global)];
     }
 
-    private static int PrivateLength => Entry(20, 0).Length + Entry(21, 0).Length + Entry(19, 0).Length;
+    private int PrivateLength => Private.Length + Entry(20, 0).Length + Entry(21, 0).Length + Entry(19, 0).Length;
 
     private List<byte[]> Parts(int[] places) =>
     [
@@ -155,7 +161,7 @@ internal sealed class CffFile
         Select is null ? [] : Index([.. Widths.Select((_, i) => Entry(18, PrivateLength, places[5 + (2 * i)]))]),
         .. Widths.SelectMany((width, i) => (byte[][])
         [
-            [.. Entry(20, width.Default), .. Entry(21, width.Nominal), .. Entry(19, Local[i].Count == 0 ? 0 : PrivateLength)],
+            [.. Private, .. Entry(20, width.Default), .. Entry(21, width.Nominal), .. Entry(19, Local[i].Count == 0 ? 0 : PrivateLength)],
             Local[i].Count == 0 ? [] : Index(Local[i]),
         ]),
         [],

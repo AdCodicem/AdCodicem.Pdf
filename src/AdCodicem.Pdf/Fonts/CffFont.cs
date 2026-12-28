@@ -29,15 +29,16 @@ internal sealed class CffFont
     private ushort[]? _characters;
     private ushort[]? _codes;
 
-    private CffFont(ReadOnlyMemory<byte> font, string? name, CffIndex globalSubroutines, ReadOnlySpan<byte> top)
+    private CffFont(ReadOnlyMemory<byte> font, string? name, CffIndex globalSubroutines, ReadOnlyMemory<byte> top)
     {
         _font = font;
         _unread = font.Length - top.Length;
         Name = name;
         GlobalSubroutines = globalSubroutines;
+        Top = top;
 
         Span<double> operands = stackalloc double[CffDictReader.MaxOperands];
-        var reader = new CffDictReader(top, operands);
+        var reader = new CffDictReader(top.Span, operands);
         var (charStrings, fontDicts, fontDictSelect) = (0, 0, 0);
         var (privateLength, privateOffset) = (0, 0);
         var matrix = Array.Empty<double>();
@@ -135,6 +136,12 @@ internal sealed class CffFont
     /// <summary>Gets what the font's charstrings are written in: 2, as every font in use, or 1.</summary>
     public int CharstringType { get; } = 2;
 
+    /// <summary>Gets how many bytes the font has.</summary>
+    public int Length => _font.Length;
+
+    /// <summary>Gets the font's Top DICT.</summary>
+    public ReadOnlyMemory<byte> Top { get; }
+
     /// <summary>Gets the font's own <c>FontMatrix</c>, six numbers; empty where it has none, a thousandth being meant.</summary>
     public ReadOnlyMemory<double> Matrix { get; }
 
@@ -194,7 +201,7 @@ internal sealed class CffFont
         var tops = CffIndex.Read(font, names.End);
         var strings = CffIndex.Read(font, tops.End);
         var name = names[0];
-        var read = new CffFont(font, name.IsEmpty ? null : Encoding.Latin1.GetString(name.Span[..Math.Min(name.Length, 127)]), CffIndex.Read(font, strings.End), tops[0].Span);
+        var read = new CffFont(font, name.IsEmpty ? null : Encoding.Latin1.GetString(name.Span[..Math.Min(name.Length, 127)]), CffIndex.Read(font, strings.End), tops[0]);
         return read.GlyphCount > 0 ? read : null;
     }
 
