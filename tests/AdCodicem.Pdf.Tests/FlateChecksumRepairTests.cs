@@ -203,8 +203,10 @@ public class FlateChecksumRepairTests
     [Fact]
     public void Allocates_no_more_for_a_search_than_its_pooled_arrays()
     {
-        // A megabyte of text, its checksum wrong in a way no edit undoes: every edit is tried, and none keeps an output, a copy
-        // of the data, an inflater or an exception. The search's arrays are the pool's.
+        // A megabyte of text, its checksum wrong in a way no edit undoes: some 1,600 bytes are edited, and no edit keeps an
+        // output, a copy of the data, an inflater or an exception. The search's arrays are the pool's, whose arrays of 32 and
+        // 64 KB the tests running beside this one may all have taken: the budget has room for the search's own, and none for a
+        // hundred bytes an edit.
         var plain = Text(1024 * 1024);
         var sound = Compress(plain, CompressionLevel.Optimal);
         byte[] damaged = [.. sound];
@@ -216,7 +218,7 @@ public class FlateChecksumRepairTests
 
         none.Should().BeEmpty();
         reports.Should().ContainSingle().Which.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
-        (searching - decoding).Should().BeLessThan(64 * 1024);
+        (searching - decoding).Should().BeLessThan(160 * 1024);
     }
 
 
