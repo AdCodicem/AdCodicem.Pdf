@@ -19,9 +19,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     the library: the tables, metrics and character maps of TrueType and OpenType fonts ([#1240]), their outlines, `glyf` and CFF
     ([#1241]), their subsets ([#1244], [#1245]), content streams written, read as operators and checked for balance ([#1242]),
     WOFF 1.0 and WOFF 2.0 decoded ([#1248]), and the resumable inflater that repairs a Flate checksum wherever the changed line
-    ending lies ([#810]). A style that names a family is refused until the registry is there.
-  - **Under way**: embedding ([#1246]), with the hinting of the smallest subsets ([#1267]), the registry ([#1247]), which also pays
-    [#1254] and [#1255], and the Liberation set ([#1249]). Then the budgets and the site ([#1251]).
+    ending lies ([#810]). The font registry ([#1247], in part): the fonts an application adds, the one that draws each part of a
+    text, and how wide a text is; nothing draws with it yet, so a page still refuses a style that names a family.
+  - **Under way**: embedding ([#1246]), with the hinting of the smallest subsets ([#1267]); drawing with a registered font, the rest
+    of [#1247], with [#1277]; and the Liberation set ([#1249]). Then the budgets and the site ([#1251]).
   - **Measured**: a font opens in 0.67 µs; a character is mapped and measured in 15 ns; a glyph's box takes 60 ns (`glyf`) and
     446 ns (CFF); an operator takes 24.5 ns to write and 64.7 ns to read. Each but the opening allocates nothing. A Latin web font
     is decoded in 192 µs (WOFF 1.0) and 668 µs (WOFF 2.0). A page of about 5,300 characters is generated in some 250 µs, and 100
@@ -1572,7 +1573,7 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 ## Next concrete step
 
 M08 — fonts, text and content streams (`docs/milestones/M08.md`): its slices run in parallel sessions, as M07's did. First
-the embedding ([#1246]) and the registry ([#1247]), which text in any family waits for, then the Liberation set ([#1249]), the
+the embedding ([#1246]), which drawing with a registered font waits for ([#1247]), and the Liberation set ([#1249]), then the
 budgets and the site ([#1251]), and the adversarial review ([#1252]). What is in is listed at the top of this file.
 
 M07 — case-file completion (`docs/milestones/M07.md`), closed on 2026-12-24: its slices [#1110] to [#1122]; the debts filed
@@ -2869,3 +2870,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1255]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1255
 [#1267]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1267
 [#1272]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1272
+[#1277]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1277
