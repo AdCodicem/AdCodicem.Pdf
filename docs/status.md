@@ -11,7 +11,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 - **Current milestone**: M08 — Fonts, text and content streams (`docs/milestones/M08.md`), opened on 2026-12-28. The maintainer
   settled its public API that day (ADR 72): generation in sequence through `IPdfGenerator`, a font registry that is a service,
   five font value objects, the reader of content streams internal, and the Liberation set shipped as the release's own files
-  compressed with Brotli, in place of WOFF2 (ADR 73, to come with its slice). Its slices are issues [#1240] to [#1251] and
+  compressed with Brotli, in place of WOFF2 (ADR 73). Its slices are issues [#1240] to [#1251] and
   [#1272], the adversarial review [#1252] last, beside the debts filed under it, [#34], which slice 10 closes, and [#810], and the
   `help wanted` that moved to it with M07's closing. Parallel sessions write them, as M07's.
   - **In** (2026-12-28): a document generated page by page, with text drawn in the standard 14 fonts, which are named and not
@@ -20,9 +20,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     ([#1241]), their subsets ([#1244], [#1245]), content streams written, read as operators and checked for balance ([#1242]),
     WOFF 1.0 and WOFF 2.0 decoded ([#1248]), and the resumable inflater that repairs a Flate checksum wherever the changed line
     ending lies ([#810]). The font registry ([#1247], in part): the fonts an application adds, the one that draws each part of a
-    text, and how wide a text is; nothing draws with it yet, so a page still refuses a style that names a family.
+    text, and how wide a text is; nothing draws with it yet, so a page still refuses a style that names a family. The twelve
+    Liberation fonts, in the package `AdCodicem.Pdf.Fonts`, and one of them in the core, which a registry given no font holds
+    ([#1249], ADR 73, which closes [#34]).
   - **Under way**: embedding ([#1246]), with the hinting of the smallest subsets ([#1267]); drawing with a registered font, the rest
-    of [#1247], with [#1277]; and the Liberation set ([#1249]). Then the budgets and the site ([#1251]).
+    of [#1247], with [#1277]; the budgets and the site ([#1251]).
   - **Measured**: a font opens in 0.67 µs; a character is mapped and measured in 15 ns; a glyph's box takes 60 ns (`glyf`) and
     446 ns (CFF); an operator takes 24.5 ns to write and 64.7 ns to read. Each but the opening allocates nothing. A Latin web font
     is decoded in 192 µs (WOFF 1.0) and 668 µs (WOFF 2.0). A page of about 5,300 characters is generated in some 250 µs, and 100
@@ -1573,8 +1575,8 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 ## Next concrete step
 
 M08 — fonts, text and content streams (`docs/milestones/M08.md`): its slices run in parallel sessions, as M07's did. First
-the embedding ([#1246]), which drawing with a registered font waits for ([#1247]), and the Liberation set ([#1249]), then the
-budgets and the site ([#1251]), and the adversarial review ([#1252]). What is in is listed at the top of this file.
+the embedding ([#1246]), which drawing with a registered font waits for ([#1247]), then the budgets and the site ([#1251]), and
+the adversarial review ([#1252]). What is in is listed at the top of this file.
 
 M07 — case-file completion (`docs/milestones/M07.md`), closed on 2026-12-24: its slices [#1110] to [#1122]; the debts filed
 under it and found on the way; the adversarial review [#1123] (`docs/reviews/M07.md`) and the twelve issues that followed it.
