@@ -85,6 +85,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="AdCodicem.Pdf.Tests" />
+    <InternalsVisibleTo Include="AdCodicem.Pdf.IntegrationTests" />
   </ItemGroup>
 
 </Project>

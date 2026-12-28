@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using AdCodicem.Pdf.Fonts;
 using static AdCodicem.Pdf.Tests.Fonts.CffFile;
@@ -65,10 +66,10 @@ public class CffBoundTests
     public void An_operator_has_forty_eight_operands_at_most(int written, int read)
     {
         Span<double> operands = stackalloc double[CffDictReader.MaxOperands];
-        var reader = new CffDictReader([.. Enumerable.Repeat((byte)140, written), 5], operands);
+        var reader = new CffDictReader([.. Enumerable.Range(0, written).SelectMany(_ => (byte[])[0x1E, 0x1A, 0x5F]), 5], operands);
 
         reader.Next(out _).Should().BeTrue();
-        reader.Operands.Length.Should().Be(read);
+        reader.Operands.ToArray().Should().Equal(Enumerable.Repeat(1.5, read));
     }
 
     [Theory]
@@ -164,8 +165,8 @@ public class CffBoundTests
     [InlineData(1, true)]
     public void The_dicts_of_a_font_have_together_as_many_bytes_as_it_has(int more, bool isTold)
     {
-        // Two Private DICTs that overlap: the first of 40 bytes, the second of what the Font DICTs, 11 bytes each, and the first leave.
-        byte[] Build(int length) => Dicts([Entry(18, 40, 1), Entry(18, length - 40 - 22 + more, 1)]);
+        // Two Private DICTs that overlap: the first of 40 bytes, the second of what the Top DICT, of 37, the Font DICTs, of 11 each, and the first leave.
+        byte[] Build(int length) => [.. Dicts([Entry(18, 40, 1), Entry(18, length - 37 - 22 - 40 + more, 1)]), .. new byte[100]];
 
         var font = CffFont.Read(Build(Build(0).Length))!;
 
@@ -214,6 +215,47 @@ public class CffBoundTests
         var font = CffFont.Read((byte[])[.. Dicts([Entry(18, 6, length)]), .. Entry(20, 321)])!;
 
         (font.FontDicts[0].DefaultWidth, font.Problem).Should().Be((321, null));
+    }
+
+    [Theory]
+    [InlineData("1E1C99FF", 1E-99)]
+    [InlineData("1E1C100F", 0)] // 1E-100
+    [InlineData("1E1C309F", 0)] // 1E-309
+    [InlineData("1E9999C99F", 9999E-99)]
+    [InlineData("1E1B100F", 1E100)]
+    [InlineData("1E1BFF", 0)] // An exponent of no digit.
+    [InlineData("1E1A5F", 1.5)]
+    public void A_real_number_too_small_for_a_font_to_mean_is_0(string number, double expected)
+    {
+        Span<double> operands = stackalloc double[CffDictReader.MaxOperands];
+        var reader = new CffDictReader(Convert.FromHexString(number + "0F"), operands);
+
+        reader.Next(out _).Should().BeTrue();
+        reader.Operands.ToArray().Should().Equal(expected);
+    }
+
+    [Fact]
+    public void An_index_starts_where_it_was_read()
+    {
+        var index = CffIndex.Read(Convert.FromHexString("FF00010101020304050607"), 1);
+
+        (index.StartsAt(0), index.StartsAt(1), index.StartsAt(2)).Should().Be((false, true, false));
+        CffIndex.Read(new byte[2], 0).StartsAt(-3).Should().BeFalse("it has no object, and no place");
+    }
+
+    [Fact]
+    public void Private_dicts_have_the_subroutines_of_the_place_each_names()
+    {
+        // Three Private DICTs, of six bytes each, whose subroutines are the first INDEX, the second, and the first again.
+        var at = Dicts([Entry(18, 6, 0), Entry(18, 6, 0), Entry(18, 6, 0)]).Length;
+        var font = CffFont.Read((byte[])
+        [
+            .. Dicts([Entry(18, 6, at), Entry(18, 6, at + 6), Entry(18, 6, at + 12)]),
+            .. Entry(19, 18), .. Entry(19, 18), .. Entry(19, 6), .. Index([[1]], offsetSize: 1), .. Index([[2], [3]], offsetSize: 1),
+        ])!;
+
+        font.FontDicts.Select(dict => dict.Subroutines.Count).Should().Equal(1, 2, 1);
+        font.Problem.Should().NotContain("subroutines");
     }
 
     [Fact]
@@ -323,5 +365,41 @@ public class CffBoundTests
             .. Index([]), .. Index([]),
         ];
         return [.. Start(Start(0).Length), .. charstrings, .. fontDicts];
+    }
+
+    /// <summary>What reading a font must take little time for, whatever the machine: run apart (<see cref="TimingCollection"/>).</summary>
+    [Collection(TimingCollection.Name)]
+    [Trait("Category", "timing")]
+    public class Time
+    {
+        [Fact]
+        public void Subroutines_that_every_font_dict_names_are_read_once()
+        {
+            // Private DICTs that start alike and end each elsewhere name one INDEX of 65,535 objects, all empty.
+            byte[] Build(int dicts)
+            {
+                byte[] Start(int at) => Dicts([.. Enumerable.Range(0, dicts).Select(i => Entry(18, 6 + i, at))]);
+                return [.. Start(Start(0).Length), .. Entry(19, 300), .. Enumerable.Repeat((byte)0x8B, 294), 0xFF, 0xFF, 1, .. Enumerable.Repeat((byte)1, 65_536)];
+            }
+
+            var (one, many) = (Build(1), Build(256));
+            CffFont.Read(many)!.FontDicts.Should().OnlyContain(dict => dict.Subroutines.Count == 65_535);
+            _ = Read(one);
+
+            // Some five times as long; two hundred and fifty times where each reads the INDEX again.
+            Read(many).Should().BeLessThan(60 * Read(one));
+
+            static TimeSpan Read(byte[] font)
+            {
+                var started = Stopwatch.GetTimestamp();
+
+                for (var i = 0; i < 50; i++)
+                {
+                    _ = CffFont.Read(font);
+                }
+
+                return Stopwatch.GetElapsedTime(started);
+            }
+        }
     }
 }

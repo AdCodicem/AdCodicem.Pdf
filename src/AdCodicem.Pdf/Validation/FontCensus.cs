@@ -52,14 +52,17 @@ internal sealed class FontCensus
     public IReadOnlyList<FontEntry> Fonts { get; private set; } = [];
 
     /// <summary>Counts the fonts of <paramref name="document"/>, whose page tree <paramref name="pages"/> walked.</summary>
-    public static FontCensus Run(PdfDocument document, PageTreeWalk pages)
+    /// <param name="document">The document.</param>
+    /// <param name="pages">Its page tree, walked.</param>
+    /// <param name="formResources">Whether to count the interactive form's default resources, which no page draws with as it stands.</param>
+    public static FontCensus Run(PdfDocument document, PageTreeWalk pages, bool formResources = true)
     {
         var census = new FontCensus(document);
-        census.Walk(document, pages);
+        census.Walk(document, pages, formResources);
         return census;
     }
 
-    private void Walk(PdfDocument document, PageTreeWalk pages)
+    private void Walk(PdfDocument document, PageTreeWalk pages, bool formResources)
     {
         // The holders the page tree walk met, in the order of their numbers: its nodes, then its pages.
         var holders = new List<int>(pages.Nodes.Count + pages.PageIndexes.Count);
@@ -79,7 +82,7 @@ internal sealed class FontCensus
         }
 
         // The interactive form's default resources, written in the catalog's /AcroForm, which the catalog's number holds.
-        if (document.Trailer.GetRaw(PdfName.Root) is PdfReference root)
+        if (formResources && document.Trailer.GetRaw(PdfName.Root) is PdfReference root)
         {
             Claim(root.Id.Number, FontHolder.Catalog);
         }
