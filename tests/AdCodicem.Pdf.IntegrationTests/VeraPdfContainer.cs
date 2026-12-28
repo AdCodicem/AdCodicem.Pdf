@@ -17,7 +17,7 @@ public sealed class VeraPdfContainer(RefereeOutput output) : RefereeContainerBas
     protected override string Name => "veraPDF";
 
     /// <summary>The image the container runs, by tag and digest.</summary>
-    public const string ImageName = "verapdf/cli:v1.30.4@sha256:33c75662a7e35b4984b1debb67b6be92aaa7831137d3b78f555f67662f8e2733";
+    public const string ImageName = "verapdf/cli:v1.30.4@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88";
 
     /// <inheritdoc />
     protected override string Image => ImageName;
