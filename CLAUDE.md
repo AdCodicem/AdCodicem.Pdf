@@ -268,3 +268,6 @@ what a claim rests on updates its evidence in the same pull request:
 - A stream `/Length` may be an **indirect reference**; that is what makes streaming output possible.
 - Page attributes (`Resources`, `MediaBox`, `CropBox`, `Rotate`) are **inherited** through the page tree: always
   go through inherited resolution, never read the page dictionary directly.
+- A **span kept across an `await`**, in one expression or a `foreach`, compiles under runtime async and reads wrong data
+  once the method resumes (#1262). `dotnet build AdCodicem.Pdf.slnx -c Release -p:UseRuntimeAsync=false` refuses it, as
+  CI's `spans` job does.
