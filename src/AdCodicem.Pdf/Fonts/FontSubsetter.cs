@@ -13,7 +13,7 @@ namespace AdCodicem.Pdf.Fonts;
 /// <para>
 /// A glyph's number is the CID content is written with, before the program is. Each pair of a glyph and the text it stands for has its
 /// own, given at its first use: a glyph that stands for two texts has two numbers, whose outlines are the same, so that a CID maps back
-/// to one text. Number 0 is <c>.notdef</c>, whatever it stands for.
+/// to one text. Number 0 is <c>.notdef</c> for no text; standing for a text the font has no glyph for, it has numbers as another has.
 /// </para>
 /// <para>The same pairs in the same order give the same bytes: nothing written depends on the clock, or on the order of a hash table.</para>
 /// </remarks>
@@ -68,7 +68,7 @@ internal sealed class FontSubsetter
     /// <summary>Gives the glyph of the source <paramref name="number"/> draws.</summary>
     public int GlyphOf(int number) => _sources[number];
 
-    /// <summary>Gives the text <paramref name="number"/> stands for; empty for <c>.notdef</c>.</summary>
+    /// <summary>Gives the text <paramref name="number"/> stands for; empty for number 0.</summary>
     public string TextOf(int number) => _texts[number];
 
     /// <summary>Gives the number of <paramref name="glyph"/> standing for <paramref name="text"/>, a new one at its first use.</summary>
@@ -85,12 +85,12 @@ internal sealed class FontSubsetter
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(glyph, _numbers.Length);
         number = _numbers[glyph];
 
-        if (glyph == 0 || (number > 0 && text.SequenceEqual(_texts[number])))
+        if ((number > 0 || glyph == 0) && text.SequenceEqual(_texts[number]))
         {
             return true;
         }
 
-        var isKnown = number > 0;
+        var isKnown = number > 0 || glyph == 0;
 
         if (isKnown && _otherTexts.TryGetValue(text, out var known) && _others.TryGetValue((glyph, known), out number))
         {
