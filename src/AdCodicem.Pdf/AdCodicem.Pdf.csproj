@@ -22,6 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The core's own face, the file AdCodicem.Pdf.Fonts carries with eleven others (ADR 73); NOTICE gives its license. -->
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../AdCodicem.Pdf.Fonts/Faces/LiberationSans-Regular.ttf.br" LogicalName="LiberationSans-Regular.ttf.br" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- ADR 64: the abstractions show their internals to this assembly, so the package depends on exactly the version it
          was built with (ExactVersion, read by the target below). -->
     <ProjectReference Include="../AdCodicem.Pdf.Abstractions/AdCodicem.Pdf.Abstractions.csproj" ExactVersion="true" />

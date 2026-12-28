@@ -167,7 +167,7 @@ public sealed class FontRegistryTests : IDisposable
         var font = FaceFile.Of("Kept", "a", type: type).ToArray();
 
         var refusing = new PdfFontRegistry(options => options.AddFont(font));
-        refusing.Faces.Should().BeEmpty();
+        refusing.Faces.Should().ContainSingle().Which.Family.Should().Be((PdfFontFamily)"Liberation Sans", "the library has one of its own");
         refusing.Diagnostics.Should().ContainSingle().Which.Should().Match<PdfDiagnostic>(report =>
             report.Code == PdfDiagnosticCode.FontProgramEmbeddingRestricted && report.Severity == PdfDiagnosticSeverity.Warning && report.Message.EndsWith("it is left out."));
 
@@ -188,7 +188,7 @@ public sealed class FontRegistryTests : IDisposable
 
         File.WriteAllBytes(Path.Combine(_folder, "a.ttf"), bitmaps.ToArray());
         var registry = new PdfFontRegistry(options => options.AddFolder(_folder));
-        registry.Faces.Should().BeEmpty();
+        registry.Faces.Should().ContainSingle().Which.Family.Should().Be((PdfFontFamily)"Liberation Sans", "the library has one of its own");
         registry.Diagnostics.Select(report => report.Code).Should().Equal(PdfDiagnosticCode.FontProgramUnsupported, PdfDiagnosticCode.FontRegistryFileSkipped);
 
         // A collection needs one face that has some, and no more.
@@ -318,14 +318,12 @@ public sealed class FontRegistryTests : IDisposable
     }
 
     [Fact]
-    public void A_registry_with_no_font_draws_and_measures_nothing()
+    public void An_empty_text_draws_and_measures_nothing()
     {
         var registry = new PdfFontRegistry();
 
         registry.Resolve(string.Empty, PdfTextStyle.Default).Should().BeEmpty();
         registry.Measure(string.Empty, PdfTextStyle.Default).Should().Be(0);
-        FluentActions.Invoking(() => registry.Resolve("a", PdfTextStyle.Default)).Should().Throw<InvalidOperationException>().WithMessage("*AddFont*");
-        FluentActions.Invoking(() => registry.Measure("a", PdfTextStyle.Default)).Should().Throw<InvalidOperationException>().WithMessage("*AddFont*");
         registry.Measure("AA", Standard()).Should().BeApproximately(12 * 2 * 0.667, 1e-9);
     }
 

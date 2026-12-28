@@ -22,7 +22,7 @@ public sealed class PdfFontRegistry : IPdfFontRegistry
     private readonly FontMeasuresCache _measures;
 
     /// <summary>Builds a registry, reading each font.</summary>
-    /// <param name="options">The fonts it holds; <see cref="PdfFontRegistryOptions.Default"/>, none, when null.</param>
+    /// <param name="options">The fonts it holds; <see cref="PdfFontRegistryOptions.Default"/>, the library's own alone, when null.</param>
     /// <exception cref="PdfFontFormatException">A file or bytes given as a font hold none the library draws.</exception>
     /// <exception cref="PdfLimitExceededException">A web font given is longer than <see cref="Documents.PdfReaderLimits.MaxFontLength"/>, or decodes to more.</exception>
     /// <exception cref="IOException">A file or a folder cannot be read.</exception>
@@ -70,7 +70,7 @@ public sealed class PdfFontRegistry : IPdfFontRegistry
 
         var families = style.Font as PdfFamilyTextFont
             ?? throw new ArgumentException($"The style asks for the standard font {style.Font}, which is no face of the registry.", nameof(style));
-        var resolver = ResolverOf(text, families, style);
+        var resolver = new FontResolver(_fonts, text, families, style);
         var runs = new List<PdfFontRun>();
         var (start, end, font, isMissing) = (0, 0, default(RegisteredFont), false);
 
@@ -104,7 +104,7 @@ public sealed class PdfFontRegistry : IPdfFontRegistry
         return style.Font switch
         {
             PdfStandardTextFont standard => MeasureStandard(text, standard, style),
-            PdfFamilyTextFont families => MeasureFaces(ResolverOf(text, families, style), text, style),
+            PdfFamilyTextFont families => MeasureFaces(new FontResolver(_fonts, text, families, style), text, style),
         };
     }
 
@@ -182,10 +182,4 @@ public sealed class PdfFontRegistry : IPdfFontRegistry
         style.SynthesizeStyles && FontMatcher.SynthesizesBold(font.Face, style.Weight),
         style.SynthesizeStyles && FontMatcher.SynthesizesOblique(font.Face, style.Slope),
         isMissing);
-
-    /// <exception cref="InvalidOperationException">There is no face to draw with, and something to draw.</exception>
-    private FontResolver ResolverOf(string text, PdfFamilyTextFont families, PdfTextStyle style) =>
-        text.Length > 0 && Faces.Count == 0
-            ? throw new InvalidOperationException("The registry holds no font to draw a text with: add one to its options, with AddFont or AddFolder.")
-            : new FontResolver(_fonts, text, families, style);
 }

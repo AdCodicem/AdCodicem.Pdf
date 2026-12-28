@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>AdCodicem.Pdf.Fonts</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+    <PackageId>AdCodicem.Pdf.Fonts</PackageId>
+    <Description>The fonts AdCodicem.Pdf writes documents with where none is installed: Liberation Sans, Serif and Mono, four styles each, of the same widths as Arial, Times New Roman and Courier New, under the SIL Open Font License 1.1. Previews carry no compatibility guarantee.</Description>
+    <PackageTags>pdf;fonts;liberation;ofl;aot;trimming</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- The code is MIT, the faces under the OFL: the package holds the text of both (ADR 73). -->
+    <PackageLicenseExpression>MIT AND OFL-1.1</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The release's own files, each compressed with Brotli and nothing else: tools/liberation-fonts/compress.cs. -->
+    <EmbeddedResource Include="Faces/*.ttf.br" LogicalName="%(Filename)%(Extension)" />
+    <None Include="$(MSBuildThisFileDirectory)../../NOTICE" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../../LICENSE" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="Faces/LICENSE" Pack="true" PackagePath="licenses/liberation-fonts/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../AdCodicem.Pdf.Abstractions/AdCodicem.Pdf.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdCodicem.Pdf.Tests" />
+  </ItemGroup>
+
+</Project>

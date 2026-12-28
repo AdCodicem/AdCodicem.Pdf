@@ -40,6 +40,24 @@ foreach (var diagnostic in fonts.Diagnostics)
 
 The library never looks at the fonts of the machine unless you give their folder. Your documents then depend on the machine.
 
+## Start without a font of your own
+
+A registry given no font holds one of the library's own, Liberation Sans Regular. For its bold, its italic, and a serif and a monospace
+family beside it, add the `AdCodicem.Pdf.Fonts` package:
+
+```bash
+dotnet add package AdCodicem.Pdf.Fonts --prerelease
+```
+
+```csharp
+var fonts = new PdfFontRegistry(options => options.AddLiberationFonts());
+```
+
+A style can then ask for Arial, Times New Roman, Courier New, Helvetica, Times or Courier: the Liberation font of the same widths is
+drawn, unless you registered a font of that name. The registry holds the twelve fonts in memory, 4.4 MB: build it once.
+
+They cover Latin, Greek and Cyrillic writing, and the letters of Hebrew. Register a font of your own for the others.
+
 ## Correct what a font says of itself
 
 Some fonts name themselves badly, or are not what they say. Say it in their place:
@@ -54,7 +72,7 @@ The font answers to `Brand` and to none of its own names.
 ## Say what a generic family stands for
 
 `UseForSerif`, `UseForSansSerif` and `UseForMonospace` name the families of the three generic ones, the preferred one first. A style that names no
-family asks for a sans-serif.
+family asks for a sans-serif. Where none of those you name is registered, the Liberation font of the kind is drawn, if it is.
 
 ## Choose the font of a script
 

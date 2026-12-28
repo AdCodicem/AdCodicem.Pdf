@@ -42,8 +42,8 @@ an embedded `PackageIcon`).
 
 ## Licenses and notices
 
-Every package is MIT — `PackageLicenseExpression`, from `Directory.Build.props` — and carries `README.md` and the
-icon. The core package also carries data derived from someone else's work: the tables of
+Every package but `AdCodicem.Pdf.Fonts` is MIT — `PackageLicenseExpression`, from `Directory.Build.props`. Each carries
+`README.md` and the icon. The core package also carries data derived from someone else's work: the tables of
 `src/AdCodicem.Pdf/Validation/Arlington/ArlingtonModel.g.cs`, generated from the Arlington PDF Model, which the PDF
 Association publishes under the Apache License 2.0 (ADR 44). Section 4 of that license asks a redistribution to carry
 the license's text and the work's notice, and to say what was changed. So:
@@ -57,7 +57,9 @@ the license's text and the work's notice, and to say what was changed. So:
 - the generated file's header says the same, for whoever reads the source.
 
 The license expression stays `MIT`, the maintainer's choice on 2026-09-28: the package's code is MIT, and `NOTICE`
-attributes the data. When the model is updated (`docs/website/docs/reference/validation-rules.md`), the commit `NOTICE` names changes with
+attributes the data. It gives the license of the core's one face in the same way. `AdCodicem.Pdf.Fonts`, nearly all fonts, says
+`MIT AND OFL-1.1` and packs the text of both, `LICENSE` and `licenses/liberation-fonts/LICENSE`, beside `NOTICE`
+([ADR 73](adr/0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md)). When the model is updated (`docs/website/docs/reference/validation-rules.md`), the commit `NOTICE` names changes with
 the lock. A satellite that one day carries third-party material packs its notice the same way, and `NOTICE` gains a
 paragraph for it.
 

@@ -4,7 +4,11 @@ using AdCodicem.Pdf.IO;
 namespace AdCodicem.Pdf.Fonts.Registry;
 
 /// <summary>A face a registry holds, and how to read its program again.</summary>
-internal sealed class RegisteredFont(PdfFontFace face, Func<PdfFileSource> open, int index)
+/// <param name="face">What the face is taken for.</param>
+/// <param name="open">Opens the font file.</param>
+/// <param name="index">Which face of the file it is.</param>
+/// <param name="isOwn">Whether it is the library's own, which the limits the caller sets for its fonts are not for.</param>
+internal sealed class RegisteredFont(PdfFontFace face, Func<PdfFileSource> open, int index, bool isOwn = false)
 {
     /// <summary>Gets what the face is taken for.</summary>
     public PdfFontFace Face { get; } = face;
@@ -19,6 +23,7 @@ internal sealed class RegisteredFont(PdfFontFace face, Func<PdfFileSource> open,
     {
         // What is wrong with the font was reported when it was registered.
         var reports = new PdfDiagnostics();
+        guard = isOwn ? PdfLimitGuard.Default : guard;
         using var source = open();
         var font = WebFontSource.Open(source, guard, reports)
             ?? throw new PdfFontFormatException("The web font registered can no longer be decompressed.");

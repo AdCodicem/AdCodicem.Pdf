@@ -15,7 +15,7 @@ public interface IPdfFontRegistry
 
     /// <summary>
     /// Gets the faces registered, in order, each described as <see cref="PdfFontOptions"/> has it where the application said something of
-    /// it, and otherwise as it describes itself.
+    /// it, and otherwise as it describes itself. Where none is, the library's own, Liberation Sans Regular: there is always one.
     /// </summary>
     IReadOnlyList<PdfFontFace> Faces { get; }
 
@@ -33,6 +33,10 @@ public interface IPdfFontRegistry
     /// options give the character's script; then from every other font, in the order they were registered.
     /// </para>
     /// <para>
+    /// Where no font registered answers to it, Arial, Helvetica and sans-serif stand for Liberation Sans, Times New Roman, Times and
+    /// serif for Liberation Serif, Courier New, Courier and monospace for Liberation Mono, if that one is registered.
+    /// </para>
+    /// <para>
     /// A character that no script has to itself, a space, a digit or a comma, stays in the face of the last letter before it where that face
     /// has it, so that a sentence is in one; else it is looked for as any other, and with the first letter after it where none is before. A space of an unusual width takes no other face either: the space of the one it is in is drawn as wide.
     /// </para>
@@ -42,7 +46,6 @@ public interface IPdfFontRegistry
     /// <returns>The runs: in order, each starting where the one before ends, and covering the whole text.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="style"/> names a standard font, which is no face of the registry.</exception>
-    /// <exception cref="InvalidOperationException">The registry holds no face.</exception>
     IReadOnlyList<PdfFontRun> Resolve(string text, PdfTextStyle style);
 
     /// <summary>Gives how wide a text is on one line, a line break in it taken for a space, as the simple path of a page lays it.</summary>
@@ -50,7 +53,6 @@ public interface IPdfFontRegistry
     /// <param name="style">Its style, which names families or a standard font.</param>
     /// <returns>The width, in points; the room a style adds after each character is not counted after the last.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
-    /// <exception cref="InvalidOperationException"><paramref name="style"/> names families, and the registry holds no face.</exception>
     /// <exception cref="IOException">A font file that was registered can no longer be read.</exception>
     /// <exception cref="PdfFontFormatException">A font file that was registered has changed, and holds that font no more.</exception>
     double Measure(string text, PdfTextStyle style);

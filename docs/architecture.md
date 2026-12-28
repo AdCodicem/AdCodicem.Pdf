@@ -23,7 +23,7 @@ ordinary composition of the two paths.
 | `AdCodicem.Pdf.Abstractions` | The core's contracts ([ADR 64](adr/0064-every-service-is-an-interface-and-an-implementation.md)): the service interfaces, `IPdfDocument` and the interfaces of the revisions and the repair plan, the object model, the options, results, reports, diagnostics and exceptions, `ValidationProfile` as a descriptor, the value objects (page index and rotation, PDF version) | `AdCodicem.ValueObjects.Abstractions` ([ADR 65](adr/0065-a-value-with-a-rule-of-its-own-is-a-value-object.md)) | from M06 |
 | `AdCodicem.Pdf` | The implementation: reader, writer, revisions, pages, fonts, logical structure, security (password handler, AES-GCM), CCITT decoding, OCR text layer, redaction, validation rules and the structural profile's, repair, the services and their registration | `AdCodicem.Pdf.Abstractions`, exactly its own version; `AdCodicem.ValueObjects.Abstractions` | M01 onwards |
 | `AdCodicem.Pdf.Tool` | The command-line tool: a `dotnet tool` and a Native AOT binary | `AdCodicem.Pdf` and the satellites it drives | from M06 |
-| `AdCodicem.Pdf.Fonts` | The OFL set — Liberation Sans, Serif and Mono, four styles each —, the release's files compressed with Brotli, and `AddLiberationFonts()`, referenced by `AdCodicem.Pdf.Html`; the core carries Liberation Sans regular itself, so that it can stamp a PDF/A document alone ([#34]; sizes and the OFL checks confirmed by M08's ADR) | `AdCodicem.Pdf.Abstractions` | M08 |
+| `AdCodicem.Pdf.Fonts` | The OFL set — Liberation Sans, Serif and Mono, four styles each —, the release's files compressed with Brotli, and `AddLiberationFonts()`, referenced by `AdCodicem.Pdf.Html`; the core carries Liberation Sans regular itself, so that it can stamp a PDF/A document alone ([ADR 73](adr/0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md)) | `AdCodicem.Pdf.Abstractions` | M08 |
 | `AdCodicem.Pdf.Barcodes` | QR, Data Matrix, Code 128, GS1-128, PDF417, EAN and UPC as vectors; EPC and Swiss QR-bill payloads | `AdCodicem.Pdf` | M10 |
 | `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF | AngleSharp, HarfBuzzSharp, SkiaSharp | M12 |
 | `AdCodicem.Pdf.AspNetCore` | DI registration, `IResult`, MVC integration | `AdCodicem.Pdf.Html` | M12 |
@@ -407,7 +407,6 @@ Strict SemVer. While the major version is 0 the API may move, but every break is
 test — a checked-in baseline of exported signatures — makes any break visible in review rather than after
 publication.
 
-[#34]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/34
 [#48]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/48
 [#138]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/138
 [#170]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/170

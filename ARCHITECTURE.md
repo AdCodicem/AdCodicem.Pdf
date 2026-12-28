@@ -14,6 +14,7 @@ src/
                             and their registration. Depends on the abstractions, at its own version.
   AdCodicem.Pdf.Tool/       adpdf, the command-line tool: a .NET tool, Native AOT per platform and framework-dependent
                             elsewhere, over the core alone, with its own argument parser
+  AdCodicem.Pdf.Fonts/      the Liberation fonts, compressed, and what registers them. Depends on the abstractions.
 tests/
   AdCodicem.Pdf.Tests/              unit tests — our own behavior
   AdCodicem.Pdf.IntegrationTests/   integration tests — what independent tools say about it, in containers, and one
@@ -27,6 +28,7 @@ tools/
                             run by hand, checked by a unit test, never packed
   AdCodicem.Pdf.UnicodeTables/  generator of the tables of scripts and of composition, and the files of the Unicode
                             Character Database it reads, vendored; run by hand, checked by a unit test, never packed
+  liberation-fonts/         the script that compresses the Liberation fonts of a release, run by hand
 samples/                    runnable examples referencing src/ directly
 docs/                       project documents, and the Docusaurus site under docs/website
 ```
@@ -156,7 +158,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   `global.json`. Test, benchmark and tool dependencies — the other PDF libraries the benchmarks compare with among
   them — are never packed: only the projects under `src/` are restored where packages are built. The restore is not
   locked yet ([#43](https://github.com/AdCodicem/AdCodicem.Pdf/issues/43)).
-- **Licenses.** The packages are MIT, and so is the one dependency they ship, `AdCodicem.ValueObjects.Abstractions`, with
+- **Licenses.** The packages are MIT, but for the Liberation fonts, under the SIL Open Font License 1.1, whose text `NOTICE` gives:
+  the twelve faces of `AdCodicem.Pdf.Fonts` and the one of `AdCodicem.Pdf` ([ADR 73](docs/adr/0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md)). MIT too is the one dependency they ship, `AdCodicem.ValueObjects.Abstractions`, with
   the generator that builds them. The dependencies that are never packed carry their own licenses, as their
   packages declare them: xUnit v3, AwesomeAssertions and PdfPig Apache-2.0; NSubstitute and FsCheck BSD-3-Clause;
   Testcontainers, BenchmarkDotNet, System.Security.Cryptography.Pkcs, the `Microsoft.Extensions` container and
