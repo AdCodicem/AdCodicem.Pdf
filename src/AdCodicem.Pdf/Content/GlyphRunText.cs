@@ -1,9 +1,11 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts.Embedding;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.Unicode;
 
 namespace AdCodicem.Pdf.Content;
 
@@ -20,33 +22,35 @@ namespace AdCodicem.Pdf.Content;
 /// </remarks>
 internal sealed class GlyphRunText
 {
-    private const string Replacement = "\uFFFD";
+    /// <summary>The bytes of codes an operator shows at most: PDF/A-1 bounds a string to 65,535 bytes and an array to 8,191 elements, and PDF/A-2 a string to 32,767.</summary>
+    private const int MaxShown = 2048;
 
     private static readonly PdfName Span = PdfName.Get("Span");
     private static readonly PdfName ActualText = PdfName.Get("ActualText");
 
     private readonly List<PdfTextPiece> _pieces = [];
-    private byte[] _codes = new byte[512];
+    private readonly byte[] _codes = new byte[MaxShown];
     private int _length;
     private int _start;
 
     /// <summary>Refuses a run whose place, or whose glyphs' places, a PDF file does not hold.</summary>
+    /// <remarks>It asks the font for each width the run is drawn with, so that what refuses one does before anything is written.</remarks>
     /// <exception cref="ArgumentException">One is.</exception>
-    public static void RefuseOutOfReach(PdfGlyphRun run, double x, double y, PdfTextStyle style)
+    /// <exception cref="PdfLimitExceededException">A width takes more work than the guards the font is read under allow, and they throw.</exception>
+    public static void RefuseOutOfReach(PdfFontResource font, PdfGlyphRun run, double x, double y, PdfTextStyle style)
     {
-        var (reach, rise) = (0d, 0d);
+        var (reach, rise, widths) = (0d, 0d, 0d);
 
         foreach (var glyph in run.Glyphs)
         {
             reach += Math.Abs((double)glyph.Advance) + Math.Abs((double)glyph.OffsetX);
             rise = Math.Max(rise, Math.Abs((double)glyph.OffsetY));
+            widths += Math.Abs((double)font.WidthOf(glyph.Id));
         }
 
         var unit = 1000d / run.Face.UnitsPerEm;
         var spacing = run.Glyphs.Length * (Math.Abs(style.CharacterSpacing) + Math.Abs(style.WordSpacing));
-
-        // A width the font declares takes 16 bits, for each glyph.
-        var adjustments = (reach * unit) + (spacing * 1000 / style.Size) + (run.Glyphs.Length * ushort.MaxValue * unit);
+        var adjustments = (reach * unit) + (spacing * 1000 / style.Size) + widths;
 
         if (!ContentNumber.IsWritable(adjustments)
             || !ContentNumber.IsWritable(Math.Abs(x) + (adjustments * style.Size * style.HorizontalScale / 100_000))
@@ -80,7 +84,9 @@ internal sealed class GlyphRunText
 
         // Where the run has the next glyph, and where a viewer would draw it, in thousandths of the size.
         var (pen, position, rise) = (0d, 0d, 0);
-        PdfFontResource? font = null;
+        var font = face.Font;
+        TextSettings.Set(content, document.ReferenceTo(font), style, shared, strokes: false);
+        content.BeginText().MoveText(x, y);
 
         for (var first = 0; first < glyphs.Length;)
         {
@@ -92,7 +98,10 @@ internal sealed class GlyphRunText
             }
 
             var text = TextOf(run, first, next);
-            var isMarked = next - first > 1 || text.Length > UnicodeMap.MaxLength;
+            var isShort = text.Length <= UnicodeMap.MaxLength;
+            var code = isShort ? (ushort)0 : font.Use(glyphs[first].Id);
+            var says = isShort && font.TryUse(glyphs[first].Id, text, out code);
+            var isMarked = next - first > 1 || !says;
 
             if (isMarked)
             {
@@ -102,20 +111,11 @@ internal sealed class GlyphRunText
             for (var i = first; i < next; i++)
             {
                 var glyph = glyphs[i];
-                var used = face.Use(glyph.Id, i == first && text.Length <= UnicodeMap.MaxLength ? text : Replacement, out var code);
 
-                if (font is null)
+                if (i > first)
                 {
-                    TextSettings.Set(content, document.ReferenceTo(used), style, shared, strokes: false);
-                    content.BeginText().MoveText(x, y);
+                    code = font.Use(glyph.Id);
                 }
-                else if (used != font)
-                {
-                    Show(content);
-                    content.SetFont(document.ReferenceTo(used), style.Size);
-                }
-
-                font = used;
 
                 if (glyph.OffsetY != rise)
                 {
@@ -137,13 +137,18 @@ internal sealed class GlyphRunText
                     position -= adjustment;
                 }
 
+                if (_length == MaxShown)
+                {
+                    Show(content);
+                }
+
                 Add(code);
-                position += used.WidthOf(glyph.Id) + spacing;
+                position += font.WidthOf(glyph.Id) + spacing;
                 pen += glyph.Advance * toThousandths;
             }
 
             // A viewer adds the word spacing to no code of two bytes.
-            pen += spacing + (text is " " ? wordSpacing : 0);
+            pen += spacing + (IsSpace(text[^1]) ? wordSpacing : 0);
 
             if (isMarked)
             {
@@ -218,6 +223,10 @@ internal sealed class GlyphRunText
         return run.Text.AsSpan(start..end);
     }
 
+    /// <summary>Tells whether the style's word spacing follows <paramref name="character"/> (<see cref="PdfTextStyle.WordSpacing"/>).</summary>
+    private static bool IsSpace(char character) =>
+        character is ' ' or '\t' || UnicodeText.IsLineBreak(character) || (UnicodeText.IsWhiteSpace(character) && character != '\u00A0');
+
     private static void Mark(PdfContentWriter content, ReadOnlySpan<char> text)
     {
         // Half of a surrogate pair, alone, is no character: decoding puts U+FFFD in its place.
@@ -228,12 +237,6 @@ internal sealed class GlyphRunText
 
     private void Add(ushort code)
     {
-        if (_length + 2 > _codes.Length)
-        {
-            // The pieces before keep the array that was, which nothing writes to any more.
-            Array.Resize(ref _codes, 2 * _codes.Length);
-        }
-
         _codes[_length++] = (byte)(code >> 8);
         _codes[_length++] = (byte)code;
     }

@@ -48,7 +48,6 @@ internal sealed class PdfFontProgram
 
     private readonly FontTableRecord[] _tables;
     private readonly int _metricCount;
-    private readonly PdfRectangle _boundingBox;
     private readonly bool _isBold;
     private readonly bool _isItalic;
     private readonly (int Ascender, int Descender, int LineGap) _line;
@@ -56,6 +55,7 @@ internal sealed class PdfFontProgram
     private bool _checksumReported;
 
     private ReadOnlyMemory<byte>? _metrics;
+    private int?[]? _charstringAdvances;
     private ReadOnlyMemory<byte>? _cmap;
     private FontCharacterMap? _characters;
     private FontVariationMap? _variations;
@@ -104,7 +104,7 @@ internal sealed class PdfFontProgram
             var cff = Cff ?? throw (_length < source.Length
                 ? guard.Refusal(PdfLimit.FontLength, $"No glyph of the font lies within the first {PdfLimitGuard.FormatLength(guard.Bound(PdfLimit.FontLength))} of its source.")
                 : new PdfFontFormatException("The source starts as a CFF font does, and holds none whose glyphs can be read."));
-            (UnitsPerEm, GlyphCount, _boundingBox) = (cff.UnitsPerEm, cff.GlyphCount, cff.BoundingBox);
+            (UnitsPerEm, GlyphCount, BoundingBox) = (cff.UnitsPerEm, cff.GlyphCount, cff.BoundingBox);
             return;
         }
 
@@ -118,7 +118,7 @@ internal sealed class PdfFontProgram
         var head = LoadTable(FontTag.Head, MaxHeaderLength, least: 54).Span;
         var unitsPerEm = head.UInt16At(18);
         UnitsPerEm = unitsPerEm > 0 ? unitsPerEm : DefaultUnitsPerEm;
-        _boundingBox = new PdfRectangle(head.Int16At(36), head.Int16At(38), head.Int16At(40), head.Int16At(42));
+        BoundingBox = new PdfRectangle(head.Int16At(36), head.Int16At(38), head.Int16At(40), head.Int16At(42));
         _isBold = (head.UInt16At(44) & 1) != 0;
         _isItalic = (head.UInt16At(44) & 2) != 0;
         HasLongOffsets = head.Int16At(50) != 0;
@@ -152,6 +152,9 @@ internal sealed class PdfFontProgram
 
     /// <summary>Gets the font's table directory, each tag once.</summary>
     public ReadOnlySpan<FontTableRecord> Tables => _tables;
+
+    /// <summary>Gets the box the font states around all its glyphs, in units of the face.</summary>
+    public PdfRectangle BoundingBox { get; }
 
     /// <summary>Gets the font's TrueType outlines, read on first use; null for a font without a <c>glyf</c> table.</summary>
     public GlyfTable? Glyphs
@@ -237,7 +240,14 @@ internal sealed class PdfFontProgram
     {
         if (Version == FontTag.Cff)
         {
-            return (uint)glyph < (uint)GlyphCount ? (int)Math.Clamp(Math.Round(RunCharstring(glyph).Width), int.MinValue, int.MaxValue) : 0;
+            if ((uint)glyph >= (uint)GlyphCount)
+            {
+                return 0;
+            }
+
+            // A text shows a glyph many times over: its charstring runs once.
+            _charstringAdvances ??= new int?[GlyphCount];
+            return _charstringAdvances[glyph] ??= (int)Math.Clamp(Math.Round(RunCharstring(glyph).Width), int.MinValue, int.MaxValue);
         }
 
         var metrics = (_metrics ??= LoadMetrics()).Span;
@@ -475,7 +485,7 @@ internal sealed class PdfFontProgram
             StrikeoutThickness = os2.Int16At(26),
             ItalicAngle = (int)post.UInt32At(4) / 65536.0,
             IsMonospaced = post.UInt32At(12) != 0,
-            BoundingBox = _boundingBox,
+            BoundingBox = BoundingBox,
             IsSymbolic = IsSymbolic,
         };
     }
@@ -494,7 +504,7 @@ internal sealed class PdfFontProgram
             UnderlineThickness = cff.UnderlineThickness,
             ItalicAngle = cff.ItalicAngle,
             IsMonospaced = cff.IsMonospaced,
-            BoundingBox = _boundingBox,
+            BoundingBox = BoundingBox,
             XHeight = HeightOfName(cff, SmallX),
             CapHeight = HeightOfName(cff, CapitalH),
         };

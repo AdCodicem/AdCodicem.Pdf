@@ -339,33 +339,52 @@ public class FontSubsetterTests
     }
 
     [Theory]
-    [InlineData(65_534, 0, true)]
-    [InlineData(65_533, 1, true)]
-    [InlineData(65_534, 1, false)]
-    public void A_subset_takes_no_more_glyphs_than_a_font_holds_those_they_are_made_of_among_them(int alone, int composites, bool isWhole)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_glyph_whose_text_the_page_says_keeps_its_number_for_a_text(bool isWhole)
     {
-        // Glyph 1 is made of glyph 2, which nothing else shows; glyph 3 stands for every text.
-        var subsetter = new FontSubsetter(Open(Font(true, [], Made(2), Simple(1, 2, 3, 4), Simple(5, 6, 7, 8)).ToArray()).Program);
+        var subsetter = new FontSubsetter(Open(Font(true, [], Simple(1, 2, 3, 4), Simple(5, 6, 7, 8)).ToArray()).Program, isWhole);
 
-        for (var i = 0; i < alone - (2 * composites) + (isWhole ? 0 : 1); i++)
+        var number = subsetter.Add(2);
+
+        subsetter.TextOf(number).Should().Be("\uFFFD");
+        subsetter.TextOf(isWhole ? 1 : 0).Should().BeEmpty("nothing shows it");
+        subsetter.TryAdd(2, "a", out var said).Should().BeTrue();
+        said.Should().Be(number);
+        subsetter.TextOf(number).Should().Be("a");
+        subsetter.Add(2).Should().Be(number, "any number the glyph has will do");
+        subsetter.TextOf(number).Should().Be("a");
+        subsetter.Count.Should().Be(isWhole ? 3 : 2);
+        subsetter.TextOf(subsetter.Add(0)).Should().Be("\uFFFD", "a missing character has a number of its own");
+        subsetter.TextOf(0).Should().BeEmpty();
+        subsetter.TryAdd(1, "", out var silent).Should().BeTrue();
+        silent.Should().BePositive("no text is not .notdef's number for another glyph");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_second_texts_take_leaves_room_for_every_glyph_of_the_face(bool isWhole)
+    {
+        // Glyph 1 is made of glyph 2, which nothing else shows; glyph 3 stands for every text. Of 65,535 numbers, four are the face's glyphs'.
+        var subsetter = new FontSubsetter(Open(Font(true, [], Made(2), Simple(1, 2, 3, 4), Simple(5, 6, 7, 8)).ToArray()).Program, isWhole);
+        subsetter.TryAdd(3, "first", out var first).Should().BeTrue();
+
+        for (var i = 0; i < 65_531; i++)
         {
             subsetter.TryAdd(3, $"{i}", out _).Should().BeTrue();
         }
 
-        for (var i = 0; i < composites; i++)
-        {
-            subsetter.TryAdd(1, "x", out var number).Should().Be(isWhole);
-            (number > 0).Should().Be(isWhole);
-        }
-
-        if (isWhole)
-        {
-            subsetter.TryAdd(3, "one more", out _).Should().Be(composites > 0);
-        }
-
-        subsetter.TryAdd(3, "0", out var known).Should().Be(alone > 0);
-        known.Should().Be(1, "what has a number keeps it");
-        Open(subsetter.Finish().Program.ToArray()).Program.GlyphCount.Should().BeLessThanOrEqualTo(65_535);
+        subsetter.TryAdd(3, "one more", out var number).Should().BeFalse();
+        number.Should().Be(first, "the glyph is drawn all the same");
+        subsetter.TryAdd(0, "one more", out number).Should().BeFalse();
+        number.Should().Be(0);
+        subsetter.TryAdd(3, "65530", out number).Should().BeTrue("what has a number keeps it");
+        number.Should().BeGreaterThan(first);
+        subsetter.TryAdd(1, "x", out _).Should().BeTrue();
+        Open(subsetter.Finish().Program.ToArray()).Program.GlyphCount.Should().Be(65_535);
+        subsetter.TryAdd(2, "y", out _).Should().BeTrue();
+        subsetter.Finish().Glyphs.Should().HaveCount(65_535);
     }
 
     [Fact]
@@ -385,76 +404,6 @@ public class FontSubsetterTests
 
         subsetter.Finish().Program.Length.Should().BeLessThan(300_000);
         diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCode.FontProgramGlyphMalformed && entry.Message.Contains(GlyfTable.SharedData));
-    }
-
-    [Fact]
-    public void A_subset_that_is_full_takes_no_new_pair_even_one_there_is_room_for()
-    {
-        // Glyph 1 is made of glyph 2, and needs two numbers where one is left; glyph 2 would need that one alone.
-        var subsetter = new FontSubsetter(Open(Font(true, [], Made(2), Simple(1, 2, 3, 4), Simple(5, 6, 7, 8)).ToArray()).Program);
-
-        for (var i = 0; i < 65_533; i++)
-        {
-            subsetter.TryAdd(3, $"{i}", out _).Should().BeTrue();
-        }
-
-        subsetter.TryAdd(1, "x", out _).Should().BeFalse();
-        subsetter.TryAdd(2, "one more", out var number).Should().BeFalse();
-        number.Should().Be(0);
-    }
-
-    [Fact]
-    public void A_glyph_drawn_after_one_made_of_it_is_counted_once()
-    {
-        var subsetter = new FontSubsetter(Open(Font(true, [], Made(2), Simple(1, 2, 3, 4), Simple(5, 6, 7, 8)).ToArray()).Program);
-        _ = (Add(subsetter, 1, "x"), Add(subsetter, 2, "y"));
-
-        for (var i = 0; i < 65_532; i++)
-        {
-            subsetter.TryAdd(3, $"{i}", out _).Should().BeTrue();
-        }
-
-        subsetter.TryAdd(3, "one more", out _).Should().BeFalse();
-        subsetter.Finish().Glyphs.Should().HaveCount(65_535);
-    }
-
-    [Theory]
-    [InlineData("0", 65_534)] // Made of .notdef, which has its number.
-    [InlineData("1", 65_534)] // Made of itself.
-    [InlineData("3", 65_534)] // Made of the glyph that stands for every text.
-    [InlineData("2", 65_533)]
-    [InlineData("2 2", 65_533)]
-    public void What_a_glyph_is_made_of_takes_a_number_where_it_has_none(string parts, int others)
-    {
-        var made = Made([.. parts.Split(' ').Select(part => int.Parse(part, CultureInfo.InvariantCulture))]);
-        var subsetter = new FontSubsetter(Open(Font(true, Simple(0, 0, 1, 1), made, Simple(1, 2, 3, 4), Simple(5, 6, 7, 8)).ToArray()).Program);
-        subsetter.TryAdd(3, "first", out _).Should().BeTrue();
-        subsetter.TryAdd(1, "x", out _).Should().BeTrue();
-
-        for (var i = 0; i < others - 2; i++)
-        {
-            subsetter.TryAdd(3, $"{i}", out _).Should().BeTrue();
-        }
-
-        var (written, count) = (subsetter.Finish(), subsetter.Count);
-
-        written.Glyphs.Should().HaveCount(others == 65_534 ? count : count + 1);
-        subsetter.TryAdd(3, "one more", out _).Should().Be(written.Glyphs.Count < 65_535);
-        subsetter.TryAdd(3, "and another", out _).Should().BeFalse();
-    }
-
-    [Fact]
-    public void Two_glyphs_made_of_one_count_it_once()
-    {
-        var subsetter = new FontSubsetter(Open(Font(true, [], Made(3), Made(3), Simple(1, 2, 3, 4), Simple(5, 6, 7, 8)).ToArray()).Program);
-        _ = (Add(subsetter, 1, "x"), Add(subsetter, 2, "y"));
-
-        for (var i = 0; i < 65_531; i++)
-        {
-            subsetter.TryAdd(4, $"{i}", out _).Should().BeTrue();
-        }
-
-        subsetter.TryAdd(4, "one more", out _).Should().BeFalse();
     }
 
     [Fact]

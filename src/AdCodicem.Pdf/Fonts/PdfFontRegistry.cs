@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Fonts.Embedding;
 using AdCodicem.Pdf.Fonts.Registry;
 using AdCodicem.Pdf.Fonts.Standard;
 using AdCodicem.Pdf.IO;
@@ -13,11 +14,12 @@ namespace AdCodicem.Pdf.Fonts;
 /// A registry does not change once built, so one instance serves any number of threads and can be registered as a singleton. It holds
 /// what each face says of itself, a few kilobytes, and what those used last measure a text with, 32 MB at most; it leaves no file open.
 /// </remarks>
-public sealed class PdfFontRegistry : IPdfFontRegistry
+public sealed class PdfFontRegistry : IPdfFontRegistry, IFontProgramSource
 {
     /// <summary>How much the measures held take at most, in bytes: those of some thirty faces of East Asian writing, and of hundreds of others.</summary>
     private const long MeasuresHeld = 32 * 1024 * 1024;
 
+    private readonly PdfLimitGuard _guard;
     private readonly FontSet _fonts;
     private readonly FontMeasuresCache _measures;
 
@@ -32,11 +34,11 @@ public sealed class PdfFontRegistry : IPdfFontRegistry
     public PdfFontRegistry(PdfFontRegistryOptions? options = null)
     {
         Options = options ?? PdfFontRegistryOptions.Default;
-        var guard = new PdfLimitGuard(Options.Limits, throwOnLimit: false);
-        var loader = new FontLoader(Options, guard);
+        _guard = new PdfLimitGuard(Options.Limits, throwOnLimit: false);
+        var loader = new FontLoader(Options, _guard);
         loader.Load();
         _fonts = loader.Fonts;
-        _measures = new FontMeasuresCache(guard, MeasuresHeld);
+        _measures = new FontMeasuresCache(_guard, MeasuresHeld);
         Diagnostics = loader.Diagnostics;
         Faces = Array.AsReadOnly(_fonts.Fonts.Select(font => font.Face).ToArray());
     }
@@ -106,6 +108,20 @@ public sealed class PdfFontRegistry : IPdfFontRegistry
             PdfStandardTextFont standard => MeasureStandard(text, standard, style),
             PdfFamilyTextFont families => MeasureFaces(new FontResolver(_fonts, text, families, style), text, style),
         };
+    }
+
+    /// <inheritdoc/>
+    OpenedFont IFontProgramSource.Open(PdfFontFace face)
+    {
+        foreach (var font in _fonts.Fonts)
+        {
+            if (ReferenceEquals(font.Face, face))
+            {
+                return font.OpenProgram(_guard);
+            }
+        }
+
+        throw new ArgumentException("The face is not one of the registry's (IPdfFontRegistry.Faces).", nameof(face));
     }
 
     private static double MeasureStandard(string text, PdfStandardTextFont font, PdfTextStyle style)

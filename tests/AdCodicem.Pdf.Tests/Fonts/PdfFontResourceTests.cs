@@ -84,6 +84,30 @@ public class PdfFontResourceTests
     }
 
     [Fact]
+    public void A_code_maps_to_no_character_that_pdfa_and_pdfua_refuse()
+    {
+        var lines = Map(["", "\0", "\u0001", "\uFEFE", "\uFEFF", "\uFFFD", "\uFFFE", "\uFFFF", "a\0\uFEFF"]);
+
+        lines.Should().Contain(["<0001> <FFFD>", "<0002> <0001>", "<0003> <FEFE>", "<0004> <2060>", "<0005> <FFFD>", "<0006> <FFFD>", "<0007> <FFFF>", "<0008> <0061FFFD2060>"]);
+        lines.Should().NotContain(line => line.EndsWith("beginbfrange", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(119, 119)]
+    [InlineData(120, 120)]
+    [InlineData(20_000, 120)]
+    public void The_name_of_a_font_is_cut_where_a_name_of_a_file_ends(int length, int written)
+    {
+        var font = FontFile.Sound().With("name", FontFile.Name((3, 1, 0x409, 6, "(/#\u0001é " + new string('~', length))));
+        var program = Open(font.ToArray()).Program;
+        var resource = new PdfFontResource(program.ReadFace(), program);
+        resource.TryUse(1, "A", out _).Should().BeTrue();
+
+        Name(Written(resource, listsGlyphs: false), "BaseFont")[7..].Should().Be(new string('~', written));
+        resource.Name.Should().HaveLength(written);
+    }
+
+    [Fact]
     public void A_range_ends_where_the_last_byte_of_a_code_or_of_a_character_would_carry()
     {
         // Code 1 is U+00F0: U+0100 is code 17, and code 256 is U+01EF.
@@ -92,6 +116,11 @@ public class PdfFontResourceTests
         lines.Should().ContainInOrder(
             "4 beginbfrange", "<0001> <0010> <00F0>", "<0011> <00FF> <0100>", "<0100> <0110> <01EF>", "<0111> <012C> <0200>", "endbfrange");
     }
+
+    [Fact]
+    public void Texts_of_several_characters_and_halves_of_pairs_share_no_range() =>
+        Map(["", "ab", "b", "cd", "d", "de", "\uD800", "\uD801"]).Should().ContainInOrder(
+            "7 beginbfchar", "<0001> <00610062>", "<0002> <0062>", "<0003> <00630064>", "<0004> <0064>", "<0005> <00640065>", "<0006> <FFFD>", "<0007> <FFFD>", "endbfchar");
 
     [Theory]
     [InlineData(100, "100 beginbfchar")]

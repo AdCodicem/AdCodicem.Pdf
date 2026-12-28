@@ -37,9 +37,6 @@ internal sealed class GlyfComponents(GlyfTable table)
     /// <summary>Gets the glyphs others are made of, each once, in the order they were met.</summary>
     public IReadOnlyList<int> Found => _found;
 
-    /// <summary>Tells whether a glyph walked is made of <paramref name="glyph"/>.</summary>
-    public bool IsFound(int glyph) => _isFound[glyph];
-
     /// <summary>Tells whether <paramref name="glyph"/> is drawn empty: it closes a cycle, or what it is made of was not read.</summary>
     public bool IsCut(int glyph) => _isCut[glyph];
 

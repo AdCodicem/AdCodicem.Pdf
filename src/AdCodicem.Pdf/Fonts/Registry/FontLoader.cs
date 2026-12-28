@@ -114,11 +114,25 @@ internal sealed class FontLoader(PdfFontRegistryOptions options, PdfLimitGuard g
     {
         var reports = new PdfDiagnostics();
         using var file = open();
+        var length = file.Length;
         var font = WebFontSource.Open(file, guard, reports, brotli);
         Report(name, reports);
 
         // One decoded is memory alone, with nothing to dispose of.
-        LoadFaces(name, font ?? throw new PdfFontFormatException("The web font is compressed in a way this runtime does not have."), open, described);
+        LoadFaces(name, font ?? throw new PdfFontFormatException("The web font is compressed in a way this runtime does not have."), Unchanged, described);
+
+        PdfFileSource Unchanged()
+        {
+            var again = open();
+
+            if (again.Length != length)
+            {
+                again.Dispose();
+                throw new PdfFontFormatException("The font file is not as long as when it was registered.");
+            }
+
+            return again;
+        }
     }
 
     private void LoadFaces(string name, PdfFileSource font, Func<PdfFileSource> open, PdfFontOptions described)
@@ -214,14 +228,7 @@ internal sealed class FontLoader(PdfFontRegistryOptions options, PdfLimitGuard g
     {
         foreach (var report in reports)
         {
-            if (report.Code.IsLimit)
-            {
-                Diagnostics.ReachLimit(report.Code, $"{name}: {report.Message}", -1);
-            }
-            else
-            {
-                Diagnostics.Record(report.Severity, report.Code, $"{name}: {report.Message}");
-            }
+            report.ReportOf(name, Diagnostics);
         }
     }
 }
