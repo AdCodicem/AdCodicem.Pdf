@@ -7,6 +7,19 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-28 — The dependency updates that waited
+
+- **One pull request, a commit each**, for the updates Renovate and Dependabot had proposed: semantic-release 26 and its plugins, the
+  site, two actions, commitlint, the .NET packages, `AdCodicem.ValueObjects` 1.0.0 and the veraPDF image. Two could not pass alone,
+  each needing the other.
+- **What the updates would have broken unseen.** The new preset of the release notes ignores `hidden` and would have listed every `ci`
+  and `chore` commit: `.releaserc.json` says `"effect": "hidden"` now. The scenarios of the release scripts caught it. Over the
+  history, the old and new tools give the same versions and list the same commits.
+- **Renovate never read `tests/`**, which the preset it extends ignores, so the rules written for the referees there never applied, and
+  the veraPDF image moved in two of its three places. `renovate.json` says what is ignored now, and `RenovateTests` holds it.
+- **Left**: advisories in what npm bundles, in what Docusaurus depends on, and in Pillow, which have no version we can take. None is in
+  a published package.
+
 ## 2026-12-28 — M08: documents generated with the standard 14 fonts, subsets, and `adpdf fonts`
 
 - **Generation** ([#1243]): a page is written as the next is added. What a text leaves over is a view of the text given, not a
@@ -14,7 +27,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   `String.Normalize`, whose answer depends on the host's globalization data, so that the same text gives the same bytes anywhere.
 - **Text in what several pages repeat, and the document's language** ([#1272]), the maintainer's choices: `AddForm` takes a box and a
   lambda, given the `IPdfCanvas` a page is as well. A text always carries the language its style gives, even the document's, since
-  its page may be merged into a document of another. The interface's name is still to be confirmed.
+  its page may be merged into a document of another. The maintainer confirmed the interface's name, and that an `async` lambda is
+  refused when it is compiled.
 - **Subsets** ([#1244], [#1245]), which nothing uses yet: a glyph has a number for each text it stands for, so that a code maps back to
   one text. The tag comes from the program written, where the milestone file took it from the face's name and its glyphs, which would
   give one tag to two programs that number them otherwise. fontTools and FreeType draw each glyph as the source's, and the OpenType
