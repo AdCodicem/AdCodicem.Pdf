@@ -23,21 +23,22 @@ internal sealed class CffFont
     /// <summary>The Font DICT of each glyph; empty where all have the first.</summary>
     private readonly byte[] _fontDictOf = [];
 
-    /// <summary>How much of the Font DICTs and Private DICTs is still read: those of a sound font lie apart, and hold less than it.</summary>
+    /// <summary>How much of the Font DICTs and Private DICTs is still read: those of a sound font, and its Top DICT, lie apart, and hold less than it.</summary>
     private long _unread;
 
     private ushort[]? _characters;
     private ushort[]? _codes;
 
-    private CffFont(ReadOnlyMemory<byte> font, string? name, CffIndex globalSubroutines, ReadOnlySpan<byte> top)
+    private CffFont(ReadOnlyMemory<byte> font, string? name, CffIndex globalSubroutines, ReadOnlyMemory<byte> top)
     {
         _font = font;
-        _unread = font.Length;
+        _unread = font.Length - top.Length;
         Name = name;
         GlobalSubroutines = globalSubroutines;
+        Top = top;
 
         Span<double> operands = stackalloc double[CffDictReader.MaxOperands];
-        var reader = new CffDictReader(top, operands);
+        var reader = new CffDictReader(top.Span, operands);
         var (charStrings, fontDicts, fontDictSelect) = (0, 0, 0);
         var (privateLength, privateOffset) = (0, 0);
         var matrix = Array.Empty<double>();
@@ -135,6 +136,12 @@ internal sealed class CffFont
     /// <summary>Gets what the font's charstrings are written in: 2, as every font in use, or 1.</summary>
     public int CharstringType { get; } = 2;
 
+    /// <summary>Gets how many bytes the font has.</summary>
+    public int Length => _font.Length;
+
+    /// <summary>Gets the font's Top DICT.</summary>
+    public ReadOnlyMemory<byte> Top { get; }
+
     /// <summary>Gets the font's own <c>FontMatrix</c>, six numbers; empty where it has none, a thousandth being meant.</summary>
     public ReadOnlyMemory<double> Matrix { get; }
 
@@ -194,7 +201,7 @@ internal sealed class CffFont
         var tops = CffIndex.Read(font, names.End);
         var strings = CffIndex.Read(font, tops.End);
         var name = names[0];
-        var read = new CffFont(font, name.IsEmpty ? null : Encoding.Latin1.GetString(name.Span[..Math.Min(name.Length, 127)]), CffIndex.Read(font, strings.End), tops[0].Span);
+        var read = new CffFont(font, name.IsEmpty ? null : Encoding.Latin1.GetString(name.Span[..Math.Min(name.Length, 127)]), CffIndex.Read(font, strings.End), tops[0]);
         return read.GlyphCount > 0 ? read : null;
     }
 
@@ -344,7 +351,7 @@ internal sealed class CffFont
         }
 
         // The subroutines' place counts from the DICT's.
-        var index = subroutines > 0 ? CffIndex.Read(_font, (long)offset + subroutines) : default;
+        var index = subroutines > 0 ? ReadSubroutines(read, (long)offset + subroutines) : default;
 
         if (index.IsTruncated)
         {
@@ -352,6 +359,23 @@ internal sealed class CffFont
         }
 
         return new CffFontDict(usual, nominal, index, dict, matrix);
+    }
+
+    /// <summary>
+    /// Reads the subroutines at <paramref name="offset"/>, once for the Private DICTs that share them: 256 may name one INDEX of 65,535
+    /// objects, whose places are all looked at as it is read.
+    /// </summary>
+    private CffIndex ReadSubroutines(List<CffFontDict> read, long offset)
+    {
+        foreach (var other in read)
+        {
+            if (other.Subroutines.StartsAt(offset))
+            {
+                return other.Subroutines;
+            }
+        }
+
+        return CffIndex.Read(_font, offset);
     }
 
     /// <summary>Reads which Font DICT each glyph has: a byte each, or runs that follow one another.</summary>

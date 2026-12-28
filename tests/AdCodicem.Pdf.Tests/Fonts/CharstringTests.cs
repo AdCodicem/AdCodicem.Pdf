@@ -185,7 +185,7 @@ public class CharstringTests
         var font = Read(new CffFile { Glyphs = [Code("0 hmoveto -107 callsubr 5 6 rlineto"), Code("0 hmoveto -106 callsubr 5 6 rlineto")], Local = [[Code("endchar"), Code("1 1 rlineto")]] });
         var charstrings = new CharstringInterpreter(font, 100);
 
-        charstrings.Run(0).Should().Be(new CharstringResult(500, null, CharstringFault.None));
+        charstrings.Run(0).Should().Be(new CharstringResult(500, null, CharstringFault.None, Depth: 1));
         charstrings.Run(1).Box.Should().Be(new PdfRectangle(0, 0, 6, 7));
     }
 
@@ -210,13 +210,21 @@ public class CharstringTests
     }
 
     [Fact]
+    public void How_deep_calls_go_is_the_deepest_of_them()
+    {
+        var file = new CffFile { Glyphs = [CffFile.Code("-107 callsubr -106 callsubr endchar")], Local = [[CffFile.Code("-106 callsubr return"), CffFile.Code("return")]] };
+
+        new CharstringInterpreter(CffFont.Read(file.ToArray())!, 100).Run(0).Depth.Should().Be(2);
+    }
+
+    [Fact]
     public void The_operators_of_a_glyph_are_counted_to_the_bound_its_subroutines_among_them()
     {
         // Ten levels that each call the next a hundred times: valid, and more steps than any machine takes.
         var bomb = Enumerable.Range(1, 9).Select(next => Code(string.Concat(Enumerable.Repeat($"{next - 107} callsubr ", 100)))).Append(Code("return")).ToList();
         var font = Read(new CffFile { Glyphs = [Code("7 -107 callsubr endchar"), Code("7 0 hmoveto 1 1 rlineto endchar")], Local = [bomb] });
 
-        new CharstringInterpreter(font, 65_536).Run(0).Should().Be(new CharstringResult(500, null, CharstringFault.Limit));
+        new CharstringInterpreter(font, 65_536).Run(0).Should().Be(new CharstringResult(500, null, CharstringFault.Limit, Depth: 10));
         new CharstringInterpreter(font, 3).Run(1).Fault.Should().Be(CharstringFault.None);
         new CharstringInterpreter(font, 2).Run(1).Should().Be(new CharstringResult(607, null, CharstringFault.Limit));
     }

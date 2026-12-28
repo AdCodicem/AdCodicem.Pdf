@@ -324,10 +324,10 @@ public class GlyfTests
         }
 
         var glyphs = new GlyfTable(Read, new FontTableRecord(FontTag.Glyf, 0, 0, (uint)data.Length), data.Length, isCut: false, Longs(0, data.Length, data.Length), hasLongOffsets: true, 2, new PdfDiagnostics());
-        List<int> made = [0];
-        glyphs.AddComponents(made);
+        var components = new GlyfComponents(glyphs);
+        components.Add(0);
 
-        made.Should().Equal(0, 1);
+        components.Found.Should().Equal(1);
         lengths.Sum().Should().BeLessThan(300);
     }
 
@@ -357,33 +357,15 @@ public class GlyfTests
         (face.CapHeight, face.XHeight).Should().Be((null, null));
     }
 
-    /// <summary>Gives a font of exactly the given glyphs.</summary>
-    private static FontFile Font(bool hasLongOffsets, params byte[][] glyphs)
+    private static List<int> Subset(PdfFontProgram program, params int[] glyphs)
     {
-        var offsets = new List<int> { 0 };
+        var components = new GlyfComponents(program.Glyphs!);
 
         foreach (var glyph in glyphs)
         {
-            offsets.Add(offsets[^1] + glyph.Length);
+            components.Add(glyph);
         }
 
-        return Sound()
-            .With("head", Head(longOffsets: hasLongOffsets ? 1 : 0))
-            .With("maxp", Words(0, 0x5000, glyphs.Length))
-            .With("glyf", [.. glyphs.SelectMany(glyph => glyph)])
-            .With("loca", hasLongOffsets ? Longs([.. offsets.Select(offset => (long)offset)]) : Words([.. offsets.Select(offset => offset / 2)]));
-    }
-
-    /// <summary>Gives a glyph of one contour, its box and nothing more.</summary>
-    private static byte[] Simple(int left, int bottom, int right, int top) => [.. Words(1, left, bottom, right, top), 0, 0];
-
-    /// <summary>Gives a glyph made of others.</summary>
-    private static byte[] Made(params int[] parts) => [.. Words(-1, 0, 0, 1, 1), .. parts.SelectMany((part, i) => Words(i < parts.Length - 1 ? 0x20 : 0, part, 0))];
-
-    private static List<int> Subset(PdfFontProgram program, params int[] glyphs)
-    {
-        var all = glyphs.ToList();
-        program.Glyphs!.AddComponents(all);
-        return all;
+        return [.. glyphs, .. components.Found.Except(glyphs)];
     }
 }

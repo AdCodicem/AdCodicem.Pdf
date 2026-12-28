@@ -20,4 +20,7 @@ internal enum CharstringFault
 
     /// <summary>It executes more operators than <see cref="Documents.PdfReaderLimits.MaxCharstringOperations"/>.</summary>
     Limit,
+
+    /// <summary>The glyphs run for one subset are longer together than <see cref="CffSubroutineUse"/> lets them be: it says nothing of the glyph.</summary>
+    Unfinished,
 }

@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.IO;
 /// What a validation's content rules may read and decode across one document, <see cref="Documents.PdfReaderLimits.MaxContentCheckLength"/>,
 /// shared by the stream rules and the change rules' classifications (ADR 57, #740): each weighs what it reads and decodes
 /// before it, a stream begun within the bound decoded whole; and the verdict on two definitions of one stream, by where their
-/// data lies, kept for every classification that compares them again.
+/// data lies, kept for every classification that compares them again. The listing of a document's fonts has one of its own.
 /// </summary>
 internal sealed class ContentBudget(PdfLimitGuard guard)
 {

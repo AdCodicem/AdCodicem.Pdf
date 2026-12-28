@@ -761,7 +761,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// <see cref="Documents.PdfReaderLimits.MaxContentCheckLength"/> lets them: the streams left were not checked, which the
     /// report says as information (<c>stream.checked-in-part</c>). Reported once a validation, where the data of the first
     /// stream left unchecked starts. Or a copy of pages did, to find the resources they use: the pages left keep every
-    /// resource they had (<see cref="Documents.PdfOperationCode.ResourcesKept"/>).
+    /// resource they had (<see cref="Documents.PdfOperationCode.ResourcesKept"/>). Or the embedded font programs did, for <c>adpdf fonts</c>:
+    /// those of the fonts left are not read.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitContentCheck = Known(PdfDiagnosticCodes.LimitContentCheck);
@@ -870,14 +871,17 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// <summary>
     /// A font program is longer than <see cref="Documents.PdfReaderLimits.MaxFontLength"/>: its tables are read as far as the bound,
     /// and those past it as if they were empty; a face whose first twelve bytes are not within it is refused, and so is a web font, WOFF 1.0 or 2.0,
-    /// that is longer or decodes to more. Warning, with no position, once for each time the program is opened.
+    /// that is longer or decodes to more. Or a subset of it would write more than that of glyphs composed of others, or repeated for other texts,
+    /// besides what it copies: the others are drawn empty. Warning, with no position, once of each for each time the program is opened.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitFontLength = Known(PdfDiagnosticCodes.LimitFontLength);
 
     /// <summary>
     /// A glyph's charstring, in a CFF font, executes more operators than <see cref="Documents.PdfReaderLimits.MaxCharstringOperations"/>, its
-    /// subroutines and its components counted: it is run no further. Warning, with no position, once for each time the program is opened.
+    /// subroutines and its components counted: it is run no further. Or the glyphs of a subset run too much together, for which that property allows a
+    /// kilobyte an operator: those composed of others that come after are drawn empty. Warning, with no position, once of each for each time the program is
+    /// opened.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitCharstringOperations = Known(PdfDiagnosticCodes.LimitCharstringOperations);

@@ -46,11 +46,31 @@ internal static class FontPrograms
             _ = program.BoxOf(glyph);
         }
 
-        program.Glyphs?.AddComponents([.. Enumerable.Range(0, program.GlyphCount)]);
+        if (program.Glyphs is { } glyphs)
+        {
+            var components = new GlyfComponents(glyphs);
+
+            for (var glyph = 0; glyph < program.GlyphCount; glyph++)
+            {
+                components.Add(glyph);
+            }
+        }
 
         if (program.Cff is { } cff)
         {
             _ = (cff.CharacterOf(1), cff.GlyphOfCode(65), program.RunCharstring(0, new CffSubroutineUse(cff)));
+        }
+
+        if (program.GlyphCount > 0 && (program.Glyphs is not null || program.Cff is not null))
+        {
+            var subsetter = new FontSubsetter(program);
+
+            for (var glyph = program.GlyphCount - 1; glyph >= 0; glyph--)
+            {
+                _ = subsetter.TryAdd(glyph, "a", out _) && subsetter.TryAdd(glyph, "b", out _);
+            }
+
+            _ = Open(subsetter.Finish().Program.ToArray()).Program.ReadFace();
         }
 
         for (var i = 0; program.ReadCharacterMap(i, out var platform, out _, out _) is var map && platform >= 0 && i < 16; i++)

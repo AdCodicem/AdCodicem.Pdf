@@ -15,7 +15,7 @@ internal sealed class CharstringInterpreter(CffFont font, int mostOperations)
     internal const int MaxOperands = 48;
 
     /// <summary>The most calls within one another (TN 5177, appendix B): no valid charstring nests more, so that recursion ends here.</summary>
-    private const int MaxDepth = 10;
+    public const int MaxDepth = 10;
 
     /// <summary>The places <c>put</c> and <c>get</c> have (TN 5177, appendix B).</summary>
     private const int TransientLength = 32;
@@ -34,9 +34,12 @@ internal sealed class CharstringInterpreter(CffFont font, int mostOperations)
     private CharstringFault _fault;
     private (int Base, int Accent) _components;
 
+    private CharstringWriter? _path;
     private double _x;
     private double _y;
     private bool _hasMoved;
+    private bool _isStarted;
+    private int _depth;
     private double _left;
     private double _bottom;
     private double _right;
@@ -67,10 +70,14 @@ internal sealed class CharstringInterpreter(CffFont font, int mostOperations)
     /// <summary>Runs the charstring of <paramref name="glyph"/>.</summary>
     /// <param name="glyph">One of the font's.</param>
     /// <param name="use">Where the subroutines it calls are marked; null to mark none.</param>
-    public CharstringResult Run(int glyph, CffSubroutineUse? use = null)
+    /// <param name="path">Where what the glyph draws is written again; null to write nothing.</param>
+    public CharstringResult Run(int glyph, CffSubroutineUse? use = null, CharstringWriter? path = null)
     {
         _use = use;
+        _use?.Start();
+        _path = path;
         _operations = 0;
+        _depth = 0;
         _fault = CharstringFault.None;
         _components = default;
         (_left, _bottom, _right, _top) = (double.PositiveInfinity, double.PositiveInfinity, double.NegativeInfinity, double.NegativeInfinity);
@@ -90,14 +97,14 @@ internal sealed class CharstringInterpreter(CffFont font, int mostOperations)
         if (_fault != CharstringFault.None)
         {
             _use?.UseAll(_dictIndex);
-            return new CharstringResult(double.IsFinite(_width) ? _width : 0, null, _fault);
+            return new CharstringResult(double.IsFinite(_width) ? _width : 0, null, _fault, _components.Base, _components.Accent, _depth);
         }
 
-        return new CharstringResult(_width, isDrawn ? new PdfRectangle(_left, _bottom, _right, _top) : null, CharstringFault.None, _components.Base, _components.Accent);
+        return new CharstringResult(_width, isDrawn ? new PdfRectangle(_left, _bottom, _right, _top) : null, CharstringFault.None, _components.Base, _components.Accent, _depth);
     }
 
     /// <summary>The number added to the operand of a call, so that small ones reach every subroutine.</summary>
-    private static int BiasOf(int count) => count < 1240 ? 107 : count < 33900 ? 1131 : 32768;
+    public static int BiasOf(int count) => count < 1240 ? 107 : count < 33900 ? 1131 : 32768;
 
     /// <summary>Starts a glyph, or a component of one, at a point.</summary>
     private void Start(int glyph, double x, double y)
@@ -108,6 +115,7 @@ internal sealed class CharstringInterpreter(CffFont font, int mostOperations)
         _hints = 0;
         _hasWidth = false;
         _hasMoved = false;
+        _isStarted = false;
         (_x, _y) = (x, y);
         _transient.AsSpan().Clear();
     }
@@ -120,6 +128,11 @@ internal sealed class CharstringInterpreter(CffFont font, int mostOperations)
 
     private Flow Execute(ReadOnlySpan<byte> code, int depth)
     {
+        if (_use?.Run(code.Length) == false)
+        {
+            return Fail(CharstringFault.Unfinished);
+        }
+
         for (var at = 0; at < code.Length;)
         {
             var first = code[at++];
@@ -190,9 +203,10 @@ internal sealed class CharstringInterpreter(CffFont font, int mostOperations)
                     break;
             }
 
-            if (flow == Flow.End)
+            // What has no more room is not drawn further.
+            if (flow == Flow.End || _path is { IsCut: true })
             {
-                return flow;
+                return Flow.End;
             }
         }
 
@@ -259,6 +273,7 @@ internal sealed class CharstringInterpreter(CffFont font, int mostOperations)
             _use?.UseLocal(_dictIndex, (int)index);
         }
 
+        _depth = Math.Max(_depth, depth + 1);
         return Execute(subroutines[(int)index].Span, depth + 1) == Flow.End ? Flow.End : Flow.Continue;
     }
 
@@ -313,16 +328,29 @@ internal sealed class CharstringInterpreter(CffFont font, int mostOperations)
         return Flow.Continue;
     }
 
-    /// <summary>Adds a point of the outline, that far from the last one.</summary>
     private void Line(double x, double y)
+    {
+        Step(x, y);
+        _path?.Line(_x, _y);
+    }
+
+    /// <summary>Adds a point of the outline, that far from the last one.</summary>
+    private void Step(double x, double y)
     {
         // A contour starts where a move led, which draws nothing by itself.
         if (_hasMoved)
         {
             _hasMoved = false;
+            _path?.Move(_x, _y);
             Reach();
         }
+        else if (!_isStarted)
+        {
+            // One that draws before any move starts where the glyph does, which a charstring written anew has to say.
+            _path?.Move(_x, _y);
+        }
 
+        _isStarted = true;
         _x += x;
         _y += y;
         Reach();
@@ -338,9 +366,12 @@ internal sealed class CharstringInterpreter(CffFont font, int mostOperations)
 
     private void Curve(double x1, double y1, double x2, double y2, double x3, double y3)
     {
-        Line(x1, y1);
-        Line(x2, y2);
-        Line(x3, y3);
+        Step(x1, y1);
+        var first = (_x, _y);
+        Step(x2, y2);
+        var second = (_x, _y);
+        Step(x3, y3);
+        _path?.Curve(first, second, (_x, _y));
     }
 
     /// <summary>Draws the lines and curves of a path operator; operands that make no whole one are left out.</summary>

@@ -146,6 +146,16 @@ internal static class PdfFilterPipeline
         return produced;
     }
 
+    /// <summary>Decodes a stream's data, and says how much of <see cref="Documents.PdfReaderLimits.MaxContentCheckLength"/> that takes.</summary>
+    /// <param name="stream">The stream to decode.</param>
+    /// <param name="diagnostics">Receives what decoding met.</param>
+    /// <param name="produced">How many bytes the decoding produced, as <see cref="Check"/> gives it.</param>
+    /// <exception cref="PdfLimitExceededException">
+    /// Decoding reaches one of its document's guards, and the document was opened to throw when it does.
+    /// </exception>
+    public static ReadOnlyMemory<byte> Decode(PdfStream stream, PdfDiagnostics diagnostics, out long produced) =>
+        Decode(stream, diagnostics, stream.Data.LimitGuard, endHidden: false, reachedBefore: false, discard: false, out _, out _, out _, out produced);
+
     /// <summary>
     /// Decodes a stream's data apart, as <see cref="Decode(PdfStream, PdfDiagnostics?, bool, bool, out bool, out bool, out bool)"/>
     /// does but under guards that neither throw nor report (<see cref="PdfLimitGuard.Apart"/>), what it meets reported

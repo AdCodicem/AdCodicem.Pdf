@@ -47,6 +47,8 @@
     <InternalsVisibleTo Include="AdCodicem.Pdf.IntegrationTests" />
     <InternalsVisibleTo Include="AdCodicem.Pdf.TestSupport" />
     <InternalsVisibleTo Include="AdCodicem.Pdf.Benchmarks" />
+    <!-- The tool ships with the core of its own version: `fonts` lists what no public API gives yet (M08, slice 11). -->
+    <InternalsVisibleTo Include="adpdf" />
   </ItemGroup>
 
 </Project>

@@ -9,6 +9,21 @@ internal static class ToolTextExtensions
     extension(string text)
     {
         /// <summary>
+        /// The text itself, or, of one longer than <paramref name="length"/>, its first characters and an ellipsis: a file may give a
+        /// text of megabytes, and thousands of objects that share it.
+        /// </summary>
+        public string Shortened(int length)
+        {
+            if (text.Length <= length)
+            {
+                return text;
+            }
+
+            // A pair of surrogates is kept whole or left out.
+            return string.Concat(text.AsSpan(0, char.IsHighSurrogate(text[length - 1]) ? length - 1 : length), "…");
+        }
+
+        /// <summary>
         /// The text with every control character written as <c>\u</c> and its four hexadecimal digits: a string read from
         /// a file is hostile, and an escape sequence in a title must not drive the terminal that shows it.
         /// </summary>
