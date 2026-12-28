@@ -869,8 +869,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A font program is longer than <see cref="Documents.PdfReaderLimits.MaxFontLength"/>: its tables are read as far as the bound,
-    /// and those past it as if they were empty; a face whose first twelve bytes are not within it is refused. Warning, with no position, once for each time the
-    /// program is opened.
+    /// and those past it as if they were empty; a face whose first twelve bytes are not within it is refused, and so is a web font, WOFF 1.0 or 2.0,
+    /// that is longer or decodes to more. Warning, with no position, once for each time the program is opened.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitFontLength = Known(PdfDiagnosticCodes.LimitFontLength);
