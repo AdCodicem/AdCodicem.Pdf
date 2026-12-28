@@ -52,7 +52,7 @@ run() {
 notes() { node .github/scripts/preview-notes.mjs "$@"; }
 
 run "with no preview tag, the notes start at the stable tag" 0 'commits since v0\.1\.0' -- notes 0.2.0-preview.4 "$C4"
-run "the header compares the stable tag with the preview's" 0 'compare/v0\.1\.0\.\.\.preview/0\.2\.0-preview\.4\)' -- notes 0.2.0-preview.4 "$C4"
+run "the header compares the stable tag with the preview's" 0 'compare/v0\.1\.0\.\.\.preview%2F0\.2\.0-preview\.4\)' -- notes 0.2.0-preview.4 "$C4"
 run "a feature goes under Features" 0 '^### Features' -- notes 0.2.0-preview.4 "$C4"
 run "a fix is listed" 0 '^\* four ' -- notes 0.2.0-preview.4 "$C4"
 run "a ci commit is hidden, as in the stable notes" 0 - '!three' -- notes 0.2.0-preview.4 "$C4"
@@ -90,7 +90,7 @@ run "an unknown rev is refused" 1 'not a commit of this clone' -- notes 0.3.0-pr
     if (( i == 1 )); then echo "from $C5"; fi
   done
 } | git fast-import --quiet
-run "notes past the limit are cut, and say where the rest is" 0 'The notes stop here.*compare/v0\.2\.0\.\.\.preview/0\.3\.0-preview\.1001\)' -- \
+run "notes past the limit are cut, and say where the rest is" 0 'The notes stop here.*compare/v0\.2\.0\.\.\.preview%2F0\.3\.0-preview\.1001\)' -- \
   notes 0.3.0-preview.1001 long
 fits() { local n; n="$(notes "$@" 2>/dev/null | wc -m)"; (( n > 100000 && n <= 120000 )) && echo "fits: $n"; }
 run "notes cut fit a release body" 0 '^fits' -- fits 0.3.0-preview.1001 long
