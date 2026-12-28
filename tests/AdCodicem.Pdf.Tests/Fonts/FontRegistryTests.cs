@@ -117,6 +117,18 @@ public sealed class FontRegistryTests : IDisposable
     }
 
     [Fact]
+    public void A_limit_a_font_reached_is_one_the_registry_reached()
+    {
+        var font = FaceFile.Of("Long", "a").With("zzzz", new byte[20_000]).ToArray();
+
+        var registry = new PdfFontRegistry(options => options.AddFont(font).Limit(limits => limits.CapFontLength(10_000)));
+
+        registry.Faces.Should().ContainSingle();
+        registry.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCode.LimitFontLength);
+        registry.Diagnostics.LimitsReached.Should().Be(1);
+    }
+
+    [Fact]
     public void A_font_named_that_holds_none_or_is_not_there_is_refused()
     {
         FluentActions.Invoking(() => new PdfFontRegistry(options => options.AddFont(new byte[100]))).Should().Throw<PdfFontFormatException>();
@@ -135,7 +147,8 @@ public sealed class FontRegistryTests : IDisposable
         registry.Faces.Should().ContainSingle().Which.Family.Should().Be((PdfFontFamily)"Two");
         registry.Measure("a", InFamily("Two")).Should().BeApproximately(12 * 0.501, 1e-9, "the measures are the second face's");
         registry.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCode.FontRegistryFileSkipped).Which.Message.Should().StartWith("font 1 in memory, face 1: ");
-        FluentActions.Invoking(() => new PdfFontRegistry(options => options.AddFont(Breaking(broken, 1)))).Should().Throw<PdfFontFormatException>();
+        FluentActions.Invoking(() => new PdfFontRegistry(options => options.AddFont(Breaking(broken, 1)))).Should().Throw<PdfFontFormatException>()
+            .Which.Message.Should().NotContain("outlines", "it says what is wrong with the last");
         new PdfFontRegistry(options => options.AddFont(Breaking(file, 1))).Faces.Should().ContainSingle();
 
         static byte[] Breaking(byte[] collection, int face)
@@ -195,6 +208,39 @@ public sealed class FontRegistryTests : IDisposable
     }
 
     [Fact]
+    public void A_web_font_the_runtime_cannot_decompress_is_refused_by_its_name_and_left_out_of_a_folder()
+    {
+        File.Copy(TestFonts.PathOf(TestFonts.NotoSansLatinWoff2), Path.Combine(_folder, "a.woff2"));
+        var named = Loader(options => options.AddFont(Path.Combine(_folder, "a.woff2")));
+        var folder = Loader(options => options.AddFolder(_folder));
+
+        FluentActions.Invoking(named.Load).Should().Throw<PdfFontFormatException>().WithMessage("*runtime*");
+        folder.Load();
+        folder.Diagnostics.Select(report => report.Code).Should().Equal(PdfDiagnosticCode.FontProgramUnsupported, PdfDiagnosticCode.FontRegistryFileSkipped);
+
+        static FontLoader Loader(Action<PdfFontRegistryOptionsBuilder> configure) =>
+            new(PdfFontRegistryOptionsBuilder.Apply(PdfFontRegistryOptions.Default, configure), PdfLimitGuard.Default, (_, _) => throw new PlatformNotSupportedException());
+    }
+
+    [Fact]
+    public void A_file_of_a_folder_the_user_may_not_read_is_left_out()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess, "Needs a file its user may not read, which Windows and root do not have.");
+        Write("a.ttf", "A");
+        Write("b.ttf", "B");
+
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(Path.Combine(_folder, "a.ttf"), UnixFileMode.None);
+        }
+
+        var registry = new PdfFontRegistry(options => options.AddFolder(_folder));
+
+        registry.Faces.Should().ContainSingle();
+        registry.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.FontRegistryFileSkipped);
+    }
+
+    [Fact]
     public void A_font_whose_advances_are_missing_or_short_is_told_when_it_is_registered()
     {
         new PdfFontRegistry(options => options.AddFont(FaceFile.Of("Test", "a").Without("hmtx").ToArray()))
@@ -207,12 +253,23 @@ public sealed class FontRegistryTests : IDisposable
         const int Second = 5 * FontLoader.LeastPerFace;
         var one = FaceFile.Of("One", "a").ToArray(start: 24);
         var two = FaceFile.Of("Two", "a").ToArray(start: Second);
-        byte[] file = [.. "ttcf"u8, .. FontFile.Longs(0x10000, 3, 24, Second, 24), .. one, .. new byte[Second - 24 - one.Length], .. two];
-
-        var registry = new PdfFontRegistry(options => options.AddFont(file).Limit(limits => limits.CapFontLength(4 * FontLoader.LeastPerFace)));
+        var registry = Of(24, Second, 24);
 
         registry.Faces.Select(face => face.Family!.Value.Value).Should().Equal("One", "One");
-        registry.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCode.LimitFontLength && report.Message.StartsWith("font 1 in memory, face 2: "));
+        registry.Diagnostics.Where(report => report.Code == PdfDiagnosticCode.LimitFontLength && report.Message.StartsWith("font 1 in memory, face 2: ", StringComparison.Ordinal))
+            .Should().ContainSingle().Which.Message.Should().Contain("does not start");
+        registry.Diagnostics.LimitsReached.Should().BePositive();
+
+        // First, last, and alone.
+        Of(Second, 24, 24).Faces.Should().HaveCount(2);
+        Of(24, 24, Second).Faces.Should().HaveCount(2);
+        FluentActions.Invoking(() => Of(Second, Second, Second)).Should().Throw<PdfLimitExceededException>();
+
+        PdfFontRegistry Of(params long[] starts)
+        {
+            byte[] file = [.. "ttcf"u8, .. FontFile.Longs(0x10000, 3), .. FontFile.Longs(starts), .. one, .. new byte[Second - 24 - one.Length], .. two];
+            return new PdfFontRegistry(options => options.AddFont(file).Limit(limits => limits.CapFontLength(4 * FontLoader.LeastPerFace)));
+        }
     }
 
     [Fact]
@@ -227,6 +284,9 @@ public sealed class FontRegistryTests : IDisposable
         var codes = FaceFile.Of("Codes", "a").With("cmap", FontFile.Cmap((3, 10, whole), (0, 6, whole), (0, 4, whole), (3, 1, whole), (0, 3, whole)));
         FacesOf(codes).Should().Be(1);
         FacesOf(FaceFile.Of("One", "a").With("cmap", FontFile.Cmap((3, 10, FontFile.Groups(13, null, (0, 0x10FFFF, 1)))))).Should().BeInRange(2, 3);
+        // Styles as well as families, and what a table holds that says nothing.
+        FacesOf(FaceFile.Of("Styles", "a").With("name", FontFile.Name([.. Enumerable.Range(0, 2_000).Select(i => (3, 1, 0x409, 2, $"Style {i}"))]))).Should().BeLessThan(20);
+        FacesOf(FaceFile.Of("Empty", "a").With("cmap", [.. FontFile.Cmap((3, 10, FaceFile.Characters("a"))), .. new byte[300_000]])).Should().BeLessThan(20);
         FacesOf(names).Should().BeLessThan(20);
         FacesOf(runs).Should().BeLessThan(20);
         FacesOf(FaceFile.Of("Plain", "a")).Should().Be(50);
@@ -424,6 +484,36 @@ public sealed class FontRegistryTests : IDisposable
         small.Get(fonts[0]).Should().BeSameAs(small.Get(fonts[0]));
         _ = small.Get(fonts[1]);
         small.Count.Should().Be(1);
+    }
+
+    [Fact]
+    public void Threads_that_ask_for_a_font_at_once_read_it_once()
+    {
+        var bytes = FaceFile.Of("Test", "a").ToArray();
+        var opened = 0;
+        var second = default(Thread)!;
+        var font = new RegisteredFont(FontPrograms.Open(bytes).Program.ReadFace(), Open, 0);
+        var cache = new FontMeasuresCache(PdfLimitGuard.Default, long.MaxValue);
+        FontMeasures? other = null;
+        second = new Thread(() => other = cache.Get(font));
+
+        cache.Get(font).Should().NotBeNull();
+        second.Join();
+
+        opened.Should().Be(1);
+        cache.Get(font).Should().BeSameAs(other);
+
+        PdfFileSource Open()
+        {
+            // The second waits for what the first is reading.
+            if (++opened == 1)
+            {
+                second.Start();
+                SpinWait.SpinUntil(() => second.ThreadState.HasFlag(ThreadState.WaitSleepJoin), TimeSpan.FromSeconds(10));
+            }
+
+            return PdfFileSource.FromMemory(bytes);
+        }
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.IO.Enumeration;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Fonts.WebFonts;
 using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Fonts.Registry;
@@ -11,7 +12,10 @@ namespace AdCodicem.Pdf.Fonts.Registry;
 /// cost to read (<see cref="PdfFontProgram.Cost"/>) is held to <see cref="PdfReaderLimits.MaxFontLength"/>, each counted
 /// <see cref="LeastPerFace"/> at least.
 /// </remarks>
-internal sealed class FontLoader(PdfFontRegistryOptions options, PdfLimitGuard guard)
+/// <param name="options">The fonts, and what is asked of them.</param>
+/// <param name="guard">The guards they are read under.</param>
+/// <param name="brotli">What decompresses WOFF 2.0, or null for the runtime's own.</param>
+internal sealed class FontLoader(PdfFontRegistryOptions options, PdfLimitGuard guard, BrotliDecompression? brotli = null)
 {
     /// <summary>What a face counts for at least, in bytes: under the default limit, a collection holds 1,024 faces, several times the largest known.</summary>
     internal const int LeastPerFace = 64 * 1024;
@@ -102,24 +106,11 @@ internal sealed class FontLoader(PdfFontRegistryOptions options, PdfLimitGuard g
     {
         var reports = new PdfDiagnostics();
         using var file = open();
-        var font = WebFontSource.Open(file, guard, reports);
+        var font = WebFontSource.Open(file, guard, reports, brotli);
+        Report(name, reports);
 
-        try
-        {
-            Report(name, reports);
-
-            if (font is not null)
-            {
-                LoadFaces(name, font, open, described);
-            }
-        }
-        finally
-        {
-            if (font != file)
-            {
-                font?.Dispose();
-            }
-        }
+        // One decoded is memory alone, with nothing to dispose of.
+        LoadFaces(name, font ?? throw new PdfFontFormatException("The web font is compressed in a way this runtime does not have."), open, described);
     }
 
     private void LoadFaces(string name, PdfFileSource font, Func<PdfFileSource> open, PdfFontOptions described)
@@ -143,6 +134,7 @@ internal sealed class FontLoader(PdfFontRegistryOptions options, PdfLimitGuard g
             var place = count > 1 ? $"{name}, face {face + 1}" : name;
             var reports = new PdfDiagnostics();
             var program = default(PdfFontProgram);
+            var told = default(PdfDiagnosticCode?);
 
             try
             {
@@ -159,22 +151,20 @@ internal sealed class FontLoader(PdfFontRegistryOptions options, PdfLimitGuard g
 
                 read++;
             }
-            catch (PdfFontFormatException exception) when (count > 1 && (read > 0 || face < count - 1))
+            catch (PdfFontFormatException exception) when (read > 0 || face < count - 1)
             {
                 Skip(place, exception);
             }
-            catch (PdfLimitExceededException exception) when (count > 1 && (read > 0 || face < count - 1))
+            catch (PdfLimitExceededException exception) when (read > 0 || face < count - 1)
             {
-                // The program may have told of it before it gave up.
-                if (!reports.Any(report => report.Code == exception.Code))
-                {
-                    Diagnostics.ReachLimit(exception.Code, $"{place}: {exception.Message}", -1);
-                }
+                // The program told that it reads on within the bound, before it found nothing of the face there.
+                told = exception.Code;
+                Diagnostics.ReachLimit(exception.Code, $"{place}: {exception.Message}", -1);
             }
 
             left -= Math.Max(program?.Cost ?? 0, LeastPerFace);
 
-            Report(place, reports);
+            Report(place, reports.Where(report => report.Code != told));
         }
 
         if (!isDrawn)
@@ -212,7 +202,7 @@ internal sealed class FontLoader(PdfFontRegistryOptions options, PdfLimitGuard g
         Diagnostics.RecordWarning(PdfDiagnosticCode.FontRegistryFileSkipped, $"{name}: {exception.Message} It is left out.");
 
     /// <summary>Moves what was noticed of one font to the registry's, under its name.</summary>
-    private void Report(string name, PdfDiagnostics reports)
+    private void Report(string name, IEnumerable<PdfDiagnostic> reports)
     {
         foreach (var report in reports)
         {

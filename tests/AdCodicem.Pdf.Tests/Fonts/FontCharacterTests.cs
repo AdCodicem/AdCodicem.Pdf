@@ -22,6 +22,40 @@ public class FontCharacterTests
     }
 
     [Fact]
+    public void A_run_of_a_font_of_symbols_within_another_adds_nothing()
+    {
+        var (program, _) = Open(Sound().With("cmap", Cmap((3, 0, Groups(13, null, (0, 0x1000, 1), (0xF000, 0xF010, 1), (0xF100, 0xF100, 1))))).ToArray());
+
+        program.ReadCoverage().Ranges.Should().Equal(new PdfCodePointRange(0, 0x1000), new PdfCodePointRange(0xF000, 0xF010), new PdfCodePointRange(0xF100, 0xF100));
+        program.GlyphOf(0x1001).Should().Be(0);
+    }
+
+    [Fact]
+    public void A_code_past_a_byte_is_no_sign_of_a_font_of_symbols()
+    {
+        var (program, _) = Open(Sound().With("cmap", Cmap((3, 0, Groups(13, null, (0xF0FF, 0xF100, 1))))).ToArray());
+
+        program.GlyphOf(0xFF).Should().Be(1);
+        program.GlyphOf(0x100).Should().Be(0);
+    }
+
+    [Fact]
+    public void What_a_map_costs_counts_its_runs_those_it_keeps_and_its_codes()
+    {
+        // 1,000 runs of two codes, none next to another.
+        var file = Sound().With("cmap", Cmap((3, 10, Groups(13, null, [.. Enumerable.Range(0, 1_000).Select(i => (4L * i, (4L * i) + 1, 1L))])))).ToArray();
+        var (program, _) = Open(file);
+        var before = program.Cost;
+
+        _ = program.GlyphOf('A');
+        var mapped = program.Cost;
+        mapped.Should().BeInRange(before + (1_000 * (12 + 32)), before + (1_000 * (12 + 32)) + 100);
+
+        _ = program.ReadCoverage();
+        program.Cost.Should().Be(mapped + 2_000 + (1_000 * 32));
+    }
+
+    [Fact]
     public void A_mac_os_font_covers_what_its_one_byte_codes_stand_for_and_no_other()
     {
         var (program, _) = Open(Sound().With("cmap", Cmap((1, 0, Groups(13, null, (0x41, 0x42, 1), (0x8E, 0x8E, 1), (0x100, 0x10FFFF, 1))))).ToArray());

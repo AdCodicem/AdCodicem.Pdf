@@ -44,7 +44,7 @@ public sealed class PdfFontRegistry : IPdfFontRegistry
     /// <summary>Builds a registry with the options <paramref name="configure"/> builds, reading each font.</summary>
     /// <param name="configure">Adds the fonts, from <see cref="PdfFontRegistryOptions.Default"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
-    /// <exception cref="PdfFontFormatException">A file or bytes given as a font hold none the library reads.</exception>
+    /// <exception cref="PdfFontFormatException">A file or bytes given as a font hold none the library draws.</exception>
     /// <exception cref="PdfLimitExceededException">A web font given is longer than <see cref="Documents.PdfReaderLimits.MaxFontLength"/>, or decodes to more.</exception>
     /// <exception cref="IOException">A file or a folder cannot be read.</exception>
     /// <exception cref="UnauthorizedAccessException">The application may not read a file or a folder.</exception>

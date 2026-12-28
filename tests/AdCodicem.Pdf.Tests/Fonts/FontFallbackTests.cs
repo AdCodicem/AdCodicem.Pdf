@@ -86,6 +86,49 @@ public class FontFallbackTests
     }
 
     [Fact]
+    public void A_bracket_the_script_before_it_shares_stays_with_that_script()
+    {
+        var registry = new PdfFontRegistry(options => options
+            .AddFont(FaceFile.Of("Korean", "한「").ToArray())
+            .AddFont(FaceFile.Of("Letters", "日").ToArray())
+            .AddFont(FaceFile.Of("Brackets", "「").ToArray())
+            .UseForScript(PdfScript.Han, (PdfFontFamily)"Letters", (PdfFontFamily)"Brackets"));
+
+        Runs(registry, "日「한", "Letters").Should().Equal(("日", "Letters"), ("「", "Brackets"), ("한", "Korean"));
+    }
+
+    [Fact]
+    public void A_family_is_fallen_back_on_in_the_place_of_the_first_font_that_is_its_own()
+    {
+        // The first font answers to the last's name as well, in French.
+        var registry = new PdfFontRegistry(options => options
+            .AddFont(FaceFile.Of("One", "a", selection: 0x20, style: 1).With("name", FontFile.Name((3, 1, 0x409, 1, "One"), (3, 1, 0x40C, 1, "Three"))).ToArray())
+            .AddFont(FaceFile.Of("Two", "ж").ToArray())
+            .AddFont(FaceFile.Of("Three", "ж").ToArray()));
+
+        registry.Faces[0].FamilyNames.Should().Equal((PdfFontFamily)"One", (PdfFontFamily)"Three");
+        Runs(registry, "ж", "One").Should().Equal(("ж", "Two"));
+    }
+
+    [Fact]
+    public void A_letter_found_alone_says_nothing_of_it_with_a_mark()
+    {
+        var registry = RegistryOf(("Asked", "a"), ("Letters", "ж"), ("Marked", "ж\u0301"));
+
+        Runs(registry, "жж\u0301", "Asked").Should().Equal(("ж", "Letters"), ("ж\u0301", "Marked"));
+    }
+
+    [Fact]
+    public void Brackets_without_number_are_read_past_once()
+    {
+        // Read past again for each, a million of them would take hours.
+        var registry = RegistryOf(("Latin", "a"), ("Han", "「日"));
+        var brackets = new string('「', 1_000_000);
+
+        Runs(registry, "a" + brackets + "日", "Latin").Should().Equal(("a", "Latin"), (brackets + "日", "Han"));
+    }
+
+    [Fact]
     public void A_sign_that_opens_a_text_goes_with_the_letters_after_it()
     {
         var registry = RegistryOf(("Latin", "a1"), ("Han", "「日」"), ("Hangul", "「한」"));
