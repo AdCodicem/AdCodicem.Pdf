@@ -7,6 +7,26 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-28 — M08: documents generated with the standard 14 fonts, subsets, and `adpdf fonts`
+
+- **Generation** ([#1243]): a page is written as the next is added. What a text leaves over is a view of the text given, not a
+  string: copied for each page, a long text cost the square of its length. What a letter and its accent make is a table, not
+  `String.Normalize`, whose answer depends on the host's globalization data, so that the same text gives the same bytes anywhere.
+- **Text in what several pages repeat, and the document's language** ([#1272]), the maintainer's choices: `AddForm` takes a box and a
+  lambda, given the `IPdfCanvas` a page is as well. A text always carries the language its style gives, even the document's, since
+  its page may be merged into a document of another. The interface's name is still to be confirmed.
+- **Subsets** ([#1244], [#1245]), which nothing uses yet: a glyph has a number for each text it stands for, so that a code maps back to
+  one text. The tag comes from the program written, where the milestone file took it from the face's name and its glyphs, which would
+  give one tag to two programs that number them otherwise. fontTools and FreeType draw each glyph as the source's, and the OpenType
+  Sanitizer accepts them, on the test fonts and on the corpus's embedded programs, one listed exception apart.
+- **`adpdf fonts`** ([#1250]): `pdffonts`' columns, and what our parser makes of each program. Its walk stays internal until M15's
+  inventory needs it. Six documents of the corpus differ from `pdffonts`, each listed with its reason.
+- **Hand-made fonts took the most work**: the reviews of the subsets and of `adpdf fonts` found, round after round, small CFF fonts
+  that held the reader for minutes. What the programs of a document cost to read counts against `MaxContentCheckLength` now; the worst
+  file known takes some thirty seconds, as documented.
+- **Filed**: [#1267], under M08 and paid with the embedding, FreeType does not hint a subset of one or two glyphs as it does its
+  source; [#1269], under M23, a glyph a hand-made font loses without a report.
+
 ## 2026-12-28 — M08: web fonts, and a memory test that depended on its neighbors
 
 - **WOFF 1.0 and WOFF 2.0** ([#1248]) are decoded whole in memory, under `MaxFontLength`, then read as any font; one that is longer, or
@@ -7191,3 +7211,10 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1262]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1262
 [#1265]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1265
 [#1266]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1266
+[#1243]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1243
+[#1244]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1244
+[#1245]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1245
+[#1250]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1250
+[#1267]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1267
+[#1269]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1269
+[#1272]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1272
