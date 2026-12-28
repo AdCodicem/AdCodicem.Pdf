@@ -81,6 +81,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.ImagePieces => limits.MaxImagePieces,
         PdfLimit.SplitCatalog => limits.MaxSplitCatalogEntries,
         PdfLimit.ResourceSearch => limits.MaxResourceSearchMemory,
+        PdfLimit.FontLength => limits.MaxFontLength,
         _ => limits.MaxTrailerLength,
     };
 
@@ -205,6 +206,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.ImagePieces => PdfDiagnosticCode.LimitImagePieces,
         PdfLimit.SplitCatalog => PdfDiagnosticCode.LimitSplitCatalog,
         PdfLimit.ResourceSearch => PdfDiagnosticCode.LimitResourceSearch,
+        PdfLimit.FontLength => PdfDiagnosticCode.LimitFontLength,
         _ => PdfDiagnosticCode.LimitTrailer,
     };
 
@@ -230,6 +232,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.ImagePieces => nameof(PdfReaderLimits.MaxImagePieces),
         PdfLimit.SplitCatalog => nameof(PdfReaderLimits.MaxSplitCatalogEntries),
         PdfLimit.ResourceSearch => nameof(PdfReaderLimits.MaxResourceSearchMemory),
+        PdfLimit.FontLength => nameof(PdfReaderLimits.MaxFontLength),
         _ => nameof(PdfReaderLimits.MaxTrailerLength),
     };
 

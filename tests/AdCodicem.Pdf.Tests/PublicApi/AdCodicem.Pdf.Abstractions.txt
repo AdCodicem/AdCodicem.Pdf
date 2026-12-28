@@ -37,6 +37,14 @@ namespace AdCodicem.Pdf.Diagnostics
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FilterUnsupported;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramChecksumMismatch;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramTableMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramTableTruncated;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramUnsupported;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode HeaderMissing;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitContentCheck;
@@ -44,6 +52,8 @@ namespace AdCodicem.Pdf.Diagnostics
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitDecodedStream;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitFilterChain;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitFontLength;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitImagePieces;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -267,6 +277,11 @@ namespace AdCodicem.Pdf.Diagnostics
     {
         public PdfException(string message) { }
         public PdfException(string message, System.Exception innerException) { }
+    }
+    public sealed class PdfFontFormatException : AdCodicem.Pdf.Diagnostics.PdfException
+    {
+        public PdfFontFormatException(string message) { }
+        public PdfFontFormatException(string message, System.Exception innerException) { }
     }
     public sealed class PdfFormatException : AdCodicem.Pdf.Diagnostics.PdfException
     {
@@ -2121,6 +2136,7 @@ namespace AdCodicem.Pdf.Documents
         public int MaxContentCheckLength { get; init; }
         public int MaxDecodedStreamLength { get; init; }
         public int MaxFilterChainLength { get; init; }
+        public int MaxFontLength { get; init; }
         public int MaxImagePieces { get; init; }
         public int MaxIndexEntries { get; init; }
         public int MaxNestedLoads { get; init; }
@@ -2150,6 +2166,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapContentCheckLength(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapDecodedStreamLength(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapFilterChainLength(int limit) { }
+        public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapFontLength(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapImagePieces(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapIndexEntries(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapNestedLoads(int limit) { }
@@ -2795,6 +2812,277 @@ namespace AdCodicem.Pdf.Documents
         public double? Left { get; }
         public double? Top { get; }
         public double Zoom { get; }
+    }
+}
+namespace AdCodicem.Pdf.Fonts
+{
+    public readonly struct PdfCodePointRange : System.IEquatable<AdCodicem.Pdf.Fonts.PdfCodePointRange>
+    {
+        public PdfCodePointRange(int First, int Last) { }
+        public int First { get; init; }
+        public int Last { get; init; }
+    }
+    public sealed class PdfFontCoverage
+    {
+        public int Count { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfCodePointRange> Ranges { get; }
+        public bool Covers(int codePoint) { }
+    }
+    public enum PdfFontEmbedding
+    {
+        Installable = 0,
+        Editable = 1,
+        PreviewAndPrint = 2,
+        Restricted = 3,
+    }
+    public sealed class PdfFontFace
+    {
+        public int Ascender { get; }
+        public AdCodicem.Pdf.Documents.PdfRectangle BoundingBox { get; }
+        public int? CapHeight { get; }
+        public AdCodicem.Pdf.Fonts.PdfFontCoverage Coverage { get; }
+        public int Descender { get; }
+        public AdCodicem.Pdf.Fonts.PdfFontFamily? Family { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontFamily> FamilyNames { get; }
+        public int GlyphCount { get; }
+        public bool IsMonospaced { get; }
+        public double ItalicAngle { get; }
+        public int LineGap { get; }
+        public AdCodicem.Pdf.Fonts.PdfFontPermissions Permissions { get; }
+        public string? PostScriptName { get; }
+        public AdCodicem.Pdf.Fonts.PdfFontSlope Slope { get; }
+        public int StrikeoutPosition { get; }
+        public int StrikeoutThickness { get; }
+        public string? StyleName { get; }
+        public System.Collections.Generic.IReadOnlyList<string> StyleNames { get; }
+        public int UnderlinePosition { get; }
+        public int UnderlineThickness { get; }
+        public int UnitsPerEm { get; }
+        public AdCodicem.Pdf.Fonts.PdfFontWeight Weight { get; }
+        public AdCodicem.Pdf.Fonts.PdfFontWidth Width { get; }
+        public int? XHeight { get; }
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Comparison=System.StringComparison.OrdinalIgnoreCase, Description="The name of a font family, such as Inter, or a generic family: serif, sans-serif " +
+        "or monospace.", ExplicitConversionFromValue=true)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Fonts.PdfFontFamily.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Fonts.PdfFontFamily.ValueJsonConverter))]
+    public readonly struct PdfFontFamily : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectNormalizer<string>, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Fonts.PdfFontFamily, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Fonts.PdfFontFamily>, System.IEquatable<AdCodicem.Pdf.Fonts.PdfFontFamily>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Fonts.PdfFontFamily>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Fonts.PdfFontFamily>
+    {
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontFamily Monospace;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontFamily SansSerif;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontFamily Serif;
+        public string Value { get; }
+        public static System.Collections.Immutable.ImmutableArray<AdCodicem.Pdf.Fonts.PdfFontFamily> KnownValues { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Fonts.PdfFontFamily other) { }
+        public bool Equals(AdCodicem.Pdf.Fonts.PdfFontFamily other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontFamily Create(string value) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontFamily CreateUnchecked(string value) { }
+        public static string Normalize(string value) { }
+        public static string NormalizeValue(string value) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontFamily Parse(string s) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontFamily Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontFamily Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Fonts.PdfFontFamily result) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Fonts.PdfFontFamily result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Fonts.PdfFontFamily result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Fonts.PdfFontFamily result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Fonts.PdfFontFamily result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Fonts.PdfFontFamily result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Fonts.PdfFontFamily result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in string value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in string value) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontFamily op_Explicit(string value) { }
+        public static bool operator !=(AdCodicem.Pdf.Fonts.PdfFontFamily left, AdCodicem.Pdf.Fonts.PdfFontFamily right) { }
+        public static bool operator <(AdCodicem.Pdf.Fonts.PdfFontFamily left, AdCodicem.Pdf.Fonts.PdfFontFamily right) { }
+        public static bool operator <=(AdCodicem.Pdf.Fonts.PdfFontFamily left, AdCodicem.Pdf.Fonts.PdfFontFamily right) { }
+        public static bool operator ==(AdCodicem.Pdf.Fonts.PdfFontFamily left, AdCodicem.Pdf.Fonts.PdfFontFamily right) { }
+        public static bool operator >(AdCodicem.Pdf.Fonts.PdfFontFamily left, AdCodicem.Pdf.Fonts.PdfFontFamily right) { }
+        public static bool operator >=(AdCodicem.Pdf.Fonts.PdfFontFamily left, AdCodicem.Pdf.Fonts.PdfFontFamily right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Fonts.PdfFontFamily>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Fonts.PdfFontFamily Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Fonts.PdfFontFamily ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Fonts.PdfFontFamily value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Fonts.PdfFontFamily value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
+    }
+    public sealed record PdfFontPermissions : System.IEquatable<AdCodicem.Pdf.Fonts.PdfFontPermissions>
+    {
+        public PdfFontPermissions(AdCodicem.Pdf.Fonts.PdfFontEmbedding Embedding, bool AllowsSubsetting, bool AllowsOutlines) { }
+        public bool AllowsOutlines { get; init; }
+        public bool AllowsSubsetting { get; init; }
+        public AdCodicem.Pdf.Fonts.PdfFontEmbedding Embedding { get; init; }
+    }
+    public enum PdfFontSlope
+    {
+        Upright = 0,
+        Italic = 1,
+        Oblique = 2,
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<int>(Description="A font\'s weight, from 1 to 1000: 400 is regular, 700 bold.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Fonts.PdfFontWeight.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Fonts.PdfFontWeight.ValueJsonConverter))]
+    public readonly struct PdfFontWeight : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectMaximum<int>, AdCodicem.ValueObjects.IValueObjectMinimum<int>, AdCodicem.ValueObjects.IValueObject<int>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Fonts.PdfFontWeight, int>, System.IComparable, System.IComparable<AdCodicem.Pdf.Fonts.PdfFontWeight>, System.IEquatable<AdCodicem.Pdf.Fonts.PdfFontWeight>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Fonts.PdfFontWeight>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Fonts.PdfFontWeight>
+    {
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWeight Black;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWeight Bold;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWeight ExtraBold;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWeight ExtraLight;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWeight Light;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWeight Medium;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWeight Regular;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWeight SemiBold;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWeight Thin;
+        public int Value { get; }
+        public static System.Collections.Immutable.ImmutableArray<AdCodicem.Pdf.Fonts.PdfFontWeight> KnownValues { get; }
+        public static int Maximum { get; }
+        public static int Minimum { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Fonts.PdfFontWeight other) { }
+        public bool Equals(AdCodicem.Pdf.Fonts.PdfFontWeight other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontWeight Create(int value) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontWeight CreateUnchecked(int value) { }
+        public static int Normalize(int value) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontWeight Parse(string s) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontWeight Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontWeight Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(int value, out AdCodicem.Pdf.Fonts.PdfFontWeight result) { }
+        public static bool TryCreate(int value, out AdCodicem.Pdf.Fonts.PdfFontWeight result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Fonts.PdfFontWeight result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Fonts.PdfFontWeight result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Fonts.PdfFontWeight result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Fonts.PdfFontWeight result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Fonts.PdfFontWeight result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in int value) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontWeight op_Explicit(int value) { }
+        public static int op_Implicit(AdCodicem.Pdf.Fonts.PdfFontWeight valueObject) { }
+        public static bool operator !=(AdCodicem.Pdf.Fonts.PdfFontWeight left, AdCodicem.Pdf.Fonts.PdfFontWeight right) { }
+        public static bool operator <(AdCodicem.Pdf.Fonts.PdfFontWeight left, AdCodicem.Pdf.Fonts.PdfFontWeight right) { }
+        public static bool operator <=(AdCodicem.Pdf.Fonts.PdfFontWeight left, AdCodicem.Pdf.Fonts.PdfFontWeight right) { }
+        public static bool operator ==(AdCodicem.Pdf.Fonts.PdfFontWeight left, AdCodicem.Pdf.Fonts.PdfFontWeight right) { }
+        public static bool operator >(AdCodicem.Pdf.Fonts.PdfFontWeight left, AdCodicem.Pdf.Fonts.PdfFontWeight right) { }
+        public static bool operator >=(AdCodicem.Pdf.Fonts.PdfFontWeight left, AdCodicem.Pdf.Fonts.PdfFontWeight right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Fonts.PdfFontWeight>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Fonts.PdfFontWeight Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Fonts.PdfFontWeight ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Fonts.PdfFontWeight value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Fonts.PdfFontWeight value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<double>(Description="A font\'s width, as a percentage of its family\'s normal width.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Fonts.PdfFontWidth.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Fonts.PdfFontWidth.ValueJsonConverter))]
+    public readonly struct PdfFontWidth : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectValidator<double>, AdCodicem.ValueObjects.IValueObject<double>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Fonts.PdfFontWidth, double>, System.IComparable, System.IComparable<AdCodicem.Pdf.Fonts.PdfFontWidth>, System.IEquatable<AdCodicem.Pdf.Fonts.PdfFontWidth>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Fonts.PdfFontWidth>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Fonts.PdfFontWidth>
+    {
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWidth Condensed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWidth Expanded;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWidth ExtraCondensed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWidth ExtraExpanded;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWidth Normal;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWidth SemiCondensed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWidth SemiExpanded;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWidth UltraCondensed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Fonts.PdfFontWidth UltraExpanded;
+        public double Value { get; }
+        public static System.Collections.Immutable.ImmutableArray<AdCodicem.Pdf.Fonts.PdfFontWidth> KnownValues { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Fonts.PdfFontWidth other) { }
+        public bool Equals(AdCodicem.Pdf.Fonts.PdfFontWidth other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontWidth Create(double value) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontWidth CreateUnchecked(double value) { }
+        public static double Normalize(double value) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontWidth Parse(string s) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontWidth Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontWidth Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(double value, out AdCodicem.Pdf.Fonts.PdfFontWidth result) { }
+        public static bool TryCreate(double value, out AdCodicem.Pdf.Fonts.PdfFontWidth result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Fonts.PdfFontWidth result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Fonts.PdfFontWidth result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Fonts.PdfFontWidth result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Fonts.PdfFontWidth result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Fonts.PdfFontWidth result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in double value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in double value) { }
+        public static AdCodicem.Pdf.Fonts.PdfFontWidth op_Explicit(double value) { }
+        public static double op_Implicit(AdCodicem.Pdf.Fonts.PdfFontWidth valueObject) { }
+        public static bool operator !=(AdCodicem.Pdf.Fonts.PdfFontWidth left, AdCodicem.Pdf.Fonts.PdfFontWidth right) { }
+        public static bool operator <(AdCodicem.Pdf.Fonts.PdfFontWidth left, AdCodicem.Pdf.Fonts.PdfFontWidth right) { }
+        public static bool operator <=(AdCodicem.Pdf.Fonts.PdfFontWidth left, AdCodicem.Pdf.Fonts.PdfFontWidth right) { }
+        public static bool operator ==(AdCodicem.Pdf.Fonts.PdfFontWidth left, AdCodicem.Pdf.Fonts.PdfFontWidth right) { }
+        public static bool operator >(AdCodicem.Pdf.Fonts.PdfFontWidth left, AdCodicem.Pdf.Fonts.PdfFontWidth right) { }
+        public static bool operator >=(AdCodicem.Pdf.Fonts.PdfFontWidth left, AdCodicem.Pdf.Fonts.PdfFontWidth right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Fonts.PdfFontWidth>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Fonts.PdfFontWidth Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Fonts.PdfFontWidth ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Fonts.PdfFontWidth value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Fonts.PdfFontWidth value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
     }
 }
 namespace AdCodicem.Pdf.IO
@@ -4042,6 +4330,20 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfZoomView.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfZoomView.op_Equality(AdCodicem.Pdf.Documents.PdfZoomView left, AdCodicem.Pdf.Documents.PdfZoomView right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfZoomView.op_Inequality(AdCodicem.Pdf.Documents.PdfZoomView left, AdCodicem.Pdf.Documents.PdfZoomView right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfCodePointRange.Deconstruct(out System.Int32 First, out System.Int32 Last) : System.Void
+// AdCodicem.Pdf.Fonts.PdfCodePointRange.Equals(AdCodicem.Pdf.Fonts.PdfCodePointRange other) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfCodePointRange.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfCodePointRange.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Fonts.PdfCodePointRange.ToString() : System.String
+// AdCodicem.Pdf.Fonts.PdfCodePointRange.op_Equality(AdCodicem.Pdf.Fonts.PdfCodePointRange left, AdCodicem.Pdf.Fonts.PdfCodePointRange right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfCodePointRange.op_Inequality(AdCodicem.Pdf.Fonts.PdfCodePointRange left, AdCodicem.Pdf.Fonts.PdfCodePointRange right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontPermissions.Deconstruct(out AdCodicem.Pdf.Fonts.PdfFontEmbedding Embedding, out System.Boolean AllowsSubsetting, out System.Boolean AllowsOutlines) : System.Void
+// AdCodicem.Pdf.Fonts.PdfFontPermissions.Equals(AdCodicem.Pdf.Fonts.PdfFontPermissions other) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontPermissions.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontPermissions.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Fonts.PdfFontPermissions.ToString() : System.String
+// AdCodicem.Pdf.Fonts.PdfFontPermissions.op_Equality(AdCodicem.Pdf.Fonts.PdfFontPermissions left, AdCodicem.Pdf.Fonts.PdfFontPermissions right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontPermissions.op_Inequality(AdCodicem.Pdf.Fonts.PdfFontPermissions left, AdCodicem.Pdf.Fonts.PdfFontPermissions right) : System.Boolean
 // AdCodicem.Pdf.Objects.PdfObjectId.Deconstruct(out System.Int32 Number, out System.Int32 Generation) : System.Void
 // AdCodicem.Pdf.Objects.PdfObjectId.Equals(AdCodicem.Pdf.Objects.PdfObjectId other) : System.Boolean
 // AdCodicem.Pdf.Objects.PdfObjectId.Equals(System.Object obj) : System.Boolean

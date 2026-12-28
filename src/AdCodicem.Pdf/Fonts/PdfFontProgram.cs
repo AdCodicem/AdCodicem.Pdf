@@ -1,0 +1,735 @@
+using System.Globalization;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+
+namespace AdCodicem.Pdf.Fonts;
+
+/// <summary>
+/// One face of an sfnt font — TrueType or OpenType, alone or in a collection —, read from a source where it lies: its directory and
+/// its metrics when it is opened, its advances and its character maps on first use, no other table.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Everything in it is hostile. What is wrong with a font is reported under a <c>font-program.*</c> code and what can be read is
+/// read; only a source that holds no font at all throws, and a face whose first twelve bytes the guard leaves out. A program serves one thread at a time, and leaves its source open.
+/// </para>
+/// <para>
+/// A report has no position: a font's offsets count from its own start, not the document's, and are in the message.
+/// </para>
+/// </remarks>
+internal sealed class PdfFontProgram
+{
+    /// <summary>What a face without a sound <c>head</c> table is measured in, as PDF's own glyph space is.</summary>
+    private const int DefaultUnitsPerEm = 1000;
+
+    /// <summary>The longest <c>hmtx</c> that says something: an advance and a bearing for each of the 65,535 glyphs a font may have.</summary>
+    private const int MaxMetricsLength = 4 * 65_535;
+
+    /// <summary>The longest <c>name</c> table that says something: 65,535 records, and what 16-bit offsets and lengths reach past them.</summary>
+    private const int MaxNamesLength = 6 + (12 * 65_535) + (3 * 65_536);
+
+    /// <summary>More than the longest of the tables of a few numbers: a longer one is no such table, and is read this far.</summary>
+    private const int MaxHeaderLength = 1024;
+
+    private readonly PdfFileSource _source;
+    private readonly PdfDiagnostics _diagnostics;
+    private readonly PdfLimitGuard _guard;
+
+    /// <summary>How much of the source is read: <see cref="PdfReaderLimits.MaxFontLength"/> at most.</summary>
+    private readonly long _length;
+
+    private readonly FontTableRecord[] _tables;
+    private readonly int _metricCount;
+    private readonly PdfRectangle _boundingBox;
+    private readonly bool _isBold;
+    private readonly bool _isItalic;
+    private readonly (int Ascender, int Descender, int LineGap) _line;
+    private bool _limitReported;
+    private bool _checksumReported;
+
+    private ReadOnlyMemory<byte>? _metrics;
+    private ReadOnlyMemory<byte>? _cmap;
+    private FontCharacterMap? _characters;
+    private FontVariationMap? _variations;
+    private bool _isMacRoman;
+    private bool _isMapped;
+
+    private PdfFontProgram(PdfFileSource source, PdfLimitGuard guard, PdfDiagnostics diagnostics, long offset)
+    {
+        _source = source;
+        _guard = guard;
+        _diagnostics = diagnostics;
+        _length = Math.Min(source.Length, guard.Bound(PdfLimit.FontLength));
+
+        if (source.Length > _length)
+        {
+            ReachLength();
+        }
+
+        if (offset + 12 > _length && offset + 12 <= source.Length)
+        {
+            throw guard.Refusal(PdfLimit.FontLength, $"The face does not start within the first {PdfLimitGuard.FormatLength(guard.Bound(PdfLimit.FontLength))} of its source.");
+        }
+
+        var header = Read(offset, 12).Span;
+        Version = header.UInt32At(0);
+
+        if (Version is not (FontTag.TrueType or FontTag.TrueType2 or FontTag.AppleTrueType or FontTag.Type1 or FontTag.OpenType))
+        {
+            throw new PdfFontFormatException($"The source holds no TrueType or OpenType font: it starts with 0x{Version.ToString("X8", CultureInfo.InvariantCulture)}.");
+        }
+
+        _tables = ReadDirectory(offset, header.UInt16At(4));
+
+        var head = LoadTable(FontTag.Head, MaxHeaderLength, least: 54).Span;
+        var unitsPerEm = head.UInt16At(18);
+        UnitsPerEm = unitsPerEm > 0 ? unitsPerEm : DefaultUnitsPerEm;
+        _boundingBox = new PdfRectangle(head.Int16At(36), head.Int16At(38), head.Int16At(40), head.Int16At(42));
+        _isBold = (head.UInt16At(44) & 1) != 0;
+        _isItalic = (head.UInt16At(44) & 2) != 0;
+        HasLongOffsets = head.Int16At(50) != 0;
+
+        if (unitsPerEm == 0 && !head.IsEmpty)
+        {
+            WarnOf(head.Length >= 20, PdfDiagnosticCode.FontProgramTableTruncated, $"The font's head table gives no units per em; {DefaultUnitsPerEm} are taken.");
+        }
+
+        var hhea = LoadTable(FontTag.Hhea, MaxHeaderLength, least: 36).Span;
+        _line = (hhea.Int16At(4), hhea.Int16At(6), hhea.Int16At(8));
+        _metricCount = hhea.UInt16At(34);
+
+        var maxp = LoadTable(FontTag.Maxp, MaxHeaderLength, least: 6).Span;
+        GlyphCount = maxp.IsEmpty ? CountGlyphs() : maxp.UInt16At(4);
+
+        ReportOutlines();
+    }
+
+    /// <summary>Gets the font's first four bytes, which say what its outlines are.</summary>
+    public uint Version { get; }
+
+    /// <summary>Gets how many units the size the face is set at holds.</summary>
+    public int UnitsPerEm { get; }
+
+    /// <summary>Gets how many glyphs the font says it holds; where it does not, how many its other tables have room for.</summary>
+    public int GlyphCount { get; }
+
+    /// <summary>Gets whether <c>loca</c> gives offsets of 32 bits, rather than halves of offsets on 16.</summary>
+    public bool HasLongOffsets { get; }
+
+    /// <summary>Gets the font's table directory, each tag once.</summary>
+    public ReadOnlySpan<FontTableRecord> Tables => _tables;
+
+    /// <summary>Gives how many faces <paramref name="source"/> holds: those a collection lists, as far as the source goes, and one otherwise.</summary>
+    public static int CountFaces(PdfFileSource source)
+    {
+        Span<byte> buffer = stackalloc byte[12];
+        var header = ReadUpTo(source, 0, buffer);
+        return header.UInt32At(0) == FontTag.Collection ? (int)Math.Min(header.UInt32At(8), Math.Clamp((source.Length - 12) / 4, 0, int.MaxValue)) : 1;
+    }
+
+    /// <summary>Opens the face at <paramref name="face"/>, from 0, of <paramref name="source"/>, which stays the caller's and open while the program is used.</summary>
+    /// <param name="source">The font's bytes.</param>
+    /// <param name="guard">The guards the font is read under.</param>
+    /// <param name="diagnostics">Where what is wrong with the font is reported, then and as it is used.</param>
+    /// <param name="face">Which face of a collection; 0 for a font alone.</param>
+    /// <exception cref="PdfFontFormatException">The source holds no font the library reads, or no such face.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The source is longer than <see cref="PdfReaderLimits.MaxFontLength"/>, and the guards throw or the face's first twelve bytes are not within it.
+    /// </exception>
+    public static PdfFontProgram Open(PdfFileSource source, PdfLimitGuard guard, PdfDiagnostics diagnostics, int face = 0)
+    {
+        if ((uint)face >= (uint)CountFaces(source))
+        {
+            throw new PdfFontFormatException(string.Create(CultureInfo.InvariantCulture, $"The source holds no face {face}."));
+        }
+
+        Span<byte> buffer = stackalloc byte[4];
+        var offset = ReadUpTo(source, 0, buffer).UInt32At(0) == FontTag.Collection ? ReadUpTo(source, 12 + (4L * face), buffer).UInt32At(0) : 0;
+        return new PdfFontProgram(source, guard, diagnostics, offset);
+    }
+
+    /// <summary>Tells whether the directory lists a table, whatever the font holds of it.</summary>
+    public bool HasTable(uint tag) => IndexOf(tag) >= 0;
+
+    /// <summary>Gives the advance of <paramref name="glyph"/>, in units of the face, as <c>hmtx</c> has it; 0 for a glyph the font lacks.</summary>
+    public int AdvanceOf(int glyph)
+    {
+        var metrics = (_metrics ??= LoadMetrics()).Span;
+
+        // Glyphs past those the table gives an advance have the last one's: a monospaced font gives one for all.
+        return (uint)glyph < (uint)GlyphCount && _metricCount > 0 ? metrics.UInt16At(4L * Math.Min(glyph, _metricCount - 1)) : 0;
+    }
+
+    /// <summary>Gives the glyph <paramref name="codePoint"/> is drawn with; 0, <c>.notdef</c>, where the font has none.</summary>
+    public int GlyphOf(int codePoint)
+    {
+        LoadCharacters();
+        var code = _isMacRoman ? MacRoman.CodeOf(codePoint) : codePoint;
+        var glyph = _characters?.GlyphOf(code) ?? 0;
+        return glyph < GlyphCount ? glyph : 0;
+    }
+
+    /// <summary>
+    /// Gives the glyph <paramref name="codePoint"/> is drawn with before <paramref name="selector"/>, a variation selector; 0 where the
+    /// font does not know the pair.
+    /// </summary>
+    public int GlyphOf(int codePoint, int selector)
+    {
+        LoadCharacters();
+
+        if (_variations is null || !_variations.TryFind(codePoint, selector, out var glyph))
+        {
+            return 0;
+        }
+
+        return glyph == 0 ? GlyphOf(codePoint) : glyph < GlyphCount ? glyph : 0;
+    }
+
+    /// <summary>
+    /// Reads the subtable of <c>cmap</c> its directory lists at <paramref name="index"/>, whatever its encoding; null past the last, for
+    /// a format of another kind, or for one the library does not read.
+    /// </summary>
+    public FontCharacterMap? ReadCharacterMap(int index, out int platform, out int encoding, out int format)
+    {
+        var cmap = _cmap ??= LoadCharacterMaps();
+        var record = 4 + (8L * index);
+        var isListed = index < cmap.Span.UInt16At(2) && cmap.Span.Holds(record, 8);
+        var offset = cmap.Span.UInt32At(record + 4);
+        (platform, encoding, format) = isListed ? (cmap.Span.UInt16At(record), cmap.Span.UInt16At(record + 2), cmap.Span.UInt16At(offset)) : (-1, -1, -1);
+        return isListed ? FontCharacterMap.Read(cmap, offset) : null;
+    }
+
+    /// <summary>Reads what the face states of itself, its names, its style and its coverage: a value that holds nothing of the program.</summary>
+    public PdfFontFace ReadFace()
+    {
+        var os2 = LoadTable(FontTag.Os2, MaxHeaderLength).Span;
+        var post = LoadTable(FontTag.Post, MaxHeaderLength).Span;
+        var nameTable = LoadTable(FontTag.Name, MaxNamesLength).Span;
+        var names = FontNames.Read(nameTable);
+
+        if (names.IsTruncated && !nameTable.IsEmpty)
+        {
+            WarnUnlessCut(
+                PdfDiagnosticCode.FontProgramTableTruncated,
+                "The font's name table ends before the names it lists do, or gives more text than the names of a font are; those before are read.");
+        }
+
+        var weight = os2.UInt16At(4);
+        var width = os2.UInt16At(6);
+        var selection = os2.UInt16At(62);
+        var line = LineOf(os2, selection);
+        var hasHeights = os2.UInt16At(0) >= 2;
+
+        return new PdfFontFace(
+            PdfFontWeight.TryCreate(weight, out var stated) ? stated : _isBold ? PdfFontWeight.Bold : PdfFontWeight.Regular,
+            WidthOf(width),
+            PermissionsOf(os2.UInt16At(8)),
+            ReadCoverage())
+        {
+            Family = names.Families.Count > 0 ? names.Families[0] : null,
+            FamilyNames = names.Families,
+            StyleName = names.Styles.Count > 0 ? names.Styles[0] : null,
+            StyleNames = names.Styles,
+            PostScriptName = names.PostScriptName,
+            Slope = (selection & 0x200) != 0 ? PdfFontSlope.Oblique
+                : (selection & 1) != 0 || _isItalic ? PdfFontSlope.Italic
+                : PdfFontSlope.Upright,
+            UnitsPerEm = UnitsPerEm,
+            GlyphCount = GlyphCount,
+            Ascender = line.Ascender,
+            Descender = line.Descender,
+            LineGap = line.LineGap,
+            XHeight = hasHeights && os2.Int16At(86) > 0 ? os2.Int16At(86) : null,
+            CapHeight = hasHeights && os2.Int16At(88) > 0 ? os2.Int16At(88) : null,
+            UnderlinePosition = post.Int16At(8),
+            UnderlineThickness = post.Int16At(10),
+            StrikeoutPosition = os2.Int16At(28),
+            StrikeoutThickness = os2.Int16At(26),
+            ItalicAngle = (int)post.UInt32At(4) / 65536.0,
+            IsMonospaced = post.UInt32At(12) != 0,
+            BoundingBox = _boundingBox,
+        };
+    }
+
+    /// <summary>Reads the characters the font has a glyph for.</summary>
+    public PdfFontCoverage ReadCoverage()
+    {
+        LoadCharacters();
+
+        if (_characters is null)
+        {
+            return new PdfFontCoverage([]);
+        }
+
+        if (!_isMacRoman)
+        {
+            return new PdfFontCoverage([.. _characters.MappedTo(GlyphCount)]);
+        }
+
+        // The encoding's codes, in the order of the characters they stand for.
+        var characters = new List<int>();
+
+        foreach (var range in _characters.MappedTo(GlyphCount))
+        {
+            for (var code = range.First; code <= Math.Min(range.Last, byte.MaxValue); code++)
+            {
+                characters.Add(MacRoman.CharacterOf((byte)code));
+            }
+        }
+
+        characters.Sort();
+        var ranges = new List<PdfCodePointRange>();
+
+        foreach (var character in characters)
+        {
+            if (ranges.Count > 0 && ranges[^1].Last == character - 1)
+            {
+                ranges[^1] = ranges[^1] with { Last = character };
+            }
+            else
+            {
+                ranges.Add(new PdfCodePointRange(character, character));
+            }
+        }
+
+        return new PdfFontCoverage([.. ranges]);
+    }
+
+    /// <summary>
+    /// Reads the table of <paramref name="tag"/> whole, or as far as <paramref name="most"/> bytes, the source's end or the guard lets it:
+    /// a view of the source's memory where it is held in memory. Empty for a table the font lacks.
+    /// </summary>
+    /// <param name="tag">The table.</param>
+    /// <param name="most">The most bytes read.</param>
+    /// <param name="least">How many bytes a sound one holds, whose absence is reported; 0 for a table a font may lack.</param>
+    internal ReadOnlyMemory<byte> LoadTable(uint tag, int most = int.MaxValue, int least = 0)
+    {
+        var index = IndexOf(tag);
+
+        if (index < 0)
+        {
+            if (least > 0)
+            {
+                WarnUnlessCut(PdfDiagnosticCode.FontProgramTableMissing, $"The font has no {FontTag.TextOf(tag)} table.");
+            }
+
+            return default;
+        }
+
+        var record = _tables[index];
+        var wanted = (int)Math.Min(record.Length, most);
+        var table = Read(record.Offset, wanted);
+
+        if (table.Length < wanted)
+        {
+            // What the guard left unread is the guard's, not the font's.
+            if (_length < _source.Length && record.Offset + (long)record.Length <= _source.Length)
+            {
+                ReachLength();
+            }
+            else
+            {
+                Warn(PdfDiagnosticCode.FontProgramTableTruncated, string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The font's {FontTag.TextOf(tag)} table, {record.Length} bytes at {record.Offset}, runs past the font's end; the {table.Length} bytes there are read."));
+            }
+        }
+        else if (wanted < least)
+        {
+            Warn(PdfDiagnosticCode.FontProgramTableTruncated, string.Create(
+                CultureInfo.InvariantCulture, $"The font's {FontTag.TextOf(tag)} table holds {wanted} bytes of the {least} it needs; the numbers it lacks read as 0."));
+        }
+        else if (!_checksumReported && wanted == record.Length && SumOf(tag, table.Span) != record.CheckSum)
+        {
+            // Once a font: a producer that writes one table's checksum wrong writes most of them so.
+            _checksumReported = true;
+            _diagnostics.Record(
+                PdfDiagnosticSeverity.Information,
+                PdfDiagnosticCode.FontProgramChecksumMismatch,
+                $"The font's {FontTag.TextOf(tag)} table does not have the checksum the font gives it; it is read as it is, and so is any other.");
+        }
+
+        return table;
+    }
+
+    /// <summary>Sums the 32-bit words of <paramref name="table"/>, zeros after its last byte, the adjustment <c>head</c> holds left out.</summary>
+    internal static uint SumOf(uint tag, ReadOnlySpan<byte> table)
+    {
+        var sum = 0u;
+
+        for (var at = 0; at < table.Length; at += 4)
+        {
+            if (tag != FontTag.Head || at != 8)
+            {
+                sum += at + 4 <= table.Length ? table.UInt32At(at) : LastWord(table[at..]);
+            }
+        }
+
+        return sum;
+
+        static uint LastWord(ReadOnlySpan<byte> rest)
+        {
+            Span<byte> word = stackalloc byte[4];
+            word.Clear();
+            rest.CopyTo(word);
+            return ((ReadOnlySpan<byte>)word).UInt32At(0);
+        }
+    }
+
+    private static PdfFontWidth WidthOf(int value) => value switch
+    {
+        1 => PdfFontWidth.UltraCondensed,
+        2 => PdfFontWidth.ExtraCondensed,
+        3 => PdfFontWidth.Condensed,
+        4 => PdfFontWidth.SemiCondensed,
+        6 => PdfFontWidth.SemiExpanded,
+        7 => PdfFontWidth.Expanded,
+        8 => PdfFontWidth.ExtraExpanded,
+        9 => PdfFontWidth.UltraExpanded,
+        _ => PdfFontWidth.Normal,
+    };
+
+    /// <summary>Reads <c>fsType</c>: where an old font sets several of the bits of its license, the least restrictive holds, as OpenType says.</summary>
+    private static PdfFontPermissions PermissionsOf(int type) => new(
+        (type & 0x8) != 0 ? PdfFontEmbedding.Editable
+            : (type & 0x4) != 0 ? PdfFontEmbedding.PreviewAndPrint
+            : (type & 0x2) != 0 ? PdfFontEmbedding.Restricted
+            : PdfFontEmbedding.Installable,
+        AllowsSubsetting: (type & 0x100) == 0,
+        AllowsOutlines: (type & 0x200) == 0);
+
+    /// <summary>
+    /// Gives a line's ascent, descent and gap: <c>hhea</c>'s, or the typographic ones of <c>OS/2</c> where the font asks for them; where the one
+    /// asked for is all zeros, the next that is not.
+    /// </summary>
+    private (int Ascender, int Descender, int LineGap) LineOf(ReadOnlySpan<byte> os2, int selection)
+    {
+        const int UseTypographicMetrics = 0x80;
+        var typographic = (os2.Int16At(68), os2.Int16At(70), os2.Int16At(72));
+
+        if ((selection & UseTypographicMetrics) != 0 && typographic is not (0, 0, _))
+        {
+            return typographic;
+        }
+
+        return _line is not (0, 0, _) ? _line
+            : typographic is not (0, 0, _) ? typographic
+            : (os2.UInt16At(74), -os2.UInt16At(76), 0);
+    }
+
+    private int IndexOf(uint tag)
+    {
+        for (var i = 0; i < _tables.Length; i++)
+        {
+            if (_tables[i].Tag == tag)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private FontTableRecord[] ReadDirectory(long offset, int count)
+    {
+        const int Record = 16;
+        var directory = Read(offset + 12, count * Record).Span;
+        var tables = new List<FontTableRecord>();
+
+        if (directory.Length < count * Record)
+        {
+            WarnUnlessCut(PdfDiagnosticCode.FontProgramTableTruncated, string.Create(
+                CultureInfo.InvariantCulture, $"The font lists {count} tables, and ends after {directory.Length / Record} of them."));
+        }
+
+        for (var at = 0; at + Record <= directory.Length; at += Record)
+        {
+            var record = new FontTableRecord(directory.UInt32At(at), directory.UInt32At(at + 4), directory.UInt32At(at + 8), directory.UInt32At(at + 12));
+
+            // Only the tables the library reads are kept, the first of a tag. An empty one is as good as none, but for glyf: a font whose
+            // glyphs are all blank has it so.
+            if ((record.Length > 0 || record.Tag == FontTag.Glyf) && IsKnown(record.Tag) && !tables.Exists(table => table.Tag == record.Tag))
+            {
+                tables.Add(record);
+            }
+        }
+
+        return [.. tables];
+    }
+
+    /// <summary>Tells whether the library reads, or tells the presence of, a table: what bounds the directory it keeps, whatever a font lists.</summary>
+    private static bool IsKnown(uint tag) => tag is FontTag.Cff or FontTag.Cff2 or FontTag.Cmap or FontTag.Fvar or FontTag.Glyf or FontTag.Head or FontTag.Hhea
+        or FontTag.Hmtx or FontTag.Loca or FontTag.Maxp or FontTag.Name or FontTag.Os2 or FontTag.Post;
+
+    /// <summary>Says which of the font's outlines the library does not draw as the font has them.</summary>
+    private void ReportOutlines()
+    {
+        if (HasTable(FontTag.Fvar))
+        {
+            Warn(PdfDiagnosticCode.FontProgramUnsupported, "The font is variable; it is used at its default instance.");
+        }
+
+        // An empty glyf is a font of blank glyphs where loca places them all; a font of bitmaps alone may have one too.
+        if (HasTable(FontTag.Cff) || (IndexOf(FontTag.Glyf) is var glyf and >= 0 && (_tables[glyf].Length > 0 || PlacesEveryGlyph())))
+        {
+            return;
+        }
+
+        WarnUnlessCut(PdfDiagnosticCode.FontProgramUnsupported, HasTable(FontTag.Cff2)
+            ? "The font's outlines are in a CFF2 table, which the library does not read."
+            : "The font has no outlines, in a glyf or a CFF table: bitmaps at most, which the library does not read.");
+    }
+
+    private bool PlacesEveryGlyph() => IndexOf(FontTag.Loca) is var loca and >= 0 && _tables[loca].Length / (HasLongOffsets ? 4 : 2) > GlyphCount;
+
+    /// <summary>Counts the glyphs of a font without <c>maxp</c>: those <c>loca</c> gives a place, or, without one, those <c>hmtx</c> has room for.</summary>
+    private int CountGlyphs()
+    {
+        var offsets = IndexOf(FontTag.Loca);
+
+        if (offsets >= 0)
+        {
+            return (int)Math.Clamp((_tables[offsets].Length / (HasLongOffsets ? 4 : 2)) - 1L, 0, ushort.MaxValue);
+        }
+
+        var metrics = IndexOf(FontTag.Hmtx);
+        return metrics < 0 ? 0 : (int)Math.Min(_tables[metrics].Length / 4, ushort.MaxValue);
+    }
+
+    private ReadOnlyMemory<byte> LoadMetrics()
+    {
+        var metrics = LoadTable(FontTag.Hmtx, MaxMetricsLength, least: 4);
+        var needed = Math.Min(_metricCount, GlyphCount);
+
+        if (_metricCount == 0 && HasTable(FontTag.Hhea))
+        {
+            WarnUnlessCut(PdfDiagnosticCode.FontProgramTableTruncated, "The font's hhea table counts no advance in hmtx; every glyph's reads as 0.");
+        }
+        else if (IndexOf(FontTag.Hmtx) is var index and >= 0 && _tables[index].Length is >= 4 and var held && held < 4 * needed)
+        {
+            Warn(PdfDiagnosticCode.FontProgramTableTruncated, string.Create(
+                CultureInfo.InvariantCulture, $"The font's hmtx table holds {held / 4} of the {needed} advances its hhea table counts; the others read as 0."));
+        }
+
+        return metrics;
+    }
+
+    private ReadOnlyMemory<byte> LoadCharacterMaps() => LoadTable(FontTag.Cmap, least: 4);
+
+    /// <summary>
+    /// Chooses the subtable characters are looked up in, on first use: all of Unicode for Windows, for Unicode, then its first plane,
+    /// then a symbol font's own codes, then the oldest, Mac OS Roman; the first of them that is whole, unless one before it, cut short,
+    /// still maps as many characters.
+    /// </summary>
+    private void LoadCharacters()
+    {
+        if (_isMapped)
+        {
+            return;
+        }
+
+        // Marked once the table is read, so that a source that fails then is read again.
+        var cmap = _cmap ??= LoadCharacterMaps();
+        _isMapped = true;
+        var bytes = cmap.Span;
+        var stated = bytes.UInt16At(2);
+        var count = (int)Math.Min(stated, Math.Max(0L, bytes.Length - 4) / 8);
+
+        if (stated > count)
+        {
+            WarnUnlessCut(PdfDiagnosticCode.FontProgramTableTruncated, string.Create(
+                CultureInfo.InvariantCulture, $"The font's cmap table lists {stated} subtables, and ends after {count} of them."));
+        }
+
+        // Subtables are often listed for two encodings, and read once. Read lists where those cut short start: a whole one ends the search.
+        Span<long> read = stackalloc long[RankCount];
+        var (best, held, cuts, unread, isTold) = (-1, 0L, 0, -1, false);
+
+        for (var rank = 0; rank < RankCount; rank++)
+        {
+            // The first subtable of an encoding alone: a font has no other, and one that lists thousands is not read thousands of times.
+            var record = RecordOf(bytes, count, rank);
+
+            if (record < 0)
+            {
+                continue;
+            }
+
+            var offset = bytes.UInt32At(record + 4);
+
+            if (read[..cuts].Contains(offset))
+            {
+                continue;
+            }
+
+            // A subtable lies past the table's header and the record that lists it: one said to lie before is the font's fault, whatever was read of it.
+            if (offset < 12 || !bytes.Holds(offset, 2))
+            {
+                isTold = true;
+                WarnOf(offset < 12, PdfDiagnosticCode.FontProgramTableTruncated, string.Create(
+                    CultureInfo.InvariantCulture, $"The font's cmap table, {bytes.Length} bytes, places a subtable at {offset}, where none can be; it is left out."));
+                continue;
+            }
+
+            var format = bytes.UInt16At(offset);
+            var characters = FontCharacterMap.Read(cmap, offset);
+
+            if (characters is null)
+            {
+                unread = format;
+                continue;
+            }
+
+            ReportCut(characters.IsTruncated || characters.IsMisstated, format);
+            isTold |= characters.IsTruncated;
+
+            // Counted only where there is a choice: a sound font's first subtable is whole.
+            var mapped = characters.IsTruncated || best >= 0 ? characters.CountMapped(GlyphCount) : 0;
+
+            if (mapped > best && (mapped > 0 || !characters.IsTruncated))
+            {
+                (_characters, _isMacRoman, best) = (characters, rank == MacRomanRank, mapped);
+            }
+
+            held += characters.RunsRead;
+
+            // Past the runs a sound subtable can hold, the others are the same bytes read again.
+            if (!characters.IsTruncated || held > FontCharacterMap.MaxGroups)
+            {
+                break;
+            }
+
+            read[cuts++] = offset;
+        }
+
+        if (_characters is null && unread >= 0)
+        {
+            Warn(PdfDiagnosticCode.FontProgramUnsupported, string.Create(
+                CultureInfo.InvariantCulture, $"The font maps its characters in a subtable of cmap of format {unread}, which the library does not read."));
+        }
+        else if (_characters is null && count > 0 && !isTold)
+        {
+            WarnUnlessCut(PdfDiagnosticCode.FontProgramUnsupported, string.Create(
+                CultureInfo.InvariantCulture,
+                $"The font maps its characters in no encoding the library looks them up in: its first is {bytes.UInt16At(6)} of platform {bytes.UInt16At(4)}."));
+        }
+
+        for (var i = 0; i < count && _variations is null; i++)
+        {
+            var record = 4 + (8L * i);
+
+            if (bytes.UInt16At(record) == 0 && bytes.UInt16At(record + 2) == 5 && bytes.UInt16At(bytes.UInt32At(record + 4)) == 14)
+            {
+                _variations = new FontVariationMap(cmap, bytes.UInt32At(record + 4));
+                ReportCut(_variations.IsTruncated, 14);
+            }
+        }
+    }
+
+    private const int RankCount = 10;
+
+    /// <summary>The rank of the one encoding looked up in otherwise than by Unicode.</summary>
+    private const int MacRomanRank = RankCount - 1;
+
+    /// <summary>Gives where the first subtable of a rank is listed; -1 where none is.</summary>
+    private static int RecordOf(ReadOnlySpan<byte> cmap, int count, int rank)
+    {
+        for (var record = 4; record < 4 + (8 * count); record += 8)
+        {
+            if (RankOf(cmap.UInt16At(record), cmap.UInt16At(record + 2)) == rank)
+            {
+                return record;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Gives how soon a subtable is chosen, by its platform and its encoding; <see cref="RankCount"/> for one that says nothing of Unicode.</summary>
+    private static int RankOf(int platform, int encoding) => (platform, encoding) switch
+    {
+        (3, 10) => 0,
+        (0, 4) => 1,
+        (0, 6) => 2,
+        (3, 1) => 3,
+        (0, 3) => 4,
+        (0, 2) => 5,
+        (0, 1) => 6,
+        (0, 0) => 7,
+        (3, 0) => 8,
+        (1, 0) => 9,
+        _ => RankCount,
+    };
+
+    private void ReportCut(bool isTruncated, int format)
+    {
+        if (isTruncated)
+        {
+            WarnUnlessCut(PdfDiagnosticCode.FontProgramTableTruncated, string.Create(
+                CultureInfo.InvariantCulture, $"A subtable of format {format} runs past the end of the font's cmap table."));
+        }
+    }
+
+    /// <summary>Reads <paramref name="length"/> bytes at <paramref name="offset"/>, or those there are: no more is allocated than the source holds.</summary>
+    private ReadOnlyMemory<byte> Read(long offset, int length)
+    {
+        var held = (int)Math.Clamp(_length - offset, 0, length);
+
+        if (held == 0)
+        {
+            return default;
+        }
+
+        if (_source.TryLend(offset, held, out var lent))
+        {
+            return lent;
+        }
+
+        var bytes = new byte[held];
+        return bytes.AsMemory(0, _source.Fill(offset, bytes));
+    }
+
+    private static ReadOnlySpan<byte> ReadUpTo(PdfFileSource source, long offset, Span<byte> buffer)
+    {
+        var held = (int)Math.Clamp(source.Length - offset, 0, buffer.Length);
+        return held == 0 ? default : buffer[..source.Fill(offset, buffer[..held])];
+    }
+
+    private void ReachLength()
+    {
+        if (!_limitReported)
+        {
+            _limitReported = true;
+            _guard.Reach(
+                PdfLimit.FontLength,
+                _diagnostics,
+                $"A font program runs past {PdfLimitGuard.FormatLength(_guard.Bound(PdfLimit.FontLength))}; only the tables within it are read.",
+                -1);
+        }
+    }
+
+    private void Warn(PdfDiagnosticCode code, string message) => _diagnostics.RecordWarning(code, message);
+
+    /// <summary>Reports what is the font's own fault where <paramref name="isCertain"/>, and otherwise unless the guard may have caused it.</summary>
+    private void WarnOf(bool isCertain, PdfDiagnosticCode code, string message)
+    {
+        if (isCertain)
+        {
+            Warn(code, message);
+        }
+        else
+        {
+            WarnUnlessCut(code, message);
+        }
+    }
+
+    /// <summary>Reports what a font read to its end lacks: of one the guard cut, reported already, it may be what was not read.</summary>
+    private void WarnUnlessCut(PdfDiagnosticCode code, string message)
+    {
+        if (_length == _source.Length)
+        {
+            Warn(code, message);
+        }
+    }
+}

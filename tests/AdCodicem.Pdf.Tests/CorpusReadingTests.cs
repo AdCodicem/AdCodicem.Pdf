@@ -686,6 +686,7 @@ public class CorpusReadingTests
             Raises(raised.MaxImagePieces, limits.MaxImagePieces, PdfReaderLimits.Default.MaxImagePieces, file);
             Raises(raised.MaxSplitCatalogEntries, limits.MaxSplitCatalogEntries, PdfReaderLimits.Default.MaxSplitCatalogEntries, file);
             Raises(raised.MaxResourceSearchMemory, limits.MaxResourceSearchMemory, PdfReaderLimits.Default.MaxResourceSearchMemory, file);
+            Raises(raised.MaxFontLength, limits.MaxFontLength, PdfReaderLimits.Default.MaxFontLength, file);
             limits.Should().NotBe(PdfReaderLimits.Default, $"{file}: readerLimits raises at least one limit");
         }
 
@@ -767,6 +768,7 @@ public class CorpusReadingTests
             MaxImagePieces = raised.MaxImagePieces ?? limits.MaxImagePieces,
             MaxSplitCatalogEntries = raised.MaxSplitCatalogEntries ?? limits.MaxSplitCatalogEntries,
             MaxResourceSearchMemory = raised.MaxResourceSearchMemory ?? limits.MaxResourceSearchMemory,
+            MaxFontLength = raised.MaxFontLength ?? limits.MaxFontLength,
         };
     }
 
@@ -793,7 +795,8 @@ public class CorpusReadingTests
             || (raised.MaxPortfolioLength != defaults.MaxPortfolioLength && message.Contains("PdfReaderLimits.MaxPortfolioLength", StringComparison.Ordinal))
             || (raised.MaxImagePieces != defaults.MaxImagePieces && message.Contains("PdfReaderLimits.MaxImagePieces", StringComparison.Ordinal))
             || (raised.MaxSplitCatalogEntries != defaults.MaxSplitCatalogEntries && message.Contains("PdfReaderLimits.MaxSplitCatalogEntries", StringComparison.Ordinal))
-            || (raised.MaxResourceSearchMemory != defaults.MaxResourceSearchMemory && message.Contains("PdfReaderLimits.MaxResourceSearchMemory", StringComparison.Ordinal));
+            || (raised.MaxResourceSearchMemory != defaults.MaxResourceSearchMemory && message.Contains("PdfReaderLimits.MaxResourceSearchMemory", StringComparison.Ordinal))
+            || (raised.MaxFontLength != defaults.MaxFontLength && message.Contains("PdfReaderLimits.MaxFontLength", StringComparison.Ordinal));
     }
 
     /// <summary>

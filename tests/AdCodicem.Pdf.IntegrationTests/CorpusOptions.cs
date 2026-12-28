@@ -38,6 +38,7 @@ internal static class CorpusOptions
                 MaxImagePieces = raised.MaxImagePieces ?? limits.MaxImagePieces,
                 MaxSplitCatalogEntries = raised.MaxSplitCatalogEntries ?? limits.MaxSplitCatalogEntries,
                 MaxResourceSearchMemory = raised.MaxResourceSearchMemory ?? limits.MaxResourceSearchMemory,
+                MaxFontLength = raised.MaxFontLength ?? limits.MaxFontLength,
             };
         }
 

@@ -170,6 +170,7 @@ Codes are stable: they are part of the public contract, because callers filter o
 | `limit.image-pieces` | An image file made a page would be put together from more pieces of its file than `MaxImagePieces`: the image is refused, always as a `PdfLimitExceededException`, never as a diagnostic ([`LimitImagePieces`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitImagePieces)) |
 | `limit.split-catalog` | The parts of a split read more than `MaxSplitCatalogEntries` entries of the document, all together. It is the code of the `PdfLimitExceededException` the split throws, never one of the document's diagnostics ([`LimitSplitCatalog`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitSplitCatalog)) |
 | `limit.resource-search` | Finding the resources the pages copied use took more memory than `MaxResourceSearchMemory` lets it: the pages left keep every resource they had, which the report names (`assembly.resources-kept`). Reported once a part, or once a split, and once more as a split by size is analyzed, at the content last read ([`LimitResourceSearch`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitResourceSearch)) |
+| `limit.font-length` | A font program is longer than `MaxFontLength`: its tables are read as far as the bound. Reported once each time a face of it is opened, with no position ([`LimitFontLength`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitFontLength)) |
 
 The `limit.*` codes report the reader's own limits, not faults of the file; each message names the property of
 `PdfReaderLimits` that lifts it. They are listed with their defaults in [Reader limits](reader-limits.md).
@@ -195,6 +196,19 @@ The `limit.*` codes report the reader's own limits, not faults of the file; each
 | `attachment.tree-entries-ignored` | The embedded files' name tree holds a key met again, a pair whose key is no string, or a node met again or that is no dictionary: the files they name are not listed nor carried by a merge, and a change to the tree writes them no more. Warning, with no position, once for each document ([`AttachmentTreeEntriesIgnored`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_AttachmentTreeEntriesIgnored)) |
 | `names.tree-entries-ignored` | Another name tree of the catalog's `/Names` — `/Dests`, `/AP`, `/JavaScript`, `/Templates`, `/Pages`, `/Renditions`, `/AlternatePresentations`, `/IDS`, `/URLS` — holds a key met again, a pair whose key is no string, or a node met again or that is no dictionary, its root among them: what they hold is not read, and a merge carries none of it. Warning, with no position, once for each document and tree ([`NameTreeEntriesIgnored`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_NameTreeEntriesIgnored)) |
 | `outline.items-ignored` | The outline, read as a value (`IPdfDocument.Outline`), holds an item met again, one that is no dictionary, or one written inside another item: each is left out, with what only it leads to. Warning, with no position, once each time the outline is read ([`OutlineItemsIgnored`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_OutlineItemsIgnored)) |
+
+### Codes a font program reports
+
+A font program is one a document embeds or a font file. What is wrong with it is reported with no position, its offsets
+counting from its own start, and what can be read of it is read; only a source that holds no TrueType or OpenType font at all is
+refused, with `PdfFontFormatException`.
+
+| Code | Raised when |
+|---|---|
+| `font-program.table-missing` | The font lacks a table that what is asked of it needs — `cmap` to find a character, which a font embedded in a document may do without —: the numbers it holds read as 0, its characters as none. Warning ([`FontProgramTableMissing`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_FontProgramTableMissing)) |
+| `font-program.table-truncated` | A table, its directory or a subtable of `cmap` ends before what it lists does, or runs past the font's end, or gives 0 for its units per em or its count of advances: it is read as far as it goes, and where a subtable of `cmap` is cut short, the one that maps the most characters is used. Warning ([`FontProgramTableTruncated`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_FontProgramTableTruncated)) |
+| `font-program.checksum-mismatch` | A table does not have the checksum the font gives it, as in many fonts that work: it is read as it is. Information, once a font, at the first such table ([`FontProgramChecksumMismatch`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_FontProgramChecksumMismatch)) |
+| `font-program.unsupported` | The font holds what the library does not read: outlines in a `CFF2` table, bitmaps alone, characters mapped in a format of `cmap` other than 0, 2, 4, 6, 12, 13 and 14, or in East Asian encodings alone; or it is variable, and used at its default instance. Warning ([`FontProgramUnsupported`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_FontProgramUnsupported)) |
 
 ### Codes a save reports
 

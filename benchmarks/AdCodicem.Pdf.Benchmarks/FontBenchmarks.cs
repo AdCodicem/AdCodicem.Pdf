@@ -1,0 +1,50 @@
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.IO;
+using BenchmarkDotNet.Attributes;
+
+namespace AdCodicem.Pdf.Benchmarks;
+
+/// <summary>What reading a font program costs: opening a face, stating what it is, and mapping characters to glyphs and their advances.</summary>
+/// <remarks>Mapping a character is done for each one a document writes: it allocates nothing once the face is warm.</remarks>
+[MemoryDiagnoser]
+public class FontBenchmarks
+{
+    private const string Text = "Le contrat n° 2026-117 prend effet à la signature des deux parties, sous réserve de l’article 12 ci-après.";
+
+    private byte[] _font = [];
+    private PdfFontProgram _program = null!;
+
+    /// <summary>The font: TrueType with a map of format 4, or CFF with one of format 12.</summary>
+    [Params("NotoSans-Regular.ttf", "STIX-Regular.otf")]
+    public string Font { get; set; } = string.Empty;
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        _font = File.ReadAllBytes(Path.Combine(Corpus.Root, "..", "fonts", Font));
+        _program = OpenProgram();
+        _ = MapAndMeasure();
+    }
+
+    [Benchmark]
+    public object Open() => OpenProgram();
+
+    [Benchmark]
+    public PdfFontFace ReadFace() => OpenProgram().ReadFace();
+
+    [Benchmark(OperationsPerInvoke = 106)]
+    public int MapAndMeasure()
+    {
+        var width = 0;
+
+        foreach (var character in Text)
+        {
+            width += _program.AdvanceOf(_program.GlyphOf(character));
+        }
+
+        return width;
+    }
+
+    private PdfFontProgram OpenProgram() => PdfFontProgram.Open(PdfFileSource.FromMemory(_font), PdfLimitGuard.Default, new PdfDiagnostics());
+}
