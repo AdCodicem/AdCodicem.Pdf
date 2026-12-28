@@ -19,6 +19,7 @@ public class CorpusToolTests
     private static readonly Lazy<JsonSchema> RepairSchema = new(() => LoadSchema("adpdf-repair-1.json"));
     private static readonly Lazy<JsonSchema> PagesSchema = new(() => LoadSchema("adpdf-pages-1.json"));
     private static readonly Lazy<JsonSchema> CollateSchema = new(() => LoadSchema("adpdf-collate-1.json"));
+    private static readonly Lazy<JsonSchema> FontsSchema = new(() => LoadSchema("adpdf-fonts-1.json"));
     private static readonly Lazy<JsonSchema> ImagesSchema = new(() => LoadSchema("adpdf-images-1.json"));
     private static readonly Lazy<JsonSchema> OutlineSchema = new(() => LoadSchema("adpdf-outline-1.json"));
     private static readonly Lazy<JsonSchema> SplitSchema = new(() => LoadSchema("adpdf-split-1.json"));
@@ -562,8 +563,22 @@ public class CorpusToolTests
     }
 
     [Theory]
+    [MemberData(nameof(WritableDocuments))]
+    public void Fonts_lists_the_fonts_of_every_document_it_can_read(string file)
+    {
+        var run = ToolRun.Of("fonts", Corpus.PathOf(file), "--json");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {run.Error}");
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(FontsSchema.Value, json, file);
+        var fonts = json.RootElement.GetProperty("fonts").EnumerateArray().ToList();
+        json.RootElement.GetProperty("notEmbedded").GetInt32().Should().Be(fonts.Count(font => !font.GetProperty("embedded").GetBoolean()), file);
+    }
+
+    [Theory]
     [InlineData("adpdf-attachments-1.json", AttachmentsCommand.SchemaUri)]
     [InlineData("adpdf-collate-1.json", CollateCommand.SchemaUri)]
+    [InlineData("adpdf-fonts-1.json", FontsCommand.SchemaUri)]
     [InlineData("adpdf-images-1.json", ImagesCommand.SchemaUri)]
     [InlineData("adpdf-outline-1.json", OutlineCommand.SchemaUri)]
     [InlineData("adpdf-split-1.json", SplitCommand.SchemaUri)]

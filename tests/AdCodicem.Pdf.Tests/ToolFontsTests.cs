@@ -1,0 +1,198 @@
+using System.Text.Json;
+using AdCodicem.Pdf.Cli;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary><c>adpdf fonts</c>: which fonts it lists, and what it says of each.</summary>
+public class ToolFontsTests
+{
+    private const string Header = "%!PS-AdobeFont-1.0";
+
+    [Fact]
+    public void The_fonts_are_listed_by_object_with_what_each_embeds()
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, Page("/A 5 0 R /B 6 0 R /C 7 0 R")
+            .WithObject(5, "<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEF+Lato /Encoding /WinAnsiEncoding /FontDescriptor 10 0 R /ToUnicode 12 0 R >>")
+            .WithObject(6, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+            .WithObject(7, "<< /Type /Font /Subtype /Type3 /Encoding << /Differences [32 /space] >> /CharProcs << >> >>")
+            .WithObject(10, "<< /Type /FontDescriptor /FontFile2 11 0 R >>")
+            .Stream(11, "", [0, 1, 0, 0, 0, 0])
+            .Stream(12, "", "")
+            .BuildClassic(rootNumber: 1));
+
+        var run = ToolRun.Of("fonts", input);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        run.Output.Should().Be(
+            "NAME         TYPE              ENCODING  EMB SUB UNI  OBJECT     PROGRAM\n" +
+            "ABCDEF+Lato  TrueType          WinAnsi   yes yes yes  5 0        TrueType\n" +
+            "Helvetica    Type 1            Builtin   no  no  no   6 0        -\n" +
+            "[none]       Type 3            Custom    yes no  no   7 0        -\n" +
+            "\n" +
+            "3 fonts, 1 not embedded\n");
+    }
+
+    [Theory]
+    [InlineData("/Subtype /Type1", "/FontFile", Header, "Type 1", "Type 1")]
+    [InlineData("/Subtype /MMType1", "/FontFile", Header, "Type 1", "Type 1")]
+    [InlineData("/Subtype /Type1", "/FontFile", "\u0080\u0001", "Type 1", "Type 1")]
+    [InlineData("/Subtype /Type1", "/FontFile3", "\u0001\u0000\u0004\u0001", "Type 1C", "CFF")]
+    [InlineData("/Subtype /Type1", "/FontFile3", "OTTO", "Type 1C (OT)", "OpenType (CFF)")]
+    [InlineData("/Subtype /TrueType", "/FontFile2", "true", "TrueType", "TrueType")]
+    [InlineData("/Subtype /Type1", "/FontFile", "\u0000\u0001\u0000\u0000", "TrueType", "TrueType")]
+    [InlineData("/Subtype /TrueType", "/FontFile2", "nothing", "TrueType", "unknown")]
+    [InlineData("/Subtype /Type7", "/FontFile2", "nothing", "unknown", "unknown")]
+    [InlineData("/Subtype /Type0", "/FontFile2", "ttcf", "CID TrueType", "TrueType")]
+    [InlineData("/Subtype /Type0", "/FontFile3", "\u0001\u0000\u0004\u0002", "CID Type 0C", "CFF")]
+    [InlineData("/Subtype /Type0", "/FontFile3", "OTTO", "CID Type 0C (OT)", "OpenType (CFF)")]
+    [InlineData("/Subtype /Type0", "/FontFile", Header, "unknown", "Type 1")]
+    public void The_type_is_what_the_program_is_whatever_the_entry_that_names_it_says(string subtype, string entry, string program, string type, string format)
+    {
+        var descriptor = subtype == "/Subtype /Type0" ? "/DescendantFonts [<< /Type /Font /Subtype /CIDFontType0 /FontDescriptor 10 0 R >>]" : "/FontDescriptor 10 0 R";
+        var font = Single(Page("/A 5 0 R")
+            .WithObject(5, $"<< /Type /Font {subtype} /BaseFont /Lato {descriptor} >>")
+            .WithObject(10, $"<< /Type /FontDescriptor {entry} 11 0 R >>")
+            .Stream(11, "", program));
+
+        font.GetProperty("type").GetString().Should().Be(type);
+        font.GetProperty("embedded").GetBoolean().Should().BeTrue();
+        font.GetProperty("program").GetProperty("format").GetString().Should().Be(format);
+        font.GetProperty("program").GetProperty("object").GetProperty("number").GetInt32().Should().Be(11);
+    }
+
+    [Theory]
+    [InlineData("/Subtype /Type0 /DescendantFonts [<< /Subtype /CIDFontType0 >>]", "CID Type 0")]
+    [InlineData("/Subtype /Type0 /DescendantFonts [<< /Subtype /CIDFontType2 >>]", "CID TrueType")]
+    [InlineData("/Subtype /Type0 /DescendantFonts []", "CID Type 0")]
+    [InlineData("/Subtype /Type0 /DescendantFonts [7]", "CID Type 0")]
+    [InlineData("/Subtype /TrueType /FontDescriptor << /FontFile2 99 0 R >>", "TrueType")]
+    [InlineData("/Subtype /Type1 /FontDescriptor << /FontFile (not a stream) >>", "Type 1")]
+    [InlineData("", "unknown")]
+    public void A_font_without_a_program_is_what_its_dictionary_says(string entries, string type)
+    {
+        var font = Single(Page("/A 5 0 R").WithObject(5, $"<< /Type /Font /BaseFont /Lato {entries} >>"));
+
+        font.GetProperty("type").GetString().Should().Be(type);
+        font.GetProperty("embedded").GetBoolean().Should().BeFalse();
+        font.TryGetProperty("program", out _).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("/Subtype /TrueType /Encoding /MacRomanEncoding", "MacRoman")]
+    [InlineData("/Subtype /TrueType /Encoding << /BaseEncoding /WinAnsiEncoding >>", "WinAnsi")]
+    [InlineData("/Subtype /TrueType /Encoding << /BaseEncoding /WinAnsiEncoding /Differences [32 /space] >>", "Custom")]
+    [InlineData("/Subtype /TrueType /Encoding << /Differences [] >>", "Builtin")]
+    [InlineData("/Subtype /TrueType /Encoding /Identity-H", "Builtin")]
+    [InlineData("/Subtype /Type0 /Encoding /Identity-H", "Identity-H")]
+    [InlineData("/Subtype /Type0 /Encoding 8 0 R", "Adobe-Own")]
+    [InlineData("/Subtype /Type0 /Encoding 9 0 R", "Custom")]
+    [InlineData("/Subtype /Type0", "Unknown")]
+    public void The_encoding_is_named_as_pdffonts_names_it(string entries, string encoding)
+    {
+        var font = Single(Page("/A 5 0 R")
+            .WithObject(5, $"<< /Type /Font /BaseFont /Lato {entries} >>")
+            .Stream(8, "/CMapName /Adobe-Own", "")
+            .Stream(9, "", ""));
+
+        font.GetProperty("encoding").GetString().Should().Be(encoding);
+    }
+
+    [Theory]
+    [InlineData("ABCDEF+Lato", true)]
+    [InlineData("ABCDEF+", true)]
+    [InlineData("ABCDEF", false)]
+    [InlineData("ABCDeF+Lato", false)]
+    [InlineData("ABCDE+Lato", false)]
+    [InlineData("ABCDEFG+Lato", false)]
+    public void A_subset_is_told_by_the_tag_of_its_name(string name, bool subset)
+    {
+        var font = Single(Page("/A 5 0 R").WithObject(5, $"<< /Type /Font /Subtype /TrueType /BaseFont /{name} >>"));
+
+        font.GetProperty("subset").GetBoolean().Should().Be(subset);
+    }
+
+    [Fact]
+    public void A_font_written_in_place_is_named_by_the_object_that_holds_it()
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, Page("/A << /Type /Font /Subtype /Type1 /BaseFont /Courier >>").BuildClassic(rootNumber: 1));
+
+        ToolRun.Of("fonts", input).Output.Should().Contain("\nCourier  Type 1            Builtin   no  no  no   3 0 /A     -\n");
+        using var json = JsonDocument.Parse(ToolRun.Of("fonts", input, "--json").Output);
+        var font = json.RootElement.GetProperty("fonts")[0];
+        font.GetProperty("object").GetProperty("number").GetInt32().Should().Be(3);
+        font.GetProperty("key").GetString().Should().Be("A");
+    }
+
+    [Fact]
+    public void The_fonts_the_interactive_form_alone_names_are_left_out()
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] /DR << /Font << /Helv 5 0 R >> >> >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .WithObject(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+            .BuildClassic(rootNumber: 1));
+
+        ToolRun.Of("fonts", input).Output.Should().Be("0 fonts, 0 not embedded\n");
+    }
+
+    [Fact]
+    public void A_name_that_holds_an_escape_or_is_very_long_neither_drives_the_terminal_nor_widens_the_table()
+    {
+        using var directory = new TempDirectory();
+        var name = new string('L', 60);
+        var input = ToolRun.WriteFile(directory, Page("/A 5 0 R /B 6 0 R")
+            .WithObject(5, "<< /Type /Font /Subtype /Type1 /BaseFont /La#1Bto >>")
+            .WithObject(6, $"<< /Type /Font /Subtype /Type1 /BaseFont /{name} >>")
+            .BuildClassic(rootNumber: 1));
+
+        var output = ToolRun.Of("fonts", input).Output;
+
+        output.Should().StartWith("NAME" + new string(' ', 44) + "  TYPE").And.Contain("\nLa\\u001bto ").And.Contain($"\n{name}  Type 1 ");
+    }
+
+    [Fact]
+    public void What_reading_a_program_met_is_told_under_its_font_which_two_fonts_may_share()
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, Page("/A 5 0 R /B 6 0 R")
+            .WithObject(5, "<< /Type /Font /Subtype /TrueType /BaseFont /Lato /FontDescriptor 10 0 R >>")
+            .WithObject(6, "<< /Type /Font /Subtype /TrueType /BaseFont /Lato /FontDescriptor 10 0 R /Encoding /WinAnsiEncoding >>")
+            .WithObject(10, "<< /Type /FontDescriptor /FontFile2 11 0 R >>")
+            .Stream(11, "/Filter /ASCIIHexDecode", "00010000")
+            .BuildClassic(rootNumber: 1));
+
+        var text = ToolRun.Of("fonts", input).Output;
+        using var json = JsonDocument.Parse(ToolRun.Of("fonts", input, "--json").Output);
+
+        text.Split('\n').Count(line => line.Contains("filter.", StringComparison.Ordinal)).Should().Be(2);
+        json.RootElement.GetProperty("fonts").EnumerateArray()
+            .Select(font => font.GetProperty("program").GetProperty("diagnostics").GetArrayLength()).Should().Equal(1, 1);
+    }
+
+    [Fact]
+    public void An_encrypted_document_is_refused()
+    {
+        ToolRun.Of("fonts", Corpus.PathOf(Corpus.PathsWhere(document => document.Expect.Encrypted && document.Origin != "remote")[0]))
+            .ExitCode.Should().Be(ToolExitCode.Unreadable);
+    }
+
+    /// <summary>A document of one page, object 3, whose resources name <paramref name="fonts"/>.</summary>
+    private static TestPdfBuilder Page(string fonts) => new TestPdfBuilder()
+        .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .WithObject(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /Font << {fonts} >> >> >>");
+
+    /// <summary>Gives the one font the tool lists of a document, as its JSON.</summary>
+    private static JsonElement Single(TestPdfBuilder document)
+    {
+        using var directory = new TempDirectory();
+        var run = ToolRun.Of("fonts", ToolRun.WriteFile(directory, document.BuildClassic(rootNumber: 1)), "--json");
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var json = JsonDocument.Parse(run.Output);
+        return json.RootElement.GetProperty("fonts").EnumerateArray().Should().ContainSingle().Which.Clone();
+    }
+}
