@@ -41,6 +41,20 @@ public partial class RenovateTests
         });
     }
 
+    // config:recommended, which the shared preset extends, ignores every file under tests/ unless the repository says what it ignores.
+    [Theory]
+    [MemberData(nameof(Places))]
+    [InlineData("tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt")]
+    [InlineData("tests/AdCodicem.Pdf.IntegrationTests/Referees/pdfjs/package.json")]
+    public void Renovate_ignores_no_file_that_pins_a_referee(string place)
+    {
+        using var configuration = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "renovate.json")));
+
+        configuration.RootElement.TryGetProperty("ignorePaths", out var ignored).Should().BeTrue("the preset's list ignores tests/ otherwise");
+        File.Exists(Path.Combine(RepositoryRoot, place)).Should().BeTrue($"{place} pins a referee");
+        ignored.EnumerateArray().Should().NotContain(glob => Glob(glob.GetString()!).IsMatch(place), $"Renovate reads {place}");
+    }
+
     [Fact]
     public void Renovate_proposes_only_the_image_s_release_tags()
     {
@@ -92,6 +106,10 @@ public partial class RenovateTests
         pattern.Should().StartWith("/").And.EndWith("/", "the manager's file patterns are regular expressions");
         return new Regex(pattern[1..^1], RegexOptions.CultureInvariant);
     }
+
+    /// <summary>A glob of <c>ignorePaths</c>, where <c>**</c> crosses directories and <c>*</c> does not.</summary>
+    private static Regex Glob(string glob)
+        => new($"^{Regex.Escape(glob).Replace(@"\*\*/", "(?:.*/)?", StringComparison.Ordinal).Replace(@"\*\*", ".*", StringComparison.Ordinal).Replace(@"\*", "[^/]*", StringComparison.Ordinal)}$", RegexOptions.CultureInvariant);
 
     [GeneratedRegex("^(?<name>[^:]+):(?<tag>[^@]+)@(?<digest>sha256:[0-9a-f]{64})$", RegexOptions.CultureInvariant)]
     private static partial Regex ImageParts();

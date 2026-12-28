@@ -5,6 +5,7 @@
     "github>AdCodicem/renovate-config:groups-ecosystem"
   ],
   "minimumReleaseAge": "7 days",
+  "ignorePaths": ["**/node_modules/**", "tests/corpus/**"],
   "customManagers": [
     {
       "customType": "regex",
