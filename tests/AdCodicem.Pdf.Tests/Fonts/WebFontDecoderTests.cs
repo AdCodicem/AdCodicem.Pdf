@@ -3,7 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using AdCodicem.Pdf.Fonts.WebFonts;
 
-namespace AdCodicem.Pdf.Tests;
+namespace AdCodicem.Pdf.Tests.Fonts;
 
 /// <summary>
 /// The decoding of WOFF 1.0 and WOFF 2.0, on files made by hand: every transform, collections, and data that lies about its
@@ -99,7 +99,7 @@ public class WebFontDecoderTests
         var before = GC.GetAllocatedBytesForCurrentThread();
         var fault = Fault(Woff(("aaaa", new byte[50], -1)));
 
-        fault.Should().Be(new WebFontFault(WebFontFaultKind.TooLong, "decodes to more than 1048576 bytes"));
+        fault.Should().Be(new WebFontFault(WebFontFaultKind.TooLong, "decodes to more than 1 MB"));
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(100_000);
         WebFontDecoder.Decode(Woff(("aaaa", new byte[52], null)), 80).Value.Should().BeOfType<SfntData>("header, entry and table take 80 bytes");
         WebFontDecoder.Decode(Woff(("aaaa", new byte[52], null)), 79).Value.Should().BeOfType<WebFontFault>();
@@ -399,7 +399,7 @@ public class WebFontDecoderTests
         var before = GC.GetAllocatedBytesForCurrentThread();
         var fault = Fault(huge);
 
-        fault.Should().Be(new WebFontFault(WebFontFaultKind.TooLong, "decodes to more than 1048576 bytes"));
+        fault.Should().Be(new WebFontFault(WebFontFaultKind.TooLong, "decodes to more than 1 MB"));
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(100_000);
     }
 

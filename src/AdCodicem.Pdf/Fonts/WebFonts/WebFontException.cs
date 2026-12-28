@@ -1,3 +1,5 @@
+using AdCodicem.Pdf.IO;
+
 namespace AdCodicem.Pdf.Fonts.WebFonts;
 
 /// <summary>Ends the decoding of a web font from wherever its fault is met; <see cref="WebFontDecoder"/> catches it, and nothing outside sees it.</summary>
@@ -15,5 +17,5 @@ internal sealed class WebFontException(WebFontFault fault) : Exception(fault.Mes
 
     /// <summary>Makes the exception of a font longer than <paramref name="maxLength"/> bytes.</summary>
     public static WebFontException TooLong(int maxLength) =>
-        new(new WebFontFault(WebFontFaultKind.TooLong, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"decodes to more than {maxLength} bytes")));
+        new(new WebFontFault(WebFontFaultKind.TooLong, $"decodes to more than {PdfLimitGuard.FormatLength(maxLength)}"));
 }

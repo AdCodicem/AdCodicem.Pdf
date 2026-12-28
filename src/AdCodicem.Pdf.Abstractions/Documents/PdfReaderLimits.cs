@@ -778,8 +778,8 @@ public sealed record PdfReaderLimits
     /// <remarks>
     /// Each table is read as far as the bound, one that starts past it as if it were empty, and
     /// <see cref="Diagnostics.PdfDiagnosticCode.LimitFontLength"/> is reported. A face whose first twelve bytes are not within it is refused with a
-    /// <see cref="Diagnostics.PdfLimitExceededException"/>. A value above <see cref="Array.MaxLength"/> is taken as
-    /// that length.
+    /// <see cref="Diagnostics.PdfLimitExceededException"/>, and so is a web font, WOFF 1.0 or 2.0, that is longer than it or decodes to more.
+    /// A value above <see cref="Array.MaxLength"/> is taken as that length.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxFontLength { get; init => field = Length(value); } = 64 * 1024 * 1024;

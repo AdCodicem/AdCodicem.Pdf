@@ -1162,7 +1162,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A font program uses what the library does not read: a variable font, used at its default instance; outlines in a
-    /// <c>CFF2</c> table, or bitmaps alone, not drawn; a <c>cmap</c> of a format no font in use has. Warning, with no position.
+    /// <c>CFF2</c> table, or bitmaps alone, not drawn; a <c>cmap</c> of a format no font in use has; or, on a runtime without Brotli, a
+    /// WOFF 2.0 font, not read at all. Warning, with no position.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode FontProgramUnsupported = Known(PdfDiagnosticCodes.FontProgramUnsupported);
