@@ -1,8 +1,9 @@
-"""FreeType and fontTools as referees of font programs, for FontReferee.cs.
+"""FreeType, fontTools and the OpenType Sanitizer as referees of font programs, for FontReferee.cs.
 
     font_referee.py read <list>
+    font_referee.py subset <list>
 
-The list is a file of one font a line, a face's index after a tab. The answer is a JSON array, an object a font:
+Of "read", the list is a file of one font a line, a face's index after a tab. The answer is a JSON array, an object a font:
 
 - "advances": every glyph's advance as FreeType reads it, unscaled; "refused": why it opens no face, null where it does.
 - "boxes": the box of every glyph, four numbers, null for one without outline: as glyf states it, read by fontTools, or, of a CFF font, the
@@ -12,15 +13,25 @@ The list is a file of one font a line, a face's index after a tab. The answer is
   mapping, a flat list of codes and glyphs in the order of the codes; null, with "problem", where fontTools reads no cmap.
 - "unicode": what FreeType's own Unicode charmap maps, a flat list as well; null for a face without one.
 - "face": the numbers and the names of the face as fontTools reads them, null for a table the font lacks.
+
+Of "subset", the list is a file of one subset a line, after a tab each: the source, its face's index, the subset, and the glyph of the source
+each of its glyphs is, separated by commas. The answer is a JSON array of what is wrong with each, a list of sentences, empty where nothing is:
+the sanitizer refuses it, a glyph is not drawn as the source's is, by fontTools without hints and by FreeType at 1,000 pixels an em, its em has not the units of the source's, or a glyph
+of a CFF font has not its number as its CID. A bare CFF font is given to the sanitizer in an sfnt made around it here.
 """
 
 import io
 import json
 import sys
+import tempfile
 
 import freetype
-from fontTools.cffLib import CFFFontSet
+import ots
+from fontTools.cffLib import CFFFontSet, cffISOAdobeStrings
+from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.basePen import NullPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen
+from fontTools.ttLib.tables.DefaultTable import DefaultTable
 from fontTools.ttLib import TTFont
 
 
@@ -163,10 +174,115 @@ def outline_answer(path, index):
         return {"boxes": [], "components": []}
 
 
+def drawings_of(path, index):
+    """What gives the drawing of a glyph by its number, the glyphs it is made of drawn in their places."""
+    font = bare_cff(path)
+    if font is not None:
+        if "charset" not in font.rawDict:
+            # It means the predefined one, ISOAdobe, for which fontTools looks for the entry.
+            font.charset = cffISOAdobeStrings
+        charstrings = font.CharStrings
+        names = list(font.charset)
+    else:
+        font = TTFont(path, fontNumber=index, lazy=True)
+        names = [f"glyph{number:05d}" for number in range(font["maxp"].numGlyphs)]
+        if "glyf" in font:
+            font.setGlyphOrder(names)
+        else:
+            names = font.getGlyphOrder()
+        charstrings = font.getGlyphSet() if "glyf" in font else font["CFF "].cff[0].CharStrings
+
+    class Glyphs(dict):
+        def __missing__(self, name):
+            return charstrings[name]
+
+    def draw(number):
+        pen = DecomposingRecordingPen(Glyphs())
+        charstrings[names[number]].draw(pen)
+        # A charstring rounds off what it does not write as an integer.
+        return [(name, tuple(tuple(round(value, 2) for value in point) for point in points)) for name, points in pen.value]
+
+    return draw
+
+
+def rendered(face, glyph):
+    """The advance and the contours of a glyph at 1,000 pixels an em, in 64ths, the contours in an order of their own."""
+    if freetype.FT_Load_Glyph(face._FT_Face, glyph, freetype.FT_LOAD_NO_HINTING | freetype.FT_LOAD_NO_BITMAP):
+        return None
+    outline, contours, start = face.glyph.outline, [], 0
+    for end in outline.contours:
+        contours.append([(*point, tag & 3) for point, tag in zip(outline.points[start:end + 1], outline.tags[start:end + 1])])
+        start = end + 1
+    return face.glyph.metrics.horiAdvance, sorted(contours)
+
+
+def alike(one, other):
+    """Whether two renderings are the same but for what a scale rounds off, two 64ths of a pixel in 1,000."""
+    if one is None or other is None:
+        return one is other
+    points = [point for contour in one[1] for point in contour], [point for contour in other[1] for point in contour]
+    return abs(one[0] - other[0]) <= 2 and len(points[0]) == len(points[1]) and all(
+        abs(a[0] - b[0]) <= 2 and abs(a[1] - b[1]) <= 2 and a[2] == b[2] for a, b in zip(*points))
+
+
+def sanitized(path, data):
+    """What the sanitizer refuses in a font; None where it takes it."""
+    with tempfile.NamedTemporaryFile(suffix=".otf") as file:
+        if data[:1] == b"\x01":
+            face = freetype.Face(path)
+            names = [".notdef"] + [f"cid{number:05d}" for number in range(1, face.num_glyphs)]
+            builder = FontBuilder(1000, isTTF=False)
+            builder.setupGlyphOrder(names)
+            builder.setupCharacterMap({})
+            builder.font["CFF "] = DefaultTable("CFF ")
+            builder.font["CFF "].data = data
+            builder.setupHorizontalMetrics({name: (500, 0) for name in names})
+            builder.setupHorizontalHeader()
+            builder.setupNameTable({"familyName": "Test", "styleName": "Regular"})
+            builder.setupOS2()
+            builder.setupPost(keepGlyphNames=False)
+            builder.font.recalcBBoxes = False
+            builder.font.save(file.name)
+        else:
+            file.write(data)
+            file.flush()
+        result = ots.sanitize(file.name, capture_output=True)
+        return result.stderr.decode() if result.returncode else None
+
+
+def subset_answer(source, index, subset, glyphs):
+    wrong = []
+    data = open(subset, "rb").read()
+    if refused := sanitized(subset, data):
+        wrong.append(f"the sanitizer refuses it: {refused}")
+    if bare := bare_cff(subset):
+        numbers = [0 if name == ".notdef" else int(name[3:]) for name in bare.charset]
+        if numbers != list(range(len(glyphs))):
+            wrong.append("a glyph has not its number as its CID")
+    try:
+        before, after = drawings_of(source, index), drawings_of(subset, 0)
+        wrong += [f"fontTools draws glyph {number} otherwise than glyph {glyph} of the source" for number, glyph in enumerate(glyphs) if before(glyph) != after(number)]
+    except Exception as error:
+        wrong.append(f"fontTools: {type(error).__name__}: {error}")
+    before, after = freetype.Face(source, index), freetype.Face(subset)
+    if before.units_per_EM != after.units_per_EM:
+        wrong.append(f"its em has {after.units_per_EM} units, and the source's {before.units_per_EM}")
+    before.set_char_size(1000 * 64)
+    after.set_char_size(1000 * 64)
+    numbers = numbers_of(before, source)
+    return wrong + [
+        f"FreeType draws glyph {number} otherwise than glyph {glyph} of the source"
+        for number, glyph in enumerate(glyphs) if not alike(rendered(before, numbers[glyph]), rendered(after, number))]
+
+
 def main(command, listed):
-    assert command == "read"
+    assert command in ("read", "subset")
     answers = []
     for line in open(listed, encoding="utf-8").read().splitlines():
+        if command == "subset":
+            source, index, subset, glyphs = line.split("\t")
+            answers.append(subset_answer(source, int(index), subset, [int(glyph) for glyph in glyphs.split(",")]))
+            continue
         path, index = line.split("\t")
         answers.append(freetype_answer(path, int(index)) | fonttools_answer(path, int(index)) | outline_answer(path, int(index)))
     json.dump(answers, sys.stdout)

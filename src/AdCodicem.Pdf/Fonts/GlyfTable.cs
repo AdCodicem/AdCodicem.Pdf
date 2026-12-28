@@ -14,7 +14,7 @@ internal sealed class GlyfTable
     /// The most read of a glyph whose end is misplaced, in bytes. No bound on a valid font, where every glyph has an end; it keeps a
     /// <c>loca</c> that goes back at each glyph from having the rest of the table read as many times.
     /// </summary>
-    private const int MaxUnendedLength = 65_536;
+    internal const int MaxUnendedLength = 65_536;
 
     private readonly Func<long, int, ReadOnlyMemory<byte>> _read;
     private readonly PdfDiagnostics _diagnostics;
@@ -24,9 +24,7 @@ internal sealed class GlyfTable
     private readonly ReadOnlyMemory<byte> _locations;
     private readonly int _locationSize;
     private readonly int _glyphCount;
-    private long _unwalked;
     private bool _malformedReported;
-    private bool _cycleReported;
 
     /// <summary>Initializes the table, and reports the glyphs <paramref name="locations"/> misplaces.</summary>
     /// <param name="read">Reads a number of bytes at an offset of the font, or those there are.</param>
@@ -80,6 +78,21 @@ internal sealed class GlyfTable
         }
     }
 
+    /// <summary>
+    /// Gets the most data the glyphs of a font have together, each counted once: what <c>glyf</c> holds, as those of a sound font lie
+    /// apart, and one misplaced glyph.
+    /// </summary>
+    public long MostData => _length + MaxUnendedLength;
+
+    /// <summary>Gets how many glyphs the font has.</summary>
+    public int GlyphCount => _glyphCount;
+
+    /// <summary>Gets where what is wrong with the font is reported.</summary>
+    public PdfDiagnostics Diagnostics => _diagnostics;
+
+    /// <summary>What is wrong with a glyph met once <see cref="MostData"/> was read, for <see cref="ReportMalformed"/>.</summary>
+    public const string SharedData = "shares its data with others, which together have more than its glyf table; it is taken as empty";
+
     private int LocationCount => _locations.Length / _locationSize;
 
     /// <summary>Gives the data of <paramref name="glyph"/>: empty for one without outline, one the font lacks or misplaces, or one cut within its header.</summary>
@@ -108,130 +121,20 @@ internal sealed class GlyfTable
         return default;
     }
 
-    /// <summary>
-    /// Adds to <paramref name="glyphs"/> those its composite glyphs are made of, and those these are made of in turn, each once, after the
-    /// ones there: what a subset holds besides the glyphs asked for.
-    /// </summary>
-    /// <remarks>
-    /// The walk is on a stack of its own and enters each glyph once. The composite glyphs of a sound font share no data, so that a
-    /// walk reads no more of them than <c>glyf</c> holds, and one misplaced glyph: those past it, which only a <c>loca</c> that
-    /// gives the same data to many reaches, are taken as made of nothing. A glyph that is a part of itself is reported, and the walk does
-    /// not follow it again.
-    /// </remarks>
-    /// <param name="glyphs">Glyphs of the font, each once.</param>
-    public void AddComponents(List<int> glyphs)
+    /// <summary>Gives how long the data of <paramref name="glyph"/> is: 0 where <see cref="DataOf"/> gives none.</summary>
+    public int LengthOf(int glyph)
     {
-        var listed = new bool[_glyphCount];
-        var states = new WalkState[_glyphCount];
-        var path = new Stack<(int Glyph, List<GlyfComponent> Parts, int Next)>();
-        var asked = glyphs.Count;
-        _unwalked = _length + MaxUnendedLength;
-
-        foreach (var glyph in glyphs)
-        {
-            listed[glyph] = true;
-        }
-
-        for (var i = 0; i < asked; i++)
-        {
-            Enter(glyphs[i]);
-
-            while (path.TryPop(out var top))
-            {
-                if (top.Next == top.Parts.Count)
-                {
-                    states[top.Glyph] = WalkState.Read;
-                    continue;
-                }
-
-                path.Push(top with { Next = top.Next + 1 });
-                var part = top.Parts[top.Next].Glyph;
-
-                if (!listed[part])
-                {
-                    listed[part] = true;
-                    glyphs.Add(part);
-                }
-
-                Enter(part);
-            }
-        }
-
-        void Enter(int glyph)
-        {
-            if (states[glyph] == WalkState.Open && !_cycleReported)
-            {
-                _cycleReported = true;
-                _diagnostics.RecordWarning(PdfDiagnosticCode.FontProgramCompositeCycle, string.Create(
-                    CultureInfo.InvariantCulture, $"Glyph {glyph} of the font is a part of itself; it is not followed there, nor is any other such glyph."));
-            }
-
-            if (states[glyph] == WalkState.NotMet)
-            {
-                states[glyph] = WalkState.Open;
-                path.Push((glyph, PartsOf(glyph), 0));
-            }
-        }
-    }
-
-    /// <summary>Where the walk of <see cref="AddComponents"/> stands with a glyph.</summary>
-    private enum WalkState : byte
-    {
-        /// <summary>It has not met it.</summary>
-        NotMet,
-
-        /// <summary>It is reading what the glyph is made of: to meet it again is a cycle.</summary>
-        Open,
-
-        /// <summary>It has read all the glyph is made of.</summary>
-        Read,
-    }
-
-    private List<GlyfComponent> PartsOf(int glyph)
-    {
-        var parts = new List<GlyfComponent>();
-
-        if (HeaderOf(glyph).Span.Int16At(0) >= 0)
-        {
-            return parts;
-        }
-
-        if (_unwalked < 0)
-        {
-            ReportMalformed(glyph, "shares its data with others, which together have more than its glyf table; what it is made of is not read");
-            return parts;
-        }
-
-        var reader = new GlyfComponentReader(CompositeOf(glyph, out var walked).Span);
-        _unwalked -= walked;
-
-        while (reader.Next(out var part))
-        {
-            if (part.Glyph < _glyphCount)
-            {
-                parts.Add(part);
-            }
-            else
-            {
-                ReportMalformed(glyph, string.Create(CultureInfo.InvariantCulture, $"is made of glyph {part.Glyph}, which the font lacks; it is drawn without it"));
-            }
-        }
-
-        if (reader.IsTruncated)
-        {
-            ReportMalformed(glyph, "ends before what it is made of does; the parts before are read");
-        }
-
-        return parts;
+        _ = TryPlace(glyph, out _, out var length);
+        return length;
     }
 
     /// <summary>
-    /// Gives the data of a composite glyph as far as what it is made of goes, and how long that is: a misplaced glyph has all that follows it
-    /// in the table, of which the bytes past its own are neither read nor counted.
+    /// Gives the data of a composite glyph as far as what it is made of and its instructions go: a misplaced glyph has all that follows it in
+    /// the table, of which the bytes past its own are not read.
     /// </summary>
-    private ReadOnlyMemory<byte> CompositeOf(int glyph, out int walked)
+    public ReadOnlyMemory<byte> CompositeOf(int glyph)
     {
-        for (var most = 256; ; most *= 4)
+        for (var most = 256; ; most = (int)Math.Min(4L * most, int.MaxValue))
         {
             var data = Read(glyph, most);
             var reader = new GlyfComponentReader(data.Span);
@@ -240,10 +143,9 @@ internal sealed class GlyfTable
             {
             }
 
-            if (!reader.IsTruncated || data.Length < most)
+            if (data.Length < most || most == int.MaxValue || (!reader.IsTruncated && reader.End <= data.Length))
             {
-                walked = reader.Position;
-                return data;
+                return data[..Math.Min(reader.End, data.Length)];
             }
         }
     }
@@ -290,7 +192,8 @@ internal sealed class GlyfTable
     private long LocationAt(int index) =>
         _locationSize == 4 ? _locations.Span.UInt32At(4L * index) : 2L * _locations.Span.UInt16At(2L * index);
 
-    private void ReportMalformed(int glyph, string problem)
+    /// <summary>Reports the first glyph whose data does not hold together.</summary>
+    public void ReportMalformed(int glyph, string problem)
     {
         if (!_malformedReported)
         {

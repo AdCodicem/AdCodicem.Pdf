@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using AdCodicem.Pdf.IO;
 
@@ -116,6 +117,58 @@ internal sealed class FontNames
             Array.AsReadOnly(ranked.Where(item => item.Kind == LegacyStyle).Select(item => item.Text).Distinct(StringComparer.Ordinal).ToArray()),
             ranked.FirstOrDefault(item => item.Kind == PostScript).Text,
             truncated);
+    }
+
+    /// <summary>
+    /// Writes a <c>name</c> table of the names a subset keeps, those <paramref name="table"/> gives in American English for Windows: its
+    /// copyright, its family, its style, what tells it apart, its full name, its version and its PostScript name, each where it is there.
+    /// </summary>
+    public static byte[] Reduce(ReadOnlySpan<byte> table)
+    {
+        const int AmericanEnglish = 0x0409;
+        var count = Math.Min(table.UInt16At(2), Math.Max(0, table.Length - Header) / Record);
+        var storage = table.UInt16At(4);
+        Span<int> places = stackalloc int[PostScript + 1];
+        places.Fill(-1);
+        var (kept, length) = (0, 0);
+
+        for (var i = 0; i < count; i++)
+        {
+            var record = Header + (i * Record);
+            var name = table.UInt16At(record + 6);
+
+            if (name < places.Length && places[name] < 0
+                && (table.UInt16At(record), table.UInt16At(record + 2), table.UInt16At(record + 4)) == (Windows, 1, AmericanEnglish)
+                && table.Holds(storage + table.UInt16At(record + 10), table.UInt16At(record + 8))
+                && length + table.UInt16At(record + 8) <= ushort.MaxValue)
+            {
+                places[name] = record;
+                length += table.UInt16At(record + 8);
+                kept++;
+            }
+        }
+
+        var reduced = new byte[Header + (kept * Record) + length];
+        BinaryPrimitives.WriteUInt16BigEndian(reduced.AsSpan(2), (ushort)kept);
+        BinaryPrimitives.WriteUInt16BigEndian(reduced.AsSpan(4), (ushort)(Header + (kept * Record)));
+        var (at, text) = (Header, 0);
+
+        foreach (var record in places)
+        {
+            if (record < 0)
+            {
+                continue;
+            }
+
+            var size = table.UInt16At(record + 8);
+            table.Slice(record, Record).CopyTo(reduced.AsSpan(at));
+            BinaryPrimitives.WriteUInt16BigEndian(reduced.AsSpan(at + 10), (ushort)text);
+            table.Slice(storage + table.UInt16At(record + 10), size).CopyTo(reduced.AsSpan(Header + (kept * Record) + text));
+            at += Record;
+            text += size;
+        }
+
+        return reduced;
     }
 
     /// <summary>Gives how soon a name is shown: American English, any other English, a name in no language, then the others.</summary>

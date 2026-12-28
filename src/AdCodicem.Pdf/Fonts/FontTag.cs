@@ -26,6 +26,8 @@ internal static class FontTag
     public const uint Cff = 0x43464620; // CFF
     public const uint Cff2 = 0x43464632; // CFF2
     public const uint Cmap = 0x636D6170; // cmap
+    public const uint Cvt = 0x63767420; // cvt
+    public const uint Fpgm = 0x6670676D; // fpgm
     public const uint Fvar = 0x66766172; // fvar
     public const uint Glyf = 0x676C7966; // glyf
     public const uint Head = 0x68656164; // head
@@ -36,6 +38,7 @@ internal static class FontTag
     public const uint Name = 0x6E616D65; // name
     public const uint Os2 = 0x4F532F32; // OS/2
     public const uint Post = 0x706F7374; // post
+    public const uint Prep = 0x70726570; // prep
 
     /// <summary>Gives a tag as it is written, for a tag the library knows.</summary>
     public static string TextOf(uint tag)

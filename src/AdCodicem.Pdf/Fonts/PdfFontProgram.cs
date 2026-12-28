@@ -68,6 +68,12 @@ internal sealed class PdfFontProgram
     private bool _areOutlinesLoaded;
     private bool _charstringReported;
     private bool _operationsReported;
+    private bool _overlapReported;
+    private bool _subsetLengthReported;
+    private bool _subsetWorkReported;
+
+    /// <summary>The tables whose end was reported, a bit each: only those the library knows are listed, fewer than 64.</summary>
+    private ulong _cutTables;
 
     private PdfFontProgram(PdfFileSource source, PdfLimitGuard guard, PdfDiagnostics diagnostics, long offset)
     {
@@ -215,6 +221,20 @@ internal sealed class PdfFontProgram
         return (uint)glyph < (uint)GlyphCount && _metricCount > 0 ? metrics.UInt16At(4L * Math.Min(glyph, _metricCount - 1)) : 0;
     }
 
+    /// <summary>Gives where the outline of <paramref name="glyph"/> starts after its origin, as <c>hmtx</c> has it; 0 where it does not.</summary>
+    public int BearingOf(int glyph)
+    {
+        var metrics = (_metrics ??= LoadMetrics()).Span;
+
+        // The table gives an advance and a bearing for the first glyphs, then a bearing alone for each of the others.
+        return metrics.Int16At(glyph < _metricCount ? (4L * glyph) + 2 : (4L * _metricCount) + (2L * (glyph - _metricCount)));
+    }
+
+    /// <summary>Gives a table as the font has it, to be written in another; empty for one it lacks.</summary>
+    /// <param name="tag">The table's tag.</param>
+    /// <param name="most">The most read of it.</param>
+    public ReadOnlyMemory<byte> CopyOf(uint tag, int most = int.MaxValue) => LoadTable(tag, most);
+
     /// <summary>Gives the glyph <paramref name="codePoint"/> is drawn with; 0, <c>.notdef</c>, where the font has none.</summary>
     public int GlyphOf(int codePoint)
     {
@@ -282,10 +302,11 @@ internal sealed class PdfFontProgram
     /// </summary>
     /// <param name="glyph">One of the font's glyphs.</param>
     /// <param name="use">Where the subroutines it calls are marked; null to mark none.</param>
-    public CharstringResult RunCharstring(int glyph, CffSubroutineUse? use = null)
+    /// <param name="path">Where what it draws is written again; null to write nothing.</param>
+    public CharstringResult RunCharstring(int glyph, CffSubroutineUse? use = null, CharstringWriter? path = null)
     {
         var bound = _guard.Bound(PdfLimit.CharstringOperations);
-        var result = (_charstrings ??= new CharstringInterpreter(Cff!, bound)).Run(glyph, use);
+        var result = (_charstrings ??= new CharstringInterpreter(Cff!, bound)).Run(glyph, use, path);
 
         // Where the caller asked for an exception, each such glyph throws it: none is taken as empty in silence.
         if (result.Fault == CharstringFault.Limit && (_guard.ThrowsOnLimit || !_operationsReported))
@@ -297,7 +318,7 @@ internal sealed class PdfFontProgram
                 string.Create(CultureInfo.InvariantCulture, $"The charstring of glyph {glyph} of a font executes more than {bound} operators; it is not run further, nor is any other such one."),
                 -1);
         }
-        else if (result.Fault is not (CharstringFault.None or CharstringFault.Limit) && !_charstringReported)
+        else if (result.Fault is not (CharstringFault.None or CharstringFault.Limit or CharstringFault.Unfinished) && !_charstringReported)
         {
             _charstringReported = true;
             var problem = result.Fault switch
@@ -312,6 +333,58 @@ internal sealed class PdfFontProgram
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Gets how many bytes the glyphs of one subset may run in all: the font's length, and a kilobyte for each operator
+    /// <see cref="PdfReaderLimits.MaxCharstringOperations"/> lets one glyph execute, 64 MB by default.
+    /// </summary>
+    public long SubsetWork => Cff!.Length + (1024L * _guard.Bound(PdfLimit.CharstringOperations));
+
+    /// <summary>
+    /// Gets how many bytes a subset may write besides those it copies once: <see cref="PdfReaderLimits.MaxFontLength"/>, and a gigabyte at most:
+    /// with the copies of a font of as much, all an array holds.
+    /// </summary>
+    public int SubsetRoom => Math.Min(_guard.Bound(PdfLimit.FontLength), 1 << 30);
+
+    /// <summary>Reports that a subset would write more than <see cref="SubsetRoom"/>.</summary>
+    public void ReachSubsetRoom()
+    {
+        if (_guard.ThrowsOnLimit || !_subsetLengthReported)
+        {
+            _subsetLengthReported = true;
+            _guard.Reach(
+                PdfLimit.FontLength,
+                _diagnostics,
+                $"A subset of the font writes more than {PdfLimitGuard.FormatLength(SubsetRoom)} of glyphs composed of others, or repeated for other texts; the others are drawn empty.",
+                -1);
+        }
+    }
+
+    /// <summary>Reports that the glyphs of a subset run more than <see cref="SubsetWork"/>, and that one composed of two others is lost with it.</summary>
+    public void ReachSubsetWork()
+    {
+        if (_guard.ThrowsOnLimit || !_subsetWorkReported)
+        {
+            _subsetWorkReported = true;
+            _guard.Reach(
+                PdfLimit.CharstringOperations,
+                _diagnostics,
+                "The charstrings of a subset of the font, and the subroutines they call, take more to run together than a kilobyte an operator; those composed of others that come after are drawn empty.",
+                -1);
+        }
+    }
+
+    /// <summary>Reports, once, that a subset has no room for the charstrings and the subroutines of the font: they share their bytes.</summary>
+    public void ReportOverlap()
+    {
+        if (!_overlapReported)
+        {
+            _overlapReported = true;
+            Warn(
+                PdfDiagnosticCode.FontProgramGlyphMalformed,
+                "The font's charstrings and subroutines share their bytes: what its subset has no room for is left out of it, or drawn empty.");
+        }
     }
 
     /// <summary>Reads what the face states of itself, its names, its style and its coverage: a value that holds nothing of the program.</summary>
@@ -466,8 +539,9 @@ internal sealed class PdfFontProgram
             {
                 ReachLength();
             }
-            else
+            else if ((_cutTables & (1UL << index)) == 0)
             {
+                _cutTables |= 1UL << index;
                 Warn(PdfDiagnosticCode.FontProgramTableTruncated, string.Create(
                     CultureInfo.InvariantCulture,
                     $"The font's {FontTag.TextOf(tag)} table, {record.Length} bytes at {record.Offset}, runs past the font's end; the {table.Length} bytes there are read."));
@@ -605,8 +679,8 @@ internal sealed class PdfFontProgram
     }
 
     /// <summary>Tells whether the library reads, or tells the presence of, a table: what bounds the directory it keeps, whatever a font lists.</summary>
-    private static bool IsKnown(uint tag) => tag is FontTag.Cff or FontTag.Cff2 or FontTag.Cmap or FontTag.Fvar or FontTag.Glyf or FontTag.Head or FontTag.Hhea
-        or FontTag.Hmtx or FontTag.Loca or FontTag.Maxp or FontTag.Name or FontTag.Os2 or FontTag.Post;
+    private static bool IsKnown(uint tag) => tag is FontTag.Cff or FontTag.Cff2 or FontTag.Cmap or FontTag.Cvt or FontTag.Fpgm or FontTag.Fvar or FontTag.Glyf or FontTag.Head or FontTag.Hhea
+        or FontTag.Hmtx or FontTag.Loca or FontTag.Maxp or FontTag.Name or FontTag.Os2 or FontTag.Post or FontTag.Prep;
 
     /// <summary>Says which of the font's outlines the library does not draw as the font has them.</summary>
     private void ReportOutlines()

@@ -782,7 +782,8 @@ public sealed record PdfReaderLimits
     /// Each table is read as far as the bound, one that starts past it as if it were empty, and
     /// <see cref="Diagnostics.PdfDiagnosticCode.LimitFontLength"/> is reported. A face whose first twelve bytes are not within it is refused with a
     /// <see cref="Diagnostics.PdfLimitExceededException"/>, and so is a web font, WOFF 1.0 or 2.0, that is longer than it or decodes to more.
-    /// A value above <see cref="Array.MaxLength"/> is taken as that length.
+    /// A value above <see cref="Array.MaxLength"/> is taken as that length. A subset of the font writes as much at most, and never more than 1 GB, of
+    /// glyphs composed of others or repeated for other texts.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxFontLength { get; init => field = Length(value); } = 64 * 1024 * 1024;
@@ -794,7 +795,8 @@ public sealed record PdfReaderLimits
     /// </summary>
     /// <remarks>
     /// Past it the glyph is taken as empty, with the width read so far, and <see cref="Diagnostics.PdfDiagnosticCode.LimitCharstringOperations"/>
-    /// is reported.
+    /// is reported. The glyphs of one subset run together a kilobyte at most for each such operator, besides the font's length: past it one composed
+    /// of others is drawn empty, and reported as well.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxCharstringOperations

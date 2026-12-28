@@ -2,7 +2,7 @@ namespace AdCodicem.Pdf.Fonts;
 
 /// <summary>An INDEX of a CFF font: objects one after the other, their places before them (Adobe TN 5176, 5).</summary>
 /// <remarks>Nothing is copied: an object is a view of the font's bytes, empty where its place makes no sense.</remarks>
-internal readonly struct CffIndex
+internal readonly record struct CffIndex
 {
     private readonly ReadOnlyMemory<byte> _font;
     private readonly int _offsets;
@@ -26,6 +26,9 @@ internal readonly struct CffIndex
 
     /// <summary>Gets whether the INDEX runs past the font, or places an object elsewhere than after the one before.</summary>
     public bool IsTruncated { get; }
+
+    /// <summary>Gets how many bytes come before the objects.</summary>
+    public long HeaderLength => Count > 0 ? 3 + ((Count + 1L) * _offsetSize) : 2;
 
     /// <summary>The offsets count from the byte before the objects.</summary>
     private long Data => _offsets + ((Count + 1L) * _offsetSize) - 1;

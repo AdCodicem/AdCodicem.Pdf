@@ -28,8 +28,12 @@ internal ref struct CffDictReader(ReadOnlySpan<byte> dict, Span<double> operands
 
     private readonly ReadOnlySpan<byte> _dict = dict;
     private readonly Span<double> _operands = operands;
+    private int _start;
     private int _at;
     private int _count;
+
+    /// <summary>Gets the bytes of the operator last read, its operands before it.</summary>
+    public readonly ReadOnlySpan<byte> Entry => _dict[_start.._at];
 
     /// <summary>Gets the operands of the operator last read.</summary>
     public readonly ReadOnlySpan<double> Operands => _operands[.._count];
@@ -42,6 +46,7 @@ internal ref struct CffDictReader(ReadOnlySpan<byte> dict, Span<double> operands
     public bool Next(out int code)
     {
         _count = 0;
+        _start = _at;
 
         while (_at < _dict.Length)
         {
