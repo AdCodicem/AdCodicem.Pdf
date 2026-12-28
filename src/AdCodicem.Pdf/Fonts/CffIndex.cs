@@ -30,6 +30,9 @@ internal readonly struct CffIndex
     /// <summary>The offsets count from the byte before the objects.</summary>
     private long Data => _offsets + ((Count + 1L) * _offsetSize) - 1;
 
+    /// <summary>Tells whether the INDEX holds objects and starts at <paramref name="offset"/>.</summary>
+    public bool StartsAt(long offset) => Count > 0 && _offsets == offset + 3;
+
     /// <summary>Gets the object at <paramref name="index"/>; empty past the last, or for one whose place goes backward or past the font.</summary>
     public ReadOnlyMemory<byte> this[int index]
     {

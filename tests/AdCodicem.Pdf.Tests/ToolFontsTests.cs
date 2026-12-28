@@ -191,6 +191,15 @@ public class ToolFontsTests
     }
 
     [Fact]
+    public void The_charstrings_of_a_cff_program_are_not_run()
+    {
+        // The one glyph runs past what a charstring may, which reading its advance would report.
+        var cff = new CffFile { Glyphs = [CffFile.Code("10 10 callsubr")] }.ToArray();
+
+        Single(Embedding(cff)).GetProperty("program").GetProperty("diagnostics").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
     public void A_program_that_holds_no_face_has_no_count_of_glyphs()
     {
         var program = Single(Embedding("ttcf\0\u0001\0\0\0\0\0\0"u8.ToArray())).GetProperty("program");
@@ -256,7 +265,7 @@ public class ToolFontsTests
     [Fact]
     public void Programs_past_what_may_be_decoded_are_left_unread()
     {
-        // Two programs of the same bytes: a bound of what one takes, read and decoded, leaves the second; one byte more reads both.
+        // Three programs of the same bytes: a bound of what one takes, read and decoded, leaves the others; one byte more reads two.
         var program = TestFonts.Read(TestFonts.NotoSansLatin);
         var file = Page("/A 5 0 R /B 6 0 R /C 7 0 R")
             .WithObject(5, "<< /Type /Font /Subtype /TrueType /BaseFont /Lato /FontDescriptor << /FontFile2 11 0 R >> >>")
@@ -267,14 +276,12 @@ public class ToolFontsTests
             .Stream(13, "/Filter /ASCIIHexDecode", Convert.ToHexString(program) + ">")
             .BuildClassic(rootNumber: 1);
         using var unbounded = new PdfReader().Open(file);
-        var before = unbounded.Reader.Guard.Decoded;
         DocumentFonts.List(unbounded).Select(font => font.Program!.GlyphCount).Should().AllBeEquivalentTo(361);
-        var one = (int)((unbounded.Reader.Guard.Decoded - before) / 3);
-        one.Should().BeGreaterThan(program.Length);
+        var one = (3 * program.Length) + 1;
 
         var (counts, reported) = Within(one);
         counts.Should().Equal(361, null, null);
-        reported.Should().ContainSingle().Which.Message.Should().EndWith("Raise PdfReaderLimits.MaxContentCheckLength to read past it.");
+        reported.Should().ContainSingle().Which.Message.Should().StartWith("The font programs read and decoded take ").And.EndWith("Raise PdfReaderLimits.MaxContentCheckLength to read past it.");
         Within(one + 1).Counts.Should().Equal(361, 361, null);
 
         using var throwing = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxContentCheckLength = one } }).Open(file);

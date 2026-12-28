@@ -231,8 +231,8 @@ MPONNK+Arial,Bold    TrueType          Builtin   yes yes no   141 0      TrueTyp
 | `OBJECT` | The font's object number and generation; for a font written in a resource dictionary, the object that holds it and the font's name there |
 | `PROGRAM` | What the embedded program is, by its own bytes, and how many glyphs it says it holds, unless it is a Type 1 one; the lines under a font are what reading it met, under the [`font-program.*` codes](../diagnostics.md) among others |
 
-A name of more than 256 characters is cut. The programs are read until they decode to [`MaxContentCheckLength`](../reader-limits.md), 1 GB; those left are
-`unknown`, and `limit.content-check` says so.
+A name of more than 256 characters is cut. The programs are read until their data, encoded and decoded, comes to
+[`MaxContentCheckLength`](../reader-limits.md), 1 GB, which `--no-limits` lifts; those left are `unknown`, and `limit.content-check` says so.
 
 A font that is not embedded does not change the exit code; `validate` reports it as `font.not-embedded`.
 

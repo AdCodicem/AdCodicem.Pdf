@@ -94,7 +94,7 @@
                 ]
               },
               "glyphs": {
-                "description": "How many glyphs the program says it holds; absent for a Type 1 program, and for one that holds no font.",
+                "description": "How many glyphs the program says it holds; absent for a Type 1 program, for one that holds no font the library can read, and for one left unread.",
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 65535

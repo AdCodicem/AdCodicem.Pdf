@@ -344,7 +344,7 @@ internal sealed class CffFont
         }
 
         // The subroutines' place counts from the DICT's.
-        var index = subroutines > 0 ? CffIndex.Read(_font, (long)offset + subroutines) : default;
+        var index = subroutines > 0 ? ReadSubroutines(read, (long)offset + subroutines) : default;
 
         if (index.IsTruncated)
         {
@@ -352,6 +352,23 @@ internal sealed class CffFont
         }
 
         return new CffFontDict(usual, nominal, index, dict, matrix);
+    }
+
+    /// <summary>
+    /// Reads the subroutines at <paramref name="offset"/>, once for the Private DICTs that share them: 256 may name one INDEX of 65,535
+    /// objects, whose places are all looked at as it is read.
+    /// </summary>
+    private CffIndex ReadSubroutines(List<CffFontDict> read, long offset)
+    {
+        foreach (var other in read)
+        {
+            if (other.Subroutines.StartsAt(offset))
+            {
+                return other.Subroutines;
+            }
+        }
+
+        return CffIndex.Read(_font, offset);
     }
 
     /// <summary>Reads which Font DICT each glyph has: a byte each, or runs that follow one another.</summary>

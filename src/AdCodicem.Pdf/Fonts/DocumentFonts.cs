@@ -138,17 +138,23 @@ internal static class DocumentFonts
     };
 
     /// <summary>
-    /// Opens a program and reads its advances, for how many glyphs it has and what is wrong with it. Its characters are not read: a
-    /// font a document embeds may do without them.
+    /// Opens a program and reads its table of advances, for how many glyphs it has and what is wrong with it. Its characters are not
+    /// read: a font a document embeds may do without them. Nor are its outlines, which is where a CFF font alone has its advances: a glyph may
+    /// take <see cref="PdfReaderLimits.MaxCharstringOperations"/>, and a file hold thousands of fonts of some hundred bytes.
     /// </summary>
-    private static int? CountGlyphs(ReadOnlyMemory<byte> data, PdfLimitGuard guard, PdfDiagnostics diagnostics)
+    private static int? CountGlyphs(ReadOnlyMemory<byte> data, FontProgramFormat format, PdfLimitGuard guard, PdfDiagnostics diagnostics)
     {
         using var source = PdfFileSource.FromMemory(data);
 
         try
         {
             var program = PdfFontProgram.Open(source, guard, diagnostics);
-            _ = program.AdvanceOf(0);
+
+            if (format != FontProgramFormat.Cff)
+            {
+                _ = program.AdvanceOf(0);
+            }
+
             return program.GlyphCount;
         }
         catch (PdfFontFormatException)
@@ -173,14 +179,13 @@ internal static class DocumentFonts
 
     /// <summary>
     /// Reads the programs of a document's fonts, each once — fonts share one where a producer writes it for two encodings —, until
-    /// what was decoded passes <see cref="PdfReaderLimits.MaxContentCheckLength"/>: a file of some kilobytes may hold thousands that each decode to
+    /// what was read and decoded passes <see cref="PdfReaderLimits.MaxContentCheckLength"/>, counted as the validator counts it: a file of some kilobytes may hold thousands that each decode to
     /// <see cref="PdfReaderLimits.MaxDecodedStreamLength"/>.
     /// </summary>
     private sealed class ProgramReading(PdfLimitGuard guard)
     {
         private readonly Dictionary<int, DocumentFontProgram> _programs = new(SeededComparer.Instance);
-        private readonly long _before = guard.Decoded;
-        private bool _stopped;
+        private readonly ContentBudget _budget = new(guard);
 
         /// <summary>Reads the program <paramref name="descriptor"/> names; null where it names none.</summary>
         public DocumentFontProgram? Read(PdfDictionary? descriptor)
@@ -208,23 +213,24 @@ internal static class DocumentFonts
         {
             var diagnostics = new PdfDiagnostics();
 
-            if (guard.Decoded - _before >= guard.Bound(PdfLimit.ContentCheck))
+            if (_budget.IsSpent)
             {
-                if (!_stopped)
+                if (!_budget.Reported)
                 {
-                    _stopped = true;
+                    _budget.Reported = true;
                     guard.Reach(
                         PdfLimit.ContentCheck,
-                        $"The font programs decoded take {PdfLimitGuard.FormatLength(guard.Bound(PdfLimit.ContentCheck))} or more: those of the fonts left are not read.",
+                        $"The font programs read and decoded take {CountText.Bytes(_budget.Weighed)}: those of the fonts left are not read.",
                         stream.Data.Position);
                 }
 
                 return new DocumentFontProgram(id, FontProgramFormat.Unknown, null, diagnostics);
             }
 
-            var data = PdfFilterPipeline.Decode(stream, diagnostics);
+            var data = PdfFilterPipeline.Decode(stream, diagnostics, out var produced);
+            _budget.Spend(Math.Min(stream.Data.Length, guard.Bound(PdfLimit.StreamLength)) + produced);
             var format = FormatOf(data.Span);
-            var glyphs = format is FontProgramFormat.TrueType or FontProgramFormat.OpenTypeCff or FontProgramFormat.Cff ? CountGlyphs(data, stream.Data.LimitGuard, diagnostics) : null;
+            var glyphs = format is FontProgramFormat.TrueType or FontProgramFormat.OpenTypeCff or FontProgramFormat.Cff ? CountGlyphs(data, format, stream.Data.LimitGuard, diagnostics) : null;
             return new DocumentFontProgram(id, format, glyphs, diagnostics);
         }
     }

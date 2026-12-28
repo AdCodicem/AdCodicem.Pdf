@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using AdCodicem.Pdf.Fonts;
 using static AdCodicem.Pdf.Tests.Fonts.CffFile;
@@ -217,6 +218,21 @@ public class CffBoundTests
     }
 
     [Fact]
+    public void Private_dicts_have_the_subroutines_of_the_place_each_names()
+    {
+        // Three Private DICTs, of six bytes each, whose subroutines are the first INDEX, the second, and the first again.
+        var at = Dicts([Entry(18, 6, 0), Entry(18, 6, 0), Entry(18, 6, 0)]).Length;
+        var font = CffFont.Read((byte[])
+        [
+            .. Dicts([Entry(18, 6, at), Entry(18, 6, at + 6), Entry(18, 6, at + 12)]),
+            .. Entry(19, 18), .. Entry(19, 18), .. Entry(19, 6), .. Index([[1]], offsetSize: 1), .. Index([[2], [3]], offsetSize: 1),
+        ])!;
+
+        font.FontDicts.Select(dict => dict.Subroutines.Count).Should().Equal(1, 2, 1);
+        font.Problem.Should().NotContain("subroutines");
+    }
+
+    [Fact]
     public void Subroutines_and_charstrings_that_do_not_follow_one_another_are_told()
     {
         var sound = Dicts([Entry(18, 6, 0)]);
@@ -323,5 +339,41 @@ public class CffBoundTests
             .. Index([]), .. Index([]),
         ];
         return [.. Start(Start(0).Length), .. charstrings, .. fontDicts];
+    }
+
+    /// <summary>What reading a font must take little time for, whatever the machine: run apart (<see cref="TimingCollection"/>).</summary>
+    [Collection(TimingCollection.Name)]
+    [Trait("Category", "timing")]
+    public class Time
+    {
+        [Fact]
+        public void Subroutines_that_every_font_dict_names_are_read_once()
+        {
+            // Private DICTs that start alike and end each elsewhere name one INDEX of 65,535 objects, all empty.
+            byte[] Build(int dicts)
+            {
+                byte[] Start(int at) => Dicts([.. Enumerable.Range(0, dicts).Select(i => Entry(18, 6 + i, at))]);
+                return [.. Start(Start(0).Length), .. Entry(19, 300), .. Enumerable.Repeat((byte)0x8B, 294), 0xFF, 0xFF, 1, .. Enumerable.Repeat((byte)1, 65_536)];
+            }
+
+            var (one, many) = (Build(1), Build(256));
+            CffFont.Read(many)!.FontDicts.Should().OnlyContain(dict => dict.Subroutines.Count == 65_535);
+            _ = Read(one);
+
+            // Some five times as long; two hundred and fifty times where each reads the INDEX again.
+            Read(many).Should().BeLessThan(60 * Read(one));
+
+            static TimeSpan Read(byte[] font)
+            {
+                var started = Stopwatch.GetTimestamp();
+
+                for (var i = 0; i < 50; i++)
+                {
+                    _ = CffFont.Read(font);
+                }
+
+                return Stopwatch.GetElapsedTime(started);
+            }
+        }
     }
 }
