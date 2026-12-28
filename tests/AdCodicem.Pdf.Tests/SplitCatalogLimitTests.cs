@@ -323,7 +323,7 @@ public class SplitCatalogLimitTests
     [Fact]
     public void Each_reading_a_search_for_a_line_ending_makes_counts()
     {
-        // A stored block of line feeds whose checksum is wrong: every one is tried, each decoding the data again.
+        // A stored block of line feeds whose checksum is wrong: every one is tried, and those left decode the data again.
         var plain = Enumerable.Repeat((byte)'\n', 1000).ToArray();
         var compressed = Compressed(plain, CompressionLevel.NoCompression);
         compressed[^1] ^= 0x55;
@@ -365,11 +365,12 @@ public class SplitCatalogLimitTests
     }
 
     [Theory]
-    [InlineData("its checksum cut and wrong, with a line feed to edit", 4)]
+    [InlineData("its checksum cut and wrong, with a line feed to edit", 3)]
     [InlineData("a carriage return made a line feed", 5)]
     public void Each_reading_a_repaired_line_ending_takes_counts(string damage, int readings)
     {
-        // The search spends no more than what the data allows, so that it takes a hundred bytes: each reading reads them all.
+        // The data, where its deflate data ends, and the search, which reads it once whatever the edits; then, where one is found,
+        // the reading that confirms it and the one that keeps what it gives.
         var data = Damaged(damage);
         var count = new PdfLimitGuard.DecodingCount();
 

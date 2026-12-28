@@ -10,52 +10,56 @@ namespace AdCodicem.Pdf.IO.Filters;
 /// <para>
 /// Such a tool changes the bytes of compressed streams as it does those of text. The data then often decodes to its end
 /// to something close to what was compressed, and its checksum disagrees. Undoing the change at the right byte makes it
-/// agree: the checksum, not a guess, says which edit is right. Each candidate — every <see cref="LineEndingEdit"/> each
-/// line feed or carriage return of the data allows, in the order of the data — is decoded as zlib, whose inflater checks
-/// the checksum, and the first that decodes to its end with a checksum that agrees is the repair. A wrong edit that
-/// shifts the bytes after it soon turns the data corrupt, and costs what decodes before; one that replaces a byte costs a
-/// whole decoding. One edit only: a stream that needs two is left as it is.
+/// agree: the checksum, not a guess, says which edit is right. Every <see cref="LineEndingEdit"/> each line feed or carriage
+/// return of the data allows is tried, and the first whose checksum agrees is the repair. One edit only: a stream that needs two is
+/// left as it is.
 /// </para>
 /// <para>
-/// The search is bounded by <see cref="SearchFactor"/> times what decoding the damaged data once costs: bytes handed to
-/// the inflater and bytes it decodes, each candidate charged <see cref="CandidateCost"/> more. That bound is no guard
-/// (ADR 34): only data whose checksum disagrees is searched, and no valid file holds any, so no valid file reaches it.
+/// <see cref="LineEndingSearch"/> tells which edits agree at a cost linear in the data and in the edits (#810), and the
+/// framework's inflater, which decodes every other stream, decodes the data with the edit found and checks the checksum
+/// itself: no repair rests on the search alone. The few edits the search leaves unsettled, and those its budget did not
+/// reach, are decoded by that inflater one after another, from the start of the data, within a budget of their own.
 /// </para>
 /// </remarks>
 internal static class LineEndingRepair
 {
     /// <summary>
-    /// How many times the cost of decoding the damaged data once the search may spend: it keeps the search linear in the
-    /// data, as reading damaged Flate data again is (<see cref="FlateFilter"/>), and searches whole a stream of a few
-    /// kilobytes, which holds a few dozen candidates. Only data whose checksum disagrees reaches it, which no valid
-    /// file holds: an internal constant, not a guard (ADR 34).
+    /// What the edits may cost for each byte of the data, in the unit of <see cref="LineEndingSearch.EditCost"/>: compressed
+    /// bytes hold a line feed or a carriage return in 128, each allowing an edit or two, and an edit that falls back in
+    /// step costs some 9,000 at most, the whole window multiplied. The most a repair of the committed corpus takes is
+    /// some fifty. Only data whose checksum disagrees is searched, which no valid file holds: this and
+    /// <see cref="CostPerDecodedByte"/> are internal constants, not guards (ADR 34).
     /// </summary>
-    /// <remarks>
-    /// The search itself is quadratic in its candidates — each decodes the data again from its start, since the framework's
-    /// inflater keeps no state a candidate could resume from —, so that no fixed factor reaches every edit of a long
-    /// stream: one 8,854 bytes into a 16,979-byte stream of the committed corpus needs 116. It is left as decoded rather than
-    /// the factor raised, which every checksum that disagrees and that no edit repairs would pay in full (#800).
-    /// </remarks>
-    internal const int SearchFactor = 64;
+    private const int CostPerByte = 128;
 
     /// <summary>
-    /// What a candidate costs beyond the bytes it hands over and decodes, weighed as so many bytes: an inflater set up for
-    /// each, and the exception it throws when the candidate faults, some 2 KB allocated and about as long as inflating
-    /// a few kilobytes, as measured. A search of candidates that each fault at once stays bounded by their number too: a
-    /// sixty-fourth of what the damaged data and its decoding weigh.
+    /// What the edits may cost beside for each byte the data decodes to, which an edit that takes long to fall back in step may
+    /// pass over.
     /// </summary>
-    internal const int CandidateCost = 4096;
+    private const int CostPerDecodedByte = 8;
 
-    /// <summary>The length of a zlib header without a preset dictionary, which no edit is made in.</summary>
-    private const int ZlibHeaderLength = 2;
+    /// <summary>
+    /// How many times the cost of decoding the data once the edits the search left may cost, each decoding it from its start:
+    /// bytes handed to the inflater and bytes it decodes. An internal constant, as the others are.
+    /// </summary>
+    internal const int WholeDecodings = 64;
+
+    /// <summary>
+    /// What an edit decoded whole costs beyond the bytes it hands over and decodes, weighed as so many bytes: an inflater set
+    /// up for each, and the exception it throws when the edited data faults, about as long as inflating a few kilobytes, as measured.
+    /// </summary>
+    private const int WholeDecodingCost = 4096;
+
+    /// <summary>Gives the most the edits of <paramref name="length"/> bytes that decode to <paramref name="decoded"/> may cost: linear in both.</summary>
+    internal static long BudgetFor(long length, long decoded) => (CostPerByte * length) + (CostPerDecodedByte * decoded);
 
     /// <summary>
     /// Looks for the end-of-line edit that makes zlib data <paramref name="data"/>, whose checksum disagrees with what it
     /// decodes to, decode to its end with a checksum that agrees.
     /// </summary>
-    /// <param name="data">The zlib data, its header included.</param>
-    /// <param name="searchEnd">Where the candidates end: past the checksum, as far as is known; at most the data's end.</param>
-    /// <param name="budget">The most the search may spend, in bytes handed over and decoded.</param>
+    /// <param name="data">The zlib data, its header included, whose deflate data the framework's inflater read to its end.</param>
+    /// <param name="decoded">How many bytes it decodes to as it is.</param>
+    /// <param name="budget">The most the edits may cost (<see cref="BudgetFor"/>).</param>
     /// <param name="maxLength">The most the data may decode to.</param>
     /// <param name="buffer">A buffer to decode into, whose contents are discarded.</param>
     /// <param name="index">Where in <paramref name="data"/> the byte the edit is made at lies; -1 when none was found.</param>
@@ -63,74 +67,120 @@ internal static class LineEndingRepair
     /// <param name="count">What counts the work of the search, or null.</param>
     /// <returns>Whether an edit was found within the budget.</returns>
     public static bool TryFind(
-        ReadOnlyMemory<byte> data, int searchEnd, long budget, int maxLength, byte[] buffer, out int index, out LineEndingEdit edit,
+        ReadOnlyMemory<byte> data, long decoded, long budget, int maxLength, byte[] buffer, out int index, out LineEndingEdit edit,
         PdfLimitGuard.DecodingCount? count = null)
     {
-        var end = Math.Min(searchEnd, data.Length);
-        long spent = 0;
-        Span<LineEndingEdit> edits = stackalloc LineEndingEdit[2];
-
-        for (var i = ZlibHeaderLength; i < end; i++)
-        {
-            var candidates = Candidates(data.Span, i, edits);
-
-            for (var k = 0; k < candidates; k++)
+        long confirming = 0;
+        using var search = new LineEndingSearch(data, decoded, budget);
+        var found = search.TryFind(
+            (int at, LineEndingEdit tried, long left, out long cost) =>
             {
-                switch (Try(data, i, edits[k], budget, maxLength, buffer, ref spent, count))
-                {
-                    case Outcome.Verified:
-                        index = i;
-                        edit = edits[k];
-                        return true;
+                var agrees = Decodes(data, at, tried, left, maxLength, buffer, out cost, count);
+                confirming += cost;
+                return agrees;
+            },
+            out index,
+            out edit);
 
-                    case Outcome.Exhausted:
-                        index = -1;
-                        edit = LineEndingEdit.None;
-                        return false;
+        // Data without a line ending was not read.
+        if (search.BytesRead > 0)
+        {
+            count?.AddInflated(search.BytesRead, search.BytesDecoded + search.Spent - confirming);
+        }
+
+        return found || TryFindLeft(search, data, WholeDecodings * (data.Length + decoded), maxLength, buffer, out index, out edit, count);
+    }
+
+    /// <summary>Decodes the data with each edit <paramref name="search"/> left, from the first to the last, until one agrees or the budget is spent.</summary>
+    private static bool TryFindLeft(
+        LineEndingSearch search, ReadOnlyMemory<byte> data, long budget, int maxLength, byte[] buffer, out int index, out LineEndingEdit edit,
+        PdfLimitGuard.DecodingCount? count)
+    {
+        Span<LineEndingEdit> edits = stackalloc LineEndingEdit[2];
+        var bytes = data.Span[..Math.Min(search.StoppedAt, data.Length)];
+
+        for (var at = NextLineEnding(bytes, LineEndingSearch.ZlibHeaderLength); at < bytes.Length; at = NextLineEnding(bytes, at + 1))
+        {
+            foreach (var tried in edits[..EditsAt(data.Span, at, edits)])
+            {
+                if (Agrees(at, tried) is { } agrees)
+                {
+                    index = agrees ? at : -1;
+                    edit = agrees ? tried : LineEndingEdit.None;
+                    return agrees;
                 }
+            }
+        }
+
+        // Those past where the search stopped, which it went over from the last to the first.
+        for (var i = search.Unsettled.Count - 1; i >= 0; i--)
+        {
+            var (at, tried) = search.Unsettled[i];
+
+            if (Agrees(at, tried) is { } agrees)
+            {
+                index = agrees ? at : -1;
+                edit = agrees ? tried : LineEndingEdit.None;
+                return agrees;
             }
         }
 
         index = -1;
         edit = LineEndingEdit.None;
         return false;
+
+        // Whether the search ends with the edit, and how; null when it goes on.
+        bool? Agrees(int at, LineEndingEdit tried)
+        {
+            budget -= WholeDecodingCost;
+
+            if (Decodes(data, at, tried, budget, maxLength, buffer, out var cost, count))
+            {
+                return true;
+            }
+
+            budget -= cost;
+            return budget < 0 ? false : null;
+        }
     }
 
-    /// <summary>Writes the edits the byte at <paramref name="i"/> allows into <paramref name="edits"/>, and gives their number.</summary>
-    private static int Candidates(ReadOnlySpan<byte> data, int i, Span<LineEndingEdit> edits)
+    private static int NextLineEnding(ReadOnlySpan<byte> data, int from)
     {
-        switch (data[i])
+        var next = from < data.Length ? data[from..].IndexOfAny((byte)'\n', (byte)'\r') : -1;
+        return next < 0 ? data.Length : from + next;
+    }
+
+    /// <summary>Writes the edits the line ending at <paramref name="at"/> allows into <paramref name="edits"/>, and gives their number.</summary>
+    private static int EditsAt(ReadOnlySpan<byte> data, int at, Span<LineEndingEdit> edits)
+    {
+        if (data[at] == (byte)'\n')
         {
-            case (byte)'\n':
-                edits[0] = LineEndingEdit.CarriageReturnInserted;
-                edits[1] = LineEndingEdit.LineFeedReplaced;
-                return 2;
-
-            case (byte)'\r' when i + 1 < data.Length && data[i + 1] == (byte)'\n':
-                edits[0] = LineEndingEdit.CarriageReturnDropped;
-                edits[1] = LineEndingEdit.LineFeedInserted;
-                return 2;
-
-            case (byte)'\r':
-                edits[0] = LineEndingEdit.LineFeedInserted;
-                return 1;
-
-            default:
-                return 0;
+            edits[0] = LineEndingEdit.CarriageReturnInserted;
+            edits[1] = LineEndingEdit.LineFeedReplaced;
+            return 2;
         }
+
+        if (at + 1 < data.Length && data[at + 1] == (byte)'\n')
+        {
+            edits[0] = LineEndingEdit.CarriageReturnDropped;
+            edits[1] = LineEndingEdit.LineFeedInserted;
+            return 2;
+        }
+
+        edits[0] = LineEndingEdit.LineFeedInserted;
+        return 1;
     }
 
     /// <summary>
     /// Decodes <paramref name="data"/> with <paramref name="edit"/> made at <paramref name="index"/> as zlib, keeping nothing
-    /// of what it decodes to, and says whether its checksum agrees, adding what it cost to <paramref name="spent"/>.
+    /// of what it decodes to, and determines whether it ends within its bounds with a checksum that agrees.
     /// </summary>
-    private static Outcome Try(
-        ReadOnlyMemory<byte> data, int index, LineEndingEdit edit, long budget, int maxLength, byte[] buffer, ref long spent, PdfLimitGuard.DecodingCount? count)
+    private static bool Decodes(
+        ReadOnlyMemory<byte> data, int index, LineEndingEdit edit, long budget, int maxLength, byte[] buffer, out long cost, PdfLimitGuard.DecodingCount? count)
     {
         using var input = new EditedFlateInput(data, index, edit);
         using var zlib = new ZLibStream(input, CompressionMode.Decompress, leaveOpen: true);
         long decoded = 0;
-        spent += CandidateCost;
 
         try
         {
@@ -141,45 +191,23 @@ internal static class LineEndingRepair
                 decoded += read;
 
                 // Data that decodes past the bound cannot be checked, and is no repair.
-                if (decoded > maxLength)
+                if (decoded > maxLength || input.BytesRead + decoded > budget)
                 {
-                    spent += input.BytesRead + decoded;
-                    return spent > budget ? Outcome.Exhausted : Outcome.Disagrees;
-                }
-
-                if (spent + input.BytesRead + decoded > budget)
-                {
-                    return Outcome.Exhausted;
+                    return false;
                 }
             }
+
+            // Data that ran out lacks the checksum it would be checked against.
+            return !input.ReadPastEnd;
         }
         catch (Exception exception) when (FlateFilter.IsInflaterFault(exception))
         {
-            // A checksum that still disagrees, or data the edit turned corrupt.
-            spent += input.BytesRead + decoded;
-            return spent > budget ? Outcome.Exhausted : Outcome.Disagrees;
+            return false;
         }
         finally
         {
+            cost = input.BytesRead + decoded;
             count?.AddInflated(input.BytesRead, decoded);
         }
-
-        spent += input.BytesRead + decoded;
-
-        // Data that ran out lacks the checksum it would be checked against.
-        return input.ReadPastEnd ? (spent > budget ? Outcome.Exhausted : Outcome.Disagrees) : Outcome.Verified;
-    }
-
-    /// <summary>What decoding one candidate said.</summary>
-    private enum Outcome
-    {
-        /// <summary>Its checksum agrees with what it decoded to.</summary>
-        Verified,
-
-        /// <summary>It did not decode to an end its checksum agrees with.</summary>
-        Disagrees,
-
-        /// <summary>The search spent its budget.</summary>
-        Exhausted,
     }
 }

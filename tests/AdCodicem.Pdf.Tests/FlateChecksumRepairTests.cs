@@ -154,45 +154,41 @@ public class FlateChecksumRepairTests
         Assert.Fail("no checksum held a carriage return");
     }
 
-    [Fact]
-    public void Charges_each_candidate_its_inflater_so_that_a_short_stream_s_search_ends_by_their_number_too()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(9)]
+    [InlineData(30)]
+    [InlineData(199)]
+    public void Repairs_an_edit_wherever_it_lies_in_stored_text(int line)
     {
-        // Thirty short lines, stored: each candidate decodes about a kilobyte, and is charged four more for its inflater.
-        // The search may spend 64 times the data and what it decodes to, some 65 KB: a dozen candidates, which reach the
-        // third line ending and not the ninth, past 32 candidates — which the bytes alone would have let it reach.
-        var plain = Lines(30);
+        // An edit of stored data that changes its length never falls back in step: each of those after the damage is decoded to
+        // the end of the data, which two hundred lines leave the room for.
+        var plain = Lines(200);
         var compressed = Compress(plain, CompressionLevel.NoCompression);
-        var start = compressed.AsSpan().IndexOf(plain.AsSpan(0, 16));
-        var text = Encoding.ASCII.GetString(plain);
-        var third = start + text.IndexOf("\r\nBT (Line 3)", StringComparison.Ordinal);
-        var ninth = start + text.IndexOf("\r\nBT (Line 9)", StringComparison.Ordinal);
-        var near = new PdfDiagnostics();
-        var far = new PdfDiagnostics();
+        var damage = compressed.AsSpan().IndexOf(plain.AsSpan(0, 16)) +
+            Encoding.ASCII.GetString(plain).IndexOf($"\r\nBT (Line {line})", StringComparison.Ordinal);
+        var diagnostics = new PdfDiagnostics();
 
-        Decode(Replaced(compressed, third, 0x0A), near).ToArray().Should().Equal(plain);
-        Decode(Replaced(compressed, ninth, 0x0A), far).Span.SequenceEqual(plain).Should().BeFalse();
+        Decode(Replaced(compressed, damage, 0x0A), diagnostics).ToArray().Should().Equal(plain);
 
-        near.Should().ContainSingle().Which.Severity.Should().Be(PdfDiagnosticSeverity.Repair);
-        far.Should().ContainSingle().Which.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
+        diagnostics.Should().ContainSingle().Which.Severity.Should().Be(PdfDiagnosticSeverity.Repair);
     }
+
 
     [Fact]
     public void Leaves_a_stream_whose_damage_lies_past_what_the_search_may_spend_as_it_decoded()
     {
-        // Every line ending of stored data is a candidate that decodes to the end before its checksum disagrees: the
-        // search spends what decoding the data sixty-four times costs well before it reaches the hundredth line. The
-        // same conversion at the first line is repaired.
-        var plain = Lines(200);
+        // Sixty thousand stored line feeds, each of which allows an edit that is decoded to the end of the data: the search, which
+        // starts at that end, spends its budget among them, well before the carriage return in their middle, and the edits decoded
+        // whole, from the start, spend theirs before it too. The same conversion after them is repaired.
+        byte[] plain = [.. Enumerable.Repeat((byte)'\n', 30_000), .. "middle\r\n"u8, .. Enumerable.Repeat((byte)'\n', 30_000), .. "last\r\n"u8];
         var compressed = Compress(plain, CompressionLevel.NoCompression);
-        var start = compressed.AsSpan().IndexOf(plain.AsSpan(0, 16));
-        var first = start + plain.AsSpan().IndexOf("\r\n"u8);
-        var hundredth = start + Encoding.ASCII.GetString(plain).IndexOf("\r\nBT (Line 100)", StringComparison.Ordinal);
-        compressed[hundredth].Should().Be(0x0D);
+        var start = compressed.AsSpan().IndexOf("middle"u8);
         var far = new PdfDiagnostics();
         var near = new PdfDiagnostics();
 
-        var leftAsDecoded = Decode(Replaced(compressed, hundredth, 0x0A), far);
-        var repaired = Decode(Replaced(compressed, first, 0x0A), near);
+        var leftAsDecoded = Decode(Replaced(compressed, start + 6, 0x0A), far);
+        var repaired = Decode(Replaced(compressed, compressed.AsSpan(0, compressed.Length - 4).LastIndexOf((byte)0x0D), 0x0A), near);
 
         leftAsDecoded.Length.Should().Be(plain.Length);
         leftAsDecoded.Span.SequenceEqual(plain).Should().BeFalse();
@@ -203,36 +199,26 @@ public class FlateChecksumRepairTests
         near.Should().ContainSingle().Which.Severity.Should().Be(PdfDiagnosticSeverity.Repair);
     }
 
+
     [Fact]
-    public void Spends_at_most_its_budget_and_an_inflater_s_objects_per_candidate()
+    public void Allocates_no_more_for_a_search_than_its_pooled_arrays()
     {
-        // A megabyte of text, its checksum wrong in a way no edit undoes: the candidates are tried until the budget is
-        // spent, and none keeps an output or a copy of the data. What the search allocates beyond decoding
-        // the data once is the inflater and the exception of each candidate.
+        // A megabyte of text, its checksum wrong in a way no edit undoes: every edit is tried, and none keeps an output, a copy
+        // of the data, an inflater or an exception. The search's arrays are the pool's.
         var plain = Text(1024 * 1024);
-        var compressed = Compress(plain, CompressionLevel.Optimal);
-        compressed[^1] = (byte)(compressed[^1] == 0x00 ? 0x01 : 0x00);
-        var candidates = 0;
+        var sound = Compress(plain, CompressionLevel.Optimal);
+        byte[] damaged = [.. sound];
+        damaged[^1] ^= 1;
+        Decode(damaged, new PdfDiagnostics()).Length.Should().Be(plain.Length);
 
-        for (var i = 2; i < compressed.Length; i++)
-        {
-            candidates += compressed[i] switch
-            {
-                0x0A => 2,
-                0x0D when i + 1 < compressed.Length && compressed[i + 1] == 0x0A => 2,
-                0x0D => 1,
-                _ => 0,
-            };
-        }
+        var decoding = Allocations.Least(static () => new PdfDiagnostics(), diagnostics => Decode(sound, diagnostics.Required()), out var none, out _);
+        var searching = Allocations.Least(static () => new PdfDiagnostics(), diagnostics => Decode(damaged, diagnostics.Required()), out var reports, out _);
 
-        Decode(compressed, new PdfDiagnostics());
-
-        var allocated = Allocations.Least(static () => new PdfDiagnostics(), diagnostics => Decode(compressed, diagnostics), out var reports, out var decoded);
-
-        decoded.Length.Should().Be(plain.Length);
+        none.Should().BeEmpty();
         reports.Should().ContainSingle().Which.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
-        (allocated - plain.Length).Should().BeLessThan((candidates * 4096L) + (64 * 1024));
+        (searching - decoding).Should().BeLessThan(64 * 1024);
     }
+
 
     [Theory]
     [InlineData(1)]
@@ -290,6 +276,7 @@ public class FlateChecksumRepairTests
         { "vendor/opf-format-corpus/distiller4-congress-hr1904-enrolled-bill.pdf", 114, 3833, 4713, 4979 },
         { "vendor/opf-format-corpus/distiller405-gpo-house-committee-markup.pdf", 63, 866, 2282, 5611 },
         { "vendor/opf-format-corpus/distiller7-pscript5-census-housing-units-2005.pdf", 8, 2267, 3361, 11559 },
+        { "vendor/opf-format-corpus/pdfmaker707-word-law-library-iraq-legal-history.pdf", 3, 8854, 16979, 17972 },
         { "vendor/opf-format-corpus/pdfmaker707-word-law-library-iraq-legal-history.pdf", 9, 5645, 8204, 55460 },
         { "vendor/opf-format-corpus/pdfmaker707-word-law-library-iraq-legal-history.pdf", 25, 2166, 6071, 37508 },
         { "vendor/opf-format-corpus/pdfmaker707-word-law-library-iraq-legal-history.pdf", 65, 5575, 6861, 43307 },
@@ -318,12 +305,11 @@ public class FlateChecksumRepairTests
     }
 
     [Fact]
-    public void The_committed_corpus_repairs_sixteen_streams_and_leaves_three_as_they_decoded()
+    public void The_committed_corpus_repairs_seventeen_streams_and_leaves_two_as_they_decoded()
     {
-        // Every stream of every committed document that opens without a password, decoded: sixteen checksums agree once an
+        // Every stream of every committed document that opens without a password, decoded: seventeen checksums agree once an
         // edit undoes a conversion of line endings, the CMap of the DEA extract keeps two agreeing bytes of its checksum,
-        // and three still disagree — two of groff's that no single edit repairs, and one of the Iraq legal history whose
-        // edit, at byte 8,854 of 16,979, lies past what the search may spend (#142, #143).
+        // and two of groff's, which no single edit repairs, still disagree (#142, #143, #810).
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
 
         foreach (var file in Corpus.Paths.Where(path => !path.StartsWith("remote/", StringComparison.Ordinal)))
@@ -369,7 +355,7 @@ public class FlateChecksumRepairTests
             }
         }
 
-        counts.Should().BeEquivalentTo(new Dictionary<string, int> { ["repaired"] = 16, ["disagreeing"] = 3, ["partial"] = 1 });
+        counts.Should().BeEquivalentTo(new Dictionary<string, int> { ["repaired"] = 17, ["disagreeing"] = 2, ["partial"] = 1 });
     }
 
     /// <summary>The remote streams the measurement of #142 and #143 confirmed in the bytes: those fetched here join the theory.</summary>
@@ -546,80 +532,62 @@ public class FlateChecksumRepairTests
     }
 
     [Fact]
-    public void A_search_the_budget_ends_tells_what_its_last_candidate_spent()
+    public void A_search_the_budget_ends_tells_what_its_last_edit_spent()
     {
-        // One candidate decodes a megabyte, of which the budget lets half.
+        // The edits of one line feed, in a megabyte stored in blocks of 64 KB. The search tells what the budget let the first
+        // spend, beside the reading of the data itself; then each is decoded whole, one to the end, the other, which shifts
+        // the first block, to the start of the second.
         var data = Compress([(byte)'\n', .. new byte[1 << 20]], CompressionLevel.NoCompression);
         data[^1] ^= 1;
+        const int Budget = 4_000;
 
         var count = new PdfLimitGuard.DecodingCount();
-        LineEndingRepair.TryFind(data, 20, 1 << 20, int.MaxValue, new byte[1024], out _, out _, count).Should().BeFalse();
+        LineEndingRepair.TryFind(data, (1 << 20) + 1, Budget, int.MaxValue, new byte[1024], out _, out _, count).Should().BeFalse();
 
-        count.Inflated.Should().BeInRange((1 << 20) - (2 * LineEndingRepair.CandidateCost), 1 << 20, "the budget pays its inflater besides");
+        var read = data.Length + (1 << 20);
+        count.Inflated.Should().BeInRange((2 * read) + (1 << 16) + (Budget / 2), (2 * read) + (1 << 16) + (2 * Budget) + (2 * LineEndingSearch.StepLength));
     }
 
     [Fact]
-    public void A_candidate_that_verifies_is_no_repair_once_what_it_decodes_passes_the_budget()
+    public void An_edit_whose_checksum_agrees_is_no_repair_once_what_it_costs_passes_the_budget()
     {
-        // Stored text whose one CR LF lost its carriage return: the first candidate, at the line feed, verifies. It is charged
-        // its inflater, the bytes it is handed and the bytes it decodes, which the search checks as it decodes: a budget of
-        // exactly that finds it, one byte less does not, however close the candidate is to its end.
+        // Stored text whose one CR LF lost its carriage return. What the search spends to find it, the decoding that confirms it
+        // included, is a budget that finds it; one less does not.
         var plain = "abc\r\ndef"u8.ToArray();
         var damaged = Without(Compress(plain, CompressionLevel.NoCompression), 7 + 3);
-        damaged.AsSpan(0, 10).IndexOfAny((byte)0x0A, (byte)0x0D).Should().Be(-1, "no candidate comes before the line feed");
-        var spent = LineEndingRepair.CandidateCost + damaged.Length + 1 + plain.Length;
         var buffer = new byte[1024];
-        var count = new PdfLimitGuard.DecodingCount();
+        long spent;
 
-        LineEndingRepair.TryFind(damaged, damaged.Length, spent, int.MaxValue, buffer, out var index, out var edit, count).Should().BeTrue();
-        LineEndingRepair.TryFind(damaged, damaged.Length, spent - 1, int.MaxValue, buffer, out var none, out var noEdit).Should().BeFalse();
+        using (var search = new LineEndingSearch(damaged, plain.Length, long.MaxValue))
+        {
+            search.TryFind((int _, LineEndingEdit _, long _, out long cost) => (cost = damaged.Length + 1 + plain.Length) > 0, out _, out _).Should().BeTrue();
+            spent = search.Spent;
+        }
+
+        LineEndingRepair.TryFind(damaged, plain.Length, spent, int.MaxValue, buffer, out var index, out var edit).Should().BeTrue();
+        LineEndingRepair.TryFind(damaged, plain.Length, spent - 1, int.MaxValue, buffer, out var none, out var noEdit).Should().BeFalse();
 
         index.Should().Be(10);
         edit.Should().Be(LineEndingEdit.CarriageReturnInserted);
-        count.Inflated.Should().Be(damaged.Length + 1 + plain.Length);
         none.Should().Be(-1);
         noEdit.Should().Be(LineEndingEdit.None);
     }
 
-    /// <summary>
-    /// A zlib stream whose one deflate block, dynamic and final, decodes to nothing: its header gives the end-of-block code
-    /// alone a length, and its first byte, 0D, is a carriage return — HLIT 1 over a final dynamic block's three bits.
-    /// </summary>
-    private static readonly byte[] EmptyDynamicBlock =
-        [0x78, 0x01, 0x0D, 0xC0, 0x81, 0x08, 0x00, 0x00, 0x00, 0x00, 0x20, 0x7F, 0xEB, 0x0B, 0x00, 0x00, 0x00, 0x01];
 
     [Fact]
-    public void Finds_a_carriage_return_turned_into_a_line_feed_at_the_first_byte_past_the_header()
+    public void Finds_a_carriage_return_lost_before_a_line_feed_that_is_the_first_byte_past_the_header()
     {
-        // The data's first byte is the only line ending it holds: turned into a line feed, the edit that undoes it is made
-        // there, and the stream decodes, to nothing, against its checksum.
-        Decode(EmptyDynamicBlock, new PdfDiagnostics()).Length.Should().Be(0, "the stream as compressed decodes to nothing");
-        byte[] damaged = [.. EmptyDynamicBlock];
-        damaged[2] = 0x0A;
+        // As written, 78 01 0D 0A 21…: one block of its own codes that decodes to nothing, its checksum 00000001. Without the
+        // carriage return, the line feed starts a block of fixed codes, and the data decodes to its end.
+        var damaged = Convert.FromHexString(
+            "78010A21098000608063DCA0A022AAAAA22A8A88282AAAAA8268718805BCA060D20FA237C4A02008221EF8010000000101020304");
+        var diagnostics = new PdfDiagnostics();
 
-        var found = LineEndingRepair.TryFind(damaged, damaged.Length, long.MaxValue, int.MaxValue, new byte[1024], out var index, out var edit);
+        var decoded = Decode(damaged, diagnostics);
 
-        found.Should().BeTrue();
-        index.Should().Be(2);
-        edit.Should().Be(LineEndingEdit.LineFeedReplaced);
-    }
-
-    [Fact]
-    public void A_candidate_that_faults_past_the_budget_ends_the_search_before_the_next_one_verifies()
-    {
-        // The first candidate, a carriage return inserted before the line feed, faults in the block's header; the second,
-        // the line feed read as a carriage return, decodes to nothing, so that no byte it decodes is checked against the
-        // budget. The first's cost alone passes a budget of one inflater: the search ends there, and finds nothing.
-        byte[] damaged = [.. EmptyDynamicBlock];
-        damaged[2] = 0x0A;
-        var buffer = new byte[1024];
-
-        var withinOne = LineEndingRepair.TryFind(damaged, damaged.Length, LineEndingRepair.CandidateCost, int.MaxValue, buffer, out var index, out _);
-        var withinTwo = LineEndingRepair.TryFind(damaged, damaged.Length, 3L * LineEndingRepair.CandidateCost, int.MaxValue, buffer, out _, out _);
-
-        withinOne.Should().BeFalse();
-        index.Should().Be(-1);
-        withinTwo.Should().BeTrue();
+        decoded.Length.Should().Be(0);
+        diagnostics.Should().ContainSingle().Which.Should().Match<PdfDiagnostic>(d =>
+            d.Severity == PdfDiagnosticSeverity.Repair && d.Message.Contains("inserted before the line feed at byte 3 ", StringComparison.Ordinal));
     }
 
     [Theory]

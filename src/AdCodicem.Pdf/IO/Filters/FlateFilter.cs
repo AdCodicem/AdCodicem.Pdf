@@ -241,7 +241,7 @@ internal static class FlateFilter
                 // checksum: an edit that inserts one makes it whole again. Fewer, no single edit completes.
                 if (ending == FlateEnding.ChecksumMismatch && present == ChecksumLength - 1)
                 {
-                    ending = RepairLineEnding(data, data.Length, output, maxLength, buffer, count, out faultAt, out edit);
+                    ending = RepairLineEnding(data, output, maxLength, buffer, count, out faultAt, out edit);
                 }
             }
             else if (faulted)
@@ -314,7 +314,7 @@ internal static class FlateFilter
             {
                 return limited
                     ? FlateEnding.Whole
-                    : RepairLineEnding(data, start + body.BytesRead, output, maxLength, buffer, count, out faultAt, out edit);
+                    : RepairLineEnding(data, output, maxLength, buffer, count, out faultAt, out edit);
             }
 
             faultedRead = body.LastReadStart;
@@ -340,7 +340,6 @@ internal static class FlateFilter
     /// data is left as decoded, its checksum disagreeing.
     /// </summary>
     /// <param name="data">The zlib data, whose deflate body decoded to its end.</param>
-    /// <param name="bodyRead">How far into <paramref name="data"/> the body's reading was handed bytes: past where its deflate data ends.</param>
     /// <param name="output">What the damaged data decoded to.</param>
     /// <param name="maxLength">The most the data may decode to.</param>
     /// <param name="buffer">A buffer to decode into.</param>
@@ -348,13 +347,12 @@ internal static class FlateFilter
     /// <param name="editAt">Where in <paramref name="data"/>, counted from 1, the byte the edit was made at lies; 0 without one.</param>
     /// <param name="edit">The edit, or <see cref="LineEndingEdit.None"/>.</param>
     private static FlateEnding RepairLineEnding(
-        ReadOnlyMemory<byte> data, int bodyRead, PdfBoundedOutput output, int maxLength, byte[] buffer, PdfLimitGuard.DecodingCount? count,
+        ReadOnlyMemory<byte> data, PdfBoundedOutput output, int maxLength, byte[] buffer, PdfLimitGuard.DecodingCount? count,
         out int editAt, out LineEndingEdit edit)
     {
-        // The checksum lies in the four bytes past the deflate data, which ends within what the body's reading was handed.
-        var budget = LineEndingRepair.SearchFactor * ((long)data.Length + output.Count);
+        var budget = LineEndingRepair.BudgetFor(data.Length, output.Count);
 
-        if (!LineEndingRepair.TryFind(data, bodyRead + ChecksumLength, budget, maxLength, buffer, out var index, out edit, count))
+        if (!LineEndingRepair.TryFind(data, output.Count, budget, maxLength, buffer, out var index, out edit, count))
         {
             editAt = 0;
             return FlateEnding.ChecksumMismatch;

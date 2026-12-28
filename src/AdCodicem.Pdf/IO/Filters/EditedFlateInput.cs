@@ -21,13 +21,7 @@ internal sealed class EditedFlateInput : Stream
     public EditedFlateInput(ReadOnlyMemory<byte> data, int index, LineEndingEdit edit)
     {
         _data = data;
-        (_at, _removed, _inserted) = edit switch
-        {
-            LineEndingEdit.CarriageReturnInserted => (index, 0, (int)'\r'),
-            LineEndingEdit.LineFeedReplaced => (index, 1, '\r'),
-            LineEndingEdit.CarriageReturnDropped => (index, 1, -1),
-            _ => (index + 1, 0, '\n'),
-        };
+        (_at, _removed, _inserted) = DeflateData.Describe(index, edit);
         _length = data.Length - _removed + (_inserted >= 0 ? 1 : 0);
     }
 

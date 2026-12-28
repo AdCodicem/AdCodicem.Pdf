@@ -83,7 +83,7 @@ public class ReloadCountTests
         document.Reader.CountReloads();
         _ = Load(document, [10, 20, 11, 21]);
 
-        Load(document, [12]).Should().BeGreaterThan(60L * 2 * padding.Length);
+        Load(document, [12]).Should().BeGreaterThan(3L * 2 * padding.Length, "the search reads the data again, and more for its edits, where a reading takes and gives it once");
     }
 
     [Fact]
