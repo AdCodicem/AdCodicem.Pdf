@@ -166,6 +166,77 @@ public class GlyphRunTests
         Shown(run).Should().Be("[" + string.Join(" 5", Enumerable.Repeat("(\0\u0001)", 700)) + "] TJ");
     }
 
+    [Fact]
+    public void A_language_goes_around_the_run() =>
+        Draw(Noto.Run("A"), Ten.ToBuilder().InLanguage("fr").Build()).Lines.Should().ContainInOrder("/Span <</Lang (fr)>> BDC", "BT", "ET", "EMC");
+
+    [Fact]
+    public void A_page_and_a_form_draw_a_run_alike_with_the_same_font()
+    {
+        var run = Noto.Run("AB");
+        using var output = new MemoryStream();
+        var document = new GeneratedDocument(output, new PdfGenerationOptions { Compress = false }, Noto);
+        var form = document.AddForm(new PdfRectangle(0, 0, 200, 100), canvas => canvas.DrawGlyphs(run, 10, 20, Ten));
+        var page = document.AddPage(PdfPageSize.A4);
+        page.DrawGlyphs(run, 10, 20, Ten);
+        page.Content.DrawForm(form);
+        _ = document.Finish(cancellationToken: TestContext.Current.CancellationToken);
+
+        var file = Encoding.Latin1.GetString(output.ToArray());
+
+        file.Split("[(\0\u0001\0\u0002)] TJ").Should().HaveCount(3);
+        file.Split("/Subtype /Type0").Should().HaveCount(2);
+        file.Split("/FontFile2").Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void A_font_that_is_full_is_followed_by_another_of_the_same_face()
+    {
+        // A glyph has a number for each text it stands for: 65,535 numbers, less that of .notdef, are fewer than the texts here.
+        const int Count = 65_540;
+        var source = new TestFace(FontFile.Sound().ToArray());
+        var text = string.Concat(Enumerable.Range(0, Count).Select(i => char.ConvertFromUtf32(0x20000 + i)));
+        var run = new PdfGlyphRun(source.Face, text, [.. Enumerable.Range(0, Count).Select(i => new PdfGlyph(1, 2 * i, source.Glyph('A', 0).Advance))]);
+
+        var (file, _) = Generate(run, Ten, new PdfGenerationOptions(), source);
+
+        using var document = new PdfReader().Open(file);
+        var page = document.Pages[(PdfPageIndex)0];
+        var fonts = page.Resources.Get(PdfName.Font).AsDictionary()!;
+        fonts.Keys.Should().HaveCount(2);
+        var content = Encoding.Latin1.GetString(page.Dictionary.Get(PdfName.Contents).Should().BeOfType<PdfStream>().Subject.Decode().Span);
+        content.Split(" Tf").Should().HaveCount(3);
+        content.Split("BT\n").Should().HaveCount(2, "the run stays one text object");
+        fonts.Keys.Select(key => Encoding.Latin1.GetString(fonts.Get(key).AsDictionary()!.Get(PdfName.Get("ToUnicode")).Should().BeOfType<PdfStream>().Subject.Decode().Span))
+            .Should().ContainSingle(map => map.Contains("<0006> ", StringComparison.Ordinal) && !map.Contains("<0007> ", StringComparison.Ordinal), "six texts are left to the second");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_same_runs_give_the_same_bytes(bool compress)
+    {
+        var options = new PdfGenerationOptions { Compress = compress };
+
+        Written().Should().Equal(Written());
+
+        byte[] Written()
+        {
+            var shaped = new ShapedRuns();
+            using var output = new MemoryStream();
+            var document = new GeneratedDocument(output, options, shaped);
+            var page = document.AddPage(PdfPageSize.A4);
+
+            foreach (var run in shaped.Runs)
+            {
+                page.DrawGlyphs(run, 72, 700, Ten);
+            }
+
+            document.Finish(cancellationToken: TestContext.Current.CancellationToken).Diagnostics.Should().BeEmpty();
+            return output.ToArray();
+        }
+    }
+
     private static string Shown(PdfGlyphRun run, TestFace? source = null, PdfTextStyle? style = null, int? line = null)
     {
         var shown = Draw(run, style ?? Ten, source).Lines.Where(text => text.EndsWith("TJ", StringComparison.Ordinal)).ToArray();

@@ -55,9 +55,15 @@ public sealed class VeraPdfReferee(VeraPdfContainer container)
     /// Runs veraPDF's PDF/UA profile, part 1 or <paramref name="part"/>, on a document, whatever it claims, and gives the rules it fails — each as its clause and
     /// test number, <c>7.1-3</c> — with how many checks of each failed and what the rule asks.
     /// </summary>
-    public async Task<IReadOnlyDictionary<string, string>> FailedUaRulesAsync(string path, int part = 1)
+    public Task<IReadOnlyDictionary<string, string>> FailedUaRulesAsync(string path, int part = 1) => FailedRulesAsync(path, $"ua{part}");
+
+    /// <summary>Runs one of veraPDF's profiles on a document, whatever it claims, and gives the rules it fails, as <see cref="FailedUaRulesAsync"/> does.</summary>
+    /// <param name="path">The document.</param>
+    /// <param name="flavour">The profile as veraPDF's option names it: <c>2u</c> for PDF/A-2u, <c>ua1</c> for PDF/UA-1.</param>
+    public async Task<IReadOnlyDictionary<string, string>> FailedRulesAsync(string path, string flavour)
     {
-        var (_, stdout, stderr) = await container.RunAsync(VeraPdfContainer.VeraPdf, "--flavour", $"ua{part}", "--format", "json", container.Map(path)).ConfigureAwait(false);
+        var profile = flavour.StartsWith("ua", StringComparison.Ordinal) ? $"PDF/UA-{flavour[2..]}" : $"PDF/A-{flavour}";
+        var (_, stdout, stderr) = await container.RunAsync(VeraPdfContainer.VeraPdf, "--flavour", flavour, "--format", "json", container.Map(path)).ConfigureAwait(false);
         var failed = new Dictionary<string, string>(StringComparer.Ordinal);
         var ran = false;
 
@@ -83,7 +89,7 @@ public sealed class VeraPdfReferee(VeraPdfContainer container)
 
                 foreach (var result in results.EnumerateArray())
                 {
-                    if (!result.GetProperty("profileName").GetString()!.StartsWith($"PDF/UA-{part}", StringComparison.Ordinal))
+                    if (!result.GetProperty("profileName").GetString()!.StartsWith(profile, StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }
@@ -102,7 +108,7 @@ public sealed class VeraPdfReferee(VeraPdfContainer container)
             }
         }
 
-        return ran ? failed : throw new InvalidOperationException($"veraPDF ran no PDF/UA-{part} profile on {path}:\n{stdout}{stderr}");
+        return ran ? failed : throw new InvalidOperationException($"veraPDF ran no {profile} profile on {path}:\n{stdout}{stderr}");
     }
 
     /// <summary>Says whether veraPDF upholds the document's PDF/A claim: false for a claim it rejects, or no claim.</summary>

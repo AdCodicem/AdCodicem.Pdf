@@ -1,0 +1,60 @@
+using System.Buffers;
+using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Fonts.Embedding;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+using BenchmarkDotNet.Attributes;
+
+namespace AdCodicem.Pdf.Benchmarks;
+
+/// <summary>What a run of glyphs costs by the glyph (#1246): one the font has and the run leaves in its place, and one the run moves, as kerning does.</summary>
+/// <remarks>The document has drawn the run before: what a long document costs once its characters were all met. A glyph then allocates nothing.</remarks>
+[MemoryDiagnoser]
+public class GlyphRunBenchmarks : IFontProgramSource
+{
+    private const int Glyphs = 1060;
+    private const string Text = "Le contrat n° 2026-117 prend effet à la signature des deux parties, sous réserve de l’article 12 ci-après.";
+
+    private static readonly PdfTextStyle Style = PdfTextStyle.CreateBuilder().OfSize(10).Build();
+
+    private readonly ArrayBufferWriter<byte> _output = new(1 << 20);
+    private byte[] _font = [];
+    private GeneratedDocument _document = null!;
+    private PdfContentWriter _content = null!;
+    private PdfGlyphRun _run = null!;
+
+    /// <summary>What is taken from each advance the font has, in its units.</summary>
+    [Params(0, 5)]
+    public int Kerning { get; set; }
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        _font = File.ReadAllBytes(Path.Combine(Corpus.Root, "..", "fonts", "NotoSans-Regular.ttf"));
+        var program = Open(null!, new PdfDiagnostics());
+        var text = string.Concat(Enumerable.Repeat(Text, 10));
+        var glyphs = text.Select((character, i) => (Glyph: program.GlyphOf(character), Cluster: i)).Select(item => new PdfGlyph(item.Glyph, item.Cluster, program.AdvanceOf(item.Glyph) - Kerning));
+        _run = new PdfGlyphRun(program.ReadFace(), text, [.. glyphs]);
+        _document = new GeneratedDocument(Stream.Null, PdfGenerationOptions.Default, this);
+        _content = new PdfContentWriter(_output);
+        _ = Draw();
+    }
+
+    [Benchmark(OperationsPerInvoke = Glyphs)]
+    public int Draw()
+    {
+        _output.ResetWrittenCount();
+        _content.Save();
+        _document.Glyphs.Draw(_content, _document, _document.FaceOf(_run.Face), _run, 72, 700, Style, shared: false);
+        _content.Restore();
+        return _output.WrittenCount;
+    }
+
+    /// <inheritdoc/>
+    PdfFontProgram IFontProgramSource.Open(PdfFontFace face, PdfDiagnostics diagnostics) => Open(face, diagnostics);
+
+    private PdfFontProgram Open(PdfFontFace face, PdfDiagnostics diagnostics) => PdfFontProgram.Open(PdfFileSource.FromMemory(_font), PdfLimitGuard.Default, diagnostics);
+}

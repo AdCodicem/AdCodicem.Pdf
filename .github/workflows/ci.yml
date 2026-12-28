@@ -263,6 +263,7 @@ jobs:
         *.PageInsertPikepdfRefereeTests *.PageTreeRefereeTests *.PngPageRefereeTests
         *.Pdf20MetadataRefereeTests *.PikepdfRefereeTests *.PikepdfRoundTripTests *.PillowRefereeTests *.PyHankoRefereeTests
         *.PyHankoRepairRefereeTests *.ResourceUsageRefereeTests *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests *.RevisionRefereeTests
+        *.ShapedRunRefereeTests
         *.SignedPartRefereeTests *.SplitPikepdfRefereeTests *.StructurePikepdfRefereeTests *.TiffPageRefereeTests *.WebFontRefereeTests *.WriteGuardRefereeTests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
