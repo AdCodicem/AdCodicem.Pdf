@@ -34,6 +34,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `collate` | `adpdf collate -o OUT IN[:PAGES]... [--by ORDER] [--links POLICY] [--keep-unused-resources] [--allow-invalidating-signatures] [--no-limits] [--json]` | Makes one document of the parts, as `merge` does, their pages interleaved or put back in order from the fronts and the backs of a scan, as [`PdfPageOrder`](../../guides/assemble-documents.md#collate-the-pages-of-the-parts) does. |
 | `split` | `adpdf split FILE --by STRATEGY -o OUT [--name PATTERN] [--front-matter PART] [--keep-separators] [--links POLICY] [--attachments PARTS] [--keep-unused-resources] [--allow-invalidating-signatures] [--dry-run] [--no-limits] [--json]` | Makes several documents of one, as [`IPdfSplitter`](../../guides/splitting.md) does, in a folder or a zip archive. |
 | `unpack` | `adpdf unpack FILE -o OUT [--title-field KEY] [--make-image-pages] [--keep-cover-pages] [--refuse-signed-members] [--dry-run] [--no-limits] [--json]` | Makes one document of a portfolio, a bookmark for each member, as [`IPdfUnpacker`](../../guides/portfolios.md) does; a member that gives no page stays attached. |
+| `fonts` | `adpdf fonts FILE [--no-limits] [--json]` | Lists the fonts the file draws with, in the columns of poppler's `pdffonts`, as [the fonts](#fonts) below says. |
 | `images` | `adpdf images -o OUT IMAGE... [options] [--no-limits] [--json]` | Makes one document of image files — JPEG, JPEG 2000, TIFF and PNG —, a page for each, or for each frame of a TIFF file, in the order given, as [an image part](../../guides/images-to-pdf.md) does. |
 | `outline` | `adpdf outline FILE export [-o OUT] [--no-limits] [--json]`<br />`adpdf outline FILE import JSON -o OUT [options] [--no-limits] [--json]` | Writes the document's bookmarks as JSON, or replaces them by those of such a file, as [`PdfDocument.Outline`](../../guides/outlines.md) does. An import writes the document to `OUT`, which may be `FILE`. |
 
@@ -205,6 +206,36 @@ diagnostics go to the standard error. A document without bookmarks gives an outl
 the bookmarks. An import replaces every bookmark, and reports by code what the JSON names without holding it, such as a
 script.
 
+### Fonts
+
+`fonts` lists every font that a page, a form XObject, a tiling pattern, an annotation's appearance or a Type 3 font's glyph
+names, once each, by object number. The fonts of the interactive form's default resources, which draw nothing as the file
+stands, are left out.
+
+```
+NAME                 TYPE              ENCODING  EMB SUB UNI  OBJECT     PROGRAM
+Arial                TrueType          WinAnsi   no  no  no   138 0      -
+MPONNK+Arial,Bold    TrueType          Builtin   yes yes no   141 0      TrueType, 1296 glyphs
+
+2 fonts, 1 not embedded
+```
+
+| Column | What it says |
+|---|---|
+| `NAME` | The font's `/BaseFont`; `[none]` for a font without one, as most Type 3 fonts |
+| `TYPE` | What the font is, in the words of `pdffonts`: by the program it embeds where it embeds one, whatever its dictionary says; `CID` before the type of a composite font; `(OT)` after one in an OpenType font |
+| `ENCODING` | The encoding the font's dictionary names: a predefined one, such as `WinAnsi` or `MacRoman`; `Custom`, with `/Differences`; `Builtin`, the font's own, where it names none, and where `pdffonts` writes the one it takes itself; for a composite font, its CMap's name |
+| `EMB` | Whether the file holds the glyphs. A font that is not embedded is drawn with a font of the reader's own |
+| `SUB` | Whether the name starts with a subset's tag |
+| `UNI` | Whether the font has a `/ToUnicode` map |
+| `OBJECT` | The font's object number and generation; for a font written in a resource dictionary, the object that holds it and the font's name there |
+| `PROGRAM` | What the embedded program is, by its own bytes, and how many glyphs it says it holds, unless it is a Type 1 one; the lines under a font are what reading it met, under the [`font-program.*` codes](../diagnostics.md) among others |
+
+A name of more than 256 characters is cut. The programs are read until their data, encoded and decoded, comes to
+[`MaxContentCheckLength`](../reader-limits.md), 1 GB, which `--no-limits` lifts; those left are `unknown`, and `limit.content-check` says so.
+
+A font that is not embedded does not change the exit code; `validate` reports it as `font.not-embedded`.
+
 ## The output
 
 For `repair`, `pages`, `merge`, `collate`, `images`, `outline`, `unpack` and the `add` and `remove` of `attachments`:
@@ -252,6 +283,7 @@ meaning: a reader ignores what it does not know. Each document ends with a line 
 | `repair` | [`adpdf-repair-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-repair-1.json), the [`PdfRepairReport`](../api/AdCodicem.Pdf.Repair.PdfRepairReport.md) |
 | `merge` | [`adpdf-merge-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-1.json): each part's page counts, the file's size and the assembly's [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md), its entries under `report`, its diagnostics — what reading each part raised, then what the write did — under `diagnostics`, and those past what a record keeps counted under `suppressedDiagnostics` |
 | `collate` | [`adpdf-collate-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-collate-1.json): the order, as a merge plan's `pageOrder` writes it, then what `merge` writes |
+| `fonts` | [`adpdf-fonts-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-fonts-1.json): each font as the text lists it, the object of the program it embeds, its format, its `glyphs` and what reading it met, then how many are not embedded and what the reader met |
 | `images` | [`adpdf-images-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-images-1.json): each image and the pages it gives, then the pages, the file's size and the report, as `merge` writes them |
 | `outline` | [`adpdf-outline-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-outline-1.json): how many bookmarks were exported to a file or imported and how deep they nest, the file's size and, for an import, the save's numbers and its report |
 | `split` | [`adpdf-split-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-split-1.json): the strategy, then each part's file name, title and pages, counted from 1, with its size and its report once written, and the plan's own report; `dryRun` says whether nothing was written |

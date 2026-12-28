@@ -20,6 +20,12 @@ internal ref struct CffDictReader(ReadOnlySpan<byte> dict, Span<double> operands
     /// <summary>The most of a real number that is kept: its digits, and a sign, a point and an exponent.</summary>
     private const int MaxRealLength = MaxDigits + 16;
 
+    /// <summary>
+    /// The lowest exponent a real number is read with. Below it, whatever its digits, the number is less than any a font can
+    /// mean, and is 0: one near the smallest a <see cref="double"/> holds takes ten times as long to convert as another.
+    /// </summary>
+    private const int MinExponent = -99;
+
     private readonly ReadOnlySpan<byte> _dict = dict;
     private readonly Span<double> _operands = operands;
     private int _at;
@@ -51,7 +57,7 @@ internal ref struct CffDictReader(ReadOnlySpan<byte> dict, Span<double> operands
             {
                 28 => Take(2) is { Length: 2 } two ? BinaryPrimitives.ReadInt16BigEndian(two) : 0,
                 29 => Take(4) is { Length: 4 } four ? BinaryPrimitives.ReadInt32BigEndian(four) : 0,
-                30 => ReadReal(),
+                30 => ReadReal(_count < _operands.Length),
                 >= 32 and <= 246 => first - 139,
                 >= 247 and <= 250 => ((first - 247) * 256) + Byte() + 108,
                 >= 251 and <= 254 => (-(first - 251) * 256) - Byte() - 108,
@@ -77,8 +83,8 @@ internal ref struct CffDictReader(ReadOnlySpan<byte> dict, Span<double> operands
         return _dict[start.._at];
     }
 
-    /// <summary>Reads a real number: a digit, a sign, a point or an exponent on each four bits, up to 15.</summary>
-    private double ReadReal()
+    /// <summary>Reads a real number: a digit, a sign, a point or an exponent on each four bits, up to 15; 0 where it is not <paramref name="kept"/>.</summary>
+    private double ReadReal(bool kept)
     {
         Span<byte> text = stackalloc byte[MaxRealLength + 2];
         var (length, hasExponent) = (0, false);
@@ -93,7 +99,15 @@ internal ref struct CffDictReader(ReadOnlySpan<byte> dict, Span<double> operands
             }
         }
 
+        if (!kept || IsTiny(text[..length]))
+        {
+            return 0;
+        }
+
         return double.TryParse(text[..length], NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) ? value : 0;
+
+        static bool IsTiny(ReadOnlySpan<byte> text) =>
+            text.IndexOf((byte)'E') is >= 0 and var at && int.TryParse(text[(at + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var exponent) && exponent < MinExponent;
 
         static bool Append(int digit, Span<byte> text, ref int length, ref bool hasExponent)
         {

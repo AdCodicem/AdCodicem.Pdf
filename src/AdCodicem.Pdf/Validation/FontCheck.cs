@@ -53,14 +53,12 @@ internal sealed class FontCheck
     private FontEntry _current;
     private PdfObjectId _holder;
 
-    /// <summary>The <c>/Font</c> dictionary of the holder whose written fonts are being judged, and that holder.</summary>
-    private PdfDictionary? _fonts;
-    private int _fontsHolder;
-    private FontHolder _fontsKind;
+    private FontEntryReading _entries;
 
     private FontCheck(PdfDocument document, PageTreeWalk pages, int room)
     {
         _reader = document.Reader;
+        _entries = new FontEntryReading(_reader);
         _pages = pages;
         MetricsMissing = new(room);
         WidthsMismatch = new(room);
@@ -123,36 +121,11 @@ internal sealed class FontCheck
     private bool Read(FontEntry entry, out PdfDictionary font, out PdfValidationLocation location)
     {
         _current = entry;
-
-        if (!entry.IsWritten)
-        {
-            font = (_reader.GetObject(entry.Id) as PdfDictionary)!;
-            location = PdfValidationLocation.OfObject(entry.Id);
-            return font is not null;
-        }
-
-        // The census gives the fonts a holder writes one after another: the holder's /Font is read once for all of them, and
-        // kept until the next holder's, one at a time (#168).
-        if (entry.Holder != _fontsHolder || entry.Kind != _fontsKind)
-        {
-            var holder = FontCensus.Load(_reader, entry.Holder);
-            _fonts = entry.Kind switch
-            {
-                FontHolder.FontDictionary => holder.AsDictionary(),
-                FontHolder.ResourcesObject => holder.AsDictionary().GetRaw(PdfName.Font).AsDictionary(),
-                _ => FontCensus.ResourcesOf(holder, entry.Kind).GetRaw(PdfName.Font).AsDictionary(),
-            };
-            _fontsHolder = entry.Holder;
-            _fontsKind = entry.Kind;
-        }
-
-        font = (_fonts.GetRaw(entry.Key!) as PdfDictionary)!;
-        var id = _reader.TryGetCarriedGeneration(entry.Holder, out var generation) ? new PdfObjectId(entry.Holder, generation) : new PdfObjectId(entry.Holder);
-        _holder = id;
+        font = _entries.Read(entry, out _holder)!;
 
         // A font written in a page's own resources is about an object the page holds: the finding gives the page, as every
         // rule's does for that object.
-        location = _pages.Locate(id);
+        location = entry.IsWritten ? _pages.Locate(_holder) : PdfValidationLocation.OfObject(entry.Id);
         return font is not null;
     }
 

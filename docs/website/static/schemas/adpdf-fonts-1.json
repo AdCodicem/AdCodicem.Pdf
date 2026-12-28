@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-fonts-1.json",
+  "title": "adpdf fonts --json, version 1",
+  "description": "What 'adpdf fonts --json' writes: the fonts a document draws with, as poppler's pdffonts tells them, what the library makes of the program each embeds, and what the reader met. Nothing in it depends on the time or the machine. Members may be added within version 1, none removed or given another meaning, so a reader ignores what it does not know.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "fonts",
+    "notEmbedded",
+    "diagnostics"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-fonts-1.json"
+    },
+    "fonts": {
+      "description": "The fonts that a page, a form XObject, a tiling pattern, an annotation's appearance or a Type 3 glyph names, in the order of their object numbers, then those written in a resource dictionary.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "encoding",
+          "embedded",
+          "subset",
+          "toUnicode",
+          "object"
+        ],
+        "properties": {
+          "name": {
+            "description": "The font's /BaseFont, a subset's tag included; absent for a font that has none, as most Type 3 fonts. Past 256 characters it is cut, as encoding and key are, an ellipsis in place of the rest.",
+            "type": "string"
+          },
+          "type": {
+            "description": "What the font is, in the words of pdffonts: by the program it embeds where it embeds one, by its dictionary otherwise.",
+            "enum": [
+              "unknown",
+              "Type 1",
+              "Type 1C",
+              "Type 1C (OT)",
+              "Type 3",
+              "TrueType",
+              "CID Type 0",
+              "CID Type 0C",
+              "CID Type 0C (OT)",
+              "CID TrueType"
+            ]
+          },
+          "encoding": {
+            "description": "A simple font's predefined encoding, without its 'Encoding'; Custom, with /Differences; Builtin, the font's own, where the dictionary names none. A composite font's CMap, by its name, or Custom for an embedded one without a name and Unknown without any.",
+            "type": "string"
+          },
+          "embedded": {
+            "description": "Whether the file holds the font's glyphs: its program, or a Type 3 font's own streams.",
+            "type": "boolean"
+          },
+          "subset": {
+            "description": "Whether the name starts with a subset's tag, six capital letters and a plus sign.",
+            "type": "boolean"
+          },
+          "toUnicode": {
+            "description": "Whether the font has a /ToUnicode CMap.",
+            "type": "boolean"
+          },
+          "object": {
+            "description": "The font's object; with a key, the object that holds the dictionary the font is written in.",
+            "$ref": "#/$defs/objectId"
+          },
+          "key": {
+            "description": "The font's name in the resource dictionary that writes it in place; absent for a font that is an object of its own.",
+            "type": "string"
+          },
+          "program": {
+            "description": "The program the font embeds; absent for a font that embeds none.",
+            "type": "object",
+            "required": [
+              "object",
+              "format",
+              "diagnostics"
+            ],
+            "properties": {
+              "object": {
+                "$ref": "#/$defs/objectId"
+              },
+              "format": {
+                "description": "What the program is, whatever the entry that names it says; unknown too for one left unread, which limit.content-check reports.",
+                "enum": [
+                  "unknown",
+                  "Type 1",
+                  "CFF",
+                  "TrueType",
+                  "OpenType (CFF)"
+                ]
+              },
+              "glyphs": {
+                "description": "How many glyphs the program says it holds; absent for a Type 1 program, for one that holds no font the library can read, and for one left unread.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "diagnostics": {
+                "description": "What decoding the program's stream and reading the program met.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/diagnostic"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "notEmbedded": {
+      "description": "How many of the fonts are not embedded.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "diagnostics": {
+      "description": "IPdfDocument.Diagnostics, in their order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diagnostic"
+      }
+    }
+  },
+  "$defs": {
+    "objectId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "generation"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "severity",
+        "code",
+        "message"
+      ],
+      "properties": {
+        "severity": {
+          "enum": [
+            "information",
+            "repair",
+            "warning",
+            "conformanceLoss"
+          ]
+        },
+        "code": {
+          "description": "A code of PdfDiagnosticCode.",
+          "type": "string",
+          "minLength": 1
+        },
+        "position": {
+          "description": "The byte offset the diagnostic concerns.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
