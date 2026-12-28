@@ -485,6 +485,50 @@ public class LineEndingSearchTests
         count.Inflated.Should().BeLessThan((LineEndingRepair.WholeDecodings + 4L) * (data.Length + 100_000));
     }
 
+    [Theory]
+    [InlineData("ab\ncd", nameof(LineEndingEdit.CarriageReturnDropped))]
+    [InlineData("ab\r\n\ncd", nameof(LineEndingEdit.LineFeedInserted))]
+    public void Tries_whole_both_edits_of_a_carriage_return_and_a_line_feed(string original, string edit)
+    {
+        // Either text, damaged, is the same two bytes in stored data; the search's budget is spent at once.
+        var plain = System.Text.Encoding.Latin1.GetBytes(original + new string('.', 1_000));
+        var whole = Zlib(plain, CompressionLevel.NoCompression);
+        var at = whole.AsSpan().IndexOf("ab"u8) + 2;
+        byte[] damaged = [.. whole[..at], (byte)'\r', (byte)'\n', .. whole[(at + original.Length - 4)..]];
+
+        LineEndingRepair.TryFind(damaged, plain.Length, budget: 0, int.MaxValue, new byte[64], out var index, out var found).Should().BeTrue();
+        index.Should().Be(at);
+        found.ToString().Should().Be(edit);
+    }
+
+    [Fact]
+    public void Decodes_whole_no_more_of_the_edits_left_unsettled_than_they_may_cost()
+    {
+        // Data of the fixed codes whose checksum no edit makes agree: the search reaches every edit, and leaves more unsettled than may be decoded.
+        var plain = new byte[640 * 1024];
+        var random = new Random(37);
+
+        for (var i = 0; i < plain.Length; i++)
+        {
+            plain[i] = (byte)random.Next(8, 32);
+        }
+
+        var data = Zlib(plain, CompressionLevel.Fastest);
+        data[^4] ^= 0xFF;
+        var budget = LineEndingRepair.BudgetFor(data.Length, plain.Length);
+
+        using (var search = new LineEndingSearch(data, plain.Length, budget))
+        {
+            search.TryFind(Refuse, out _, out _).Should().BeFalse();
+            search.StoppedAt.Should().Be(0);
+            search.Unsettled.Should().HaveCountGreaterThan(LineEndingRepair.WholeDecodings);
+        }
+
+        TryFind(data, plain.Length, out var index, out var edit).Should().BeFalse();
+        index.Should().Be(-1);
+        edit.Should().Be(LineEndingEdit.None);
+    }
+
     [Fact]
     public void Tries_whole_the_line_feed_missing_after_the_last_byte()
     {
