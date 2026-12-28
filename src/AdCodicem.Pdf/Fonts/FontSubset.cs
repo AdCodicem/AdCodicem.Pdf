@@ -8,4 +8,5 @@ namespace AdCodicem.Pdf.Fonts;
 /// one only where they are the same.
 /// </param>
 /// <param name="Glyphs">The glyph of the source each glyph is, the one of number 0 first; those a composite glyph is made of are last.</param>
-internal sealed record FontSubset(ReadOnlyMemory<byte> Program, bool IsCff, string Tag, IReadOnlyList<int> Glyphs);
+/// <param name="Blanks">How many glyphs that draw nothing follow them.</param>
+internal sealed record FontSubset(ReadOnlyMemory<byte> Program, bool IsCff, string Tag, IReadOnlyList<int> Glyphs, int Blanks);

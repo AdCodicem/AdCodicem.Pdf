@@ -46,10 +46,11 @@ internal static class TrueTypeSubsetWriter
     /// <param name="sources">The glyph of the source each glyph is.</param>
     /// <param name="numbers">The first number of each glyph of the source that has one.</param>
     /// <param name="components">What the glyphs are made of.</param>
-    public static byte[] Write(PdfFontProgram program, List<int> sources, int[] numbers, GlyfComponents components)
+    /// <param name="blanks">How many glyphs that draw nothing follow them, as wide as the first.</param>
+    public static byte[] Write(PdfFontProgram program, List<int> sources, int[] numbers, GlyfComponents components, int blanks)
     {
         var glyphs = new ArrayBufferWriter<byte>();
-        var offsets = new int[sources.Count + 1];
+        var offsets = new int[sources.Count + blanks + 1];
         var isNested = false;
         var unread = program.Glyphs!.MostData;
         var repeated = 0;
@@ -88,6 +89,8 @@ internal static class TrueTypeSubsetWriter
             offsets[number + 1] = glyphs.WrittenCount;
         }
 
+        offsets.AsSpan(sources.Count + 1).Fill(glyphs.WrittenCount);
+
         // A font of blanks alone has a table all the same, which holds nothing: the sanitizer refuses one of no byte.
         if (glyphs.WrittenCount == 0)
         {
@@ -95,7 +98,7 @@ internal static class TrueTypeSubsetWriter
         }
 
         var hasLongOffsets = glyphs.WrittenCount > MaxShortOffset;
-        var metrics = Metrics(program, sources, out var metricCount);
+        var metrics = Metrics(program, [.. sources, .. Enumerable.Repeat(0, blanks)], out var metricCount);
         List<(uint, ReadOnlyMemory<byte>)> tables =
         [
             (FontTag.Os2, Style(program)),
@@ -105,7 +108,7 @@ internal static class TrueTypeSubsetWriter
             (FontTag.Hhea, Line(program, metricCount)),
             (FontTag.Hmtx, metrics),
             (FontTag.Loca, Locations(offsets, hasLongOffsets)),
-            (FontTag.Maxp, Counts(program, sources.Count, isNested)),
+            (FontTag.Maxp, Counts(program, sources.Count + blanks, isNested)),
             (FontTag.Name, FontNames.Reduce(program.CopyOf(FontTag.Name).Span)),
             (FontTag.Post, PostScript(program)),
         ];

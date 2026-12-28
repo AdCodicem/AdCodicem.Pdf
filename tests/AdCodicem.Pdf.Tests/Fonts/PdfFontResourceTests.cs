@@ -11,9 +11,9 @@ namespace AdCodicem.Pdf.Tests.Fonts;
 public class PdfFontResourceTests
 {
     [Theory]
-    [InlineData(TestFonts.NotoSans, "CIDFontType2", "FontFile2")]
-    [InlineData(TestFonts.Stix, "CIDFontType0", "FontFile3")]
-    public void A_font_is_described_as_its_outlines_ask(string file, string subtype, string program)
+    [InlineData(TestFonts.NotoSans, "CIDFontType2", "FontFile2", 10)]
+    [InlineData(TestFonts.Stix, "CIDFontType0", "FontFile3", 2)]
+    public void A_font_is_described_as_its_outlines_ask(string file, string subtype, string program, int glyphs)
     {
         var (resource, source) = Resource(file);
         var glyph = source.GlyphOf('A');
@@ -33,14 +33,15 @@ public class PdfFontResourceTests
         Name(descriptor, "FontName").Should().Be(Name(font, "BaseFont"));
         descriptor.ContainsKey(PdfName.Get("CIDSet")).Should().BeFalse();
         var embedded = Open(Decoded(descriptor, program)).Program;
-        embedded.GlyphCount.Should().Be(2);
+        embedded.GlyphCount.Should().Be(glyphs);
         embedded.AdvanceOf(1).Should().Be(source.AdvanceOf(glyph));
     }
 
     [Theory]
-    [InlineData(6, new byte[] { 0b1111_1110 })]
-    [InlineData(7, new byte[] { 0xFF })]
-    [InlineData(8, new byte[] { 0xFF, 0b1000_0000 })]
+    [InlineData(1, new byte[] { 0xFF, 0b1100_0000 })]
+    [InlineData(14, new byte[] { 0xFF, 0b1111_1110 })]
+    [InlineData(15, new byte[] { 0xFF, 0xFF })]
+    [InlineData(16, new byte[] { 0xFF, 0xFF, 0b1000_0000 })]
     public void The_glyphs_of_the_program_are_listed_where_the_document_asks(int used, byte[] expected)
     {
         var (resource, _) = Resource(TestFonts.NotoSans);
@@ -127,6 +128,38 @@ public class PdfFontResourceTests
 
             return File(resource, listsGlyphs: true);
         }
+    }
+
+    [Theory]
+    [InlineData(TestFonts.NotoSansLatin, "FontFile2")]
+    [InlineData(TestFonts.Stix, "FontFile3")]
+    public void A_face_whose_license_forbids_a_subset_is_embedded_whole_under_its_own_name(string file, string key)
+    {
+        var program = Open(TestFonts.Read(file)).Program;
+        var face = program.ReadFace();
+        var kept = new Pdf.Fonts.PdfFontFace(face.Weight, face.Width, face.Permissions with { AllowsSubsetting = false }, face.Coverage)
+        {
+            PostScriptName = face.PostScriptName,
+            GlyphCount = face.GlyphCount,
+        };
+        var resource = new PdfFontResource(kept, program);
+        var glyph = program.GlyphOf('A');
+
+        resource.TryUse(glyph, "A", out var code).Should().BeTrue();
+        code.Should().Be((ushort)glyph);
+        resource.TryUse(glyph, "A", out code).Should().BeTrue();
+        code.Should().Be((ushort)glyph);
+        resource.TryUse(glyph, "Α", out code).Should().BeTrue();
+        code.Should().Be((ushort)program.GlyphCount, "a second text has a number after those of the face");
+
+        var font = Written(resource, listsGlyphs: false);
+        Name(font, "BaseFont").Should().Be(face.PostScriptName);
+        Encoding.ASCII.GetString(Decoded(font, "ToUnicode")).Should().Contain($"<{glyph:X4}> <0041>").And.Contain($"<{program.GlyphCount:X4}> <0391>").And.Contain("2 beginbfchar");
+        var descendant = font.Get(PdfName.Get("DescendantFonts")).Should().BeOfType<PdfArray>().Which[0].Resolve().Should().BeOfType<PdfDictionary>().Subject;
+        var embedded = Open(Decoded(Dictionary(descendant, "FontDescriptor"), key)).Program;
+        embedded.GlyphCount.Should().Be(program.GlyphCount + 1);
+        Enumerable.Range(0, program.GlyphCount).Select(embedded.BoxOf).Should().Equal(Enumerable.Range(0, program.GlyphCount).Select(program.BoxOf));
+        embedded.BoxOf(code).Should().Be(program.BoxOf(glyph));
     }
 
     private static (PdfFontResource Resource, Pdf.Fonts.PdfFontProgram Program) Resource(string file)

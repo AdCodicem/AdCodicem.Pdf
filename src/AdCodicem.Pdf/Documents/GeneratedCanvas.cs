@@ -85,6 +85,32 @@ internal abstract class GeneratedCanvas(GeneratedDocument document, string name,
         return new PdfTextFit(layout.LineCount * step, text[layout.Position..]);
     }
 
+    /// <inheritdoc/>
+    public void DrawGlyphs(PdfGlyphRun run, double x, double y, PdfTextStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(style);
+        PdfContentWriter.CheckNumber(x, nameof(x));
+        PdfContentWriter.CheckNumber(y, nameof(y));
+        ThrowIfFinished();
+        var face = _document.FaceOf(run.Face);
+
+        if (_document.RefusesMissingCharacters && GlyphRunText.MissingOf(run) is { Count: > 0 } missing)
+        {
+            throw new ArgumentException($"The run draws {missing} by the glyph its font has for a missing character, and the options refuse one.", nameof(run));
+        }
+
+        if (run.Glyphs.IsEmpty)
+        {
+            return;
+        }
+
+        GlyphRunText.RefuseOutOfReach(run, x, y, style);
+        Writer.Save();
+        _document.Glyphs.Draw(Writer, _document, face, run, x, y, style, _inherits || _shared);
+        Writer.Restore();
+    }
+
     /// <summary>Has the canvas refuse every later call: it is written, or its document failed.</summary>
     public void Close() => _finished = true;
 

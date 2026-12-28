@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Fonts.Embedding;
 using AdCodicem.Pdf.Fonts.Standard;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -19,6 +20,9 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
     private readonly PageContentBuffer _content;
     private readonly GrowingPageTree _tree;
     private readonly Dictionary<PdfStandardFont, StandardFontResource> _fonts = [];
+    private readonly List<EmbeddedFace> _faces = [];
+    private readonly IFontProgramSource? _programs;
+    private readonly PdfDiagnostics _diagnostics = new();
 
     /// <summary>The objects the content of a page or a form may name.</summary>
     private readonly HashSet<int> _given = new(SeededComparer.Instance);
@@ -26,9 +30,14 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
     private GeneratedPage? _page;
     private State _state;
 
-    public GeneratedDocument(Stream output, PdfGenerationOptions options)
+    /// <summary>Begins a document.</summary>
+    /// <param name="output">Where it is written.</param>
+    /// <param name="options">How.</param>
+    /// <param name="programs">What opens the faces it draws with; null where it has the standard fonts alone.</param>
+    public GeneratedDocument(Stream output, PdfGenerationOptions options, IFontProgramSource? programs = null)
     {
         _options = options;
+        _programs = programs;
         _output = new HeldOutput(output);
         _writer = new PdfWriter(_output, options.Version == PdfOutputVersion.Pdf20 ? "2.0" : "1.7", crossReferenceStream: options.Compress, objectStreams: options.Compress);
         _content = new PageContentBuffer(options.Compress);
@@ -47,6 +56,9 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
 
     /// <summary>Gets how the text of its pages is laid: one, since one page is drawn at a time.</summary>
     public SimpleText Text { get; } = new();
+
+    /// <summary>Gets how its runs of glyphs are drawn.</summary>
+    public GlyphRunText Glyphs { get; } = new();
 
     /// <summary>Gets a value indicating whether a character no font has is refused rather than drawn as a box.</summary>
     public bool RefusesMissingCharacters => _options.MissingCharacters == PdfMissingCharacterPolicy.Refuse;
@@ -178,6 +190,33 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
 
         return resource;
     }
+
+    /// <summary>Gives <paramref name="face"/> as the document draws with it, its fonts written when the document finishes.</summary>
+    /// <exception cref="ArgumentException">The face is not one of the registry's.</exception>
+    /// <exception cref="PdfFontFormatException">The face has no outline the library reads.</exception>
+    public EmbeddedFace FaceOf(PdfFontFace face)
+    {
+        // A document draws with few faces, and each is one object of the registry's.
+        foreach (var known in _faces)
+        {
+            if (ReferenceEquals(known.Face, face))
+            {
+                return known;
+            }
+        }
+
+        if (_programs is null)
+        {
+            throw new ArgumentException("The face is not one of the fonts the document was given.", nameof(face));
+        }
+
+        var embedded = new EmbeddedFace(face, _programs.Open(face, _diagnostics));
+        _faces.Add(embedded);
+        return embedded;
+    }
+
+    /// <summary>Gives what names <paramref name="font"/> in a page's content, its number reserved the first time it is drawn with.</summary>
+    public PdfReference ReferenceTo(PdfFontResource font) => font.Reference ??= Give(_writer.Reserve());
 
     /// <summary>Gives what names <paramref name="font"/> in a page's content, its number reserved the first time it is drawn with.</summary>
     public PdfReference ReferenceTo(StandardFontResource font) => font.Reference ??= Give(_writer.Reserve());
@@ -329,15 +368,19 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
     {
         WritePage();
         monitor.Start(PdfProgressStage.Writing, _tree.Count);
-        var diagnostics = new PdfDiagnostics();
 
         foreach (var font in _fonts.Values)
         {
             if (font.Reference is { } reference)
             {
                 font.Write(_writer, reference.Id, _options.Compress);
-                font.Report(diagnostics, _options);
+                font.Report(_diagnostics, _options);
             }
+        }
+
+        foreach (var face in _faces)
+        {
+            WriteFace(face);
         }
 
         var catalog = new PdfDictionary(3);
@@ -361,7 +404,25 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
         var id = _options.DocumentId;
         _writer.Finish(trailer, id is null ? default : id.Permanent.Span, id is null ? default : id.Changing.Span);
         monitor.End(_tree.Count);
-        return new PdfOperationReport([], diagnostics.Select(static diagnostic => new PdfOperationDiagnostic(diagnostic)), diagnostics.SuppressedCount);
+        return new PdfOperationReport([], _diagnostics.Select(static diagnostic => new PdfOperationDiagnostic(diagnostic)), _diagnostics.SuppressedCount);
+    }
+
+    private void WriteFace(EmbeddedFace face)
+    {
+        foreach (var font in face.Fonts)
+        {
+            if (font.Reference is { } reference)
+            {
+                font.Write(_writer, reference.Id, _options.Compress, listsGlyphs: _options.Target == ConformanceTarget.PdfA1b);
+            }
+        }
+
+        if (face.Missing.Count > 0)
+        {
+            _diagnostics.Warn(
+                PdfDiagnosticCode.TextCodePointNotCovered,
+                $"The font {face.Face.PostScriptName ?? face.Face.Family?.ToString()} has no glyph for {face.Missing}: the one it has for a missing character is drawn in place of each.");
+        }
     }
 
     private PdfObjectId Write(PdfDictionary dictionary)

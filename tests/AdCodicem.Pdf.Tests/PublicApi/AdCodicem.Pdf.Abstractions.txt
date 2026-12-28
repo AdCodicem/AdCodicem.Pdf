@@ -100,6 +100,22 @@ namespace AdCodicem.Pdf.Content
         public AdCodicem.Pdf.Objects.PdfStream Finish() { }
         public AdCodicem.Pdf.Content.PdfFormWriter SetMatrix(double a, double b, double c, double d, double e, double f) { }
     }
+    public readonly struct PdfGlyph : System.IEquatable<AdCodicem.Pdf.Content.PdfGlyph>
+    {
+        public PdfGlyph(int Id, int Cluster, int Advance, int OffsetX = 0, int OffsetY = 0) { }
+        public int Advance { get; init; }
+        public int Cluster { get; init; }
+        public int Id { get; init; }
+        public int OffsetX { get; init; }
+        public int OffsetY { get; init; }
+    }
+    public sealed class PdfGlyphRun
+    {
+        public PdfGlyphRun(AdCodicem.Pdf.Fonts.PdfFontFace face, string text, [System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Content.PdfGlyph> glyphs) { }
+        public AdCodicem.Pdf.Fonts.PdfFontFace Face { get; }
+        public System.ReadOnlySpan<AdCodicem.Pdf.Content.PdfGlyph> Glyphs { get; }
+        public string Text { get; }
+    }
     public sealed record PdfGraphicsState : System.IEquatable<AdCodicem.Pdf.Content.PdfGraphicsState>
     {
         public PdfGraphicsState() { }
@@ -616,6 +632,7 @@ namespace AdCodicem.Pdf.Documents
     public interface IPdfCanvas
     {
         AdCodicem.Pdf.Content.PdfContentWriter Content { get; }
+        void DrawGlyphs(AdCodicem.Pdf.Content.PdfGlyphRun run, double x, double y, AdCodicem.Pdf.Content.PdfTextStyle style);
         AdCodicem.Pdf.Content.PdfTextFit DrawText(System.ReadOnlyMemory<char> text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, AdCodicem.Pdf.Content.PdfTextStyle style, AdCodicem.Pdf.Content.PdfTextBlockOptions? block = null);
         AdCodicem.Pdf.Content.PdfTextFit DrawText(string text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, AdCodicem.Pdf.Content.PdfTextStyle style, AdCodicem.Pdf.Content.PdfTextBlockOptions? block = null);
         void DrawText(string text, double x, double y, AdCodicem.Pdf.Content.PdfTextStyle style);
@@ -4698,6 +4715,13 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Content.PdfFamilyTextFont.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Content.PdfFamilyTextFont.op_Equality(AdCodicem.Pdf.Content.PdfFamilyTextFont left, AdCodicem.Pdf.Content.PdfFamilyTextFont right) : System.Boolean
 // AdCodicem.Pdf.Content.PdfFamilyTextFont.op_Inequality(AdCodicem.Pdf.Content.PdfFamilyTextFont left, AdCodicem.Pdf.Content.PdfFamilyTextFont right) : System.Boolean
+// AdCodicem.Pdf.Content.PdfGlyph.Deconstruct(out System.Int32 Id, out System.Int32 Cluster, out System.Int32 Advance, out System.Int32 OffsetX, out System.Int32 OffsetY) : System.Void
+// AdCodicem.Pdf.Content.PdfGlyph.Equals(AdCodicem.Pdf.Content.PdfGlyph other) : System.Boolean
+// AdCodicem.Pdf.Content.PdfGlyph.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Content.PdfGlyph.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Content.PdfGlyph.ToString() : System.String
+// AdCodicem.Pdf.Content.PdfGlyph.op_Equality(AdCodicem.Pdf.Content.PdfGlyph left, AdCodicem.Pdf.Content.PdfGlyph right) : System.Boolean
+// AdCodicem.Pdf.Content.PdfGlyph.op_Inequality(AdCodicem.Pdf.Content.PdfGlyph left, AdCodicem.Pdf.Content.PdfGlyph right) : System.Boolean
 // AdCodicem.Pdf.Content.PdfGraphicsState.Equals(AdCodicem.Pdf.Content.PdfGraphicsState other) : System.Boolean
 // AdCodicem.Pdf.Content.PdfGraphicsState.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Content.PdfGraphicsState.ToString() : System.String

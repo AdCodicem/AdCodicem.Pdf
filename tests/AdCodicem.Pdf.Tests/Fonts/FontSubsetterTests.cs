@@ -53,6 +53,31 @@ public class FontSubsetterTests
         FluentActions.Invoking(() => new FontSubsetter(program)).Should().Throw<PdfFontFormatException>().WithMessage("*no glyph whose outline*");
     }
 
+    [Theory]
+    [InlineData("fpgm", 1, 8)]
+    [InlineData("prep", 1, 8)]
+    [InlineData("fpgm", 8, 1)]
+    [InlineData("fpgm", 9, 0)]
+    [InlineData("fpgm", 10, 0)]
+    [InlineData("cvt ", 1, 0)]
+    public void A_program_with_instructions_ends_with_blank_glyphs_up_to_ten(string table, int used, int blanks)
+    {
+        var subsetter = new FontSubsetter(Open(Sound().With(table, new byte[4]).ToArray()).Program);
+
+        for (var glyph = 1; glyph <= used; glyph++)
+        {
+            Add(subsetter, glyph, "x").Should().Be(glyph);
+        }
+
+        var result = subsetter.Finish();
+        var subset = Open(result.Program.ToArray()).Program;
+
+        result.Blanks.Should().Be(blanks);
+        result.Glyphs.Should().HaveCount(used + 1);
+        subset.GlyphCount.Should().Be(used + 1 + blanks);
+        Enumerable.Range(used + 1, blanks).Should().OnlyContain(glyph => subset.Glyphs!.LengthOf(glyph) == 0 && subset.AdvanceOf(glyph) == 500);
+    }
+
     [Fact]
     public void A_glyph_used_again_allocates_nothing()
     {

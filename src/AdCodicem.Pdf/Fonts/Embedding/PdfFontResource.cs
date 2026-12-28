@@ -22,7 +22,7 @@ internal sealed class PdfFontResource
     {
         _face = face;
         _program = program;
-        _subsetter = new FontSubsetter(program);
+        _subsetter = new FontSubsetter(program, isWhole: !face.Permissions.AllowsSubsetting);
     }
 
     /// <summary>Gets or sets what names the font in the document's content; null until something is drawn with it.</summary>
@@ -52,7 +52,9 @@ internal sealed class PdfFontResource
     public void Write(PdfWriter writer, PdfObjectId id, bool compressed, bool listsGlyphs)
     {
         var subset = _subsetter.Finish();
-        var name = PdfName.Get($"{subset.Tag}+{NameOf(_face)}");
+        
+        // The tag says that a program is a subset (ISO 32000-1, 9.6.4), which one that holds the whole face is not.
+        var name = PdfName.Get(_face.Permissions.AllowsSubsetting ? $"{subset.Tag}+{NameOf(_face)}" : NameOf(_face));
         var (descendant, descriptor, characters, file) = (writer.Reserve(), writer.Reserve(), writer.Reserve(), writer.Reserve());
         PdfObjectId? glyphs = listsGlyphs ? writer.Reserve() : null;
 
@@ -90,7 +92,7 @@ internal sealed class PdfFontResource
 
         if (glyphs is { } list)
         {
-            WriteStream(list, new PdfDictionary(2), ListOf(subset.Glyphs.Count));
+            WriteStream(list, new PdfDictionary(2), ListOf(subset.Glyphs.Count + subset.Blanks));
         }
 
         void Write(PdfObjectId number, PdfDictionary dictionary) =>

@@ -85,4 +85,24 @@ public interface IPdfCanvas
     /// The canvas is finished; or <see cref="Content"/> was left in a path or a text object.
     /// </exception>
     PdfTextFit DrawText(ReadOnlyMemory<char> text, PdfRectangle rectangle, PdfTextStyle style, PdfTextBlockOptions? block = null);
+
+    /// <summary>Draws glyphs already shaped, at the places the shaper gave them.</summary>
+    /// <param name="run">The glyphs, the face they are of and the text they draw.</param>
+    /// <param name="x">Where the first glyph is.</param>
+    /// <param name="y">The height of their baseline.</param>
+    /// <param name="style">
+    /// How they look: the size, the color, the painting, the spacing, the horizontal scale and the language. The run holds its face: the font,
+    /// the weight, the width and the slope of the style are not looked at.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="run"/> or <paramref name="style"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="x"/> or <paramref name="y"/> is no finite number a reader holds.</exception>
+    /// <exception cref="ArgumentException">
+    /// The face is not one of the fonts the document was given; or the run draws a character its face lacks, and
+    /// <see cref="PdfGenerationOptions.MissingCharacters"/> refuse it; or it reaches farther than the numbers of a PDF file go. Nothing is drawn.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfFontFormatException">The face has no outline the library reads.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The canvas is finished; or <see cref="Content"/> was left in a path or a text object.
+    /// </exception>
+    void DrawGlyphs(PdfGlyphRun run, double x, double y, PdfTextStyle style);
 }
