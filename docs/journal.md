@@ -7,6 +7,16 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-28 — M08: the Liberation fonts
+
+- **`AdCodicem.Pdf.Fonts`** ([#1249], which closes [#34]): the twelve Liberation fonts, 1.97 MB, registered by `AddLiberationFonts`. The
+  core carries Liberation Sans Regular alone, 169 KB, which a registry given no font holds, so that it no longer throws. ADR 73 records
+  which fonts, where, and in what form: the release's own files compressed with Brotli, each held to the release's SHA-256.
+- **Decided on the way**: the fonts that stand for Arial, Times New Roman, Courier New and the generic families are a table of the
+  registry, not options `AddLiberationFonts` sets, so that a font the application registers under the name wins whatever the order.
+- **The milestone file was wrong** on the widths: Adobe's own Helvetica and Times differ from the set in five characters, `¯`, `±`, `µ`,
+  `·` and `÷`. Against Arial, Times New Roman and Courier New, as Word, Distiller and PDFMaker wrote them, no glyph moves.
+
 ## 2026-12-28 — M08: the font registry
 
 - **`PdfFontRegistry`** ([#1247], but for its drawing, which waits for the embedding): the fonts an application adds, the face that draws
@@ -7240,6 +7250,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1243]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1243
 [#1244]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1244
 [#1245]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1245
+[#1249]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1249
 [#1250]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1250
 [#1267]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1267
 [#1269]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1269
