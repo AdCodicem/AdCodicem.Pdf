@@ -82,6 +82,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.SplitCatalog => limits.MaxSplitCatalogEntries,
         PdfLimit.ResourceSearch => limits.MaxResourceSearchMemory,
         PdfLimit.FontLength => limits.MaxFontLength,
+        PdfLimit.CharstringOperations => limits.MaxCharstringOperations,
         _ => limits.MaxTrailerLength,
     };
 
@@ -115,7 +116,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         var ceiling = limit is PdfLimit.XRefSectionCount or PdfLimit.IndexEntries or PdfLimit.FilterChain or PdfLimit.RebuildReads
             or PdfLimit.ObjectStreamDecodes or PdfLimit.NestingDepth or PdfLimit.NestedLoads or PdfLimit.ContentCheck
             or PdfLimit.SignatureClassifications or PdfLimit.ProfileDecode or PdfLimit.OutlineLength or PdfLimit.PortfolioLength
-            or PdfLimit.ImagePieces or PdfLimit.SplitCatalog or PdfLimit.ResourceSearch
+            or PdfLimit.ImagePieces or PdfLimit.SplitCatalog or PdfLimit.ResourceSearch or PdfLimit.CharstringOperations
             ? int.MaxValue
             : limit == PdfLimit.PageLabelLength ? PdfPageLabels.MaxStringLength : Array.MaxLength;
         return Bound(limit) >= ceiling
@@ -207,6 +208,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.SplitCatalog => PdfDiagnosticCode.LimitSplitCatalog,
         PdfLimit.ResourceSearch => PdfDiagnosticCode.LimitResourceSearch,
         PdfLimit.FontLength => PdfDiagnosticCode.LimitFontLength,
+        PdfLimit.CharstringOperations => PdfDiagnosticCode.LimitCharstringOperations,
         _ => PdfDiagnosticCode.LimitTrailer,
     };
 
@@ -233,6 +235,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.SplitCatalog => nameof(PdfReaderLimits.MaxSplitCatalogEntries),
         PdfLimit.ResourceSearch => nameof(PdfReaderLimits.MaxResourceSearchMemory),
         PdfLimit.FontLength => nameof(PdfReaderLimits.MaxFontLength),
+        PdfLimit.CharstringOperations => nameof(PdfReaderLimits.MaxCharstringOperations),
         _ => nameof(PdfReaderLimits.MaxTrailerLength),
     };
 

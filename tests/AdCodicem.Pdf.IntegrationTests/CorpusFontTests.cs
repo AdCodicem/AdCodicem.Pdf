@@ -15,9 +15,9 @@ public class CorpusFontTests(PythonRefereeContainer referee, RefereeOutput outpu
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var fonts = Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Origin != "remote")
-            .SelectMany(file => EmbeddedFonts.Of(file, "FontFile2"))
+            .SelectMany(file => EmbeddedFonts.Of(file, "FontFile2").Concat(EmbeddedFonts.Of(file, "FontFile3")))
             .ToList();
-        fonts.Should().HaveCountGreaterThan(300);
+        fonts.Should().HaveCountGreaterThan(390);
 
         var answers = await _fonts.ReadAsync([.. fonts.Select(font => (font.Bytes, 0))]);
 
@@ -30,6 +30,18 @@ public class CorpusFontTests(PythonRefereeContainer referee, RefereeOutput outpu
 
             answer.Refused.Should().BeNull(font.Name);
             FontComparison.Advances(program).Should().Equal(answer.Advances, font.Name);
+
+            if (answer.Boxes.Length > 0)
+            {
+                FontComparison.Boxes(program).Select(FontComparison.Text).Should().Equal(answer.Boxes.Select(FontComparison.Text), font.Name);
+            }
+
+            if (program.Cff is not null)
+            {
+                // What fontTools refuses of one is told by Cff_programs_fonttools_refuses_are_sound.
+                diagnostics.Should().NotContain(entry => entry.Severity == PdfDiagnosticSeverity.Warning && entry.Code != PdfDiagnosticCode.FontProgramTableMissing, font.Name);
+                continue;
+            }
 
             if (answer.Problem is not null)
             {
@@ -47,6 +59,26 @@ public class CorpusFontTests(PythonRefereeContainer referee, RefereeOutput outpu
                 FontComparison.Characters(program, face.Coverage).Should().Equal(answer.Unicode, font.Name);
             }
         }
+    }
+
+    [Theory]
+    [InlineData("distiller3-dea-cfr-damaged.pdf", 10)]
+    [InlineData("distiller952-pscript5-kb-pdf-risk-inventory.pdf", 156)]
+    public async Task Cff_programs_fonttools_refuses_are_sound(string document, int number)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var file = Corpus.PathsWhere(entry => entry.File.EndsWith(document, StringComparison.Ordinal)).Single();
+        var font = EmbeddedFonts.Of(file, "FontFile3").Single(font => font.Name.EndsWith($"-{number}", StringComparison.Ordinal));
+
+        var answer = (await _fonts.ReadAsync([(font.Bytes, 0)])).Single();
+
+        // The fault is fontTools': a Top DICT without a charset means the predefined one, ISOAdobe, and fontTools looks for the entry.
+        var diagnostics = new PdfDiagnostics();
+        var program = PdfFontProgram.Open(PdfFileSource.FromMemory(font.Bytes), PdfLimitGuard.Default, diagnostics);
+        answer.Problem.Should().Be("AttributeError: charset");
+        FontComparison.Advances(program).Should().Equal(answer.Advances);
+        program.Cff!.CharacterOf(1).Should().Be(1, "the set's first glyph is the space");
+        diagnostics.Should().BeEmpty();
     }
 
     [Theory]
@@ -74,5 +106,42 @@ public class CorpusFontTests(PythonRefereeContainer referee, RefereeOutput outpu
             FontComparison.Advances(program).Should().Equal(answer.Advances, font.Name);
             diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.FontProgramTableTruncated).Which.Message.Should().Contain("format 4");
         }
+    }
+
+    [Theory]
+    [InlineData("remote/pdfjs/outside-in-pdfa1a-broken-loca-issue17671.pdf", "font-program.glyph-malformed")]
+    [InlineData("remote/pdfjs/arcmap-cff-fdselect-bug1146106.pdf", "font-program.table-truncated")]
+    [InlineData("remote/pdfjs/typeset-sh-corrupt-flate-issue11651.pdf", null)]
+    public async Task Damaged_font_programs_of_the_remote_corpus_are_read_as_far_as_they_go(string file, string? code)
+    {
+        Assert.SkipUnless(Corpus.Paths.Contains(file), $"{file} is a remote document this machine did not fetch");
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var fonts = EmbeddedFonts.Of(file, "FontFile2").Concat(EmbeddedFonts.Of(file, "FontFile3")).ToList();
+
+        var answers = await _fonts.ReadAsync([.. fonts.Select(font => (font.Bytes, 0))]);
+
+        var diagnostics = new PdfDiagnostics();
+        foreach (var (font, answer) in fonts.Zip(answers))
+        {
+            using var source = PdfFileSource.FromMemory(font.Bytes);
+
+            try
+            {
+                var program = PdfFontProgram.Open(source, PdfLimitGuard.Default, diagnostics);
+                _ = program.ReadFace();
+
+                // FreeType gives no advance of a glyph it cannot load.
+                var read = FontComparison.Advances(program).Zip(answer.Advances).Where(pair => pair.Second is not null).ToList();
+                read.Select(pair => pair.First).Should().Equal(read.Select(pair => pair.Second), font.Name);
+                FontComparison.Boxes(program).Select(FontComparison.Text).Should().Equal(answer.Boxes.Select(FontComparison.Text), font.Name);
+            }
+            catch (PdfFontFormatException)
+            {
+                answer.Refused.Should().NotBeNull($"{font.Name} is no font for FreeType either");
+            }
+        }
+
+        fonts.Should().NotBeEmpty();
+        code.Should().Match(expected => expected == null || diagnostics.Any(entry => entry.Code.Value == expected));
     }
 }

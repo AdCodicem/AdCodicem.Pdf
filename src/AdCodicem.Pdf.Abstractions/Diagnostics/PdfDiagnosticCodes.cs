@@ -65,6 +65,7 @@ internal static class PdfDiagnosticCodes
     internal const string LimitSplitCatalog = "limit.split-catalog";
     internal const string LimitResourceSearch = "limit.resource-search";
     internal const string LimitFontLength = "limit.font-length";
+    internal const string LimitCharstringOperations = "limit.charstring-operations";
     internal const string WriteCatalogVersionDropped = "write.catalog-version-dropped";
     internal const string WriteVersionRaised = "write.version-raised";
     internal const string WriteVersionUnknown = "write.version-unknown";
@@ -89,5 +90,7 @@ internal static class PdfDiagnosticCodes
     internal const string FontProgramTableMissing = "font-program.table-missing";
     internal const string FontProgramTableTruncated = "font-program.table-truncated";
     internal const string FontProgramChecksumMismatch = "font-program.checksum-mismatch";
+    internal const string FontProgramGlyphMalformed = "font-program.glyph-malformed";
+    internal const string FontProgramCompositeCycle = "font-program.composite-cycle";
     internal const string FontProgramUnsupported = "font-program.unsupported";
 }

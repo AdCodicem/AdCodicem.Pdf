@@ -59,10 +59,10 @@ public sealed class PdfFontFace
     /// <summary>Gets the space the face asks for between a line and the next, beyond both.</summary>
     public int LineGap { get; internal init; }
 
-    /// <summary>Gets the height of a flat capital letter; null where the face does not state it.</summary>
+    /// <summary>Gets the height of a flat capital letter, measured on H where the face does not state it; null where it has none.</summary>
     public int? CapHeight { get; internal init; }
 
-    /// <summary>Gets the height of a flat small letter with no ascender; null where the face does not state it.</summary>
+    /// <summary>Gets the height of a flat small letter with no ascender, measured on x where the face does not state it; null where it has none.</summary>
     public int? XHeight { get; internal init; }
 
     /// <summary>Gets where the top of an underline goes: negative, as a rule.</summary>

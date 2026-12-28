@@ -5,8 +5,8 @@ using BenchmarkDotNet.Attributes;
 
 namespace AdCodicem.Pdf.Benchmarks;
 
-/// <summary>What reading a font program costs: opening a face, stating what it is, and mapping characters to glyphs and their advances.</summary>
-/// <remarks>Mapping a character is done for each one a document writes: it allocates nothing once the face is warm.</remarks>
+/// <summary>What reading a font program costs: opening a face, stating what it is, and mapping characters to glyphs, their advances and their boxes.</summary>
+/// <remarks>Mapping a character is done for each one a document writes: it allocates nothing once the face is warm, nor does a glyph's box, which runs its charstring in a font of CFF.</remarks>
 [MemoryDiagnoser]
 public class FontBenchmarks
 {
@@ -25,6 +25,7 @@ public class FontBenchmarks
         _font = File.ReadAllBytes(Path.Combine(Corpus.Root, "..", "fonts", Font));
         _program = OpenProgram();
         _ = MapAndMeasure();
+        _ = MeasureBoxes();
     }
 
     [Benchmark]
@@ -44,6 +45,19 @@ public class FontBenchmarks
         }
 
         return width;
+    }
+
+    [Benchmark(OperationsPerInvoke = 106)]
+    public double MeasureBoxes()
+    {
+        var height = 0.0;
+
+        foreach (var character in Text)
+        {
+            height += _program.BoxOf(_program.GlyphOf(character))?.Height ?? 0;
+        }
+
+        return height;
     }
 
     private PdfFontProgram OpenProgram() => PdfFontProgram.Open(PdfFileSource.FromMemory(_font), PdfLimitGuard.Default, new PdfDiagnostics());

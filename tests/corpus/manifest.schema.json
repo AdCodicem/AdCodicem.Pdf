@@ -784,11 +784,14 @@
               "limit.split-catalog",
               "limit.resource-search",
               "limit.font-length",
+              "limit.charstring-operations",
               "limit.content-check",
               "limit.signature-classification",
               "font-program.table-missing",
               "font-program.table-truncated",
               "font-program.checksum-mismatch",
+              "font-program.glyph-malformed",
+              "font-program.composite-cycle",
               "font-program.unsupported",
               "write.catalog-version-dropped",
               "write.unreferenced-dropped",
@@ -1221,6 +1224,12 @@
           "type": "integer",
           "description": "How many bytes of a font program are read.",
           "exclusiveMinimum": 67108864,
+          "maximum": 2147483647
+        },
+        "maxCharstringOperations": {
+          "type": "integer",
+          "description": "How many operators the charstring of one glyph executes.",
+          "exclusiveMinimum": 65536,
           "maximum": 2147483647
         }
       }

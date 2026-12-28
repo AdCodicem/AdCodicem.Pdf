@@ -16,10 +16,14 @@ internal static class FontPrograms
     }
 
     /// <summary>Opens a font of which <paramref name="length"/> bytes at most are read.</summary>
-    public static (PdfFontProgram Program, PdfDiagnostics Diagnostics) OpenWithin(int length, byte[] font, bool throws = false)
+    public static (PdfFontProgram Program, PdfDiagnostics Diagnostics) OpenWithin(int length, byte[] font, bool throws = false) =>
+        OpenUnder(PdfReaderLimits.Default with { MaxFontLength = length }, font, throws);
+
+    /// <summary>Opens a font under the given limits.</summary>
+    public static (PdfFontProgram Program, PdfDiagnostics Diagnostics) OpenUnder(PdfReaderLimits limits, byte[] font, bool throws = false)
     {
         var diagnostics = new PdfDiagnostics();
-        var guard = new PdfLimitGuard(PdfReaderLimits.Default with { MaxFontLength = length }, throws);
+        var guard = new PdfLimitGuard(limits, throws);
         return (PdfFontProgram.Open(PdfFileSource.FromMemory(font), guard, diagnostics), diagnostics);
     }
 
@@ -39,6 +43,14 @@ internal static class FontPrograms
         for (var glyph = -1; glyph <= program.GlyphCount; glyph++)
         {
             _ = program.AdvanceOf(glyph);
+            _ = program.BoxOf(glyph);
+        }
+
+        program.Glyphs?.AddComponents([.. Enumerable.Range(0, program.GlyphCount)]);
+
+        if (program.Cff is { } cff)
+        {
+            _ = (cff.CharacterOf(1), cff.GlyphOfCode(65), program.RunCharstring(0, new CffSubroutineUse(cff)));
         }
 
         for (var i = 0; program.ReadCharacterMap(i, out var platform, out _, out _) is var map && platform >= 0 && i < 16; i++)

@@ -15,6 +15,8 @@ public class FontPropertyTests
         var fonts = Gen.OneOf(
             Bytes(200),
             from tail in Bytes(400) select (byte[])[0, 1, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, .. tail],
+            from tail in Bytes(400) select (byte[])[1, 0, 4, 2, .. tail],
+            from start in Gen.Choose(0, Cff.Length) from tail in Bytes(60) select (byte[])[.. Cff.AsSpan(0, start), .. tail],
             from start in Gen.Choose(0, 1000) from tail in Bytes(600) select (byte[])[.. FontFile.Sound().ToArray().AsSpan(0, start), .. tail]);
 
         Check.QuickThrowOnFailure(Prop.ForAll(fonts.ToArbitrary(), font =>
@@ -64,6 +66,36 @@ public class FontPropertyTests
             return true;
         }));
     }
+
+    [Fact]
+    public void Any_bytes_are_a_charstring_that_ends()
+    {
+        var charstrings = Gen.OneOf(
+            Bytes(100),
+            Gen.Elements((byte[])[139], [140], [28, 0, 100], [255, 0, 1, 128, 0], [10], [29], [11], [14], [21], [5], [6], [8], [18], [19], [24], [25], [26], [27], [30], [31], [12, 22], [12, 30], [12, 34], [12, 37])
+                .ListOf().Select(parts => parts.SelectMany(part => part).ToArray()));
+
+        Check.QuickThrowOnFailure(Prop.ForAll(charstrings.ToArbitrary(), code =>
+        {
+            // The bytes are the glyph and the first subroutine it may call, itself too.
+            var font = CffFont.Read(new CffFile { Glyphs = [code], Global = [code], Local = [[code]] }.ToArray())!;
+            var result = new CharstringInterpreter(font, 1000).Run(0, new CffSubroutineUse(font));
+
+            return double.IsFinite(result.Width)
+                && (result.Box is not { } box || (box.Left <= box.Right && box.Bottom <= box.Top && double.IsFinite(box.Width) && double.IsFinite(box.Height)));
+        }));
+    }
+
+    private static readonly byte[] Cff = new CffFile
+    {
+        Glyphs = [CffFile.Code("endchar"), CffFile.Code("0 hmoveto -107 callsubr 1 2 rlineto endchar")],
+        Global = [CffFile.Code("1 1 rlineto return")],
+        Local = [[CffFile.Code("2 2 rlineto return")], []],
+        Widths = [(1, 2), (3, 4)],
+        Set = [2, .. FontFile.Words(1, 0)],
+        Encoding = [0, 1, 65],
+        Select = [3, .. FontFile.Words(1, 0), 0, .. FontFile.Words(2)],
+    }.ToArray();
 
     private static Gen<byte[]> Bytes(int most) => from length in Gen.Choose(0, most) from bytes in Gen.Choose(0, 255).ArrayOf(length) select Array.ConvertAll(bytes, value => (byte)value);
 }

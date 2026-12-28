@@ -72,6 +72,9 @@ internal enum PdfLimit
     /// <summary>How many bytes of one font program may be read.</summary>
     FontLength,
 
+    /// <summary>How many operators one glyph's charstring may execute.</summary>
+    CharstringOperations,
+
     /// <summary>
     /// How long a trailer, or a cross-reference stream's dictionary, may be: the last, which every switch over the guards
     /// takes as its default arm.

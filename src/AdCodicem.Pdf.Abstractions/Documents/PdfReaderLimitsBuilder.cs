@@ -276,6 +276,16 @@ public sealed class PdfReaderLimitsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfReaderLimits.MaxCharstringOperations"/>.</summary>
+    /// <param name="limit">The limit, above zero.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfReaderLimits.MaxCharstringOperations"/> refuses the value.</exception>
+    public PdfReaderLimitsBuilder CapCharstringOperations(int limit)
+    {
+        _options = _options with { MaxCharstringOperations = limit };
+        return this;
+    }
+
     /// <summary>Gives the limits as this builder holds them; a later call on the builder changes nothing in them.</summary>
     /// <returns>The immutable record.</returns>
     public PdfReaderLimits Build() => _options;

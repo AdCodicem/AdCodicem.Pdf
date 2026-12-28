@@ -8,6 +8,33 @@ internal static class FontComparison
     /// <summary>Gives every glyph's advance.</summary>
     public static IEnumerable<int?> Advances(PdfFontProgram program) => Enumerable.Range(0, program.GlyphCount).Select(glyph => (int?)program.AdvanceOf(glyph));
 
+    /// <summary>Gives every glyph's box, in the four numbers of its corners; null for a glyph without outline.</summary>
+    public static IEnumerable<int[]?> Boxes(PdfFontProgram program) => Enumerable.Range(0, program.GlyphCount)
+        .Select(glyph => program.BoxOf(glyph) is { } box ? (int[])[Floor(box.Left), Floor(box.Bottom), Floor(box.Right), Floor(box.Top)] : null);
+
+    /// <summary>Gives a box as text, to compare many quickly.</summary>
+    public static string Text(int[]? box) => box is null ? "none" : string.Join(' ', box);
+
+    /// <summary>Gives the glyphs each glyph of <c>glyf</c> is made of, as its data names them.</summary>
+    public static IEnumerable<int[]> Components(PdfFontProgram program)
+    {
+        for (var glyph = 0; glyph < program.GlyphCount; glyph++)
+        {
+            var parts = new List<int>();
+            var reader = new GlyfComponentReader(program.Glyphs!.DataOf(glyph).Span);
+
+            while (reader.Next(out var part))
+            {
+                parts.Add(part.Glyph);
+            }
+
+            yield return [.. parts];
+        }
+    }
+
+    // FreeType keeps the whole units of a point a charstring places between two.
+    private static int Floor(double value) => (int)Math.Floor(value);
+
     /// <summary>Gives the subtables of <c>cmap</c>, a format 14 one without its sequences.</summary>
     public static List<RefereeCharacterMap> Mappings(PdfFontProgram program, int count)
     {
