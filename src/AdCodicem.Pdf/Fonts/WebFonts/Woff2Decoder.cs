@@ -32,7 +32,7 @@ internal static class Woff2Decoder
         reader.Read(HeaderLength - reader.Position);
         var tables = ReadDirectory(ref reader, count, maxLength, out var length);
         uint? collection = flavor == SfntTags.Collection ? reader.ReadUInt32() : null;
-        var fonts = collection is null ? [new Woff2Font(flavor, [.. Enumerable.Range(0, count)])] : ReadFonts(ref reader, tables.Length);
+        var fonts = collection is null ? [new Woff2Font(flavor, [.. Enumerable.Range(0, count)])] : ReadFonts(ref reader, tables.Length, maxLength);
         var source = reader.Read(compressed);
         var decompressed = ArrayPool<byte>.Shared.Rent(Math.Max(1, length));
 
@@ -100,16 +100,26 @@ internal static class Woff2Decoder
         return tables;
     }
 
-    private static Woff2Font[] ReadFonts(ref FontDataReader reader, int tables)
+    private static Woff2Font[] ReadFonts(ref FontDataReader reader, int tables, int maxLength)
     {
         // A font takes five bytes at least: how many tables it has, and its flavor.
         var count = reader.ReadPacked();
         var fonts = new Woff2Font[count > reader.Left / 5 ? throw WebFontException.Malformed("ends inside its directory of fonts") : count];
 
+        // What the fonts' own directories take, which an index of one byte makes sixteen of: counted before the indices are kept.
+        var directories = 0L;
+
         for (var i = 0; i < count; i++)
         {
             var length = reader.ReadPacked();
             var flavor = reader.ReadUInt32();
+            directories += SfntBuilder.HeaderLength + ((long)length * SfntBuilder.EntryLength);
+
+            if (directories > maxLength)
+            {
+                throw WebFontException.TooLong(maxLength);
+            }
+
             var indices = new int[length > reader.Left ? throw WebFontException.Malformed("ends inside its directory of fonts") : length];
 
             for (var j = 0; j < length; j++)

@@ -48,7 +48,7 @@ public class WebFontSourceTests
     [Fact]
     public void A_source_too_short_for_a_signature_is_no_web_font()
     {
-        using var source = PdfFileSource.FromMemory("wOF"u8.ToArray());
+        using var source = new StrictSource("wOF"u8.ToArray());
 
         WebFontSource.Open(source, PdfLimitGuard.Default, new PdfDiagnostics()).Should().BeSameAs(source);
     }
@@ -86,6 +86,19 @@ public class WebFontSourceTests
         reported.Code.Should().Be(PdfDiagnosticCode.FontProgramUnsupported);
         reported.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         reported.Message.Should().Be("The web font is compressed by Brotli, which this runtime does not have; it is not read.");
+    }
+
+    /// <summary>A source that refuses a read past its length, as one may.</summary>
+    private sealed class StrictSource(byte[] data) : PdfFileSource
+    {
+        public override long Length => data.Length;
+
+        public override int Read(long offset, Span<byte> buffer)
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(offset + buffer.Length, data.Length, nameof(buffer));
+            data.AsSpan((int)offset, buffer.Length).CopyTo(buffer);
+            return buffer.Length;
+        }
     }
 
     private static Action Opening(string file, int maxLength) => () =>

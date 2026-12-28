@@ -26,7 +26,8 @@ internal static class WebFontSource
     {
         Span<byte> signature = stackalloc byte[sizeof(uint)];
 
-        if (!WebFontDecoder.IsWebFont(signature[..source.Fill(0, signature)]))
+        // A source may refuse a read past its length.
+        if (source.Length < signature.Length || !WebFontDecoder.IsWebFont(signature[..source.Fill(0, signature)]))
         {
             return source;
         }

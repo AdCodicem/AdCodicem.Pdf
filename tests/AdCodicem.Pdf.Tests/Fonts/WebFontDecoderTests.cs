@@ -404,6 +404,18 @@ public class WebFontDecoderTests
     }
 
     [Fact]
+    public void A_collection_whose_directories_pass_the_longest_taken_is_refused_before_its_lists_are_kept()
+    {
+        // Two fonts of 300 tables each: 12 + 300 × 16 bytes of directory a font, for a byte an index. 300 is 255, then 47.
+        byte[] font = [255, 47, .. Number(TrueType), .. new byte[300]];
+        var file = Woff2File(SfntTags.Collection, [new("cmap", [1])], [0, 1, 0, 0, 2, .. font, .. font]);
+
+        WebFontDecoder.Decode(file, 9_623).Value.Should().BeOfType<WebFontFault>().Which.Kind.Should().Be(WebFontFaultKind.TooLong);
+        WebFontDecoder.Decode(file, 9_624).Value.Should().Be(new WebFontFault(WebFontFaultKind.TooLong, "decodes to more than 9624 bytes"), "the collection's own header is counted later");
+        WebFontDecoder.Decode(file, 20_000).Value.Should().Be(new WebFontFault(WebFontFaultKind.Malformed, "has two tables of one name"));
+    }
+
+    [Fact]
     public void A_woff2_font_whose_glyphs_grow_past_the_longest_taken_is_refused()
     {
         var file = Woff2(Glyf(FourGlyphs(false)), MadeLoca);
