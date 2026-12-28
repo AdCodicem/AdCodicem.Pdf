@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-28 — M08: the font registry
+
+- **`PdfFontRegistry`** ([#1247], but for its drawing, which waits for the embedding): the fonts an application adds, the face that draws
+  each part of a text, and how wide a text is. A bold face that states a regular weight ([#1254]) and the codes of one byte of a font of
+  symbols ([#1255]) are paid with it. `AddForm` refuses an `async` lambda as it compiles.
+- **Decided on the way**: what no script has to itself stays with the last letter's face; a font of symbols draws ordinary characters only
+  where the style names it; what the faces of a collection cost to read is held to `MaxFontLength`, without a new limit; Unicode's
+  composition is our own table, since the runtime's does nothing without globalization data.
+- **The review's blocker**: a small collection whose faces share costly tables took some twenty seconds, then twelve once each face was
+  bounded alone; a face is charged for what reading it does, and it takes a tenth of a second.
+- **Filed**: [#1277], under M08, a letter with its accent in a font that has the two apart; [#1278] and [#1279], under M23.
+
 ## 2026-12-28 — The dependency updates that waited
 
 - **One pull request, a commit each**, for the updates Renovate and Dependabot had proposed: semantic-release 26 and its plugins, the
@@ -7232,3 +7244,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1267]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1267
 [#1269]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1269
 [#1272]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1272
+[#1277]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1277
+[#1278]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1278
+[#1279]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1279
