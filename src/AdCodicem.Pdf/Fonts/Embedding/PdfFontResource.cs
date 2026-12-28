@@ -12,6 +12,9 @@ namespace AdCodicem.Pdf.Fonts.Embedding;
 /// <remarks>A code is on two bytes, and is at once the CID and the number of the glyph in the program embedded.</remarks>
 internal sealed class PdfFontResource
 {
+    /// <summary>The most characters of a face's name written: a name has 127 bytes at most (ISO 32000-1, annex C), and a subset's tag takes seven.</summary>
+    private const int MaxNameLength = 120;
+
     private readonly PdfFontFace _face;
     private readonly PdfFontProgram _program;
     private readonly FontSubsetter _subsetter;
@@ -22,21 +25,28 @@ internal sealed class PdfFontResource
     {
         _face = face;
         _program = program;
+        Name = NameOf(face);
         _subsetter = new FontSubsetter(program, isWhole: !face.Permissions.AllowsSubsetting);
     }
+
+    /// <summary>Gets the name of the face, as the file has it but for its tag.</summary>
+    public string Name { get; }
 
     /// <summary>Gets or sets what names the font in the document's content; null until something is drawn with it.</summary>
     public PdfReference? Reference { get; set; }
 
     /// <summary>Gives the code that shows <paramref name="glyph"/> standing for <paramref name="text"/>, <see cref="UnicodeMap.MaxLength"/> characters at most.</summary>
-    /// <returns>False where the font is full: the caller goes on with another resource of the face.</returns>
+    /// <returns>Whether the font says that the code stands for the text; false where it has no room to, and the page has to.</returns>
     public bool TryUse(int glyph, ReadOnlySpan<char> text, out ushort code)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(text.Length, UnicodeMap.MaxLength);
-        var hasRoom = _subsetter.TryAdd(glyph, text, out var number);
+        var says = _subsetter.TryAdd(glyph, text, out var number);
         code = (ushort)number;
-        return hasRoom;
+        return says;
     }
+
+    /// <summary>Gives a code that shows <paramref name="glyph"/> where the page says what it stands for.</summary>
+    public ushort Use(int glyph) => (ushort)_subsetter.Add(glyph);
 
     /// <summary>
     /// Gives the advance of <paramref name="glyph"/> in thousandths of the size, rounded: the font declares it, so that what the library
@@ -54,7 +64,7 @@ internal sealed class PdfFontResource
         var subset = _subsetter.Finish();
 
         // The tag says that a program is a subset (ISO 32000-1, 9.6.4), which one that holds the whole face is not.
-        var name = PdfName.Get(_face.Permissions.AllowsSubsetting ? $"{subset.Tag}+{NameOf(_face)}" : NameOf(_face));
+        var name = PdfName.Get(_face.Permissions.AllowsSubsetting ? $"{subset.Tag}+{Name}" : Name);
         var (descendant, descriptor, characters, file) = (writer.Reserve(), writer.Reserve(), writer.Reserve(), writer.Reserve());
         PdfObjectId? glyphs = listsGlyphs ? writer.Reserve() : null;
 
@@ -105,11 +115,11 @@ internal sealed class PdfFontResource
         }
     }
 
-    /// <summary>Gives the name of <paramref name="face"/> as PostScript has it, without what no name of its own holds.</summary>
+    /// <summary>Gives the name of <paramref name="face"/> as PostScript has it, without what no name of its own holds, nor what would be escaped.</summary>
     private static string NameOf(PdfFontFace face)
     {
-        var name = string.Concat((face.PostScriptName ?? face.Family?.ToString() ?? "").Where(static c => c is > ' ' and <= '~' && !"()<>[]{}/%".Contains(c, StringComparison.Ordinal)));
-        return name.Length == 0 ? "Font" : name;
+        var name = string.Concat((face.PostScriptName ?? face.Family?.ToString() ?? "").Where(static c => c is > ' ' and <= '~' && !"()<>[]{}/%#".Contains(c, StringComparison.Ordinal)));
+        return name.Length == 0 ? "Font" : name[..Math.Min(name.Length, MaxNameLength)];
     }
 
     /// <summary>Gives <c>/CIDSet</c>: a bit for each glyph of the program, the highest of a byte first.</summary>

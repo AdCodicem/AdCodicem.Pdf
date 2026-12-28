@@ -10,16 +10,19 @@ public class VeraPdfFontRefereeTests(VeraPdfContainer referee, RefereeOutput out
     private readonly VeraPdfReferee _veraPdf = new(referee);
 
     [Theory]
-    [InlineData("1b", "6.3.")]
-    [InlineData("2u", "6.2.11.")]
-    [InlineData("ua1", "7.21.")]
-    public async Task The_fonts_of_shaped_text_fail_no_clause_on_fonts(string profile, string clause)
+    [InlineData("1b", "6.3.", false)]
+    [InlineData("2u", "6.2.11.", false)]
+    [InlineData("ua1", "7.21.", false)]
+    [InlineData("1b", "6.3.", true)]
+    [InlineData("2u", "6.2.11.", true)]
+    [InlineData("ua1", "7.21.", true)]
+    public async Task The_fonts_of_shaped_text_and_of_a_stamp_drawn_with_none_registered_fail_no_clause_on_fonts(string profile, string clause, bool isStamp)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var options = new PdfGenerationOptions { Compress = false, Target = profile == "1b" ? ConformanceTarget.PdfA1b : ConformanceTarget.None };
-        var path = output.PathOf($"glyph-runs-{profile}.pdf");
-        await File.WriteAllBytesAsync(
-            path, GlyphRunRefereeTests.Generate(new ShapedRuns(), options, PdfTextStyle.CreateBuilder().OfSize(12).Build()), TestContext.Current.CancellationToken);
+        var path = output.PathOf(isStamp ? $"stamp-{profile}.pdf" : $"glyph-runs-{profile}.pdf");
+        var document = isStamp ? Stamp.Generate(options) : GlyphRunRefereeTests.Generate(new ShapedRuns(), options, PdfTextStyle.CreateBuilder().OfSize(12).Build());
+        await File.WriteAllBytesAsync(path, document, TestContext.Current.CancellationToken);
 
         var failed = await _veraPdf.FailedRulesAsync(path, profile);
 

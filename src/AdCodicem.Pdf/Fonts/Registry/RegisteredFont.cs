@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Fonts.Embedding;
 using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Fonts.Registry;
@@ -10,6 +11,8 @@ namespace AdCodicem.Pdf.Fonts.Registry;
 /// <param name="isOwn">Whether it is the library's own, which the limits the caller sets for its fonts are not for.</param>
 internal sealed class RegisteredFont(PdfFontFace face, Func<PdfFileSource> open, int index, bool isOwn = false)
 {
+    private readonly SharedFontSource _source = new(open);
+
     /// <summary>Gets what the face is taken for.</summary>
     public PdfFontFace Face { get; } = face;
 
@@ -35,5 +38,31 @@ internal sealed class RegisteredFont(PdfFontFace face, Func<PdfFileSource> open,
 
         using var decoded = new DecodedFontSource(font);
         return new FontMeasures(PdfFontProgram.Open(decoded, guard, reports, index), Face);
+    }
+
+    /// <summary>Opens the face's program for one document.</summary>
+    /// <param name="guard">The guards the font is read under.</param>
+    /// <exception cref="IOException">The font file can no longer be read.</exception>
+    /// <exception cref="PdfFontFormatException">The font file no longer holds the font.</exception>
+    public OpenedFont OpenProgram(PdfLimitGuard guard)
+    {
+        guard = isOwn ? PdfLimitGuard.Default : guard;
+        var lease = _source.Take(guard);
+
+        try
+        {
+            var reports = new PdfDiagnostics();
+            var program = PdfFontProgram.Open(lease.Font, guard, reports, index);
+
+            // Runs were made for the face registered: the glyphs of another font would be drawn in their place, or none.
+            return program.GlyphCount == Face.GlyphCount && program.UnitsPerEm == Face.UnitsPerEm && program.BoundingBox == Face.BoundingBox
+                ? new OpenedFont(program, reports, lease)
+                : throw new PdfFontFormatException("The font file holds another font than when it was registered.");
+        }
+        catch
+        {
+            lease.Dispose();
+            throw;
+        }
     }
 }

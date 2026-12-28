@@ -130,7 +130,7 @@ Every surface still to come adds a boundary of its own: HTML, CSS and template d
 | `MaxSplitCatalogEntries` | 100,000,000 | `limit.split-catalog` | What the parts of a split read of the catalog, all together (`DocumentReads`): the outline (`OutlineIndex`), the named destinations (`DestinationIndex`), the field tree and the structure (`StructureIndex`) are read once for them all, each part taking what leads to its pages, but a part goes over every field, and reads the other lists whole, so that a file of *n* pages and *n* fields costs *n*² when split a page at a time. Counted where every read of an object passes, `PdfDocument.GetObject`, each object weighed once a part by the values and the text it holds, nested ones included, and little when read again, with the bytes of objects parsed again, of metadata, of the page content a split at blank pages reads, and of data read and produced by every filter, hashed or copied, each inflating of deflate data weighed by what it reads as well — a search for a line ending counts what its edits cost, a block that gives nothing costs its tables, and setting an inflater up weighs four kilobytes —, a thousand entries for a signature the plan keeps for a part, and what a part goes over without reading it again, each field, each named destination it takes and each suffix it tries for one that collides, the items of the parent tree's arrays it writes, the metadata; counted once for the analysis and once for the write, checked between the merges' phases and after each part, so that one part is read past the bound at most; the split is then refused by an exception. `SplitCatalogLimitTests`, `SplitIndexTests` |
 | `MaxResourceSearchMemory` | 128 MB | `limit.resource-search` | What a copy of pages holds in memory to find the resources they use, for each part it copies (`ResourceHoldings`): what goes with the page and what stays for the part, the lists of resources of the page before, the reader's tables of what was loaded and the names content uses that its resources do not hold included, one total; `int.MaxValue` bounds nothing |
 | `MaxFontLength` | 64 MB | `limit.font-length` | How much of a font program's source is read (`PdfFontProgram`): every read of a table stops there, and what it leaves out is not reported as the font's damage. How much a CFF subset writes besides what it copies once (`CffSubsetWriter`); how long a web font may be, and what it decodes to (`WebFontSource`) |
-| `MaxCharstringOperations` | 65,536 | `limit.charstring-operations` | How many operators the charstring of one glyph executes, its subroutines and its components counted (`CharstringInterpreter`): what a caller's text costs is that for each glyph it shows. A subset of the font bounds them together, a kilobyte run for each |
+| `MaxCharstringOperations` | 65,536 | `limit.charstring-operations` | How many operators the charstring of one glyph executes, its subroutines and its components counted (`CharstringInterpreter`): what a caller's text costs is that for each different glyph it shows. A subset of the font bounds them together, a kilobyte run for each |
 
 Reaching a guard keeps what fits and reports its code (`PdfLimitGuard.Reach`), once per position, once per member of
 each definition of an object stream, once per document for the index, and for a stream's decoding once in its document's
@@ -1102,8 +1102,17 @@ options, the styles and the content are the application's own.
 `DrawGlyphs` takes a run a shaper made of such a text (`PdfGlyphRun`). The run refuses a glyph its face lacks, a cluster outside its text
 and clusters that go both ways, so that drawing it reads nothing outside either; a place too far for a number of a file is refused before
 anything is written (`GlyphRunText.RefuseOutOfReach`). A text past the 256 UTF-16 units a code maps to at most (`UnicodeMap.MaxLength`) is said once beside its
-glyphs, so that glyphs of a long cluster do not each repeat it, and a face whose font is full goes on in another (`EmbeddedFace`).
-`GlyphRunTests` and `PdfFontResourceTests` hold these.
+glyphs, so that glyphs of a long cluster do not each repeat it. A face is embedded once whatever is drawn with it: the numbers second texts
+take leave one for every glyph of the face (`FontSubsetter.TryAdd`), and the page says the texts past them. The charstring that gives a glyph's
+width runs once however often the glyph is shown (`PdfFontProgram.AdvanceOf`), and before anything of the run is written. A font's name is cut to the 127 bytes
+a name of a file has (`PdfFontResource.NameOf`). `GlyphRunTests`, `PdfFontResourceTests`, `FontSubsetterTests` and `FontTimingTests` hold these.
+
+A font file may change after its registry read it. A document reads it again under the registry's guards, and refuses one of another length, or
+with another number of glyphs, of units to the em or another box around them, before anything is drawn, since the run's glyphs are numbered as in
+the font registered (`FontLoader`, `RegisteredFont.OpenProgram`); a font that differs in none of these is not told apart. The documents under way
+share one opened file a face, closed with the last that finishes or fails: those a caller gives up, which nothing disposes of, hold no more
+than that one, until they are collected; one that was cut since, or can no longer
+be read, is opened again for the next document (`SharedFontSource`). A file that can no longer be read in the middle of a run fails the document. `RegisteredFontProgramTests` holds these.
 
 ## Font programs
 

@@ -11,7 +11,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>A new document under way: a page's objects written as it finishes, the fonts, the page tree and the catalog last.</summary>
-[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "A document writer is finished, not disposed of: Finish and Fail dispose of what it holds, and nothing it holds outlives the managed heap.")]
+[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "A document writer is finished, not disposed of: Finish and Fail dispose of what it holds, and the files of its fonts are shared with the other documents (SharedFontSource).")]
 internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, IPdfReferenceMap
 {
     private readonly PdfGenerationOptions _options;
@@ -196,6 +196,8 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
     /// <exception cref="PdfFontFormatException">The face has no outline the library reads.</exception>
     public EmbeddedFace FaceOf(PdfFontFace face)
     {
+        ThrowIfOver();
+
         // A document draws with few faces, and each is one object of the registry's.
         foreach (var known in _faces)
         {
@@ -210,9 +212,19 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
             throw new ArgumentException("The face is not one of the fonts the document was given.", nameof(face));
         }
 
-        var embedded = new EmbeddedFace(face, _programs.Open(face, _diagnostics));
-        _faces.Add(embedded);
-        return embedded;
+        var opened = _programs.Open(face);
+
+        try
+        {
+            var embedded = new EmbeddedFace(face, opened);
+            _faces.Add(embedded);
+            return embedded;
+        }
+        catch
+        {
+            opened.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Gives what names <paramref name="font"/> in a page's content, its number reserved the first time it is drawn with.</summary>
@@ -409,20 +421,32 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
 
     private void WriteFace(EmbeddedFace face)
     {
-        foreach (var font in face.Fonts)
+        if (face.Font.Reference is { } reference)
         {
-            if (font.Reference is { } reference)
-            {
-                font.Write(_writer, reference.Id, _options.Compress, listsGlyphs: _options.Target == ConformanceTarget.PdfA1b);
-            }
+            face.Font.Write(_writer, reference.Id, _options.Compress, listsGlyphs: _options.Target == ConformanceTarget.PdfA1b);
+        }
+
+        var name = NameOf(face.Face);
+
+        foreach (var report in face.Reports)
+        {
+            report.ReportOf(name, _diagnostics);
         }
 
         if (face.Missing.Count > 0)
         {
             _diagnostics.Warn(
                 PdfDiagnosticCode.TextCodePointNotCovered,
-                $"The font {face.Face.PostScriptName ?? face.Face.Family?.ToString()} has no glyph for {face.Missing}: the one it has for a missing character is drawn in place of each.");
+                $"The font {name} has no glyph for {face.Missing}: the one it has for a missing character is drawn in place of each.");
         }
+    }
+
+    /// <summary>Gives the name a report has for a face, its start where a font makes it long.</summary>
+    private static string NameOf(PdfFontFace face)
+    {
+        const int Most = 120;
+        var name = face.PostScriptName ?? face.Family?.ToString() ?? "without a name";
+        return name.Length > Most ? name[..Most] : name;
     }
 
     private PdfObjectId Write(PdfDictionary dictionary)
@@ -434,7 +458,8 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
 
     private static PdfReference Own(PdfObjectId id) => PdfObjectCopier.Own(id);
 
-    private void Fail() => Close(State.Failed);
+    /// <summary>Has the document refuse every later call: something of it was left half written.</summary>
+    public void Fail() => Close(State.Failed);
 
     private void Close(State state)
     {
@@ -443,6 +468,14 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
         _page = null;
         _writer.Dispose();
         _content.Dispose();
+
+        foreach (var face in _faces)
+        {
+            face.Dispose();
+        }
+
+        // A caller may keep a document long after its end: its fonts are not kept with it.
+        _faces.Clear();
     }
 
     /// <summary>Refuses a call the document takes no more.</summary>

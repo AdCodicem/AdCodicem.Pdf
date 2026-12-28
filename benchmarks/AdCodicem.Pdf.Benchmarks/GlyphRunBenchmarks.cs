@@ -34,7 +34,7 @@ public class GlyphRunBenchmarks : IFontProgramSource
     public void Setup()
     {
         _font = File.ReadAllBytes(Path.Combine(Corpus.Root, "..", "fonts", "NotoSans-Regular.ttf"));
-        var program = Open(null!, new PdfDiagnostics());
+        var program = Open(new PdfDiagnostics());
         var text = string.Concat(Enumerable.Repeat(Text, 10));
         var glyphs = text.Select((character, i) => (Glyph: program.GlyphOf(character), Cluster: i)).Select(item => new PdfGlyph(item.Glyph, item.Cluster, program.AdvanceOf(item.Glyph) - Kerning));
         _run = new PdfGlyphRun(program.ReadFace(), text, [.. glyphs]);
@@ -54,7 +54,11 @@ public class GlyphRunBenchmarks : IFontProgramSource
     }
 
     /// <inheritdoc/>
-    PdfFontProgram IFontProgramSource.Open(PdfFontFace face, PdfDiagnostics diagnostics) => Open(face, diagnostics);
+    OpenedFont IFontProgramSource.Open(PdfFontFace face)
+    {
+        var reports = new PdfDiagnostics();
+        return new OpenedFont(Open(reports), reports, PdfFileSource.FromMemory(_font));
+    }
 
-    private PdfFontProgram Open(PdfFontFace face, PdfDiagnostics diagnostics) => PdfFontProgram.Open(PdfFileSource.FromMemory(_font), PdfLimitGuard.Default, diagnostics);
+    private PdfFontProgram Open(PdfDiagnostics diagnostics) => PdfFontProgram.Open(PdfFileSource.FromMemory(_font), PdfLimitGuard.Default, diagnostics);
 }

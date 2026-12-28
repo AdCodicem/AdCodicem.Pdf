@@ -4,6 +4,7 @@ using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Fonts.Embedding;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Tests.Fonts;
@@ -91,6 +92,20 @@ public class GlyphRunTests
         Shown(Noto.Run("a b", Noto.Glyph('a', 0), Noto.Glyph(' ', 1), Noto.Glyph('b', 2)), style: style).Should().Be("[(\0\u0001\0\u0002) -200(\0\u0003)] TJ");
     }
 
+    [Theory]
+    [InlineData(' ', true)]
+    [InlineData('\t', true)]
+    [InlineData('\n', true)]
+    [InlineData('\u2003', true)]
+    [InlineData('\u00A0', false)]
+    [InlineData('a', false)]
+    public void The_space_between_words_follows_each_white_space_but_the_no_break_one(char character, bool isSpaced)
+    {
+        var run = Noto.Run($"a{character}b", Noto.Glyph('a', 0), Noto.Glyph(' ', 1), Noto.Glyph('b', 2));
+
+        Shown(run, style: Ten.ToBuilder().SpaceWordsBy(2).Build()).Contains(" -200(", StringComparison.Ordinal).Should().Be(isSpaced);
+    }
+
     [Fact]
     public void A_character_the_face_lacks_is_drawn_by_its_own_box_reported_and_still_extracted()
     {
@@ -110,6 +125,29 @@ public class GlyphRunTests
         var options = new PdfGenerationOptions { MissingCharacters = PdfMissingCharacterPolicy.Refuse };
 
         FluentActions.Invoking(() => Generate(run, Ten, options)).Should().Throw<ArgumentException>().WithMessage("*U+5B57*").WithParameterName("run");
+        FluentActions.Invoking(() => Generate(Noto.Run("A"), Ten, options)).Should().NotThrow();
+        FluentActions.Invoking(() => Generate(null!, Ten, options)).Should().Throw<ArgumentNullException>().WithParameterName("run");
+    }
+
+    [Theory]
+    [InlineData("abcd", "U+0061, U+0062", 0, 0, 0, 0, 5, 2)] // Glyph, cluster, and so on.
+    [InlineData("abcd", "U+0061, U+0062", 5, 0, 0, 0, 5, 2)]
+    [InlineData("abcd", "U+0061, U+0062", 5, 2, 0, 0, 5, 0)]
+    [InlineData("abcd", "U+0063, U+0064", 5, 2, 0, 2, 5, 0)]
+    [InlineData("abcd", "U+0063, U+0064", 5, 0, 0, 2, 5, 2)]
+    [InlineData("abcd", "U+0061, U+0062, U+0063, U+0064", 5, 2, 0, 2)]
+    public void What_is_missing_is_the_text_of_the_cluster_once(string text, string expected, params int[] glyphs) =>
+        GlyphRunText.MissingOf(new PdfGlyphRun(Noto.Face, text, [.. glyphs.Chunk(2).Select(pair => new PdfGlyph(pair[0], pair[1], 500))]))
+            .ToString().Should().Be(expected);
+
+    [Theory]
+    [InlineData(256, false)]
+    [InlineData(257, true)]
+    public void The_page_says_a_text_longer_than_a_font_does(int length, bool isMarked)
+    {
+        var run = Noto.Run(new string('a', length), Noto.Glyph('A', 0));
+
+        Draw(run, Ten).Lines.Any(line => line.Contains($"/ActualText ({run.Text})", StringComparison.Ordinal)).Should().Be(isMarked);
     }
 
     [Fact]
@@ -133,37 +171,93 @@ public class GlyphRunTests
     [Theory]
     [InlineData(-1, 0, "*number -1*")]
     [InlineData(100_000, 0, "*number 100000*")]
+    [InlineData(4, 0, "*number 4*")]
     [InlineData(1, -1, "*character at -1*")]
     [InlineData(1, 2, "*character at 2*")]
     public void A_glyph_or_a_cluster_there_is_none_of_is_refused(int glyph, int cluster, string message) =>
-        FluentActions.Invoking(() => new PdfGlyphRun(Noto.Face, "ab", new PdfGlyph(glyph, cluster, 0))).Should().Throw<ArgumentException>().WithMessage(message);
-
-    [Fact]
-    public void Clusters_that_go_both_ways_are_refused() =>
-        FluentActions.Invoking(() => new PdfGlyphRun(Noto.Face, "abc", new PdfGlyph(1, 0, 0), new PdfGlyph(1, 2, 0), new PdfGlyph(1, 1, 0)))
-            .Should().Throw<ArgumentException>().WithMessage("*both ways*");
+        FluentActions.Invoking(() => new PdfGlyphRun(new TestFace(FontFile.Font(true, [], [], [], []).ToArray()).Face, "ab", new PdfGlyph(glyph, cluster, 0))).Should().Throw<ArgumentException>().WithMessage(message);
 
     [Theory]
-    [InlineData(1e38, 0, 10_000, 0)]
-    [InlineData(1e38, 0, 0, 10_000)]
-    [InlineData(0.001, 1e38, 0, 0)]
-    public void A_place_no_file_holds_is_refused(double size, double spacing, int offset, int rise)
-    {
-        var style = Ten.ToBuilder().OfSize(size).SpaceCharactersBy(spacing).Build();
+    [InlineData(0, 2, 1)]
+    [InlineData(1, 0, 2)]
+    public void Clusters_that_go_both_ways_are_refused(params int[] clusters) =>
+        FluentActions.Invoking(() => RunOf(clusters)).Should().Throw<ArgumentException>().WithMessage("*both ways*");
 
-        FluentActions.Invoking(() => Draw(Noto.Run("A", Noto.Glyph('A', 0) with { OffsetX = offset, OffsetY = rise }), style))
+    [Theory]
+    [InlineData(1, 1, 0)]
+    [InlineData(0, 0, 1)]
+    public void Clusters_that_repeat_go_the_way_of_the_others(params int[] clusters) => RunOf(clusters).Glyphs.Length.Should().Be(clusters.Length);
+
+    private static PdfGlyphRun RunOf(int[] clusters) => new(Noto.Face, "abc", [.. clusters.Select(cluster => new PdfGlyph(1, cluster, 0))]);
+
+    [Theory]
+    [InlineData(1e38, 0, 0, 500, 10_000, 0)]
+    [InlineData(1e38, 0, 0, 500, 0, 10_000)]
+    [InlineData(1e38, 0, 0, 500, 0, -10_000)]
+    [InlineData(1e38, 0, 0, 10_000, 0, 0)]
+    [InlineData(1e38, 0, 0, -10_000, 10_000, 0)]
+    [InlineData(0.001, 1e38, 0, 500, 0, 0)]
+    [InlineData(0.001, 0, 1e38, 500, 0, 0)]
+    public void A_place_no_file_holds_is_refused(double size, double spacing, double wordSpacing, int advance, int offset, int rise)
+    {
+        var style = Ten.ToBuilder().OfSize(size).SpaceCharactersBy(spacing).SpaceWordsBy(wordSpacing).Build();
+
+        FluentActions.Invoking(() => Draw(Noto.Run("A", Noto.Glyph('A', 0) with { Advance = advance, OffsetX = offset, OffsetY = rise }), style))
             .Should().Throw<ArgumentException>().WithMessage("*farther*").WithParameterName("run");
     }
 
     [Fact]
-    public void A_run_longer_than_the_first_buffer_is_shown_whole()
+    public void A_long_run_is_shown_by_several_operators_and_stays_in_its_place()
     {
         var a = Noto.Glyph('A', 0);
 
-        // Every glyph is moved, so that the pieces hold codes of the buffer before it grew.
-        var run = Noto.Run(new string('A', 700), [.. Enumerable.Range(0, 700).Select(i => a with { Cluster = i, Advance = a.Advance - 5 })]);
+        // PDF/A bounds a string and an array: an operator shows 1,024 glyphs at most.
+        var run = Noto.Run(new string('A', 1030), [.. Enumerable.Range(0, 1030).Select(i => a with { Cluster = i, Advance = a.Advance - 5 })]);
 
-        Shown(run).Should().Be("[" + string.Join(" 5", Enumerable.Repeat("(\0\u0001)", 700)) + "] TJ");
+        var shown = Draw(run, Ten).Lines.Where(text => text.EndsWith("TJ", StringComparison.Ordinal));
+
+        shown.Should().Equal("[" + string.Join(" 5", Enumerable.Repeat("(\0\u0001)", 1024)) + " 5] TJ", "[" + string.Join(" 5", Enumerable.Repeat("(\0\u0001)", 6)) + "] TJ");
+    }
+
+    [Fact]
+    public void An_operator_split_inside_marked_content_keeps_the_rise_and_what_rounding_left()
+    {
+        // Each glyph is a third of a thousandth behind: one adjustment in three.
+        var program = new TestFace(FontFile.Sound().With("head", FontFile.Head(unitsPerEm: 3000)).ToArray());
+        var glyph = program.Glyph('A', 0);
+        var width = (int)Math.Round(glyph.Advance / 3d, MidpointRounding.AwayFromZero);
+        var run = program.Run("A", [.. Enumerable.Repeat(glyph with { Advance = (3 * width) + 1, OffsetY = 300 }, 1030)]);
+
+        var lines = Draw(run, Ten, program).Lines;
+
+        lines.Where(line => line.EndsWith("TJ", StringComparison.Ordinal)).Should().HaveCount(2);
+        lines.Where(line => line.EndsWith("BDC", StringComparison.Ordinal) || line == "EMC" || line.EndsWith("Ts", StringComparison.Ordinal))
+            .Should().Equal("1 Ts", "/Span <</ActualText (A)>> BDC", "EMC");
+        lines.Sum(line => line.Split("-1").Length - 1).Should().Be(343, "1,029 thirds before the last glyph");
+    }
+
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(4)]
+    public void A_report_names_a_face_as_its_font_does(int length)
+    {
+        var name = new string('明', length);
+        var source = new TestFace(FontFile.Sound().With("name", FontFile.Name((3, 1, 0x409, 1, name))).ToArray());
+
+        var (file, report) = Generate(new PdfGlyphRun(source.Face, "字", new PdfGlyph(0, 0, 600)), Ten, new PdfGenerationOptions { Compress = false }, source);
+
+        report.Diagnostics.Should().ContainSingle().Which.Diagnostic.Message.Should().StartWith($"The font {name[..Math.Min(length, 120)]} has no glyph for U+5B57");
+        Encoding.Latin1.GetString(file).Should().MatchRegex("/BaseFont /[A-Z]{6}\\+Font\\b", "a name of the file has none of these characters");
+    }
+
+    [Fact]
+    public void A_report_says_that_a_face_has_no_name()
+    {
+        var source = new TestFace(FontFile.Sound().Without("name").ToArray());
+
+        var (_, report) = Generate(new PdfGlyphRun(source.Face, "字", new PdfGlyph(0, 0, 600)), Ten, new PdfGenerationOptions(), source);
+
+        report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Diagnostic.Message.StartsWith("The font without a name has no glyph for U+5B57", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -189,26 +283,53 @@ public class GlyphRunTests
         file.Split("/FontFile2").Should().HaveCount(2);
     }
 
-    [Fact]
-    public void A_font_that_is_full_is_followed_by_another_of_the_same_face()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0x100)] // No subset is allowed.
+    public void A_face_is_embedded_once_and_the_page_says_the_texts_past_its_room(int permissions)
     {
-        // A glyph has a number for each text it stands for: 65,535 numbers, less that of .notdef, are fewer than the texts here.
         const int Count = 65_540;
-        var source = new TestFace(FontFile.Sound().ToArray());
+        var source = new TestFace(FontFile.Sound().With("OS/2", FontFile.Os2(type: permissions)).ToArray());
         var text = string.Concat(Enumerable.Range(0, Count).Select(i => char.ConvertFromUtf32(0x20000 + i)));
         var run = new PdfGlyphRun(source.Face, text, [.. Enumerable.Range(0, Count).Select(i => new PdfGlyph(1, 2 * i, source.Glyph('A', 0).Advance))]);
 
-        var (file, _) = Generate(run, Ten, new PdfGenerationOptions(), source);
+        var (file, _) = Generate(run, Ten, new PdfGenerationOptions { Compress = false }, source);
 
-        using var document = new PdfReader().Open(file);
-        var page = document.Pages[(PdfPageIndex)0];
-        var fonts = page.Resources.Get(PdfName.Font).AsDictionary()!;
-        fonts.Keys.Should().HaveCount(2);
-        var content = Encoding.Latin1.GetString(page.Dictionary.Get(PdfName.Contents).Should().BeOfType<PdfStream>().Subject.Decode().Span);
-        content.Split(" Tf").Should().HaveCount(3);
-        content.Split("BT\n").Should().HaveCount(2, "the run stays one text object");
-        fonts.Keys.Select(key => Encoding.Latin1.GetString(fonts.Get(key).AsDictionary()!.Get(PdfName.Get("ToUnicode")).Should().BeOfType<PdfStream>().Subject.Decode().Span))
-            .Should().ContainSingle(map => map.Contains("<0006> ", StringComparison.Ordinal) && !map.Contains("<0007> ", StringComparison.Ordinal), "six texts are left to the second");
+        var written = Encoding.Latin1.GetString(file);
+        written.Split("/FontFile2").Should().HaveCount(2);
+
+        // The font has 65,535 numbers, of which 99 are kept for the glyphs the run does not draw.
+        written.Split("/ActualText").Should().HaveCount(1 + Count - (65_535 - 99));
+    }
+
+    [Fact]
+    public void A_missing_character_is_still_extracted_from_a_face_that_has_no_number_left()
+    {
+        var source = new TestFace(FontFile.Sound().Without("loca").With("maxp", FontFile.Words(0, 0x5000, 65_535)).With("loca", new byte[2 * 65_536]).ToArray());
+        source.Face.GlyphCount.Should().Be(65_535);
+        var run = new PdfGlyphRun(source.Face, "字字", new PdfGlyph(0, 0, 600), new PdfGlyph(0, 1, 600));
+
+        var (file, _) = Generate(run, Ten, new PdfGenerationOptions { Compress = false }, source);
+
+        var written = Encoding.Latin1.GetString(file);
+        written.Split("/FontFile2").Should().HaveCount(2);
+        written.Split("/ActualText").Should().HaveCount(3);
+    }
+
+    [Fact]
+    public void A_glyph_past_what_the_guards_allow_is_refused_before_anything_is_written()
+    {
+        var charstring = CffFile.Code("0 0 rmoveto " + string.Concat(Enumerable.Repeat("1 1 rlineto ", 100)) + "endchar");
+        var source = new TestFace(new CffFile { Glyphs = [CffFile.Code("endchar"), charstring] }.ToArray(), new PdfLimitGuard(PdfReaderLimits.Default with { MaxCharstringOperations = 50 }, true));
+        using var output = new MemoryStream();
+        var document = new GeneratedDocument(output, new PdfGenerationOptions { Compress = false }, source);
+        var page = document.AddPage(PdfPageSize.A4);
+
+        FluentActions.Invoking(() => page.DrawGlyphs(new PdfGlyphRun(source.Face, "A", new PdfGlyph(1, 0, 500)), 72, 700, Ten)).Should().Throw<PdfLimitExceededException>();
+        page.DrawGlyphs(new PdfGlyphRun(source.Face, "A", new PdfGlyph(0, 0, 500)), 72, 700, Ten);
+        _ = document.Finish(cancellationToken: TestContext.Current.CancellationToken);
+
+        Encoding.Latin1.GetString(output.ToArray()).Split("BT\n").Should().HaveCount(2);
     }
 
     [Theory]
@@ -271,7 +392,7 @@ public class GlyphRunTests
     }
 
     /// <summary>One face of a test font, and what opens it.</summary>
-    private sealed class TestFace(byte[] font) : IFontProgramSource
+    private sealed class TestFace(byte[] font, PdfLimitGuard? guard = null) : IFontProgramSource
     {
         private readonly PdfFontProgram _program = FontPrograms.Open(font).Program;
 
@@ -282,8 +403,10 @@ public class GlyphRunTests
 
         public PdfFontFace Face => field ??= _program.ReadFace();
 
-        public PdfFontProgram Open(PdfFontFace face, PdfDiagnostics diagnostics) =>
-            ReferenceEquals(face, Face) ? FontPrograms.Open(font).Program : throw new ArgumentException("Another source's.", nameof(face));
+        public OpenedFont Open(PdfFontFace face) =>
+            ReferenceEquals(face, Face) ? Opened(PdfFileSource.FromMemory(font), new PdfDiagnostics()) : throw new ArgumentException("Another source's.", nameof(face));
+
+        private OpenedFont Opened(PdfFileSource source, PdfDiagnostics diagnostics) => new(PdfFontProgram.Open(source, guard ?? PdfLimitGuard.Default, diagnostics), diagnostics, source);
 
         public PdfGlyph Glyph(char character, int cluster)
         {

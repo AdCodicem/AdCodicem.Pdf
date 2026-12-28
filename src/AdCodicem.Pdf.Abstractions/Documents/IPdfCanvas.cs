@@ -100,7 +100,14 @@ public interface IPdfCanvas
     /// The face is not one of the fonts the document was given; or the run draws a character its face lacks, and
     /// <see cref="PdfGenerationOptions.MissingCharacters"/> refuse it; or it reaches farther than the numbers of a PDF file go. Nothing is drawn.
     /// </exception>
-    /// <exception cref="Diagnostics.PdfFontFormatException">The face has no outline the library reads.</exception>
+    /// <exception cref="Diagnostics.PdfFontFormatException">What the face was registered from no longer holds it, or it has no outline the library reads.</exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// What the face was registered from was replaced by a font the guards of its registry refuse. Nothing is drawn.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// The font file can no longer be read. Where that is found once the run is begun, the document has failed, and refuses every later call.
+    /// </exception>
+    /// <exception cref="UnauthorizedAccessException">The application may no longer read the font file.</exception>
     /// <exception cref="InvalidOperationException">
     /// The canvas is finished; or <see cref="Content"/> was left in a path or a text object.
     /// </exception>

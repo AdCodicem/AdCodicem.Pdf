@@ -105,10 +105,20 @@ internal abstract class GeneratedCanvas(GeneratedDocument document, string name,
             return;
         }
 
-        GlyphRunText.RefuseOutOfReach(run, x, y, style);
+        GlyphRunText.RefuseOutOfReach(face.Font, run, x, y, style);
         Writer.Save();
-        _document.Glyphs.Draw(Writer, _document, face, run, x, y, style, _inherits || _shared);
-        Writer.Restore();
+
+        try
+        {
+            _document.Glyphs.Draw(Writer, _document, face, run, x, y, style, _inherits || _shared);
+            Writer.Restore();
+        }
+        catch
+        {
+            // Where the font file cannot be read further, the content ends in the middle of a text.
+            _document.Fail();
+            throw;
+        }
     }
 
     /// <summary>Has the canvas refuse every later call: it is written, or its document failed.</summary>

@@ -68,10 +68,17 @@ internal static class UnicodeMap
     /// before, whose last byte and the code's both count up without a carry, as a range is held to.
     /// </summary>
     private static bool Follows(string text, string next, int code) =>
-        text.Length == 1 && next.Length == 1 && next[0] == text[0] + 1 && (next[0] & 0xFF) != 0 && (code & 0xFF) != 0 && !char.IsSurrogate(text[0]) && !char.IsSurrogate(next[0]);
+        text.Length == 1 && next.Length == 1 && next[0] == text[0] + 1 && (next[0] & 0xFF) != 0 && (code & 0xFF) != 0 && !IsReplaced(text[0]) && !IsReplaced(next[0]);
+
+    private static bool IsReplaced(char character) => char.IsSurrogate(character) || character is '\0' or '\uFFFE' or '\uFEFF';
 
     /// <summary>Writes a text in UTF-16BE; half of a pair, alone, is no text, and is the replacement character.</summary>
-    private static string Hexadecimal(string text) => Convert.ToHexString(Encoding.BigEndianUnicode.GetBytes(text));
+    /// <remarks>
+    /// PDF/A-2u and PDF/UA-1 have no code stand for U+0000, U+FFFE or U+FEFF. The first two are no text either; the last, where it is no
+    /// byte order mark, is what U+2060 replaced.
+    /// </remarks>
+    private static string Hexadecimal(string text) =>
+        Convert.ToHexString(Encoding.BigEndianUnicode.GetBytes(text.Replace('\0', '\uFFFD').Replace('\uFFFE', '\uFFFD').Replace('\uFEFF', '\u2060')));
 
     private static void Append(StringBuilder map, List<string> entries, string kind)
     {

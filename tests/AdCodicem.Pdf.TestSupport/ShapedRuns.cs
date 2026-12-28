@@ -38,8 +38,10 @@ public sealed class ShapedRuns : IFontProgramSource
     public IReadOnlyList<PdfGlyphRun> Runs { get; }
 
     /// <inheritdoc/>
-    PdfFontProgram IFontProgramSource.Open(PdfFontFace face, PdfDiagnostics diagnostics) =>
-        _fonts.TryGetValue(face, out var font) ? Read(font, diagnostics) : throw new ArgumentException("The face is not one of the fonts the runs were made with.", nameof(face));
+    OpenedFont IFontProgramSource.Open(PdfFontFace face) =>
+        _fonts.TryGetValue(face, out var font) ? Opened(font, new PdfDiagnostics()) : throw new ArgumentException("The face is not one of the fonts the runs were made with.", nameof(face));
+
+    private static OpenedFont Opened(byte[] font, PdfDiagnostics reports) => new(Read(font, reports), reports, PdfFileSource.FromMemory(font));
 
     private static PdfFontProgram Read(byte[] font, PdfDiagnostics diagnostics) =>
         PdfFontProgram.Open(PdfFileSource.FromMemory(font), PdfLimitGuard.Default, diagnostics, 0);
