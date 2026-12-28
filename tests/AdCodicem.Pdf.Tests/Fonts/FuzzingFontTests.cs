@@ -18,9 +18,10 @@ public sealed class FuzzingFontTests
     [InlineData(TestFonts.NotoSansLatin)]
     [InlineData(TestFonts.NotoSansCollection)]
     [InlineData(TestFonts.NotoSansCjk)]
-    public void A_mutated_font_reads_as_a_face_or_is_refused(string file)
+    [InlineData(TestFonts.NotoSansCjk, true)]
+    public void A_mutated_font_reads_as_a_face_or_is_refused(string file, bool isCffAlone = false)
     {
-        var original = TestFonts.Read(file);
+        var original = isCffAlone ? FontPrograms.Open(TestFonts.Read(file)).Program.LoadTable(FontTag.Cff).ToArray() : TestFonts.Read(file);
         var (read, refused) = (0, 0);
 
         for (var seed = 0; seed < FuzzingTests.Iterations * Share; seed++)
@@ -47,7 +48,7 @@ public sealed class FuzzingFontTests
                     }
                 },
                 mutated,
-                $"{file}, seed {seed}",
+                $"{file}, CFF alone {isCffAlone}, seed {seed}",
                 allowTypedExceptions: false);
         }
 
@@ -57,21 +58,19 @@ public sealed class FuzzingFontTests
 
     /// <summary>
     /// Writes a few numbers of the directory and of the tables the library reads over with others, the ends of their ranges more often
-    /// than not: the outlines are most of a font's bytes, and nothing here reads them.
+    /// than not. A CFF font alone has no such directory: its first bytes are its DICTs, its subroutines and what places its glyphs.
     /// </summary>
     private static byte[] MutateNumbers(byte[] original, int seed)
     {
         var random = new Random(seed);
         var mutated = (byte[])original.Clone();
         var directory = original[0] == (byte)'t' ? 20 : 0;
-        List<(int Offset, int Length)> places = [(0, directory + 12 + (16 * 12)), (0, directory + 12 + (16 * 12))];
+        var tables = CffFont.IsCff(original) ? 0 : original[directory + 5];
+        List<(int Offset, int Length)> places = [(0, directory + 12 + (16 * 12)), (0, tables == 0 ? original.Length : directory + 12 + (16 * 12))];
 
-        for (var at = directory + 12; at < directory + 12 + (16 * original[directory + 5]); at += 16)
+        for (var at = directory + 12; at < directory + 12 + (16 * tables); at += 16)
         {
-            if (!original.AsSpan(at, 4).SequenceEqual("glyf"u8) && !original.AsSpan(at, 4).SequenceEqual("CFF "u8))
-            {
-                places.Add(((int)BinaryPrimitives.ReadUInt32BigEndian(original.AsSpan(at + 8)), (int)BinaryPrimitives.ReadUInt32BigEndian(original.AsSpan(at + 12))));
-            }
+            places.Add(((int)BinaryPrimitives.ReadUInt32BigEndian(original.AsSpan(at + 8)), (int)BinaryPrimitives.ReadUInt32BigEndian(original.AsSpan(at + 12))));
         }
 
         for (var i = 0; i < 1 + random.Next(6); i++)

@@ -743,7 +743,8 @@ public class PropertyTests
                     && Refused(() => PdfReaderLimits.Default with { MaxImagePieces = value })
                     && Refused(() => PdfReaderLimits.Default with { MaxSplitCatalogEntries = value })
                     && Refused(() => PdfReaderLimits.Default with { MaxResourceSearchMemory = value })
-                    && Refused(() => PdfReaderLimits.Default with { MaxFontLength = value });
+                    && Refused(() => PdfReaderLimits.Default with { MaxFontLength = value })
+                    && Refused(() => PdfReaderLimits.Default with { MaxCharstringOperations = value });
             }
 
             var length = Math.Min(value, Array.MaxLength);
@@ -770,6 +771,7 @@ public class PropertyTests
                 MaxSplitCatalogEntries = value,
                 MaxResourceSearchMemory = value,
                 MaxFontLength = value,
+                MaxCharstringOperations = value,
             };
 
             return limits.MaxDecodedStreamLength == length && limits.MaxObjectLength == length
@@ -783,6 +785,7 @@ public class PropertyTests
                 && limits.MaxSplitCatalogEntries == value
                 && limits.MaxResourceSearchMemory == value
                 && limits.MaxFontLength == length
+                && limits.MaxCharstringOperations == value
                 && limits.MaxPageLabelLength == Math.Min(value, PdfPageLabels.MaxStringLength);
         }));
 

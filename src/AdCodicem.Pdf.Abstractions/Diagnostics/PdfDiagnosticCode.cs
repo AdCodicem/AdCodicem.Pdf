@@ -876,6 +876,13 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitFontLength = Known(PdfDiagnosticCodes.LimitFontLength);
 
     /// <summary>
+    /// A glyph's charstring, in a CFF font, executes more operators than <see cref="Documents.PdfReaderLimits.MaxCharstringOperations"/>, its
+    /// subroutines and its components counted: it is run no further. Warning, with no position, once for each time the program is opened.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitCharstringOperations = Known(PdfDiagnosticCodes.LimitCharstringOperations);
+
+    /// <summary>
     /// A full rewrite removed the catalog's <c>/Version</c>, which named a version lower than the one the header it wrote
     /// names — a reader takes the later of the two (ISO 32000-1, 7.7.2), and a lower one only misleads a tool that reads the
     /// catalog alone (#240) —, or a later one ISO 32000 does not define, which the save read as the version it wrote
@@ -1125,7 +1132,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// <summary>
     /// A font program's directory, one of its tables or a subtable of its <c>cmap</c> ends before what it says it holds, or the
     /// program does, or gives 0 for a number it must have, its units per em or its count of advances: it is read up to there, and what
-    /// it lacks reads as 0, a missing glyph or an advance of 0. Warning, with no position, its message naming the table.
+    /// it lacks reads as 0, a missing glyph or an advance of 0. So is a CFF font whose parts run past its end, overlap or contradict one
+    /// another, or the font's count of glyphs. Warning, with no position, its message naming the table.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode FontProgramTableTruncated = Known(PdfDiagnosticCodes.FontProgramTableTruncated);
@@ -1136,6 +1144,21 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode FontProgramChecksumMismatch = Known(PdfDiagnosticCodes.FontProgramChecksumMismatch);
+
+    /// <summary>
+    /// The outline of a glyph cannot be read, or not whole: its data lies outside its table or ends too soon, it is made of a glyph the
+    /// font lacks, or its charstring has a fault. The glyph is taken as empty, or without the part that cannot be read. Warning, with no
+    /// position, its message naming the first such glyph.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode FontProgramGlyphMalformed = Known(PdfDiagnosticCodes.FontProgramGlyphMalformed);
+
+    /// <summary>
+    /// A composite glyph of a font program is a part of itself, through the glyphs it is made of: it is not followed there. Warning, with
+    /// no position, once for each time the program is opened.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode FontProgramCompositeCycle = Known(PdfDiagnosticCodes.FontProgramCompositeCycle);
 
     /// <summary>
     /// A font program uses what the library does not read: a variable font, used at its default instance; outlines in a

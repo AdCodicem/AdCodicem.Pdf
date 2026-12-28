@@ -225,6 +225,9 @@ public sealed record CorpusReaderLimits
 
     /// <summary>How many bytes of a font program are read.</summary>
     public int? MaxFontLength { get; init; }
+
+    /// <summary>How many operators the charstring of one glyph executes.</summary>
+    public int? MaxCharstringOperations { get; init; }
 }
 
 /// <summary>One entry of the corpus manifest.</summary>

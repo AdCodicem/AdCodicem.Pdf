@@ -57,6 +57,7 @@ public sealed record PdfReaderLimits
         MaxSplitCatalogEntries = int.MaxValue,
         MaxResourceSearchMemory = int.MaxValue,
         MaxFontLength = int.MaxValue,
+        MaxCharstringOperations = int.MaxValue,
     };
 
     /// <summary>
@@ -779,6 +780,26 @@ public sealed record PdfReaderLimits
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxFontLength { get; init => field = Length(value); } = 64 * 1024 * 1024;
+
+    /// <summary>
+    /// Gets how many operators the charstring of one glyph of a CFF font may execute, those of its subroutines and of the glyphs it is composed of
+    /// counted. Defaults to 65,536, hundreds of times what a glyph in use takes: the format bounds how deep subroutines nest, not how often each
+    /// is called.
+    /// </summary>
+    /// <remarks>
+    /// Past it the glyph is taken as empty, with the width read so far, and <see cref="Diagnostics.PdfDiagnosticCode.LimitCharstringOperations"/>
+    /// is reported.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxCharstringOperations
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxCharstringOperations));
+            field = value;
+        }
+    } = 65_536;
 
     /// <summary>Gives a builder that starts from the defaults.</summary>
     /// <returns>The builder.</returns>

@@ -39,6 +39,10 @@ namespace AdCodicem.Pdf.Diagnostics
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramChecksumMismatch;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramCompositeCycle;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramGlyphMalformed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramTableMissing;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramTableTruncated;
@@ -46,6 +50,8 @@ namespace AdCodicem.Pdf.Diagnostics
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FontProgramUnsupported;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode HeaderMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitCharstringOperations;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitContentCheck;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -2133,6 +2139,7 @@ namespace AdCodicem.Pdf.Documents
     public sealed record PdfReaderLimits : System.IEquatable<AdCodicem.Pdf.Documents.PdfReaderLimits>
     {
         public PdfReaderLimits() { }
+        public int MaxCharstringOperations { get; init; }
         public int MaxContentCheckLength { get; init; }
         public int MaxDecodedStreamLength { get; init; }
         public int MaxFilterChainLength { get; init; }
@@ -2163,6 +2170,7 @@ namespace AdCodicem.Pdf.Documents
     public sealed class PdfReaderLimitsBuilder
     {
         public AdCodicem.Pdf.Documents.PdfReaderLimits Build() { }
+        public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapCharstringOperations(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapContentCheckLength(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapDecodedStreamLength(int limit) { }
         public AdCodicem.Pdf.Documents.PdfReaderLimitsBuilder CapFilterChainLength(int limit) { }
