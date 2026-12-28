@@ -8,6 +8,8 @@ attrs==26.1.0
 certifi==2026.11.20
 cffi==2.1.1
 cryptography==51.0.1
+fonttools==4.69.1
+freetype-py==2.5.1
 frozenlist==1.8.0
 idna==3.21
 lxml==6.2.1

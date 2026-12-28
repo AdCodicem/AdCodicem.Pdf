@@ -98,11 +98,11 @@ Where a byte from outside the caller's code enters today:
 | Image files | `PdfAssemblyPart.FromImage`, `IPdfPageCollection.InsertImage` | The headers of a JPEG, JPEG 2000, TIFF or PNG file, a TIFF file's directories among them, read by the library's own parsers; its coded data copied, never decoded, but for the TIFF and PNG images that must be encoded otherwise, whose samples are decoded a row at a time ([*Pages and assembly*](#pages-and-assembly)) |
 | What a document derives | `IPdfDocument.Pages` and its `PdfPage`s, `IPdfPageCollection.Labels`, `IPdfDocument.Attachments` and `PdfAttachment.OpenRead` | Values the file chose — inherited boxes, rotations, labels, file names and descriptions, an embedded file's bytes — handed to the caller's code ([*Pages and assembly*](#pages-and-assembly)) |
 | Messages | `PdfDiagnostic.Message` and `ToString`, `PdfValidationFinding.Message` and `ToString`; the `ToString` of the objects a document hands out — `PdfName`, `PdfDictionary`, `PdfStream`, `PdfString`, `PdfReal` | Text that quotes names and keywords from the file, escaped and cut; a string's text, escaped and cut; a real's shortest decimal |
+| Font programs | `PdfFontProgram.Open`, internal: nothing public opens one yet ([M08]) | The bytes of a font a document embeds or a caller gives: its directory, metrics, names and character maps ([*Font programs*](#font-programs)) |
 | A save's metadata | `PdfDocument.Save`, in PDF 2.0 output or when the change set touches `/Info` or the metadata stream | The catalog's XMP packet, decoded under the stream guards and parsed as XML with no document type, no resolver and no entity ([*Rewriting a document*](#rewriting-a-document)); values carried between it and `/Info`, escaped one way and encoded through `PdfString.FromText` the other |
 | The validator | `PdfValidator.Validate` | The same document, plus bytes the validator reads itself: the file's tail, each entry's header read as a load reads it, object stream headers, and each member whose bytes hold `stream`, parsed as a load parses it |
 
-Every surface still to come adds a boundary of its own: HTML, CSS and template data, the resource loader, font
-programs, the pixels of an image, content streams, XML other than XMP, encryption, signatures and the network, DOCX packages and e-mail.
+Every surface still to come adds a boundary of its own: HTML, CSS and template data, the resource loader, the pixels of an image, content streams, XML other than XMP, encryption, signatures and the network, DOCX packages and e-mail.
 *Surfaces still to come* lists each one.
 
 ## Defenses every surface shares
@@ -129,6 +129,7 @@ programs, the pixels of an image, content streams, XML other than XMP, encryptio
 | `MaxImagePieces` | 262,144 | `limit.image-pieces` | The stretches of an image file one stream is put together from (`ImagePieces`), some 16 bytes each: more than a few where metadata is left out, and one for each `IDAT` chunk of a PNG file; and the strips and tiles of a TIFF file, up to 3 KB each while a document of them is written, eight more pieces for each frame, and one for each 1,024 bytes its pages repeat of the file or its samples decode to past sixteen times its length (`ImagePieceBudget`). Reached, it always throws, half an image being none |
 | `MaxSplitCatalogEntries` | 100,000,000 | `limit.split-catalog` | What the parts of a split read of the catalog, all together (`DocumentReads`): the outline (`OutlineIndex`), the named destinations (`DestinationIndex`), the field tree and the structure (`StructureIndex`) are read once for them all, each part taking what leads to its pages, but a part goes over every field, and reads the other lists whole, so that a file of *n* pages and *n* fields costs *n*² when split a page at a time. Counted where every read of an object passes, `PdfDocument.GetObject`, each object weighed once a part by the values and the text it holds, nested ones included, and little when read again, with the bytes of objects parsed again, of metadata, of the page content a split at blank pages reads, and of data read and produced by every filter, hashed or copied, each inflating of deflate data weighed by what it reads as well — a search for a line ending makes many, a block that gives nothing costs its tables, and setting an inflater up weighs four kilobytes —, a thousand entries for a signature the plan keeps for a part, and what a part goes over without reading it again, each field, each named destination it takes and each suffix it tries for one that collides, the items of the parent tree's arrays it writes, the metadata; counted once for the analysis and once for the write, checked between the merges' phases and after each part, so that one part is read past the bound at most; the split is then refused by an exception. `SplitCatalogLimitTests`, `SplitIndexTests` |
 | `MaxResourceSearchMemory` | 128 MB | `limit.resource-search` | What a copy of pages holds in memory to find the resources they use, for each part it copies (`ResourceHoldings`): what goes with the page and what stays for the part, the lists of resources of the page before, the reader's tables of what was loaded and the names content uses that its resources do not hold included, one total; `int.MaxValue` bounds nothing |
+| `MaxFontLength` | 64 MB | `limit.font-length` | How much of a font program's source is read (`PdfFontProgram`): every read of a table stops there, and what it leaves out is not reported as the font's damage |
 
 Reaching a guard keeps what fits and reports its code (`PdfLimitGuard.Reach`), once per position, once per member of
 each definition of an object stream, once per document for the index, and for a stream's decoding once in its document's
@@ -1062,6 +1063,21 @@ Known gaps:
   the parts read, not what they write: 0.43 MB of 2,000 pages and 2,000 links writes 786 MB in 33 s, and a file under
   2 MB some 11 GB, by extrapolation, before `MaxSplitCatalogEntries` refuses it.
 
+## Font programs
+
+`PdfFontProgram` reads one face of a TrueType or OpenType font, alone or in a collection: its directory and its metrics as it is
+opened, its advances, names and character maps on first use. The bytes come from a document's stream, decoded under the
+stream guards, or from a file the caller names; either is hostile.
+
+| Threat | Defense | Held by | Fuzzed |
+|---|---|---|---|
+| A table said to be longer than the font, or to lie past its end; a number, an array or a subtable an offset places outside its table | No read reaches past the source, `MaxFontLength` or its table (`PdfFontProgram.Read`, `FontBytes`): what is not there reads as 0 and is reported; a buffer is sized by what the source holds, never by what the font states | `FontProgramTests`, `FontCharacterTests` | Yes |
+| Tables without number, or listed twice | Only the tables the library reads are kept, the first of each tag (`PdfFontProgram.ReadDirectory`) | `FontProgramTests` | Yes |
+| A character map that states billions of groups, or maps each code thousands of times over | Groups are counted against the bytes there are, and past one for each code point of Unicode left out (`FontCharacterMap.MaxGroups`, an internal constant: no two groups of a valid map share a code). At that most, reading the map takes some 200 MB for a moment, and its runs some 70 MB while the font is used. One subtable an encoding is read, each place once, and none once more runs were read of them than one sound map can hold: some twice that cost at most. Runs that overlap are cut apart once, in the time a sort takes, so that a look-up is one binary search and listing the characters visits each code once | `FontCharacterTests`, `FontPropertyTests` | Yes |
+| Names without number that each name the same text, or stretches of it | A text is decoded once however many names share it, and 256 KB of them at most (`FontNames.MaxNameBytes`, an internal constant: twice what a table's 16-bit offsets and lengths reach, which only names made of ever other stretches of one text pass) | `FontNameTests` | Yes |
+| A collection that lists faces without number, or itself as a face | Faces are counted against the bytes there are, and opened one at a time as the caller asks: a caller that opens them all bounds their number itself, since they may share one costly table; a face that is a collection is refused | `FontProgramTests` | Yes |
+| A font that does not hold together made a failure of the document | `PdfFontFormatException` for a source that holds no font, reports for the rest | `FontPropertyTests` | Yes |
+
 ## The command line
 
 `adpdf` (`AdCodicem.Pdf.Tool`, M06) runs the public API over the files its arguments name: `info` reads the document
@@ -1105,13 +1121,13 @@ prints from them.
   stale `/Size`, each the least of three measures, 5 % over its figure. Every job that runs the tests on a change, and
   the documentation's deployment, stops after fifteen minutes. Throughput is not held in CI yet ([#38]).
 - **The mutation campaign** (`FuzzingTests`, `FuzzingValidationTests`, `FuzzingParserTests`, `FuzzingImageTests`,
-  `FuzzingContentTests`, `FuzzingSeeds`, `.github/workflows/fuzz.yml`) has five targets, a class each so that the runner runs them side by side: open a
+  `FuzzingContentTests`, `FuzzingFontTests`, `FuzzingSeeds`, `.github/workflows/fuzz.yml`) has six targets, a class each so that the runner runs them side by side: open a
   mutated document, resolve every indexed object and decode every stream without an image filter; validate every mutant
   the reader opens, no exception allowed; and parse the object at each `N G obj` header a scan of the mutant finds, at
   most 512 a mutant, whole with its stream and `endobj`, no exception allowed ([#158]); an object stream's members,
   which have no header, are read as its data, not parsed; and make pages of a mutated JPEG, JPEG 2000, TIFF or PNG file, whose
-  document must read without a repair, or refuse it as an image; and look for blank pages
-  in mutated page content, no exception allowed. Mutations of a document flip bits, rewrite digits, truncate, overwrite 1 to
+  document must read without a repair, or refuse it as an image; look for blank pages
+  in mutated page content, no exception allowed; and read all a mutated font states and maps, or refuse it as no font. Mutations of a document flip bits, rewrite digits, truncate, overwrite 1 to
   64 random bytes, or break an `endstream` or `obj`. Each opening, validation and parse must finish within 5 seconds of
   the thread's processor time, checked once it returns, and allocate under 64 MB. Seeds are unencrypted corpus documents
   of 120 KB at most, read under the default limits. Every commit runs 128 seeds 60 times each; each night runs the
@@ -1200,7 +1216,7 @@ before it writes code.
 | Copying objects between documents, catalog structures, embedded files, portfolios | [M06], [M07] | ADR 17, 37 | Written for M06 (*Pages and assembly*): copies never follow `/Parent`, `/P` or outline links, with an explicit stack; attachments streamed under the source's guards; a file name from the PDF becomes an output path through `AttachmentsCommand.SafeFileName` (*The command line*). Portfolios unpacked by M07 (*Pages and assembly*), nested 8 deep by default. |
 | Image files as pages: JPEG, JPEG 2000, TIFF, PNG | [M07] | ADR 42 | Written (*Pages and assembly*): container parsers in the core, bounded and fuzzed, under the limits of the assembler's reader options or of the document an image is inserted in. |
 | Content streams: tokenizing, rewriting, interpreting | [M07], [M08], [M15] | ADR 15, 34 | Guards on operations, glyphs and graphics state depth arrive with the interpreter ([M15]). Open: received content rewritten through `PdfContentWriter`, whose state machine throws `InvalidOperationException` on sequences damaged pages hold. |
-| Font programs: sfnt, CFF charstrings, WOFF, WOFF2, Type 1, CMaps | [M08] | ADR 11, 34, 43 | `MaxFontLength` (64 MB) and `MaxCharstringOperations` (65,536) join `PdfReaderLimits` (ADR 34, amended); composite glyphs walked iteratively; WOFF2 sizes checked before allocation; fonts fuzzed nightly. |
+| Font programs: glyph outlines, CFF charstrings, WOFF, WOFF2, Type 1, CMaps | [M08] | ADR 11, 34, 43 | The sfnt container, its metrics and its character maps are written (*Font programs*). `MaxCharstringOperations` (65,536) joins `PdfReaderLimits` (ADR 34, amended); composite glyphs walked iteratively; WOFF2 sizes checked before allocation; fonts fuzzed nightly. |
 | Barcode payloads, and `barcode:` URLs from template data | [M10], [M12] | ADR 38 | Payloads end in the typed exception or a parse error within a time and allocation budget. |
 | Annotations, rich text (`/RC`), optional content | [M11] | ADR 34, 37 | `/RC` parsed with `XmlReader`, DTDs prohibited; iterative walks with visited sets. |
 | HTML and CSS | [M12] | ADR 2, 4, 37, 38 | Scripting disabled. Guards on box depth, pages, imports, custom property expansion and selector cost. Open: the length of a `@counter-style` representation, and of a source given as one string. |

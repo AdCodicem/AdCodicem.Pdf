@@ -56,6 +56,7 @@ public sealed record PdfReaderLimits
         MaxImagePieces = int.MaxValue,
         MaxSplitCatalogEntries = int.MaxValue,
         MaxResourceSearchMemory = int.MaxValue,
+        MaxFontLength = int.MaxValue,
     };
 
     /// <summary>
@@ -765,6 +766,19 @@ public sealed record PdfReaderLimits
             field = value;
         }
     } = 128 * 1024 * 1024;
+
+    /// <summary>
+    /// Gets how much of one font program is read, in bytes, once it is decoded: one a document embeds, or a font file, all the faces of a collection
+    /// together. Defaults to 64 MB, some three times the largest single face in common use, while a collection of East Asian faces can hold more.
+    /// </summary>
+    /// <remarks>
+    /// Each table is read as far as the bound, one that starts past it as if it were empty, and
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitFontLength"/> is reported. A face whose first twelve bytes are not within it is refused with a
+    /// <see cref="Diagnostics.PdfLimitExceededException"/>. A value above <see cref="Array.MaxLength"/> is taken as
+    /// that length.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxFontLength { get; init => field = Length(value); } = 64 * 1024 * 1024;
 
     /// <summary>Gives a builder that starts from the defaults.</summary>
     /// <returns>The builder.</returns>

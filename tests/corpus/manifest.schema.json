@@ -783,8 +783,13 @@
               "limit.image-pieces",
               "limit.split-catalog",
               "limit.resource-search",
+              "limit.font-length",
               "limit.content-check",
               "limit.signature-classification",
+              "font-program.table-missing",
+              "font-program.table-truncated",
+              "font-program.checksum-mismatch",
+              "font-program.unsupported",
               "write.catalog-version-dropped",
               "write.unreferenced-dropped",
               "write.dangling-reference",
@@ -1210,6 +1215,12 @@
           "type": "integer",
           "description": "How many bytes of memory a copy of pages may hold to find the resources they use.",
           "exclusiveMinimum": 134217728,
+          "maximum": 2147483647
+        },
+        "maxFontLength": {
+          "type": "integer",
+          "description": "How many bytes of a font program are read.",
+          "exclusiveMinimum": 67108864,
           "maximum": 2147483647
         }
       }

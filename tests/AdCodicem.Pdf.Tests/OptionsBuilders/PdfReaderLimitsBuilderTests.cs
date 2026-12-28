@@ -23,7 +23,8 @@ public sealed class PdfReaderLimitsBuilderTests() : OptionsBuilderTests<PdfReade
     new("CapPortfolioLength", builder => builder.CapPortfolioLength(28), options => options with { MaxPortfolioLength = 28 }),
     new("CapImagePieces", builder => builder.CapImagePieces(27), options => options with { MaxImagePieces = 27 }),
     new("CapSplitCatalogEntries", builder => builder.CapSplitCatalogEntries(28), options => options with { MaxSplitCatalogEntries = 28 }),
-    new("CapResourceSearchMemory", builder => builder.CapResourceSearchMemory(29), options => options with { MaxResourceSearchMemory = 29 }))
+    new("CapResourceSearchMemory", builder => builder.CapResourceSearchMemory(29), options => options with { MaxResourceSearchMemory = 29 }),
+    new("CapFontLength", builder => builder.CapFontLength(30), options => options with { MaxFontLength = 30 }))
 {
     protected override PdfReaderLimitsBuilder Create() => PdfReaderLimits.CreateBuilder();
 

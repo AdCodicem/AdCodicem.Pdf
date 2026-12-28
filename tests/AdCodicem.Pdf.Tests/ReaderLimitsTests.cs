@@ -58,6 +58,7 @@ public class ReaderLimitsTests
         limits.MaxImagePieces.Should().Be(262_144);
         limits.MaxSplitCatalogEntries.Should().Be(100_000_000);
         limits.MaxResourceSearchMemory.Should().Be(128 * 1024 * 1024);
+        limits.MaxFontLength.Should().Be(64 * 1024 * 1024);
         PdfReaderOptions.Default.Limits.Should().Be(limits);
         PdfReaderOptions.Default.ThrowOnLimit.Should().BeFalse();
     }
@@ -85,6 +86,7 @@ public class ReaderLimitsTests
         limits.MaxImagePieces.Should().Be(int.MaxValue);
         limits.MaxSplitCatalogEntries.Should().Be(int.MaxValue);
         limits.MaxResourceSearchMemory.Should().Be(int.MaxValue);
+        limits.MaxFontLength.Should().Be(Array.MaxLength);
     }
 
     [Fact]
@@ -122,6 +124,7 @@ public class ReaderLimitsTests
     [InlineData(nameof(PdfReaderLimits.MaxImagePieces), 0)]
     [InlineData(nameof(PdfReaderLimits.MaxSplitCatalogEntries), -1)]
     [InlineData(nameof(PdfReaderLimits.MaxResourceSearchMemory), -1)]
+    [InlineData(nameof(PdfReaderLimits.MaxFontLength), 0)]
     public void A_limit_of_zero_or_less_is_refused_and_named(string limit, int value)
     {
         var setting = () => With(PdfReaderLimits.Default, limit, value);
@@ -155,6 +158,7 @@ public class ReaderLimitsTests
             MaxImagePieces = int.MaxValue,
             MaxSplitCatalogEntries = int.MaxValue,
             MaxResourceSearchMemory = int.MaxValue,
+            MaxFontLength = int.MaxValue,
         };
 
         limits.Should().Be(PdfReaderLimits.Unbounded);
@@ -9727,6 +9731,7 @@ public class ReaderLimitsTests
         nameof(PdfReaderLimits.MaxImagePieces) => limits with { MaxImagePieces = value },
         nameof(PdfReaderLimits.MaxSplitCatalogEntries) => limits with { MaxSplitCatalogEntries = value },
         nameof(PdfReaderLimits.MaxResourceSearchMemory) => limits with { MaxResourceSearchMemory = value },
+        nameof(PdfReaderLimits.MaxFontLength) => limits with { MaxFontLength = value },
         _ => throw new ArgumentOutOfRangeException(nameof(limit), limit, "Not a reader limit."),
     };
 
@@ -9751,6 +9756,7 @@ public class ReaderLimitsTests
         nameof(PdfReaderLimits.MaxImagePieces) => limits.MaxImagePieces,
         nameof(PdfReaderLimits.MaxSplitCatalogEntries) => limits.MaxSplitCatalogEntries,
         nameof(PdfReaderLimits.MaxResourceSearchMemory) => limits.MaxResourceSearchMemory,
+        nameof(PdfReaderLimits.MaxFontLength) => limits.MaxFontLength,
         _ => throw new ArgumentOutOfRangeException(nameof(limit), limit, "Not a reader limit."),
     };
 

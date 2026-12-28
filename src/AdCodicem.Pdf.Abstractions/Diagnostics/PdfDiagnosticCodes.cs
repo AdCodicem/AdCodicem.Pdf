@@ -64,6 +64,7 @@ internal static class PdfDiagnosticCodes
     internal const string LimitImagePieces = "limit.image-pieces";
     internal const string LimitSplitCatalog = "limit.split-catalog";
     internal const string LimitResourceSearch = "limit.resource-search";
+    internal const string LimitFontLength = "limit.font-length";
     internal const string WriteCatalogVersionDropped = "write.catalog-version-dropped";
     internal const string WriteVersionRaised = "write.version-raised";
     internal const string WriteVersionUnknown = "write.version-unknown";
@@ -85,4 +86,8 @@ internal static class PdfDiagnosticCodes
     internal const string AttachmentTreeEntriesIgnored = "attachment.tree-entries-ignored";
     internal const string NameTreeEntriesIgnored = "names.tree-entries-ignored";
     internal const string OutlineItemsIgnored = "outline.items-ignored";
+    internal const string FontProgramTableMissing = "font-program.table-missing";
+    internal const string FontProgramTableTruncated = "font-program.table-truncated";
+    internal const string FontProgramChecksumMismatch = "font-program.checksum-mismatch";
+    internal const string FontProgramUnsupported = "font-program.unsupported";
 }
