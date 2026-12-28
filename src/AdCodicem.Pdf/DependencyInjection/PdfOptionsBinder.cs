@@ -128,6 +128,7 @@ internal static class PdfOptionsBinder
     private static readonly OptionBinding<PdfGenerationOptions>[] GeneratorBindings =
     [
         new(nameof(PdfGenerationOptions.Version), static (options, section) => options with { Version = Named<PdfOutputVersion>(section) }),
+        new(nameof(PdfGenerationOptions.Language), static (options, section) => options with { Language = Value(section) }),
         new(nameof(PdfGenerationOptions.Compress), static (options, section) => options with { Compress = Boolean(section) }),
         new(nameof(PdfGenerationOptions.MissingCharacters), static (options, section) => options with { MissingCharacters = Named<PdfMissingCharacterPolicy>(section) }),
     ];

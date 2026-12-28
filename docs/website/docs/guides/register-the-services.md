@@ -74,7 +74,7 @@ save options or the page labels, are set in code. The `Splitter` section likewis
 attachments, the structure, the front matter, the links across parts, what becomes of separator pages and the signed and certified documents' policies; where a part starts is set in code. The assembler opens its parts under its own `ReaderOptions`, never under
 the `Reader` section's: give the limits in both where both read untrusted files. The `Unpacker` section names every option of
 the unpacker: `ScratchStorage` is the path of a directory, and `AssemblyOptions` a section with the keys of `Assembler`,
-which the unpacker does not read. The `Generator` section sets the version written, the compression and what becomes of a missing
+which the unpacker does not read. The `Generator` section sets the version written, the language, the compression and what becomes of a missing
 character; what a document says of itself is set in code.
 
 ```json

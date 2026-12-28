@@ -52,7 +52,9 @@ together — is a value rather than an object: two that say the same are written
 Content that several pages repeat, a letterhead or a watermark, is better written once, as a *form*:
 [`PdfFormWriter`](../reference/api/AdCodicem.Pdf.Content.PdfFormWriter.md) holds its own content writer and resources, and
 each page draws it with one operator. A form can also be a transparency group, painted as a whole and then blended, where
-its parts would otherwise show through one another.
+its parts would otherwise show through one another. A form starts from what is set where it is drawn, colors and text settings
+included. The text a new document's form is given with `DrawText` sets its own colors and text settings; opacity and clipping stay those of
+the place.
 
 ## What the writer does not know
 

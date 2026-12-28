@@ -50,6 +50,25 @@ public sealed class PdfGenerationOptionsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfGenerationOptions.Language"/>.</summary>
+    /// <param name="language">The language, as a BCP 47 tag.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="language"/> is null.</exception>
+    /// <exception cref="ArgumentException"><see cref="PdfGenerationOptions.Language"/> refuses the value.</exception>
+    public PdfGenerationOptionsBuilder InLanguage(string language)
+    {
+        _options = _options with { Language = language ?? throw new ArgumentNullException(nameof(language)) };
+        return this;
+    }
+
+    /// <summary>Leaves <see cref="PdfGenerationOptions.Language"/> not said.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfGenerationOptionsBuilder WithoutLanguage()
+    {
+        _options = _options with { Language = null };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfGenerationOptions.DocumentId"/>.</summary>
     /// <param name="documentId">The identifier.</param>
     /// <returns>This builder, to chain another call.</returns>

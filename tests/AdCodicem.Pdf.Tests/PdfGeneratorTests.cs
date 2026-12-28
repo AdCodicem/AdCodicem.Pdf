@@ -344,6 +344,8 @@ public class PdfGeneratorTests
         form.Content.DrawForm(foreign);
 
         FluentActions.Invoking(() => document.AddForm(form)).Should().Throw<ArgumentException>().WithParameterName("form").WithMessage("*which this document did not give*");
+        FluentActions.Invoking(() => document.AddForm(new PdfRectangle(0, 0, 10, 10), drawn => drawn.Content.DrawForm(foreign)))
+            .Should().Throw<ArgumentException>().WithParameterName("draw").WithMessage("*which this document did not give*");
         document.AddPage(PdfPageSize.A4).Content.DrawForm(foreign);
         FluentActions.Invoking(() => document.AddPage(PdfPageSize.A4)).Should().Throw<ArgumentException>().WithMessage("*which this document did not give*");
         FluentActions.Invoking(() => document.Finish(cancellationToken: Token)).Should().Throw<InvalidOperationException>().WithMessage("The document failed earlier*");
@@ -351,13 +353,193 @@ public class PdfGeneratorTests
     }
 
     [Fact]
-    public void Content_that_names_an_object_never_given_or_holds_a_stream_is_refused()
+    public void Content_that_names_an_object_never_given_is_refused()
     {
         var never = new PdfGenerator().Begin(Stream.Null);
         var given = never.AddForm(new PdfFormWriter(new PdfRectangle(0, 0, 10, 10)));
         never.AddPage(PdfPageSize.A4).Content.DrawForm(new PdfReference(new PdfObjectId(given.Id.Number + 1, 0), given.Source));
 
         FluentActions.Invoking(() => never.Finish(cancellationToken: Token)).Should().Throw<ArgumentException>().WithMessage("*which this document did not give*");
+    }
+
+    [Fact]
+    public void A_document_names_its_own_objects_as_they_are_and_none_within_another()
+    {
+        var document = new GeneratedDocument(Stream.Null, PdfGenerationOptions.Default);
+        var id = new PdfObjectId(3, 0);
+
+        document.MapNothing(id).Should().Be(id);
+        document.TryMap(id, out var mapped).Should().BeTrue();
+        mapped.Should().Be(id);
+        FluentActions.Invoking(() => document.MapStream(new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory(new byte[1]))))
+            .Should().Throw<ArgumentException>().WithMessage("*holds a stream*");
+    }
+
+    [Fact]
+    public void A_form_is_drawn_as_a_page_is_and_shown_by_any_page()
+    {
+        var (file, report) = GeneratedText.Generate(document =>
+        {
+            var letterhead = document.AddForm(new PdfRectangle(0, 0, 595, 60), form =>
+            {
+                form.DrawText("ACME", 40, 24, GeneratedText.Helvetica);
+                form.DrawText("Two words", new PdfRectangle(40, 0, 70, 24), GeneratedText.Helvetica).Remaining.Length.Should().Be(0);
+                form.Content.Rectangle(0, 0, 595, 1).Fill();
+            });
+
+            for (var i = 0; i < 2; i++)
+            {
+                var page = document.AddPage(PdfPageSize.A4);
+                page.Content.DrawForm(letterhead);
+                page.DrawText("Body", 72, 700, GeneratedText.Helvetica);
+            }
+        });
+
+        report.Diagnostics.Should().BeEmpty();
+        using var read = new PdfReader().Open(file);
+        var first = Resources(read.Pages[(PdfPageIndex)0].Dictionary);
+        var second = Resources(read.Pages[(PdfPageIndex)1].Dictionary);
+        var form = first.GetDictionary(PdfName.XObject)!.Get(PdfName.Get("X1")).Should().BeOfType<PdfStream>().Subject;
+        second.GetDictionary(PdfName.XObject)!.Get(PdfName.Get("X1")).Should().BeSameAs(form);
+        Font(Resources(form.Dictionary)).Should().BeSameAs(Font(first)).And.BeSameAs(Font(second), "a font is written once, whatever draws with it");
+        FormLines(file).Should().Contain(["(ACME) Tj", "(Two ) Tj", "(words) Tj", "0 0 595 1 re"]);
+        new PdfValidator().Validate(read).Findings.Should().BeEmpty();
+
+        static PdfDictionary Resources(PdfDictionary holder) => holder.GetDictionary(PdfName.Resources)!;
+        static PdfDictionary Font(PdfDictionary resources) => resources.GetDictionary(PdfName.Get("Font"))!.GetDictionary(PdfName.Get("F1"))!;
+    }
+
+    [Fact]
+    public void The_text_of_a_form_undoes_what_was_set_where_it_is_shown()
+    {
+        var (file, _) = GeneratedText.Generate(document =>
+        {
+            var form = document.AddForm(new PdfRectangle(0, 0, 100, 20), form => form.DrawText("a", 1, 2, GeneratedText.Helvetica));
+            document.AddPage(PdfPageSize.A4).Content.SetFillColor(PdfColor.White).SetCharacterSpacing(9).SetTextRise(4).DrawForm(form);
+        });
+
+        FormLines(file).Should().Equal("q", "0 g", "/F1 10 Tf", "0 Tc", "0 Tw", "100 Tz", "0 Tr", "0 Ts", "BT", "1 2 Td", "(a) Tj", "ET", "Q");
+    }
+
+    [Fact]
+    public void A_character_a_form_misses_is_a_box_or_a_refusal_as_on_a_page()
+    {
+        var (file, report) = GeneratedText.Generate(document =>
+        {
+            var form = document.AddForm(new PdfRectangle(0, 0, 100, 20), form => form.DrawText("\u0416", 0, 0, GeneratedText.Helvetica));
+            document.AddPage(PdfPageSize.A4).Content.DrawForm(form);
+        });
+
+        FormLines(file).Should().Contain("/Span <</ActualText <FEFF0416>>> BDC");
+        report.Diagnostics.Should().ContainSingle().Which.Diagnostic.Code.Should().Be(PdfDiagnosticCode.TextCodePointNotCovered);
+
+        using var output = new MemoryStream();
+        var refusing = new PdfGenerator(options => options.RefuseMissingCharacters().StoreUncompressed()).Begin(output);
+        refusing.AddPage(PdfPageSize.A4);
+        FluentActions.Invoking(() => refusing.AddForm(new PdfRectangle(0, 0, 100, 20), form => form.DrawText("\u0416", 0, 0, GeneratedText.Helvetica)))
+            .Should().Throw<ArgumentException>().WithMessage("*U+0416*");
+
+        // The form is left out, and nothing else.
+        refusing.Finish(cancellationToken: Token);
+        output.ToArray().AsSpan().IndexOf("/Form"u8).Should().Be(-1);
+        using var read = new PdfReader().Open(output.ToArray());
+        read.Pages.Should().ContainSingle();
+        read.Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_form_takes_no_call_once_it_is_drawn_or_given_up()
+    {
+        var document = new PdfGenerator().Begin(Stream.Null);
+        IPdfCanvas? kept = null;
+        var box = new PdfRectangle(0, 0, 9, 9);
+
+        document.AddForm(box, form => kept = form);
+        FluentActions.Invoking(() => kept!.DrawText("a", 0, 0, GeneratedText.Helvetica)).Should().Throw<InvalidOperationException>().WithMessage("The form is finished.");
+        FluentActions.Invoking(() => kept!.Content.Save()).Should().Throw<InvalidOperationException>();
+
+        FluentActions.Invoking(() => document.AddForm(box, form =>
+        {
+            kept = form;
+            throw new TimeoutException();
+        })).Should().Throw<TimeoutException>();
+        FluentActions.Invoking(() => kept!.DrawText("a", 0, 0, GeneratedText.Helvetica)).Should().Throw<InvalidOperationException>().WithMessage("The form is finished.");
+
+        FluentActions.Invoking(() => document.AddForm(box, form => form.Content.Save())).Should().Throw<InvalidOperationException>().WithMessage("*Restore answers each Save*");
+        FluentActions.Invoking(() => document.AddForm(box, form =>
+        {
+            kept = form;
+            throw new TimeoutException();
+        })).Should().Throw<TimeoutException>();
+        FluentActions.Invoking(() => kept!.Content).Should().Throw<InvalidOperationException>().WithMessage("The form is finished.");
+        document.AddPage(PdfPageSize.A4);
+        FluentActions.Invoking(() => document.AddForm(box, form =>
+        {
+            document.Finish(cancellationToken: Token);
+            form.DrawText("a", 0, 0, GeneratedText.Helvetica);
+        })).Should().ThrowExactly<InvalidOperationException>().WithMessage("The document is finished.");
+        var other = new PdfGenerator().Begin(Stream.Null);
+        other.AddPage(PdfPageSize.A4);
+        FluentActions.Invoking(() => other.AddForm(box, _ => other.Finish(cancellationToken: Token))).Should().Throw<InvalidOperationException>().WithMessage("The document is finished.");
+        FluentActions.Invoking(() => document.AddForm(box, _ => Assert.Fail("The form of a finished document is not drawn."))).Should().Throw<InvalidOperationException>().WithMessage("The document is finished.");
+    }
+
+    [Fact]
+    public void A_form_may_be_drawn_with_forms_added_while_it_is_and_a_page_be_drawn_on_meanwhile()
+    {
+        var (file, _) = GeneratedText.Generate(document =>
+        {
+            var page = document.AddPage(PdfPageSize.A4);
+            var outer = document.AddForm(new PdfRectangle(0, 0, 100, 20), form =>
+            {
+                form.DrawText("outer", 0, 0, GeneratedText.Helvetica);
+                form.Content.DrawForm(document.AddForm(new PdfRectangle(0, 0, 50, 20), inner => inner.DrawText("inner", 0, 0, GeneratedText.Helvetica)));
+                page.DrawText("page", 0, 0, GeneratedText.Helvetica);
+            });
+            page.Content.DrawForm(outer);
+        });
+
+        GeneratedText.Content(file).Should().Contain("(page) Tj");
+        FormLines(file).Should().Contain("(outer) Tj").And.NotContain("(page) Tj");
+        using var read = new PdfReader().Open(file);
+        new PdfValidator().Validate(read).Findings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_form_s_box_and_drawing_are_held_to_what_a_form_takes()
+    {
+        var document = new PdfGenerator().Begin(Stream.Null);
+
+        FluentActions.Invoking(() => document.AddForm(PdfRectangle.A4, null!)).Should().Throw<ArgumentNullException>().WithParameterName("draw");
+        FluentActions.Invoking(() => document.AddForm(default, _ => { })).Should().Throw<ArgumentException>().WithParameterName("box");
+        FluentActions.Invoking(() => document.AddForm(new PdfRectangle(0, 0, 1e300, 9), _ => { })).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("box");
+    }
+
+    [Theory]
+    [InlineData("fr-FR")]
+    [InlineData(null)]
+    public void A_document_says_the_language_the_options_give(string? language)
+    {
+        using var read = new PdfReader().Open(GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4), new PdfGenerationOptions { Language = language }).File);
+
+        read.Catalog!.ContainsKey(PdfName.Lang).Should().Be(language is not null);
+        var said = read.Catalog!.Get(PdfName.Lang) is PdfString tag ? tag.ToText() : null;
+        said.Should().Be(language);
+    }
+
+    [Theory]
+    [InlineData("fr-FR", true)]
+    [InlineData("en", true)]
+    [InlineData(null, false)]
+    public void A_text_says_the_language_its_style_gives_the_document_s_included(string? language, bool said)
+    {
+        // A page may leave for a document in another language, whose catalog is no longer this one's.
+        var (file, _) = GeneratedText.Generate(
+            document => document.AddPage(PdfPageSize.A4).DrawText("a", 0, 0, GeneratedText.Helvetica with { Language = language }),
+            new PdfGenerationOptions { Compress = false, Language = "fr-FR" });
+
+        GeneratedText.Content(file).Any(line => line.Contains("/Lang", StringComparison.Ordinal)).Should().Be(said);
+        GeneratedText.Content(file).Contains("EMC").Should().Be(said);
     }
 
     [Fact]
@@ -584,6 +766,14 @@ public class PdfGeneratorTests
             page.DrawText("A page", 72, 700, GeneratedText.Helvetica);
             return new WeakReference(page.Content);
         }
+    }
+
+    /// <summary>Gives the lines of the first form of a file's first page, stored uncompressed.</summary>
+    private static string[] FormLines(byte[] file)
+    {
+        using var read = new PdfReader().Open(file);
+        var form = read.Pages[(PdfPageIndex)0].Dictionary.GetDictionary(PdfName.Resources)!.GetDictionary(PdfName.XObject)!.Get(PdfName.Get("X1"));
+        return System.Text.Encoding.Latin1.GetString(form.Should().BeOfType<PdfStream>().Subject.GetRawBytes().Span).Split('\n', StringSplitOptions.RemoveEmptyEntries);
     }
 
     [Fact]

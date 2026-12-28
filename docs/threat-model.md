@@ -1082,7 +1082,7 @@ the names alone (`PdfContentNames`), and is described with the copy of pages (*P
 
 ## Text drawn on a page
 
-M08 opened it. The caller of `IPdfPageWriter.DrawText` may give it what a user typed: any string, whole or not in UTF-16. The
+M08 opened it. The caller of `DrawText`, on a page or a form (`IPdfCanvas`), may give it what a user typed: any string, whole or not in UTF-16. The
 options, the styles and the content are the application's own.
 
 - **A text only ever writes text.** `SimpleText` turns each character into a code of the font or into a hexadecimal string in the

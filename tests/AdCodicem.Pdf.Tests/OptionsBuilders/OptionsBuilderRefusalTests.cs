@@ -70,6 +70,7 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InLanguage("fr_FR"), "Language");
         Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InLanguage("fr-"), "Language");
         Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InLanguage("abcdefghi"), "Language");
+        Refuses<ArgumentException>(() => PdfGenerationOptions.CreateBuilder().InLanguage("fr_FR"), "Language");
         Refuses<ArgumentOutOfRangeException>(() => PdfTextBlockOptions.CreateBuilder().SpaceLinesBy(0), "LineSpacing");
         Refuses<ArgumentOutOfRangeException>(() => _ = new PdfTextBlockOptions { Alignment = (PdfTextAlignment)9 }, "Alignment");
         Refuses<ArgumentOutOfRangeException>(() => _ = new PdfGenerationOptions { Version = (PdfOutputVersion)99 }, "Version");

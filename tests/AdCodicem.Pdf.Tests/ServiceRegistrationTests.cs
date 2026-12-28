@@ -79,7 +79,8 @@ public class ServiceRegistrationTests
                 .ConfigureRepairer(repairer => repairer.Rebuild())
                 .ConfigureAssembler(assembler => assembler.KeepStructure())
                 .ConfigureSplitter(splitter => splitter.NameFiles("{index}"))
-                .ConfigureUnpacker(unpacker => unpacker.KeepCoverPages()))
+                .ConfigureUnpacker(unpacker => unpacker.KeepCoverPages())
+                .ConfigureGenerator(generator => generator.InLanguage("fr-FR")))
             .BuildServiceProvider();
 
         provider.GetRequiredService<IPdfReader>().Options.Should().Be(new PdfReaderOptions { ThrowOnLimit = true, DiagnosticCapacity = 7 });
@@ -88,6 +89,7 @@ public class ServiceRegistrationTests
         provider.GetRequiredService<IPdfAssembler>().Options.Should().Be(new PdfAssemblyOptions { Structure = PdfStructurePolicy.Keep });
         provider.GetRequiredService<IPdfUnpacker>().Options.Should().Be(new PdfUnpackOptions { CoverPages = PdfCoverPagePolicy.Keep });
         provider.GetRequiredService<IPdfSplitter>().Options.Should().Be(new PdfSplitOptions { FileNames = "{index}" });
+        provider.GetRequiredService<IPdfGenerator>().Options.Should().Be(new PdfGenerationOptions { Language = "fr-FR" });
     }
 
     [Fact]

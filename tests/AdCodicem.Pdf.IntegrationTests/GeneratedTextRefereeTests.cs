@@ -46,6 +46,45 @@ public class GeneratedTextRefereeTests(RefereeContainer referee, RefereeOutput o
         Lines(mupdf).Should().Equal([.. drawn, "✓ ✔ ✗"]);
     }
 
+    [Fact]
+    public async Task The_text_of_a_form_is_extracted_from_every_page_that_shows_it()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var path = output.PathOf("generated-form.pdf");
+        await File.WriteAllBytesAsync(path, GenerateForm(new PdfGenerationOptions { Language = "fr-FR" }), TestContext.Current.CancellationToken);
+
+        var (check, stdout, stderr) = await referee.RunAsync("qpdf", "--check", referee.Map(path));
+        (check, stderr).Should().Be((0, string.Empty), stdout);
+
+        var (poppler, repairs) = await new PopplerReferee(referee).TextAsync(path);
+        repairs.Should().BeEmpty();
+        Lines(poppler!).Should().Equal("Société Exemple", "Page 1", "Société Exemple", "Page 2");
+        var (exitCode, fonts, errors) = await referee.RunAsync("pdffonts", referee.Map(path));
+        exitCode.Should().Be(0, errors);
+
+        // Two lines of heading, then one a font.
+        Lines(fonts).Should().HaveCount(3).And.Subject.Last().Should().StartWith("Helvetica ");
+    }
+
+    /// <summary>Draws a letterhead once, and two pages that show it.</summary>
+    internal static byte[] GenerateForm(PdfGenerationOptions options)
+    {
+        using var file = new MemoryStream();
+        var document = new PdfGenerator(options).Begin(file);
+        var style = PdfTextStyle.CreateBuilder().UseStandardFont(PdfStandardFont.Helvetica).OfSize(12).Build();
+        var letterhead = document.AddForm(new PdfRectangle(0, 0, 595, 60), form => form.DrawText("Société Exemple", 40, 24, style));
+
+        for (var number = 1; number <= 2; number++)
+        {
+            var page = document.AddPage(PdfPageSize.A4);
+            page.Content.Save().Transform(1, 0, 0, 1, 0, 782).DrawForm(letterhead).Restore();
+            page.DrawText($"Page {number}", 72, 700, style);
+        }
+
+        _ = document.Finish(cancellationToken: TestContext.Current.CancellationToken);
+        return file.ToArray();
+    }
+
     /// <summary>Draws a page for each of the twelve Latin fonts, and one for the two of symbols.</summary>
     private static byte[] Generate(PdfGenerationOptions options)
     {

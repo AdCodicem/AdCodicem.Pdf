@@ -46,6 +46,17 @@ public class SimpleTextTests
     }
 
     [Fact]
+    public void Text_drawn_after_another_painting_of_the_caller_s_is_filled()
+    {
+        GeneratedText.Content(page =>
+            {
+                page.Content.SetTextRenderingMode(PdfTextRenderingMode.Invisible);
+                page.DrawText("a", 0, 0, Helvetica);
+            })
+            .Should().Equal("3 Tr", "q", "0 g", "/F1 10 Tf", "0 Tc", "0 Tw", "100 Tz", "0 Tr", "0 Ts", "BT", "0 0 Td", "(a) Tj", "ET", "Q");
+    }
+
+    [Fact]
     public void Text_is_not_drawn_in_a_path_or_a_text_object_of_the_caller_s()
     {
         GeneratedText.Generate(document =>
@@ -63,6 +74,7 @@ public class SimpleTextTests
     [InlineData("a\u200Bb\uFEFF", "ab")]
     [InlineData("e\u0301t", "\u00E9t")]
     [InlineData("a\uFE0Fb", "ab")]
+    [InlineData("\u200D\uFE0Fa", "a")]
     [InlineData("\u2022 \u20AC", "\u0095 \u0080")]
     public void Characters_with_no_glyph_of_their_own_are_drawn_as_what_they_show(string text, string drawn)
     {
@@ -502,6 +514,20 @@ public class SimpleTextTests
         FluentActions.Invoking(() => buffer.Advance(room + 1)).Should().Throw<ArgumentOutOfRangeException>();
         buffer.GetSpan(room + 1).Length.Should().BeGreaterThan(room);
         buffer.Finish().Length.Should().Be(0);
+        buffer.GetMemory(3).Span[0] = 7;
+        buffer.Advance(1);
+        buffer.Finish().ToArray().Should().Equal(7);
+    }
+
+    [Fact]
+    public void A_page_s_buffer_is_let_go_of_with_a_compression_under_way()
+    {
+        var buffer = new PageContentBuffer(compress: true);
+        buffer.Advance(buffer.GetSpan().Length);
+        buffer.GetSpan();
+
+        buffer.Dispose();
+        FluentActions.Invoking(() => buffer.Clear()).Should().Throw<NotSupportedException>("what it held is closed");
     }
 
     [Fact]
