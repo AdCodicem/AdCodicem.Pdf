@@ -260,7 +260,8 @@ what a claim rests on updates its evidence in the same pull request:
 - PDF is a format of **absolute offsets**: any write that shifts bytes invalidates the cross-reference
   table. Only `PdfWriter` knows positions; no layer above it computes an offset.
 - PDF real numbers **admit no exponent notation**. A value the library computes is formatted with an invariant
-  `"0.####"`; a value read from a file is written back as the shortest decimal that reads back to the same
+  `"0.####"`, a matrix's elements a to d, which multiply coordinates, with ten decimals; a value read from a file is written
+  back as the shortest decimal that reads back to the same
   `double`, expanded and with a decimal point, so a rewrite never rounds a `/Matrix` nor turns `4.0` into an
   integer.
 - A non-ASCII PDF text string must be written as **UTF-16BE with a byte order mark**, or accented text
