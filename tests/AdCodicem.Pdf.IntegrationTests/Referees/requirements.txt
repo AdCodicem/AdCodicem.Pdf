@@ -1,3 +1,4 @@
+brotli==1.2.1
 # The Python referees and everything they depend on, each at an exact version, installed as built wheels only and
 # without resolving dependencies (PythonRefereeContainer.cs): what answers is what this file says. Renovate updates it.
 aiohappyeyeballs==2.7.1
