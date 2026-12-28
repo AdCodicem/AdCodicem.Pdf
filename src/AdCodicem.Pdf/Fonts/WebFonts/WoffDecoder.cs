@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.IO.Compression;
+using AdCodicem.Pdf.IO.Filters;
 
 namespace AdCodicem.Pdf.Fonts.WebFonts;
 
@@ -74,7 +75,7 @@ internal static class WoffDecoder
             using var zlib = new ZLibStream(input, CompressionMode.Decompress);
             return zlib.ReadAtLeast(destination, destination.Length, throwOnEndOfStream: false) == destination.Length && zlib.ReadByte() < 0;
         }
-        catch (InvalidDataException)
+        catch (Exception exception) when (FlateFilter.IsInflaterFault(exception))
         {
             return false;
         }
