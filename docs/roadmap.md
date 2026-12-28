@@ -32,7 +32,7 @@ pull requests use is at the end of this file. What the library deliberately does
 | M05 | Repair | M | M02, M03, M04 | done |
 | M06 | Pages and case-file assembly | L | M03, M04 | done |
 | M07 | Case-file completion | M | M06 | done |
-| M08 | Fonts, text and content streams | L | M03 | to do |
+| M08 | Fonts, text and content streams | L | M03 | in progress |
 | M09 | Content on existing documents | L | M06, M07, M08 | to do |
 | M10 | Barcodes | M | M08, M09 | to do |
 | M11 | Annotations and optional content | M | M09 | to do |
@@ -274,7 +274,7 @@ remote fetcher, for all.
 subsetting; Type0/CIDFontType2 embedding with `ToUnicode`; a font registry with family resolution and
 **per-character fallback** by script coverage, down to a visible `.notdef` and a diagnostic naming the code
 points no font covers; WOFF and WOFF2 decoding, bounded (ADR 34); the metrics of the standard 14 fonts;
-content stream operators; the OFL font set ([#34]) — Liberation Sans, Serif and Mono as WOFF2 in the data-only
+content stream operators; the OFL font set ([#34]) — Liberation Sans, Serif and Mono in the
 `AdCodicem.Pdf.Fonts` satellite, and Liberation Sans regular in the core, so that the core alone can stamp a
 PDF/A document — confirmed by an ADR with the measured sizes and the license checks.
 

@@ -15,7 +15,7 @@ prefix; the font set's package followed on 2026-09-27, unclaimed that day too.
 | `AdCodicem.Pdf.Tool` | The command-line tool: the package `dotnet tool install` names, which points to one package per platform below | M06 |
 | `AdCodicem.Pdf.Tool.linux-x64`, `.linux-musl-x64`, `.win-x64`, `.osx-arm64` | The tool, Native AOT, for one platform ([#1071](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1071)) | M06 |
 | `AdCodicem.Pdf.Tool.any` | The tool, framework-dependent, for every other platform | M06 |
-| `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono — as WOFF2 | M08 |
+| `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono | M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes | M10 |
 | `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting | M12 |
 | `AdCodicem.Pdf.AspNetCore` | Dependency injection and `IResult` integration | M12.6 |
