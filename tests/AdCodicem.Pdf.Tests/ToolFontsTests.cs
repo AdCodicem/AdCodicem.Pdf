@@ -87,11 +87,13 @@ public class ToolFontsTests
     [InlineData("/Subtype /TrueType /Encoding << /BaseEncoding /WinAnsiEncoding /Differences [32 /space] >>", "Custom")]
     [InlineData("/Subtype /TrueType /Encoding << /Differences [] >>", "Builtin")]
     [InlineData("/Subtype /TrueType /Encoding /Identity-H", "Builtin")]
+    [InlineData("/Subtype /Type1 /Encoding /StandardEncoding", "Standard")]
+    [InlineData("/Subtype /TrueType", "Builtin")]
     [InlineData("/Subtype /Type0 /Encoding /Identity-H", "Identity-H")]
     [InlineData("/Subtype /Type0 /Encoding 8 0 R", "Adobe-Own")]
     [InlineData("/Subtype /Type0 /Encoding 9 0 R", "Custom")]
     [InlineData("/Subtype /Type0", "Unknown")]
-    public void The_encoding_is_named_as_pdffonts_names_it(string entries, string encoding)
+    public void The_encoding_is_the_one_the_dictionary_names(string entries, string encoding)
     {
         var font = Single(Page("/A 5 0 R")
             .WithObject(5, $"<< /Type /Font /BaseFont /Lato {entries} >>")
@@ -200,6 +202,78 @@ public class ToolFontsTests
         program.GlyphCount.Should().BeNull();
         program.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitFontLength);
         FluentActions.Invoking(() => DocumentFonts.List(throwing)).Should().Throw<PdfLimitExceededException>();
+    }
+
+    [Fact]
+    public void A_very_long_name_is_cut_before_it_is_escaped()
+    {
+        using var directory = new TempDirectory();
+        var name = string.Concat(Enumerable.Repeat("#1b", 100_000));
+        var input = ToolRun.WriteFile(directory, Page($"/{name} << /Type /Font /Subtype /Type0 /BaseFont /{name} /Encoding /{name} >>").BuildClassic(rootNumber: 1));
+        var cut = new string('\u001b', 256) + "…";
+        var escaped = string.Concat(Enumerable.Repeat("\\u001b", 256)) + "…";
+
+        ToolRun.Of("fonts", input).Output.Should().Contain($"\n{escaped}  CID Type 0        {escaped}  no  no  no   3 0 /{escaped}  -\n");
+        using var json = JsonDocument.Parse(ToolRun.Of("fonts", input, "--json").Output);
+        var font = json.RootElement.GetProperty("fonts")[0];
+        font.GetProperty("name").GetString().Should().Be(cut);
+        font.GetProperty("encoding").GetString().Should().Be(cut);
+        font.GetProperty("key").GetString().Should().Be(cut);
+    }
+
+    [Fact]
+    public void Json_longer_than_what_is_held_is_written_whole()
+    {
+        using var directory = new TempDirectory();
+        var fonts = string.Concat(Enumerable.Range(0, 1_000).Select(font => $"/F{font} << /Type /Font /Subtype /Type1 /BaseFont /Courier{font} >> "));
+        using var json = JsonDocument.Parse(ToolRun.Of("fonts", ToolRun.WriteFile(directory, Page(fonts).BuildClassic(rootNumber: 1)), "--json").Output);
+
+        json.RootElement.GetProperty("fonts").GetArrayLength().Should().Be(1_000);
+        json.RootElement.GetProperty("notEmbedded").GetInt32().Should().Be(1_000);
+    }
+
+    [Theory]
+    [InlineData("abc", 3, "abc")]
+    [InlineData("abcd", 3, "abc…")]
+    [InlineData("ab\ud83d\ude00", 3, "ab…")]
+    public void A_text_is_shortened_between_characters(string text, int length, string shortened)
+    {
+        text.Shortened(length).Should().Be(shortened);
+    }
+
+    [Fact]
+    public void Programs_past_what_may_be_decoded_are_left_unread()
+    {
+        // Two programs of the same bytes: a bound of what one takes, read and decoded, leaves the second; one byte more reads both.
+        var program = TestFonts.Read(TestFonts.NotoSansLatin);
+        var file = Page("/A 5 0 R /B 6 0 R /C 7 0 R")
+            .WithObject(5, "<< /Type /Font /Subtype /TrueType /BaseFont /Lato /FontDescriptor << /FontFile2 11 0 R >> >>")
+            .WithObject(6, "<< /Type /Font /Subtype /TrueType /BaseFont /Lato /FontDescriptor << /FontFile2 12 0 R >> >>")
+            .WithObject(7, "<< /Type /Font /Subtype /TrueType /BaseFont /Lato /FontDescriptor << /FontFile2 13 0 R >> >>")
+            .Stream(11, "/Filter /ASCIIHexDecode", Convert.ToHexString(program) + ">")
+            .Stream(12, "/Filter /ASCIIHexDecode", Convert.ToHexString(program) + ">")
+            .Stream(13, "/Filter /ASCIIHexDecode", Convert.ToHexString(program) + ">")
+            .BuildClassic(rootNumber: 1);
+        using var unbounded = new PdfReader().Open(file);
+        var before = unbounded.Reader.Guard.Decoded;
+        DocumentFonts.List(unbounded).Select(font => font.Program!.GlyphCount).Should().AllBeEquivalentTo(361);
+        var one = (int)((unbounded.Reader.Guard.Decoded - before) / 3);
+        one.Should().BeGreaterThan(program.Length);
+
+        var (counts, reported) = Within(one);
+        counts.Should().Equal(361, null, null);
+        reported.Should().ContainSingle().Which.Message.Should().EndWith("Raise PdfReaderLimits.MaxContentCheckLength to read past it.");
+        Within(one + 1).Counts.Should().Equal(361, 361, null);
+
+        using var throwing = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxContentCheckLength = one } }).Open(file);
+        FluentActions.Invoking(() => DocumentFonts.List(throwing)).Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCode.LimitContentCheck);
+
+        (List<int?> Counts, List<PdfDiagnostic> Reported) Within(int bound)
+        {
+            using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = bound } }).Open(file);
+            var counted = DocumentFonts.List(document).Select(font => font.Program!.GlyphCount).ToList();
+            return (counted, [.. document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck)]);
+        }
     }
 
     [Fact]

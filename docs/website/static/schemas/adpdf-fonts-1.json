@@ -29,7 +29,7 @@
         ],
         "properties": {
           "name": {
-            "description": "The font's /BaseFont, a subset's tag included; absent for a font that has none, as most Type 3 fonts.",
+            "description": "The font's /BaseFont, a subset's tag included; absent for a font that has none, as most Type 3 fonts. Past 256 characters it is cut, as encoding and key are, an ellipsis in place of the rest.",
             "type": "string"
           },
           "type": {
@@ -48,7 +48,7 @@
             ]
           },
           "encoding": {
-            "description": "A simple font's predefined encoding, without its 'Encoding'; Custom, with /Differences; Builtin, the font's own. A composite font's CMap, by its name, or Custom for an embedded one without a name and Unknown without any.",
+            "description": "A simple font's predefined encoding, without its 'Encoding'; Custom, with /Differences; Builtin, the font's own, where the dictionary names none. A composite font's CMap, by its name, or Custom for an embedded one without a name and Unknown without any.",
             "type": "string"
           },
           "embedded": {
@@ -84,7 +84,7 @@
                 "$ref": "#/$defs/objectId"
               },
               "format": {
-                "description": "What the program is, whatever the entry that names it says.",
+                "description": "What the program is, whatever the entry that names it says; unknown too for one left unread, which limit.content-check reports.",
                 "enum": [
                   "unknown",
                   "Type 1",

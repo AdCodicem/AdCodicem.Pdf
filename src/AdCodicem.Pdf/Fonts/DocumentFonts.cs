@@ -27,6 +27,10 @@ internal static class DocumentFonts
     private static readonly PdfName FontDescriptor = PdfName.Get("FontDescriptor");
     private static readonly PdfName DescendantFonts = PdfName.Get("DescendantFonts");
     private static readonly PdfName Encoding = PdfName.Get("Encoding");
+
+    /// <summary>What no font may name, being what a font has without a name (ISO 32000-1, Table 111), and some do.</summary>
+    private static readonly PdfName StandardEncoding = PdfName.Get("StandardEncoding");
+
     private static readonly PdfName BaseEncoding = PdfName.Get("BaseEncoding");
     private static readonly PdfName Differences = PdfName.Get("Differences");
     private static readonly PdfName CMapName = PdfName.Get("CMapName");
@@ -44,8 +48,7 @@ internal static class DocumentFonts
         var reading = new FontEntryReading(opened.Reader);
         var fonts = new List<DocumentFont>(census.Fonts.Count);
 
-        // Fonts share a program where a producer writes one for two encodings: it is read once.
-        var programs = new Dictionary<int, DocumentFontProgram>(SeededComparer.Instance);
+        var programs = new ProgramReading(opened.Reader.Guard);
 
         foreach (var entry in census.Fonts)
         {
@@ -60,14 +63,14 @@ internal static class DocumentFonts
         return fonts;
     }
 
-    private static DocumentFont Describe(PdfDictionary font, PdfObjectId id, PdfName? key, Dictionary<int, DocumentFontProgram> programs)
+    private static DocumentFont Describe(PdfDictionary font, PdfObjectId id, PdfName? key, ProgramReading programs)
     {
         var subtype = font.GetName(PdfName.Subtype);
         var composite = subtype == Type0;
         var described = composite && font.GetRaw(DescendantFonts).AsArray() is { Count: > 0 } descendants
             ? descendants.Resolved(0) as PdfDictionary ?? font
             : font;
-        var program = subtype == Type3 ? null : ReadProgram(described.GetRaw(FontDescriptor).AsDictionary(), programs);
+        var program = subtype == Type3 ? null : programs.Read(described.GetRaw(FontDescriptor).AsDictionary());
 
         return new DocumentFont(
             font.GetName(BaseFont)?.Value,
@@ -102,8 +105,9 @@ internal static class DocumentFonts
     }
 
     /// <summary>
-    /// Names a simple font's encoding as <c>pdffonts</c> does: a predefined one without its <c>Encoding</c>; <c>Custom</c> for one
-    /// with <c>/Differences</c>; <c>Builtin</c> for the font's own.
+    /// Names the encoding a simple font's dictionary gives, in the words of <c>pdffonts</c>: a predefined one without its
+    /// <c>Encoding</c>; <c>Custom</c> for one with <c>/Differences</c>; <c>Builtin</c>, the font's own, where it gives none. <c>pdffonts</c>
+    /// names there the one it takes itself, <c>WinAnsi</c> for an embedded TrueType font.
     /// </summary>
     private static string SimpleEncoding(PdfDictionary font)
     {
@@ -120,7 +124,9 @@ internal static class DocumentFonts
         }
 
         const string Suffix = "Encoding";
-        return encoding is PdfName name && Validation.FontNames.Encodings.Contains(name.Value) ? name.Value[..^Suffix.Length] : "Builtin";
+        return encoding is PdfName name && (Validation.FontNames.Encodings.Contains(name.Value) || name == StandardEncoding)
+            ? name.Value[..^Suffix.Length]
+            : "Builtin";
     }
 
     /// <summary>Names a composite font's CMap: a predefined one, or the name an embedded one gives itself.</summary>
@@ -130,31 +136,6 @@ internal static class DocumentFonts
         PdfStream map => map.Dictionary.GetName(CMapName)?.Value ?? "Custom",
         _ => "Unknown",
     };
-
-    private static DocumentFontProgram? ReadProgram(PdfDictionary? descriptor, Dictionary<int, DocumentFontProgram> programs)
-    {
-        foreach (var key in Programs)
-        {
-            if (descriptor.GetRaw(key) is not PdfReference reference || reference.Resolved() is not PdfStream stream)
-            {
-                continue;
-            }
-
-            if (!programs.TryGetValue(reference.Id.Number, out var program))
-            {
-                var diagnostics = new PdfDiagnostics();
-                var data = PdfFilterPipeline.Decode(stream, diagnostics);
-                var format = FormatOf(data.Span);
-                var glyphs = format is FontProgramFormat.TrueType or FontProgramFormat.OpenTypeCff ? CountGlyphs(data, stream.Data.LimitGuard, diagnostics) : null;
-                program = new DocumentFontProgram(reference.Id, format, glyphs, diagnostics);
-                programs.Add(reference.Id.Number, program);
-            }
-
-            return program;
-        }
-
-        return null;
-    }
 
     /// <summary>
     /// Opens a program and reads its advances, for how many glyphs it has and what is wrong with it. Its characters are not read: a
@@ -189,4 +170,62 @@ internal static class DocumentFonts
         [1, _, >= 4, >= 1 and <= 4, ..] => FontProgramFormat.Cff,
         _ => FontProgramFormat.Unknown,
     };
+
+    /// <summary>
+    /// Reads the programs of a document's fonts, each once — fonts share one where a producer writes it for two encodings —, until
+    /// what was decoded passes <see cref="PdfReaderLimits.MaxContentCheckLength"/>: a file of some kilobytes may hold thousands that each decode to
+    /// <see cref="PdfReaderLimits.MaxDecodedStreamLength"/>.
+    /// </summary>
+    private sealed class ProgramReading(PdfLimitGuard guard)
+    {
+        private readonly Dictionary<int, DocumentFontProgram> _programs = new(SeededComparer.Instance);
+        private readonly long _before = guard.Decoded;
+        private bool _stopped;
+
+        /// <summary>Reads the program <paramref name="descriptor"/> names; null where it names none.</summary>
+        public DocumentFontProgram? Read(PdfDictionary? descriptor)
+        {
+            foreach (var key in Programs)
+            {
+                if (descriptor.GetRaw(key) is not PdfReference reference || reference.Resolved() is not PdfStream stream)
+                {
+                    continue;
+                }
+
+                if (!_programs.TryGetValue(reference.Id.Number, out var program))
+                {
+                    program = Read(reference.Id, stream);
+                    _programs.Add(reference.Id.Number, program);
+                }
+
+                return program;
+            }
+
+            return null;
+        }
+
+        private DocumentFontProgram Read(PdfObjectId id, PdfStream stream)
+        {
+            var diagnostics = new PdfDiagnostics();
+
+            if (guard.Decoded - _before >= guard.Bound(PdfLimit.ContentCheck))
+            {
+                if (!_stopped)
+                {
+                    _stopped = true;
+                    guard.Reach(
+                        PdfLimit.ContentCheck,
+                        $"The font programs decoded take {PdfLimitGuard.FormatLength(guard.Bound(PdfLimit.ContentCheck))} or more: those of the fonts left are not read.",
+                        stream.Data.Position);
+                }
+
+                return new DocumentFontProgram(id, FontProgramFormat.Unknown, null, diagnostics);
+            }
+
+            var data = PdfFilterPipeline.Decode(stream, diagnostics);
+            var format = FormatOf(data.Span);
+            var glyphs = format is FontProgramFormat.TrueType or FontProgramFormat.OpenTypeCff ? CountGlyphs(data, stream.Data.LimitGuard, diagnostics) : null;
+            return new DocumentFontProgram(id, format, glyphs, diagnostics);
+        }
+    }
 }

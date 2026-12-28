@@ -224,12 +224,15 @@ MPONNK+Arial,Bold    TrueType          Builtin   yes yes no   141 0      TrueTyp
 |---|---|
 | `NAME` | The font's `/BaseFont`; `[none]` for a font without one, as most Type 3 fonts |
 | `TYPE` | What the font is, in the words of `pdffonts`: by the program it embeds where it embeds one, whatever its dictionary says; `CID` before the type of a composite font; `(OT)` after one in an OpenType font |
-| `ENCODING` | A predefined encoding, `WinAnsi`, `MacRoman` or `MacExpert`; `Custom`, with `/Differences`; `Builtin`, the font's own; for a composite font, its CMap's name |
+| `ENCODING` | The encoding the font's dictionary names: a predefined one, such as `WinAnsi` or `MacRoman`; `Custom`, with `/Differences`; `Builtin`, the font's own, where it names none, and where `pdffonts` writes the one it takes itself; for a composite font, its CMap's name |
 | `EMB` | Whether the file holds the glyphs. A font that is not embedded is drawn with a font of the reader's own |
 | `SUB` | Whether the name starts with a subset's tag |
 | `UNI` | Whether the font has a `/ToUnicode` map |
 | `OBJECT` | The font's object number and generation; for a font written in a resource dictionary, the object that holds it and the font's name there |
 | `PROGRAM` | What the embedded program is, by its own bytes, and how many glyphs a TrueType or an OpenType one says it holds; the lines under a font are what reading it met, under the [`font-program.*` codes](../diagnostics.md) among others |
+
+A name of more than 256 characters is cut. The programs are read until they decode to [`MaxContentCheckLength`](../reader-limits.md), 1 GB; those left are
+`unknown`, and `limit.content-check` says so.
 
 A font that is not embedded does not change the exit code; `validate` reports it as `font.not-embedded`.
 

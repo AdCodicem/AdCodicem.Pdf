@@ -17,6 +17,12 @@ internal sealed class FontsCommand(IDocumentOpener opener) : IToolCommand
     /// <summary>The widest a name makes its column: a longer one, which a file may hold, pushes its own line alone.</summary>
     private const int MaxNameWidth = 48;
 
+    /// <summary>The most of a name that is written: twice what a name is meant to hold at most (ISO 32000-1, Annex C).</summary>
+    private const int MaxNameLength = 256;
+
+    /// <summary>How much JSON is held before it is written out.</summary>
+    private const int FlushedLength = 64 * 1024;
+
     /// <summary>What stands for the name of a font that has none, as <c>pdffonts</c> writes it.</summary>
     private const string NoName = "[none]";
 
@@ -55,26 +61,23 @@ internal sealed class FontsCommand(IDocumentOpener opener) : IToolCommand
     {
         if (fonts.Count > 0)
         {
-            var names = new string[fonts.Count];
             var nameWidth = 0;
             var encodingWidth = "ENCODING".Length;
 
-            for (var at = 0; at < names.Length; at++)
+            foreach (var font in fonts)
             {
-                names[at] = fonts[at].Name?.Printable() ?? NoName;
-                nameWidth = Math.Max(nameWidth, names[at].Length);
-                encodingWidth = Math.Max(encodingWidth, fonts[at].Encoding.Length);
+                nameWidth = Math.Max(nameWidth, NameOf(font).Length);
+                encodingWidth = Math.Max(encodingWidth, Written(font.Encoding).Length);
             }
 
             nameWidth = Math.Min(nameWidth, MaxNameWidth);
             encodingWidth = Math.Min(encodingWidth, MaxNameWidth);
             writer.WriteLine($"{"NAME".PadRight(nameWidth)}  {"TYPE",-16}  {"ENCODING".PadRight(encodingWidth)}  EMB SUB UNI  {"OBJECT",-9}  PROGRAM");
 
-            for (var at = 0; at < names.Length; at++)
+            foreach (var font in fonts)
             {
-                var font = fonts[at];
                 writer.WriteLine(
-                    $"{names[at].PadRight(nameWidth)}  {TypeName(font.Type),-16}  {font.Encoding.Printable().PadRight(encodingWidth)}  " +
+                    $"{NameOf(font).PadRight(nameWidth)}  {TypeName(font.Type),-16}  {Written(font.Encoding).PadRight(encodingWidth)}  " +
                     $"{YesNo(font.IsEmbedded),-3} {YesNo(font.IsSubset),-3} {YesNo(font.HasUnicodeMap),-3}  {ObjectOf(font),-9}  {ProgramOf(font)}");
 
                 if (font.Program is { } program)
@@ -101,11 +104,11 @@ internal sealed class FontsCommand(IDocumentOpener opener) : IToolCommand
 
             if (font.Name is { } name)
             {
-                writer.WriteString("name", name);
+                writer.WriteString("name", name.Shortened(MaxNameLength));
             }
 
             writer.WriteString("type", TypeName(font.Type));
-            writer.WriteString("encoding", font.Encoding);
+            writer.WriteString("encoding", font.Encoding.Shortened(MaxNameLength));
             writer.WriteBoolean("embedded", font.IsEmbedded);
             writer.WriteBoolean("subset", font.IsSubset);
             writer.WriteBoolean("toUnicode", font.HasUnicodeMap);
@@ -113,7 +116,7 @@ internal sealed class FontsCommand(IDocumentOpener opener) : IToolCommand
 
             if (font.Key is { } key)
             {
-                writer.WriteString("key", key.Value);
+                writer.WriteString("key", key.Value.Shortened(MaxNameLength));
             }
 
             if (font.Program is { } program)
@@ -132,6 +135,11 @@ internal sealed class FontsCommand(IDocumentOpener opener) : IToolCommand
             }
 
             writer.WriteEndObject();
+
+            if (writer.BytesPending > FlushedLength)
+            {
+                writer.Flush();
+            }
         }
 
         writer.WriteEndArray();
@@ -152,13 +160,18 @@ internal sealed class FontsCommand(IDocumentOpener opener) : IToolCommand
         return count;
     }
 
+    private static string NameOf(DocumentFont font) => font.Name is { } name ? Written(name) : NoName;
+
+    /// <summary>A name as the table shows it: cut where it is very long, then its control characters escaped.</summary>
+    private static string Written(string name) => name.Shortened(MaxNameLength).Printable();
+
     private static string YesNo(bool value) => value ? "yes" : "no";
 
     /// <summary>The font's object; for a font written in place, the object that holds it, and the name it has there.</summary>
     private static string ObjectOf(DocumentFont font)
     {
         var id = string.Create(CultureInfo.InvariantCulture, $"{font.Object.Number} {font.Object.Generation}");
-        return font.Key is { } key ? $"{id} /{key.Value.Printable()}" : id;
+        return font.Key is { } key ? $"{id} /{Written(key.Value)}" : id;
     }
 
     private static string ProgramOf(DocumentFont font) => font.Program switch

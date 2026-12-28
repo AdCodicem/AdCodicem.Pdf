@@ -525,6 +525,9 @@ public sealed record PdfReaderLimits
     /// the measures did, no more: once it is spent, the parts keep every resource they had, and are measured with them.
     /// The write has a bound of its own, twice this one. A document of tens of thousands of pages may need it raised.
     /// </para>
+    /// <para>
+    /// <c>adpdf fonts</c> weighs what it decodes of the embedded font programs against it: once it is spent, the programs left are not read.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxContentCheckLength

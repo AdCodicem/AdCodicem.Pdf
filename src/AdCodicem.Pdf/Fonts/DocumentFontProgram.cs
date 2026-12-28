@@ -5,7 +5,7 @@ namespace AdCodicem.Pdf.Fonts;
 
 /// <summary>A font program a document embeds, as the library reads it.</summary>
 /// <param name="Object">The stream that holds the program.</param>
-/// <param name="Format">What the program is, by its first bytes.</param>
+/// <param name="Format">What the program is, by its first bytes; unknown for one not read, the guard on what is decoded spent.</param>
 /// <param name="GlyphCount">How many glyphs the program says it holds; null where the library does not read it, or it holds no font.</param>
 /// <param name="Diagnostics">What decoding the stream and reading the program met.</param>
 internal sealed record DocumentFontProgram(PdfObjectId Object, FontProgramFormat Format, int? GlyphCount, PdfDiagnostics Diagnostics);
