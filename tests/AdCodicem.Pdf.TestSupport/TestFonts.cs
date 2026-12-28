@@ -18,6 +18,18 @@ public static class TestFonts
     /// <summary>STIX as its project publishes it: CFF outlines keyed by name, letters past the first plane.</summary>
     public const string Stix = "STIX-Regular.otf";
 
+    /// <summary>The Latin subset as WOFF 1.0.</summary>
+    public const string NotoSansLatinWoff = "NotoSans-Latin.woff";
+
+    /// <summary>The Latin subset as WOFF 2.0.</summary>
+    public const string NotoSansLatinWoff2 = "NotoSans-Latin.woff2";
+
+    /// <summary>The collection as WOFF 2.0.</summary>
+    public const string NotoSansCollectionWoff2 = "NotoSans-Collection.woff2";
+
+    /// <summary>The CJK subset as WOFF 2.0.</summary>
+    public const string NotoSansCjkWoff2 = "NotoSansCJKjp-Sample.woff2";
+
     /// <summary>Gets every face of the test fonts.</summary>
     public static IReadOnlyList<(string File, int Face)> Faces { get; } =
         [(NotoSans, 0), (NotoSansLatin, 0), (NotoSansCollection, 0), (NotoSansCollection, 1), (NotoSansCjk, 0), (Stix, 0)];
