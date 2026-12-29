@@ -87,8 +87,8 @@ public class ContentResourceTests
     {
         var state = new PdfGraphicsState
         {
-            FillOpacity = 0.5,
-            StrokeOpacity = 1,
+            FillOpacity = (PdfOpacity)0.5,
+            StrokeOpacity = (PdfOpacity)1,
             BlendMode = PdfBlendMode.ColorBurn,
             LineWidth = 2,
             LineCap = PdfLineCap.Round,
@@ -103,7 +103,7 @@ public class ContentResourceTests
     [Fact]
     public void Graphics_states_that_say_the_same_are_one_value()
     {
-        var states = Enumerable.Range(0, 1000).Select(step => new PdfGraphicsState { FillOpacity = step / 1000d }).ToList();
+        var states = Enumerable.Range(0, 1000).Select(step => new PdfGraphicsState { FillOpacity = (PdfOpacity)(step / 1000d) }).ToList();
 
         (states[3] with { }).Should().Be(states[3]).And.NotBe(states[4]);
         (states[3] with { }).GetHashCode().Should().Be(states[3].GetHashCode());
@@ -112,7 +112,7 @@ public class ContentResourceTests
         // Each parameter counts in the hash.
         PdfGraphicsState[] each =
         [
-            new(), new() { FillOpacity = 1 }, new() { StrokeOpacity = 1 }, new() { BlendMode = PdfBlendMode.Multiply }, new() { LineWidth = 1 },
+            new(), new() { FillOpacity = (PdfOpacity)1 }, new() { StrokeOpacity = (PdfOpacity)1 }, new() { BlendMode = PdfBlendMode.Multiply }, new() { LineWidth = 1 },
             new() { LineCap = PdfLineCap.Round }, new() { LineJoin = PdfLineJoin.Round }, new() { MiterLimit = 1 },
         ];
         each.Select(state => state.GetHashCode()).Should().OnlyHaveUniqueItems();
@@ -123,7 +123,6 @@ public class ContentResourceTests
     {
         Action[] refused =
         [
-            () => _ = new PdfGraphicsState { FillOpacity = 1.1 }, () => _ = new PdfGraphicsState { FillOpacity = -0.1 }, () => _ = new PdfGraphicsState { StrokeOpacity = double.NaN },
             () => _ = new PdfGraphicsState { BlendMode = (PdfBlendMode)16 }, () => _ = new PdfGraphicsState { LineWidth = -1 }, () => _ = new PdfGraphicsState { LineWidth = double.PositiveInfinity },
             () => _ = new PdfGraphicsState { LineCap = (PdfLineCap)3 }, () => _ = new PdfGraphicsState { LineJoin = (PdfLineJoin)3 }, () => _ = new PdfGraphicsState { MiterLimit = 0.9 },
         ];

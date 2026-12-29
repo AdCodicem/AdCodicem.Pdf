@@ -160,7 +160,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   locked yet ([#43](https://github.com/AdCodicem/AdCodicem.Pdf/issues/43)).
 - **Licenses.** The packages are MIT, but for the Liberation fonts, under the SIL Open Font License 1.1, whose text `NOTICE` gives:
   the twelve faces of `AdCodicem.Pdf.Fonts` and the one of `AdCodicem.Pdf` ([ADR 73](docs/adr/0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md)). MIT too is the one dependency they ship, `AdCodicem.ValueObjects.Abstractions`, with
-  the generator that builds them. The dependencies that are never packed carry their own licenses, as their
+  the generator that builds them and the contract kit the tests hold them to, `AdCodicem.ValueObjects.Testing`. The dependencies that are never packed carry their own licenses, as their
   packages declare them: xUnit v3, AwesomeAssertions and PdfPig Apache-2.0; NSubstitute and FsCheck BSD-3-Clause;
   `AdCodicem.ValueObjects.Testing`, whose contract kit holds a value object to what it owes, Testcontainers, BenchmarkDotNet,
   System.Security.Cryptography.Pkcs, the `Microsoft.Extensions` container and

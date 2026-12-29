@@ -13,6 +13,7 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
     <PackageReference Include="AwesomeAssertions" />
+    <PackageReference Include="AdCodicem.ValueObjects.Testing" />
     <PackageReference Include="NSubstitute" />
     <PackageReference Include="FsCheck" />
     <PackageReference Include="JsonSchema.Net" />

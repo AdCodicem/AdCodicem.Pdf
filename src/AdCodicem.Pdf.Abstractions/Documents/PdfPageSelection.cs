@@ -51,6 +51,9 @@ public sealed class PdfPageSelection : IEquatable<PdfPageSelection>
         Items = Array.AsReadOnly(items);
     }
 
+    /// <summary>Gets the selection of every page of a document, in order, whatever their number: <c>[0..]</c>.</summary>
+    public static PdfPageSelection EveryPage { get; } = Create(Range.All);
+
     /// <summary>Gets the items, in order.</summary>
     public ReadOnlyCollection<PdfPageSelectionItem> Items { get; }
 
