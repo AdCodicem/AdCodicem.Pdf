@@ -266,16 +266,21 @@ public sealed class LinkedFileTests
     public void A_relative_path_costs_its_own_length_whatever_the_names_it_is_followed_from()
     {
         var folder = string.Concat(Enumerable.Repeat("a/", 2_000));
-        var names = new PieceNames(relativePaths: true);
-        names.Add(folder + "one.pdf", 0);
-        names.Add(folder + "x.pdf", 1);
-        var holder = names.FoldersOf([folder + "one.pdf"]);
-        var file = Specified("../a/x.pdf")!;
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var found = names.Find(file, holder);
+        // Each measure has names and a file of its own: what a first search would keep for the next is counted.
+        var allocated = Allocations.Least(
+            () =>
+            {
+                var names = new PieceNames(relativePaths: true);
+                names.Add(folder + "one.pdf", 0);
+                names.Add(folder + "x.pdf", 1);
+                return (Names: names, Holder: names.FoldersOf([folder + "one.pdf"]), File: Specified("../a/x.pdf")!);
+            },
+            static given => given.Names.Find(given.File, given.Holder),
+            out _,
+            out var found);
 
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(2_000);
+        allocated.Should().BeLessThan(2_000);
         found.Should().Be(1);
     }
 

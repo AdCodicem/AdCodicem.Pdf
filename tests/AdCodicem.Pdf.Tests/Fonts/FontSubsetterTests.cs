@@ -85,13 +85,19 @@ public class FontSubsetterTests
         var subsetter = new FontSubsetter(Open(TestFonts.Read(TestFonts.NotoSansLatin)).Program);
         _ = (Add(subsetter, 100, "µ"), Add(subsetter, 100, "μ"));
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++)
-        {
-            _ = subsetter.TryAdd(100, "µ", out _) && subsetter.TryAdd(100, "μ", out _);
-        }
+        var allocated = Allocations.Least(
+            () =>
+            {
+                for (var i = 0; i < 1000; i++)
+                {
+                    _ = subsetter.TryAdd(100, "µ", out _) && subsetter.TryAdd(100, "μ", out _);
+                }
 
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+                return 0;
+            },
+            out _);
+
+        allocated.Should().Be(0);
     }
 
     [Theory]
