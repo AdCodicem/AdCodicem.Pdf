@@ -77,7 +77,7 @@ and the save options are set in code. The assembler opens its parts under its ow
 the `Reader` section's: give the limits in both where both read untrusted files. The `Unpacker` section names every option of
 the unpacker: `ScratchStorage` is the path of a directory, and `AssemblyOptions` a section with the keys of `Assembler`,
 which the unpacker does not read. The `Generator` section sets the version written, the language, the compression and what becomes of a missing
-character; what a document says of itself is set in code. The `Stamper` section sets `Conformance`, to `RefuseConformanceLoss` or `RemoveBrokenClaims`. The `Fonts` section sets `EmbedRestrictedFonts` and `Limits`; the fonts are [registered in code](registering-fonts.md).
+character; what a document says of itself is set in code. The `Stamper` section sets `Conformance`, to `RefuseConformanceLoss` or `RemoveBrokenClaims`, and `ReplacesMarks`. The `Fonts` section sets `EmbedRestrictedFonts` and `Limits`; the fonts are [registered in code](registering-fonts.md).
 
 ```json
 {
