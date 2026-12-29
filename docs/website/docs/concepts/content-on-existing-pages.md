@@ -58,10 +58,6 @@ was several streams they are joined, since a form has one, and its fonts and its
 document must stay open. An image file is
 the same thing: a page made of the image, drawn on yours.
 
-A document that claims to conform to PDF/A or PDF/UA makes a promise for all it holds, the pages drawn on it included. The library does not
-check yet that a page or an image it brings keeps that promise: a letterhead whose fonts lack what PDF/A-1 asks breaks it. Bring
-to such a document pages that conform to the same standard, and validate what you save.
-
 ## Names
 
 A mark's font, or the page it draws, has a name in the page's resources, and a page's resources may be shared by many. A page marked gets
@@ -73,6 +69,24 @@ names the library gives start with `Adc`, and are past any the page's resources 
 A mark is written as an artifact: content that is there for the page, not for the text. A screen reader passes over it, and
 the logical structure of a tagged document does not know it. The structure of a page drawn on another stays in its own document. What you
 draw yourself may well be the document's words, and is an artifact all the same: the save's report says so for each page of a tagged document.
+
+A mark also says what it is: a header at the top of the page, a footer at the bottom, a watermark in the middle, from PDF 1.7 on, which defines
+those words.
+
+## Marks and a claim to conform
+
+A document that claims to conform to PDF/A or PDF/UA makes a promise for all it holds, its marks included. So each mark is judged by it:
+
+- **Its fonts** must be embedded, which the 14 standard ones are not.
+- **Its colors** are the device's, and an output intent must say how to show them: gray under any, RGB or CMYK under one of the same kind.
+- **Transparency** is forbidden by PDF/A-1, and needs an output intent in the later parts.
+- **The language** of its text must be stated for PDF/UA, by the document or by the style.
+- **A page of another document** is judged by what that document claims, not by what is in it: PDF/A-2 and PDF/A-3 ask the same of a page,
+  and nothing says that a page of a document that claims nothing holds to anything.
+
+What breaks the claim is refused; or the claim is taken out of the metadata, and the report says so, for whoever prefers the mark. The claim is
+never left in a file the mark made it false in. But a claim false before the mark stays: the library judges what it adds, not what was there. Validate what you
+save where the claim matters, above all where a drawing of yours uses objects the document had, which are not judged.
 
 ## When it happens
 
