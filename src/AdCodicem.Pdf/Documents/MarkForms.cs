@@ -21,6 +21,9 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
     /// <summary>Those that draw other files, by what one stamping brought, which is one stamp's in one registry's fonts: a stamp put on again may have brought another.</summary>
     private readonly Dictionary<PageEdit.BroughtForms, StampLayout> _brought = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The exhibit stamps laid, by the call that put them: two may put one stamp, on pieces of their own.</summary>
+    private readonly Dictionary<PiecePages, ExhibitLayout> _exhibits = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>Gets the version written, ten times its value.</summary>
     public int Version { get; } = version;
 
@@ -38,9 +41,11 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
         return placed.Mark switch
         {
             PdfStamp stamp when placed.Forms.Forms.Length > 0 =>
-                _brought.TryGetValue(placed.Forms, out var laid) ? laid : _brought[placed.Forms] = new StampLayout(stamp, placed.Forms.Forms, fonts, this, judge),
-            PdfStamp stamp => layouts.Stamps.TryGetValue(stamp, out var laid) ? laid : layouts.Stamps[stamp] = new StampLayout(stamp, [], fonts, this, judge),
+                _brought.TryGetValue(placed.Forms, out var laid) ? laid : _brought[placed.Forms] = new StampLayout(StampLook.Of(stamp), placed.Forms.Forms, fonts, this, judge),
+            PdfStamp stamp => layouts.Stamps.TryGetValue(stamp, out var laid) ? laid : layouts.Stamps[stamp] = new StampLayout(StampLook.Of(stamp), [], fonts, this, judge),
             PdfHeaderFooter lines => layouts.HeaderFooters.TryGetValue(lines, out var laid) ? laid : layouts.HeaderFooters[lines] = new HeaderFooterLayout(lines, fonts, this),
+            PdfExhibitStamp exhibit =>
+                _exhibits.TryGetValue(placed.Pieces, out var laid) ? laid : _exhibits[placed.Pieces] = new ExhibitLayout(exhibit, placed.Pieces, fonts, this),
             PdfBatesNumbering numbering => new BatesLayout(numbering, placed.Numbers, fonts, this),
         };
     }

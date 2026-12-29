@@ -325,6 +325,9 @@ public sealed class ForeignMarkTests
         Stamper.Find(whole).Should().ContainSingle().Which.Pages.Should().HaveCount(Pages);
         using var bounded = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 20_000 } }).Open(bytes);
         FluentActions.Invoking(() => Stamper.Find(bounded)).Should().Throw<PdfLimitExceededException>().WithMessage("*MaxContentCheckLength*");
+        var stamp = PdfExhibitStamp.CreateBuilder().Line("{piece}").InsertSeparators().Build();
+        FluentActions.Invoking(() => Stamper.Stamp(bounded, stamp, [new PdfPiece(PdfExhibitNumber.Create("1"))])).Should().Throw<PdfLimitExceededException>().WithMessage("*MaxContentCheckLength*");
+        bounded.Changes.Should().BeNull();
         FluentActions.Invoking(() => Stamper.Remove(bounded, First)).Should().Throw<PdfLimitExceededException>();
         FluentActions.Invoking(() => new PdfStamper(options => options.RefuseReplacement()).Stamp(bounded, Line("second"))).Should().Throw<PdfLimitExceededException>();
         bounded.Reader.CountsReloads.Should().BeFalse();

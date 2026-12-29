@@ -136,7 +136,7 @@ public sealed class MarkedResourcesTests
     }
 
     private static PageMarks Record(string had, string named) =>
-        new(null, Parsed(had), false, PageTransform.None, [new PageMarks.Mark((PdfMarkId)"first", PdfMarkDepth.Over, default, Parsed(named))]);
+        new(null, Parsed(had), false, PageTransform.None, [new PageMarks.Mark((PdfMarkId)"first", PdfMarkDepth.Over, default, Parsed(named), IsSeparator: false)]);
 
     private static readonly PdfDocument s_file = new PdfReader().Open(new TestPdfBuilder()
         .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")

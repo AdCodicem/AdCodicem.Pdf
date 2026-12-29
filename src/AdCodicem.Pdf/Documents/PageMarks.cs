@@ -17,8 +17,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// The record: <c>/Contents</c> and <c>/Resources</c>, the values the page had, the second being what the page inherited where
 /// <c>/Inherited</c> is true; <c>/Matrix</c> and <c>/Clip</c>, where its content goes (<see cref="PageTransform"/>); and <c>/Marks</c>, in the order they were
-/// put: each its <c>/Id</c>, none for what a caller drew, its <c>/Depth</c>, the stream that draws it (<c>/Part</c>), where in it, decoded (<c>/Span</c>: a position and a length), and the
-/// resources it names.
+/// put: each its <c>/Id</c>, none for what a caller drew, its <c>/Depth</c>, the stream that draws it (<c>/Part</c>), where in it, decoded (<c>/Span</c>: a position and a length), the
+/// resources it names, and <c>/Separator</c>, true where the page is a separator page the mark's call inserted.
 /// </para>
 /// </remarks>
 /// <param name="Contents">The page's own <c>/Contents</c>; null for none.</param>
@@ -47,6 +47,7 @@ internal sealed record PageMarks(PdfObject? Contents, PdfObject? Resources, bool
     private static readonly PdfName Under = PdfName.Get("Under");
     private static readonly PdfName Over = PdfName.Get("Over");
     private static readonly PdfName Span = PdfName.Get("Span");
+    private static readonly PdfName Separator = PdfName.Get("Separator");
 
     /// <summary>The entry of a stream's dictionary that says it is ours.</summary>
     public static PdfName Key { get; } = PdfName.Get("ADCP_Marks");
@@ -56,7 +57,8 @@ internal sealed record PageMarks(PdfObject? Contents, PdfObject? Resources, bool
     /// <param name="Depth">Whether it was asked over the page's content or under it.</param>
     /// <param name="Place">What draws it.</param>
     /// <param name="Resources">The resources it names, by category.</param>
-    internal sealed record Mark(PdfMarkId? Id, PdfMarkDepth Depth, Section Place, PdfDictionary Resources);
+    /// <param name="IsSeparator">Whether the page is a separator page, which the exhibit stamp the mark is inserted.</param>
+    internal sealed record Mark(PdfMarkId? Id, PdfMarkDepth Depth, Section Place, PdfDictionary Resources, bool IsSeparator);
 
     /// <summary>A part of one of the two streams, decoded.</summary>
     /// <param name="IsInPrefix">Whether it is the prefix, the suffix otherwise.</param>
@@ -157,13 +159,13 @@ internal sealed record PageMarks(PdfObject? Contents, PdfObject? Resources, bool
             return false;
         }
 
-        mark = new Mark(id, depth == Under ? PdfMarkDepth.Under : PdfMarkDepth.Over, new Section(part == Prefix, (int)start.Value, (int)length.Value), resources);
+        mark = new Mark(id, depth == Under ? PdfMarkDepth.Under : PdfMarkDepth.Over, new Section(part == Prefix, (int)start.Value, (int)length.Value), resources, written.GetRaw(Separator) is PdfBoolean { Value: true });
         return true;
     }
 
     private static PdfDictionary Written(Mark mark)
     {
-        var written = new PdfDictionary(5);
+        var written = new PdfDictionary(6);
 
         if (mark.Id is { } id)
         {
@@ -174,6 +176,12 @@ internal sealed record PageMarks(PdfObject? Contents, PdfObject? Resources, bool
         written.Set(PartKey, mark.Place.IsInPrefix ? Prefix : Suffix);
         written.Set(Span, new PdfArray([PdfInteger.Create(mark.Place.Start), PdfInteger.Create(mark.Place.Length)]));
         written.Set(PdfName.Resources, mark.Resources);
+
+        if (mark.IsSeparator)
+        {
+            written.Set(Separator, PdfBoolean.True);
+        }
+
         return written;
     }
 

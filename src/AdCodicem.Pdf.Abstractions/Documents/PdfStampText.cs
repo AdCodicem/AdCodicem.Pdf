@@ -29,6 +29,9 @@ public readonly partial struct PdfStampText : IValueObjectValidator<string>
     public static ValidationResult ValidateValue(in string value) =>
         StampTextParser.TryParse(value, out _, out var error) ? ValidationResult.Success : ValidationResult.InvalidFormat(error);
 
+    /// <summary>Writes <paramref name="literal"/> as a text that says it as it is, its braces twice.</summary>
+    internal static string Escape(string literal) => literal.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal);
+
     /// <summary>Reads the text's parts, in order: what is drawn as it is, and the fields, each with its position for a mark that cannot fill it to say where it stands.</summary>
     /// <returns>The parts; none for the default, which no mark takes.</returns>
     internal IReadOnlyList<StampTextPart> ReadParts()

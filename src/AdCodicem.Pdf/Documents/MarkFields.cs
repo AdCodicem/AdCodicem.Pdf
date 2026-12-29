@@ -28,9 +28,9 @@ internal sealed class MarkFields(PdfDocument document, List<PdfOperationEntry> e
         return parts.Any(static part => part is StampTextFieldPart) ? null : string.Concat(parts.Select(static part => ((StampTextLiteral)part).Text));
     }
 
-    /// <summary>Gives <paramref name="text"/> as page <paramref name="index"/> says it.</summary>
+    /// <summary>Gives <paramref name="text"/> as page <paramref name="index"/> says it, whose place in a piece <paramref name="piece"/> is.</summary>
     /// <exception cref="Diagnostics.PdfLimitExceededException">What the texts of the pages repeat passed the limit.</exception>
-    public string Fill(PdfStampText text, PdfPageIndex index)
+    public string Fill(PdfStampText text, PdfPageIndex index, PiecePlace? piece = null)
     {
         var filled = new StringBuilder();
 
@@ -39,7 +39,7 @@ internal sealed class MarkFields(PdfDocument document, List<PdfOperationEntry> e
             var said = part switch
             {
                 StampTextLiteral literal => literal.Text,
-                StampTextFieldPart field => ValueOf(field.Field, index),
+                StampTextFieldPart field => ValueOf(field.Field, index, piece),
             };
             _resources.WeighText(filled.Length, said.Length);
             _ = filled.Append(said);
@@ -48,7 +48,7 @@ internal sealed class MarkFields(PdfDocument document, List<PdfOperationEntry> e
         return filled.ToString();
     }
 
-    private string ValueOf(StampTextField field, PdfPageIndex index)
+    private string ValueOf(StampTextField field, PdfPageIndex index, PiecePlace? piece)
     {
         switch (field)
         {
@@ -70,8 +70,14 @@ internal sealed class MarkFields(PdfDocument document, List<PdfOperationEntry> e
                 return label;
             case StampTextField.Title:
                 return _title ??= ReadTitle();
+            case StampTextField.Piece when piece is { } place:
+                return place.Piece.Number.Value;
+            case StampTextField.PiecePage when piece is PiecePlace.Page own:
+                return own.Place.ToString(CultureInfo.InvariantCulture);
+            case StampTextField.PiecePages when piece is { } place:
+                return place.Count.ToString(CultureInfo.InvariantCulture);
             default:
-                throw new System.Diagnostics.UnreachableException("A mark that has no piece to name refuses its fields when it is built.");
+                throw new System.Diagnostics.UnreachableException("A mark that has no piece to name refuses its fields when it is built, and a separator the place of a page.");
         }
     }
 

@@ -19,16 +19,16 @@ internal static class MarkArtifact
 
     /// <summary>
     /// Gives what says what <paramref name="stamp"/> is, by where the reader sees it: a header at the top of the page, a footer at its bottom,
-    /// a watermark in its middle; at its sides, or as large as the page as a letterhead is, none of the subtypes PDF names. The edges it
-    /// stands by are named too.
+    /// a watermark in its middle, but for what an exhibit stamp puts there; at its sides, or as large as the page as a letterhead is, none of the
+    /// subtypes PDF names. The edges it stands by are named too.
     /// </summary>
     /// <param name="stamp">The stamp.</param>
     /// <param name="isFitted">Whether something in it is as large as the page.</param>
     /// <param name="version">The version written, ten times its value: one that has no subtype is given none.</param>
-    public static PdfDictionary Of(PdfStamp stamp, bool isFitted, int version)
+    public static PdfDictionary Of(StampLook stamp, bool isFitted, int version)
     {
         var (subtype, edges) = At(stamp.Place.Anchor);
-        return isFitted ? Of(null, [], version) : Of(subtype ?? (edges.Length == 0 ? "Watermark" : null), edges, version);
+        return isFitted ? Of(null, [], version) : Of(subtype ?? (edges.Length == 0 && !stamp.IsExhibit ? "Watermark" : null), edges, version);
     }
 
     /// <summary>

@@ -270,6 +270,8 @@ public sealed class StampDrawingTests
 
         public void Stamp(IPdfDocument document, PdfHeaderFooter headerFooter) => throw new NotSupportedException();
 
+        public IReadOnlyList<PdfStampedPiece> Stamp(IPdfDocument document, PdfExhibitStamp exhibit, IReadOnlyList<PdfPiece> pieces) => throw new NotSupportedException();
+
         public PdfBatesRange Number(IPdfDocument document, PdfBatesNumbering numbering, PdfBatesNumber first) => throw new NotSupportedException();
 
         public IReadOnlyList<PdfPlacedMark> Find(IPdfDocument document) => throw new NotSupportedException();

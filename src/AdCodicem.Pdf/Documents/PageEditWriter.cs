@@ -401,7 +401,7 @@ internal sealed class PageEditWriter : IDisposable
 
         if (found is PageMarkReader.Ours ours)
         {
-            marks.AddRange(Array.ConvertAll(ours.Marks.Marks, mark => new KeptMark(mark.Id, mark.Depth, ours.ContentOf(mark), mark.Resources)));
+            marks.AddRange(Array.ConvertAll(ours.Marks.Marks, mark => new KeptMark(mark.Id, mark.Depth, ours.ContentOf(mark), mark.Resources, mark.IsSeparator)));
         }
 
         foreach (var done in edit.InOrder())
@@ -453,7 +453,12 @@ internal sealed class PageEditWriter : IDisposable
                     _forms.LayoutOf(placed, FontsOf(placed.Fonts), JudgeOf(placed.Conformance)).Draw(drawing.Page, _fields, new PdfContentWriter(_buffer, scope))),
                 NewDrawing { Placed: var placed } => Draw(drawing, scope => MarkCanvas.Draw(placed, drawing.Page, FontsOf(placed.Fonts), _buffer, scope, JudgeOf(placed.Conformance))),
             };
-            drawing.Finish(i, new PageMarks.Mark(mark.Id, depth, new PageMarks.Section(isInPrefix, start, _buffer.Length - start), resources));
+            drawing.Finish(i, new PageMarks.Mark(mark.Id, depth, new PageMarks.Section(isInPrefix, start, _buffer.Length - start), resources, mark switch
+            {
+                KeptMark kept => kept.IsSeparator,
+                NewMark { Placed: var placed } => placed.Pieces.IsSeparator(drawing.Page.Id!.Value.Number),
+                NewDrawing => false,
+            }));
         }
     }
 
@@ -641,7 +646,8 @@ internal sealed class PageEditWriter : IDisposable
     /// <param name="Depth">Whether it was asked over the page's content or under it.</param>
     /// <param name="Content">What draws it.</param>
     /// <param name="Resources">What that names.</param>
-    private sealed record KeptMark(PdfMarkId? Id, PdfMarkDepth Depth, ReadOnlyMemory<byte> Content, PdfDictionary Resources) : DrawnMark(Id, Depth);
+    /// <param name="IsSeparator">Whether the page is a separator page the mark's call inserted.</param>
+    private sealed record KeptMark(PdfMarkId? Id, PdfMarkDepth Depth, ReadOnlyMemory<byte> Content, PdfDictionary Resources, bool IsSeparator) : DrawnMark(Id, Depth);
 
     /// <summary>One put on the page since.</summary>
     /// <param name="Placed">The mark.</param>

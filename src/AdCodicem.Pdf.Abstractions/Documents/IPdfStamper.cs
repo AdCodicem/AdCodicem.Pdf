@@ -5,7 +5,7 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// Puts marks on the pages of an existing document, around what they show already, which it leaves as it is (ADR 74): stamps, headers and
-/// footers, Bates numbers, or what the caller draws.
+/// footers, the stamps of a case file's pieces, Bates numbers, or what the caller draws.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -84,6 +84,52 @@ public interface IPdfStamper
     /// <exception cref="ObjectDisposedException">The document is closed.</exception>
     /// <remarks>Where it throws, no page was marked.</remarks>
     void Stamp(IPdfDocument document, PdfHeaderFooter headerFooter);
+
+    /// <summary>
+    /// Stamps the pieces of a case file, each with its number: a document that is one piece, or a volume whose pages are several. Separator pages are inserted at once,
+    /// where the stamp has any; the marks are written by the save.
+    /// </summary>
+    /// <param name="document">The document, opened by the library's own reader.</param>
+    /// <param name="exhibit">The stamp.</param>
+    /// <param name="pieces">The pieces the document holds, in any order. Pages of none are left as they are.</param>
+    /// <returns>Where each piece now is, in the order they were given: separator pages move the pages after them.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/>, <paramref name="exhibit"/> or <paramref name="pieces"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="document"/> is not one the library's reader opened; or <paramref name="pieces"/> holds null; or two pieces share a page, or one has none; or a piece's pages name a
+    /// label or a bookmark the document lacks.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">A piece's pages name one the document does not have.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A page is no object of its own, or separators cannot be inserted in the document's page tree or its page labels (<see cref="IPdfPageCollection.InsertBlank"/>),
+    /// which a repair of the document mends (<c>IPdfRepairer</c>); or a page of a piece was given a mark
+    /// under the same identifier (<see cref="PdfMark.Id"/>) since the document was opened, or has one in the file and <see cref="PdfStampOptions.ReplacesMarks"/> is false;
+    /// or the document is a revision's view, or is being read or saved.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Separators need new objects, and <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> stopped the search for the numbers the
+    /// file names, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says; or the pages name the same streams again and again, more than
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read for the marks they have.
+    /// </exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
+    /// <exception cref="PdfConformanceException">The stamp breaks the PDF/A or PDF/UA claim of the document, and <see cref="PdfStampOptions.Conformance"/> refuses it.</exception>
+    /// <exception cref="ObjectDisposedException">The document is closed.</exception>
+    /// <remarks>
+    /// <para>
+    /// Where it throws, no page was marked nor inserted. A page has the place in its piece it had at the call, wherever it is moved since. Bookmarks and links go to the pages they
+    /// went to. Where the document has page labels, a separator's goes on from that of the page before it, the first page's having none, and every other page keeps its own.
+    /// </para>
+    /// <para>
+    /// Stamping again a file stamped under the same identifier updates it. The pieces' pages have the new stamp in place of the old one, also those on which the new one says nothing.
+    /// A separator an earlier stamping left before a piece's first page says what the new stamp has it say, rather than having another inserted; it is no page of the piece, even
+    /// where the piece's pages name it. One the pieces' pages name elsewhere, as where
+    /// a piece now starts at another page, is cleared of what it said, and stays as a blank page that no piece counts. A stamp without separators leaves the one before a piece as it is, for
+    /// the caller to remove.
+    /// </para>
+    /// <para>
+    /// A separator is an artifact whole, as every mark is: it breaks no claim to PDF/A or PDF/UA, and assistive technology says nothing of the page.
+    /// </para>
+    /// </remarks>
+    IReadOnlyList<PdfStampedPiece> Stamp(IPdfDocument document, PdfExhibitStamp exhibit, IReadOnlyList<PdfPiece> pieces);
 
     /// <summary>Draws on a page whatever the caller draws, over what it shows already or under it.</summary>
     /// <remarks>

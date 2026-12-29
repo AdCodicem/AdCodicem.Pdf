@@ -4,7 +4,8 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// What an <see cref="IPdfStamper"/> puts on the pages of an existing document, around what they show already (ADR 74): a stamp
-/// (<see cref="PdfStamp"/>), or a header and a footer (<see cref="PdfHeaderFooter"/>). Immutable, and safe to share.
+/// (<see cref="PdfStamp"/>), a header and a footer (<see cref="PdfHeaderFooter"/>), the stamp of a case file's pieces
+/// (<see cref="PdfExhibitStamp"/>), or Bates numbers (<see cref="PdfBatesNumbering"/>). Immutable, and safe to share.
 /// </summary>
 public closed record PdfMark
 {
