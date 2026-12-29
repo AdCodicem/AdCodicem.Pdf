@@ -51,6 +51,8 @@ by git - and which the tests use when they are present.
                                                requirements.txt and requirements-weasyprint.txt
     python3 build_corpus.py --letterhead       rebuild only the letterhead a page is laid over (M09), with one test font and
                                                no other: needs Chromium, qpdf and requirements.txt
+    python3 build_corpus.py --geometry         rebuild only the cover with gradients and the turned pages with links,
+                                               markup and a form (M09): needs Chromium, qpdf and requirements.txt
     python3 build_corpus.py --images           rebuild only the image files (M07, corpus_images.py), from our own
                                                drawing and a committed scan, and record what Pillow reads in every
                                                committed image: needs libtiff's tiffcp and requirements.txt
@@ -369,6 +371,23 @@ def derive_with_uri_base(source: Path, target: Path) -> None:
     with pikepdf.open(source) as pdf:
         pdf.Root.URI = pikepdf.Dictionary(Base=pikepdf.String(EXHIBITS_BASE))
         pdf.save(target)
+
+
+def derive_turned_with_annotations(source: Path, target: Path) -> None:
+    """
+    Puts, after the pages of the report with its links, the page a reader marked with a note, its popup and a highlight, and the
+    page of the subscription form with its fields, then turns every page: by a quarter, a half and three quarters by turns.
+    """
+    import pikepdf
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    with pikepdf.open(source) as pdf, pikepdf.open(ROOT / TURNED_MARKUP) as markup, pikepdf.open(ROOT / TURNED_FORM) as form:
+        pdf.pages.extend(markup.pages)
+        pdf.add_pages_from(form)
+        for index, page in enumerate(pdf.pages):
+            page.rotate((90, 180, 270)[index % 3], relative=False)
+        pdf.save(target, deterministic_id=True)
 
 
 def derive_with_pikepdf_metadata(source: Path, target: Path) -> None:
@@ -2644,6 +2663,50 @@ def refresh_metadata() -> int:
     return 0
 
 
+# M09's: a page whose gradients are patterns of the page itself, and turned pages that hold links, markup and fields.
+GRADIENT_COVER = "documents/report/chromium-activity-report-cover-fr.pdf"
+TURNED_PAGES = "documents/report/qpdf-turned-annotated-pages-fr.pdf"
+TURNED_MARKUP = "vendor/opf-format-corpus/reader10-openoffice32-annotated-object-streams.pdf"
+TURNED_FORM = "documents/form/reportlab-subscription-form.pdf"
+
+
+def build_geometry_documents(versions: dict[str, str]) -> list[dict]:
+    """The two documents M09's changes of geometry are tested on, and the entry of each."""
+    cover = ROOT / GRADIENT_COVER
+    build_with_chromium(SOURCES / "activity-report-cover-fr.html", cover)
+    report = DOCUMENTS / "report" / "chromium-report-fr.pdf"
+    turned = ROOT / TURNED_PAGES
+    derive_turned_with_annotations(report, turned)
+    return [
+        make_entry(cover, title="Landscape cover of an activity report, its band and its gauges filled with gradients", useCase="report",
+                   producer=producer_versions()["chromium"], origin="generated", license="MIT (our own source)",
+                   features=["shading-pattern", "landscape"],
+                   expect={"pages": page_count(cover), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
+                           "textContains": ["Rapport d'activité 2026"]}),
+        make_entry(turned, title="Turned pages with internal links, a note and its popup, a highlight and the fields of a form", useCase="report",
+                   producer=versions["qpdf"], origin="derived",
+                   license="MIT (derived from our own documents, and from one under CC0 1.0 of the Open Preservation Foundation format-corpus)",
+                   derivedFrom=derivation(report, derive_turned_with_annotations),
+                   features=["rotated-pages", "internal-links", "text-annotation-with-popup", "highlight-annotation-quadpoints", "acroform",
+                             "widget-annotations"],
+                   expect={"pages": page_count(turned), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
+                           "textContains": ["Sommaire", "This is simple document", "Bulletin de souscription"]}),
+    ]
+
+
+def refresh_geometry() -> int:
+    """
+    Rebuilds the cover with gradients and the turned pages alone (`--geometry`), and replaces their entries where the manifest
+    holds them: nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    versions = dict(manifest.get("producers", {}))
+    built = build_geometry_documents(versions)
+    write_manifest(versions, replace_entries(
+        manifest["documents"], built, lambda entry: is_ours(entry) and entry["file"] in (GRADIENT_COVER, TURNED_PAGES)))
+    return 0
+
+
 IMAGE_FOLDER = "documents/scan/"
 IMAGE_FORMATS = {".jpg": "jpeg", ".png": "png", ".tif": "tiff", ".jp2": "jp2", ".jpx": "jp2", ".j2k": "jp2"}
 
@@ -2745,6 +2808,8 @@ def main() -> int:
         return refresh_typography()
     if "--letterhead" in sys.argv[1:]:
         return refresh_letterhead()
+    if "--geometry" in sys.argv[1:]:
+        return refresh_geometry()
     if "--images" in sys.argv[1:]:
         return refresh_images()
 
@@ -2913,6 +2978,7 @@ def main() -> int:
     entries.extend(build_piece_documents(versions))
     entries.extend(build_typography_documents(versions))
     entries.append(build_letterhead_document())
+    entries.extend(build_geometry_documents(versions))
 
     # Every other document comes last, untouched but for the referee's verdict: it cannot be regenerated,
     # only attributed.
