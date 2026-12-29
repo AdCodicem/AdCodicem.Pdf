@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-bates-1.json",
+  "title": "adpdf bates --json, version 1",
+  "description": "What 'adpdf bates IN... -o DIR --json' writes: the numbers each document was given, and its save. A number reads as prefix, then the number with zeros before it up to digits. A program ignores a member it does not know.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "prefix",
+    "digits",
+    "documents",
+    "next"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-bates-1.json"
+    },
+    "prefix": {
+      "description": "The text before each number; empty for none.",
+      "type": "string"
+    },
+    "digits": {
+      "description": "How many digits a number is written with at least.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 19
+    },
+    "documents": {
+      "description": "The documents, in the order numbered.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "input",
+          "output",
+          "pages",
+          "first",
+          "last",
+          "mode",
+          "version",
+          "bytesWritten",
+          "report",
+          "diagnostics"
+        ],
+        "properties": {
+          "input": {
+            "description": "The document, as the command line names it.",
+            "type": "string",
+            "minLength": 1
+          },
+          "output": {
+            "description": "The file written.",
+            "type": "string",
+            "minLength": 1
+          },
+          "pages": {
+            "description": "How many pages the document has, each numbered.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "first": {
+            "description": "The first page's number, or the one it would have had in a document without a page.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "last": {
+            "description": "The last page's number; null in a document without a page.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "mode": {
+            "description": "PdfSaveResult.Mode.",
+            "enum": [
+              "fullRewrite",
+              "incremental"
+            ]
+          },
+          "version": {
+            "description": "PdfSaveResult.Version: the version the file written declares.",
+            "type": "string",
+            "pattern": "^[12]\\.[0-9]$"
+          },
+          "bytesWritten": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "report": {
+            "description": "PdfSaveResult.Report's entries, in their order: what the changes clipped, copied or left.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "description": "A code of PdfOperationCode: a family, such as assembly or signature, a period and a kebab-case name.",
+                  "type": "string",
+                  "pattern": "^[a-z]+(-[a-z]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$"
+                },
+                "pageIndex": {
+                  "description": "The page the entry concerns, counted from 0.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "object": {
+                  "$ref": "#/$defs/objectId"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "diagnostics": {
+            "$ref": "#/$defs/diagnostics"
+          }
+        }
+      }
+    },
+    "next": {
+      "description": "The number after the last, where another set would go on.",
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "$defs": {
+    "objectId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "generation"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "information",
+              "repair",
+              "warning",
+              "conformanceLoss"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "description": "The byte offset in the file the diagnostic concerns.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

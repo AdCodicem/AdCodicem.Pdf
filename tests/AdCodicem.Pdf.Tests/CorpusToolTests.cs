@@ -22,6 +22,7 @@ public class CorpusToolTests
     private static readonly Lazy<JsonSchema> NormalizeSchema = new(() => LoadSchema("adpdf-normalize-1.json"));
     private static readonly Lazy<JsonSchema> ImposeSchema = new(() => LoadSchema("adpdf-impose-1.json"));
     internal static readonly Lazy<JsonSchema> StampSchema = new(() => LoadSchema("adpdf-stamp-1.json"));
+    internal static readonly Lazy<JsonSchema> BatesSchema = new(() => LoadSchema("adpdf-bates-1.json"));
     private static readonly Lazy<JsonSchema> FontsSchema = new(() => LoadSchema("adpdf-fonts-1.json"));
     private static readonly Lazy<JsonSchema> ImagesSchema = new(() => LoadSchema("adpdf-images-1.json"));
     private static readonly Lazy<JsonSchema> OutlineSchema = new(() => LoadSchema("adpdf-outline-1.json"));
@@ -473,6 +474,45 @@ public class CorpusToolTests
         json.RootElement.GetProperty("marked").GetInt32().Should().Be(document.Pages.Count, file);
         using var expected = JsonDocument.Parse(result.Report.ToJson());
         ToolRun.Compact(json.RootElement.GetProperty("report")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("entries")), file);
+    }
+
+    [Theory]
+    [MemberData(nameof(WritableDocuments))]
+    public void Bates_writes_what_the_api_writes_of_every_document(string file)
+    {
+        // Two documents, so that each is numbered after another: the same bytes and the same numbers, or the same refusal and no file.
+        using var directory = new TempDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var input = Corpus.PathOf(file);
+        var first = ToolRun.WriteFile(directory, ToolStampTests.ThreePages(), "first of the set");
+        var output = Path.Combine(directory.Path, "out");
+
+        var run = ToolRun.Of("bates", first, input, "-o", output, "--prefix", "É-", "--digits", "5", "--labels", "--remove-broken-claims", "--allow-invalidating-signatures", "--json");
+
+        using var document = new PdfReader().Open(input, cancellationToken: token);
+        var written = new MemoryStream();
+        PdfBatesRange range;
+        PdfSaveResult result;
+
+        try
+        {
+            range = new PdfStamper(options => options.RemoveBrokenClaims()).Number(document, PdfBatesNumbering.CreateBuilder().Prefixed("É-").PaddedTo(5).MirrorInPageLabels().Build(), (PdfBatesNumber)4);
+            result = document.Save(written, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: token);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or PdfException)
+        {
+            run.ExitCode.Should().Be(exception is PdfConformanceException ? ToolExitCode.Refused : ToolExitCode.Unreadable, $"{file}: {exception.Message}");
+            Directory.Exists(output).Should().BeFalse(file);
+            return;
+        }
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {run.Error}");
+        File.ReadAllBytes(Path.Combine(output, Path.GetFileName(file))).AsSpan().SequenceEqual(written.ToArray()).Should().BeTrue($"{file}: the tool writes what the stamper and the save write");
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(BatesSchema.Value, json, file);
+        json.RootElement.GetProperty("next").GetInt64().Should().Be(range.Next.Value, file);
+        using var expected = JsonDocument.Parse(result.Report.ToJson());
+        ToolRun.Compact(json.RootElement.GetProperty("documents")[1].GetProperty("report")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("entries")), file);
     }
 
     [Fact]

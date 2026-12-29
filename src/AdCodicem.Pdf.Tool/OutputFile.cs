@@ -40,11 +40,13 @@ internal abstract class OutputFile(string output) : IDisposable
     /// <exception cref="ToolOutputException">What is there cannot be opened to be written.</exception>
     public static OutputFile For(string output, ToolArguments arguments, ToolConsole console, params ReadOnlySpan<string> inputs)
     {
-        if (Streamed(output, console) is { } streamed)
-        {
-            return streamed;
-        }
+        return Streamed(output, console) is { } streamed ? streamed : Placed(output, arguments, inputs);
+    }
 
+    /// <summary>Places <paramref name="output"/>, a file whatever is there, as <see cref="For"/> does.</summary>
+    /// <exception cref="ToolUsageException"><paramref name="output"/> names a folder, or a file it may not replace.</exception>
+    public static ReplacedOutput Placed(string output, ToolArguments arguments, params ReadOnlySpan<string> inputs)
+    {
         ReplacedOutput.RefuseFolder(output);
         var overwrite = arguments.Has(Overwrite.Name);
 
@@ -172,10 +174,11 @@ internal abstract class OutputFile(string output) : IDisposable
     /// Whether <paramref name="first"/> and <paramref name="second"/> name the same file, as their full paths say once every link
     /// in them, of a folder or of the file, is followed.
     /// </summary>
-    internal static bool SameFile(string first, string second) => string.Equals(
-        Followed(first),
-        Followed(second),
-        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    internal static bool SameFile(string first, string second) => PathComparer.Equals(Followed(first), Followed(second));
+
+    /// <summary>Compares two paths as the system's own file systems do by default.</summary>
+    internal static StringComparer PathComparer { get; } =
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     /// <summary>
     /// Whether <paramref name="path"/> may be a pipe or a device: it is there and tells no length, as they do and an empty file
