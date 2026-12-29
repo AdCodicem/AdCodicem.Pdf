@@ -92,6 +92,10 @@ internal sealed class FaceText : SimpleText
         _encoding = encoding;
     }
 
+    /// <inheritdoc/>
+    protected override bool TryAddMissing(MissingCharacters missing, ReadOnlySpan<char> characters) =>
+        missing.TryAddLacking(characters, this, static (text, codePoint) => text._resolver!.AsksForOneWith(codePoint) || text._fonts!.Covers(codePoint));
+
     /// <summary>Gives how wide what starts at <paramref name="at"/> is, in thousandths of the size, and how many characters it is; null where no face has them.</summary>
     public double? WidthAt(int at, out int length)
     {
@@ -296,20 +300,9 @@ internal sealed class FaceText : SimpleText
     /// <summary>Counts the characters a style's own fonts lack: of a letter and its accent, the one of them they do.</summary>
     private void AddFallback(EmbeddedFace face, ReadOnlySpan<char> characters)
     {
-        var isLacking = false;
-
-        for (var at = 0; at < characters.Length;)
-        {
-            var codePoint = UnicodeText.CodePointAt(characters, at, out var length);
-
-            if (!(_encoding is { } encoding ? codePoint <= char.MaxValue && encoding.TryEncode((char)codePoint, out _) : _resolver!.AsksForOneWith(codePoint)))
-            {
-                face.Fallback.Add(characters.Slice(at, length));
-                isLacking = true;
-            }
-
-            at += length;
-        }
+        var isLacking = _encoding is { } encoding
+            ? face.Fallback.TryAddLacking(characters, encoding, StandardText.Has)
+            : face.Fallback.TryAddLacking(characters, _resolver!, static (resolver, codePoint) => resolver.AsksForOneWith(codePoint));
 
         // They have each, but no one of them has all.
         if (!isLacking)
@@ -396,7 +389,7 @@ internal sealed class FaceText : SimpleText
     /// </summary>
     private void DrawBox(PdfContentWriter content, GeneratedDocument document, EmbeddedFace face, Item item, ReadOnlySpan<char> characters, double x, double y)
     {
-        face.Missing.Add(Text.Span.Slice(item.Start, item.Length));
+        face.Missing.AddLacking(Text.Span.Slice(item.Start, item.Length), item.Font.Face.Coverage);
         BeginActualText(content, characters);
         DrawBox(content, item.Width, x, y);
         var measures = _fonts!.MeasuresOf(item.Font);

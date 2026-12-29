@@ -200,7 +200,7 @@ internal sealed class GlyphRunText
 
         if (isMissing)
         {
-            _face.Missing.Add(text);
+            _face.Missing.AddLacking(text, _face.Face.Coverage);
         }
     }
 
@@ -231,7 +231,7 @@ internal sealed class GlyphRunText
                     next++;
                 }
 
-                missing.Add(TextOf(run, first, next));
+                missing.AddLacking(TextOf(run, first, next), run.Face.Coverage);
                 last = cluster;
             }
         }
