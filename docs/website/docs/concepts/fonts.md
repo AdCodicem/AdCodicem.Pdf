@@ -37,8 +37,8 @@ does. The fonts are those the application gives an [`IPdfFontRegistry`](../refer
 no other: a registry that read the machine's would draw one document on a desktop and another in a container.
 [Register fonts](../guides/registering-fonts.md) builds one.
 
-The registry says which font draws what, and how wide a text is. A generator given one embeds the fonts it draws with, each cut down to the
-glyphs shown.
+The registry says which font draws what, and how wide a text is. A generator given one embeds the fonts it draws with, each [cut down to the
+glyphs shown](#what-a-document-embeds-of-a-font) where its license allows it.
 
 ### The nearest face
 
@@ -78,6 +78,17 @@ on for a letter: only a style that names it gets them.
 
 A font states whether it may be embedded. That is a license, not a lock: the file can be read either way. The registry leaves out one that
 says it may not, unless the application says it has the right.
+One that forbids a subset is embedded whole, under its own name.
+
+## What a document embeds of a font
+
+A font holds thousands of glyphs, and a letter uses sixty. The library embeds a *subset*: the glyphs the document draws, those they are
+made of, and the box a font has for a missing character. Its name starts with six letters that differ from one subset to another, as in
+`KQZTFB+NotoSans`, so that no reader takes one for the other. A TrueType subset of few glyphs has blank ones up to ten, without which some
+readers execute the font's instructions badly.
+
+A glyph has a number in the subset for each text it stands for. Fonts draw a Latin `A` and a Greek `Α` with the same glyph: numbered twice,
+each is copied and searched as the letter it was.
 
 ## From a character to a glyph
 

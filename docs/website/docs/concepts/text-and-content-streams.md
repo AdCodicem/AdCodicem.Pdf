@@ -84,15 +84,30 @@ number, a letter — rather than for typography: one character is one glyph, in 
 ligatures. What it makes sure of is that a reader finds the text again:
 
 - **Every space is drawn.** A gap would look the same, and an extractor would have to guess whether it is a space. The narrow
-  no-break space French sets before a colon is drawn as a space of its own width and says which character it is, in an
-  `/ActualText`, which extractors read in place of what is shown.
-- **A character the font lacks is a box**, never nothing and never another letter. The box says which character it stands for in the
+  no-break space French sets before a colon is drawn as a space of its own width and says which character it is: in the font
+  embedded, or, with a standard font, in an `/ActualText`, which extractors read in place of what is shown.
+- **A character no font has is a box**, never nothing and never another letter. One the font lacks is looked for in the
+  [others registered](fonts.md#a-font-for-each-character) first. The box says which character it stands for in the
   same way, so that a search still finds it, and the report of the document lists what was missing.
 - **What shows nothing is not drawn**: a soft hyphen, a joiner or a direction mark leaves no trace, for nothing here breaks a word or
   shapes a script.
 
-An accent written as a character of its own is drawn with its letter where the font has the two as one, as `é` is. Scripts whose
+An accent written as a character of its own is drawn with its letter where the font has the two as one, as `é` is, and over it otherwise. Scripts whose
 letters change with their neighbors, or that run from right to left, need a shaper, which this path is not.
 
 A text drawn leaves the graphics state as it found it. It keeps the transformation, the clipping and the opacity the caller set
 around it, since those place it, and sets everything else its style says.
+
+## Glyphs a shaper placed
+
+A shaper, as HarfBuzz is, takes a text and a font and gives glyphs: which ones, in what order, how far each moves the pen and how far
+it is drawn from it. A [`PdfGlyphRun`](../reference/api/AdCodicem.Pdf.Content.PdfGlyphRun.md) holds that answer with the text it was made from, and
+`DrawGlyphs` draws it as it is. The library changes nothing of it, and shapes nothing itself.
+
+The text stays with the glyphs because a PDF needs both. A ligature is one glyph for several characters, and an accent placed by the
+shaper is two glyphs for one: each glyph says which characters it comes from, its *cluster*. Where one glyph stands for the cluster, the
+font says what it means; where several do, the page says it, in an `/ActualText`. Either way a reader who searches or copies finds
+the text that was given, but for a [ligature of Arabic](../guides/generating-a-document.md#draw-a-text-your-shaper-shaped), whose letters many readers turn round.
+
+The library declares the widths of a font in whole thousandths of its size, which not every font's are. What the rounding leaves is carried from a glyph
+to the next, so that a line ends where the shaper put its end.

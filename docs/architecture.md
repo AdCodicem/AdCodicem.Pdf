@@ -286,6 +286,16 @@ identifiers → Identity-H encoding → an embedded subset. The core does no sha
 glyphs and handles metrics, subsetting, embedding, and the `ToUnicode` table without which text is neither
 copyable nor accessible.
 
+- **Which face draws what** is the registry's answer (`FontResolver`): each cluster of a text, the character a reader sees, comes whole from
+  one face.
+- **A glyph is numbered with its text.** `FontSubsetter` gives a glyph a number for each text it stands for, in the order they are first
+  drawn, and copies its outline under each: one code has one text in `ToUnicode`, where one glyph may draw two characters. The number is
+  the code and the CID, so that a page can be written before the font is.
+- **What a code cannot say, the page does**, in an `/ActualText`: several glyphs for one character, or a glyph for which no number is left.
+- **A face is one font for the whole document**, a `Type0` with its widths, `ToUnicode` and, for PDF/A-1, `CIDSet`, written when the document
+  is finished, when every glyph drawn is known. The font file stays open until then, and a document holds its programs, whatever the
+  number of its pages (`GenerationMemoryTests`).
+
 ## 4. The HTML engine, `AdCodicem.Pdf.Html`
 
 ```
