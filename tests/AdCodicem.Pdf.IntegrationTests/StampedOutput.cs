@@ -128,6 +128,57 @@ internal static class StampedOutput
         return (path, UnverifiedOf(result));
     }
 
+    /// <summary>
+    /// Documents with marks another program put: Acrobat's watermark in a layer, Word's pagination artifacts; pages shown turned, and one whose
+    /// content leaves the page flipped.
+    /// </summary>
+    public static TheoryData<string> DocumentsToUpdate =>
+    [
+        "vendor/uk-ogl/pdfmaker21-ozev-sample-invoice.pdf",
+        "documents/invoice/word-invoice-fr.pdf",
+        "documents/invoice/chromium-invoice-fr.pdf",
+        "vendor/opf-format-corpus/pdfmaker7-powerpoint-va-cancer-database-course.pdf",
+        "vendor/opf-format-corpus/distiller4-congress-hr1904-enrolled-bill.pdf",
+    ];
+
+    /// <summary>
+    /// Stamps every page of <paramref name="file"/> with <see cref="Said"/> and with a drawing under the page, saves it, then opens the file saved and has
+    /// the line say <paramref name="other"/>, or, where that is null, both marks removed.
+    /// </summary>
+    /// <returns>The path of the second file written.</returns>
+    public static string WriteUpdated(RefereeOutput output, string file, string prefix, string? other, PdfSaveMode mode)
+    {
+        var stamper = new PdfStamper();
+        var options = new PdfSaveOptions { Mode = mode, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures };
+        using var first = new MemoryStream();
+
+        using (var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file)))
+        {
+            stamper.Stamp(document, PdfStamp.CreateBuilder().Line(Said).Build());
+            stamper.Stamp(document, PdfStamp.CreateBuilder().KnownAs("under").Under().AtTopLeft()
+                .Drawing(40, 40, static canvas => canvas.Content.SetFillColor(new PdfRgbColor(1, 0, 1)).Rectangle(0, 0, 40, 40).Fill()).Build());
+            _ = document.Save(first, options);
+        }
+
+        using var stamped = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(first.ToArray());
+
+        if (other is null)
+        {
+            foreach (var mark in stamper.Find(stamped))
+            {
+                stamper.Remove(stamped, mark.Id).Should().Be(stamped.Pages.Count);
+            }
+        }
+        else
+        {
+            stamper.Stamp(stamped, PdfStamp.CreateBuilder().Line(other).Build());
+        }
+
+        var path = output.PathOf($"{prefix}-{mode}-{file.Replace('/', '_')}");
+        _ = stamped.Save(path, options);
+        return path;
+    }
+
     private static HashSet<int> UnverifiedOf(PdfSaveResult result) =>
         [.. result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.ContentUnverified).Select(entry => entry.PageIndex!.Value.Value)];
 

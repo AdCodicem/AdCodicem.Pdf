@@ -61,6 +61,51 @@ public class PopplerStampRefereeTests(RefereeContainer referee, RefereeOutput ou
         }
     }
 
+    public static TheoryData<string> DocumentsToUpdate => StampedOutput.DocumentsToUpdate;
+
+    [Theory]
+    [MemberData(nameof(DocumentsToUpdate))]
+    public async Task A_stamp_put_again_is_said_once_with_its_new_words(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        foreach (var mode in new[] { PdfSaveMode.FullRewrite, PdfSaveMode.Incremental })
+        {
+            var path = StampedOutput.WriteUpdated(output, file, "stamp-again", "CHANGED 43", mode);
+            var pages = await WordsAsync(path);
+            pages.Should().NotBeNull().And.AllSatisfy(words =>
+            {
+                words.Should().NotContain("MARKED");
+                words.Where(word => word == "CHANGED").Should().ContainSingle();
+            }, $"{file}, {mode}");
+            (await CheckAsync(path)).Rank.Should().BeLessThanOrEqualTo((await CheckAsync(file)).Rank);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(DocumentsToUpdate))]
+    public async Task A_document_whose_marks_were_removed_says_and_shows_what_it_did(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var before = (await WordsAsync(file))!;
+        var shown = await ShownAsync(file, $"original-{file.Replace('/', '_')}");
+
+        foreach (var mode in new[] { PdfSaveMode.FullRewrite, PdfSaveMode.Incremental })
+        {
+            var path = StampedOutput.WriteUpdated(output, file, "stamp-removed", other: null, mode);
+            (await WordsAsync(path)).Should().BeEquivalentTo(before, options => options.WithStrictOrdering(), $"{file}, {mode}");
+            (await ShownAsync(path, Path.GetFileNameWithoutExtension(path))).AsSpan().SequenceEqual(shown).Should().BeTrue($"poppler draws the first page of {file} as it did, {mode}");
+            (await CheckAsync(path)).Rank.Should().BeLessThanOrEqualTo((await CheckAsync(file)).Rank);
+        }
+
+        async Task<byte[]> ShownAsync(string path, string name)
+        {
+            var (exitCode, _, stderr) = await referee.RunAsync("pdftoppm", "-r", "36", "-singlefile", "-f", "1", "-l", "1", referee.Map(path), $"{RefereeOutput.MountPoint}/{name}");
+            exitCode.Should().Be(0, stderr);
+            return await File.ReadAllBytesAsync(output.PathOf($"{name}.ppm"), TestContext.Current.CancellationToken);
+        }
+    }
+
     public static TheoryData<string> DamagedDocuments => StampedOutput.DamagedDocuments;
 
     [Theory]
