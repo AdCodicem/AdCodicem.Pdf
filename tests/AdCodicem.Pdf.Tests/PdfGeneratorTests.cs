@@ -4,6 +4,7 @@ using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
 
@@ -12,6 +13,17 @@ namespace AdCodicem.Pdf.Tests;
 /// <summary>A document generated page by page (ADR 72): its structure, what it says of itself, its refusals, and what it holds in memory.</summary>
 public class PdfGeneratorTests
 {
+    private static readonly PdfDocumentInformation Described = PdfDocumentInformation.CreateBuilder()
+        .Titled("Été & <co>")
+        .WrittenBy("A; B")
+        .About("Accounts")
+        .IndexedUnder("due, owed")
+        .CreatedWith("Word")
+        .ProducedBy("AdCodicem")
+        .CreatedOn(new DateTimeOffset(2026, 12, 29, 8, 30, 0, TimeSpan.FromHours(1)))
+        .ModifiedOn(new DateTimeOffset(2026, 12, 29, 9, 0, 0, TimeSpan.Zero))
+        .Build();
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Theory]
@@ -308,6 +320,54 @@ public class PdfGeneratorTests
         using var read = new PdfReader().Open(GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4), options).File);
 
         read.Trailer.ContainsKey(PdfName.Info).Should().BeFalse();
+        read.Catalog!.ContainsKey(PdfName.Metadata).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// XMP leads in 2.0, which keeps the two dates of the dictionary alone, and is in step with it in 1.7 (ADR 40): a save of the same
+    /// version finds nothing to bring in step or to move, and our own validation nothing to say.
+    /// </summary>
+    [Theory]
+    [InlineData(PdfOutputVersion.Pdf17, true, "Title Author Subject Keywords Creator Producer CreationDate ModDate")]
+    [InlineData(PdfOutputVersion.Pdf17, false, "Title Author Subject Keywords Creator Producer CreationDate ModDate")]
+    [InlineData(PdfOutputVersion.Pdf20, true, "CreationDate ModDate")]
+    [InlineData(PdfOutputVersion.Pdf20, false, "CreationDate ModDate")]
+    public async Task What_a_document_says_of_itself_is_in_xmp_and_as_its_version_has_it_in_the_dictionary(PdfOutputVersion version, bool compress, string kept)
+    {
+        var options = new PdfGenerationOptions { Version = version, Compress = compress, Information = Described };
+
+        var (file, report) = GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4), options);
+
+        report.Diagnostics.Should().BeEmpty();
+        using var read = new PdfReader().Open(file);
+        read.Trailer.GetDictionary(PdfName.Info)!.Select(entry => entry.Key.Value).Should().Equal(kept.Split(' '));
+        var metadata = read.Catalog!.Get(PdfName.Metadata).Should().BeOfType<PdfStream>().Subject;
+        metadata.Dictionary.ContainsKey(PdfName.Filter).Should().BeFalse("a reader that knows no PDF finds the packet by its text");
+        var packet = XmpPacketReader.Read(metadata.Data.GetBytes().Span, out _);
+        XmpPropertyInfo.All.Select(property => packet!.ValueOf(property.Property)).Should().Equal(
+            "Été & <co>", "A; B", "Accounts", "due, owed", "Word", "AdCodicem", null, "2026-12-29T08:30:00+01:00", "2026-12-29T09:00:00Z");
+        read.Save(new MemoryStream(), new PdfSaveOptions(), cancellationToken: Token).Diagnostics.Should().BeEmpty();
+        new PdfValidator().Validate(read, cancellationToken: Token).Findings.Should().BeEmpty();
+
+        using var asynchronous = new MemoryStream();
+        var document = new PdfGenerator(options).Begin(asynchronous);
+        await document.AddPageAsync(PdfPageSize.A4, Token);
+        await document.FinishAsync(cancellationToken: Token);
+        asynchronous.ToArray().Should().Equal(file);
+    }
+
+    /// <summary>What says nothing is in no packet: an empty text is kept in the dictionary of a 1.7 document alone.</summary>
+    [Theory]
+    [InlineData(PdfOutputVersion.Pdf17, true)]
+    [InlineData(PdfOutputVersion.Pdf20, false)]
+    public void An_empty_title_makes_no_packet(PdfOutputVersion version, bool kept)
+    {
+        var options = new PdfGenerationOptions { Version = version, Information = new PdfDocumentInformation { Title = string.Empty } };
+
+        using var read = new PdfReader().Open(GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4), options).File);
+
+        read.Trailer.ContainsKey(PdfName.Info).Should().Be(kept);
+        read.Catalog!.ContainsKey(PdfName.Metadata).Should().BeFalse();
     }
 
     [Fact]

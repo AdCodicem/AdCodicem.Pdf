@@ -19,8 +19,9 @@ public sealed record PdfGenerationOptions
     }
 
     /// <summary>
-    /// Gets what the documents say of themselves, or null, the default, for nothing. No date is the clock's: a document has those given
-    /// here.
+    /// Gets what the documents say of themselves, or null, the default, for nothing. It is written as XMP metadata and, in PDF 1.7, in the
+    /// document information dictionary as well, of which PDF 2.0 keeps the two dates alone. No date is the clock's: a document has those
+    /// given here.
     /// </summary>
     public PdfDocumentInformation? Information { get; init; }
 

@@ -198,6 +198,19 @@ internal static class MetadataPlanner
     }
 
     /// <summary>
+    /// Gives the two forms of the metadata of a new document (ADR 40), settled as those of a file whose <c>/Info</c> held
+    /// <paramref name="information"/> are: both in 1.7, the packet and the two dates of the dictionary in 2.0. Each is null where nothing is
+    /// left for it. Nothing is reported, as nothing is moved: no file held the entries PDF 2.0 deprecates.
+    /// </summary>
+    public static (PdfDictionary? Info, PdfStream? Packet) New(PdfDocumentInformation information, bool pdf20)
+    {
+        var info = Info(information);
+        var settled = Settle(pdf20, info, fileInfo: null, infoTouched: false, packet: null, filePacket: null, xmpTouched: false, new PdfDiagnostics());
+        var written = settled.InfoReplaced ? settled.Info : info;
+        return (written is { Count: > 0 } ? written : null, settled.EditsPacket ? Written(XmpPacketWriter.Create(settled.Added)) : null);
+    }
+
+    /// <summary>
     /// Settles the nine entries for a document made of parts (M06; #1037), as <see cref="Plan"/> settles them for a full
     /// rewrite: the base part's <c>/Info</c> and packet stand for the file's, <paramref name="info"/> for the dictionary the
     /// caller set, <paramref name="packet"/> for the packet they set, reporting into <paramref name="diagnostics"/>. The
