@@ -871,7 +871,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// <summary>
     /// A font program is longer than <see cref="Documents.PdfReaderLimits.MaxFontLength"/>: its tables are read as far as the bound,
     /// and those past it as if they were empty; a face whose first twelve bytes are not within it is refused, and so is a web font, WOFF 1.0 or 2.0,
-    /// that is longer or decodes to more. Or a subset of it would write more than that of glyphs composed of others, or repeated for other texts,
+    /// that is longer or decodes to more. A font registry leaves out a face for which the bound cuts what its glyphs are placed and measured by, what
+    /// says whether it may be embedded, or all of its outlines, for another font to draw the text. Or a subset of it would write more than that of glyphs composed of others, or repeated for other texts,
     /// besides what it copies: the others are drawn empty. Warning, with no position, once of each for each time the program is opened.
     /// </summary>
     [KnownValue]

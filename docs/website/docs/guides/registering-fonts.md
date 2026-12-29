@@ -23,6 +23,9 @@ var fonts = new PdfFontRegistry(options => options
 face is registered. Each font says its own family, weight, width and slope. A file that holds no font the library draws, one of bitmaps
 among them, throws a `PdfFontFormatException`.
 
+A font file longer than [`MaxFontLength`](../reference/reader-limits.md), 64 MB, is read as far as that. Where a face cannot be used so, the registry
+leaves it out and says it in its `Diagnostics`: give your font more room with `Limit(limits => limits.CapFontLength(…))`.
+
 Build the registry once and keep it: it reads every file as it is built, and serves any number of threads afterward. Leave the files
 where they are: the library reads them again when it measures or draws with them.
 

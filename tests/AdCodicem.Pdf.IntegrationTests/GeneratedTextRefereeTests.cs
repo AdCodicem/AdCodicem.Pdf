@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
@@ -44,6 +45,38 @@ public class GeneratedTextRefereeTests(RefereeContainer referee, RefereeOutput o
         var (exitCode, mupdf, errors) = await referee.RunAsync("mutool", "draw", "-F", "txt", referee.Map(path));
         exitCode.Should().Be(0, errors);
         Lines(mupdf).Should().Equal([.. drawn, "✓ ✔ ✗"]);
+    }
+
+    [Fact]
+    public async Task A_text_whose_font_the_length_limit_cuts_is_extracted_from_the_font_that_draws_it_instead()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        const string Client = "Client: Иванов Сергей";
+        var path = output.PathOf("generated-font-past-limit.pdf");
+        await File.WriteAllBytesAsync(path, GenerateWithCutFont(Client), TestContext.Current.CancellationToken);
+
+        var (poppler, repairs) = await new PopplerReferee(referee).TextAsync(path);
+        repairs.Should().BeEmpty();
+        Lines(poppler!).Should().Equal(Client);
+        var (exitCode, mupdf, errors) = await referee.RunAsync("mutool", "draw", "-F", "txt", referee.Map(path));
+        exitCode.Should().Be(0, errors);
+        Lines(mupdf).Should().Equal(Client);
+    }
+
+    /// <summary>Draws a text with a font whose advances lie past the limit, registered before one that is whole.</summary>
+    private static byte[] GenerateWithCutFont(string text)
+    {
+        var whole = TestFonts.Read(TestFonts.NotoSans);
+        var cut = (byte[])[.. whole, .. new byte[4]];
+        var hmtx = cut.AsSpan(cut.AsSpan().IndexOf("hmtx"u8), 16);
+        cut = [.. cut, .. cut.AsSpan((int)BinaryPrimitives.ReadUInt32BigEndian(hmtx[8..]), (int)BinaryPrimitives.ReadUInt32BigEndian(hmtx[12..]))];
+        BinaryPrimitives.WriteInt32BigEndian(cut.AsSpan(cut.AsSpan().IndexOf("hmtx"u8) + 8), whole.Length + 4);
+        var fonts = new PdfFontRegistry(options => options.AddFont(cut).AddFont(whole).Limit(limits => limits.CapFontLength(whole.Length)));
+        using var file = new MemoryStream();
+        var document = new PdfGenerator(PdfGenerationOptions.Default, fonts).Begin(file);
+        document.AddPage(PdfPageSize.A4).DrawText(text, 72, 700, PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)"Noto Sans").OfSize(12).Build());
+        _ = document.Finish();
+        return file.ToArray();
     }
 
     [Fact]
