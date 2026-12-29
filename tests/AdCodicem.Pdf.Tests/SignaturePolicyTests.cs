@@ -264,6 +264,7 @@ public sealed class SignaturePolicyTests
 
     [Theory]
     [InlineData("marks", true)]
+    [InlineData("a drawing", true)]
     [InlineData("geometry", true)]
     [InlineData("turned", true)]
     [InlineData("information", false)]
@@ -275,6 +276,25 @@ public sealed class SignaturePolicyTests
             Changes[kind].Change(document);
 
             Save(document, options).Result.Report.Entries.Count(entry => entry.Code == PdfOperationCode.XfaPlaceholderChanged).Should().Be(reported ? 1 : 0);
+        }
+    }
+
+    [Fact]
+    public void A_page_of_a_signed_document_is_drawn_without_its_signature_whatever_the_policy()
+    {
+        using var signed = new PdfReader().Open(SignedHistory.Signed());
+
+        foreach (var options in (PdfSaveOptions[])[Update, Refusing, Refusing with { Mode = PdfSaveMode.FullRewrite }])
+        {
+            using var document = new PdfReader().Open(ImposedDocument.Of(1));
+            new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().Page(signed).Build());
+
+            var (result, bytes) = Save(document, options);
+
+            result.Report.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.ChangedAfterSignature);
+            result.Diagnostics.Contains(PdfDiagnosticCode.WriteSignatureInvalidated).Should().BeFalse();
+            using var saved = new PdfReader().Open(bytes);
+            saved.GetSignatures().Should().BeEmpty();
         }
     }
 
