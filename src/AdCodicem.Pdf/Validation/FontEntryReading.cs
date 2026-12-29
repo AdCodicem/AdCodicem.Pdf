@@ -4,8 +4,8 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Validation;
 
 /// <summary>
-/// Reads the fonts of a census again, in its order. The census gives the fonts a holder writes one after another: the
-/// holder's <c>/Font</c> is read once for all of them, and kept until the next holder's, one at a time (#168).
+/// Reads the fonts of a census again, in its order. The census gives the fonts of one <c>/Font</c> one after another: it is
+/// read once for all of them, and kept until the next one, one at a time (#168).
 /// </summary>
 internal struct FontEntryReading(PdfFileReader reader)
 {
@@ -27,7 +27,7 @@ internal struct FontEntryReading(PdfFileReader reader)
 
         if (entry.Holder != _holder || entry.Kind != _kind)
         {
-            var holder = FontCensus.Load(reader, entry.Holder);
+            var holder = reader.GetIndexedObject(entry.Holder);
             _fonts = entry.Kind switch
             {
                 FontHolder.FontDictionary => holder.AsDictionary(),
