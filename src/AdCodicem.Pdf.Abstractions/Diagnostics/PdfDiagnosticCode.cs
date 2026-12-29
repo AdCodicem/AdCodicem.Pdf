@@ -956,7 +956,7 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A save invalidated one of the document's signatures, as the caller allowed
-    /// (<see cref="Documents.PdfSaveOptions.AllowInvalidatingSignatures"/>) (ADR 60). A full rewrite rewrites the bytes the
+    /// (<see cref="Documents.PdfSignaturePolicy.AllowInvalidatingSignatures"/>) (ADR 60). A full rewrite rewrites the bytes the
     /// signature covers: the message names where it stands — the signature field's object, or the catalog's <c>/Perms</c>
     /// entry for one no field holds —, reported once for each signature. An incremental update made a change the signature's
     /// DocMDP permission or field lock forbids, by the classifier of <see cref="Documents.IPdfDocument.ClassifyChanges"/>, and

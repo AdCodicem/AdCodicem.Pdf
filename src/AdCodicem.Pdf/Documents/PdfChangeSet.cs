@@ -82,6 +82,9 @@ internal sealed class PdfChangeSet
     /// </summary>
     public bool PagesMoved { get; private set; }
 
+    /// <summary>Gets what the edits made of the document's pages: what a save says of a signed document.</summary>
+    public PageChanges PageChanges { get; private set; }
+
     /// <summary>Gets a value indicating whether the trailer's <c>/Info</c> was set or removed (<see cref="PdfDocument.SetInfo"/>, <see cref="PdfDocument.RemoveInfo"/>).</summary>
     public bool InfoChanged { get; private set; }
 
@@ -152,7 +155,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), Required = Required, _pageEdits = _pageEdits is null ? null : new(_pageEdits, SeededComparer.Instance) };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, PageChanges = PageChanges, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), Required = Required, _pageEdits = _pageEdits is null ? null : new(_pageEdits, SeededComparer.Instance) };
 
         foreach (var (number, change) in _changes)
         {
@@ -312,6 +315,7 @@ internal sealed class PdfChangeSet
     /// <summary>Puts a mark on the pages whose objects <paramref name="pages"/> numbers, each once, after those put on them before.</summary>
     internal void Mark(ReadOnlySpan<int> pages, PdfMark mark, PdfFontRegistry fonts)
     {
+        Note(PageChanges.Marks);
         _pageEdits ??= new Dictionary<int, PageEdit>(SeededComparer.Instance);
         PageEdit? before = null;
         PageEdit? after = null;
@@ -339,7 +343,14 @@ internal sealed class PdfChangeSet
     }
 
     /// <summary>Notes that a page was moved, removed or added (<see cref="PagesMoved"/>).</summary>
-    internal void MovePages() => PagesMoved = true;
+    internal void MovePages()
+    {
+        PagesMoved = true;
+        Note(PageChanges.Pages);
+    }
+
+    /// <summary>Notes that an edit made <paramref name="change"/> of the pages.</summary>
+    internal void Note(PageChanges change) => PageChanges |= change;
 
     /// <summary>Records the objects <paramref name="leftOut"/> holds as written without the references to nothing of their content array.</summary>
     internal void LeaveOutOfContents(IContentsLeftOut leftOut) => ContentsLeftOut = leftOut;

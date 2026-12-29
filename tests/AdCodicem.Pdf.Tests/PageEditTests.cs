@@ -1080,7 +1080,7 @@ public class PageEditTests
         refused.Should().Throw<PdfSignatureInvalidationException>();
 
         output.SetLength(0);
-        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true }, cancellationToken: token);
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: token);
         using var written = new PdfReader().Open(output.ToArray(), cancellationToken: token);
         written.Pages[(PdfPageIndex)0].Rotate.Should().Be(document.Pages[(PdfPageIndex)0].Rotate);
         written.GetSignatures().Should().NotBeEmpty("the certified revision is left as it was");

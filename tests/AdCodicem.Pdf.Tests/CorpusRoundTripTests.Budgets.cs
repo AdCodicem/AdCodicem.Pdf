@@ -126,7 +126,7 @@ public sealed partial class CorpusRoundTripTests
             var entry = Corpus.Get(file);
             Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Rewriting_a_stream_larger_than_the_copy_buffer_holds_one_buffer_s_memory)), $"{entry.Name}: {entry.Expect.Unsupported}");
             using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
-            var options = new PdfSaveOptions { AllowInvalidatingSignatures = true };
+            var options = new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures };
 
             var total = document.Save(Stream.Null, options).BytesWritten;
             var before = Retained();

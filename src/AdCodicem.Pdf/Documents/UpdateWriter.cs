@@ -123,11 +123,12 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
     /// again; or the revision holds more bytes than an array can.
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
-    /// The save decoded again the object streams the reader let go past <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>.
+    /// The save decoded again the object streams the reader let go past <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>,
+    /// the look for the file's signatures included.
     /// </exception>
     /// <exception cref="PdfSignatureInvalidationException">
     /// The revision breaks a signature's permission (<paramref name="guard"/>) and
-    /// <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// <see cref="PdfSaveOptions.Signatures"/> does not allow it, or the document is signed and that policy refuses any change of it.
     /// </exception>
     /// <exception cref="IOException">The source ended before its length: the file changed since it was read.</exception>
     /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
@@ -279,6 +280,14 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
             return new PdfSaveResult(source.Length, PdfVersionRequirements.Format(version), PdfSaveMode.Incremental, 0, diagnostics) { Report = document.PendingReport };
         }
 
+        // A read the walks' guard cut in it refuses the save below, with the metadata's.
+        var signatures = DocumentRewriter.FindSignatures(document);
+
+        if (guard is not { JudgeOnly: true })
+        {
+            SignedDocumentRules.Refuse(signatures, options);
+        }
+
         var trailer = document.Trailer;
 
         // The metadata a full rewrite would write, written in the revision: an /Info carried into XMP in 2.0, the two forms
@@ -389,7 +398,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
             writer.Count,
             diagnostics,
             new CrossReferencePlan(stream, ObjectStreams: false))
-        { Report = update.Report };
+        { Report = SignedDocumentRules.AfterUpdate(update.Report, document, signatures, guard?.Broken ?? []) };
     }
 
     /// <summary>

@@ -60,7 +60,7 @@ internal sealed class CollateCommand(IDocumentOpener opener, Func<PdfAssemblyOpt
             PageOrder = order,
             PieceLinks = links,
             ReaderOptions = DocumentOpener.ReaderOptions(unbounded),
-            SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = arguments.Has(AllowInvalidating.Name), PruneResources = !arguments.Has(ToolOption.KeepUnusedResources.Name) },
+            SaveOptions = new PdfSaveOptions { Signatures = arguments.Has(AllowInvalidating.Name) ? PdfSignaturePolicy.AllowInvalidatingSignatures : PdfSignaturePolicy.ProtectSignatures, PruneResources = !arguments.Has(ToolOption.KeepUnusedResources.Name) },
         });
         var result = assembler.WriteFile(assembler.AnalyzeParts(parts, cancellationToken), file, cancellationToken);
 

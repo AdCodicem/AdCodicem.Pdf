@@ -229,7 +229,7 @@ public class CorpusPageCopyTests
 
         // A certified document is extracted all the same: the pages are what is compared here, not the signatures.
         var output = new MemoryStream();
-        _ = document.Pages.Extract(output, Array.ConvertAll(pages, page => (PdfPageIndex)page), new PdfSaveOptions { AllowInvalidatingSignatures = true });
+        _ = document.Pages.Extract(output, Array.ConvertAll(pages, page => (PdfPageIndex)page), new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         return new PdfReader(options).Open(output.ToArray());
     }
 

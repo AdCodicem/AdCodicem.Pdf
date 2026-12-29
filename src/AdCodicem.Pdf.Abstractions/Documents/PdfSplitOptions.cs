@@ -110,7 +110,8 @@ public sealed record PdfSplitOptions
     /// <summary>
     /// Gets what a split does with a document that holds signatures; <see cref="PdfSignedPartPolicy.CarryUnsigned"/> by
     /// default. Under <see cref="PdfSignedPartPolicy.AttachOriginal"/>, each part that holds a signed field's page carries the
-    /// whole original.
+    /// whole original. A <see cref="SaveOptions"/> with <see cref="PdfSignaturePolicy.RefuseSignedDocuments"/> refuses it, as
+    /// <see cref="PdfSignedPartPolicy.Refuse"/> does.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfSignedPartPolicy"/>'s.</exception>
     public PdfSignedPartPolicy SignedParts
@@ -121,7 +122,7 @@ public sealed record PdfSplitOptions
 
     /// <summary>
     /// Gets what a split does with a certified document; <see cref="PdfCertifiedPartPolicy.Refuse"/> by default. A
-    /// <see cref="SaveOptions"/> with <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> set splits it as
+    /// <see cref="SaveOptions"/> with <see cref="PdfSignaturePolicy.AllowInvalidatingSignatures"/> splits it as
     /// <see cref="PdfCertifiedPartPolicy.Insist"/> does.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfCertifiedPartPolicy"/>'s.</exception>

@@ -42,7 +42,7 @@ public class CorpusOutlineTests(PdfJsRefereeContainer referee, RefereeOutput out
             document.SetOutline(PdfOutline.Empty);
             var number = paths.Count / 3;
             var stripped = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"outline-{number}-stripped.pdf"));
-            await document.SaveAsync(stripped, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
+            await document.SaveAsync(stripped, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: TestContext.Current.CancellationToken);
             paths.Add(Corpus.PathOf(file));
 
             foreach (var mode in (PdfSaveMode[])[PdfSaveMode.FullRewrite, PdfSaveMode.Incremental])
@@ -51,7 +51,7 @@ public class CorpusOutlineTests(PdfJsRefereeContainer referee, RefereeOutput out
                 copy.Outline.Should().Be(PdfOutline.Empty);
                 copy.SetOutline(PdfOutline.FromJson(json, out _));
                 paths.Add(output.PathOf(string.Create(CultureInfo.InvariantCulture, $"outline-{number}-{mode}.pdf")));
-                await copy.SaveAsync(paths[^1], new PdfSaveOptions { Mode = mode, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
+                await copy.SaveAsync(paths[^1], new PdfSaveOptions { Mode = mode, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: TestContext.Current.CancellationToken);
             }
         }
 

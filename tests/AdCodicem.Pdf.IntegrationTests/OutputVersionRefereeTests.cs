@@ -31,7 +31,7 @@ public class OutputVersionRefereeTests(PythonRefereeContainer referee, RefereeOu
 
         using (var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken))
         {
-            result = document.Save(written, new PdfSaveOptions { Version = choice, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
+            result = document.Save(written, new PdfSaveOptions { Version = choice, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: TestContext.Current.CancellationToken);
         }
 
         result.Version.Should().Be(PdfVersion.Create(version));

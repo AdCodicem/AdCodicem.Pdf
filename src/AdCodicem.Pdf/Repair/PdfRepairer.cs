@@ -554,7 +554,7 @@ public sealed class PdfRepairer : IPdfRepairer
             var options = new PdfSaveOptions
             {
                 Mode = conservative ? PdfSaveMode.Incremental : PdfSaveMode.FullRewrite,
-                AllowInvalidatingSignatures = Options.AllowInvalidatingSignatures,
+                Signatures = Options.AllowInvalidatingSignatures ? PdfSignaturePolicy.AllowInvalidatingSignatures : PdfSignaturePolicy.ProtectSignatures,
                 DocumentId = Options.DocumentId,
                 RewriteIndex = conservative && rewriteIndex,
             };

@@ -138,7 +138,9 @@ document needs ([Save a document](save-a-document.md)):
 document.Save("contract-copy.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
 ```
 
-A signature's holder may have forbidden changes: the save then refuses, and names the signature.
+A signature's holder may have forbidden changes: the save then refuses, and names the signature. Where they are allowed, the save's
+report names the signatures the marks come after. To leave signed documents unmarked, save with `RefuseSignedDocuments()`
+([Save a signed document](save-a-document.md#save-a-signed-document)).
 
 ## Read what the save met
 

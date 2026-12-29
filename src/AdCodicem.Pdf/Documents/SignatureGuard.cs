@@ -141,15 +141,15 @@ internal static class SignatureGuard
     }
 
     /// <summary>
-    /// Refuses the update where <paramref name="broken"/> holds a signature and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/>
-    /// is not set; otherwise records each permission it breaks in <paramref name="diagnostics"/> as a
+    /// Refuses the update where <paramref name="broken"/> holds a signature and <see cref="PdfSaveOptions.Signatures"/>
+    /// does not allow it; otherwise records each permission it breaks in <paramref name="diagnostics"/> as a
     /// <see cref="PdfDiagnosticCode.WriteSignatureInvalidated"/> report, once a signature and permission.
     /// </summary>
     /// <param name="broken">What <see cref="Judge"/> gave.</param>
     /// <param name="options">The save's options.</param>
     /// <param name="diagnostics">The save's reports.</param>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// The update breaks a signature's permission and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// The update breaks a signature's permission and <see cref="PdfSaveOptions.Signatures"/> does not allow it.
     /// </exception>
     public static void Refuse(IReadOnlyList<PdfSignatureChanges> broken, PdfSaveOptions options, PdfDiagnostics diagnostics)
     {
@@ -158,14 +158,14 @@ internal static class SignatureGuard
             return;
         }
 
-        if (!options.AllowInvalidatingSignatures)
+        if (options.Signatures != PdfSignaturePolicy.AllowInvalidatingSignatures)
         {
             var signature = broken[0].Signature;
             var change = broken[0].Changes[0];
             var permission = change.BrokenPermission!.Value;
             var message = string.Create(
                 CultureInfo.InvariantCulture,
-                $"The update breaks {Describe(signature, change)} (signatures whose permissions it breaks: {broken.Count}): leave the change out, or set PdfSaveOptions.AllowInvalidatingSignatures to write it all the same.{(Noted(broken) ? BoundNote : string.Empty)}");
+                $"The update breaks {Describe(signature, change)} (signatures whose permissions it breaks: {broken.Count}): leave the change out, or set PdfSignaturePolicy.AllowInvalidatingSignatures to write it all the same.{(Noted(broken) ? BoundNote : string.Empty)}");
             throw signature.FieldName is { } field
                 ? new PdfSignatureInvalidationException(message, field, permission)
                 : new PdfSignatureInvalidationException(message, permission);
@@ -182,7 +182,7 @@ internal static class SignatureGuard
                     diagnostics.Add(
                         PdfDiagnosticSeverity.ConformanceLoss,
                         PdfDiagnosticCode.WriteSignatureInvalidated,
-                        $"The update broke {Describe(judged.Signature, change)}, as PdfSaveOptions.AllowInvalidatingSignatures allowed.{(judged.NameBoundReached && change.BrokenPermission == PdfSignaturePermissionKind.FieldLock ? BoundNote : string.Empty)}");
+                        $"The update broke {Describe(judged.Signature, change)}, as PdfSignaturePolicy.AllowInvalidatingSignatures allowed.{(judged.NameBoundReached && change.BrokenPermission == PdfSignaturePermissionKind.FieldLock ? BoundNote : string.Empty)}");
                 }
             }
         }

@@ -21,14 +21,14 @@ public class PikepdfRoundTripTests(PythonRefereeContainer referee, RefereeOutput
 {
     private static readonly PdfSaveOptions Table = new()
     {
-        AllowInvalidatingSignatures = true,
+        Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures,
         CrossReference = PdfCrossReferenceFormat.Table,
         ObjectStreams = PdfObjectStreamMode.Never,
     };
 
     private static readonly PdfSaveOptions Streams = new()
     {
-        AllowInvalidatingSignatures = true,
+        Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures,
         CrossReference = PdfCrossReferenceFormat.Stream,
         ObjectStreams = PdfObjectStreamMode.Generate,
     };

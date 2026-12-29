@@ -19,7 +19,8 @@ public interface IPdfImposer
     /// <param name="cancellationToken">Cancels the analysis.</param>
     /// <returns>The plan.</returns>
     /// <exception cref="AdCodicem.Pdf.Diagnostics.PdfSignatureInvalidationException">
-    /// The document is certified, and <see cref="PdfImpositionOptions.SaveOptions"/> do not allow invalidating signatures. A
+    /// The document is certified, and <see cref="PdfImpositionOptions.SaveOptions"/> do not allow invalidating signatures; or
+    /// its signature fields are signed, and those options refuse signed documents (<see cref="PdfSignaturePolicy.RefuseSignedDocuments"/>). A
     /// signature is never carried onto the sheets.
     /// </exception>
     /// <exception cref="InvalidOperationException">

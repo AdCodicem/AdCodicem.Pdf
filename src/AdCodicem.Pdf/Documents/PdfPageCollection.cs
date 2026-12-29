@@ -148,9 +148,15 @@ public sealed class PdfPageCollection : IPdfPageCollection
                 $"Page {index} is no page object of its own, and cannot be turned alone: repair the document's page tree first."));
         }
 
+        if (turn == PdfPageRotation.None)
+        {
+            return;
+        }
+
         var turned = dictionary.Clone();
         turned.Set(PdfName.Rotate, PdfInteger.Create(page.Rotate.Then(turn).Value));
         _document.SetObject(id, turned);
+        _document.Changes!.Note(PageChanges.Pages);
         Settle();
     }
 

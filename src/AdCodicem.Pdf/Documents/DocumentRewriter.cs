@@ -228,7 +228,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap, IDisposable
     /// <exception cref="PdfEncryptedException">The document is encrypted.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
     /// A full rewrite of a signed document, or an update whose change set breaks a signature's permission
-    /// (<see cref="SignatureGuard"/>), and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// (<see cref="SignatureGuard"/>), and <see cref="PdfSaveOptions.Signatures"/> does not allow it.
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// The document has no catalog, or an object holds a value no file holds; or as <see cref="UpdateWriter.Update"/> says.
@@ -403,11 +403,16 @@ internal sealed class DocumentRewriter : IPdfReferenceMap, IDisposable
             var signatures = FindSignatures(document);
             ThrowIfCut(reader, cuts);
 
-            if (signatures.Count > 0 && !options.AllowInvalidatingSignatures)
+            if (document.Changes is { IsEmpty: false })
+            {
+                SignedDocumentRules.Refuse(signatures, options);
+            }
+
+            if (signatures.Count > 0 && options.Signatures != PdfSignaturePolicy.AllowInvalidatingSignatures)
             {
                 throw new PdfSignatureInvalidationException(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The document holds {(signatures.Count == 1 ? $"a signature, {signatures[0]}," : $"{signatures.Count} signatures, the first {signatures[0]},")} which a full rewrite invalidates by rewriting the bytes {(signatures.Count == 1 ? "it covers" : "they cover")}: save it with PdfSaveMode.Incremental, which keeps them, or set PdfSaveOptions.AllowInvalidatingSignatures to rewrite it all the same."));
+                    $"The document holds {(signatures.Count == 1 ? $"a signature, {signatures[0].Describe()}," : $"{signatures.Count} signatures, the first {signatures[0].Describe()},")} which a full rewrite invalidates by rewriting the bytes {(signatures.Count == 1 ? "it covers" : "they cover")}: save it with PdfSaveMode.Incremental, which keeps them, or set PdfSignaturePolicy.AllowInvalidatingSignatures to rewrite it all the same."));
             }
 
             foreach (var signature in signatures)
@@ -415,7 +420,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap, IDisposable
                 diagnostics.Add(
                     PdfDiagnosticSeverity.ConformanceLoss,
                     PdfDiagnosticCode.WriteSignatureInvalidated,
-                    $"The full rewrite invalidated {signature}, as PdfSaveOptions.AllowInvalidatingSignatures allowed.");
+                    $"The full rewrite invalidated {signature.Describe()}, as PdfSignaturePolicy.AllowInvalidatingSignatures allowed.");
             }
 
             var plan = CrossReferencePlan.For(document, catalog, options, diagnostics);
@@ -443,7 +448,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap, IDisposable
                 objectStreams: plan.ObjectStreams);
             using var rewriter = new DocumentRewriter(document, writer, diagnostics, cuts, metadata, plan.ObjectStreams, async, cancellationToken);
             await rewriter.Write(version, options.DocumentId).ConfigureAwait(false);
-            return new PdfSaveResult(writer.Position, version, PdfSaveMode.FullRewrite, writer.Count, diagnostics, plan) { Report = rewriter.Report };
+            return new PdfSaveResult(writer.Position, version, PdfSaveMode.FullRewrite, writer.Count, diagnostics, plan) { Report = SignedDocumentRules.AfterRewrite(rewriter.Report, document, signatures) };
         }
         finally
         {
@@ -476,13 +481,13 @@ internal sealed class DocumentRewriter : IPdfReferenceMap, IDisposable
     /// The signatures of the file, whatever the change set holds: a full rewrite invalidates what signs the file's bytes,
     /// whether an edit took its field out of the form or not, and a value of the caller's signs nothing yet.
     /// </summary>
-    private static List<string> FindSignatures(PdfDocument document)
+    internal static List<FoundSignature> FindSignatures(PdfDocument document)
     {
         document.BeginFileRead();
 
         try
         {
-            return SignatureFinder.Find(document.Catalog);
+            return SignatureFinder.FindSigned(document.Catalog);
         }
         finally
         {

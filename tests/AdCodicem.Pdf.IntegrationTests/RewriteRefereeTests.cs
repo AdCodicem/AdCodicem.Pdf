@@ -197,7 +197,7 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
 
         await using (var stream = File.Create(written))
         {
-            result = document.Save(stream, new PdfSaveOptions { AllowInvalidatingSignatures = true });
+            result = document.Save(stream, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         }
 
         return (written, result);

@@ -33,7 +33,7 @@ public class Pdf20MetadataRefereeTests(PythonRefereeContainer referee, RefereeOu
 
         using (var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken))
         {
-            var result = document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
+            var result = document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: TestContext.Current.CancellationToken);
             var named = result.Diagnostics.Where(diagnostic => diagnostic.Code.Value is PdfDiagnosticCodes.WriteMetadataConflict or PdfDiagnosticCodes.WriteMetadataNotMoved).Select(diagnostic => diagnostic.Message).ToList();
 
             // A packet that cannot be added to leaves /Info whole, reported: nothing was carried.

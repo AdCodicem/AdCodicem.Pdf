@@ -79,7 +79,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         {
             PieceLinks = links,
             ReaderOptions = DocumentOpener.ReaderOptions(unbounded),
-            SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = allowInvalidating, PruneResources = !arguments.Has(ToolOption.KeepUnusedResources.Name) },
+            SaveOptions = new PdfSaveOptions { Signatures = allowInvalidating ? PdfSignaturePolicy.AllowInvalidatingSignatures : PdfSignaturePolicy.ProtectSignatures, PruneResources = !arguments.Has(ToolOption.KeepUnusedResources.Name) },
         }, plan);
         var analyzed = assembler.AnalyzeParts(parts, cancellationToken);
 

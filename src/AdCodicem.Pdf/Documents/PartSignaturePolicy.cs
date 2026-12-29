@@ -169,7 +169,7 @@ internal sealed class PartSignaturePolicy
         if (signatures.Certification is { } certification && settings.CertifiedParts == PdfCertifiedPartPolicy.Refuse)
         {
             var message =
-                $"The pages of {part} are certified — {certification.Where} is the signature its /Perms /DocMDP names —, and a copy of them voids the certification: the policy for certified parts refuses it. PdfCertifiedPartPolicy.Insist copies it all the same, as PdfSaveOptions.AllowInvalidatingSignatures does for an extraction.";
+                $"The pages of {part} are certified — {certification.Where} is the signature its /Perms /DocMDP names —, and a copy of them voids the certification: the policy for certified parts refuses it. PdfCertifiedPartPolicy.Insist copies it all the same, as PdfSignaturePolicy.AllowInvalidatingSignatures does for an extraction.";
             throw certification.Name is { } field
                 ? new PdfSignatureInvalidationException(message, field, PdfSignaturePermissionKind.DocMdp)
                 : new PdfSignatureInvalidationException(message, PdfSignaturePermissionKind.DocMdp);
@@ -178,7 +178,7 @@ internal sealed class PartSignaturePolicy
         if (settings.SignedParts == PdfSignedPartPolicy.Refuse && signatures.FirstSigned() is { } signed)
         {
             var message =
-                $"The pages of {part} are signed — {signed.Where} holds a signature —, and a copy of them carries no signature: the policy for signed parts, PdfSignedPartPolicy.Refuse, refuses it.";
+                $"The pages of {part} are signed — {signed.Where} holds a signature —, and a copy of them carries no signature: the policy for signed parts, PdfSignedPartPolicy.Refuse, or PdfSignaturePolicy.RefuseSignedDocuments of the save options, refuses it.";
             throw signed.Name is { } field ? new PdfSignatureInvalidationException(message, field) : new PdfSignatureInvalidationException(message);
         }
     }

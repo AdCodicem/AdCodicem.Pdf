@@ -356,6 +356,8 @@ internal sealed class PageGeometry : IPdfPageGeometry
                 Write(id, index, change);
             }
 
+            _document.Changes!.Note(PageChanges.Geometry);
+
             foreach (var (page, transform) in transforms)
             {
                 _document.Transform(page, transform);

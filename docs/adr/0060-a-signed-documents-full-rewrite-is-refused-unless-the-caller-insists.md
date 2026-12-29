@@ -14,7 +14,8 @@ settled with the API sketch of `docs/milestones/M03.md`, *The public API settled
 refusal, the option and the exception stand as decided; which fields and dictionaries count as signatures is written
 once, in the XML documentation of `PdfDocument.GetSignatures`, whose walk the refusal uses, and its defenses in
 `docs/threat-model.md` (*Signatures*), no longer here. Amended on 2026-12-09 by M04's slice 9 ([#704]), on the
-maintainer's decision of 2026-12-08 that the refusal names what it breaks: *The write guard*, below.
+maintainer's decision of 2026-12-08 that the refusal names what it breaks: *The write guard*, below. Amended on 2026-12-29
+by M09's slice 4, which makes the option one value of a policy: *The policy of a save*, below.
 
 ## Context
 
@@ -93,6 +94,13 @@ Amended on 2026-12-09 with M04's slice 9 ([#704]):
 
 The first and third bullets of *Updates* are superseded: an update with changes now looks for signatures, and
 `AllowInvalidatingSignatures` concerns it.
+
+## The policy of a save
+
+Added on 2026-12-29 with M09's slice 4 ([ADR 74](0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md)), as the maintainer settled:
+the boolean `PdfSaveOptions.AllowInvalidatingSignatures` is now one of the three values of `PdfSaveOptions.Signatures`, a
+`PdfSignaturePolicy`. `ProtectSignatures`, the default, is the boolean left false; `AllowInvalidatingSignatures` is it set;
+`RefuseSignedDocuments` refuses any change of a signed document, one its signatures allow included. The rest of this record holds.
 
 ## Rejected alternatives
 

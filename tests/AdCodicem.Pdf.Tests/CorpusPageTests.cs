@@ -102,7 +102,7 @@ public class CorpusPageTests
         form.Pages.RemoveAt((PdfPageIndex)0);
 
         using var output = new MemoryStream();
-        var result = form.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, ObjectStreams = PdfObjectStreamMode.Never, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
+        var result = form.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, ObjectStreams = PdfObjectStreamMode.Never, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: TestContext.Current.CancellationToken);
         using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
 
         saved.Pages.Should().ContainSingle().Which.Dictionary.GetArray(PdfName.Annots)!.Count.Should().Be(53);

@@ -67,8 +67,16 @@ that this kind of mark cannot fill, is refused there, never at the save. A brace
 
 - A mark that would break the document's PDF/A or PDF/UA claim throws `PdfConformanceException`, which names the option, the claim
   and the clause. `RemoveBrokenClaims` writes the mark, removes the claim and reports it.
-- A document with approval signatures is stamped, in an incremental update, and the report names the signatures the mark comes
-  after. `RefuseSignedDocuments` refuses it. A certification stays refused by the save, unless `AllowInvalidatingSignatures`.
+- **What a signed document accepts is the save's to say, whatever the change** (settled by the maintainer on 2026-12-29, in place of a
+  policy of the stamper's, `StampAfterSignatures` / `RefuseSignedDocuments`). `PdfSaveOptions.Signatures` takes the place of the boolean
+  `AllowInvalidatingSignatures`: `ProtectSignatures`, the default, refuses what breaks a signature, a certification's permission included,
+  and writes after the signatures what they allow; `AllowInvalidatingSignatures` writes all the same and reports; `RefuseSignedDocuments`
+  refuses any change of a signed document. Marks, geometry, pages moved, turned or removed and what M11 adds follow it alike, and so do
+  the copies of pages made under such save options, as their policies for signed and certified parts say. A save that changes nothing is not refused.
+- **What a change makes of a signed document is reported once for each save**, under codes no operation owns:
+  `signature.changed-after`, which names the signatures by their object and says what changed; `usage-rights.broken`; and
+  `xfa.placeholder-changed`. What `write.signature-invalidated` says is not said again.
+  A repair reports its own losses, and not these.
 
 **Page geometry is on the document's pages.** `document.Pages` has the operations for every page, and `Pages.Only(2, 3..5)` the same
 ones, through `IPdfPageGeometry`, for the pages named: no parameter says "every page" by being null.
@@ -93,6 +101,8 @@ Their values, settled when slices 10 and 11 were written:
 | `PdfPageGeometryExtensions` | `FitTo` and `SetBoxes` with a lambda |
 | `PdfReaderLimits.MaxGeometryCopies`, `CapGeometryCopies` | How many values are written again because pages or annotations that move apart share them: 10,000,000 by default, past which the change is refused (`PdfDiagnosticCode.LimitGeometryCopies`) |
 | `PdfOperationCode.BoxClipped`, `AnnotationNotTransformed`, `AppearanceCopied` | What a change of geometry reports |
+| `PdfSaveOptions.Signatures`, `PdfSignaturePolicy` | What a save does with a signed document |
+| `PdfOperationCode.ChangedAfterSignature`, `UsageRightsBroken`, `XfaPlaceholderChanged` | What the save of a changed document reports |
 
 **Imposition is a service**, since it makes another document: `IPdfImposer`, implemented by `PdfImposer`, whose
 `Analyze(document)` gives an `IPdfImpositionPlan`, its sheets readable before anything is written, and whose `Write` and
@@ -123,7 +133,8 @@ Their values, settled when slices 10 and 11 were written:
 - `PdfOpacity` also types `PdfGraphicsState.FillOpacity` and `StrokeOpacity`, which M08 shipped as numbers.
 - **`PdfExhibitNumber` is a structure written by hand**, with a value object's methods: `Create`, `Parse`, `TryParse`, comparisons,
   JSON. Its order is its own, 2.9 before 2.10 and 12, 12.1, 12 bis, 13; `AdCodicem.ValueObjects` compares a string's characters and
-  takes no other order. It becomes a value object if the package accepts one.
+  takes no other order. It becomes a value object if the package accepts one. As one has them, `Value` is its text, and `IsEmpty` tells
+  the default, which is no number.
 - Sizes, margins and offsets stay `double`, in points (ADR 72); so do the count of digits, an `int`, and the prefix of a Bates
   number, a `string`.
 - A builder takes the text itself, `Line("{page}")`, and the record holds the value object. It has no second overload.
@@ -141,7 +152,8 @@ The names of the builders:
 | Exhibit | `Line`, `LeavePagesUnnumbered` / `NumberPages`, `OnFirstPage` / `OnEveryPage` of the piece, `WithoutSeparators` / `InsertSeparators`, `Unframed` / `Framed(f => …)`, and `PdfExhibitStamp.French(firm)` or `French(firm, date)` |
 | Bates | `Prefixed`, `Suffixed`, `PaddedTo`, `KeepPageLabels` / `MirrorInPageLabels`, `WidenOnOverflow` / `RefuseOverflow` |
 | Text of any mark | `StyledAs(style)` or `StyledAs(s => …)`; `Line(text, style)` for one line |
-| Stamper | `RefuseConformanceLoss` / `RemoveBrokenClaims`, `StampAfterSignatures` / `RefuseSignedDocuments`, `ReplaceMarks` / `RefuseReplacement` |
+| Stamper | `RefuseConformanceLoss` / `RemoveBrokenClaims`, `ReplaceMarks` / `RefuseReplacement` |
+| Save | `ProtectSignatures` / `AllowInvalidatingSignatures` / `RefuseSignedDocuments` |
 | Page fit | `KeepMargins`, `ShrinkOrGrow` / `OnlyShrink` / `FillPage`, `AlignCenter` / `AlignLeft` / `AlignRight`, `AlignMiddle` / `AlignTop` / `AlignBottom` |
 | Page box changes | `KeepMedia` / `Media`; `KeepCrop` / `Crop` / `RemoveCrop`, and the same three for `Bleed`, `Trim` and `Art` |
 | Imposition | `AsGrid` / `AsGridReadDown` / `AsBooklet`, `OnSheetsFromPages` / `OnSheets`, `KeepMargins`, `SpaceCells`, `WithoutBorders` / `DrawBorders`, `TurnPagesToFit` / `KeepPagesUpright` |
@@ -206,6 +218,8 @@ What writing the record down brought, beyond the answers given:
 - **French by default**: a surprise for whoever does not write French.
 - **Removing a broken claim by default, or refusing signed documents by default**: the first loses conformance unasked; the second
   stops on the signed deeds a case file is made of.
+- **A signed-document policy on the stamper alone**: turning a page or changing its box touches a signed document as a mark does, and two
+  settings could disagree within one save.
 - **A value object for the exhibit number with a comparer beside it**: `<` and a sort would compile and be wrong.
 - **A prefix the application chooses**: a file stamped by one application would no longer be recognized by another, with the same
   library. **The product's name in `/PieceInfo`**, which needs no registration: it requires a modification date on every
@@ -215,7 +229,8 @@ What writing the record down brought, beyond the answers given:
 
 ## Consequences
 
-- `PdfGraphicsState`'s two opacities change type. No stable release has shipped them (ADR 30).
+- `PdfGraphicsState`'s two opacities change type, and `PdfSaveOptions.AllowInvalidatingSignatures` becomes `Signatures`. No stable release
+  has shipped them (ADR 30). A repair keeps its own boolean.
 - Two services are added, `IPdfStamper` and `IPdfImposer`, registered as the others are, `ConfigureStamper` and `ConfigureImposer`.
 - `IPdfPageCollection` extends `IPdfPageGeometry`: whoever implements the collection has seven members to add.
 - M10 draws a barcode in a stamp through `Drawing`; M11 adds a layer to a mark; M13 adds structure to `Draw`; M18 takes

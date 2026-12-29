@@ -30,7 +30,7 @@ public class PruningBenchmarks
     {
         _document = new PdfReader().Open(Path.Combine(Corpus.Root, File));
         _all = [.. Enumerable.Range(0, _document.Pages.Count).Select(page => (PdfPageIndex)page)];
-        _options = new PdfSaveOptions { PruneResources = Prune, AllowInvalidatingSignatures = true };
+        _options = new PdfSaveOptions { PruneResources = Prune, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures };
     }
 
     [GlobalCleanup]

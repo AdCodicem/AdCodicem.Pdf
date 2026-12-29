@@ -55,7 +55,10 @@ internal static class SignatureFinder
     /// 60): a field without a value, or one whose value says no range yet — the placeholder a signing tool fills —, signs
     /// nothing a rewrite could invalidate. Every entry of <c>/Perms</c> counts, whatever its key.
     /// </remarks>
-    public static List<string> Find(PdfDictionary? catalog)
+    public static List<string> Find(PdfDictionary? catalog) => FindSigned(catalog).ConvertAll(static signature => signature.Describe());
+
+    /// <summary>Gives the signatures <see cref="Find"/> says where they stand of.</summary>
+    public static List<FoundSignature> FindSigned(PdfDictionary? catalog)
     {
         var sink = new SignedSink();
         _ = SearchUnmonitored(catalog, sink);
@@ -101,18 +104,18 @@ internal static class SignatureFinder
         return walk.Entered;
     }
 
-    /// <summary>The sink of <see cref="Find"/>: where each dictionary that signed bytes stands.</summary>
+    /// <summary>The sink of <see cref="FindSigned"/>: each dictionary that signed bytes.</summary>
     private sealed class SignedSink : SignatureSink
     {
         private readonly SignedRanges _ranges = new();
 
-        public List<string> Found { get; } = [];
+        public List<FoundSignature> Found { get; } = [];
 
         public override void Take(FoundSignature signature, PdfDictionary dictionary)
         {
             if (_ranges.IsSigned(dictionary))
             {
-                Found.Add(signature.Describe());
+                Found.Add(signature);
             }
         }
     }

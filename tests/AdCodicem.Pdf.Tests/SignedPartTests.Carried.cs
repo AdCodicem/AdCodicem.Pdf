@@ -156,7 +156,7 @@ public partial class SignedPartTests
         document.Pages.Insert((PdfPageIndex)1, source, options: new PdfPageInsertOptions { FieldCollisions = PdfFieldCollisionPolicy.Join });
 
         var output = new MemoryStream();
-        var result = document.Save(output, new PdfSaveOptions { Mode = mode, AllowInvalidatingSignatures = true });
+        var result = document.Save(output, new PdfSaveOptions { Mode = mode, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         using var saved = new PdfReader().Open(output.ToArray());
         var field = (PdfDictionary)saved.Catalog!.GetDictionary(PdfName.Get("AcroForm"))!.GetArray(PdfName.Get("Fields"))![0].Resolve()!;
         field.GetArray(PdfName.Kids)!.Count.Should().Be(2, "the document's widget and the one inserted");

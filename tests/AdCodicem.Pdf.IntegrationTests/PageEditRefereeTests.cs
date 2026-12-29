@@ -56,7 +56,7 @@ public class PageEditRefereeTests(PythonRefereeContainer referee, RefereeOutput 
                 Assert.Skip($"{file}: {exception.Message}");
             }
 
-            _ = document.Save(written, new PdfSaveOptions { Mode = mode, AllowInvalidatingSignatures = true }, cancellationToken: token);
+            _ = document.Save(written, new PdfSaveOptions { Mode = mode, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: token);
         }
 
         var (exitCode, stdout, stderr) = await referee.RunScriptAsync("pikepdf_referee.py", ["pages", referee.Map(written)]);

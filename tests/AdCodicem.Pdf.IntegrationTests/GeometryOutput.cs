@@ -39,7 +39,7 @@ internal static class GeometryOutput
         using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file));
         change(document.Pages);
         var path = output.PathOf($"{prefix}-{file.Replace('/', '_')}");
-        _ = document.Save(path, new PdfSaveOptions { Mode = mode, AllowInvalidatingSignatures = true });
+        _ = document.Save(path, new PdfSaveOptions { Mode = mode, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         return path;
     }
 

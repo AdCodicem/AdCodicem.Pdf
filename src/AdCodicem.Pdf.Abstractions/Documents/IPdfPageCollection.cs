@@ -71,7 +71,7 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>, IPdfPageGeom
     /// </summary>
     /// <param name="index">The page's index.</param>
     /// <param name="turn">The turn: <see cref="PdfPageRotation.Clockwise270"/>, or <c>PdfPageRotation.Create(-90)</c>, turns it
-    /// a quarter counterclockwise.</param>
+    /// a quarter counterclockwise; <see cref="PdfPageRotation.None"/> changes nothing.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is past the last page.</exception>
     /// <exception cref="InvalidOperationException">
     /// The page is no object of its own — it stands for a kid that is no page, or is written in its node's array — or the
@@ -305,8 +305,9 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>, IPdfPageGeom
     /// No signature survives into the document written, which is new bytes: each signature field is copied without its value
     /// and named in the report (<see cref="PdfOperationCode.SignatureNotCarried"/>), as <see cref="PdfSignedPartPolicy.CarryUnsigned"/>
     /// says. A certified document is refused, as <see cref="PdfCertifiedPartPolicy.Refuse"/> says, unless
-    /// <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is set, which extracts it as
-    /// <see cref="PdfCertifiedPartPolicy.Insist"/> says.
+    /// <see cref="PdfSaveOptions.Signatures"/> is <see cref="PdfSignaturePolicy.AllowInvalidatingSignatures"/>, which extracts it as
+    /// <see cref="PdfCertifiedPartPolicy.Insist"/> says; <see cref="PdfSignaturePolicy.RefuseSignedDocuments"/> refuses
+    /// signed pages, as <see cref="PdfSignedPartPolicy.Refuse"/> says.
     /// </para>
     /// </remarks>
     /// <param name="output">The stream the new document is written to.</param>
@@ -323,7 +324,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>, IPdfPageGeom
     /// <exception cref="ArgumentOutOfRangeException">An index is outside the pages.</exception>
     /// <exception cref="Diagnostics.PdfEncryptedException">The document is encrypted.</exception>
     /// <exception cref="Diagnostics.PdfSignatureInvalidationException">
-    /// The document is certified and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set: nothing was written.
+    /// The document is certified and <see cref="PdfSaveOptions.Signatures"/> is not <see cref="PdfSignaturePolicy.AllowInvalidatingSignatures"/>, or it is
+    /// signed and that policy is <see cref="PdfSignaturePolicy.RefuseSignedDocuments"/>: nothing was written.
     /// </exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">
     /// A read the extraction made — the copy of the pages, or a merge of the catalog — was cut by a guard.

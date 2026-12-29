@@ -118,7 +118,7 @@ internal sealed class SplitCommand(IDocumentOpener opener, Func<PdfSplitOptions,
                 "none" => PdfSplitAttachments.None,
                 var value => throw new ToolUsageException($"Invalid value '{value.Printable()}' of {Attachments.Name}: first, every or none."),
             },
-            SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = arguments.Has(AllowInvalidating.Name), PruneResources = !arguments.Has(ToolOption.KeepUnusedResources.Name) },
+            SaveOptions = new PdfSaveOptions { Signatures = arguments.Has(AllowInvalidating.Name) ? PdfSignaturePolicy.AllowInvalidatingSignatures : PdfSignaturePolicy.ProtectSignatures, PruneResources = !arguments.Has(ToolOption.KeepUnusedResources.Name) },
         };
 
         if (arguments.Value(FileNames.Name) is not { } pattern)

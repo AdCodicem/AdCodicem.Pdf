@@ -73,7 +73,7 @@ public class PageLabelRefereeTests(RefereeContainer referee, RefereeOutput outpu
                 }
 
                 pages.InsertBlank((PdfPageIndex)1, PdfRectangle.Letter);
-                _ = document.Save(written, new PdfSaveOptions { Mode = mode, AllowInvalidatingSignatures = true }, cancellationToken: token);
+                _ = document.Save(written, new PdfSaveOptions { Mode = mode, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: token);
             }
 
             using (var saved = new PdfReader(options).Open(written, cancellationToken: token))

@@ -53,7 +53,7 @@ public class ResourceUsageRefereeTests(PythonRefereeContainer referee, RefereeOu
     {
         var path = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"usage-{(prune ? "pruned" : "whole")}-{page}-{Path.GetFileName(file)}"));
         using var stream = File.Create(path);
-        _ = document.Pages.Extract(stream, [(PdfPageIndex)page], new PdfSaveOptions { PruneResources = prune, AllowInvalidatingSignatures = true });
+        _ = document.Pages.Extract(stream, [(PdfPageIndex)page], new PdfSaveOptions { PruneResources = prune, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         return path;
     }
 }

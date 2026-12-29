@@ -39,6 +39,18 @@ public class PdfsigRefereeTests(RefereeContainer referee, RefereeOutput output)
             $"{signature.Field}: {signature.Validation} {string.Join(", ", signature.SignedRanges)} False"));
     }
 
+    [Theory]
+    [MemberData(nameof(SignedFiles))]
+    public async Task Signatures_valid_before_marks_are_written_after_them_are_valid_after(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var signatures = await _pdfsig.VerifyAsync(MarkedOutput.Write(output, file, "pdfsig-marked", out _));
+
+        signatures.Select(Describe).Should().Equal(SignedDocuments.Expected[file].Select(signature =>
+            $"{signature.Field}: {signature.Validation} {string.Join(", ", signature.SignedRanges)} False"));
+    }
+
     public static TheoryData<string> UpdatableFiles => SignedDocuments.Updatable();
 
     [Theory]

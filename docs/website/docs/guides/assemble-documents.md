@@ -103,8 +103,8 @@ bookmarks, fields and every other policy work as for parts that follow one anoth
 | `PageLabels` | `PdfPageLabelPlan.Keep` | The page labels: each part's kept, continuous, per part, or explicit ranges |
 | `FieldCollisions` | `Rename` | Two parts' form fields of one name: renamed, joined, nested under the part's group, or refused |
 | `Structure` | `Nest` | The tagged structure: each part's under a `Part` element, kept at the root, or dropped |
-| `SignedParts` | `CarryUnsigned` | A signed part: its signatures left out, its original attached as well, or refused |
-| `CertifiedParts` | `Refuse` | A certified part: refused before a byte is written, unless `Insist` (or `SaveOptions.AllowInvalidatingSignatures`) |
+| `SignedParts` | `CarryUnsigned` | A signed part: its signatures left out, its original attached as well, or refused, as `SaveOptions.Signatures` at `RefuseSignedDocuments` does |
+| `CertifiedParts` | `Refuse` | A certified part: refused before a byte is written, unless `Insist` (or `SaveOptions.Signatures` is `AllowInvalidatingSignatures`) |
 | `PageMode`, `PageLayout` | `UseOutlines`, null | How the document opens; null keeps the base part's |
 | `ViewerPreferences` | `DisplayDocTitle` | The viewer preferences written; null keeps the base part's |
 | `OpenAction` | null | Where the document opens: a page of the document written and how it is shown; null keeps the base part's open action |
@@ -206,7 +206,7 @@ streams; the same parts and options write the same bytes.
 
 No signature of a part survives into the document written, which is new bytes: each is left out and reported. A
 certified part is refused — `Analyze` throws `PdfSignatureInvalidationException`, before anything is written — unless
-`SaveOptions.AllowInvalidatingSignatures` is set, and its certification is then reported void.
+`SaveOptions.Signatures` is `AllowInvalidatingSignatures`, and its certification is then reported void.
 
 To a stream that takes only asynchronous writes — an ASP.NET Core response body, a cloud blob —, write with
 `WriteAsync`: the same bytes and the same report, the bytes given to the stream as its buffer fills, between pages and

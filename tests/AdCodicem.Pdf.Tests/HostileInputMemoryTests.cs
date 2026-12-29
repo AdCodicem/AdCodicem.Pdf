@@ -250,7 +250,7 @@ public class HostileInputMemoryTests
             .Should().Throw<PdfSignatureInvalidationException>().Which;
         refusal.Message.Length.Should().BeLessThan(1024, "the message names objects, never the field's name");
         refusal.FieldName.Should().Be("Signature1");
-        var insisted = edited.Save(new MemoryStream(), new PdfSaveOptions { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true });
+        var insisted = edited.Save(new MemoryStream(), new PdfSaveOptions { Mode = PdfSaveMode.Incremental, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         insisted.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.WriteSignatureInvalidated)
             .Should().NotBeEmpty().And.OnlyContain(entry => entry.Message.Length < 1024);
 
