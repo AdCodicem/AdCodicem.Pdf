@@ -12,7 +12,7 @@ namespace AdCodicem.Pdf.Fonts;
 /// <remarks>
 /// <para>
 /// Everything in it is hostile. What is wrong with a font is reported under a <c>font-program.*</c> code and what can be read is
-/// read; only a source that holds no font at all throws, and a face whose first twelve bytes the guard leaves out. A program serves one thread at a time, and leaves its source open.
+/// read; only a source that holds no font at all throws, or one shorter than when it was opened, and a face whose first twelve bytes the guard leaves out. A program serves one thread at a time, and leaves its source open.
 /// </para>
 /// <para>
 /// A report has no position: a font's offsets count from its own start, not the document's, and are in the message.
@@ -202,6 +202,9 @@ internal sealed class PdfFontProgram
     /// bytes can ask for much of — runs of characters, the codes gone through, a byte each, names, the operators of a charstring —, what each takes at most.
     /// </summary>
     public long Cost { get; private set; }
+
+    /// <summary>Gets whether the source can still be read to its end: a file may be cut, or its share gone, while a document holds it.</summary>
+    public bool IsSourceWhole => IsWhole(_source);
 
     /// <summary>
     /// Gets whether the font maps its characters as a font of symbols does, in a subtable of its own codes: what it draws for an ordinary
@@ -1079,14 +1082,40 @@ internal sealed class PdfFontProgram
         }
 
         var bytes = new byte[held];
-        return bytes.AsMemory(0, _source.Fill(offset, bytes));
+
+        if (!TryFill(_source, offset, bytes))
+        {
+            throw SourceCut();
+        }
+
+        return bytes;
     }
 
     private static ReadOnlySpan<byte> ReadUpTo(PdfFileSource source, long offset, Span<byte> buffer)
     {
         var held = (int)Math.Clamp(source.Length - offset, 0, buffer.Length);
-        return held == 0 ? default : buffer[..source.Fill(offset, buffer[..held])];
+        return held == 0 ? default : TryFill(source, offset, buffer[..held]) ? buffer[..held] : throw SourceCut();
     }
+
+    /// <summary>Tells whether <paramref name="source"/> still holds its last byte.</summary>
+    internal static bool IsWhole(PdfFileSource source)
+    {
+        try
+        {
+            Span<byte> last = stackalloc byte[1];
+            return source.Read(source.Length - 1, last) == 1;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Reads bytes that lie within the length the source had when it was opened; false where it no longer holds them all.</summary>
+    private static bool TryFill(PdfFileSource source, long offset, Span<byte> buffer) => source.Fill(offset, buffer) == buffer.Length;
+
+    /// <summary>Gives what a file cut since it was opened is refused with: what it lacks is no damage of the font, whose glyphs would be blank.</summary>
+    private static PdfFontFormatException SourceCut() => new("The font file is shorter than when it was opened: it no longer holds the font.");
 
     private void ReachLength()
     {

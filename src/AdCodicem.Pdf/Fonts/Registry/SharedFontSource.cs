@@ -22,27 +22,13 @@ internal sealed class SharedFontSource(Func<PdfFileSource> open)
     {
         lock (_lock)
         {
-            if (!_opened.TryGetTarget(out var opened) || !IsWhole(opened.Font))
+            if (!_opened.TryGetTarget(out var opened) || !PdfFontProgram.IsWhole(opened.Font))
             {
                 _opened.SetTarget(opened = new Opened(Read(guard)));
             }
 
             opened.Leases++;
             return new Lease(this, opened);
-        }
-    }
-
-    /// <summary>Tells whether the font can still be read to its end: a file may be cut, or its share gone, while a document holds it.</summary>
-    private static bool IsWhole(PdfFileSource font)
-    {
-        try
-        {
-            Span<byte> last = stackalloc byte[1];
-            return font.Read(font.Length - 1, last) == 1;
-        }
-        catch (IOException)
-        {
-            return false;
         }
     }
 
