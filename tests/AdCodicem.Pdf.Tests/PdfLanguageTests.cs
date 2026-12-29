@@ -9,7 +9,7 @@ public sealed class PdfLanguageContract : ValueObjectContract<PdfLanguage, strin
 {
     protected override IEnumerable<string> AcceptedValues => ["en", "fr-FR", "zh-Hant-TW", "de-CH-1996", "x-whatever", "abcdefgh"];
 
-    protected override IEnumerable<string> RejectedValues => ["", " ", "fr_FR", "fr-", "-fr", "fr--FR", "abcdefghi", "fr-abcdefghi", "fr FR", " fr", "fr\n", "fran\u00E7ais", "\u0661"];
+    protected override IEnumerable<string> RejectedValues => ["", " ", "fr_FR", "fr-", "-fr", "fr--FR", "abcdefghi", "fr-abcdefghi", "abcdefghi-fr", "\u00E9-fr", "fr FR", " fr", "fr\n", "fran\u00E7ais", "\u0661"];
 }
 
 /// <summary>The language of a text and of a document, a value object of BCP 47's form (ADR 72).</summary>
