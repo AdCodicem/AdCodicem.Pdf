@@ -1,0 +1,505 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-stamp-plan-1.json",
+  "title": "adpdf stamp --plan, version 1",
+  "description": "What 'adpdf stamp --plan PLAN' reads: the marks, put in this order and written by one save. A member left out keeps the library's default; a member this schema does not name is refused, so that a misspelled one is not dropped unseen. A plan is UTF-8, a byte order mark ignored.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "marks"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-stamp-plan-1.json"
+    },
+    "marks": {
+      "description": "The marks; a later one is over an earlier one.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {
+            "description": "Lines, rules, images and pages, one under the other (PdfStamp).",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "elements"
+            ],
+            "properties": {
+              "kind": {
+                "const": "stamp"
+              },
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "under": {
+                "$ref": "#/$defs/under"
+              },
+              "opacity": {
+                "$ref": "#/$defs/opacity"
+              },
+              "pages": {
+                "$ref": "#/$defs/pages"
+              },
+              "style": {
+                "$ref": "#/$defs/style"
+              },
+              "elements": {
+                "description": "What it is made of, from the top; not rules alone.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/element"
+                }
+              },
+              "place": {
+                "description": "PdfStamp.Place: a place, 24 points from the edges it is at; or its anchor and its distances. center by default.",
+                "oneOf": [
+                  {
+                    "enum": [
+                      "topLeft",
+                      "topCenter",
+                      "topRight",
+                      "middleLeft",
+                      "center",
+                      "middleRight",
+                      "bottomLeft",
+                      "bottomCenter",
+                      "bottomRight"
+                    ]
+                  },
+                  {
+                    "description": "PdfMarkPlace.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "anchor": {
+                        "enum": [
+                          "topLeft",
+                          "topCenter",
+                          "topRight",
+                          "middleLeft",
+                          "center",
+                          "middleRight",
+                          "bottomLeft",
+                          "bottomCenter",
+                          "bottomRight"
+                        ]
+                      },
+                      "horizontalOffset": {
+                        "description": "From the left or right edge, inward, or right of the middle, in points.",
+                        "type": "number"
+                      },
+                      "verticalOffset": {
+                        "description": "From the top or bottom edge, inward, or up from the middle, in points.",
+                        "type": "number"
+                      },
+                      "area": {
+                        "description": "What the edges are those of; visibleArea by default.",
+                        "enum": [
+                          "visibleArea",
+                          "trimBox",
+                          "mediaBox"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              "angle": {
+                "description": "PdfStamp.Angle, in degrees counterclockwise; 0 by default.",
+                "type": "number"
+              },
+              "frame": {
+                "description": "PdfLineFrame, around it; none when left out, and one black line for an empty object.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "corners": {
+                    "description": "squared by default.",
+                    "enum": [
+                      "squared",
+                      "rounded"
+                    ]
+                  },
+                  "lines": {
+                    "description": "One line, the default, or two.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2
+                  },
+                  "color": {
+                    "$ref": "#/$defs/color"
+                  },
+                  "fill": {
+                    "$ref": "#/$defs/color"
+                  },
+                  "padding": {
+                    "description": "In points; 6 by default.",
+                    "type": "number",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          {
+            "description": "A header, a footer or both (PdfHeaderFooter).",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "headerFooter"
+              },
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "under": {
+                "$ref": "#/$defs/under"
+              },
+              "opacity": {
+                "$ref": "#/$defs/opacity"
+              },
+              "pages": {
+                "$ref": "#/$defs/pages"
+              },
+              "style": {
+                "$ref": "#/$defs/style"
+              },
+              "header": {
+                "$ref": "#/$defs/slots"
+              },
+              "footer": {
+                "$ref": "#/$defs/slots"
+              },
+              "sideMargin": {
+                "description": "In points; 24 by default.",
+                "type": "number",
+                "minimum": 0
+              },
+              "edgeMargin": {
+                "description": "In points; 24 by default.",
+                "type": "number",
+                "minimum": 0
+              },
+              "skipFirstPage": {
+                "description": "Whether the document's first page is left without; false by default.",
+                "type": "boolean"
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "header"
+                ]
+              },
+              {
+                "required": [
+                  "footer"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "description": "The text; {page}, {pages}, {label} and {title} are each page's own, and a brace is written twice.",
+      "type": "string",
+      "minLength": 1
+    },
+    "file": {
+      "description": "The file; a relative path is found from the plan's folder.",
+      "type": "string",
+      "minLength": 1
+    },
+    "color": {
+      "description": "#RRGGBB, or a gray from 0, black, to 1, white.",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      ]
+    },
+    "pages": {
+      "description": "The pages the mark goes on, as --pages takes them: page numbers from 1, z for the last, r2 for the second from the end, a-b for a range, backward when b comes before a, label: and a page label, outline: and the titles that lead to a bookmark, :odd or :even after an item, ! before one to take its pages out, separated by commas (https://adcodicem.github.io/AdCodicem.Pdf/docs/reference/page-selection). Every page when left out.",
+      "type": "string",
+      "pattern": "^((z|r?0*[1-9][0-9]*)(-(z|r?0*[1-9][0-9]*))?(:odd|:even)?|label:([^,\\\\]|\\\\.)+|outline:([^,/\\\\]|\\\\.)+(/([^,/\\\\]|\\\\.)+)*)(,!?((z|r?0*[1-9][0-9]*)(-(z|r?0*[1-9][0-9]*))?(:odd|:even)?|label:([^,\\\\]|\\\\.)+|outline:([^,/\\\\]|\\\\.)+(/([^,/\\\\]|\\\\.)+)*))*$"
+    },
+    "id": {
+      "description": "PdfMark.Id: the name the mark is known by in the file; stamp or header-footer by default. Two marks of one page have two.",
+      "type": "string",
+      "minLength": 1
+    },
+    "under": {
+      "description": "Whether the mark goes under what the page shows; false by default.",
+      "type": "boolean"
+    },
+    "opacity": {
+      "description": "PdfMark.Opacity: 0, invisible, to 1, opaque, the default.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "style": {
+      "description": "PdfTextStyle; what is left out is the library's default, and for a line, its stamp's.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "font": {
+          "description": "One of the 14 fonts every reader has, by its name; or the first family that has what the text asks for, sans-serif by default.",
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "standard"
+              ],
+              "properties": {
+                "standard": {
+                  "enum": [
+                    "Helvetica",
+                    "Helvetica-Bold",
+                    "Helvetica-Oblique",
+                    "Helvetica-BoldOblique",
+                    "Times-Roman",
+                    "Times-Bold",
+                    "Times-Italic",
+                    "Times-BoldItalic",
+                    "Courier",
+                    "Courier-Bold",
+                    "Courier-Oblique",
+                    "Courier-BoldOblique",
+                    "Symbol",
+                    "ZapfDingbats"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "families": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "weight": {
+                  "description": "1 to 1000; 400, regular, by default, and 700 is bold.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "slope": {
+                  "enum": [
+                    "upright",
+                    "italic",
+                    "oblique"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "size": {
+          "description": "In points; 12 by default.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "painting": {
+          "description": "filled by default.",
+          "enum": [
+            "filled",
+            "outlined",
+            "invisible"
+          ]
+        },
+        "characterSpacing": {
+          "description": "The room added after each character, in points; 0 by default.",
+          "type": "number"
+        },
+        "wordSpacing": {
+          "description": "The room added after each space, in points; 0 by default.",
+          "type": "number"
+        },
+        "horizontalScale": {
+          "description": "How wide the letters are, as a percentage; 100 by default.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "language": {
+          "description": "The language of the text, as BCP 47 writes it: fr-FR.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "size": {
+      "description": "trueSize, the default; fitPage, the largest the page marked shows whole; or a width or a height, in points, the proportions kept.",
+      "oneOf": [
+        {
+          "enum": [
+            "trueSize",
+            "fitPage"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "width"
+          ],
+          "properties": {
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000000000000.0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "height"
+          ],
+          "properties": {
+            "height": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000000000000.0
+            }
+          }
+        }
+      ]
+    },
+    "slots": {
+      "description": "PdfHeaderFooterSlots: the texts, one at least.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "left": {
+          "$ref": "#/$defs/text"
+        },
+        "center": {
+          "$ref": "#/$defs/text"
+        },
+        "right": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "minProperties": 1
+    },
+    "element": {
+      "description": "One thing a stamp is made of.",
+      "oneOf": [
+        {
+          "description": "A line of text (PdfStampLine).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "text"
+          ],
+          "properties": {
+            "kind": {
+              "const": "text"
+            },
+            "text": {
+              "$ref": "#/$defs/text"
+            },
+            "style": {
+              "$ref": "#/$defs/style"
+            }
+          }
+        },
+        {
+          "description": "A rule as wide as the rest of the stamp (PdfStampRule).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "rule"
+            },
+            "thickness": {
+              "description": "In points; 1 by default.",
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "color": {
+              "$ref": "#/$defs/color"
+            }
+          }
+        },
+        {
+          "description": "An image (PdfStampImage).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "file"
+          ],
+          "properties": {
+            "kind": {
+              "const": "image"
+            },
+            "file": {
+              "$ref": "#/$defs/file"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            }
+          }
+        },
+        {
+          "description": "A page of another document (PdfStampPage).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "file"
+          ],
+          "properties": {
+            "kind": {
+              "const": "page"
+            },
+            "file": {
+              "$ref": "#/$defs/file"
+            },
+            "page": {
+              "description": "The page's number, from 1, the default.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

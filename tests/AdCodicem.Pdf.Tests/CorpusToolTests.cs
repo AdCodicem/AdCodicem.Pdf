@@ -21,6 +21,7 @@ public class CorpusToolTests
     private static readonly Lazy<JsonSchema> CollateSchema = new(() => LoadSchema("adpdf-collate-1.json"));
     private static readonly Lazy<JsonSchema> NormalizeSchema = new(() => LoadSchema("adpdf-normalize-1.json"));
     private static readonly Lazy<JsonSchema> ImposeSchema = new(() => LoadSchema("adpdf-impose-1.json"));
+    private static readonly Lazy<JsonSchema> StampSchema = new(() => LoadSchema("adpdf-stamp-1.json"));
     private static readonly Lazy<JsonSchema> FontsSchema = new(() => LoadSchema("adpdf-fonts-1.json"));
     private static readonly Lazy<JsonSchema> ImagesSchema = new(() => LoadSchema("adpdf-images-1.json"));
     private static readonly Lazy<JsonSchema> OutlineSchema = new(() => LoadSchema("adpdf-outline-1.json"));
@@ -428,6 +429,52 @@ public class CorpusToolTests
         Reported(json, report);
     }
 
+    [Theory]
+    [MemberData(nameof(WritableDocuments))]
+    public void Stamp_writes_what_the_api_writes_of_every_document(string file)
+    {
+        // A plan of each kind of mark: the same bytes and the same report, or the same refusal.
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "stamped.pdf");
+        var plan = Path.Combine(directory.Path, "plan.json");
+        var logo = Corpus.PathOf("vendor/pngsuite/ch1n3p04.png");
+        File.WriteAllText(plan, $$"""
+            { "marks": [
+              { "kind": "stamp", "elements": [{ "kind": "text", "text": "Received {label}" }, { "kind": "image", "file": {{JsonSerializer.Serialize(logo)}} }], "place": "topRight", "frame": {} },
+              { "kind": "headerFooter", "footer": { "center": "Page {page} / {pages}" } }
+            ] }
+            """);
+        var token = TestContext.Current.CancellationToken;
+
+        var run = ToolRun.Of("stamp", Corpus.PathOf(file), "-o", output, "--plan", plan, "--remove-broken-claims", "--allow-invalidating-signatures", "--json");
+
+        using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: token);
+        var stamper = new PdfStamper(options => options.RemoveBrokenClaims());
+        var written = new MemoryStream();
+        PdfSaveResult result;
+
+        try
+        {
+            stamper.Stamp(document, PdfStamp.CreateBuilder().Line("Received {label}").Image(PdfImageSource.FromFile(logo)).AtTopRight().Framed(PdfLineFrame.Default).Build());
+            stamper.Stamp(document, PdfHeaderFooter.CreateBuilder().Footer(footer => footer.Center("Page {page} / {pages}")).Build());
+            result = document.Save(written, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: token);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or PdfException)
+        {
+            run.ExitCode.Should().Be(exception is PdfConformanceException ? ToolExitCode.Refused : ToolExitCode.Unreadable, $"{file}: {exception.Message}");
+            File.Exists(output).Should().BeFalse(file);
+            return;
+        }
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {run.Error}");
+        File.ReadAllBytes(output).AsSpan().SequenceEqual(written.ToArray()).Should().BeTrue($"{file}: the tool writes what the stamper and the save write");
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(StampSchema.Value, json, file);
+        json.RootElement.GetProperty("marked").GetInt32().Should().Be(document.Pages.Count, file);
+        using var expected = JsonDocument.Parse(result.Report.ToJson());
+        ToolRun.Compact(json.RootElement.GetProperty("report")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("entries")), file);
+    }
+
     [Fact]
     public void Images_matches_the_api()
     {
@@ -658,6 +705,8 @@ public class CorpusToolTests
     [InlineData("adpdf-images-1.json", ImagesCommand.SchemaUri)]
     [InlineData("adpdf-impose-1.json", ImposeCommand.SchemaUri)]
     [InlineData("adpdf-normalize-1.json", NormalizeCommand.SchemaUri)]
+    [InlineData("adpdf-stamp-1.json", StampCommand.SchemaUri)]
+    [InlineData("adpdf-stamp-plan-1.json", StampPlan.SchemaUri)]
     [InlineData("adpdf-outline-1.json", OutlineCommand.SchemaUri)]
     [InlineData("adpdf-split-1.json", SplitCommand.SchemaUri)]
     [InlineData("adpdf-unpack-1.json", UnpackCommand.SchemaUri)]

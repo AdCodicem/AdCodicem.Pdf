@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Globalization;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.ValueObjects;
 
 namespace AdCodicem.Pdf.Cli;
 
@@ -83,12 +84,22 @@ internal static class PageSelections
         return past ? [.. places, (PdfPageIndex)count] : places.Count > 0 ? places : throw Invalid(selection, NoPage);
     }
 
-    /// <summary>The message of <paramref name="exception"/> without the parameter's name the runtime ends it with, which no command line gives.</summary>
-    public static string WithoutParameter(this Exception exception) =>
+    /// <summary>
+    /// The message of <paramref name="exception"/> without what a caller of the library alone knows: the parameter's name and the value the
+    /// runtime ends it with, or the value object's name it starts with.
+    /// </summary>
+    public static string WithoutParameter(this Exception exception)
+    {
+        const string Rejected = " rejected the supplied value: ";
+
         // The tool runs with invariant globalization: the runtime words it so.
-        exception is ArgumentException { ParamName: { } name }
-            ? exception.Message.Replace($" (Parameter '{name}')", string.Empty, StringComparison.Ordinal)
-            : exception.Message;
+        return exception switch
+        {
+            ArgumentException { ParamName: { } name } => exception.Message.Split($" (Parameter '{name}')", 2)[0],
+            ValueObjectException => exception.Message[(exception.Message.IndexOf(Rejected, StringComparison.Ordinal) is var at and >= 0 ? at + Rejected.Length : 0)..],
+            _ => exception.Message,
+        };
+    }
 
     /// <summary>Resolves <paramref name="selection"/>, a refusal quoting <paramref name="written"/>, what the command line wrote.</summary>
     private static IReadOnlyList<PdfPageIndex> ResolveIn(this PdfPageSelection selection, IPdfDocument document, PdfPageSelection written, out PdfPageIndex? repeated)

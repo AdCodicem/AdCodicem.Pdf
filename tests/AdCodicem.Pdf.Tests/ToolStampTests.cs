@@ -1,0 +1,265 @@
+using System.Text.Json;
+using AdCodicem.Pdf.Cli;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>The verb <c>stamp</c> in-process (M09, slice 14): the mark each option gives, its text, its JSON and its exit codes.</summary>
+public class ToolStampTests
+{
+    [Fact]
+    public void Text_is_stamped_where_and_as_the_options_say()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of("stamp", input, "-o", output, "--text", "Page {page}", "--position", "bottom-right", "--pages", "2-z", "--under", "--opacity", "0.5", "--angle=-90", "--id", "number");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        run.Output.Should().StartWith($"Put 1 mark on 2 of 3 pages into {output}: full rewrite, {new FileInfo(output).Length} bytes.\n");
+        Written(input, stamper => document => stamper.Stamp(document, PdfStamp.CreateBuilder().Line("Page {page}").AtBottomRight().OnPages(PdfPageSelection.Parse("2-z")).Under().Faded(0.5).Turned(270).KnownAs("number").Build()))
+            .Should().Equal(File.ReadAllBytes(output));
+    }
+
+    [Theory]
+    [InlineData("top-left", PdfMarkAnchor.TopLeft)]
+    [InlineData("top-center", PdfMarkAnchor.TopCenter)]
+    [InlineData("top-right", PdfMarkAnchor.TopRight)]
+    [InlineData("middle-left", PdfMarkAnchor.MiddleLeft)]
+    [InlineData("center", PdfMarkAnchor.Center)]
+    [InlineData("middle-right", PdfMarkAnchor.MiddleRight)]
+    [InlineData("bottom-left", PdfMarkAnchor.BottomLeft)]
+    [InlineData("bottom-center", PdfMarkAnchor.BottomCenter)]
+    [InlineData("bottom-right", PdfMarkAnchor.BottomRight)]
+    public void Each_place_is_the_builder_s_with_its_own_distances(string option, PdfMarkAnchor anchor)
+    {
+        var builder = PdfStamp.CreateBuilder().Line("x");
+        builder = anchor switch
+        {
+            PdfMarkAnchor.TopLeft => builder.AtTopLeft(),
+            PdfMarkAnchor.TopCenter => builder.AtTopCenter(),
+            PdfMarkAnchor.TopRight => builder.AtTopRight(),
+            PdfMarkAnchor.MiddleLeft => builder.AtMiddleLeft(),
+            PdfMarkAnchor.MiddleRight => builder.AtMiddleRight(),
+            PdfMarkAnchor.BottomLeft => builder.AtBottomLeft(),
+            PdfMarkAnchor.BottomCenter => builder.AtBottomCenter(),
+            PdfMarkAnchor.BottomRight => builder.AtBottomRight(),
+            _ => builder.AtCenter(),
+        };
+
+        MarkPlaces.All.Single(place => place.Option == option).Value.Should().Be(builder.Build().Place);
+    }
+
+    [Fact]
+    public void A_header_and_a_footer_are_one_mark()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of("stamp", input, "-o", output, "--header", "left=A=B", "--footer", "center={page} / {pages}", "--header", "right=C", "--footer=left=D", "--incremental", "--json");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var json = JsonDocument.Parse(run.Output);
+        json.RootElement.GetProperty("mode").GetString().Should().Be("incremental");
+        ToolRun.Compact(json.RootElement.GetProperty("marks")).Should().Be("[{\"kind\":\"headerFooter\",\"id\":\"header-footer\",\"pages\":3}]");
+        var mark = PdfHeaderFooter.CreateBuilder().Header(slots => slots.Left("A=B").Right("C")).Footer(slots => slots.Left("D").Center("{page} / {pages}")).Build();
+        Written(input, stamper => document => stamper.Stamp(document, mark), PdfSaveMode.Incremental).Should().Equal(File.ReadAllBytes(output));
+    }
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData(":2", 1)]
+    [InlineData(":r1", 2)]
+    public void A_page_of_another_document_is_its_first_or_the_one_named(string suffix, int index)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var letterhead = Path.Combine(directory.Path, "letterhead.pdf");
+        File.WriteAllBytes(letterhead, ThreePages());
+
+        ToolRun.Of("stamp", input, "-o", output, "--pdf", letterhead + suffix, "--under").ExitCode.Should().Be(ToolExitCode.Success);
+
+        using var other = new PdfReader().Open(letterhead);
+        Written(input, stamper => document => stamper.Stamp(document, PdfStamp.CreateBuilder().Page(other, (PdfPageIndex)index).Under().Build()))
+            .Should().Equal(File.ReadAllBytes(output));
+    }
+
+    [Fact]
+    public void An_image_is_stamped_at_its_true_size()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var image = Corpus.PathOf("vendor/pngsuite/ch1n3p04.png");
+
+        ToolRun.Of("stamp", input, "-o", output, "--image", image, "--position", "top-left").ExitCode.Should().Be(ToolExitCode.Success);
+
+        Written(input, stamper => document => stamper.Stamp(document, PdfStamp.CreateBuilder().Image(PdfImageSource.FromFile(image)).AtTopLeft().Build()))
+            .Should().Equal(File.ReadAllBytes(output));
+    }
+
+    [Theory]
+    [InlineData("No mark is given: --text, --image, --pdf, --header, --footer or --plan.")]
+    [InlineData("Options '--text' and '--image' give a mark each: put several with --plan.", "--image", "a", "--text", "b")]
+    [InlineData("Options '--text' and '--header' give a mark each: put several with --plan.", "--header", "left=a", "--text", "b", "--footer", "left=c")]
+    [InlineData("Options '--footer' and '--plan' give a mark each: put several with --plan.", "--footer", "left=a", "--plan", "b")]
+    [InlineData("Option '--under' does not go with --plan: the plan says it of each mark.", "--plan", "p.json", "--under")]
+    [InlineData("Option '--id' does not go with --plan: the plan says it of each mark.", "--plan", "p.json", "--id", "a")]
+    [InlineData("Option '--position' goes with a stamp, not with --header: --text, --image or --pdf.", "--header", "left=a", "--position", "center")]
+    [InlineData("Option '--angle' goes with a stamp, not with --footer: --text, --image or --pdf.", "--footer", "left=a", "--angle", "1")]
+    [InlineData("Option '--text' is given twice.", "--text", "a", "--text", "b")]
+    [InlineData("Option '--header' gives its left text twice.", "--header", "left=a", "--header", "left=b")]
+    [InlineData("Invalid value 'up=a' of --header: SLOT=TEXT, SLOT being left, center or right.", "--header", "up=a")]
+    [InlineData("Invalid value 'left' of --footer: SLOT=TEXT, SLOT being left, center or right.", "--footer", "left")]
+    [InlineData("Invalid text '' of --footer: ", "--footer", "left=")]
+    [InlineData("Invalid text '{foo}' of --text: A mark's text is wrong at position 0: no such field", "--text", "{foo}")]
+    [InlineData("Invalid text '{piece}' of --text: The field at position 0 of the text is a piece's", "--text", "{piece}")]
+    [InlineData("Invalid text '{piece}' of --header: The field at position 0 of the text is a piece's", "--header", "left={piece}")]
+    [InlineData("Invalid value 'top' of --position: top-left, top-center, ", "--text", "a", "--position", "top")]
+    [InlineData("Invalid value '2' of --opacity: The value must be less than or equal to 1.", "--text", "a", "--opacity", "2")]
+    [InlineData("Invalid value 'half' of --opacity: It is no number from 0 to 1.", "--text", "a", "--opacity", "half")]
+    [InlineData("Invalid value 'left' of --angle: It is no number of degrees.", "--text", "a", "--angle", "left")]
+    [InlineData("Invalid value ' ' of --id: The value must not be empty.", "--text", "a", "--id", " ")]
+    [InlineData("Invalid pages '0'", "--text", "a", "--pages", "0")]
+    [InlineData("Invalid pages '4': ", "--text", "a", "--pages", "4")]
+    public void What_the_options_say_wrong_is_a_usage_error_and_nothing_is_written(string message, params string[] options)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of(["stamp", input, "-o", output, .. options]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage, run.Error);
+        run.Error.Should().StartWith($"adpdf: {message}");
+        File.Exists(output).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(":4", (int)ToolExitCode.Usage, ": Invalid pages '4': ")]
+    [InlineData(":1-2", (int)ToolExitCode.Usage, ": a stamp draws one page, and '1-2' names several.")]
+    [InlineData(".none", (int)ToolExitCode.Unreadable, ".none: ")]
+    public void A_page_to_stamp_that_is_not_there_names_its_file(string suffix, int exitCode, string message)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of("stamp", input, "-o", output, "--pdf", input + suffix);
+
+        ((int)run.ExitCode).Should().Be(exitCode);
+        run.Error.Should().StartWith($"adpdf: {input}{message}");
+    }
+
+    [Fact]
+    public void An_empty_document_has_no_page_to_draw()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var empty = Path.Combine(directory.Path, "empty.pdf");
+        File.WriteAllBytes(empty, new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Count 0 /Kids [] >>")
+            .BuildClassic(1));
+
+        var drawn = ToolRun.Of("stamp", input, "-o", output, "--pdf", empty);
+        var marked = ToolRun.Of("stamp", empty, "-o", output, "--text", "a");
+
+        drawn.ExitCode.Should().Be(ToolExitCode.Usage);
+        drawn.Error.Should().StartWith($"adpdf: {empty}: has no page 1, of 0.");
+        marked.Output.Should().StartWith($"Put 1 mark on 0 of 0 pages into {output}: ");
+    }
+
+    [Fact]
+    public void An_image_that_cannot_be_drawn_is_named()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var missing = Path.Combine(directory.Path, "missing.png");
+
+        foreach (var image in (string[])[input, missing, directory.Path])
+        {
+            var run = ToolRun.Of("stamp", input, "-o", output, "--image", image);
+
+            run.ExitCode.Should().Be(ToolExitCode.Unreadable, run.Error);
+            run.Error.Should().StartWith($"adpdf: {image}: ");
+        }
+
+        File.Exists(output).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("--image")]
+    [InlineData("--pdf")]
+    [InlineData("--plan")]
+    public void A_file_the_marks_are_drawn_from_is_never_replaced(string option)
+    {
+        using var directory = new TempDirectory();
+        var (input, _) = Files(directory);
+        var source = Path.Combine(directory.Path, "source");
+        File.WriteAllBytes(source, option == "--plan" ? """{ "marks": [{ "kind": "headerFooter", "header": { "left": "a" } }] }"""u8.ToArray() : ThreePages());
+        var before = File.ReadAllBytes(source);
+
+        var run = ToolRun.Of("stamp", input, "-o", source, option, source, "--overwrite");
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith($"adpdf: {source}: is a file the marks are drawn from; name another file after -o.");
+        File.ReadAllBytes(source).Should().Equal(before);
+    }
+
+    [Fact]
+    public void A_mark_that_breaks_a_claim_is_refused_until_the_claim_may_go()
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "out.pdf");
+        var plan = Path.Combine(directory.Path, "plan.json");
+        File.WriteAllText(plan, """{ "marks": [{ "kind": "headerFooter", "footer": { "center": "a" }, "style": { "font": { "standard": "Helvetica" } } }] }""");
+        var input = Corpus.PathOf("documents/archival/libreoffice-report-pdfa2b.pdf");
+
+        var refused = ToolRun.Of("stamp", input, "-o", output, "--plan", plan);
+        var written = File.Exists(output);
+        var removed = ToolRun.Of("stamp", input, "-o", output, "--plan", plan, "--remove-broken-claims", "--json");
+
+        refused.ExitCode.Should().Be(ToolExitCode.Refused);
+        refused.Error.Should().StartWith("adpdf: refused: The document claims ").And.Contain("to put the mark all the same, pass --remove-broken-claims.").And.NotContain("RemoveBrokenClaims");
+        written.Should().BeFalse();
+        removed.ExitCode.Should().Be(ToolExitCode.Success, removed.Error);
+        removed.Output.Should().Contain("stamp.conformance-claim-removed");
+    }
+
+    [Fact]
+    public void A_page_that_cannot_be_marked_is_the_input_s_fault()
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "out.pdf");
+        var input = ToolRun.WriteFile(directory, new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Count 1 /Kids [<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>] >>")
+            .BuildClassic(1));
+
+        var run = ToolRun.Of("stamp", input, "-o", output, "--text", "a");
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Error.Should().StartWith($"adpdf: {input}: ");
+    }
+
+    /// <summary>A document of three pages of 200 points a side.</summary>
+    internal static byte[] ThreePages() => new TestPdfBuilder()
+        .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .WithObject(2, "<< /Type /Pages /Count 3 /Kids [3 0 R 4 0 R 5 0 R] /MediaBox [0 0 200 200] >>")
+        .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+        .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+        .WithObject(5, "<< /Type /Page /Parent 2 0 R >>")
+        .BuildClassic(1);
+
+    /// <summary>What the library writes of <paramref name="input"/> with the marks <paramref name="mark"/> puts.</summary>
+    private static byte[] Written(string input, Func<PdfStamper, Action<IPdfDocument>> mark, PdfSaveMode mode = PdfSaveMode.FullRewrite)
+    {
+        using var document = new PdfReader().Open(input);
+        mark(new PdfStamper())(document);
+        var written = new MemoryStream();
+        document.Save(written, new PdfSaveOptions { Mode = mode });
+        return written.ToArray();
+    }
+
+    private static (string Input, string Output) Files(TempDirectory directory) =>
+        (ToolRun.WriteFile(directory, ThreePages()), Path.Combine(directory.Path, "out.pdf"));
+}

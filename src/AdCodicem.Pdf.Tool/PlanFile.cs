@@ -17,7 +17,7 @@ internal static class PlanFile
     /// </summary>
     public const int MaxLength = 1024 * 1024;
 
-    // A plan nests four levels deep at most: the plan, its parts or its viewer preferences, an element, a pair of pages.
+    // A merge's plan nests four levels deep at most; a stamp's eight: the plan, its marks, a mark, its elements, one, its style, its font, the families.
     private static readonly JsonDocumentOptions Parsing = new() { MaxDepth = 8, AllowDuplicateProperties = false };
 
     /// <summary>Reads the plan at <paramref name="path"/>, as <see cref="Read{TPlan}(Stream, string, string, Reading{TPlan})"/> does.</summary>

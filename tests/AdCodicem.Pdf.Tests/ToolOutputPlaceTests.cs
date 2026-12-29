@@ -15,7 +15,7 @@ public class ToolOutputPlaceTests
     public static bool HasPipes => !OperatingSystem.IsWindows();
 
     /// <summary>Every verb that writes one file, as a command line that ends before <c>-o</c>.</summary>
-    public static TheoryData<string> Verbs => ["repair", "pages", "merge", "collate", "images", "outline-import", "outline-export", "attachments-add", "attachments-remove", "unpack", "normalize", "impose"];
+    public static TheoryData<string> Verbs => ["repair", "pages", "merge", "collate", "images", "outline-import", "outline-export", "attachments-add", "attachments-remove", "unpack", "normalize", "impose", "stamp"];
 
     [Theory]
     [MemberData(nameof(Verbs))]
@@ -52,6 +52,7 @@ public class ToolOutputPlaceTests
     [InlineData("collate")]
     [InlineData("normalize")]
     [InlineData("impose")]
+    [InlineData("stamp")]
     [InlineData("outline-import")]
     [InlineData("attachments-add")]
     [InlineData("attachments-remove")]
@@ -544,6 +545,7 @@ public class ToolOutputPlaceTests
             "merge" or "collate" => [verb, input, input],
             "normalize" => ["normalize", input, "--fit", "letter"],
             "impose" => ["impose", input, "--booklet"],
+            "stamp" => ["stamp", input, "--text", "COPY"],
             "images" => ["images", ToolRun.WriteFile(directory, ImageFiles.Jpeg(100, 50, 3), "in.jpg")],
             "outline-import" => ["outline", input, "import", ToolRun.WriteFile(directory, [.. """{"version":1,"items":[]}"""u8], "in.json")],
             "outline-export" => ["outline", input, "export"],

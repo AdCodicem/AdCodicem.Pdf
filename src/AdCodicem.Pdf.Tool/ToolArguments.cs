@@ -3,9 +3,9 @@ namespace AdCodicem.Pdf.Cli;
 /// <summary>A verb's command line, parsed against the options the verb accepts.</summary>
 internal sealed class ToolArguments
 {
-    private readonly Dictionary<string, string?> _options;
+    private readonly Dictionary<string, List<string>> _options;
 
-    private ToolArguments(IReadOnlyList<string> positionals, Dictionary<string, string?> options, bool helpRequested)
+    private ToolArguments(IReadOnlyList<string> positionals, Dictionary<string, List<string>> options, bool helpRequested)
     {
         Positionals = positionals;
         _options = options;
@@ -23,12 +23,12 @@ internal sealed class ToolArguments
     /// alias <c>-o value</c>; <c>--</c> ends the options; anything else is a positional argument.
     /// </summary>
     /// <exception cref="ToolUsageException">
-    /// An option is unknown, repeated, or lacks its value or has one it does not take; an argument or an option's value is empty.
+    /// An option is unknown, given twice where it does not repeat, or lacks its value or has one it does not take; an argument or an option's value is empty.
     /// </exception>
     public static ToolArguments Parse(ReadOnlySpan<string> arguments, IReadOnlyList<ToolOption> accepted)
     {
         var positionals = new List<string>();
-        var options = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var options = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var help = false;
         var optionsEnded = false;
 
@@ -66,7 +66,7 @@ internal sealed class ToolArguments
 
             var option = Find(accepted, token) ?? throw new ToolUsageException($"Unknown option '{token}'.");
 
-            if (options.ContainsKey(option.Name))
+            if (options.TryGetValue(option.Name, out var values) && !option.Repeats)
             {
                 throw new ToolUsageException($"Option '{option.Name}' is given twice.");
             }
@@ -78,7 +78,7 @@ internal sealed class ToolArguments
                     throw new ToolUsageException($"Option '{option.Name}' takes no value.");
                 }
 
-                options[option.Name] = null;
+                options.Add(option.Name, []);
                 continue;
             }
 
@@ -92,7 +92,12 @@ internal sealed class ToolArguments
                 inline = arguments[++index];
             }
 
-            options.Add(option.Name, inline.Length > 0 || option.TakesEmpty ? inline : throw new ToolUsageException($"Option '{option.Name}' is given empty: {option.ValueName} names nothing."));
+            if (values is null)
+            {
+                options.Add(option.Name, values = []);
+            }
+
+            values.Add(inline.Length > 0 || option.TakesEmpty ? inline : throw new ToolUsageException($"Option '{option.Name}' is given empty: {option.ValueName} names nothing."));
         }
 
         return new ToolArguments(positionals, options, help);
@@ -116,7 +121,10 @@ internal sealed class ToolArguments
     public bool Has(string name) => _options.ContainsKey(name);
 
     /// <summary>The value given to the option named <paramref name="name"/>, or null if it was not given.</summary>
-    public string? Value(string name) => _options.GetValueOrDefault(name);
+    public string? Value(string name) => _options.TryGetValue(name, out var values) && values.Count > 0 ? values[0] : null;
+
+    /// <summary>The values given to the option named <paramref name="name"/>, in their order; none if it was not given.</summary>
+    public IReadOnlyList<string> Values(string name) => _options.TryGetValue(name, out var values) ? values : [];
 
     private static ToolOption? Find(IReadOnlyList<ToolOption> accepted, string token)
     {
