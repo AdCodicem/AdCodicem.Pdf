@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Papier à en-tête — AdCodicem</title>
+<style>
+  /* The band reaches the paper's edges: the margins are the content's own. */
+  @page { size: A4; margin: 0; }
+  body { margin: 0; font-family: "Noto Sans"; font-size: 8.5pt; color: #1f3864; }
+  .band { height: 9mm; background: #1f3864; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .head { margin: 8mm 18mm 0; height: 24mm; }
+  .logo { float: left; }
+  .address { float: right; text-align: right; line-height: 1.45; }
+  .address span { font-size: 12pt; }
+  .foot { position: absolute; top: 280mm; left: 18mm; right: 18mm; border-top: 0.4mm solid #c9a227;
+          padding-top: 2mm; font-size: 7pt; text-align: center; }
+</style>
+</head>
+<body>
+<div class="band"></div>
+<div class="head">
+  <svg class="logo" width="22mm" height="22mm" viewBox="0 0 44 44" role="img" aria-label="AdCodicem">
+    <circle cx="22" cy="22" r="21" fill="#1f3864"/>
+    <path d="M9 31 C14 27 19 28 22 31 C25 28 30 27 35 31 V14 C30 10 25 11 22 14 C19 11 14 10 9 14 Z" fill="#ffffff"/>
+    <path d="M22 14 V31" stroke="#c9a227" stroke-width="1.6"/>
+  </svg>
+  <div class="address"><span>Cabinet Codicem &amp; Associés</span><br>12, rue de l’Étude — 75001 Paris<br>Téléphone&#x202F;: 01 99 00 12 34</div>
+</div>
+<div class="foot">Société d’exercice libéral au capital de 10&#x202F;000&nbsp;€ — RCS Paris 000 000 000 — TVA FR00 000000000</div>
+</body>
+</html>
