@@ -7,6 +7,19 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-29 — M09 opened: its API settled
+
+- **Settled by the maintainer**, in five series of questions, then by reading the text ([ADR 74](adr/0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md)):
+  the milestone file predated the services, the builders and the value objects. Its design, its slices and its tool section are
+  brought in line, and M10, M15 and M18 name what now exists.
+- **What changed most**: no batch service, since a set is a loop and a range's `Next`; no `{date}`, `{firm}` nor `{bates}` field, a date
+  formatted here following the machine's culture data; one method per kind of mark, so that an exhibit stamp without a piece does not
+  compile; two marks of one identifier on a page refused before a save, where one would have replaced the other in silence.
+- **The key of our marks stays the library's**, `ADCP`. No library looked at lets its caller choose it: iText, Foxit, PDFlib, PDF-XChange,
+  Datalogics, callas and qpdf registered a prefix, PDFBox, Aspose, Syncfusion, Apryse and QuestPDF did not. [#54] waits for the first stable
+  release. Acrobat's own key, without which its menus are not expected to remove our marks, is [#1311], under M19.
+- **Two slices added, to start in parallel**: imposition no longer waits on the wrapper, and the values come apart from the exhibit stamps.
+
 ## 2026-12-29 — M08 closed: what its review and the remote corpus found
 
 - **The first run of the remote corpus that held M08's tests failed on 11 cases** ([#1294], [#1295]). Most were what the files do, now held by
@@ -7362,3 +7375,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1306]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1306
 [#1295]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1295
 [#1309]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1309
+[#54]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/54
+[#1311]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1311
