@@ -153,7 +153,7 @@ public class GlyphRunTests
     [Fact]
     public void A_face_the_document_was_not_given_is_refused()
     {
-        var run = new PdfGlyphRun(new TestFace(TestFonts.NotoSans).Face, "A", new PdfGlyph(1, 0, 1));
+        var run = new PdfGlyphRun(new TestFace(TestFonts.NotoSans).Face, "A", [new PdfGlyph(1, 0, 1)]);
 
         FluentActions.Invoking(() => Generate(run, Ten, new PdfGenerationOptions())).Should().Throw<ArgumentException>();
         FluentActions.Invoking(() => new PdfGenerator().Begin(new MemoryStream()).AddPage(PdfPageSize.A4).DrawGlyphs(run, 0, 0, Ten))
@@ -175,7 +175,7 @@ public class GlyphRunTests
     [InlineData(1, -1, "*character at -1*")]
     [InlineData(1, 2, "*character at 2*")]
     public void A_glyph_or_a_cluster_there_is_none_of_is_refused(int glyph, int cluster, string message) =>
-        FluentActions.Invoking(() => new PdfGlyphRun(new TestFace(FontFile.Font(true, [], [], [], []).ToArray()).Face, "ab", new PdfGlyph(glyph, cluster, 0))).Should().Throw<ArgumentException>().WithMessage(message);
+        FluentActions.Invoking(() => new PdfGlyphRun(new TestFace(FontFile.Font(true, [], [], [], []).ToArray()).Face, "ab", [new PdfGlyph(glyph, cluster, 0)])).Should().Throw<ArgumentException>().WithMessage(message);
 
     [Theory]
     [InlineData(0, 2, 1)]
@@ -244,7 +244,7 @@ public class GlyphRunTests
         var name = new string('明', length);
         var source = new TestFace(FontFile.Sound().With("name", FontFile.Name((3, 1, 0x409, 1, name))).ToArray());
 
-        var (file, report) = Generate(new PdfGlyphRun(source.Face, "字", new PdfGlyph(0, 0, 600)), Ten, new PdfGenerationOptions { Compress = false }, source);
+        var (file, report) = Generate(new PdfGlyphRun(source.Face, "字", [new PdfGlyph(0, 0, 600)]), Ten, new PdfGenerationOptions { Compress = false }, source);
 
         report.Diagnostics.Should().ContainSingle().Which.Diagnostic.Message.Should().StartWith($"The font {name[..Math.Min(length, 120)]} has no glyph for U+5B57");
         Encoding.Latin1.GetString(file).Should().MatchRegex("/BaseFont /[A-Z]{6}\\+Font\\b", "a name of the file has none of these characters");
@@ -255,7 +255,7 @@ public class GlyphRunTests
     {
         var source = new TestFace(FontFile.Sound().Without("name").ToArray());
 
-        var (_, report) = Generate(new PdfGlyphRun(source.Face, "字", new PdfGlyph(0, 0, 600)), Ten, new PdfGenerationOptions(), source);
+        var (_, report) = Generate(new PdfGlyphRun(source.Face, "字", [new PdfGlyph(0, 0, 600)]), Ten, new PdfGenerationOptions(), source);
 
         report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Diagnostic.Message.StartsWith("The font without a name has no glyph for U+5B57", StringComparison.Ordinal));
     }
@@ -330,7 +330,7 @@ public class GlyphRunTests
     {
         var source = new TestFace(FontFile.Sound().Without("loca").With("maxp", FontFile.Words(0, 0x5000, 65_535)).With("loca", new byte[2 * 65_536]).ToArray());
         source.Face.GlyphCount.Should().Be(65_535);
-        var run = new PdfGlyphRun(source.Face, "字字", new PdfGlyph(0, 0, 600), new PdfGlyph(0, 1, 600));
+        var run = new PdfGlyphRun(source.Face, "字字", [new PdfGlyph(0, 0, 600), new PdfGlyph(0, 1, 600)]);
 
         var (file, _) = Generate(run, Ten, new PdfGenerationOptions { Compress = false }, source);
 
@@ -348,8 +348,8 @@ public class GlyphRunTests
         var document = new GeneratedDocument(output, new PdfGenerationOptions { Compress = false }, source);
         var page = document.AddPage(PdfPageSize.A4);
 
-        FluentActions.Invoking(() => page.DrawGlyphs(new PdfGlyphRun(source.Face, "A", new PdfGlyph(1, 0, 500)), 72, 700, Ten)).Should().Throw<PdfLimitExceededException>();
-        page.DrawGlyphs(new PdfGlyphRun(source.Face, "A", new PdfGlyph(0, 0, 500)), 72, 700, Ten);
+        FluentActions.Invoking(() => page.DrawGlyphs(new PdfGlyphRun(source.Face, "A", [new PdfGlyph(1, 0, 500)]), 72, 700, Ten)).Should().Throw<PdfLimitExceededException>();
+        page.DrawGlyphs(new PdfGlyphRun(source.Face, "A", [new PdfGlyph(0, 0, 500)]), 72, 700, Ten);
         _ = document.Finish(cancellationToken: TestContext.Current.CancellationToken);
 
         Encoding.Latin1.GetString(output.ToArray()).Split("BT\n").Should().HaveCount(2);

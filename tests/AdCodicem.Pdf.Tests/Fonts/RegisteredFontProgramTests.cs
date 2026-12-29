@@ -29,7 +29,7 @@ public sealed class RegisteredFontProgramTests : IDisposable
 
         foreach (var face in registry.Faces)
         {
-            var written = Draw(registry, new PdfGlyphRun(face, "A", new PdfGlyph(face.GlyphCount - 1, 0, 500)));
+            var written = Draw(registry, new PdfGlyphRun(face, "A", [new PdfGlyph(face.GlyphCount - 1, 0, 500)]));
 
             written.Should().MatchRegex($"/BaseFont /[A-Z]{{6}}\\+{face.PostScriptName}\\b").And.MatchRegex("/FontFile[23]");
         }
@@ -214,7 +214,7 @@ public sealed class RegisteredFontProgramTests : IDisposable
         static GeneratedDocument Finished(BrokenSource source)
         {
             var document = new GeneratedDocument(Stream.Null, PdfGenerationOptions.Default, source);
-            document.AddPage(PdfPageSize.A4).DrawGlyphs(new PdfGlyphRun(source.Face, "A", new PdfGlyph(1, 0, 500)), 10, 10, Ten);
+            document.AddPage(PdfPageSize.A4).DrawGlyphs(new PdfGlyphRun(source.Face, "A", [new PdfGlyph(1, 0, 500)]), 10, 10, Ten);
             _ = document.Finish();
             return document;
         }
@@ -226,7 +226,7 @@ public sealed class RegisteredFontProgramTests : IDisposable
         var source = new BrokenSource(FontFile.Font(true, [], FontFile.Simple(0, 0, 500, 500)).ToArray());
         var document = new GeneratedDocument(Stream.Null, PdfGenerationOptions.Default, source);
         var page = document.AddPage(PdfPageSize.A4);
-        var run = new PdfGlyphRun(source.Face, "A", new PdfGlyph(1, 0, 500));
+        var run = new PdfGlyphRun(source.Face, "A", [new PdfGlyph(1, 0, 500)]);
         page.DrawGlyphs(new PdfGlyphRun(source.Face, "", []), 10, 10, Ten);
         source.IsBroken = true;
 
@@ -347,7 +347,7 @@ public sealed class RegisteredFontProgramTests : IDisposable
         // Measured before, a text finds the cut as the document draws; else, as its font is opened again to measure it.
         var isMeasured = !at.EndsWith("not measured", StringComparison.Ordinal);
         _ = isMeasured ? registry.Measure("AB", style) : 0;
-        var run = new PdfGlyphRun(registry.Faces[0], "B", new PdfGlyph(37, 0, 500));
+        var run = new PdfGlyphRun(registry.Faces[0], "B", [new PdfGlyph(37, 0, 500)]);
         var document = new GeneratedDocument(new MemoryStream(), PdfGenerationOptions.Default, registry);
         var page = document.AddPage(PdfPageSize.A4);
 
@@ -452,7 +452,7 @@ public sealed class RegisteredFontProgramTests : IDisposable
         together.Should().OnlyContain(written => written == alone);
     }
 
-    private static PdfGlyphRun RunOf(PdfFontRegistry registry) => new(registry.Faces[0], "A", new PdfGlyph(1, 0, 500));
+    private static PdfGlyphRun RunOf(PdfFontRegistry registry) => new(registry.Faces[0], "A", [new PdfGlyph(1, 0, 500)]);
 
     private static string Draw(PdfFontRegistry registry, PdfGlyphRun run)
     {

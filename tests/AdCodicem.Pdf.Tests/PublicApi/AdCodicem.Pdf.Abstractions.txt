@@ -127,7 +127,7 @@ namespace AdCodicem.Pdf.Content
     }
     public sealed class PdfGlyphRun
     {
-        public PdfGlyphRun(AdCodicem.Pdf.Fonts.PdfFontFace face, string text, [System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Content.PdfGlyph> glyphs) { }
+        public PdfGlyphRun(AdCodicem.Pdf.Fonts.PdfFontFace face, string text, System.ReadOnlySpan<AdCodicem.Pdf.Content.PdfGlyph> glyphs) { }
         public AdCodicem.Pdf.Fonts.PdfFontFace Face { get; }
         public System.ReadOnlySpan<AdCodicem.Pdf.Content.PdfGlyph> Glyphs { get; }
         public string Text { get; }

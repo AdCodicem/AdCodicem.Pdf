@@ -75,7 +75,8 @@ them. Sizes and coordinates stay `double`.
   synthesized, beside its families, and `PdfStandardTextFont` its font alone, whose name says them. `IPdfFontRegistry.Resolve` takes a
   `PdfFamilyTextFont`. (Decided on 2026-12-29: they were the style's, and said nothing of a standard font.)
 - A page draws a line, `DrawText(text, x, y, style)`; a block, `DrawText(text, rectangle, style, b => …)`, wrapped at spaces and
-  aligned, which gives a `PdfTextFit`, the height used and the text left over; and glyphs already shaped, `DrawGlyphs`. Neither
+  aligned, which gives a `PdfTextFit`, the height used and the text left over; and glyphs already shaped, `DrawGlyphs`, given in a
+  `PdfGlyphRun` as one list, `[.. glyphs]` (decided on 2026-12-29: no `params`, a run being what a shaper gives). Neither
   hyphenation nor justification: M12's. Coordinates are points from the bottom left corner, as everywhere in the library.
 - `PdfContentWriter` says PDF's operators in words, chained, without an allocation per operator: `Save`, `Transform`,
   `Rectangle`, `Stroke`, `Fill`, `Clip`, `DrawForm`, `Restore`. A call out of place throws `InvalidOperationException`.
