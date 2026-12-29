@@ -268,6 +268,8 @@ public sealed class StampDrawingTests
 
         public void Stamp(IPdfDocument document, PdfStamp stamp) => throw new InvalidOperationException();
 
+        public void Stamp(IPdfDocument document, PdfHeaderFooter headerFooter) => throw new NotSupportedException();
+
         public void Draw(IPdfDocument document, PdfPageIndex page, Action<IPdfCanvas> draw, PdfMarkDepth depth = PdfMarkDepth.Over) => throw new InvalidOperationException();
     }
 }

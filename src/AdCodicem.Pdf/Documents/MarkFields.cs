@@ -21,8 +21,12 @@ internal sealed class MarkFields(PdfDocument document, List<PdfOperationEntry> e
     private readonly HashSet<int> _unlabeled = new(SeededComparer.Instance);
     private string? _title;
 
-    /// <summary>Whether <paramref name="text"/> has a field, and is another on each page.</summary>
-    public static bool Holds(PdfStampText text) => text.ReadParts().Any(static part => part is StampTextFieldPart);
+    /// <summary>Gives what <paramref name="text"/> says on every page, its braces written once, or null where it has a field, and says another thing on each.</summary>
+    public static string? Constant(PdfStampText text)
+    {
+        var parts = text.ReadParts();
+        return parts.Any(static part => part is StampTextFieldPart) ? null : string.Concat(parts.Select(static part => ((StampTextLiteral)part).Text));
+    }
 
     /// <summary>Gives <paramref name="text"/> as page <paramref name="index"/> says it.</summary>
     /// <exception cref="Diagnostics.PdfLimitExceededException">What the texts of the pages repeat passed the limit.</exception>

@@ -172,6 +172,15 @@ public sealed record PdfStamp : PdfMark
         return hash.ToHashCode();
     }
 
+    /// <summary>Reads the text a caller gives a mark that has no piece to name.</summary>
+    internal static PdfStampText TextOf(string text)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        var read = PdfStampText.Create(text);
+        RefuseFieldsOfAPiece(read, nameof(text));
+        return read;
+    }
+
     /// <summary>Refuses a text with a field only an exhibit stamp has something to give.</summary>
     internal static void RefuseFieldsOfAPiece(PdfStampText text, string name)
     {

@@ -295,7 +295,7 @@ public interface IPdfDocument : IDisposable
     /// <exception cref="ObjectDisposedException">
     /// The document was disposed; or the change set holds a stream taken from another document, whose data is copied from
     /// that document's source, and that document was disposed: one whose pages were inserted into this one
-    /// (<see cref="IPdfPageCollection.Insert"/>) or drawn on it (<see cref="IPdfStamper.Stamp"/>), or into one of those.
+    /// (<see cref="IPdfPageCollection.Insert"/>) or drawn on it (<see cref="IPdfStamper.Stamp(IPdfDocument, PdfStamp)"/>), or into one of those.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started while a
