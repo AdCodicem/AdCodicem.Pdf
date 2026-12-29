@@ -3,7 +3,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Fonts;
 
 /// <summary>A font of a document, as its dictionary describes it and its embedded program is.</summary>
-/// <param name="Name">The font's <c>/BaseFont</c>; null for a font that has none, as most Type 3 fonts.</param>
+/// <param name="Name">The font's <c>/BaseFont</c>, or its descriptor's <c>/FontName</c> where it has none, as a Type 3 font; null for a font neither names.</param>
 /// <param name="Type">What the font is.</param>
 /// <param name="Encoding">The encoding's name, as <see cref="DocumentFonts"/> writes it.</param>
 /// <param name="HasUnicodeMap">Whether the font has a <c>/ToUnicode</c> CMap.</param>

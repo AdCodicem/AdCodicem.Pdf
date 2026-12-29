@@ -93,6 +93,26 @@ public class ToolFontsTests
     }
 
     [Theory]
+    [InlineData("/Subtype /Type3 /FontDescriptor << /FontName /ABCDEF+Lato >>", "ABCDEF+Lato", true)]
+    [InlineData("/Subtype /Type3 /FontDescriptor << /FontName /Lato >>", "Lato", false)]
+    [InlineData("/Subtype /Type3 /BaseFont /Lato /FontDescriptor << /FontName /ABCDEF+Other >>", "Lato", false)]
+    [InlineData("/Subtype /Type3 /FontDescriptor << /FontName (Lato) >>", null, false)]
+    [InlineData("/Subtype /Type3 /BaseFont / /FontDescriptor << /FontName /ABCDEF+Lato >>", "ABCDEF+Lato", true)]
+    [InlineData("/Subtype /Type3 /FontDescriptor << /FontName / >>", null, false)]
+    [InlineData("/Subtype /Type3 /FontDescriptor << /Type /FontDescriptor >>", null, false)]
+    [InlineData("/Subtype /Type3 /FontDescriptor 99 0 R", null, false)]
+    [InlineData("/Subtype /Type3", null, false)]
+    [InlineData("/Subtype /TrueType /FontDescriptor << /FontName /ABCDEF+Lato >>", "ABCDEF+Lato", true)]
+    [InlineData("/Subtype /Type0 /DescendantFonts [<< /Subtype /CIDFontType2 /FontDescriptor << /FontName /ABCDEF+Lato >> >>]", "ABCDEF+Lato", true)]
+    public void A_font_without_a_name_of_its_own_has_its_descriptors(string entries, string? name, bool subset)
+    {
+        var font = Single(Page("/A 5 0 R").WithObject(5, $"<< /Type /Font {entries} >>"));
+
+        (font.TryGetProperty("name", out var said) ? said.GetString() : null).Should().Be(name);
+        font.GetProperty("subset").GetBoolean().Should().Be(subset);
+    }
+
+    [Theory]
     [InlineData("/Subtype /TrueType /Encoding /MacRomanEncoding", "MacRoman")]
     [InlineData("/Subtype /TrueType /Encoding << /BaseEncoding /WinAnsiEncoding >>", "WinAnsi")]
     [InlineData("/Subtype /TrueType /Encoding << /BaseEncoding /WinAnsiEncoding /Differences [32 /space] >>", "Custom")]

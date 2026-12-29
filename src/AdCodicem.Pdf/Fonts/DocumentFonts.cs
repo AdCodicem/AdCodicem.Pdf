@@ -24,6 +24,7 @@ internal static class DocumentFonts
     private static readonly PdfName TrueType = PdfName.Get("TrueType");
     private static readonly PdfName CidFontType2 = PdfName.Get("CIDFontType2");
     private static readonly PdfName BaseFont = PdfName.Get("BaseFont");
+    private static readonly PdfName FontName = PdfName.Get("FontName");
     private static readonly PdfName FontDescriptor = PdfName.Get("FontDescriptor");
     private static readonly PdfName DescendantFonts = PdfName.Get("DescendantFonts");
     private static readonly PdfName Encoding = PdfName.Get("Encoding");
@@ -70,10 +71,11 @@ internal static class DocumentFonts
         var described = composite && font.GetRaw(DescendantFonts).AsArray() is { Count: > 0 } descendants
             ? descendants.Resolved(0) as PdfDictionary ?? font
             : font;
-        var program = subtype == Type3 ? null : programs.Read(described.GetRaw(FontDescriptor).AsDictionary());
+        var descriptor = described.GetRaw(FontDescriptor).AsDictionary();
+        var program = subtype == Type3 ? null : programs.Read(descriptor);
 
         return new DocumentFont(
-            font.GetName(BaseFont)?.Value,
+            NameOf(font, BaseFont) ?? NameOf(descriptor, FontName),
             TypeOf(subtype, described, program?.Format),
             composite ? CompositeEncoding(font) : SimpleEncoding(font),
             font.Get(ToUnicode) is PdfStream,
@@ -81,6 +83,9 @@ internal static class DocumentFonts
             key,
             program);
     }
+
+    /// <summary>Gives a name of a dictionary; null for one that is absent, empty or no name.</summary>
+    private static string? NameOf(PdfDictionary? dictionary, PdfName key) => dictionary?.GetName(key)?.Value is { Length: > 0 } name ? name : null;
 
     private static DocumentFontType TypeOf(PdfName? subtype, PdfDictionary described, FontProgramFormat? program)
     {
