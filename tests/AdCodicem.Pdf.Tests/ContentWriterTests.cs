@@ -66,7 +66,12 @@ public class ContentWriterTests
         },
         { "BT\n1 2 Td\n1 0 0 1 3 4 Tm\nT*\nET\n", writer => writer.BeginText().MoveText(1, 2).SetTextMatrix(1, 0, 0, 1, 3, 4).NextLine().EndText() },
         { "/F1 1 Tf\nBT\n(a\\(b\\)\\\\\\r\n) Tj\nET\n", writer => writer.SetFont(Five, 1).BeginText().ShowText("a(b)\\\r\n"u8).EndText() },
-        { "/F1 1 Tf\nBT\n<0001ABCD> Tj\nET\n", writer => writer.SetFont(Five, 1).BeginText().ShowText(new ushort[] { 1, 0xABCD }).EndText() },
+        { "/F1 1 Tf\nBT\n(\0\u0001\u00AB\u00CD) Tj\nET\n", writer => writer.SetFont(Five, 1).BeginText().ShowText(new ushort[] { 1, 0xABCD }).EndText() },
+        { "/F1 1 Tf\nBT\n(\\(\\)\\\\\\r\n\0) Tj\nET\n", writer => writer.SetFont(Five, 1).BeginText().ShowText(new ushort[] { 0x2829, 0x5C0D, 0x0A00 }).EndText() },
+        {
+            $"/F1 1 Tf\nBT\n({string.Concat(Enumerable.Repeat("\u0001\\(", 700))}) Tj\nET\n",
+            writer => writer.SetFont(Five, 1).BeginText().ShowText([.. Enumerable.Repeat((ushort)0x0128, 700)]).EndText()
+        },
         {
             "/F1 1 Tf\nBT\n[ 40(A) -120.5(V)] TJ\nET\n",
             writer => writer.SetFont(Five, 1).BeginText().ShowText(new PdfTextPiece(default, 40), new PdfTextPiece("A"u8.ToArray(), -120.5), new PdfTextPiece("V"u8.ToArray())).EndText()
