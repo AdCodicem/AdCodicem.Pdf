@@ -10,6 +10,14 @@ an implementation), [ADR 65](0065-a-value-with-a-rule-of-its-own-is-a-value-obje
 [ADR 69](0069-every-options-type-has-a-fluent-builder.md) (fluent builders) and
 [ADR 70](0070-an-invalid-state-is-not-written.md) (an invalid state is not written).
 
+Completed on 2026-12-29, after the review of M08 (`docs/reviews/M08.md`, R-29), with the names the maintainer settled while the slices were
+written ([#1272](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1272)):
+
+- a page and a form are drawn on alike, through `IPdfCanvas`, which `IPdfPageWriter` extends, and a form by `AddForm(box, form => …)`;
+- the generation's builder has `InLanguage` / `WithoutLanguage`;
+- `PdfTextFont` is a closed record, `PdfFamilyTextFont` or `PdfStandardTextFont`; `PdfTextPainting`, `PdfTextAlignment` and
+  `PdfMissingCharacterPolicy` are enumerations; `PdfPageSize` names the usual sizes.
+
 ## Context
 
 M08's milestone file was written before those four records. It drew a static `PdfDocumentBuilder.Create(output, options)`, a

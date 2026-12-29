@@ -25,7 +25,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     fonts, in the package `AdCodicem.Pdf.Fonts`, and one of them in the core, which a registry given no font holds ([#1249], ADR 73, which closes [#34]). Embedding ([#1246], with [#1267]): a run of glyphs already shaped is drawn with its font
     embedded, as a subset where the license allows one, and its text extracts exactly.
     Memory is held to budgets over 1,000 pages, and what is embedded to what is drawn ([#1251]).
-  - **Left**: the adversarial review ([#1252]), what it finds, and the closing.
+  - **Left**: what the adversarial review ([#1252], `docs/reviews/M08.md`, 2026-12-29) filed under the milestone, [#1296] to [#1303] —
+    one major, the accents some fonts draw beside their letter ([#1296]) —, and the closing.
   - **Measured**: a font opens in 0.67 µs; a character is mapped and measured in 15 ns; a glyph's box takes 60 ns (`glyf`) and
     446 ns (CFF); an operator takes 24.5 ns to write and 64.7 ns to read. Each but the opening allocates nothing. A Latin web font
     is decoded in 192 µs (WOFF 1.0) and 668 µs (WOFF 2.0). A page of about 5,300 characters is generated in some 250 µs, and 100
@@ -2877,3 +2878,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1267]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1267
 [#1272]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1272
 [#1277]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1277
+[#1296]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1296
+[#1303]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1303

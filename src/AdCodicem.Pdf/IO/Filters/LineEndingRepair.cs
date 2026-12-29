@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.IO.Filters;
 /// <para>
 /// Such a tool changes the bytes of compressed streams as it does those of text. The data then often decodes to its end
 /// to something close to what was compressed, and its checksum disagrees. Undoing the change at the right byte makes it
-/// agree: the checksum, not a guess, says which edit is right. Every <see cref="LineEndingEdit"/> each line feed or carriage
+/// agree: the checksum, not a guess, says which edit is right, but for a chance <c>docs/threat-model.md</c> gives, higher in stored data. Every <see cref="LineEndingEdit"/> each line feed or carriage
 /// return of the data allows is tried, and the first whose checksum agrees is the repair. One edit only: a stream that needs two is
 /// left as it is.
 /// </para>

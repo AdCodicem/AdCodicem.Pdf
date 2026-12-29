@@ -96,10 +96,10 @@ character; what a document says of itself is set in code. The `Fonts` section se
 builder.Services.AddAdCodicemPdf(builder.Configuration.GetSection("AdCodicem:Pdf"));
 ```
 
-`AddPdfReader`, `AddPdfValidator`, `AddPdfRepairer`, `AddPdfAssembler`, `AddPdfSplitter`, `AddPdfUnpacker` and `AddPdfGenerator` take one service's section the same way. A callback given with
+`AddPdfReader`, `AddPdfValidator`, `AddPdfRepairer`, `AddPdfAssembler`, `AddPdfSplitter`, `AddPdfUnpacker`, `AddPdfFontRegistry` and `AddPdfGenerator` take one service's section the same way. A callback given with
 the section applies after it, so code can still adjust what the configuration set.
 
-Inside the `Reader`, `Validator`, `Repairer`, `Assembler`, `Splitter`, `Unpacker` and `Generator` sections, a misspelled key is an error, not a key silently ignored:
+Inside the `Reader`, `Validator`, `Repairer`, `Assembler`, `Splitter`, `Unpacker`, `Fonts` and `Generator` sections, a misspelled key is an error, not a key silently ignored:
 resolving the service throws an `InvalidOperationException` that names the key's path and the keys the options have.
 So does a value of the wrong kind, or one the option refuses. A section of another name is left to the packages that
 extend the library, so check the spelling of those eight: a misspelled one leaves its service's options as they were. The [`PdfServiceCollectionExtensions`](../reference/api/Microsoft.Extensions.DependencyInjection.PdfServiceCollectionExtensions.md)

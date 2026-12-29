@@ -7,7 +7,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <summary>Writes a new document, a page after another (<see cref="IPdfGenerator.Begin"/>).</summary>
 /// <remarks>
 /// <para>
-/// Adding a page finishes the one before, which is written and let go of: memory follows the heaviest page, not their number. The
+/// Adding a page finishes the one before, which is written and let go of: memory follows the heaviest page, not their number, but for
+/// a few dozen bytes a page. What is written goes to the stream some 64 KB at a time, and the rest when the document is finished, so
+/// that a stream that fails may be noticed some pages later. The
 /// synchronous and the asynchronous methods write the same bytes, and may be mixed.
 /// </para>
 /// <para>
@@ -32,7 +34,7 @@ public interface IPdfDocumentWriter
     /// <exception cref="IOException">The stream cannot be written.</exception>
     IPdfPageWriter AddPage(PdfPageSize size);
 
-    /// <summary>Adds a page as <see cref="AddPage"/> does, giving the one before to the stream through its asynchronous writes.</summary>
+    /// <summary>Adds a page as <see cref="AddPage"/> does, giving the stream what is written through its asynchronous writes.</summary>
     /// <param name="size">The page's size.</param>
     /// <param name="cancellationToken">Cancels the write, and is given to the stream's.</param>
     /// <returns>The task, whose result draws on the page; it fails as <see cref="AddPage"/> throws.</returns>

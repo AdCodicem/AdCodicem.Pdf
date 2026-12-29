@@ -64,7 +64,8 @@ Unlike the standard fonts of the same names, these are embedded: the page looks 
 Few fonts have every character, so the choice is made for each one, as a reader sees it: a letter with its accents, or an emoji with its
 modifiers, comes from one font whole. A letter and its accents written apart, as macOS writes the names of files, are the one character
 they make where the font has it. The style's families are asked first, then those the options name for the character's script,
-then every font registered, in order. Where none has a letter with its accents whole, the first that has them apart draws them so, each
+then every font registered, in order: of each family, the face nearest to the style first, so that a bold text falls back on a bold
+face. Where none has a letter with its accents whole, the first that has them apart draws them so, each
 accent where the font puts it, or over the middle of the letter where that would be beside it.
 
 A space, a digit or a comma belongs to every script. It stays in the font of the last letter before it where that has it, so that a
