@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Fonts;
@@ -84,7 +85,8 @@ public sealed record PdfFontRegistryOptions
     /// <summary>
     /// Gets a value indicating whether a font whose license forbids embedding it, as the font states it
     /// (<see cref="PdfFontFace.Permissions"/>), is registered all the same; false by default. When false, it is left out. Either way it is
-    /// reported.
+    /// reported (<see cref="PdfDiagnosticCode.FontProgramEmbeddingRestricted"/>) in <see cref="IPdfFontRegistry.Diagnostics"/>, and in the
+    /// report of each document that embeds the font.
     /// </summary>
     public bool EmbedRestrictedFonts { get; init; }
 

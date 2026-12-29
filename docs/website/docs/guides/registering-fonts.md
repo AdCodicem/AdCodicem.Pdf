@@ -113,7 +113,8 @@ Give the registry to a `PdfGenerator` to draw with its fonts: [Generate a docume
 ## Use a font whose license forbids embedding
 
 A font can state that it may not be embedded. It is then left out of the registry, with a warning, since a document embeds what it draws
-with. Where your license gives you the right the font does not state, say so with `EmbedRestrictedFonts()`.
+with. Where your license gives you the right the font does not state, say so with `EmbedRestrictedFonts()`: the registry's
+diagnostics keep a trace of it, and so does the report of each document that embeds the font.
 
 ## Register it as a service
 

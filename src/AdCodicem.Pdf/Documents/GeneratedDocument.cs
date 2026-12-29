@@ -4,6 +4,7 @@ using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Fonts.Embedding;
+using AdCodicem.Pdf.Fonts.Registry;
 using AdCodicem.Pdf.Fonts.Standard;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -451,6 +452,13 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
         }
 
         var name = NameOf(face.Face);
+
+        if (face.Font.Reference is not null && FontLoader.ForbidsEmbedding(face.Face))
+        {
+            Inform(
+                PdfDiagnosticCode.FontProgramEmbeddingRestricted,
+                $"The license of the font {name}, as the font states it, forbids embedding it; it is embedded, as the options of its registry ask.");
+        }
 
         foreach (var report in face.Reports)
         {

@@ -161,7 +161,9 @@ public sealed class FontRegistryTests : IDisposable
 
     [Theory]
     [InlineData(2)]
+    [InlineData(0x102)]
     [InlineData(0x200)]
+    [InlineData(0x202)]
     public void A_font_whose_license_forbids_embedding_it_is_left_out_unless_the_options_ask_for_it(int type)
     {
         var font = FaceFile.Of("Kept", "a", type: type).ToArray();
@@ -175,6 +177,24 @@ public sealed class FontRegistryTests : IDisposable
         taking.Faces.Should().ContainSingle();
         taking.Diagnostics.Should().ContainSingle().Which.Should().Match<PdfDiagnostic>(report =>
             report.Code == PdfDiagnosticCode.FontProgramEmbeddingRestricted && report.Severity == PdfDiagnosticSeverity.Information && report.Message.EndsWith("as the options ask."));
+
+        // A document says it where it embeds the font, once for all it draws with it.
+        var style = PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)"Kept").Build();
+        GeneratedText.Generate(
+            document =>
+            {
+                document.AddPage(PdfPageSize.A4).DrawText("a", 0, 0, style);
+                document.AddPage(PdfPageSize.A4).DrawText("aa", 0, 0, style);
+            },
+            fonts: taking).Report.Diagnostics.Should().ContainSingle().Which.Diagnostic.Should().Match<PdfDiagnostic>(report =>
+            report.Code == PdfDiagnosticCode.FontProgramEmbeddingRestricted && report.Severity == PdfDiagnosticSeverity.Information
+            && report.Message.StartsWith("The license of the font Kept,"));
+
+        // Nor is it embedded where nothing of it was drawn.
+        GeneratedText.Generate(
+            document => FluentActions.Invoking(() => document.AddPage(PdfPageSize.A4).DrawGlyphs(new PdfGlyphRun(taking.Faces[0], "a", [new PdfGlyph(1, 0, 500)]), 3.4e38, 0, style with { Size = 1e37 }))
+                .Should().Throw<ArgumentException>(),
+            fonts: taking).Report.Diagnostics.Should().BeEmpty();
 
         // Printing and previewing, or editing, are leave enough to embed.
         new PdfFontRegistry(options => options.AddFont(FaceFile.Of("Kept", "a", type: 4).ToArray())).Diagnostics.Should().BeEmpty();

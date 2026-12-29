@@ -1174,7 +1174,7 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A font says that its license forbids embedding it, or its outlines. A font registry leaves it out: warning; or registers it, as its
-    /// options ask: information.
+    /// options ask: information, which the report of each document that embeds the font has as well, once for the font.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode FontProgramEmbeddingRestricted = Known(PdfDiagnosticCodes.FontProgramEmbeddingRestricted);
