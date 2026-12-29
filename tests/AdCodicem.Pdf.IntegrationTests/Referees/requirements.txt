@@ -26,6 +26,7 @@ pycparser==3.12
 pyHanko==0.38.2
 pyhanko-certvalidator==0.33.1
 PyMuPDF==1.28.2
+pypdfium2==5.16.1
 typing_extensions==4.16.0
 tzlocal==5.4.5
 uharfbuzz==0.57.0

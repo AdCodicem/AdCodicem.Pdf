@@ -60,6 +60,48 @@ internal static class StampedOutput
         return (path, UnverifiedOf(document.Save(path, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures })));
     }
 
+    /// <summary>The committed documents with a page whose content's data is damaged, where viewers stop (<c>CorpusStampTests</c> names the pages).</summary>
+    public static TheoryData<string> DamagedDocuments =>
+    [
+        "vendor/opf-format-corpus/distiller3-dea-cfr-damaged.pdf",
+        "vendor/opf-format-corpus/distiller4-congress-hr1904-enrolled-bill.pdf",
+        "vendor/opf-format-corpus/distiller405-gpo-house-committee-markup.pdf",
+        "vendor/opf-format-corpus/distiller7-pscript5-census-housing-units-2005.pdf",
+        "vendor/opf-format-corpus/groff-distiller405-mac-usgs-gps-noise-spectra.pdf",
+        "vendor/opf-format-corpus/pdfmaker707-word-law-library-iraq-legal-history.pdf",
+        "vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf",
+    ];
+
+    /// <summary>
+    /// How much of the square of <see cref="WriteSquared"/> a viewer shows at least on a damaged page. MuPDF draws what it takes the
+    /// damaged data to say, over part of the square on two pages of the corpus.
+    /// </summary>
+    public const double ShownAtLeast = 0.25;
+
+    /// <summary>Stamps every page of <paramref name="file"/> with a magenta square of 40 points in its lower left corner, asked over the page.</summary>
+    /// <returns>The path written, and the pages the save put it under the content of.</returns>
+    public static (string Path, int[] Under) WriteSquared(RefereeOutput output, string file, string prefix)
+    {
+        using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file));
+        new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().AtBottomLeft(0, 0)
+            .Drawing(40, 40, static canvas => canvas.Content.SetFillColor(new PdfRgbColor(1, 0, 1)).Rectangle(0, 0, 40, 40).Fill()).Build());
+        var path = output.PathOf($"{prefix}-{file.Replace('/', '_')}");
+        var result = document.Save(path);
+        int[] under = [.. result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.MarkPlacedUnder).Select(entry => entry.PageIndex!.Value.Value)];
+        under.Should().NotBeEmpty($"{file} has damaged pages");
+        return (path, under);
+    }
+
+    /// <summary>Puts a footer that says each page's label, number and count on every page of <paramref name="file"/>, and gives the path written.</summary>
+    public static string WriteFooter(RefereeOutput output, string file)
+    {
+        using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file));
+        new PdfStamper().Stamp(document, PdfHeaderFooter.CreateBuilder().Footer(footer => footer.Center("{label} — {page}/{pages}")).Build());
+        var path = output.PathOf($"footer-{file.Replace('/', '_')}");
+        _ = document.Save(path, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
+        return path;
+    }
+
     /// <summary>Stamps every page of <paramref name="file"/> and saves it under a name that starts with <paramref name="prefix"/>.</summary>
     /// <returns>
     /// The path written, and the pages whose content the save could not read whole: a viewer may stop at the damage there, and

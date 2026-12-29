@@ -13,6 +13,8 @@ Run inside the Python referee container (PythonRefereeContainer.cs); every answe
     marks PATH WORD... for each page, its size as it is shown, where each word is on it and whether it reads level from left to
                        right, and what is painted magenta: boxes in points, from the top left corner of the page as it is shown
     trace PATH...      for each document, the characters of each page but its spaces, in the order MuPDF draws them
+    painted PATH PAGE...  for each of the pages, counted from 0, the share of the square of 40 points in the lower left corner of the
+                       page as it is shown that is painted magenta
 """
 
 import json
@@ -167,6 +169,18 @@ def trace_of(path):
         ]
 
 
+def painted(path, pages):
+    with pymupdf.open(path) as document:
+        return [painted_on(document[int(page)]) for page in pages]
+
+
+def painted_on(page):
+    # A pixel a point; the square's edges, which the renderer blends, left out.
+    pixels = page.get_pixmap(alpha=False)
+    drawn = numpy.frombuffer(pixels.samples, numpy.uint8).reshape(pixels.height, pixels.width, 3)[-39:-1, 1:39]
+    return float(((drawn[:, :, 0] > 200) & (drawn[:, :, 1] < 60) & (drawn[:, :, 2] > 200)).mean())
+
+
 def main(arguments):
     command, paths = arguments[0], arguments[1:]
 
@@ -174,6 +188,8 @@ def main(arguments):
         answer = [words_of(path) for path in paths]
     elif command == "marks":
         answer = marks_of(paths[0], paths[1:])
+    elif command == "painted":
+        answer = painted(paths[0], paths[1:])
     elif command == "layout":
         answer = [layout_of(path) for path in paths]
     elif command == "trace":
