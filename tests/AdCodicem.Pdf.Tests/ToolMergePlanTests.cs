@@ -653,21 +653,21 @@ public class ToolMergePlanTests
             MergePlan.Read(file, name).Parts![0].Path.Should().Be("a.pdf", $"{name} is a descriptor, standard input redirected from a file");
         }
 
-        MergePlan.FolderOf(seekable, "/dev/shm/job/plan.json").Should().Be("/dev/shm/job", "a file under /dev is no descriptor");
-        MergePlan.FolderOf(seekable, "/proc/self/plan.json").Should().Be("/proc/self");
-        MergePlan.FolderOf(seekable, "/dev/stdin.json").Should().Be("/dev");
+        PlanFile.FolderOf(seekable, "/dev/shm/job/plan.json").Should().Be("/dev/shm/job", "a file under /dev is no descriptor");
+        PlanFile.FolderOf(seekable, "/proc/self/plan.json").Should().Be("/proc/self");
+        PlanFile.FolderOf(seekable, "/dev/stdin.json").Should().Be("/dev");
     }
 
     [Fact]
     public void A_plan_piped_in_is_read_to_its_end_within_the_same_bound()
     {
         var small = "{}"u8.ToArray();
-        var longest = new byte[MergePlan.MaxLength];
-        var tooLong = new byte[MergePlan.MaxLength + 1];
+        var longest = new byte[PlanFile.MaxLength];
+        var tooLong = new byte[PlanFile.MaxLength + 1];
 
-        MergePlan.ReadAll(new ForwardOnlyStream(small), "pipe", MergePlan.MaxLength, "plan").ToArray().Should().Equal(small);
-        MergePlan.ReadAll(new ForwardOnlyStream(longest), "pipe", MergePlan.MaxLength, "plan").Length.Should().Be(MergePlan.MaxLength);
-        var refused = () => MergePlan.ReadAll(new ForwardOnlyStream(tooLong), "pipe", MergePlan.MaxLength, "plan");
+        PlanFile.ReadAll(new ForwardOnlyStream(small), "pipe", PlanFile.MaxLength, "plan").ToArray().Should().Equal(small);
+        PlanFile.ReadAll(new ForwardOnlyStream(longest), "pipe", PlanFile.MaxLength, "plan").Length.Should().Be(PlanFile.MaxLength);
+        var refused = () => PlanFile.ReadAll(new ForwardOnlyStream(tooLong), "pipe", PlanFile.MaxLength, "plan");
 
         refused.Should().Throw<ToolInputException>().WithMessage("pipe: the plan is longer than the 1048576 bytes it may take.");
     }
@@ -705,7 +705,7 @@ public class ToolMergePlanTests
         using var directory = new TempDirectory();
         var (five, _, output) = Files(directory);
         var large = Path.Combine(directory.Path, "large.json");
-        File.WriteAllText(large, "{" + new string(' ', MergePlan.MaxLength - 1) + "}");
+        File.WriteAllText(large, "{" + new string(' ', PlanFile.MaxLength - 1) + "}");
 
         var missing = ToolRun.Of("merge", "-o", output, "--plan", Path.Combine(directory.Path, "missing.json"), five);
         var tooLong = ToolRun.Of("merge", "-o", output, "--plan", large, five);
@@ -722,12 +722,12 @@ public class ToolMergePlanTests
         using var directory = new TempDirectory();
         var (five, _, output) = Files(directory);
         var longest = Path.Combine(directory.Path, "longest.json");
-        File.WriteAllText(longest, "{" + new string(' ', MergePlan.MaxLength - 2) + "}");
+        File.WriteAllText(longest, "{" + new string(' ', PlanFile.MaxLength - 2) + "}");
 
         var run = ToolRun.Of("merge", "-o", output, "--plan", longest, five);
 
         run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
-        new FileInfo(longest).Length.Should().Be(MergePlan.MaxLength);
+        new FileInfo(longest).Length.Should().Be(PlanFile.MaxLength);
     }
 
     [Fact]

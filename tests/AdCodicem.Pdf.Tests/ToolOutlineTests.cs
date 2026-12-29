@@ -260,9 +260,9 @@ public class ToolOutlineTests
         var unbounded = OutlineCommand.Unbounded;
 
         (unbounded.MaxDepth, unbounded.MaxItems, unbounded.MaxTitleLength).Should().Be((int.MaxValue, int.MaxValue, int.MaxValue));
-        MergePlan.Grown(4096, 5000).Should().Be(5001);
-        MergePlan.Grown(4096, 9000).Should().Be(8192);
-        MergePlan.Grown(1 << 30, Array.MaxLength - 1).Should().Be(Array.MaxLength, "twice a gibibyte is past what an int counts");
+        PlanFile.Grown(4096, 5000).Should().Be(5001);
+        PlanFile.Grown(4096, 9000).Should().Be(8192);
+        PlanFile.Grown(1 << 30, Array.MaxLength - 1).Should().Be(Array.MaxLength, "twice a gibibyte is past what an int counts");
     }
 
     [Fact]
