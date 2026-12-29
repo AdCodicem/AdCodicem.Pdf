@@ -32,6 +32,12 @@ public sealed class PdfFormWriter
     /// <exception cref="ArgumentException"><paramref name="box"/> covers no area.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An edge of <paramref name="box"/> is no finite number.</exception>
     public PdfFormWriter(PdfRectangle box)
+        : this(box, null)
+    {
+    }
+
+    /// <summary>Initializes a writer of a form whose content <paramref name="judge"/> judges as it is said.</summary>
+    internal PdfFormWriter(PdfRectangle box, IContentJudge? judge)
     {
         if (box.IsEmpty)
         {
@@ -46,7 +52,7 @@ public sealed class PdfFormWriter
         _dictionary.Set(PdfName.Type, PdfName.XObject);
         _dictionary.Set(PdfName.Subtype, PdfName.Get("Form"));
         _dictionary.Set(PdfName.Get("BBox"), Numbers(box.Left, box.Bottom, box.Right, box.Top));
-        Content = new PdfContentWriter(_content);
+        Content = new PdfContentWriter(_content) { Judge = judge };
     }
 
     /// <summary>Gets the writer of what the form draws, which <see cref="Finish"/> finishes: a caller does not.</summary>

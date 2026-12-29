@@ -148,8 +148,11 @@ internal static class PdfOptionsBinder
         new(nameof(PdfGenerationOptions.MissingCharacters), static (options, section) => options with { MissingCharacters = Named<PdfMissingCharacterPolicy>(section) }),
     ];
 
-    /// <summary>The stamper's options configuration sets: none yet, so that any key is refused.</summary>
-    private static readonly OptionBinding<PdfStampOptions>[] StamperBindings = [];
+    /// <summary>The stamper's options configuration sets.</summary>
+    private static readonly OptionBinding<PdfStampOptions>[] StamperBindings =
+    [
+        new(nameof(PdfStampOptions.Conformance), static (options, section) => options with { Conformance = Named<PdfConformancePolicy>(section) }),
+    ];
 
     /// <summary>The font registry's options configuration sets. Which fonts it holds, and what they stand for, code sets.</summary>
     private static readonly OptionBinding<PdfFontRegistryOptions>[] FontBindings =
@@ -224,7 +227,7 @@ internal static class PdfOptionsBinder
     /// <param name="configuration">The section whose keys name the options.</param>
     /// <param name="options">The options so far.</param>
     /// <returns>The options with the section's values.</returns>
-    /// <exception cref="InvalidOperationException">A key is not an option.</exception>
+    /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
     public static PdfStampOptions Bind(IConfiguration configuration, PdfStampOptions options) => Bind(configuration, options, StamperBindings);
 
     /// <summary>Sets font registry options from a configuration section.</summary>

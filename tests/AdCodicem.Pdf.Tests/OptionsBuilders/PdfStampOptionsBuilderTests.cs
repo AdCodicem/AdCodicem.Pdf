@@ -2,7 +2,9 @@ using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
-public sealed class PdfStampOptionsBuilderTests() : OptionsBuilderTests<PdfStampOptions, PdfStampOptionsBuilder>()
+public sealed class PdfStampOptionsBuilderTests() : OptionsBuilderTests<PdfStampOptions, PdfStampOptionsBuilder>(
+    new("RefuseConformanceLoss", builder => builder.RefuseConformanceLoss(), options => options with { Conformance = PdfConformancePolicy.RefuseConformanceLoss }),
+    new("RemoveBrokenClaims", builder => builder.RemoveBrokenClaims(), options => options with { Conformance = PdfConformancePolicy.RemoveBrokenClaims }))
 {
     protected override PdfStampOptionsBuilder Create() => PdfStampOptions.CreateBuilder();
 

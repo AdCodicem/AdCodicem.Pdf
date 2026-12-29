@@ -57,7 +57,7 @@ public sealed class PdfStamper : IPdfStamper
         var marked = PdfDocument.Of(document);
         ArgumentNullException.ThrowIfNull(stamp);
         StampForms.Check(marked, stamp);
-        Put(marked, stamp, stamp.Pages, () => StampForms.Bring(marked, stamp));
+        Put(marked, stamp, stamp.Pages, judge => StampForms.Bring(marked, stamp, judge));
     }
 
     /// <inheritdoc/>
@@ -72,7 +72,15 @@ public sealed class PdfStamper : IPdfStamper
         }
 
         var fonts = _fonts.Value;
-        marked.Pages.Mark([page.Value], _ => before => new PageEdit.PlacedDrawing(before, draw, depth, fonts));
+        marked.Pages.Mark([page.Value], _ =>
+        {
+            if (marked.Claims.JudgeOf(Options.Conformance) is { } judge)
+            {
+                marked.Claims.Settle(judge, draws: true);
+            }
+
+            return before => new PageEdit.PlacedDrawing(before, draw, depth, fonts, Options.Conformance);
+        });
     }
 
     /// <inheritdoc/>
@@ -87,11 +95,11 @@ public sealed class PdfStamper : IPdfStamper
     {
         var marked = PdfDocument.Of(document);
         ArgumentNullException.ThrowIfNull(headerFooter);
-        Put(marked, headerFooter, headerFooter.Pages, static () => PageEdit.BroughtForms.None, headerFooter.SkipFirstPage);
+        Put(marked, headerFooter, headerFooter.Pages, static _ => PageEdit.BroughtForms.None, headerFooter.SkipFirstPage);
     }
 
     /// <summary>Puts <paramref name="mark"/> on the pages <paramref name="pages"/> names, with what <paramref name="bring"/> brings of other files.</summary>
-    private void Put(PdfDocument marked, PdfMark mark, PdfPageSelection pages, Func<PageEdit.BroughtForms> bring, bool skipFirst = false)
+    private void Put(PdfDocument marked, PdfMark mark, PdfPageSelection pages, Func<ClaimJudge?, PageEdit.BroughtForms> bring, bool skipFirst = false)
     {
         var fonts = _fonts.Value;
         marked.Pages.Mark(
@@ -100,14 +108,21 @@ public sealed class PdfStamper : IPdfStamper
             {
                 // Before anything is brought: a mark refused leaves nothing in the document.
                 marked.ThrowIfMarkedAs(mark.Id, named.Span);
-                var forms = bring();
+                var judge = marked.Claims.JudgeOf(Options.Conformance);
+                judge?.Judge(mark);
+                var forms = bring(judge);
+
+                if (judge is not null)
+                {
+                    marked.Claims.Settle(judge, draws: PageEdit.Draws(mark));
+                }
 
                 if (mark.Opacity != PdfOpacity.Opaque)
                 {
                     marked.Require(14, "a mark that lets what is behind it show,");
                 }
 
-                return before => new PageEdit.PlacedMark(before, mark, forms, fonts);
+                return before => new PageEdit.PlacedMark(before, mark, forms, fonts, Options.Conformance);
             },
             skipFirst);
     }

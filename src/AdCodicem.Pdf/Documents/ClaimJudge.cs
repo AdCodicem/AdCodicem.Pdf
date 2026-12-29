@@ -1,0 +1,359 @@
+using System.Globalization;
+using System.Runtime.ExceptionServices;
+using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// Holds what a mark draws to what the document it is put on claims: PDF/A's fonts, colors and transparency (ISO 19005-1, 6.2.3.3, 6.3.4
+/// and 6.4; ISO 19005-2 and -3, 6.2.4.3, 6.2.10 and 6.2.11.4.1; ISO 19005-4, 6.2.4.3, 6.2.9 and 6.2.10.4.1), and PDF/UA's fonts and
+/// language (ISO 14289-1, 7.2 and 7.21.4.1). What breaks a claim is refused, or remembered for the claim to be taken out, as the policy says.
+/// </summary>
+/// <remarks>
+/// What a caller's drawing names of the document's own objects — an image, a form, a pattern — is the document's, and is not judged.
+/// </remarks>
+/// <param name="claimed">What the document claims, and what it is judged by.</param>
+/// <param name="policy">What is done with what breaks a claim.</param>
+/// <param name="isHeld">Whether the claim cannot be taken out of the document, which refuses what breaks it whatever <paramref name="policy"/> says.</param>
+internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePolicy policy, bool isHeld = false) : IContentJudge
+{
+    private static readonly PdfName ColorSpace = PdfName.Get("ColorSpace");
+
+    private readonly ConformanceClaims _claims = claimed.Claims;
+    private readonly int _intent = claimed.IntentComponents;
+    private readonly bool _statesLanguage = claimed.StatesLanguage;
+
+    /// <summary>What the drawing judged is called in what is said of it.</summary>
+    private const string Drawing = "the drawing";
+
+    private PdfConformanceException? _refused;
+
+    /// <summary>Gets why the PDF/A claim no longer holds; null while it does.</summary>
+    public string? BrokenPdfA { get; private set; }
+
+    /// <summary>Gets why the PDF/UA claim no longer holds; null while it does.</summary>
+    public string? BrokenPdfUA { get; private set; }
+
+    /// <summary>Gets whether what breaks a claim is let through, for the claim to be taken out.</summary>
+    public bool Removes { get; } = policy == PdfConformancePolicy.RemoveBrokenClaims && !isHeld;
+
+    /// <summary>Gets whether a claim no longer holds.</summary>
+    public bool HasBroken => BrokenPdfA is not null || BrokenPdfUA is not null;
+
+    /// <summary>Gives what a report says of the claims broken, <paramref name="left"/> being whether the metadata was left out whole.</summary>
+    public IEnumerable<PdfOperationEntry> Entries(bool left)
+    {
+        foreach (var (claim, broken) in new[] { (_claims.PdfA, BrokenPdfA), (_claims.PdfUA, BrokenPdfUA) })
+        {
+            if (broken is not null)
+            {
+                yield return new PdfOperationEntry(PdfOperationCode.StampConformanceClaimRemoved, left
+                    ? $"The {claim} claim no longer holds: {broken}. The metadata makes it in a packet that does not parse, which it cannot be taken out of: the metadata was left out."
+                    : $"The {claim} claim was removed: {broken}.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Has the claims fall for a drawing the save alone knows, where the save could not take them out.
+    /// </summary>
+    public void Unforeseen()
+    {
+        const string Reason = "what the drawing draws is known as the document is saved, when the claim could no longer be taken out of this metadata";
+        BrokenPdfA ??= _claims.PdfAPart > 0 ? Reason : null;
+        BrokenPdfUA ??= _claims.PdfUAPart > 0 ? Reason : null;
+    }
+
+    /// <summary>Judges what a mark says of itself: all but the files a stamp draws, and what its drawings draw.</summary>
+    public void Judge(PdfMark mark)
+    {
+        if (mark.Opacity != PdfOpacity.Opaque)
+        {
+            Transparency("the mark's opacity");
+        }
+
+        switch (mark)
+        {
+            case PdfStamp stamp:
+                Judge(stamp);
+                break;
+            case PdfHeaderFooter lines:
+                Text(lines.Style, "the header or the footer");
+                break;
+        }
+    }
+
+    private void Judge(PdfStamp stamp)
+    {
+        switch (stamp.Frame)
+        {
+            case PdfNoFrame:
+                break;
+            case PdfLineFrame frame:
+                Color(frame.Color, "the stamp's frame");
+
+                if (frame.Fill is { } fill)
+                {
+                    Color(fill, "the inside of the stamp's frame");
+                }
+
+                break;
+        }
+
+        foreach (var element in stamp.Elements)
+        {
+            switch (element)
+            {
+                case PdfStampLine line:
+                    Text(line.Style ?? stamp.Style, "a line of the stamp");
+                    break;
+                case PdfStampRule rule:
+                    Color(rule.Color, "a rule of the stamp");
+                    break;
+                case PdfStampPage or PdfStampImage or PdfStampDrawing:
+                    break;
+            }
+        }
+    }
+
+    /// <summary>Judges a text in <paramref name="style"/>, whose font a run of glyphs, as <paramref name="isShaped"/> says it is, leaves aside.</summary>
+    public void Text(PdfTextStyle style, string what = Drawing, bool isShaped = false)
+    {
+        if (!isShaped && style.Font is PdfStandardTextFont font)
+        {
+            var asked = $"{what} is in {font.Font}, a standard font no file embeds, and every font is to be embedded";
+            BreakPdfA(asked, "6.3.4", "6.2.11.4.1", "6.2.10.4.1", "name a registered family, whose font is embedded");
+            BreakPdfUA(asked, _claims.PdfUAPart == 2 ? "8.4.5.5.1" : "7.21.4.1", "name a registered family, whose font is embedded");
+        }
+
+        if (!_statesLanguage && style.Language is null)
+        {
+            BreakPdfUA($"{what} is text, and the document's catalog states no language for it", _claims.PdfUAPart == 2 ? "8.4.4" : "7.2", "give the style a language, or the catalog a /Lang");
+        }
+
+        Color(style.Color, what);
+    }
+
+    /// <summary>Judges a color of the device's, which the file's output intent says how to show.</summary>
+    public void Color(PdfColor color, string what = Drawing)
+    {
+        var (components, name) = color switch
+        {
+            PdfGrayColor => (1, "gray"),
+            PdfRgbColor => (3, "RGB"),
+            PdfCmykColor => (4, "CMYK"),
+        };
+
+        Color(components, name, what);
+    }
+
+    /// <summary>Judges a page of another document, held to what its own document claims.</summary>
+    public void Page(DocumentClaims.Found source)
+    {
+        if (_claims.PdfAPart > 0)
+        {
+            var other = source.Claims;
+
+            if (!Covers(other))
+            {
+                BreakPdfA(
+                    $"the page the stamp draws is of a document that claims {other.PdfA ?? "no PDF/A"}, and nothing says that it holds to {_claims.PdfA}",
+                    "5", "5", "5", "draw the page of a document that claims as much");
+            }
+            else if (source.IntentComponents is > 1 and var brought && brought != _intent)
+            {
+                BreakPdfA(
+                    $"the page the stamp draws has its colors as an output intent of {NameOf(brought)} shows them, and the document {Intent()}",
+                    "6.2.3.3", "6.2.4.3", "6.2.4.3", "draw the page of a document of the same colors");
+            }
+            else if (source.IntentComponents == 1)
+            {
+                Color(1, "gray", "the page the stamp draws");
+            }
+        }
+
+        // PDF/A-1 lets a text show the glyph a font has for a missing character.
+        if (_claims.PdfUAPart > 0 && source.Claims.PdfUAPart != _claims.PdfUAPart && source.Claims.PdfAPart < 2)
+        {
+            BreakPdfUA(
+                "the page the stamp draws is of a document that claims neither PDF/UA nor PDF/A-2 or later, and nothing says that its fonts are embedded",
+                _claims.PdfUAPart == 2 ? "8.4.5" : "7.21", "draw the page of a document that claims one");
+        }
+    }
+
+    /// <summary>Judges the image <paramref name="source"/>, the document made of its file, draws.</summary>
+    public void Image(PdfDocument source)
+    {
+        if (_claims.PdfAPart == 0)
+        {
+            return;
+        }
+
+        if (_claims.PdfAPart == 1 && VersionNeed.Of(source).Under(needsPdf15: false) is { Version: > 14 and var version, Cause: var cause })
+        {
+            BreakPdfA(
+                string.Create(CultureInfo.InvariantCulture, $"an image of the stamp needs PDF {PdfVersionRequirements.Format(version)}, {cause}, and PDF/A-1 is PDF 1.4"),
+                "6.1.2", "", "", "draw it from a file of 8 bits a component, without JPEG 2000");
+        }
+
+        foreach (var (_, value) in (source.Pages[(PdfPageIndex)0].Values.Resources as PdfDictionary).GetDictionary(PdfName.XObject) ?? new PdfDictionary(0))
+        {
+            if (value.Resolve() is not PdfStream image)
+            {
+                continue;
+            }
+
+            Space(image.Dictionary.Get(ColorSpace), "an image of the stamp");
+
+            // A JPEG 2000 file holds its opacity itself.
+            if (image.Dictionary.ContainsKey(PdfName.Get("SMask")) || image.Dictionary.Get(PdfName.Get("SMaskInData")) is PdfInteger { Value: not 0 })
+            {
+                Transparency("the transparency of an image of the stamp");
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    void IContentJudge.Color(PdfColor color) => Color(color);
+
+    /// <inheritdoc/>
+    void IContentJudge.State(PdfGraphicsState state)
+    {
+        if (state is { FillOpacity: { } fill } && fill != PdfOpacity.Opaque
+            || state is { StrokeOpacity: { } stroke } && stroke != PdfOpacity.Opaque
+            || state.BlendMode is { } mode && mode != PdfBlendMode.Normal)
+        {
+            Transparency("what the drawing lets show through");
+        }
+    }
+
+    /// <inheritdoc/>
+    void IContentJudge.InlineImage(PdfDictionary parameters)
+    {
+        const string What = "an image the drawing holds";
+        Space(parameters.Get(ColorSpace) ?? parameters.Get(PdfName.Get("CS")), What);
+
+        if ((parameters.Get(PdfName.Get("Interpolate")) ?? parameters.Get(PdfName.Get("I"))) is PdfBoolean { Value: true })
+        {
+            BreakPdfA($"{What} is to be interpolated, which PDF/A forbids", "6.2.4", "6.2.8", "6.2.7.1", "leave its /Interpolate out");
+        }
+
+        var filters = parameters.Get(PdfName.Filter) ?? parameters.Get(PdfName.Get("F"));
+
+        foreach (var filter in filters as PdfArray ?? new PdfArray([filters ?? PdfNull.Instance]))
+        {
+            if (filter.Resolve() is PdfName { Value: ("LZW" or "LZWDecode" or "Crypt") and var name })
+            {
+                BreakPdfA($"{What} has the filter {name}, which PDF/A forbids", "6.1.10", "6.1.10", "6.1.9", "compress it with Flate");
+            }
+        }
+    }
+
+    /// <summary>Judges the content of a drawing before it says a color, which is the device's black.</summary>
+    public void Start() => Color(1, "gray", Drawing);
+
+    /// <summary>Judges a color space: the device's own, or an indexed one's under it. Any other says itself how it shows.</summary>
+    private void Space(PdfObject? space, string what)
+    {
+        if (space is PdfArray { Count: > 1 } array && array[0].Resolve() is PdfName { Value: "Indexed" or "I" })
+        {
+            space = array[1].Resolve();
+        }
+
+        if (space is PdfName { Value: var name })
+        {
+            switch (name)
+            {
+                case "DeviceGray" or "G":
+                    Color(1, "gray", what);
+                    break;
+                case "DeviceRGB" or "RGB":
+                    Color(3, "RGB", what);
+                    break;
+                case "DeviceCMYK" or "CMYK":
+                    Color(4, "CMYK", what);
+                    break;
+            }
+        }
+    }
+
+    private void Color(int components, string name, string what)
+    {
+        if (_intent == 0 || (components > 1 && components != _intent))
+        {
+            BreakPdfA(
+                $"{what} is in the device's {name}, and the document {Intent()}",
+                "6.2.3.3", "6.2.4.3", "6.2.4.3", _intent == 0 ? "give the document an output intent" : "draw it in gray, or in a color of the output intent's kind");
+        }
+    }
+
+    private void Transparency(string what)
+    {
+        if (_claims.PdfAPart == 1)
+        {
+            BreakPdfA($"{what} is transparency, which PDF/A-1 forbids", "6.4", "", "", "draw it opaque, under the page or in a lighter color");
+        }
+        else if (_intent == 0)
+        {
+            BreakPdfA(
+                $"{what} is transparency, and the document has no output intent to blend its colors by",
+                "", "6.2.10", "6.2.9", "draw it opaque, or give the document an output intent");
+        }
+    }
+
+    /// <summary>
+    /// Gives whether a page that holds to <paramref name="other"/> holds to the document's PDF/A claim: the same part — PDF/A-2 and PDF/A-3 ask
+    /// the same of a page —, and characters that text says, where the level asks for them.
+    /// </summary>
+    private bool Covers(ConformanceClaims other) =>
+        (other.PdfAPart == _claims.PdfAPart || (other.PdfAPart is 2 or 3 && _claims.PdfAPart is 2 or 3))
+        && (_claims.PdfAPart > 3 || _claims.PdfAConformance == "B" || other.PdfAConformance is "A" or "U");
+
+    private string Intent() => _intent == 0 ? "has no output intent that says how to show it" : $"has an output intent of {NameOf(_intent)}";
+
+    private static string NameOf(int components) => components switch { 1 => "gray", 3 => "RGB", _ => "CMYK" };
+
+    private void BreakPdfA(string reason, string clause1, string clause2, string clause4, string remedy)
+    {
+        if (_claims.PdfAPart > 0)
+        {
+            var clause = _claims.PdfAPart switch { 1 => clause1, 2 or 3 => clause2, _ => clause4 };
+            BrokenPdfA ??= Broken(_claims.PdfA!, reason, string.Create(CultureInfo.InvariantCulture, $"ISO 19005-{_claims.PdfAPart}, {clause}"), remedy);
+        }
+    }
+
+    private void BreakPdfUA(string reason, string clause, string remedy)
+    {
+        if (_claims.PdfUAPart > 0)
+        {
+            BrokenPdfUA ??= Broken(_claims.PdfUA!, reason, string.Create(CultureInfo.InvariantCulture, $"ISO 14289-{_claims.PdfUAPart}, {clause}"), remedy);
+        }
+    }
+
+    /// <summary>Throws again what was refused, where the caller's drawing caught it: a save does not go on past it.</summary>
+    /// <exception cref="PdfConformanceException">Something the drawing drew was refused.</exception>
+    public void ThrowIfRefused()
+    {
+        if (_refused is { } refused)
+        {
+            ExceptionDispatchInfo.Throw(refused);
+        }
+    }
+
+    /// <summary>Refuses what breaks a claim, or says it of the claim to take out.</summary>
+    private string Broken(string claim, string reason, string clause, string remedy)
+    {
+        if (Removes)
+        {
+            return $"{reason} ({clause})";
+        }
+
+        var otherwise = isHeld
+            ? "the claim cannot be taken out of this document as it is: put the mark on the file a full save writes of it"
+            : "to put the mark all the same, have the stamper take the claim out (RemoveBrokenClaims)";
+        _refused ??= new PdfConformanceException($"The document claims {claim}, which the mark breaks: {reason} ({clause}). To keep the claim, {remedy}; {otherwise}.");
+        throw _refused;
+    }
+}

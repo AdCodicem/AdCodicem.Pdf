@@ -62,7 +62,7 @@ internal sealed class HeaderFooterLayout : IMarkLayout
         var middle = edge + (_height * scale / 2);
         var y = isHeader ? area.Height - middle : middle;
 
-        _forms.Begin(content, _mark.Opacity);
+        _forms.Begin(content, MarkArtifact.Of(isHeader, _forms.Version), _mark.Opacity);
         var canvas = new MarkCanvas(_fonts, content, inherits: false);
 
         foreach (var (at, text, width) in said)

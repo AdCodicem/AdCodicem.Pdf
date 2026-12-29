@@ -930,13 +930,9 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             return ConformanceClaims.None;
         }
 
-        // The stream is known by its object and the change the session recorded for it, which the reader's cache, giving
-        // another instance once it dropped one, leaves alike; one written directly, by itself.
-        var key = catalog.GetRaw(PdfName.Metadata) is PdfReference reference && reference.Target() is var id
-            ? (id, _document.Changes is { } changes && changes.TryGet(id.Number, out var change) ? change.Value : null)
-            : ((PdfObjectId?)null, (PdfObject?)stream);
+        var key = DocumentClaims.KeyOf(_document, catalog, stream);
 
-        if (_claimed is { } claimed && claimed.Key.Id == key.Item1 && ReferenceEquals(claimed.Key.Value, key.Item2))
+        if (_claimed is { } claimed && claimed.Key.Id == key.Id && ReferenceEquals(claimed.Key.Value, key.Value))
         {
             return claimed.Claims;
         }

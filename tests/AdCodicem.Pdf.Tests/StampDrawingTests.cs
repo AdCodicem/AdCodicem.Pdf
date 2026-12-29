@@ -209,13 +209,13 @@ public sealed class StampDrawingTests
         using var document = Open(ImposedDocument.Of(1));
         using var output = new MemoryStream();
         using var writer = new PdfWriter(output, "1.7");
-        using var fonts = new MarkFonts(new PdfFontRegistry(), writer);
+        using var fonts = new MarkFonts(new PdfFontRegistry(), writer, PdfGenerationOptions.Default);
         fonts.ThrowIfOver();
 
         FluentActions.Invoking(() => MarkCanvas.Draw(
-                new PageEdit.PlacedDrawing(new PageEdit.NoMark(), _ => fonts.Fail(), PdfMarkDepth.Over, new PdfFontRegistry()), document.Pages[First], fonts, new System.Buffers.ArrayBufferWriter<byte>(), new PdfResourceScope()))
+                new PageEdit.PlacedDrawing(new PageEdit.NoMark(), _ => fonts.Fail(), PdfMarkDepth.Over, new PdfFontRegistry(), PdfConformancePolicy.RefuseConformanceLoss), document.Pages[First], fonts, new System.Buffers.ArrayBufferWriter<byte>(), new PdfResourceScope(), judge: null))
             .Should().Throw<InvalidOperationException>().WithMessage("*half drawn*");
-        FluentActions.Invoking(() => new MarkForms(writer, BalancedPageTree.OwnNumbers.Instance, grouped: false).FormOf(new PdfStampDrawing(9, 9, _ => fonts.Fail()), fonts))
+        FluentActions.Invoking(() => new MarkForms(writer, BalancedPageTree.OwnNumbers.Instance, grouped: false, version: 17).FormOf(new PdfStampDrawing(9, 9, _ => fonts.Fail()), fonts, judge: null))
             .Should().Throw<InvalidOperationException>().WithMessage("*half drawn*");
     }
 

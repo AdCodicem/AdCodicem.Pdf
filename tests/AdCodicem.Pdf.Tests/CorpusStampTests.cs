@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Tests;
@@ -13,7 +14,7 @@ public sealed class CorpusStampTests
     private const string Said = "MARKED 42";
 
     private static readonly PdfStamp Mark = PdfStamp.CreateBuilder().Line(Said).Build();
-    private static readonly PdfStamper Stamper = new();
+    private static readonly PdfStamper Stamper = new(null, options => options.RemoveBrokenClaims());
     private static readonly PdfSaveOptions Update = new() { Mode = PdfSaveMode.Incremental };
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -52,6 +53,13 @@ public sealed class CorpusStampTests
         {
             // The catalog, which declares the version the file already needed.
             _ = expected.Add(((PdfReference)document.Trailer.GetRaw(PdfName.Root)!).Id.Number);
+        }
+
+        if (result.Report.Contains(PdfOperationCode.StampConformanceClaimRemoved))
+        {
+            // Two documents claim PDF/A without the output intent any color of the device's asks for: the claim goes with the mark,
+            // and the metadata with it where it does not parse, which the catalog then no longer names.
+            _ = expected.Add(((document.Catalog!.GetRaw(PdfName.Metadata) ?? document.Trailer.GetRaw(PdfName.Root)) as PdfReference)!.Id.Number);
         }
 
         // Offsets count from the header.
@@ -209,6 +217,63 @@ public sealed class CorpusStampTests
             var whole = PdfContentBalance.Of(PdfContentSequence.Join(contents, stamped.Reader.Guard, stamped.Reader, diagnostics), diagnostics);
             whole.Should().Be(default(PdfContentBalance) with { UnansweredMarkEnds = whole.UnansweredMarkEnds }, $"page {i} of {entry.Name} leaves nothing open");
             MarkOf(page);
+        }
+    }
+
+    /// <summary>The documents whose PDF/A claim veraPDF upholds or rejects, which the library reads: each claims one all the same.</summary>
+    public static TheoryData<string> ClaimingDocuments =>
+        [.. Corpus.PathsWhere(document => document.Expect.ClaimsConformance is not null && document.Expect.ConformanceValid is not null && !document.Expect.Encrypted)];
+
+    [Theory]
+    [MemberData(nameof(ClaimingDocuments))]
+    public void A_mark_never_breaks_a_claim_in_silence(string file)
+    {
+        var entry = Corpus.Get(file);
+        var standard = Mark with { Style = Mark.Style with { Font = PdfTextFont.Standard(PdfStandardFont.Helvetica) } };
+        var faded = Mark with { Opacity = PdfOpacity.Create(0.5) };
+        var red = Mark with { Style = Mark.Style with { Color = new PdfRgbColor(1, 0, 0) } };
+        var isFirst = entry.Expect.ClaimsConformance!.StartsWith("PDF/A-1", StringComparison.Ordinal);
+        var broken = new List<PdfStamp> { standard };
+
+        using (var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file)))
+        {
+            var intent = document.Claims.Read().IntentComponents;
+            intent.Should().Be(file.Contains("distiller10-eu", StringComparison.Ordinal) ? 4 : file.Contains("imagemagick-false", StringComparison.Ordinal) || file.Contains("pypdf2-facturx", StringComparison.Ordinal) ? 0 : 3);
+
+            if (isFirst || intent == 0)
+            {
+                broken.Add(faded);
+            }
+
+            if (intent != 3)
+            {
+                broken.Add(red);
+            }
+        }
+
+        foreach (var stamp in broken)
+        {
+            using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
+            var claimed = document.Claims.Read().Claims;
+            FluentActions.Invoking(() => new PdfStamper().Stamp(document, stamp)).Should().Throw<PdfConformanceException>().WithMessage($"*{claimed.PdfA}*ISO 19005-{claimed.PdfAPart}, 6.*");
+            Stamper.Stamp(document, stamp);
+            var output = new MemoryStream();
+            var result = document.Save(output, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
+            using var saved = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output.ToArray());
+
+            // A PDF/UA claim falls with a font no file embeds alone.
+            saved.Claims.Read().Claims.Should().Be(new ConformanceClaims(PdfUAPart: ReferenceEquals(stamp, standard) ? 0 : claimed.PdfUAPart));
+            result.Report.Count(PdfOperationCode.StampConformanceClaimRemoved).Should().Be(ReferenceEquals(stamp, standard) && claimed.PdfUAPart > 0 ? 2 : 1);
+        }
+
+        foreach (var stamp in (PdfStamp[])[Mark, faded, red])
+        {
+            using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
+
+            if (!broken.Contains(stamp) && document.Claims.Read().IntentComponents > 0)
+            {
+                FluentActions.Invoking(() => new PdfStamper().Stamp(document, stamp)).Should().NotThrow();
+            }
         }
     }
 

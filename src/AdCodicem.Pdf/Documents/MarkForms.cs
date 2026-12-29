@@ -8,11 +8,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="writer">What writes it.</param>
 /// <param name="map">What maps the references a caller's drawing makes to the document's own objects.</param>
 /// <param name="grouped">Whether the objects that are no stream go in object streams.</param>
-internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool grouped)
+/// <param name="version">The version written, ten times its value.</param>
+internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool grouped, int version)
 {
-    private static readonly PdfName Artifact = PdfName.Get("Artifact");
-    private static readonly PdfName Pagination = PdfName.Get("Pagination");
-
     private readonly PdfWriter _writer = writer;
     private readonly IPdfReferenceMap _map = map;
     private readonly bool _grouped = grouped;
@@ -23,11 +21,15 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
     /// <summary>Those that draw other files, by what one stamping brought, which is one stamp's in one registry's fonts: a stamp put on again may have brought another.</summary>
     private readonly Dictionary<PageEdit.BroughtForms, StampLayout> _brought = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>Gets the version written, ten times its value.</summary>
+    public int Version { get; } = version;
+
     /// <summary>Gives a mark's layout, what it shows alike on every page written the first time.</summary>
     /// <param name="mark">The mark.</param>
     /// <param name="brought">What the pages of other documents and the images it draws became.</param>
     /// <param name="fonts">The fonts it is drawn with.</param>
-    public IMarkLayout LayoutOf(PdfMark mark, PageEdit.BroughtForms brought, MarkFonts fonts)
+    /// <param name="judge">What judges what its drawings draw by what the document claims; null where it claims nothing.</param>
+    public IMarkLayout LayoutOf(PdfMark mark, PageEdit.BroughtForms brought, MarkFonts fonts, ClaimJudge? judge)
     {
         if (!_layouts.TryGetValue(fonts, out var layouts))
         {
@@ -37,18 +39,16 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
         return mark switch
         {
             PdfStamp stamp when brought.Forms.Length > 0 =>
-                _brought.TryGetValue(brought, out var laid) ? laid : _brought[brought] = new StampLayout(stamp, brought.Forms, fonts, this),
-            PdfStamp stamp => layouts.Stamps.TryGetValue(stamp, out var laid) ? laid : layouts.Stamps[stamp] = new StampLayout(stamp, [], fonts, this),
+                _brought.TryGetValue(brought, out var laid) ? laid : _brought[brought] = new StampLayout(stamp, brought.Forms, fonts, this, judge),
+            PdfStamp stamp => layouts.Stamps.TryGetValue(stamp, out var laid) ? laid : layouts.Stamps[stamp] = new StampLayout(stamp, [], fonts, this, judge),
             PdfHeaderFooter lines => layouts.HeaderFooters.TryGetValue(lines, out var laid) ? laid : layouts.HeaderFooters[lines] = new HeaderFooterLayout(lines, fonts, this),
         };
     }
 
-    /// <summary>Begins the artifact a mark is, in a state of its own, which hides as much as <paramref name="opacity"/> says.</summary>
-    public void Begin(PdfContentWriter content, PdfOpacity opacity)
+    /// <summary>Begins the artifact a mark is, which <paramref name="artifact"/> says more of, in a state of its own, which hides as much as <paramref name="opacity"/> says.</summary>
+    public void Begin(PdfContentWriter content, PdfDictionary artifact, PdfOpacity opacity)
     {
-        var properties = new PdfDictionary(1);
-        properties.Set(PdfName.Type, Pagination);
-        _ = content.BeginMarkedContent(Artifact, properties).Save();
+        _ = content.BeginMarkedContent(MarkArtifact.Tag, artifact).Save();
 
         if (opacity != PdfOpacity.Opaque)
         {
@@ -69,11 +69,11 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
         return state;
     }
 
-    /// <summary>Gives what <paramref name="drawing"/> draws, as a form.</summary>
-    public PdfFormReference FormOf(PdfStampDrawing drawing, MarkFonts fonts)
+    /// <summary>Gives what <paramref name="drawing"/> draws, as a form, which <paramref name="judge"/> judges as it is drawn.</summary>
+    public PdfFormReference FormOf(PdfStampDrawing drawing, MarkFonts fonts, ClaimJudge? judge)
     {
-        var form = new PdfFormWriter(new PdfRectangle(0, 0, drawing.Width, drawing.Height));
-        var canvas = new MarkCanvas(fonts, form.Content, inherits: true);
+        var form = new PdfFormWriter(new PdfRectangle(0, 0, drawing.Width, drawing.Height), judge);
+        var canvas = new MarkCanvas(fonts, form.Content, inherits: true, judge);
 
         try
         {
@@ -81,6 +81,7 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
 
             // A failure the caller caught left a text half drawn.
             fonts.ThrowIfOver();
+            judge?.ThrowIfRefused();
         }
         finally
         {

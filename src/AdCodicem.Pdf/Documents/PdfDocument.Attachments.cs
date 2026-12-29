@@ -7,6 +7,9 @@ public sealed partial class PdfDocument
     /// <summary>The document's attachments, made when first asked for.</summary>
     private PdfAttachmentCollection? _attachments;
 
+    /// <summary>What the document's metadata claims, made when first asked for.</summary>
+    private DocumentClaims? _claims;
+
     /// <inheritdoc cref="IPdfDocument.Attachments"/>
     public PdfAttachmentCollection Attachments
     {
@@ -16,6 +19,9 @@ public sealed partial class PdfDocument
             return _attachments ??= new PdfAttachmentCollection(this);
         }
     }
+
+    /// <summary>Gets what the document's metadata claims, read when first asked for.</summary>
+    internal DocumentClaims Claims => _claims ??= new DocumentClaims(this);
 
     IPdfAttachmentCollection IPdfDocument.Attachments => Attachments;
 

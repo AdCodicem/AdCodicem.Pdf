@@ -72,6 +72,10 @@ public sealed class PdfStampBuilder : PdfPlacedMarkBuilder<PdfStampBuilder>
     }
 
     /// <summary>Adds a drawing of your own under what the stamp holds, drawn once by each save (<see cref="PdfStampDrawing"/>).</summary>
+    /// <remarks>
+    /// What it draws that breaks a PDF/A or PDF/UA claim ends the save with a <see cref="Diagnostics.PdfConformanceException"/>, or takes the claim out, as
+    /// what <see cref="IPdfStamper.Draw(IPdfDocument, PdfPageIndex, Action{IPdfCanvas}, PdfMarkDepth)"/> draws does.
+    /// </remarks>
     /// <param name="width">How wide it is, in points.</param>
     /// <param name="height">How high it is, in points.</param>
     /// <param name="draw">Draws it, from its lower-left corner, at the origin.</param>

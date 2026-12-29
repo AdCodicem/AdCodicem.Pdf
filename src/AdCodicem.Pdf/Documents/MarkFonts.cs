@@ -6,7 +6,10 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>The fonts one save draws the marks of one registry with, each written once, after the pages.</summary>
-internal sealed class MarkFonts(PdfFontRegistry fonts, PdfWriter writer) : DrawingHost(PdfGenerationOptions.Default, fonts), IDisposable
+/// <param name="fonts">The registry.</param>
+/// <param name="writer">What writes them.</param>
+/// <param name="options">What says how they are embedded, for what the document claims.</param>
+internal sealed class MarkFonts(PdfFontRegistry fonts, PdfWriter writer, PdfGenerationOptions options) : DrawingHost(options, fonts), IDisposable
 {
     private readonly PdfWriter _writer = writer;
     private bool _failed;

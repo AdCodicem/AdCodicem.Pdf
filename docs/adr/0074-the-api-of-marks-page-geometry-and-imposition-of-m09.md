@@ -71,7 +71,12 @@ that this kind of mark cannot fill, is refused there, never at the save. A brace
 **Conflicts are refused before anything is written, or reported.**
 
 - A mark that would break the document's PDF/A or PDF/UA claim throws `PdfConformanceException`, which names the option, the claim
-  and the clause. `RemoveBrokenClaims` writes the mark, removes the claim and reports it.
+  and the clause. `RemoveBrokenClaims` writes the mark, removes the claim and reports it. Decided by the maintainer on 2026-12-29:
+  - The policy is `PdfConformancePolicy { RefuseConformanceLoss, RemoveBrokenClaims }`, the first by default, on
+    `PdfStampOptions.Conformance`; a claim removed is `PdfOperationCode.StampConformanceClaimRemoved`, `stamp.conformance-claim-removed`.
+  - **What a caller's lambda draws is judged as it draws.** By default the call on the canvas that breaks the claim throws, which ends the
+    save, whether the lambda catches it or not; under `RemoveBrokenClaims` the same save removes the claim and reports it. A save to a path leaves no
+    file where it is refused; one to a stream may have written to it.
 - **What a signed document accepts is the save's to say, whatever the change** (settled by the maintainer on 2026-12-29, in place of a
   policy of the stamper's, `StampAfterSignatures` / `RefuseSignedDocuments`). `PdfSaveOptions.Signatures` takes the place of the boolean
   `AllowInvalidatingSignatures`: `ProtectSignatures`, the default, refuses what breaks a signature, a certification's permission included,
