@@ -619,7 +619,7 @@ public class PdfGeneratorTests
     [InlineData(null)]
     public void A_document_says_the_language_the_options_give(string? language)
     {
-        using var read = new PdfReader().Open(GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4), new PdfGenerationOptions { Language = language }).File);
+        using var read = new PdfReader().Open(GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4), new PdfGenerationOptions { Language = language is null ? null : (PdfLanguage)language }).File);
 
         read.Catalog!.ContainsKey(PdfName.Lang).Should().Be(language is not null);
         var said = read.Catalog!.Get(PdfName.Lang) is PdfString tag ? tag.ToText() : null;
@@ -634,8 +634,8 @@ public class PdfGeneratorTests
     {
         // A page may leave for a document in another language, whose catalog is no longer this one's.
         var (file, _) = GeneratedText.Generate(
-            document => document.AddPage(PdfPageSize.A4).DrawText("a", 0, 0, GeneratedText.Helvetica with { Language = language }),
-            new PdfGenerationOptions { Compress = false, Language = "fr-FR" });
+            document => document.AddPage(PdfPageSize.A4).DrawText("a", 0, 0, GeneratedText.Helvetica with { Language = language is null ? null : (PdfLanguage)language }),
+            new PdfGenerationOptions { Compress = false, Language = (PdfLanguage)"fr-FR" });
 
         GeneratedText.Content(file).Any(line => line.Contains("/Lang", StringComparison.Ordinal)).Should().Be(said);
         GeneratedText.Content(file).Contains("EMC").Should().Be(said);

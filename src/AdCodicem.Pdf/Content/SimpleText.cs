@@ -221,7 +221,7 @@ internal abstract class SimpleText
         if (Style.Language is { } language)
         {
             var properties = new PdfDictionary(1);
-            properties.Set(PdfName.Lang, PdfString.FromText(language));
+            properties.Set(PdfName.Lang, PdfString.FromText(language.Value));
             content.BeginMarkedContent(Span, properties);
         }
 

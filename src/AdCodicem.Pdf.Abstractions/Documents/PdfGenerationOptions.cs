@@ -26,16 +26,14 @@ public sealed record PdfGenerationOptions
     public PdfDocumentInformation? Information { get; init; }
 
     /// <summary>
-    /// Gets the language of the documents, as an IETF BCP 47 tag such as <c>fr-FR</c>, which a screen reader says them in but where a
+    /// Gets the language of the documents, which a screen reader says them in but where a
     /// text says its own (<see cref="PdfTextStyle.Language"/>); null, not said, by default.
     /// </summary>
-    /// <exception cref="ArgumentException">The value is not made of letters and digits in groups of one to eight, separated by hyphens.</exception>
-    public string? Language
+    /// <exception cref="ArgumentException">The value is the default one, which is no language.</exception>
+    public PdfLanguage? Language
     {
         get;
-        init => field = value is null || LanguageTag.IsTag(value)
-            ? value
-            : throw new ArgumentException("A language is a BCP 47 tag, such as en or fr-FR.", nameof(Language));
+        init => field = value is not { Value.Length: 0 } ? value : throw new ArgumentException("The value is the default one, which is no language.", nameof(Language));
     }
 
     /// <summary>

@@ -39,7 +39,7 @@ This text is drawn with two of the 14 fonts every PDF reader has, which the docu
 
 ```csharp
 var fonts = new PdfFontRegistry(options => options.AddFolder("fonts").UseForSansSerif((PdfFontFamily)"Inter"));
-var generator = new PdfGenerator(options => options.InLanguage("en"), fonts);
+var generator = new PdfGenerator(options => options.InLanguage((PdfLanguage)"en"), fonts);
 var body = PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)"Inter", PdfFontFamily.SansSerif).OfSize(11).Build();
 ```
 
@@ -140,8 +140,8 @@ A screen reader reads a text aloud in the language it is told. Give the document
 text's own to its style where it differs:
 
 ```csharp
-var generator = new PdfGenerator(options => options.InLanguage("fr-FR"));
-var english = body.ToBuilder().InLanguage("en").Build();
+var generator = new PdfGenerator(options => options.InLanguage((PdfLanguage)"fr-FR"));
+var english = body.ToBuilder().InLanguage((PdfLanguage)"en").Build();
 ```
 
 ## Send the document as it is written

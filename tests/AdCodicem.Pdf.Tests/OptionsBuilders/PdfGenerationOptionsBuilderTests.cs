@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
@@ -10,7 +11,7 @@ public sealed class PdfGenerationOptionsBuilderTests() : OptionsBuilderTests<Pdf
         builder => builder.DescribedBy(information => information.Titled("Report")),
         options => options with { Information = (options.Information ?? new PdfDocumentInformation()) with { Title = "Report" } }),
     new("WithoutInformation", builder => builder.WithoutInformation(), options => options with { Information = null }),
-    new("InLanguage", builder => builder.InLanguage("fr-FR"), options => options with { Language = "fr-FR" }),
+    new("InLanguage", builder => builder.InLanguage((PdfLanguage)"fr-FR"), options => options with { Language = (PdfLanguage)"fr-FR" }),
     new("WithoutLanguage", builder => builder.WithoutLanguage(), options => options with { Language = null }),
     new("SetDocumentId", builder => builder.SetDocumentId(Id), options => options with { DocumentId = Id }),
     new("DeriveDocumentId", builder => builder.DeriveDocumentId(), options => options with { DocumentId = null }),

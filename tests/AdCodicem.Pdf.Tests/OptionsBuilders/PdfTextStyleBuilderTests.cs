@@ -37,7 +37,7 @@ public sealed class PdfTextStyleBuilderTests() : OptionsBuilderTests<PdfTextStyl
     new("Invisible", builder => builder.Invisible(), options => options with { Painting = PdfTextPainting.Invisible }),
     new("SynthesizeStyles", builder => builder.SynthesizeStyles(), options => Asking(options, font => font with { SynthesizeStyles = true }, PdfStandardFont.TimesRoman)) { IsTaken = options => options.Font is PdfFamilyTextFont },
     new("RefuseSynthesis", builder => builder.RefuseSynthesis(), options => Asking(options, font => font with { SynthesizeStyles = false }, PdfStandardFont.TimesRoman)) { IsTaken = options => options.Font is PdfFamilyTextFont },
-    new("InLanguage", builder => builder.InLanguage("fr-FR"), options => options with { Language = "fr-FR" }),
+    new("InLanguage", builder => builder.InLanguage((PdfLanguage)"fr-FR"), options => options with { Language = (PdfLanguage)"fr-FR" }),
     new("WithoutLanguage", builder => builder.WithoutLanguage(), options => options with { Language = null }),
 
     // Last: it refuses some of the verbs above.

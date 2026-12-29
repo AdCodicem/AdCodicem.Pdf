@@ -50,7 +50,7 @@ settled before its slices, which run in parallel sessions, begin.
 - `Measure(text, style)` is the registry's, so that a caller can lay out before it opens a document.
 - It is registered as the other services are, `ConfigureFonts` and `ConfigureGenerator`.
 
-**What names or measures a font is a value object**, in place of a string, an integer or an enumeration:
+**What names or measures a font, or names a language, is a value object**, in place of a string, an integer or an enumeration:
 
 | Type | Over | Rule | Named values |
 |---|---|---|---|
@@ -59,8 +59,10 @@ settled before its slices, which run in parallel sessions, begin.
 | `PdfFontWidth` | `double` | A percentage above 0 | The nine of CSS, `UltraCondensed` to `UltraExpanded` |
 | `PdfStandardFont` | `string` | One of the 14 | The 14, `Helvetica` to `ZapfDingbats` |
 | `PdfScript` | `string` | An ISO 15924 code, four letters | The scripts Unicode's `Script` property names |
+| `PdfLanguage` | `string` | A BCP 47 tag, of its form; compared without case | None |
 
-A family is written `(PdfFontFamily)"Inter"`: no member takes a string for it. Sizes and coordinates stay `double`.
+A family is written `(PdfFontFamily)"Inter"`, and a language `(PdfLanguage)"fr-FR"` (decided on 2026-12-29): no member takes a string for
+them. Sizes and coordinates stay `double`.
 
 **Text and color.**
 

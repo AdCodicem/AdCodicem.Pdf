@@ -262,7 +262,7 @@ public class GlyphRunTests
 
     [Fact]
     public void A_language_goes_around_the_run() =>
-        Draw(Noto.Run("A"), Ten.ToBuilder().InLanguage("fr").Build()).Lines.Should().ContainInOrder("/Span <</Lang (fr)>> BDC", "BT", "ET", "EMC");
+        Draw(Noto.Run("A"), Ten.ToBuilder().InLanguage((PdfLanguage)"fr").Build()).Lines.Should().ContainInOrder("/Span <</Lang (fr)>> BDC", "BT", "ET", "EMC");
 
     [Fact]
     public void Glyphs_left_by_a_text_refused_halfway_are_not_drawn_with_the_next()

@@ -1,4 +1,5 @@
 using System.Globalization;
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Repair;
@@ -129,7 +130,7 @@ internal static class PdfOptionsBinder
     private static readonly OptionBinding<PdfGenerationOptions>[] GeneratorBindings =
     [
         new(nameof(PdfGenerationOptions.Version), static (options, section) => options with { Version = Named<PdfOutputVersion>(section) }),
-        new(nameof(PdfGenerationOptions.Language), static (options, section) => options with { Language = Value(section) }),
+        new(nameof(PdfGenerationOptions.Language), static (options, section) => options with { Language = Language(section) }),
         new(nameof(PdfGenerationOptions.Compress), static (options, section) => options with { Compress = Boolean(section) }),
         new(nameof(PdfGenerationOptions.MissingCharacters), static (options, section) => options with { MissingCharacters = Named<PdfMissingCharacterPolicy>(section) }),
     ];
@@ -274,6 +275,9 @@ internal static class PdfOptionsBinder
 
         throw Refused(section, $"one of {string.Join(", ", Enum.GetNames<TEnum>())}");
     }
+
+    private static PdfLanguage Language(IConfigurationSection section) =>
+        PdfLanguage.TryCreate(Value(section), out var language) ? language : throw Refused(section, "a language's BCP 47 tag, such as en or fr-FR");
 
     private static ValidationProfile Profile(IConfigurationSection section)
     {

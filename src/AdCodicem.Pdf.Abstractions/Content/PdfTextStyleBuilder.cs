@@ -196,13 +196,12 @@ public sealed class PdfTextStyleBuilder
     public PdfTextStyleBuilder RefuseSynthesis() => Synthesize(false);
 
     /// <summary>Sets <see cref="PdfTextStyle.Language"/>.</summary>
-    /// <param name="language">The language, as a BCP 47 tag.</param>
+    /// <param name="language">The language, <c>(PdfLanguage)"fr-FR"</c>.</param>
     /// <returns>This builder, to chain another call.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="language"/> is null.</exception>
-    /// <exception cref="ArgumentException"><see cref="PdfTextStyle.Language"/> refuses the value.</exception>
-    public PdfTextStyleBuilder InLanguage(string language)
+    /// <exception cref="ArgumentException"><paramref name="language"/> is the default value, which is no language.</exception>
+    public PdfTextStyleBuilder InLanguage(PdfLanguage language)
     {
-        _options = _options with { Language = language ?? throw new ArgumentNullException(nameof(language)) };
+        _options = _options with { Language = language };
         return this;
     }
 

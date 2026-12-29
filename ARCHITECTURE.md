@@ -162,7 +162,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   the twelve faces of `AdCodicem.Pdf.Fonts` and the one of `AdCodicem.Pdf` ([ADR 73](docs/adr/0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md)). MIT too is the one dependency they ship, `AdCodicem.ValueObjects.Abstractions`, with
   the generator that builds them. The dependencies that are never packed carry their own licenses, as their
   packages declare them: xUnit v3, AwesomeAssertions and PdfPig Apache-2.0; NSubstitute and FsCheck BSD-3-Clause;
-  Testcontainers, BenchmarkDotNet, System.Security.Cryptography.Pkcs, the `Microsoft.Extensions` container and
+  `AdCodicem.ValueObjects.Testing`, whose contract kit holds a value object to what it owes, Testcontainers, BenchmarkDotNet,
+  System.Security.Cryptography.Pkcs, the `Microsoft.Extensions` container and
   configuration the tests hold the registration to, and PublicApiGenerator, with the Mono.Cecil and System.CodeDom it
   brings, MIT; Microsoft.Testing.Extensions.CodeCoverage the Microsoft .NET Library terms;
   JsonSchema.Net MIT, under json-everything's Open Source Maintenance Fee agreement for its binaries; iText and PDFsharp AGPL-3.0. The two AGPL libraries are referenced only by

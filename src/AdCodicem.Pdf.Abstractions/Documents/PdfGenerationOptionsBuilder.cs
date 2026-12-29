@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using AdCodicem.Pdf.Content;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -51,13 +52,12 @@ public sealed class PdfGenerationOptionsBuilder
     }
 
     /// <summary>Sets <see cref="PdfGenerationOptions.Language"/>.</summary>
-    /// <param name="language">The language, as a BCP 47 tag.</param>
+    /// <param name="language">The language, <c>(PdfLanguage)"fr-FR"</c>.</param>
     /// <returns>This builder, to chain another call.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="language"/> is null.</exception>
-    /// <exception cref="ArgumentException"><see cref="PdfGenerationOptions.Language"/> refuses the value.</exception>
-    public PdfGenerationOptionsBuilder InLanguage(string language)
+    /// <exception cref="ArgumentException"><paramref name="language"/> is the default value, which is no language.</exception>
+    public PdfGenerationOptionsBuilder InLanguage(PdfLanguage language)
     {
-        _options = _options with { Language = language ?? throw new ArgumentNullException(nameof(language)) };
+        _options = _options with { Language = language };
         return this;
     }
 

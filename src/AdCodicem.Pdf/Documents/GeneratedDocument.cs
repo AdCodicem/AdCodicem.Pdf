@@ -455,7 +455,7 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
 
         if (_options.Language is { } language)
         {
-            catalog.Set(PdfName.Lang, PdfString.FromText(language));
+            catalog.Set(PdfName.Lang, PdfString.FromText(language.Value));
         }
 
         if (packet is not null)

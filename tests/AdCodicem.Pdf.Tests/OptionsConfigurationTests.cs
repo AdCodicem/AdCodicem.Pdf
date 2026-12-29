@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Text;
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Repair;
@@ -165,7 +166,7 @@ public class OptionsConfigurationTests
             .BuildServiceProvider();
 
         provider.GetRequiredService<IPdfGenerator>().Options.Should().Be(
-            new PdfGenerationOptions { Version = PdfOutputVersion.Pdf20, Language = "fr-FR", Compress = false, MissingCharacters = PdfMissingCharacterPolicy.Refuse });
+            new PdfGenerationOptions { Version = PdfOutputVersion.Pdf20, Language = (PdfLanguage)"fr-FR", Compress = false, MissingCharacters = PdfMissingCharacterPolicy.Refuse });
 
         // Read from the record itself, so that an option added later is either bound or listed here as code's to set.
         InitProperties(typeof(PdfGenerationOptions)).Select(property => property.Name).Should().BeEquivalentTo(
@@ -178,7 +179,7 @@ public class OptionsConfigurationTests
         Refusal(services => services.AddPdfGenerator(Configuration(new() { ["DocumentId"] = "00" })))
             .Should().Contain("'DocumentId' is not an option of PdfGenerationOptions").And.Contain("Version, Language, Compress, MissingCharacters");
         Refusal(services => services.AddPdfGenerator(Configuration(new() { ["Language"] = "French, of France" })))
-            .Should().Contain("Language");
+            .Should().Be("'Language' is 'French, of France', which is not a language's BCP 47 tag, such as en or fr-FR.");
     }
 
     [Fact]
