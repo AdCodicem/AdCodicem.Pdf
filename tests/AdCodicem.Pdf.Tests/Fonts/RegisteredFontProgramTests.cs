@@ -104,7 +104,7 @@ public sealed class RegisteredFontProgramTests : IDisposable
         var guard = PdfLimitGuard.Default;
         var given = shared.Take(guard);
         shared.Take(guard).Font.Should().BeSameAs(first);
-        (first.IsCut, first.IsBroken) = (isCut, !isCut);
+        (first.Left, first.IsBroken) = (isCut ? font.Length / 2 : font.Length, !isCut);
 
         var again = shared.Take(guard);
 
@@ -290,6 +290,131 @@ public sealed class RegisteredFontProgramTests : IDisposable
     }
 
     [Fact]
+    public void A_text_whose_font_file_is_gone_once_it_is_begun_fails_the_document()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows lets no program delete a file that is open.");
+        File.WriteAllBytes(Font, FaceFile.Of("Latin", "a").ToArray());
+        var large = FaceFile.Of("Russian", "в");
+        large["cmap"] = [.. large["cmap"], .. new byte[33 * 1024 * 1024]];
+        var registry = new PdfFontRegistry(options => options.AddFont(Font).AddFont(large.ToArray()));
+        var style = PdfTextStyle.CreateBuilder().InFamily(registry.Faces[0].Family!.Value).OfSize(10).Build();
+        var document = new GeneratedDocument(new MemoryStream(), PdfGenerationOptions.Default, registry);
+        var page = document.AddPage(PdfPageSize.A4);
+        page.DrawText("a", 10, 10, style);
+        File.Delete(Font);
+
+        // The box of a letter no font has is the first font's, whose measures the second, as large as what the registry keeps, took the place of.
+        FluentActions.Invoking(() => page.DrawText("Жв", 10, 10, style)).Should().Throw<FileNotFoundException>();
+
+        FluentActions.Invoking(() => document.AddPage(PdfPageSize.A4)).Should().Throw<InvalidOperationException>().WithMessage("The document failed earlier*");
+    }
+
+    [Theory]
+    [InlineData("text")]
+    [InlineData("block")]
+    [InlineData("glyphs")]
+    [InlineData("first text")]
+    [InlineData("text not measured")]
+    [InlineData("block not measured")]
+    [InlineData("first glyphs")]
+    [InlineData("finish")]
+    [InlineData("finish later")]
+    public async Task A_font_file_cut_while_a_document_draws_with_it_fails_the_document(string at)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows lets no program cut a file that is open.");
+        File.WriteAllBytes(Font, TestFonts.Read(TestFonts.NotoSans));
+        var registry = Registered();
+        var style = PdfTextStyle.CreateBuilder().InFamily(registry.Faces[0].Family!.Value).OfSize(10).Build();
+
+        // Measured before, a text finds the cut as the document draws; else, as its font is opened again to measure it.
+        var isMeasured = !at.EndsWith("not measured", StringComparison.Ordinal);
+        _ = isMeasured ? registry.Measure("AB", style) : 0;
+        var run = new PdfGlyphRun(registry.Faces[0], "B", new PdfGlyph(37, 0, 500));
+        var document = new GeneratedDocument(new MemoryStream(), PdfGenerationOptions.Default, registry);
+        var page = document.AddPage(PdfPageSize.A4);
+
+        // A run of nothing opens the font, and asks it for no advance.
+        page.DrawGlyphs(new PdfGlyphRun(registry.Faces[0], "", []), 10, 10, Ten);
+
+        if (isMeasured && !at.StartsWith("first", StringComparison.Ordinal))
+        {
+            page.DrawText("A", 10, 10, style);
+        }
+
+        using (var file = File.Open(Font, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+        {
+            file.SetLength(2_000);
+        }
+
+        await FluentActions.Awaiting(async () =>
+        {
+            switch (at)
+            {
+                case "text" or "first text" or "text not measured":
+                    page.DrawText("B", 10, 10, style);
+                    break;
+                case "block" or "block not measured":
+                    _ = page.DrawText("B", new PdfRectangle(0, 0, 100, 100), style);
+                    break;
+                case "glyphs" or "first glyphs":
+                    page.DrawGlyphs(run, 10, 10, Ten);
+                    break;
+                case "finish":
+                    _ = document.Finish();
+                    break;
+                default:
+                    _ = await document.FinishAsync();
+                    break;
+            }
+        }).Should().ThrowAsync<PdfFontFormatException>().WithMessage(isMeasured ? "*shorter than when it was opened*" : "*not as long as*");
+
+        FluentActions.Invoking(() => document.Finish()).Should().Throw<InvalidOperationException>().WithMessage("*failed*");
+        IsOpen().Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(4, false)]
+    [InlineData(20, false)]
+    [InlineData(300, false)]
+    [InlineData(12, true)]
+    public void A_font_cut_as_it_is_opened_is_refused(int left, bool isCollection)
+    {
+        var source = new BrokenSource(isCollection ? FaceFile.Collection(FontFile.Sound()) : FontFile.Sound().ToArray()) { Left = left };
+
+        FluentActions.Invoking(() => PdfFontProgram.Open(source, PdfLimitGuard.Default, new PdfDiagnostics())).Should().Throw<PdfFontFormatException>().WithMessage("*shorter*");
+    }
+
+    [Fact]
+    public void Every_table_read_of_a_font_cut_since_it_was_opened_refuses_it()
+    {
+        var font = FontFile.Font(true, [], FontFile.Simple(0, 0, 500, 500)).ToArray();
+        var reads = new (string Name, Action<PdfFontProgram> Read)[]
+        {
+            ("hmtx", program => program.AdvanceOf(1)),
+            ("cmap", program => program.GlyphOf('A')),
+            ("loca", program => _ = program.Glyphs),
+            ("name", program => program.CopyOf(FontTag.Name)),
+            ("glyf", program => program.BoxOf(1)),
+        };
+
+        foreach (var (name, read) in reads)
+        {
+            var source = new BrokenSource(font);
+            var diagnostics = new PdfDiagnostics();
+            var program = PdfFontProgram.Open(source, PdfLimitGuard.Default, diagnostics);
+            _ = name == "glyf" ? program.Glyphs : null;
+            program.IsSourceWhole.Should().BeTrue();
+            source.Left = 12;
+
+            FluentActions.Invoking(() => read(program)).Should().Throw<PdfFontFormatException>(name);
+
+            program.IsSourceWhole.Should().BeFalse();
+            diagnostics.Should().BeEmpty("what the file lacks is no damage of the font");
+        }
+    }
+
+    [Fact]
     public void A_font_file_that_is_gone_is_an_error_of_reading()
     {
         var registry = Registered();
@@ -366,7 +491,8 @@ public sealed class RegisteredFontProgramTests : IDisposable
 
         public bool IsBroken { get; set; }
 
-        public bool IsCut { get; set; }
+        /// <summary>Gets or sets how many bytes are left of the font, whose length stays what it was.</summary>
+        public int Left { get; set; } = font.Length;
 
         public bool IsDisposed { get; private set; }
 
@@ -374,7 +500,7 @@ public sealed class RegisteredFontProgramTests : IDisposable
 
         public override long Length => font.Length;
 
-        public override int Read(long offset, Span<byte> buffer) => IsBroken ? throw new IOException("The network is gone.") : FromMemory(font.AsMemory(0, IsCut ? font.Length / 2 : font.Length)).Read(offset, buffer);
+        public override int Read(long offset, Span<byte> buffer) => IsBroken ? throw new IOException("The network is gone.") : FromMemory(font.AsMemory(0, Left)).Read(offset, buffer);
 
         public OpenedFont Open(PdfFontFace face)
         {

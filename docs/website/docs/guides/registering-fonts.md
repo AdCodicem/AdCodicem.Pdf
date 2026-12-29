@@ -27,7 +27,8 @@ A font file longer than [`MaxFontLength`](../reference/reader-limits.md), 64 MB,
 leaves it out and says it in its `Diagnostics`: give your font more room with `Limit(limits => limits.CapFontLength(…))`.
 
 Build the registry once and keep it: it reads every file as it is built, and serves any number of threads afterward. Leave the files
-where they are: the library reads them again when it measures or draws with them.
+where they are, and do not write over them: the library reads them again when it measures or draws with them, and a document whose font file is cut
+while it is drawn fails with a `PdfFontFormatException`, in the call that draws or in `Finish`.
 
 `AddFolder` registers every font file of a folder and of those within it. One that holds no font, or cannot be read, is left out and reported,
 rather than refused:

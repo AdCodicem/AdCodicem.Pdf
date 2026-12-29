@@ -26,6 +26,9 @@ internal sealed class EmbeddedFace(PdfFontFace face, OpenedFont opened) : IDispo
     /// <summary>Gets or sets a value indicating whether an oblique was.</summary>
     public bool IsLeaned { get; set; }
 
+    /// <summary>Gets a value indicating whether its file can no longer be read to its end: what was drawn with it can no longer be written.</summary>
+    public bool IsLost => !opened.Program.IsSourceWhole;
+
     /// <summary>Gets what its program reported as it was drawn with and written, which does not name it.</summary>
     public IEnumerable<PdfDiagnostic> Reports => opened.Reports;
 

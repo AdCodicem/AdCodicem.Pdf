@@ -525,16 +525,16 @@ public class FontProgramTests
     }
 
     [Fact]
-    public void A_table_a_source_ends_before_is_the_font_s_damage_and_no_guard_s()
+    public void A_table_a_source_ends_before_its_length_refuses_the_font_and_is_neither_its_damage_nor_a_guard_s()
     {
         var font = Sound().ToArray();
         using var source = new CutShortSource(font);
         source.CutAt(font.AsSpan().IndexOf(Words(500, 0, 501, 0)) + 8);
         var diagnostics = new PdfDiagnostics();
 
-        PdfFontProgram.Open(source, PdfLimitGuard.Default, diagnostics).AdvanceOf(1).Should().Be(501);
+        FluentActions.Invoking(() => PdfFontProgram.Open(source, PdfLimitGuard.Default, diagnostics).AdvanceOf(1)).Should().Throw<PdfFontFormatException>().WithMessage("*shorter than when it was opened*");
 
-        diagnostics.Select(entry => entry.Code).Should().Contain(PdfDiagnosticCode.FontProgramTableTruncated).And.NotContain(PdfDiagnosticCode.LimitFontLength);
+        diagnostics.Should().BeEmpty();
     }
 
     [Fact]
