@@ -16,6 +16,8 @@
 //                     and shown at first, its URL as written, and its attachment's name
 //   openaction        doc.getOpenAction(): the page its explicit destination opens through getPageIndex, its fit's name and
 //                     the operands after it as written, or the named action it runs; null when pdf.js reads none
+//   places            each page's size as shown, and in points from its upper-left corner as shown, the corners of each link and
+//                     the point each link and each bookmark opens on its page, a coordinate its destination leaves out null
 import { readFile } from "node:fs/promises";
 import { getDocument, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
 
@@ -28,6 +30,7 @@ const commands = {
   navigation,
   outline: outlineItems,
   openaction: openAction,
+  places,
 };
 
 async function optionalContent(document) {
@@ -114,6 +117,59 @@ async function openAction(document) {
     operands: destination.slice(2),
     action: null,
   };
+}
+
+// What places a point of a page where its viewer shows it, unscaled.
+async function shownOn(document, page) {
+  const { width, height, transform } = (await document.getPage(page + 1)).getViewport({ scale: 1 });
+  const along = ([a, c, e], x, y) => ((a !== 0 && x === null) || (c !== 0 && y === null) ? null : a * x + c * y + e);
+  const [a, b, c, d, e, f] = transform;
+  return { width, height, place: (x, y) => [along([a, c, e], x, y), along([b, d, f], x, y)] };
+}
+
+async function places(document) {
+  const pages = [];
+  const places = [];
+
+  for (let page = 0; page < document.numPages; page++) {
+    pages.push(await shownOn(document, page));
+  }
+
+  async function opens(what, destination) {
+    const explicit = typeof destination === "string" ? await document.getDestination(destination) : destination;
+    const page = await pageOf(document, explicit);
+
+    if (page === null) {
+      return;
+    }
+
+    const [, fit, ...operands] = explicit;
+    const point = { XYZ: [operands[0], operands[1]], FitH: [null, operands[0]], FitV: [operands[0], null], FitR: [operands[0], operands[1]] }[fit.name];
+    const [x, y] = pages[page].place(point?.[0] ?? null, point?.[1] ?? null);
+    places.push({ what, page, x, y });
+  }
+
+  for (let page = 0; page < document.numPages; page++) {
+    for (const annotation of await (await document.getPage(page + 1)).getAnnotations()) {
+      if (annotation.subtype === "Link") {
+        const [left, bottom, right, top] = annotation.rect;
+        const [first, second] = [pages[page].place(left, bottom), pages[page].place(right, top)];
+        places.push({ what: "link", page, x: Math.min(first[0], second[0]), y: Math.min(first[1], second[1]) });
+        places.push({ what: "link", page, x: Math.max(first[0], second[0]), y: Math.max(first[1], second[1]) });
+        await opens("link's target", annotation.dest);
+      }
+    }
+  }
+
+  const pending = [...((await document.getOutline()) ?? [])];
+
+  while (pending.length > 0) {
+    const item = pending.shift();
+    await opens("bookmark's target", item.dest);
+    pending.push(...item.items);
+  }
+
+  return { pages: pages.map(({ width, height }) => ({ width, height })), places };
 }
 
 async function outlineItems(document) {

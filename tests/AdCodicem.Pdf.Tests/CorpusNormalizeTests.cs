@@ -1,6 +1,8 @@
 using System.Globalization;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
+using FsCheck;
+using FsCheck.Fluent;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -57,6 +59,116 @@ public class CorpusNormalizeTests
         Read(document).Should().Contain(place => place.What == what);
     }
 
+    /// <summary>The documents with a page shown turned: MuPDF draws them the same once written upright (<c>MuPdfRenderRefereeTests</c>).</summary>
+    public static TheoryData<string> Turned =>
+    [
+        .. Named.Select(row => row.Data).TakeLast(2),
+        "documents/report/qpdf-turned-annotated-pages-fr.pdf",
+        .. Corpus.PathsWhere(document => Path.GetFileName(document.File) is
+            "distiller7-pscript5-census-housing-units-2005.pdf" or "distiller952-pscript5-kb-pdf-risk-inventory.pdf" or
+            "epson-scan-indirect-rotate.pdf" or "dss-signed-widget-self-parent-startxref-past-eof.pdf" or
+            "ricoh-docusign-itextsharp-state-contract-amendment.pdf"),
+    ];
+
+    [Theory]
+    [MemberData(nameof(Turned))]
+    public void Flattening_rotation_leaves_every_annotation_where_the_reader_sees_it(string file)
+    {
+        Assert.SkipUnless(File.Exists(Corpus.PathOf(file)), $"{file} is remote and was not fetched for this run");
+        var options = CorpusReadingTests.OptionsFor(Corpus.Get(file));
+        var cancellation = TestContext.Current.CancellationToken;
+        using var document = new PdfReader(options).Open(Corpus.PathOf(file), cancellationToken: cancellation);
+        var before = Shown(document);
+        document.Pages.Should().Contain(page => page.Rotate != PdfPageRotation.None);
+
+        document.Pages.FlattenRotation();
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true }, cancellationToken: cancellation);
+        using var saved = new PdfReader(options).Open(output.ToArray(), cancellationToken: cancellation);
+
+        saved.Pages.Should().OnlyContain(page => page.Rotate == PdfPageRotation.None);
+        Shown(saved).Should().Equal(before, (now, was) => now.Page == was.Page &&
+            Math.Abs(now.Left - was.Left) < 0.01 && Math.Abs(now.Top - was.Top) < 0.01 && Math.Abs(now.Right - was.Right) < 0.01 && Math.Abs(now.Bottom - was.Bottom) < 0.01);
+    }
+
+    /// <summary>The changes of geometry and the marks a document can be given, by turns, and in any order.</summary>
+    private static readonly Action<PdfDocument>[] Changes =
+    [
+        document => document.Pages.FitTo(PdfPageSize.A4),
+        document => document.Pages.FitTo(PdfPageSize.A5, fit => fit.FillPage()),
+        document => document.Pages.Crop(PdfCropArea.Margins(12.3)),
+        document => document.Pages.MoveOriginToZero(),
+        document => document.Pages.FoldUserUnit(),
+        document => document.Pages.FlattenRotation(),
+        document => new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().Line("COPY").Build()),
+        document => new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().Line("UNDER").Under().Build()),
+    ];
+
+    /// <summary>
+    /// The same changes give the same bytes, whatever they are; and marks put before or between them give those of marks put last.
+    /// </summary>
+    [Fact]
+    public void The_same_changes_give_the_same_bytes_whenever_the_marks_are_put() =>
+        Prop.ForAll(
+            Gen.Elements(
+                "documents/report/qpdf-turned-annotated-pages-fr.pdf",
+                "documents/report/chromium-activity-report-cover-fr.pdf",
+                "vendor/pdf-association/handwritten-compacted-syntax.pdf",
+                "vendor/us-federal/docusign-pdfkit-gsa-sf30-contract-modification.pdf").ToArbitrary(),
+            Gen.Choose(0, Changes.Length - 1).ArrayOf(4).ToArbitrary(),
+            (string file, int[] changes) =>
+            {
+                var first = Changed(file, changes);
+                return first.AsSpan().SequenceEqual(Changed(file, changes)) &&
+                    first.AsSpan().SequenceEqual(Changed(file, [.. changes.OrderBy(change => change >= Changes.Length - 2)]));
+            }).QuickCheckThrowOnFailure();
+
+    private static byte[] Changed(string file, int[] changes)
+    {
+        using var document = new PdfReader().Open(Corpus.PathOf(file));
+
+        foreach (var change in changes)
+        {
+            Changes[change](document);
+        }
+
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true });
+        return output.ToArray();
+    }
+
+    /// <summary>
+    /// Gives the rectangle of each annotation as its page is shown, from the upper-left corner of its visible box: but for a note that
+    /// stays upright on a turned page, whose rectangle is not where it is shown.
+    /// </summary>
+    private static List<(int Page, double Left, double Top, double Right, double Bottom)> Shown(PdfDocument document)
+    {
+        const long NoRotate = 16;
+        var shown = new List<(int Page, double Left, double Top, double Right, double Bottom)>();
+
+        foreach (var page in document.Pages)
+        {
+            var box = page.CropBox;
+
+            foreach (var raw in page.Dictionary.GetArray(Annots) ?? [])
+            {
+                if (raw.AsDictionary() is { } annotation && PdfPage.Box(annotation.GetRaw(Rect)) is { } at && ((annotation.GetInteger(PdfName.Get("F")) ?? 0) & NoRotate) == 0)
+                {
+                    var (left, top, right, bottom) = (at.Left - box.Left, box.Top - at.Top, box.Right - at.Right, at.Bottom - box.Bottom);
+                    shown.Add(page.Rotate.Value switch
+                    {
+                        90 => (page.Index, bottom, left, bottom + at.Height, left + at.Width),
+                        180 => (page.Index, right, bottom, right + at.Width, bottom + at.Height),
+                        270 => (page.Index, top, right, top + at.Height, right + at.Width),
+                        _ => (page.Index, left, top, left + at.Width, top + at.Height),
+                    });
+                }
+            }
+        }
+
+        return shown;
+    }
+
     /// <summary>Fits every page of <paramref name="file"/> to A4, and gives what is not where it should be once saved and opened again.</summary>
     private static List<string> Fit(string file, PdfSaveMode mode)
     {
@@ -74,7 +186,6 @@ public class CorpusNormalizeTests
             document.Changes.Should().BeNull();
             return [];
         }
-
 
         var before = Read(document);
         var placements = document.Pages.Select(Placement).ToArray();

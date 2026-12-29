@@ -367,6 +367,12 @@ exports `sources/exhibits-fr.html` with its links to the exhibits written relati
 archival report, its packet written anew through pikepdf (`derive_with_pikepdf_metadata`), which declares each property's
 namespace on the property itself, the PDF/A-2b claim's included. `build_corpus.py --metadata` rebuilds it alone.
 
+**The pages whose geometry changes (M09)** are two. `documents/report/chromium-activity-report-cover-fr.pdf` is a landscape cover
+whose band and gauges Chromium fills with gradients: patterns of the page itself, whose matrix a `cm` before the content does not
+move. `documents/report/qpdf-turned-annotated-pages-fr.pdf` is Chromium's report with its links, the page a reader annotated and
+the subscription form, put together and turned through pikepdf (`derive_turned_with_annotations`), no other committed document
+having a page both turned and annotated. `build_corpus.py --geometry` rebuilds the two alone.
+
 `derivedFrom` names, for each variant `build_corpus.py` derives, the source document — an entry of the manifest — and
 the function of the script, or of `corpus_images.py`, that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said
 "derived from …"; `CorpusManifestSchemaTests` holds both to the manifest and to the script. The print driver's invoice,

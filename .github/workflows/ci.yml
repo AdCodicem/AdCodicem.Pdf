@@ -260,7 +260,7 @@ jobs:
         *.AttachmentRefereeTests *.ChangeSetRefereeTests *.ClassificationRefereeTests *.CorpusContentTests *.CorpusFontTests *.CorpusLinkTests
         *.DestinationRefereeTests *.EmbeddedFontRefereeTests *.FontSubsetRefereeTests *.FormMergeRefereeTests *.FreeTypeRefereeTests *.GeneratedLanguagePikepdfRefereeTests
         *.GeneratedMetadataPikepdfRefereeTests
-        *.InheritedPageRefereeTests *.OutputVersionRefereeTests *.PageEditRefereeTests *.PikepdfContentRefereeTests
+        *.InheritedPageRefereeTests *.OutputVersionRefereeTests *.MuPdfRenderRefereeTests *.PageEditRefereeTests *.PageGeometryRefereeTests *.PikepdfContentRefereeTests
         *.PageInsertPikepdfRefereeTests *.PageTreeRefereeTests *.PngPageRefereeTests
         *.Pdf20MetadataRefereeTests *.PikepdfRefereeTests *.PikepdfRoundTripTests *.PikepdfStampRefereeTests *.PillowRefereeTests *.PyHankoRefereeTests
         *.PyHankoRepairRefereeTests *.PyMuPdfStampRefereeTests *.ResourceUsageRefereeTests *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests *.RevisionRefereeTests

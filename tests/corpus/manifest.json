@@ -4325,6 +4325,71 @@
       }
     },
     {
+      "file": "documents/report/chromium-activity-report-cover-fr.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Landscape cover of an activity report, its band and its gauges filled with gradients",
+      "useCase": "report",
+      "producer": "Google Chrome for Testing 159.0.8154.112",
+      "origin": "generated",
+      "license": "MIT (our own source)",
+      "features": [
+        "shading-pattern",
+        "landscape"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Rapport d'activité 2026"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/report/qpdf-turned-annotated-pages-fr.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Turned pages with internal links, a note and its popup, a highlight and the fields of a form",
+      "useCase": "report",
+      "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
+      "origin": "derived",
+      "license": "MIT (derived from our own documents, and from one under CC0 1.0 of the Open Preservation Foundation format-corpus)",
+      "derivedFrom": {
+        "file": "documents/report/chromium-report-fr.pdf",
+        "transformation": "derive_turned_with_annotations"
+      },
+      "features": [
+        "rotated-pages",
+        "internal-links",
+        "text-annotation-with-popup",
+        "highlight-annotation-quadpoints",
+        "acroform",
+        "widget-annotations"
+      ],
+      "expect": {
+        "pages": 6,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Sommaire",
+          "This is simple document",
+          "Bulletin de souscription"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1,
+        "formFields": [
+          "nom",
+          "prenom",
+          "societe",
+          "courriel",
+          "newsletter"
+        ]
+      }
+    },
+    {
       "file": "vendor/verapdf/pdfa1b-annotations-pass.pdf",
       "title": "veraPDF test suite: 6.5.3 Annotation dictionaries, valid PDF/A-1b",
       "useCase": "archival",
