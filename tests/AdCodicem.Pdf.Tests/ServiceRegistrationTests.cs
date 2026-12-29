@@ -26,12 +26,14 @@ public class ServiceRegistrationTests
         var repairer = provider.GetRequiredService<IPdfRepairer>();
         var assembler = provider.GetRequiredService<IPdfAssembler>();
         var splitter = provider.GetRequiredService<IPdfSplitter>();
+        var imposer = provider.GetRequiredService<IPdfImposer>();
 
         reader.Should().BeOfType<PdfReader>().And.BeSameAs(provider.GetRequiredService<IPdfReader>());
         validator.Should().BeOfType<PdfValidator>().And.BeSameAs(provider.GetRequiredService<IPdfValidator>());
         repairer.Should().BeOfType<PdfRepairer>().And.BeSameAs(provider.GetRequiredService<IPdfRepairer>());
         assembler.Should().BeOfType<PdfAssembler>().And.BeSameAs(provider.GetRequiredService<IPdfAssembler>());
         splitter.Should().BeOfType<PdfSplitter>().And.BeSameAs(provider.GetRequiredService<IPdfSplitter>());
+        imposer.Should().BeOfType<PdfImposer>().And.BeSameAs(provider.GetRequiredService<IPdfImposer>());
         reader.Options.Should().Be(PdfReaderOptions.Default);
         validator.Options.Should().Be(PdfValidatorOptions.Default);
         repairer.Options.Should().Be(PdfRepairOptions.Default);
@@ -118,6 +120,7 @@ public class ServiceRegistrationTests
                 .ConfigureRepairer(repairer => repairer.Rebuild())
                 .ConfigureAssembler(assembler => assembler.KeepStructure())
                 .ConfigureSplitter(splitter => splitter.NameFiles("{index}"))
+                .ConfigureImposer(imposer => imposer.AsBooklet())
                 .ConfigureUnpacker(unpacker => unpacker.KeepCoverPages())
                 .ConfigureGenerator(generator => generator.InLanguage((PdfLanguage)"fr-FR")))
             .BuildServiceProvider();
@@ -128,6 +131,7 @@ public class ServiceRegistrationTests
         provider.GetRequiredService<IPdfAssembler>().Options.Should().Be(new PdfAssemblyOptions { Structure = PdfStructurePolicy.Keep });
         provider.GetRequiredService<IPdfUnpacker>().Options.Should().Be(new PdfUnpackOptions { CoverPages = PdfCoverPagePolicy.Keep });
         provider.GetRequiredService<IPdfSplitter>().Options.Should().Be(new PdfSplitOptions { FileNames = "{index}" });
+        provider.GetRequiredService<IPdfImposer>().Options.Should().Be(new PdfImpositionOptions { Layout = PdfImpositionLayout.Booklet });
         provider.GetRequiredService<IPdfGenerator>().Options.Should().Be(new PdfGenerationOptions { Language = (PdfLanguage)"fr-FR" });
     }
 
@@ -151,6 +155,7 @@ public class ServiceRegistrationTests
         var unpackOptions = new PdfUnpackOptions { MaxMembers = 5 };
         var assemblyOptions = new PdfAssemblyOptions { FieldCollisions = PdfFieldCollisionPolicy.Nest };
         var splitOptions = new PdfSplitOptions { Strategy = PdfSplitStrategy.ByLabels() };
+        var impositionOptions = new PdfImpositionOptions { Borders = true };
 
         using var provider = new ServiceCollection()
             .AddPdfReader(readerOptions)
@@ -158,6 +163,7 @@ public class ServiceRegistrationTests
             .AddPdfRepairer(repairOptions)
             .AddPdfAssembler(assemblyOptions)
             .AddPdfSplitter(splitOptions)
+            .AddPdfImposer(impositionOptions)
             .AddPdfUnpacker(unpackOptions)
             .BuildServiceProvider();
 
@@ -167,6 +173,7 @@ public class ServiceRegistrationTests
         provider.GetRequiredService<IPdfAssembler>().Options.Should().BeSameAs(assemblyOptions);
         provider.GetRequiredService<IPdfUnpacker>().Options.Should().BeSameAs(unpackOptions);
         provider.GetRequiredService<IPdfSplitter>().Options.Should().BeSameAs(splitOptions);
+        provider.GetRequiredService<IPdfImposer>().Options.Should().BeSameAs(impositionOptions);
     }
 
     [Fact]
@@ -324,6 +331,7 @@ public class ServiceRegistrationTests
             .AddPdfRepairer(repairer => repairer.Rebuild())
             .AddPdfAssembler(assembler => assembler.NestFields())
             .AddPdfSplitter(splitter => splitter.LeaveFilesOut())
+            .AddPdfImposer(imposer => imposer.DrawBorders())
             .AddPdfUnpacker(new PdfUnpackOptions { MaxMembers = 5 })
             .AddPdfUnpacker(unpacker => unpacker.KeepCoverPages())
             .AddPdfGenerator(new PdfGenerationOptions { Compress = false })
@@ -337,6 +345,7 @@ public class ServiceRegistrationTests
         provider.GetRequiredService<IPdfAssembler>().Options.Should().Be(new PdfAssemblyOptions { FieldCollisions = PdfFieldCollisionPolicy.Nest });
         provider.GetRequiredService<IPdfUnpacker>().Options.Should().Be(new PdfUnpackOptions { MaxMembers = 5, CoverPages = PdfCoverPagePolicy.Keep });
         provider.GetRequiredService<IPdfSplitter>().Options.Should().Be(new PdfSplitOptions { Attachments = PdfSplitAttachments.None });
+        provider.GetRequiredService<IPdfImposer>().Options.Should().Be(new PdfImpositionOptions { Borders = true });
         provider.GetRequiredService<IPdfGenerator>().Options.Should().Be(new PdfGenerationOptions { Compress = false, Version = PdfOutputVersion.Pdf20 });
     }
 
@@ -435,6 +444,12 @@ public class ServiceRegistrationTests
         Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureSplitter(null!)));
         Assert.Throws<ArgumentNullException>(() => none.AddPdfSplitter(_ => { }));
         Assert.Throws<ArgumentNullException>(() => services.AddPdfSplitter((Action<PdfSplitOptionsBuilder>)null!));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfImposer());
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfImposer(configuration));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfImposer((Microsoft.Extensions.Configuration.IConfiguration)null!));
+        Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureImposer(null!)));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfImposer(_ => { }));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfImposer((Action<PdfImpositionOptionsBuilder>)null!));
         Assert.Throws<ArgumentNullException>(() => new PdfOptionsStep<PdfReaderOptions>(null!));
     }
 

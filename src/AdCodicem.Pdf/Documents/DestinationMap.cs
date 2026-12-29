@@ -156,6 +156,9 @@ internal sealed class DestinationMap : ICopyRewriter
     /// <summary>Gets or sets the part's links to the files of the volume's parts; null where they are left as they are.</summary>
     public PieceLinks.View? Pieces { get; set; }
 
+    /// <summary>Gets where the pages lie on the sheets of an imposition, which an explicit destination follows; null where each page is written as a page.</summary>
+    public ImposedPages? Sheets { get; init; }
+
     /// <summary>Gives a reference to <paramref name="value"/>, written once by the part's copier for what names it.</summary>
     public PdfReference WriteOnce(PdfObject value)
     {
@@ -422,6 +425,32 @@ internal sealed class DestinationMap : ICopyRewriter
     }
 
     /// <summary>
+    /// Gives the annotations of a page laid on a sheet, without the links whose destination goes nowhere, each reported; null where it
+    /// has none, or where an array an earlier page gave holds them (<paramref name="given"/>), which is not read again.
+    /// </summary>
+    /// <param name="annotations">What the page's <c>/Annots</c> is.</param>
+    /// <param name="page">The page's index in its document.</param>
+    /// <param name="given">Whether an earlier page gave the array.</param>
+    public PdfArray? KeptOf(PdfObject annotations, int page, out bool given)
+    {
+        given = false;
+
+        if (annotations is PdfReference reference)
+        {
+            if (TryRecall(reference, _annotations, out var key, out _))
+            {
+                given = true;
+                return null;
+            }
+
+            ReferenceChain.Remember(reference, _annotations, key, null);
+            annotations = Chain.Value(reference, key);
+        }
+
+        return (Filter(annotations, page) ?? annotations).AsArray();
+    }
+
+    /// <summary>
     /// Gives <paramref name="value"/>, or a copy of it in which every go-to action's <c>/D</c> and every link's <c>/Dest</c>
     /// is written as the document written names its destination.
     /// </summary>
@@ -563,6 +592,8 @@ internal sealed class DestinationMap : ICopyRewriter
     {
         switch (array[0])
         {
+            case PdfReference page when Sheets is { } sheets && _pages.TryGetValue(page.Id, out var sheet) && _indexes.TryGetValue(page.Id, out var laid):
+                return new Landing(DestinationFate.Kept, sheets.Placements[laid].Destination(sheet, array), laid, Target: sheet);
             case PdfReference page when _pages.TryGetValue(page.Id, out var copy):
                 return Landing.AsItIs with { Target = copy, Page = _indexes.TryGetValue(page.Id, out var place) ? place : null };
             case PdfReference page when _indexes.TryGetValue(page.Id, out var index):
@@ -572,6 +603,11 @@ internal sealed class DestinationMap : ICopyRewriter
 
                 if (_list![index32].Id is { Number: > 0 } id && _pages.TryGetValue(id, out var target))
                 {
+                    if (Sheets is { } on)
+                    {
+                        return new Landing(DestinationFate.Kept, on.Placements[index32].Destination(target, array), index32, Target: target);
+                    }
+
                     var written = new PdfArray(Math.Min(array.Count, MaxOperands + 1));
                     written.Add(PdfObjectCopier.Own(target));
 

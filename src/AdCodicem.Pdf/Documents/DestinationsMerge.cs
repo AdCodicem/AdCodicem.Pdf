@@ -116,7 +116,7 @@ internal sealed class DestinationsMerge : CatalogMerge
         var reads = output.Settings.Reads;
         var index = reads is null ? null : reads.Destinations ??= DestinationIndex.Read(document, part.Catalog, list, reads.Indexes);
         var map = part.IsOrigin
-            ? new DestinationMap(document.Reader, list, new DestinationMap.Document(list, Pages(part, list, output), index?.Whole.Indexes) { Whole = index?.Whole }, output.Entries, part.Reported) { CrossPart = output.Settings.CrossPart }
+            ? new DestinationMap(document.Reader, list, new DestinationMap.Document(list, Pages(part, list, output), index?.Whole.Indexes) { Whole = index?.Whole }, output.Entries, part.Reported) { CrossPart = output.Settings.CrossPart, Sheets = output.Settings.Sheets }
             : new DestinationMap(document.Reader, list, _maps[part.Origin].Shared, output.Entries, part.Reported);
 
         if (output.Settings.PieceLinks is { } pieces)

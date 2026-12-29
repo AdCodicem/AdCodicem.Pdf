@@ -37,9 +37,9 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
 
         // The structure goes first: its walk, before any page, maps each element of the tree to its number or to nothing,
         // so that no other family's copy climbs an element's /P into the tree.
-        return
+        CatalogMerge[] table =
         [
-            new StructureMerge(settings.Structure),
+            new StructureMerge(settings.Structure, imposed: settings.Sheets is not null),
             new ExtensionsMerge(),
             new PageLabelsMerge(settings.PageLabels, settings.PageLabelPrefixes),
             new AcroFormMerge(settings),
@@ -59,6 +59,9 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
             new UriMerge(),
             new RemainingKeysMerge(),
         ];
+
+        // A sheet is no page of the document: its labels, its article threads and its form, whose widgets no sheet holds, are left out.
+        return settings.Sheets is null ? table : Array.FindAll(table, static merge => merge is not (PageLabelsMerge or ThreadsMerge or AcroFormMerge));
     }
 
     /// <summary>Lets every merge read <paramref name="part"/> before any page is copied.</summary>

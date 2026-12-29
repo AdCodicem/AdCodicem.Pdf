@@ -35,7 +35,8 @@ internal static class ViewerPreferencesEntries
     private static readonly PdfName NonFullScreenPageMode = PdfName.Get("NonFullScreenPageMode");
     private static readonly PdfName Direction = PdfName.Get("Direction");
     private static readonly PdfName PrintScaling = PdfName.Get("PrintScaling");
-    private static readonly PdfName Duplex = PdfName.Get("Duplex");
+    /// <summary><c>/Duplex</c>, how the paper is turned to print on both sides.</summary>
+    public static readonly PdfName DuplexKey = PdfName.Get("Duplex");
     private static readonly PdfName PickTrayByPdfSize = PdfName.Get("PickTrayByPDFSize");
 
     private static readonly PdfName NumCopies = PdfName.Get("NumCopies");
@@ -62,7 +63,7 @@ internal static class ViewerPreferencesEntries
             NonFullScreenPageMode = preferences.GetName(NonFullScreenPageMode) is { } mode && PdfPageMode.TryCreate(mode.Value, out var pageMode) ? pageMode : null,
             Direction = preferences.GetName(Direction) is { } direction && PdfReadingDirection.TryCreate(direction.Value, out var reading) ? reading : null,
             PrintScaling = preferences.GetName(PrintScaling) is { } scaling && PdfPrintScaling.TryCreate(scaling.Value, out var printScaling) ? printScaling : null,
-            Duplex = preferences.GetName(Duplex) is { } duplex && PdfDuplex.TryCreate(duplex.Value, out var paper) ? paper : null,
+            Duplex = preferences.GetName(DuplexKey) is { } duplex && PdfDuplex.TryCreate(duplex.Value, out var paper) ? paper : null,
             PickTrayByPdfSize = preferences.Get(PickTrayByPdfSize).AsBoolean(),
             PrintPageRange = Ranges(preferences.GetArray(PrintPageRangeKey)),
             NumCopies = preferences.GetInteger(NumCopies) is >= 1 and <= int.MaxValue and var copies ? (int)copies : null,
@@ -84,7 +85,7 @@ internal static class ViewerPreferencesEntries
         Set(into, NonFullScreenPageMode, preferences.NonFullScreenPageMode?.Value);
         Set(into, Direction, preferences.Direction?.Value);
         Set(into, PrintScaling, preferences.PrintScaling?.Value);
-        Set(into, Duplex, preferences.Duplex?.Value);
+        Set(into, DuplexKey, preferences.Duplex?.Value);
         Set(into, PickTrayByPdfSize, preferences.PickTrayByPdfSize);
 
         if (preferences.PrintPageRange is { } ranges)

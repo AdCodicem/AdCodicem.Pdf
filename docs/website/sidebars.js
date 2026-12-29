@@ -41,6 +41,7 @@ const sidebars = {
         'guides/portfolios',
         'guides/images-to-pdf',
         'guides/splitting',
+        'guides/page-geometry',
         'guides/generating-a-document',
         'guides/installing-the-tool',
         {
@@ -79,6 +80,7 @@ const sidebars = {
         'reference/diagnostics',
         'reference/object-model',
         'reference/assembly-report-codes',
+        'reference/stamp-report-codes',
         'reference/reader-limits',
         'reference/pdf-versions',
         'reference/saving',

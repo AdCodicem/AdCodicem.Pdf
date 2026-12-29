@@ -62,7 +62,7 @@ namespace AdCodicem.Pdf.Documents;
 /// with no structure gets one for the pages' alone, its own content outside it, reported as an untagged part's.
 /// </para>
 /// </remarks>
-internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
+internal sealed class StructureMerge(PdfStructurePolicy policy, bool imposed = false) : CatalogMerge
 {
     /// <summary>The standard structure namespace of PDF 2.0 (ISO 32000-2, 14.8.6.1).</summary>
     private const string StandardNamespace = "http://iso.org/pdf2/ssn";
@@ -377,8 +377,10 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
         if (policy == PdfStructurePolicy.Drop && tagged)
         {
             output.Report(
-                PdfOperationCode.StructureDropped,
-                "The part's logical structure — its structure tree, its marks and its pages' keys into the tree — was left out, as the policy asks.",
+                imposed ? PdfOperationCode.ImposedStructureDropped : PdfOperationCode.StructureDropped,
+                imposed
+                    ? "The document's logical structure was left out: the pages drawn on a sheet are no pages it could name."
+                    : "The part's logical structure — its structure tree, its marks and its pages' keys into the tree — was left out, as the policy asks.",
                 source.Reported);
             return false;
         }

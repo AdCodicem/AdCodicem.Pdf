@@ -367,6 +367,30 @@ public class OptionsConfigurationTests
     }
 
     [Fact]
+    public void The_imposers_distances_borders_and_turning_come_from_configuration_and_the_rest_from_code()
+    {
+        var expected = new PdfImpositionOptions { Margin = 14.17, CellSpacing = 6, Borders = true, TurnPages = false };
+        Dictionary<string, string?> keys = new() { ["Margin"] = "14.17", ["CellSpacing"] = "6", ["Borders"] = "true", ["turnpages"] = "False" };
+
+        using var whole = new ServiceCollection().AddAdCodicemPdf(Configuration(keys.ToDictionary(key => "Imposer:" + key.Key, key => key.Value))).BuildServiceProvider();
+        using var alone = new ServiceCollection().AddPdfImposer(Configuration(keys)).BuildServiceProvider();
+
+        whole.GetRequiredService<IPdfImposer>().Options.Should().Be(expected);
+        alone.GetRequiredService<IPdfImposer>().Options.Should().Be(expected);
+        InitProperties(typeof(PdfImpositionOptions)).Select(property => property.Name).Should().BeEquivalentTo(
+            nameof(PdfImpositionOptions.Margin),
+            nameof(PdfImpositionOptions.CellSpacing),
+            nameof(PdfImpositionOptions.Borders),
+            nameof(PdfImpositionOptions.TurnPages),
+            nameof(PdfImpositionOptions.Layout),
+            nameof(PdfImpositionOptions.Sheet),
+            nameof(PdfImpositionOptions.SaveOptions));
+        Refusal(services => services.AddPdfImposer(Configuration(new() { ["Layout"] = "Booklet" }))).Should().Contain("'Layout' is not an option of PdfImpositionOptions");
+        Refusal(services => services.AddPdfImposer(Configuration(new() { ["Margin"] = "14,17 pt" }))).Should().Contain("'Margin' is '14,17 pt'");
+        Refusal(services => services.AddPdfImposer(Configuration(new() { ["Margin"] = "-1" }))).Should().Contain("14,400");
+    }
+
+    [Fact]
     public void A_key_the_options_do_not_have_is_refused_with_its_path_and_the_keys_there_are()
     {
         Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Reader:ThrowOnLimits"] = "true" })))
@@ -458,6 +482,7 @@ public class OptionsConfigurationTests
             provider.GetService<IPdfRepairer>();
             provider.GetService<IPdfAssembler>();
             provider.GetService<IPdfSplitter>();
+            provider.GetService<IPdfImposer>();
             provider.GetService<IPdfUnpacker>();
             provider.GetService<IPdfGenerator>();
             provider.GetService<IPdfFontRegistry>();
