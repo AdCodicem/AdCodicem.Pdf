@@ -77,6 +77,24 @@ public class PyMuPdfStampRefereeTests(PythonRefereeContainer referee, RefereeOut
         }
     }
 
+    public static TheoryData<string> DamagedDocuments => StampedOutput.DamagedDocuments;
+
+    [Theory]
+    [MemberData(nameof(DamagedDocuments))]
+    public async Task MuPDF_and_PDFium_show_a_mark_on_the_pages_whose_content_is_damaged(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var (path, under) = StampedOutput.WriteSquared(output, file, "stamp-damaged-python");
+
+        foreach (var script in new[] { "pymupdf_referee.py", "pdfium_referee.py" })
+        {
+            var (exitCode, stdout, stderr) = await referee.RunScriptAsync(script, ["painted", referee.Map(path), .. under.Select(page => $"{page}")]);
+            exitCode.Should().Be(0, $"{script} draws {file} stamped: {stderr}");
+            JsonSerializer.Deserialize<double[]>(stdout).Should().HaveCount(under.Length).And
+                .OnlyContain(share => share >= StampedOutput.ShownAtLeast, $"{script} shows the mark on pages {string.Join(", ", under)} of {file}");
+        }
+    }
+
     /// <summary>What <c>pymupdf_referee.py marks</c> says of a page.</summary>
     private sealed record Page(double[] Size, Dictionary<string, Mark> Words, double[]? Magenta);
 

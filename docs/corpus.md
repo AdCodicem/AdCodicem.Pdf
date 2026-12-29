@@ -182,7 +182,7 @@ disclosure findings from M19, conformance verdicts from M20 — one list of ever
 PDF/UA, then PDF/X, PDF/VT and Well-Tagged PDF, each with its referee's verdict and failed clauses —, the expected
 conversion outcome from M21, decoded-sample hashes, blank pages, orientation and OCR sidecars from M22, optimization
 counts from M23, EU DSS's verdicts from M27, and the print referee's from M29. Each comes from an independent
-referee — qpdf, pikepdf, poppler, MuPDF, alone or through PyMuPDF, veraPDF, pyHanko, EU DSS, KoSIT's validator, the PDF/X referee M29 chooses
+referee — qpdf, pikepdf, poppler, MuPDF, alone or through PyMuPDF, PDFium, veraPDF, pyHanko, EU DSS, KoSIT's validator, the PDF/X referee M29 chooses
 — or from the file itself, never from the library. An expectation is never weakened to make a test pass — either the
 library is fixed, or the expectation is corrected with the reason recorded in the commit message.
 
@@ -465,7 +465,7 @@ set, as in CI, a referee that cannot start fails it.
 | Container | Tools | Pinned by | Helpers |
 |---|---|---|---|
 | `RefereeContainer` | qpdf; poppler's `pdfinfo`, `pdftotext`, `pdffonts`, `pdftoppm` and `pdfsig` (NSS, an empty database, `-nocert`); MuPDF's `mutool` | Alpine 3.21's packages, a stable branch | `PopplerReferee`, `PdfsigReferee`, `MutoolReferee`, and `RunAsync` for qpdf |
-| `PythonRefereeContainer` | pikepdf, pyHanko, Pillow, PyMuPDF, which reads and draws pages and compares the drawings with NumPy; poppler, which renders the pages Pillow compares | `Referees/requirements.txt`: every package at an exact version, built wheels only, over Alpine 3.21's Python | `PikepdfReferee`, `PyHankoReferee`, `PillowReferee` |
+| `PythonRefereeContainer` | pikepdf, pyHanko, Pillow, PyMuPDF, which reads and draws pages and compares the drawings with NumPy; pypdfium2, which draws pages with PDFium; poppler, which renders the pages Pillow compares | `Referees/requirements.txt`: every package at an exact version, built wheels only, over Alpine 3.21's Python | `PikepdfReferee`, `PyHankoReferee`, `PillowReferee` |
 | `VeraPdfContainer` | veraPDF | The consortium's `verapdf/cli` image, by tag and digest | `VeraPdfReferee` |
 | `PdfJsRefereeContainer` | pdf.js (`pdfjs-dist` under Node) | `Referees/pdfjs/package.json` at an exact version and its lock, `npm ci` without scripts or the optional canvas binding, over Alpine 3.21's Node | `PdfJsReferee` |
 

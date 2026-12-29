@@ -30,7 +30,7 @@ public sealed class PythonRefereeContainer(RefereeOutput output) : RefereeContai
 
     /// <inheritdoc />
     protected override string[] VersionCommand =>
-        [Python, "-I", "-c", "import importlib.metadata as m, sys; print(sys.version.split()[0]); [print(p, m.version(p)) for p in ('pikepdf', 'pyHanko', 'pillow', 'freetype-py', 'fonttools', 'opentype-sanitizer', 'uharfbuzz', 'PyMuPDF')]"];
+        [Python, "-I", "-c", "import importlib.metadata as m, sys; print(sys.version.split()[0]); [print(p, m.version(p)) for p in ('pikepdf', 'pyHanko', 'pillow', 'freetype-py', 'fonttools', 'opentype-sanitizer', 'uharfbuzz', 'PyMuPDF', 'pypdfium2')]"];
 
     /// <summary>Runs one of the referee scripts and returns its exit code and both output streams.</summary>
     /// <param name="script">The script's file name under <c>Referees/</c>.</param>

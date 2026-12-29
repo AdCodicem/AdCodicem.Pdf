@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.IntegrationTests;
@@ -57,6 +59,67 @@ public class PopplerStampRefereeTests(RefereeContainer referee, RefereeOutput ou
             var (rank, said) = await CheckAsync(path);
             rank.Should().BeLessThanOrEqualTo(original.Rank, $"qpdf reads {file} stamped no worse than the original:\n{said}");
         }
+    }
+
+    public static TheoryData<string> DamagedDocuments => StampedOutput.DamagedDocuments;
+
+    [Theory]
+    [MemberData(nameof(DamagedDocuments))]
+    public async Task Poppler_shows_a_mark_on_the_pages_whose_content_is_damaged(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var (path, under) = StampedOutput.WriteSquared(output, file, "stamp-damaged-poppler");
+
+        foreach (var page in under)
+        {
+            var name = $"{Path.GetFileNameWithoutExtension(path)}-{page}";
+            var number = $"{page + 1}";
+            var (exitCode, _, stderr) = await referee.RunAsync("pdftoppm", "-r", "72", "-cropbox", "-singlefile", "-f", number, "-l", number, referee.Map(path), $"{RefereeOutput.MountPoint}/{name}");
+            exitCode.Should().Be(0, $"poppler draws page {page} of {file} stamped: {stderr}");
+            PaintedOf(await File.ReadAllBytesAsync(output.PathOf($"{name}.ppm"), TestContext.Current.CancellationToken))
+                .Should().BeGreaterThanOrEqualTo(StampedOutput.ShownAtLeast, $"poppler shows the mark on page {page} of {file}");
+        }
+    }
+
+    public static TheoryData<string> LabeledDocuments =>
+        [.. Corpus.PathsWhere(document => document.Expect.PageLabels is not null && !document.Expect.Encrypted && document.Expect.CatalogRecoverable && !document.Expect.PagesLost)];
+
+    /// <summary>The labels are the manifest's, which <see cref="PageLabelPdfJsRefereeTests"/> holds pdf.js to.</summary>
+    [Theory]
+    [MemberData(nameof(LabeledDocuments))]
+    public async Task Pdftotext_finds_on_each_page_the_footer_pdf_js_labels_predict(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var path = StampedOutput.WriteFooter(output, file);
+        var labels = Corpus.Get(file).Expect.PageLabels!;
+        var pages = await WordsAsync(path);
+        pages.Should().NotBeNull($"poppler opens {file} with a footer").And.HaveCount(labels.Length);
+
+        for (var i = 0; i < labels.Length; i++)
+        {
+            string.Join(' ', pages![i]).Should().Contain($"{labels[i]} — {i + 1}/{labels.Length}".TrimStart(), $"page {i} of {file} says its label");
+        }
+    }
+
+    /// <summary>Gives the share of the square of 40 points in the lower left corner of a page drawn at a pixel a point that is magenta, its blended edges left out.</summary>
+    private static double PaintedOf(byte[] ppm)
+    {
+        // "P6", the width and the height, 255, each followed by one white space, then three bytes a pixel.
+        var fields = Encoding.ASCII.GetString(ppm, 0, Math.Min(ppm.Length, 40)).Split((char[]?)null, 5);
+        var (width, height) = (int.Parse(fields[1], CultureInfo.InvariantCulture), int.Parse(fields[2], CultureInfo.InvariantCulture));
+        var start = ppm.Length - (width * height * 3);
+        var painted = 0;
+
+        for (var y = height - 39; y < height - 1; y++)
+        {
+            for (var x = 1; x < 39; x++)
+            {
+                var pixel = start + (((y * width) + x) * 3);
+                painted += ppm[pixel] > 200 && ppm[pixel + 1] < 60 && ppm[pixel + 2] > 200 ? 1 : 0;
+            }
+        }
+
+        return painted / (38.0 * 38);
     }
 
     private static string Said(IReadOnlyList<string[]> pages) => string.Join(' ', pages.SelectMany(words => words));
