@@ -780,7 +780,8 @@ public sealed record PdfReaderLimits
     /// </summary>
     /// <remarks>
     /// Each table is read as far as the bound, one that starts past it as if it were empty, and
-    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitFontLength"/> is reported. A face whose first twelve bytes are not within it is refused with a
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitFontLength"/> is reported. A font registry leaves out a face whose directory, <c>head</c>,
+    /// <c>hhea</c>, <c>maxp</c>, <c>hmtx</c>, <c>loca</c> or <c>OS/2</c> the bound cuts, or whose outlines all lie past it. A face whose first twelve bytes are not within it is refused with a
     /// <see cref="Diagnostics.PdfLimitExceededException"/>, and so is a web font, WOFF 1.0 or 2.0, that is longer than it or decodes to more.
     /// A value above <see cref="Array.MaxLength"/> is taken as that length. A subset of the font writes as much at most, and never more than 1 GB, of
     /// glyphs composed of others or repeated for other texts.

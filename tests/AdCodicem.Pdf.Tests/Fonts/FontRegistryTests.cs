@@ -128,6 +128,121 @@ public sealed class FontRegistryTests : IDisposable
         registry.Diagnostics.LimitsReached.Should().Be(1);
     }
 
+    [Theory]
+    [InlineData("head")]
+    [InlineData("hhea")]
+    [InlineData("maxp")]
+    [InlineData("hmtx")]
+    [InlineData("loca")]
+    [InlineData("glyf")]
+    [InlineData("CFF ")]
+    [InlineData("OS/2")]
+    public void A_font_the_limit_cuts_what_its_text_is_drawn_by_is_left_out_for_another(string table)
+    {
+        var made = table == "CFF " ? OfCff("Long", "в") : FaceFile.Of("Long", "в");
+        var font = made.WithLast(table);
+
+        // Past the limit, and but for its last byte within it; of outlines, whose glyphs may be left then, but for all of the first's.
+        var start = font.Length - made[table].Length;
+        int[] limits = table switch
+        {
+            "glyf" => [start],
+            "CFF " => [.. Enumerable.Range(start, made[table].AsSpan().IndexOf(CffFile.Index(Blanks)) + 3 + (2 * (FontFile.GlyphCount + 1)) + 1)],
+            _ => [start, font.Length - 1],
+        };
+
+        foreach (var limit in limits)
+        {
+            var registry = Within(limit, font, FaceFile.Of("Sound", "в").ToArray());
+
+            registry.Resolve("в", InFamily("Long")).Should().ContainSingle().Which.Face.Family.Should().Be((PdfFontFamily)"Sound");
+            registry.Faces.Should().ContainSingle();
+            var said = registry.Diagnostics.Should().ContainSingle(report => report.Message.StartsWith("font 1 in memory: ", StringComparison.Ordinal)).Subject;
+            said.Code.Should().Be(PdfDiagnosticCode.LimitFontLength);
+            said.Message.Should().Contain("it is left out").And.Contain("Raise PdfReaderLimits.MaxFontLength");
+        }
+
+        Within(font.Length, font).Faces.Should().ContainSingle().Which.Family.Should().Be((PdfFontFamily)"Long");
+    }
+
+    [Fact]
+    public void A_text_no_other_font_has_is_drawn_as_boxes_where_the_limit_left_its_font_out()
+    {
+        var registry = Within(2000, FaceFile.Of("Long", "\u4E00").With("zzzz", new byte[2000]).WithLast("hmtx"));
+
+        registry.Faces.Should().ContainSingle().Which.Family.Should().Be((PdfFontFamily)"Liberation Sans", "the library's own stands in where no font is left");
+        var (_, report) = GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4).DrawText("\u4E00", 72, 700, InFamily("Long")), fonts: registry);
+
+        report.Diagnostics.Should().ContainSingle(said => said.Diagnostic.Code == PdfDiagnosticCode.TextCodePointNotCovered);
+    }
+
+    [Fact]
+    public void A_font_whose_directory_the_limit_cuts_is_left_out_of_its_collection()
+    {
+        const int Limit = 4 * FontLoader.LeastPerFace;
+        var one = FaceFile.Of("One", "a").ToArray(start: 24);
+        const int Second = Limit - 40;
+        byte[] file = [.. "ttcf"u8, .. FontFile.Longs(0x10000, 3, 24, Second, 24), .. one, .. new byte[Second - 24 - one.Length], .. FaceFile.Of("Two", "a").ToArray(start: Second)];
+
+        var registry = Within(Limit, file);
+
+        registry.Faces.Select(face => face.Family!.Value.Value).Should().Equal("One", "One");
+        registry.Diagnostics.Should().ContainSingle(report => report.Message.StartsWith("font 1 in memory, face 2: ", StringComparison.Ordinal))
+            .Which.Message.Should().Contain("it is left out");
+    }
+
+    [Fact]
+    public void A_font_past_the_limit_is_kept_where_what_it_lacks_is_not_the_limit_s_doing()
+    {
+        // The guard cuts the end of the outlines, a table no text needs, or a loca that places nothing: hmtx is past the font's own end.
+        var damaged = FaceFile.Of("Long", "a").With("zzzz", new byte[2000]).ToArray(edit: (tag, place) => tag == "hmtx" ? (place.Sum, 100_000, place.Length) : place);
+
+        Within(2000, damaged).Faces.Should().ContainSingle().Which.Family.Should().Be((PdfFontFamily)"Long");
+        var cff = OfCff("Long", "a").With("loca", new byte[202]).WithLast("loca");
+        Within(cff.Length - 202, cff).Faces.Should().ContainSingle().Which.Family.Should().Be((PdfFontFamily)"Long");
+        var outlines = OfCff("Long", "a").WithLast("CFF ");
+        Within(outlines.Length - 1, outlines).Faces.Should().ContainSingle().Which.Family.Should().Be((PdfFontFamily)"Long");
+        var glyphs = FontFile.Font(true, FontFile.Simple(0, 0, 500, 500), FontFile.Simple(0, 0, 500, 500)).WithLast("glyf");
+        Within(glyphs.Length - 1, glyphs).Faces.Should().ContainSingle().Which.Family.Should().Be((PdfFontFamily)"Test");
+        Within(glyphs.Length - 24 + 9, glyphs).Faces.Should().ContainSingle().Which.Family.Should().Be((PdfFontFamily)"Liberation Sans", "no glyph has its header whole");
+    }
+
+    [Fact]
+    public void A_font_past_the_limit_that_has_no_outlines_is_refused_for_that()
+    {
+        var bitmaps = FaceFile.Of("Bitmaps", "a").Without("glyf").Without("loca").WithLast("hmtx");
+        var broken = FaceFile.Of("Broken", "a").Without("glyf").Without("loca").With("CFF ", new byte[40]).With("zzzz", new byte[2000]).ToArray();
+
+        FluentActions.Invoking(() => Within(bitmaps.Length - 1, bitmaps)).Should().Throw<PdfFontFormatException>();
+        FluentActions.Invoking(() => Within(broken.Length - 1, broken)).Should().Throw<PdfFontFormatException>();
+    }
+
+    [Fact]
+    public void A_damaged_font_within_the_limit_is_kept_and_told_as_damaged()
+    {
+        var cut = FaceFile.Of("Cut", "a").WithLast("hmtx")[..^2];
+        var lying = FaceFile.Of("Lying", "a").ToArray();
+        lying[4] = 0xFF;
+
+        foreach (var font in new[] { cut, lying })
+        {
+            var registry = new PdfFontRegistry(options => options.AddFont(font));
+
+            registry.Faces.Should().ContainSingle().Which.Family!.Value.Value.Should().BeOneOf("Cut", "Lying");
+            registry.Diagnostics.Select(report => report.Code).Should().Contain(PdfDiagnosticCode.FontProgramTableTruncated).And.NotContain(PdfDiagnosticCode.LimitFontLength);
+        }
+    }
+
+    private static byte[][] Blanks => [.. Enumerable.Repeat(CffFile.Code("endchar"), FontFile.GlyphCount)];
+
+    private static FontFile OfCff(string family, string characters) => FaceFile.Of(family, characters)
+        .Without("glyf")
+        .Without("loca")
+        .With("CFF ", new CffFile { Glyphs = [.. Blanks], Set = [2, .. FontFile.Words(1, FontFile.GlyphCount - 2)] }.ToArray());
+
+    private static PdfFontRegistry Within(int limit, params byte[][] fonts) =>
+        new(options => fonts.Aggregate(options, (all, font) => all.AddFont(font)).Limit(limits => limits.CapFontLength(limit)));
+
     [Fact]
     public void A_font_named_that_holds_none_or_is_not_there_is_refused()
     {

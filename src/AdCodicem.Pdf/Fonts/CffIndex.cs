@@ -14,6 +14,7 @@ internal readonly record struct CffIndex
         _offsets = offsets;
         _offsetSize = offsetSize;
         Count = count;
+        Data = offsets + ((stated + 1L) * offsetSize) - 1;
         End = Data + OffsetAt(count);
         IsTruncated = count < stated || !IsOrdered();
     }
@@ -30,8 +31,11 @@ internal readonly record struct CffIndex
     /// <summary>Gets how many bytes come before the objects.</summary>
     public long HeaderLength => Count > 0 ? 3 + ((Count + 1L) * _offsetSize) : 2;
 
-    /// <summary>The offsets count from the byte before the objects.</summary>
-    private long Data => _offsets + ((Count + 1L) * _offsetSize) - 1;
+    /// <summary>
+    /// Gets the byte before the objects, which the offsets count from: past the font where it ends within them, so that what is left after the
+    /// last whole one is no object.
+    /// </summary>
+    private long Data { get; }
 
     /// <summary>Tells whether the INDEX holds objects and starts at <paramref name="offset"/>.</summary>
     public bool StartsAt(long offset) => Count > 0 && _offsets == offset + 3;

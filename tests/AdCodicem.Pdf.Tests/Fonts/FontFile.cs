@@ -140,6 +140,16 @@ internal sealed class FontFile
         return [.. Longs(version), .. Words(_tables.Count, 0, 0, 0), .. directory, .. data];
     }
 
+    /// <summary>Gives the font's bytes with a table at their end rather than in its place, and what the directory says of it alone changed.</summary>
+    /// <param name="tag">The table.</param>
+    /// <param name="version">The font's first four bytes.</param>
+    public byte[] WithLast(string tag, long version = 0x10000)
+    {
+        var font = ToArray(version);
+        Longs(font.Length).CopyTo(font, font.AsSpan().IndexOf(Encoding.ASCII.GetBytes(tag)) + 8);
+        return [.. font, .. _tables[tag]];
+    }
+
     /// <summary>Leaves a table out.</summary>
     public FontFile Without(string tag)
     {
