@@ -81,7 +81,7 @@ the next preview.
 | Links between the files of a case kept: internal once the files are merged, remote again once the volume is split | ✅ Available |
 | PDF portfolios read, and unpacked into one bookmarked volume | ✅ Available |
 | Watermarks, stamps, headers, footers, overlay, N-up and imposition on existing documents | 📅 Planned — M09 |
-| Exhibit stamps ("Pièce n° 12") and Bates numbering, tagged as artifacts so accessible files stay so | 📅 Planned — M09 |
+| Exhibit stamps ("Pièce n° 12") and Bates numbering, tagged as artifacts so accessible files stay so | ✅ Available |
 | Annotations with generated appearances, selective flattening, and optional content (layers) | 📅 Planned — M11 |
 | Legal case files: a piece model, the inventory of exhibits, court-portal presets, e-mail to PDF | 📅 Planned — M18 |
 

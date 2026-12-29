@@ -193,6 +193,26 @@ What headers and footers added, kept consistent with the stamp's, settled by the
 | `PdfHeaderFooterSlots`, `PdfHeaderFooterSlotsBuilder` | `Left`, `Center`, `Right`, each a text or none; `Empty`, `IsEmpty` | Nothing said |
 | `PdfHeaderFooter` | `Header`, `Footer`, `Style`, `SideMargin`, `EdgeMargin`, `SkipFirstPage`, `Pages` | 24 points for both margins |
 
+What exhibit stamps added, settled by the maintainer on 2026-12-29:
+
+| Type | Holds | Default |
+|---|---|---|
+| `PdfExhibitStamp` | `Lines`, `Style`, `Frame`, `Place`, `Extent`; `PageNumbers`, the text `NumberPages` takes, and `Separators`, the text `InsertSeparators` takes, null for none | 24 points from the top right, no page number, no separator |
+| `PdfExhibitExtent` | `FirstPage`, `EveryPage` | `FirstPage` |
+| `PdfPiece` | `Number`, `Pages`, a selection, `Title`, null for none | Every page, no title |
+| `PdfStampedPiece` | `Piece`, `Pages`, where they now are, `Separator`, null for none | |
+
+The page number is the stamp's last line where the stamp is, and that line alone, at the same place, on the piece's other pages.
+`InsertSeparators()` says the number alone, and the piece's title is under it where it has one. A separator bears no stamp, and `{piece-pages}` does not count
+it; its text is a part of the mark, so that `Remove` clears it and leaves the page. `French(firm)` is the firm and `Pièce n° {piece}`, then
+the date with `French(firm, date)`, in a frame of one line, `p. {piece-page}/{piece-pages}` on every page, and no separator. What
+`Stamp` gives is in the order the pieces were given.
+
+Stamping a file again finds the separators the first stamping inserted, which the record of the marks names (`/Separator`): each says the new stamp's text, none is
+inserted twice, and none counts as a page of its piece. The piece's other pages lose the old stamp, also where the new one says nothing. A separator the pieces' pages
+name elsewhere than before a piece, once they are divided otherwise, is cleared and stays as a blank page. A new stamp without
+separators leaves the others as they are, and `PdfStampedPiece.Separator` gives where they are.
+
 What Bates numbering added, settled by the maintainer on 2026-12-29:
 
 | Type | Holds | Default |
