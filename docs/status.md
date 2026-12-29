@@ -14,21 +14,26 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   compressed with Brotli, in place of WOFF2 (ADR 73). Its slices are issues [#1240] to [#1251] and
   [#1272], the adversarial review [#1252] last, beside the debts filed under it, [#34], which slice 10 closes, and [#810], and the
   `help wanted` that moved to it with M07's closing. Parallel sessions write them, as M07's.
-  - **In** (2026-12-28): a document generated page by page, with text drawn in the standard 14 fonts, which are named and not
-    embedded ([#1243]), text in what several pages repeat and the document's language ([#1272]); `adpdf fonts` ([#1250]). Inside
-    the library: the tables, metrics and character maps of TrueType and OpenType fonts ([#1240]), their outlines, `glyf` and CFF
+  - **In** (2026-12-29): a document generated page by page, with text drawn in the fonts an application registers, embedded as
+    subsets ([#1247], with [#1277]), or in the standard 14, which are named and not embedded ([#1243]), text in what several
+    pages repeat and the document's language ([#1272]); `adpdf fonts` ([#1250]). Inside the library: the tables, metrics and character maps of TrueType and OpenType fonts ([#1240]), their outlines, `glyf` and CFF
     ([#1241]), their subsets ([#1244], [#1245]), content streams written, read as operators and checked for balance ([#1242]),
     WOFF 1.0 and WOFF 2.0 decoded ([#1248]), and the resumable inflater that repairs a Flate checksum wherever the changed line
-    ending lies ([#810]). The font registry ([#1247], in part): the fonts an application adds, the one that draws each part of a
-    text, and how wide a text is; the generator takes no registry yet, so a page still refuses a style that names a family. The twelve
-    Liberation fonts, in the package `AdCodicem.Pdf.Fonts`, and one of them in the core, which a registry given no font holds
-    ([#1249], ADR 73, which closes [#34]). Embedding ([#1246], with [#1267]): a run of glyphs already shaped is drawn with its font
+    ending lies ([#810]). The font registry ([#1247]): the fonts an application adds, the one that draws each part of a
+    text, and how wide a text is. A character no font asked for has, a standard one included, is drawn with another registered, a
+    bold or an oblique none has is imitated, and the report says each. The twelve Liberation
+    fonts, in the package `AdCodicem.Pdf.Fonts`, and one of them in the core, which a registry given no font holds ([#1249], ADR 73, which closes [#34]). Embedding ([#1246], with [#1267]): a run of glyphs already shaped is drawn with its font
     embedded, as a subset where the license allows one, and its text extracts exactly.
-  - **Under way**: drawing with a registered font, the rest of [#1247], with [#1277]; the budgets and the site ([#1251]).
+    Memory is held to budgets over 1,000 pages, and what is embedded to what is drawn ([#1251]).
+  - **Left**: the adversarial review ([#1252]), what it finds, and the closing.
   - **Measured**: a font opens in 0.67 µs; a character is mapped and measured in 15 ns; a glyph's box takes 60 ns (`glyf`) and
     446 ns (CFF); an operator takes 24.5 ns to write and 64.7 ns to read. Each but the opening allocates nothing. A Latin web font
     is decoded in 192 µs (WOFF 1.0) and 668 µs (WOFF 2.0). A page of about 5,300 characters is generated in some 250 µs, and 100
-    of them in 27 ms, 830 KB allocated in all. A subset is written in some 29 µs (`glyf`) and 72 µs (CFF), short runs both.
+    of them in 27 ms, 830 KB allocated in all; with a registered font, 100 pages take some 105 ms, against 23 ms with a standard one
+    in the same short run. A document of 1,000 pages holds 50 KB of heap (budget 128 KB) with a standard font and 1,042 KB (budget
+    1,536 KB) with one embedded: the font's program, 411 KB, and some 500 KB kept of the text of the densest page for the next. Either
+    grows by 20 KB from 10 pages to 1,000 (budget 40 KB).
+    A subset is written in some 29 µs (`glyf`) and 72 µs (CFF), short runs both.
 - **Last milestone closed**: **M07 — Case-file completion** (`docs/milestones/M07.md`), on 2026-12-24: its exit criteria ticked,
   the remote rows on `Remote corpus` run 272, green on the closing branch at `bd1dd72c`, with all 251 remote documents, and
   every issue filed under the [M07 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/8) closed. It opened on
@@ -1259,7 +1264,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   passed whole at their first attempt, run 108 from the cache alone: 9,346 acceptance tests and 3,760 referee checks. On
   [#344]'s branch, run 109, on `9a21ac7`, whose library code the branch ends with, passed
   whole at its first attempt, from the cache alone: 11,155 acceptance tests and 3,760 referee checks.
-- **Corpus**: 436 committed documents, 30.5 MB, 206 of them PDF and 230 images (PNG, TIFF, JPEG, JPEG 2000) — 64 generated
+- **Corpus**: 439 committed documents, 30.6 MB, 209 of them PDF and 230 images (PNG, TIFF, JPEG, JPEG 2000) — 67 generated
   here, 56 derived from others (damaged copies beside their originals, signed variants, a form's fillings, a base URI
   added), 316 contributed: PngSuite's images, three from Word and PDF24 on Windows, the rest third-party files
   under attribution-only licenses (`docs/corpus-sources.md`). Beside them, a **remote
@@ -1574,8 +1579,8 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M08 — fonts, text and content streams (`docs/milestones/M08.md`): its slices run in parallel sessions, as M07's did. First
-drawing with a registered font ([#1247]), then the budgets and the site ([#1251]), and the adversarial review ([#1252]). What is in is listed at the top of this file.
+M08 — fonts, text and content streams (`docs/milestones/M08.md`): its slices are written but the last, the adversarial review ([#1252]),
+by a session that worked on none of them. Then what it finds, a green `Remote corpus` run, and the closing.
 
 M07 — case-file completion (`docs/milestones/M07.md`), closed on 2026-12-24: its slices [#1110] to [#1122]; the debts filed
 under it and found on the way; the adversarial review [#1123] (`docs/reviews/M07.md`) and the twelve issues that followed it.

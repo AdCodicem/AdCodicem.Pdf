@@ -7,6 +7,27 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-29 — M08: text drawn with the fonts registered, and its budgets
+
+- **Drawing** ([#1247], which closes with it): `PdfGenerator` takes a registry, and `DrawText` a style that names families. Each character
+  seen as one is drawn with the face the registry chooses, embedded with the glyphs shown. A bold or an oblique no face has is imitated.
+  Three codes say what was done: `text.fallback-used`, `text.style-synthesized`, `text.shaping-required`.
+- **A standard font falls back too.** `Ж` in Helvetica was a box; it is drawn with a registered font, or with the core's Liberation Sans,
+  which the document then embeds. The review found that the milestone asked for it and that the first version did not do it.
+- **A letter no font has whole** ([#1277]) is drawn with its accents apart, each put over the middle of its letter where the font leaves it
+  beside. Poppler sees a space after an accent so moved: [#1285], under M12, whose shaping places such accents.
+- **Lines break at spaces alone**, so a block of Chinese or Japanese breaks wherever its width ends; line breaking is M12's.
+- **Budgets** ([#1251]): the heap a document holds at 10, 100 and 1,000 pages, with a standard font and with one embedded, in the timing
+  job. An independent test reads the codes the pages draw and the glyphs of each font embedded: those drawn, their parts and `.notdef`,
+  no other but the blank ones of [#1267], and each font passes the OpenType sanitizer.
+- **A ligature of Arabic comes out with its letters turned round** ([#1288], under M12) in poppler, MuPDF, PDFium and PDF.js, from
+  LibreOffice's file as from ours: the text is written in the order it is read, as ISO 32000 asks. An `/ActualText` on it repairs
+  PDFium and breaks PDF.js; the order seen is right in the four, and is to be tried in Acrobat first.
+- **The same text by three producers** ([#1289]): Chromium, LibreOffice and WeasyPrint, with the test fonts, and what is extracted from
+  each is held to the lines ours is. Of a font with CFF outlines, Chromium makes a Type 3, LibreOffice a Type 1; WeasyPrint alone keeps
+  them. Chromium's showed that `adpdf fonts` gave such a Type 3 font no name, though its descriptor has one ([#1292]).
+- **Filed**: [#1284], [#1286] and [#1293], under M23.
+
 ## 2026-12-28 — M08: fonts embedded, and runs of glyphs drawn
 
 - **Embedding** ([#1246]): `DrawGlyphs` draws a run a shaper made, with its face embedded as a `Type0` font. What the rounding of the
@@ -7272,3 +7293,12 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1277]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1277
 [#1278]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1278
 [#1279]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1279
+[#1247]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1247
+[#1251]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1251
+[#1284]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1284
+[#1285]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1285
+[#1286]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1286
+[#1288]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1288
+[#1289]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1289
+[#1292]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1292
+[#1293]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1293
