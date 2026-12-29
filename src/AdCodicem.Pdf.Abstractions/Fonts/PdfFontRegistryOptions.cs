@@ -10,7 +10,8 @@ public sealed record PdfFontRegistryOptions
     public static PdfFontRegistryOptions Default { get; } = new();
 
     /// <summary>
-    /// Gets the fonts registered, in order: where nothing else decides, a character is drawn from the first face that has it. None by
+    /// Gets the fonts registered, in order: where nothing else decides, a character is drawn from the first that has it, the face of
+    /// each family nearest to the style being asked before the others. None by
     /// default, and none of the machine's: a text must not look otherwise on another one.
     /// </summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>

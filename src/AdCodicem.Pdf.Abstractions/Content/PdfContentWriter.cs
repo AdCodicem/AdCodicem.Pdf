@@ -531,8 +531,9 @@ public sealed class PdfContentWriter
 
     /// <summary>
     /// Draws an image written in the content itself over the unit square (<c>BI</c>, <c>ID</c>, <c>EI</c>), for one of a few
-    /// kilobytes used once. The length of its data is written with it (ISO 32000-2, 8.9.7), so that no reader has to look for where
-    /// it ends.
+    /// kilobytes used once. The length of its data is written with it (ISO 32000-2, 8.9.7), so that a reader does
+    /// not have to look for where it ends. Some look all the same, and may take an <c>EI</c> between white space in the data for its end:
+    /// an image whose data may hold one, uncompressed most of all, is safer as an object (<see cref="DrawImage"/>).
     /// </summary>
     /// <param name="parameters">
     /// The image's entries (ISO 32000-1, Table 93) — its width, its height, its color space, its filter… —, the names in full or

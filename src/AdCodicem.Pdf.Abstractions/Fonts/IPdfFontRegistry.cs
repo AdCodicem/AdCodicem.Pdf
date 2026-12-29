@@ -30,7 +30,8 @@ public interface IPdfFontRegistry
     /// <para>
     /// A face is chosen for each character as a reader sees one — a letter with its accents, an emoji with its modifiers —, which is never
     /// split: from the style's families in order, as CSS matches a weight, a width and a slope (CSS Fonts 4, 5.2); then from those the
-    /// options give the character's script; then from every other font, in the order they were registered.
+    /// options give the character's script; then from every other font, in the order they were registered: the face of each family nearest to the style
+    /// first, so that a bold text falls back on a bold face, then every face.
     /// </para>
     /// <para>
     /// Where no font registered answers to it, Arial, Helvetica and sans-serif stand for Liberation Sans, Times New Roman, Times and
@@ -54,6 +55,8 @@ public interface IPdfFontRegistry
     /// <returns>The width, in points; the room a style adds after each character is not counted after the last.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="IOException">A font file that was registered can no longer be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The application may no longer read a font file that was registered.</exception>
     /// <exception cref="PdfFontFormatException">A font file that was registered has changed, and holds that font no more.</exception>
+    /// <exception cref="PdfLimitExceededException">A font file that was registered was replaced by a font the guards of the registry refuse.</exception>
     double Measure(string text, PdfTextStyle style);
 }

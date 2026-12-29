@@ -76,7 +76,8 @@ family asks for a sans-serif. Where none of those you name is registered, the Li
 
 ## Choose the font of a script
 
-A character the style's families lack is looked for in every font registered, in the order you gave them. To decide yourself, name
+A character the style's families lack is looked for in every font registered, in the order you gave them, the face of each family
+nearest to the style first. To decide yourself, name
 the families of its script:
 
 ```csharp

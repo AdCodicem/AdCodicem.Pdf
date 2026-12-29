@@ -12,6 +12,8 @@ namespace AdCodicem.Pdf.Fonts.WebFonts;
 internal sealed class Woff2GlyphDecoder : IDisposable
 {
     private const int GlyphHeaderLength = 10;
+
+    /// <summary>The most points a glyph has. No guard (ADR 34): <c>maxp</c> states the most of any glyph on 16 bits, so no valid font has more.</summary>
     private const int MaxPoints = 65535;
 
     private readonly ReadOnlyMemory<byte> _data;

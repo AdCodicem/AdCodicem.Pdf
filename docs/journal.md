@@ -7,6 +7,24 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-29 — The review of M08
+
+- **29 findings kept of 30** ([#1252], `docs/reviews/M08.md`), from a session that worked on none of the milestone: no blocker, one major. A
+  first pass by six readings, blind; a second with the journal, the issues and the pull requests; then four refuters, who narrowed 14 and
+  refuted one, already filed as [#1293].
+- **Eight filed under M08**, which waits on them: accents some fonts draw beside their letter ([#1296], the major), no XMP in a generated
+  document ([#1297]), a font the length guard cuts that is still chosen ([#1298]) or called damaged ([#1299]), the license option the
+  document's report does not say ([#1300]), characters reported missing that the font has ([#1301]), a font file cut before `Finish`
+  ([#1302]), hexadecimal text ([#1303]).
+- **Decided by the maintainer**: the triage as proposed; the accents put over their letter under M08, and not only documented; the XMP of
+  ADR 40 written under M08, and not left to M12.
+- **21 fixed in the review**, none a caller can observe: texts that promised more than is done, on when a page leaves, on the memory a page
+  costs, on the order of the last fallback, on inline images and on the odds of a wrong repair; ADR 72 given the names settled since;
+  `PdfPage.AppendContent` handed to M09; a content reader that made its report again for each operand dropped.
+- **Tests**: a web font with transformed metrics and STIX join the mutation campaign, which decoded no such metrics before; the property of
+  the fallback says what a missing character is.
+- **Not run by the review**: the remote corpus, the referees in containers, the benchmarks. The closing needs a green `Remote corpus`.
+
 ## 2026-12-29 — M08: text drawn with the fonts registered, and its budgets
 
 - **Drawing** ([#1247], which closes with it): `PdfGenerator` takes a registry, and `DrawText` a style that names families. Each character
@@ -7302,3 +7320,12 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1289]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1289
 [#1292]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1292
 [#1293]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1293
+[#1252]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1252
+[#1296]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1296
+[#1297]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1297
+[#1298]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1298
+[#1299]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1299
+[#1300]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1300
+[#1301]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1301
+[#1302]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1302
+[#1303]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1303

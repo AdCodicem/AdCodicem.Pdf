@@ -33,7 +33,8 @@ draw something else, and two viewers seldom do the same: the mistake shows on th
 So the writer knows where it stands, and refuses a verb out of place with an `InvalidOperationException` that says what is
 open, at the call that is wrong. Nothing of a refused call is written: a caller who catches the exception goes on from a
 sound stream. `Finish` refuses likewise while a path, a text object, a saved state or a marked-content sequence is open.
-What the writer lets through reads back as the same operations, in this library and in others.
+What the writer lets through reads back as the same operations, in this library and in others, but for an inline image whose data
+holds an `EI` between white space: some readers take it for the image's end, whatever length is written.
 
 An `ET` closes what `BT` opened, and a `Q` what `q` did, but a font does not follow that rule as one might expect: it is part
 of the graphics state, so one set after a `Save` is gone after its `Restore`. The writer keeps account of that too, and
@@ -89,8 +90,9 @@ ligatures. What it makes sure of is that a reader finds the text again:
 - **A character no font has is a box**, never nothing and never another letter. One the font lacks is looked for in the
   [others registered](fonts.md#a-font-for-each-character) first. The box says which character it stands for in the
   same way, so that a search still finds it, and the report of the document lists what was missing.
-- **What shows nothing is not drawn**: a soft hyphen, a joiner or a direction mark leaves no trace, for nothing here breaks a word or
-  shapes a script.
+- **What shows nothing is not drawn**: a soft hyphen, a joiner or a direction mark, for nothing here breaks a word or shapes a script. With
+  a registered font, the text extracted still has it, after the character before it; at the start of a line, or with a standard font, it
+  leaves no trace.
 
 An accent written as a character of its own is drawn with its letter where the font has the two as one, as `é` is, and over it otherwise. Scripts whose
 letters change with their neighbors, or that run from right to left, need a shaper, which this path is not.
@@ -107,7 +109,8 @@ it is drawn from it. A [`PdfGlyphRun`](../reference/api/AdCodicem.Pdf.Content.Pd
 The text stays with the glyphs because a PDF needs both. A ligature is one glyph for several characters, and an accent placed by the
 shaper is two glyphs for one: each glyph says which characters it comes from, its *cluster*. Where one glyph stands for the cluster, the
 font says what it means; where several do, the page says it, in an `/ActualText`. Either way a reader who searches or copies finds
-the text that was given, but for a [ligature of Arabic](../guides/generating-a-document.md#draw-a-text-your-shaper-shaped), whose letters many readers turn round.
+the text that was given, but where a cluster of several characters is written from right to left, whose characters
+[many readers turn round](../guides/generating-a-document.md#draw-a-text-your-shaper-shaped).
 
 The library declares the widths of a font in whole thousandths of its size, which not every font's are. What the rounding leaves is carried from a glyph
 to the next, so that a line ends where the shaper put its end.

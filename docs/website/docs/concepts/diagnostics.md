@@ -187,10 +187,12 @@ it may be wrong — the checksum does not say where; of data that decoded to not
 did. In the project's test corpus, none of the 86 such streams could be shown intact, and 39 were shown damaged, 28
 of them by a change of line endings that, undone, makes the checksum agree. That change is undone: the reader tries,
 at each line feed and carriage return of the data, the edits such a tool makes — a carriage return inserted before a
-line feed or dropped before one, a line feed inserted after a carriage return or read as one — and keeps the one
+line feed or dropped before one, a line feed inserted after a carriage return or read as one — and keeps the first
 whose checksum agrees, reported as a repair under the same code, naming the edit and the byte. The search takes a time in
 proportion to the stream's length, wherever in it the change lies; a stream that needs two edits is left as it decoded, and
-so may be a long one of many line endings, most of all one that was stored rather than compressed.
+so may be a long one of many line endings, most of all one that was stored rather than compressed. A checksum may
+also agree by chance with an edit that is not the change made, which gives wrong data reported as repaired: hardly ever in compressed
+data, up to about once in a thousand damaged streams where long data was stored.
 
 An LZW stream that uses a code it has not defined stops there, since what follows cannot be read reliably.
 

@@ -33,7 +33,9 @@ public interface IPdfCanvas
     /// farther than the numbers of a PDF file go. Nothing is drawn.
     /// </exception>
     /// <exception cref="IOException">The file of a registered font can no longer be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The application may no longer read the file of a registered font.</exception>
     /// <exception cref="Diagnostics.PdfFontFormatException">The file no longer holds the font, or the font has no outline to embed.</exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">The file was replaced by a font the guards of its registry refuse.</exception>
     /// <exception cref="InvalidOperationException">
     /// The canvas is finished; or <see cref="Content"/> was left in a path or a text object.
     /// </exception>
@@ -58,7 +60,9 @@ public interface IPdfCanvas
     /// farther than the numbers of a PDF file go. Nothing is drawn.
     /// </exception>
     /// <exception cref="IOException">The file of a registered font can no longer be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The application may no longer read the file of a registered font.</exception>
     /// <exception cref="Diagnostics.PdfFontFormatException">The file no longer holds the font, or the font has no outline to embed.</exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">The file was replaced by a font the guards of its registry refuse.</exception>
     /// <exception cref="InvalidOperationException">
     /// The canvas is finished; or <see cref="Content"/> was left in a path or a text object.
     /// </exception>
@@ -83,7 +87,9 @@ public interface IPdfCanvas
     /// farther than the numbers of a PDF file go. Nothing is drawn.
     /// </exception>
     /// <exception cref="IOException">The file of a registered font can no longer be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The application may no longer read the file of a registered font.</exception>
     /// <exception cref="Diagnostics.PdfFontFormatException">The file no longer holds the font, or the font has no outline to embed.</exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">The file was replaced by a font the guards of its registry refuse.</exception>
     /// <exception cref="InvalidOperationException">
     /// The canvas is finished; or <see cref="Content"/> was left in a path or a text object.
     /// </exception>

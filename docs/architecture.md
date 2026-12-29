@@ -324,7 +324,8 @@ goes wrong. No intermediate layer may drop it.
 ## 5. Memory and CPU strategy
 
 - **Memory budget**: consumption follows the complexity of the **page** being processed, never the size of
-  the document. A ten-thousand-page report must generate in the footprint of a ten-page one. A stream's
+  the document. A ten-thousand-page report must generate in the footprint of a ten-page one, but for the offsets of its objects,
+  some twenty bytes a page. A stream's
   encoded data is kept by nothing: it is read each time it is asked for — lent where it lies by a source held
   in memory, read into an array of its length from any other —, at most `PdfReaderLimits.MaxStreamLength` of it
   at once, so that streams whose data share a stretch of the file hold no copy of it each ([#170]). One decoded

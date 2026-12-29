@@ -80,8 +80,9 @@ page.DrawGlyphs(run, 72, 700, body);
 - **Shape with the font registered**, the same file and the same face of it: the number of a glyph means nothing in another. The generator is
   given the registry that holds the face, or refuses the run.
 - **Keep the units of the face**, as `SetScale` does here. The style gives the size, the color and the spacing; its family is not looked at.
-- **Give the text as it is read**, not as it is laid out: it is what a reader who searches or copies finds. In Arabic,
-  many readers turn round the two letters of the ligature `لا`, in this document as in those of other producers.
+- **Give the text as it is read**, not as it is laid out: it is what a reader who searches or copies finds. From right to
+  left, many readers turn round the characters one cluster holds, in this document as in those of other producers: the two letters of the
+  ligature `لا`, or a letter of Hebrew or Arabic and its vowel signs.
 - **Cut a text of several directions, scripts or fonts** into a run for each, and place each after the one before: a run is as wide as the
   sum of its advances, times the size, over `UnitsPerEm`, plus the spacing the style adds. `fonts.Resolve` says which face draws which part.
 
@@ -144,7 +145,8 @@ var english = body.ToBuilder().InLanguage("en").Build();
 
 ## Send the document as it is written
 
-A page is given to the stream when the next one is added, so memory follows the heaviest page, not their number: a document
+A page is written when the next one is added, and what is written goes to the stream some 64 KB at a time, the rest when the document is finished: the
+first bytes of a document of light pages may leave after hundreds of them. So memory follows the heaviest page, not their number, but for a few dozen bytes a page: a document
 that draws dense pages of text holds 50 KB with a standard font, and 1 MB with a font of 400 KB it embeds, at its tenth page as at its
 thousandth. Where the stream takes asynchronous writes only, as an ASP.NET Core response
 does, add the pages and finish the document with the asynchronous methods, which write the same bytes:
