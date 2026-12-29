@@ -82,6 +82,9 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
             case PdfHeaderFooter lines:
                 Text(lines.Style, "the header or the footer");
                 break;
+            case PdfBatesNumbering numbering:
+                Text(numbering.Style, "the Bates number");
+                break;
         }
     }
 

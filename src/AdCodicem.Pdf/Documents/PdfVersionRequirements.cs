@@ -31,6 +31,9 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 internal static class PdfVersionRequirements
 {
+    /// <summary>Page labels (ISO 32000-2, 12.4.2, and Table 29, the catalog's <c>/PageLabels</c>): PDF 1.3.</summary>
+    public const int PageLabels = 13;
+
     /// <summary>A cross-reference stream (ISO 32000-2, 7.5.8) or an object stream (7.5.7) the save writes: PDF 1.5.</summary>
     public const int CrossReferenceStream = 15;
 

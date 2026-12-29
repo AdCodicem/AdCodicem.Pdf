@@ -164,6 +164,107 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// <remarks>Everything that refuses it comes before the first page is marked; <paramref name="bring"/> is called once the pages are known to take it.</remarks>
     internal void Mark(PdfPageSelection pages, Func<ReadOnlyMemory<int>, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks>> bring, bool skipFirst = false)
     {
+        var numbers = Markable(pages, skipFirst);
+
+        if (numbers.Length == 0)
+        {
+            // A selection that names none of the document's pages, or a document that has none.
+            return;
+        }
+
+        Array.Sort(numbers);
+        _document.Mark(numbers, bring(numbers));
+        Settle();
+    }
+
+    /// <summary>
+    /// Puts <paramref name="numbering"/>'s numbers, from <paramref name="first"/>, on the pages it names, drawn with <paramref name="fonts"/>
+    /// when the document is saved, and in their labels where it mirrors them; what breaks a claim of the document's is dealt with as <paramref name="conformance"/> says.
+    /// </summary>
+    /// <remarks>Everything that refuses it comes before the first page is marked.</remarks>
+    internal PdfBatesRange Number(PdfBatesNumbering numbering, PdfBatesNumber first, PdfFontRegistry fonts, PdfConformancePolicy conformance)
+    {
+        var pages = Markable(numbering.Pages, skipFirst: false);
+
+        if (first.Value > long.MaxValue - pages.Length)
+        {
+            throw new OverflowException(string.Create(
+                CultureInfo.InvariantCulture, $"No Bates number is left after the last of {pages.Length} pages numbered from {first.Value}: the highest is {long.MaxValue}."));
+        }
+
+        var range = new PdfBatesRange(first, pages.Length, numbering.Prefix, numbering.Digits, numbering.Suffix);
+
+        if (range.Last is not { } last)
+        {
+            return range;
+        }
+
+        var isWidened = PageNumbers.DigitsOf(last.Value) > numbering.Digits;
+
+        if (isWidened && numbering.Overflow == PdfBatesOverflow.Refuse)
+        {
+            throw new OverflowException(string.Create(
+                CultureInfo.InvariantCulture, $"The last page's Bates number, {last.Value}, has more than the {numbering.Digits} digits of its numbering: pad to more (PaddedTo), or let it widen (WidenOnOverflow)."));
+        }
+
+        var numbers = new PageNumbers(pages, range);
+        _document.ThrowIfMarkedAs(numbering.Id, numbers.Pages);
+        var judge = _document.Claims.JudgeOf(conformance);
+        judge?.Judge(numbering);
+        var (labeled, isReplaced) = numbering.PageLabels == PdfBatesPageLabels.Mirror ? LabelsNumbered(numbers) : (null, false);
+        var labels = LabelWrite(labeled);
+        _document.Mark(numbers.Pages, before => new PageEdit.PlacedMark(before, numbering, PageEdit.BroughtForms.None, fonts, conformance, numbers));
+        _document.RequireOpacity(numbering);
+        Write(labels);
+
+        // After the labels, whose catalog the claim may have to be taken out of.
+        if (judge is not null)
+        {
+            _document.Claims.Settle(judge, draws: false);
+        }
+
+        if (labeled is not null)
+        {
+            _document.Require(PdfVersionRequirements.PageLabels, "the page labels Bates numbers are mirrored in,");
+        }
+
+        if (isWidened)
+        {
+            // The first number of one digit more than the numbering has, or the first of all where it has them already.
+            var over = 1L;
+
+            for (var digit = 0; digit < numbering.Digits; digit++)
+            {
+                over *= 10;
+            }
+
+            var at = Math.Max(over - first.Value, 0);
+            var page = PageOf(pages[at]);
+            _document.Report(new PdfOperationEntry(
+                PdfOperationCode.BatesWidened,
+                string.Create(CultureInfo.InvariantCulture, $"From page {page} on, the Bates numbers have more than {numbering.Digits} digits: {range.TextOf(PdfBatesNumber.Create(first.Value + at))} is the first."),
+                page));
+        }
+
+        if (isReplaced)
+        {
+            _document.Report(new PdfOperationEntry(
+                PdfOperationCode.PageLabelsReplaced,
+                string.Create(CultureInfo.InvariantCulture, $"Bates numbers replaced page labels, on each page numbered: {pages.Length} in all.")));
+        }
+
+        Settle();
+        return range;
+    }
+
+    /// <summary>
+    /// Gives the pages <paramref name="pages"/> names, but the document's first with <paramref name="skipFirst"/>: the number of each one's object, in the order
+    /// of the pages, a page the tree lists twice, or the selection names twice, once.
+    /// </summary>
+    /// <exception cref="PdfEncryptedException">The document is encrypted.</exception>
+    /// <exception cref="InvalidOperationException">A page is no object of its own.</exception>
+    private int[] Markable(PdfPageSelection pages, bool skipFirst)
+    {
         _document.ThrowIfDisposed();
 
         if (_document.IsEncrypted)
@@ -174,56 +275,76 @@ public sealed class PdfPageCollection : IPdfPageCollection
         // Before the pages are read, as every edit of them: each marked is written back whole.
         _document.SettleIndex();
         var indexes = pages.Resolve(_document, "The mark", "document", out _);
-
-        if (skipFirst)
-        {
-            indexes = Array.FindAll(indexes, static index => index != 0);
-        }
-
+        Array.Sort(indexes);
         var list = List();
-        var numbers = new int[indexes.Length];
+        var numbers = new List<int>(indexes.Length);
+        var seen = new HashSet<int>(indexes.Length, SeededComparer.Instance);
         var catalog = (_document.Trailer.GetRaw(PdfName.Root) as PdfReference)?.Id.Number;
 
-        for (var i = 0; i < indexes.Length; i++)
+        foreach (var index in indexes)
         {
-            var id = list[indexes[i]].Id;
+            if (skipFirst && index == 0)
+            {
+                continue;
+            }
+
+            var id = list[index].Id;
+
+            if (!seen.Add(id.Number))
+            {
+                continue;
+            }
 
             if (id.Number == catalog || _document.GetObject(id) is not PdfDictionary)
             {
                 throw new InvalidOperationException(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Page {indexes[i]} is no page object of its own, and cannot be marked: repair the document's page tree first."));
+                    $"Page {index} is no page object of its own, and cannot be marked: repair the document's page tree first."));
             }
 
-            numbers[i] = id.Number;
+            numbers.Add(id.Number);
         }
 
-        if (numbers.Length == 0)
+        return [.. numbers];
+    }
+
+    /// <summary>
+    /// The labels of the pages once those of <paramref name="numbers"/> have theirs, the others keeping the one they show, and whether the
+    /// document had any.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The document has no catalog that could hold them.</exception>
+    private (PageLabelBuilder? Labels, bool HadLabels) LabelsNumbered(PageNumbers numbers)
+    {
+        if (!PageLabelEditor.CanWrite(_document))
         {
-            // A selection that names none of the document's pages, or a document that has none.
-            return;
+            throw new InvalidOperationException(
+                "The trailer's /Root is no reference to a catalog dictionary: the document cannot hold the page labels the Bates numbers would be mirrored in.");
         }
 
-        // A page the tree lists twice is one object, marked once.
-        Array.Sort(numbers);
-        var marked = numbers.AsMemory(0, Distinct(numbers));
-        _document.Mark(marked.Span, bring(marked));
-        Settle();
+        var list = List();
+        var labels = PageLabelReader.Read(_document, list.Count, weigh: false);
+        var builder = new PageLabelBuilder();
 
-        static int Distinct(Span<int> sorted)
+        for (var index = 0; index < list.Count; index++)
         {
-            var count = 0;
-
-            foreach (var number in sorted)
-            {
-                if (count == 0 || sorted[count - 1] != number)
-                {
-                    sorted[count++] = number;
-                }
-            }
-
-            return count;
+            builder.Add(numbers.TryGetLabel(list[index].Id.Number, out var label) ? label : labels.LabelAt(index));
         }
+
+        return (builder, labels.Ranges.Count > 0);
+    }
+
+    /// <summary>Gives the first place of the page whose object <paramref name="number"/> numbers.</summary>
+    private PdfPageIndex PageOf(int number)
+    {
+        var list = List();
+        var index = 0;
+
+        while (list[index].Id.Number != number)
+        {
+            index++;
+        }
+
+        return (PdfPageIndex)index;
     }
 
     /// <inheritdoc/>

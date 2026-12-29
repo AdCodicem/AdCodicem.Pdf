@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Objects;
 
@@ -13,6 +14,15 @@ public sealed partial class PdfDocument
 
     /// <summary>Records what an edit did beyond what was asked of it, for the save's report.</summary>
     internal void Report(PdfOperationEntry entry) => StartEdit().Report(entry);
+
+    /// <summary>Raises the version the save writes to what <paramref name="mark"/> needs to let what is behind it show, where it does.</summary>
+    internal void RequireOpacity(PdfMark mark)
+    {
+        if (mark.Opacity != PdfOpacity.Opaque)
+        {
+            Require(14, "a mark that lets what is behind it show,");
+        }
+    }
 
     /// <summary>Records a mark put on the pages whose objects <paramref name="pages"/> numbers, each once.</summary>
     internal void Mark(ReadOnlySpan<int> pages, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks> put)
