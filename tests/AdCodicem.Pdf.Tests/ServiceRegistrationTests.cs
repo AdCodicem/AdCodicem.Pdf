@@ -153,7 +153,7 @@ public class ServiceRegistrationTests
         static string FontOf(IServiceProvider services)
         {
             using var document = new PdfReader().Open(PdfTemplate.Build(PdfTemplate.Sound));
-            services.GetRequiredService<IPdfStamper>().Stamp(document, PdfStamp.CreateBuilder().Line("Seen").Build());
+            services.GetRequiredService<IPdfStamper>().Stamp(document, PdfStamp.CreateBuilder().Line("Seen {page}").Build());
             var output = new MemoryStream();
             _ = document.Save(output);
             using var saved = new PdfReader().Open(output.ToArray());

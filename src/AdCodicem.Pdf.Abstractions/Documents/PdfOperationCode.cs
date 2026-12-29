@@ -768,6 +768,13 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode ContentUnverified = Known(PdfOperationCodes.ContentUnverified);
 
     /// <summary>
+    /// A mark's text has a field the document has nothing to fill with: <c>{title}</c> where it has no title, once for the document,
+    /// or <c>{label}</c> on a page whose label is empty, whose entry names the page. Nothing is written in its place.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StampFieldEmpty = Known(PdfOperationCodes.StampFieldEmpty);
+
+    /// <summary>
     /// A page's content lay in several streams: they were decoded, joined and compressed once, as a form XObject has one stream. The
     /// entry names the page.
     /// </summary>

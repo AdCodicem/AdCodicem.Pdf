@@ -83,9 +83,7 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
     [Fact]
     public void Every_method_of_the_builder_is_one_of_the_verbs_and_returns_the_builder()
     {
-        var methods = typeof(TBuilder).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-            .Where(method => method.Name != "Build")
-            .ToArray();
+        var methods = Methods().Where(method => method.Name != "Build").ToArray();
 
         _verbs.Select(verb => verb.Name).Distinct().Should().BeEquivalentTo(methods.Select(method => method.Name).Distinct());
 
@@ -101,7 +99,7 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
     {
         var nullability = new NullabilityInfoContext();
 
-        foreach (var method in typeof(TBuilder).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+        foreach (var method in Methods())
         {
             foreach (var parameter in method.GetParameters())
             {
@@ -136,6 +134,10 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
             Cases(type).Except(given.Concat(left).OfType<object>().Select(value => value.GetType())).Should().BeEmpty($"{typeof(TBuilder).Name} has a verb for each case of {property.Name} (ADR 69)");
         }
     }
+
+    /// <summary>The builder's own methods, and those it has of a base builder of ours.</summary>
+    private static IEnumerable<MethodInfo> Methods() =>
+        typeof(TBuilder).GetMethods(BindingFlags.Public | BindingFlags.Instance).Where(method => method.DeclaringType != typeof(object));
 
     /// <summary>The defaults, and what each verb makes of them: a verb that sets a default shows on the others.</summary>
     private IEnumerable<TOptions> Starts() => _verbs.Select(verb => verb.Expected(Defaults)).Prepend(Defaults);

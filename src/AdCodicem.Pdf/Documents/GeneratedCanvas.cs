@@ -161,7 +161,7 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
     /// <param name="bottom">Where the band starts.</param>
     /// <param name="height">How high it is: the letters stand in the middle of it.</param>
     /// <param name="style">How the text looks.</param>
-    protected void DrawCentered(string text, double center, double bottom, double height, PdfTextStyle style)
+    public void DrawCentered(string text, double center, double bottom, double height, PdfTextStyle style)
     {
         var layout = _document.TextOf(text.AsMemory(), style);
         layout.AddLine();

@@ -6,38 +6,25 @@ namespace AdCodicem.Pdf.Documents;
 public sealed record PdfStampLine : PdfStampElement
 {
     /// <summary>Initializes a line.</summary>
-    /// <param name="text">What it says.</param>
-    /// <param name="style">How it looks; <see cref="PdfTextStyle.Default"/> where none is given.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="text"/> is empty, or white space alone.</exception>
-    public PdfStampLine(string text, PdfTextStyle? style = null)
+    /// <param name="text">What it says, with fields each page fills: <c>(PdfStampText)"Page {page}"</c>.</param>
+    /// <param name="style">How it looks; as the rest of the stamp (<see cref="PdfStamp.Style"/>) where none is given.</param>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is white space alone, or its type's default.</exception>
+    public PdfStampLine(PdfStampText text, PdfTextStyle? style = null)
     {
         Text = text;
-        Style = style ?? PdfTextStyle.Default;
+        Style = style;
     }
 
     /// <summary>Gets what the line says.</summary>
-    /// <exception cref="ArgumentNullException">The value is null.</exception>
-    /// <exception cref="ArgumentException">The value is empty, or white space alone.</exception>
-    public string Text
+    /// <exception cref="ArgumentException">The value is white space alone, or its type's default.</exception>
+    public PdfStampText Text
     {
         get;
-        init
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(value, nameof(Text));
-            field = value;
-        }
+        init => field = string.IsNullOrWhiteSpace(value.Value)
+            ? throw new ArgumentException("A line of a stamp says something.", nameof(Text))
+            : value;
     }
 
-    /// <summary>Gets how the line looks.</summary>
-    /// <exception cref="ArgumentNullException">The value is null.</exception>
-    public PdfTextStyle Style
-    {
-        get;
-        init
-        {
-            ArgumentNullException.ThrowIfNull(value, nameof(Style));
-            field = value;
-        }
-    }
+    /// <summary>Gets how the line looks; null for the stamp's own style (<see cref="PdfStamp.Style"/>).</summary>
+    public PdfTextStyle? Style { get; init; }
 }

@@ -249,7 +249,7 @@ public static class PdfGraphComparer
                 var other = has.GetRaw(key);
                 var at = AddStep(steps, step, $"/Resources {key}");
 
-                if (value.Resolved() is not PdfDictionary category || other.Resolved() is not PdfDictionary now || (now.Count == category.Count && value is PdfReference == other is PdfReference))
+                if (value.Resolved() is not PdfDictionary category || other.Resolved() is not PdfDictionary now || (value is PdfReference == other is PdfReference && !now.Any(entry => entry.Key.Value.StartsWith("Adc", StringComparison.Ordinal) && !category.ContainsKey(entry.Key))))
                 {
                     if (value.Resolved() is PdfDictionary || !IsMarks(other.Resolved()))
                     {

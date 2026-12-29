@@ -11,7 +11,7 @@ namespace AdCodicem.Pdf.TestSupport;
 /// <summary>What a page shows with the embedded fonts, read back from its operators and the fonts' own dictionaries, none of the code that wrote it.</summary>
 /// <param name="Text">The characters, those of an <c>/ActualText</c> where one says them.</param>
 /// <param name="Font">The name of the font, without its subset tag.</param>
-/// <param name="X">Where the text object starts.</param>
+/// <param name="X">Where the text object starts, once taken by the matrices around it.</param>
 /// <param name="Y">Its baseline.</param>
 /// <param name="End">Where it ends, by the widths the font declares.</param>
 /// <param name="Mode">The rendering mode.</param>
@@ -20,6 +20,12 @@ namespace AdCodicem.Pdf.TestSupport;
 /// <param name="Moves">How far left it goes between two of them, in thousandths of the size, or right.</param>
 public sealed partial record ShownText(string Text, string Font, double X, double Y, double End, int Mode, double Lean, IReadOnlyList<int> Codes, double[] Moves)
 {
+    /// <summary>How high it ends: <see cref="Y"/>, but in a text turned.</summary>
+    public double EndY { get; init; }
+
+    /// <summary>How large a point of its own is drawn.</summary>
+    public double Scale { get; init; } = 1;
+
     /// <summary>Reads the text objects of a page, in their order.</summary>
     public static List<ShownText> Of(byte[] file, int page = 0)
     {
@@ -28,12 +34,14 @@ public sealed partial record ShownText(string Text, string Font, double X, doubl
         return Of(((PdfStream)dictionary.Dictionary.Get(PdfName.Contents)!).Decode(), dictionary.Resources!);
     }
 
-    /// <summary>Reads the text objects of a content stream, in their order.</summary>
+    /// <summary>Reads the text objects of a content stream and of the forms it draws, in their order.</summary>
     public static List<ShownText> Of(string content, PdfDictionary resources) => Of(Encoding.Latin1.GetBytes(content), resources);
 
-    private static List<ShownText> Of(ReadOnlyMemory<byte> content, PdfDictionary resources)
+    private static List<ShownText> Of(ReadOnlyMemory<byte> content, PdfDictionary resources, Matrix3x2D matrix = default)
     {
-        var fonts = resources.Get(PdfName.Font).AsDictionary()!;
+        matrix = matrix == default ? Matrix3x2D.Identity : matrix;
+        var saved = new Stack<Matrix3x2D>();
+        var fonts = resources.Get(PdfName.Font).AsDictionary();
         using var reader = new PdfContentReader(content, new PdfDiagnostics());
         var shown = new List<ShownText>();
         var said = new Stack<string?>();
@@ -52,8 +60,21 @@ public sealed partial record ShownText(string Text, string Font, double X, doubl
 
             switch (Encoding.Latin1.GetString(reader.Operator))
             {
+                case "q":
+                    saved.Push(matrix);
+                    break;
+                case "Q":
+                    matrix = saved.TryPop(out var before) ? before : matrix;
+                    break;
+                case "cm":
+                    matrix = Matrix3x2D.Of(operands).Then(matrix);
+                    break;
+                case "Do" when resources.Get(PdfName.XObject).AsDictionary()!.Get((PdfName)operands[0]) is PdfStream form && form.Dictionary.Get(PdfName.Subtype) is PdfName { Value: "Form" }:
+                    var own = form.Dictionary.Get(PdfName.Get("Matrix")).AsArray() is { } placed ? Matrix3x2D.Of([.. placed]) : Matrix3x2D.Identity;
+                    shown.AddRange(Of(form.Decode(), form.Dictionary.Get(PdfName.Resources).AsDictionary() ?? new PdfDictionary(0), own.Then(matrix)));
+                    break;
                 case "Tf":
-                    (font, size) = (EmbeddedFont.Of(fonts.Get((PdfName)operands[0]).AsDictionary()!), Number(operands[1]));
+                    (font, size) = (EmbeddedFont.Of(fonts!.Get((PdfName)operands[0]).AsDictionary()!), Number(operands[1]));
                     break;
                 case "Tc":
                     spacing = Number(operands[0]);
@@ -102,7 +123,12 @@ public sealed partial record ShownText(string Text, string Font, double X, doubl
 
                     break;
                 case "ET":
-                    shown.Add(new ShownText(text.ToString(), font!.Name, x, y, x + position, mode, lean, codes, [.. moves]));
+                    var (start, end) = (matrix.Apply(x, y), matrix.Apply(x + position, y));
+                    shown.Add(new ShownText(text.ToString(), font!.Name, start.X, start.Y, end.X, mode, lean, codes, [.. moves])
+                    {
+                        EndY = end.Y,
+                        Scale = Math.Sqrt(Math.Abs((matrix.A * matrix.D) - (matrix.B * matrix.C))),
+                    });
                     text.Clear();
                     break;
             }
@@ -129,6 +155,25 @@ public sealed partial record ShownText(string Text, string Font, double X, doubl
     }
 
     private static double Number(PdfObject value) => value.AsNumber()!.Value;
+
+    /// <summary>A matrix as content writes one, apart from the library's own.</summary>
+    private readonly record struct Matrix3x2D(double A, double B, double C, double D, double E, double F)
+    {
+        public static Matrix3x2D Identity => new(1, 0, 0, 1, 0, 0);
+
+        public static Matrix3x2D Of(ReadOnlySpan<PdfObject> values) =>
+            new(Number(values[0]), Number(values[1]), Number(values[2]), Number(values[3]), Number(values[4]), Number(values[5]));
+
+        public Matrix3x2D Then(Matrix3x2D next) => new(
+            (A * next.A) + (B * next.C),
+            (A * next.B) + (B * next.D),
+            (C * next.A) + (D * next.C),
+            (C * next.B) + (D * next.D),
+            (E * next.A) + (F * next.C) + next.E,
+            (E * next.B) + (F * next.D) + next.F);
+
+        public (double X, double Y) Apply(double x, double y) => ((A * x) + (C * y) + E, (B * x) + (D * y) + F);
+    }
 
     private sealed partial record EmbeddedFont(string Name, Dictionary<int, string> Characters, Dictionary<int, double> Widths, double Missing)
     {

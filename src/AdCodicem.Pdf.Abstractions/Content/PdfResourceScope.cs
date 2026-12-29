@@ -58,6 +58,9 @@ internal sealed class PdfResourceScope
         return name;
     }
 
+    /// <summary>Gives the name of graphics state parameter dictionary <paramref name="state"/>, an object of the document.</summary>
+    public PdfName GraphicsState(PdfReference state) => _categories[2].NameOf(state);
+
     /// <summary>Gives the name of color space <paramref name="space"/>.</summary>
     public PdfName ColorSpace(PdfReference space) => _categories[3].NameOf(space);
 

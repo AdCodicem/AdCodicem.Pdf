@@ -35,6 +35,17 @@ There is one thing this cannot mend. Where the compressed data of a page is dama
 damage and stop: poppler, MuPDF and PDFium all do. What follows is not shown, whether it is the rest of the page or a mark
 over it. The page is reported, and a mark put under the page is not concerned: it is drawn first.
 
+## Where the reader sees it
+
+A page may be shown turned, start away from the origin, be cropped, or count in units larger than a point. A mark's place is
+given on the page as it is shown, and its sizes on paper: the library works back from there to the page's own coordinates, so
+the same stamp stands at the same place, upright, on every page. It does so at the save, on the page as your other changes leave it.
+
+## Written once
+
+What a stamp says alike on every page is one object of the file, which the pages draw. Only what differs — a page's number, and
+the frame around it where its width changes with it — is written in each. A font is embedded once.
+
 ## Names
 
 A mark's font has a name in the page's resources, and a page's resources may be shared by many. A page marked gets

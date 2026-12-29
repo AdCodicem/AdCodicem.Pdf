@@ -92,16 +92,16 @@ public class CorpusNormalizeTests
     }
 
     /// <summary>The changes of geometry and the marks a document can be given, by turns, and in any order.</summary>
-    private static readonly Action<PdfDocument>[] Changes =
+    private static readonly Action<PdfDocument, int>[] Changes =
     [
-        document => document.Pages.FitTo(PdfPageSize.A4),
-        document => document.Pages.FitTo(PdfPageSize.A5, fit => fit.FillPage()),
-        document => document.Pages.Crop(PdfCropArea.Margins(12.3)),
-        document => document.Pages.MoveOriginToZero(),
-        document => document.Pages.FoldUserUnit(),
-        document => document.Pages.FlattenRotation(),
-        document => new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().Line("COPY").Build()),
-        document => new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().Line("UNDER").Under().Build()),
+        (document, _) => document.Pages.FitTo(PdfPageSize.A4),
+        (document, _) => document.Pages.FitTo(PdfPageSize.A5, fit => fit.FillPage()),
+        (document, _) => document.Pages.Crop(PdfCropArea.Margins(12.3)),
+        (document, _) => document.Pages.MoveOriginToZero(),
+        (document, _) => document.Pages.FoldUserUnit(),
+        (document, _) => document.Pages.FlattenRotation(),
+        (document, rank) => new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().Line("COPY").KnownAs(NameOf(rank)).Build()),
+        (document, rank) => new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().Line("UNDER").Under().KnownAs(NameOf(rank)).Build()),
     ];
 
     /// <summary>
@@ -123,13 +123,18 @@ public class CorpusNormalizeTests
                     first.AsSpan().SequenceEqual(Changed(file, [.. changes.OrderBy(change => change >= Changes.Length - 2)]));
             }).QuickCheckThrowOnFailure();
 
+    /// <summary>Names a mark by its rank among those put on the document: a page knows no two by one name.</summary>
+    private static string NameOf(int rank) => string.Create(CultureInfo.InvariantCulture, $"mark-{rank}");
+
     private static byte[] Changed(string file, int[] changes)
     {
         using var document = new PdfReader().Open(Corpus.PathOf(file));
 
+        var marks = 0;
+
         foreach (var change in changes)
         {
-            Changes[change](document);
+            Changes[change](document, change >= Changes.Length - 2 ? marks++ : 0);
         }
 
         using var output = new MemoryStream();

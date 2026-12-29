@@ -23,7 +23,7 @@ public sealed class StampedGeometryTests
         using var saved = Reopened(document, mode);
         var page = StampedPage.Of(saved);
 
-        StampedPage.OperatorsOf(page.Prefix).Should().Be("q BDC q Tf BT Td TJ ET Q EMC cm q q");
+        StampedPage.OperatorsOf(page.Prefix).Should().Be("q BDC q cm Do Q EMC cm q q");
         page.Prefix.Should().EndWith("\n2 0 0 2 0 0 cm\nq\nq\n");
         page.Suffix.Should().Be("\nQ\n");
     }
@@ -79,7 +79,7 @@ public sealed class StampedGeometryTests
         Stamper.Stamp(document, Over);
 
         using var saved = Reopened(document);
-        StampedPage.OperatorsOf(StampedPage.Of(saved).Suffix).Should().Be("BDC q Tf BT Td TJ ET Q EMC");
+        StampedPage.OperatorsOf(StampedPage.Of(saved).Suffix).Should().Be("BDC q cm Do Q EMC");
     }
 
     [Fact]

@@ -1,12 +1,12 @@
 ---
 title: Stamp pages
-description: Put a line of text on the pages of an existing document, over or under what they show, choose the pages and the font, and read what the save had to close around it.
+description: Put a stamp or a watermark on the pages of an existing document, in a corner or across them, with a frame, a drawing or the page's number, and read what the save had to close around it.
 ---
 
 # Stamp pages
 
-`IPdfStamper` puts marks on the pages of a document you opened, and the next save writes them. For now a mark is a stamp of
-one or more lines of text, in the middle of the page, turned with it where the page is shown turned. [Content on existing pages](../concepts/content-on-existing-pages.md) explains what
+`IPdfStamper` puts marks on the pages of a document you opened, and the next save writes them. A stamp is what you stack in a
+box — lines of text, rules, drawings —, at one place of each page. [Content on existing pages](../concepts/content-on-existing-pages.md) explains what
 a mark changes in the file, and what it never touches.
 
 ## Stamp every page
@@ -21,7 +21,7 @@ stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").Build());
 document.Save("contract-copy.pdf");
 ```
 
-Each `Line` adds a line below the last. A stamp names every page unless you say which:
+Each `Line` adds a line below the last, and the stamp stands in the middle of the page. It names every page unless you say which:
 
 ```csharp
 stamper.Stamp(document, PdfStamp.CreateBuilder()
@@ -29,6 +29,79 @@ stamper.Stamp(document, PdfStamp.CreateBuilder()
     .Line("29 December 2026")
     .OnPages((PdfPageIndex)0)
     .Build());
+```
+
+## Put a watermark across the pages
+
+```csharp
+stamper.Stamp(document, PdfStamp.Watermark("COPY"));
+```
+
+It is a stamp like another: a gray line, turned by 45°, faded, as large as the page lets it. Change it through its builder:
+
+```csharp
+stamper.Stamp(document, PdfStamp.Watermark("DRAFT").ToBuilder().Faded(0.15).Build());
+```
+
+`Faded` needs PDF 1.4, and a save raises the version of an older document. Where transparency is not allowed, as in PDF/A-1, put a light
+color under the page instead: `.Faded(1).Under()`.
+
+## Choose where it stands
+
+Nine verbs name a place, from `AtTopLeft` to `AtBottomRight`. In a corner, the stamp is 24 points from both edges unless you
+say how far:
+
+```csharp
+stamper.Stamp(document, PdfStamp.CreateBuilder()
+    .Line("RECEIVED")
+    .AtTopRight(28, 28)
+    .Build());
+```
+
+Places are those of the page as its reader sees it: "top right" is at the top right of a page shown turned too, and the stamp
+reads upright there. Distances are in points on paper. `FromTrimBox()` and `FromMediaBox()` measure them from another of the page's boxes.
+
+`Turned(-8)` turns the stamp, counterclockwise where the angle is positive. A stamp larger than the room its place leaves it is scaled down to stay whole on the page.
+
+## Frame it, rule it, draw in it
+
+```csharp
+var red = new PdfRgbColor(0.7, 0, 0);
+
+stamper.Stamp(document, PdfStamp.CreateBuilder()
+    .Drawing(60, 20, canvas => canvas.Content.SetFillColor(red).Rectangle(0, 0, 60, 20).Fill())
+    .Line("RECEIVED")
+    .Rule(1, red)
+    .Line("Page {page} of {pages}")
+    .StyledAs(style => style.Colored(red))
+    .Framed(frame => frame.Rounded().DoubleLined().Colored(red).Filled(PdfColor.White))
+    .AtTopRight()
+    .Build());
+```
+
+`Drawing` gives you an [`IPdfCanvas`](../reference/api/AdCodicem.Pdf.Documents.IPdfCanvas.md) of the size you ask, in points, for anything else.
+
+## Say what each page has
+
+A line has fields, which each page fills:
+
+| Field | What it says |
+|---|---|
+| `{page}` | The page's number in the document, from 1 |
+| `{pages}` | How many pages the document has |
+| `{label}` | The page's label, as a viewer shows it: `iv`, `A-3` |
+| `{title}` | The document's title |
+
+`{{` writes a brace. A document without a title, or a page without a label, leaves the field empty, and the save reports it
+(`stamp.field-empty`).
+
+## Put several stamps on a page
+
+A page knows a mark by its identifier, `stamp` unless you say otherwise. A second stamp on the same page needs its own, or `Stamp` throws:
+
+```csharp
+stamper.Stamp(document, PdfStamp.Watermark("COPY"));
+stamper.Stamp(document, PdfStamp.CreateBuilder().Line("Received").AtTopRight().KnownAs("received").Build());
 ```
 
 ## Put the stamp under the page
@@ -42,7 +115,8 @@ stamper.Stamp(document, PdfStamp.CreateBuilder().Line("DRAFT").Under().Build());
 
 ## Choose the text's style and font
 
-`Line` takes a [`PdfTextStyle`](../reference/api/AdCodicem.Pdf.Content.PdfTextStyle.md), and the stamper the registry its
+`StyledAs` gives the style of every line, and `Line` takes one of its own,
+a [`PdfTextStyle`](../reference/api/AdCodicem.Pdf.Content.PdfTextStyle.md); the stamper takes the registry its
 fonts come from ([Register fonts](registering-fonts.md)):
 
 ```csharp

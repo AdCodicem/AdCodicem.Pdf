@@ -262,6 +262,13 @@ public sealed class PdfContentWriter
         return Write(_resources.GraphicsState(state), "gs"u8);
     }
 
+    /// <summary>Sets the parameters of <paramref name="state"/>, a graphics state parameter dictionary that is an object of the document.</summary>
+    internal PdfContentWriter UseSharedGraphicsState(PdfReference state)
+    {
+        Require(ContentPlaces.Page | ContentPlaces.Text);
+        return Write(_resources.GraphicsState(state), "gs"u8);
+    }
+
     // Paths (ISO 32000-1, 8.5).
 
     /// <summary>Begins a subpath at a point (<c>m</c>), and a path where none is open.</summary>

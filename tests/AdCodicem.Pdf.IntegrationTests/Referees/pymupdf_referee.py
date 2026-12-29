@@ -10,6 +10,8 @@ Run inside the Python referee container (PythonRefereeContainer.cs); every answe
                        parted by tabs -, each page of the two drawn at the same size, the first at DPI scaled alike: the share of the pixels that differ, and how many the
                        largest region of touching ones holds. The cross-engine threshold of docs/milestones/M09.md: a pixel differs
                        when a channel does by more than FAR, and none within a pixel of it in the other drawing matches it
+    marks PATH WORD... for each page, its size as it is shown, where each word is on it and whether it reads level from left to
+                       right, and what is painted magenta: boxes in points, from the top left corner of the page as it is shown
 """
 
 import json
@@ -120,11 +122,49 @@ def compare(line):
     return pages
 
 
+def marks_of(path, words):
+    with pymupdf.open(path) as document:
+        return [marks_on(page, words) for page in document]
+
+
+def marks_on(page, words):
+    found = {}
+
+    for block in page.get_text("rawdict")["blocks"]:
+        for line in block.get("lines", []):
+            for span in line["spans"]:
+                said = "".join(character["c"] for character in span["chars"]).strip()
+
+                if said in words:
+                    box = pymupdf.Rect(span["bbox"]) * page.rotation_matrix
+                    along = pymupdf.Point(line["dir"]) * pymupdf.Matrix(*list(page.rotation_matrix)[:4], 0, 0)
+                    found[said] = {"box": list(box.normalize()), "level": abs(along.x - 1) < 1e-3 and abs(along.y) < 1e-3}
+
+    return {"size": [page.rect.width, page.rect.height], "words": found, "magenta": magenta_of(page)}
+
+
+def magenta_of(page):
+    # The square the test paints in the middle of the page, two pixels a point.
+    middle = pymupdf.Point(page.rect.width / 2, page.rect.height / 2)
+    pixels = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), clip=pymupdf.Rect(middle, middle) + (-20, -20, 20, 20), alpha=False)
+    rows, columns = [], []
+
+    for y in range(pixels.height):
+        for x in range(pixels.width):
+            if pixels.pixel(x, y) == (255, 0, 255):
+                rows.append(y + pixels.y)
+                columns.append(x + pixels.x)
+
+    return [min(columns) / 2, min(rows) / 2, (max(columns) + 1) / 2, (max(rows) + 1) / 2] if rows else None
+
+
 def main(arguments):
     command, paths = arguments[0], arguments[1:]
 
     if command == "words":
         answer = [words_of(path) for path in paths]
+    elif command == "marks":
+        answer = marks_of(paths[0], paths[1:])
     elif command == "layout":
         answer = [layout_of(path) for path in paths]
     elif command == "flatten":

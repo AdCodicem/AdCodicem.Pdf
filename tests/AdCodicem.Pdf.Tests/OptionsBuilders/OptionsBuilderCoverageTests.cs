@@ -17,6 +17,9 @@ public class OptionsBuilderCoverageTests
         // What one operator sets, said in an initializer: a value, as a color is.
         typeof(PdfGraphicsState),
 
+        // Where a mark stands, which the verbs of its builder set.
+        typeof(PdfMarkPlace),
+
         // What a text style's font asks of its families, which the verbs of the style's builder set.
         typeof(PdfFamilyTextFont),
 

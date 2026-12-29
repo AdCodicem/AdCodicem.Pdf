@@ -1,0 +1,93 @@
+using System.Globalization;
+using System.Text;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>Fills the fields of the marks' texts, in one save, with what the document has once its edits are made.</summary>
+/// <param name="document">The document.</param>
+/// <param name="entries">Receives the fields there is nothing to fill with.</param>
+/// <param name="resources">What the texts are weighed by: a file may hold a title or a label once, and every page say it.</param>
+internal sealed class MarkFields(PdfDocument document, List<PdfOperationEntry> entries, PageResources resources)
+{
+    private static readonly PdfName Title = PdfName.Get("Title");
+
+    private readonly PdfDocument _document = document;
+    private readonly List<PdfOperationEntry> _entries = entries;
+    private readonly PageResources _resources = resources;
+
+    /// <summary>The pages whose empty label was reported.</summary>
+    private readonly HashSet<int> _unlabeled = new(SeededComparer.Instance);
+    private string? _title;
+
+    /// <summary>Whether <paramref name="text"/> has a field, and is another on each page.</summary>
+    public static bool Holds(PdfStampText text) => text.ReadParts().Any(static part => part is StampTextFieldPart);
+
+    /// <summary>Gives <paramref name="text"/> as page <paramref name="index"/> says it.</summary>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">What the texts of the pages repeat passed the limit.</exception>
+    public string Fill(PdfStampText text, PdfPageIndex index)
+    {
+        var filled = new StringBuilder();
+
+        foreach (var part in text.ReadParts())
+        {
+            var said = part switch
+            {
+                StampTextLiteral literal => literal.Text,
+                StampTextFieldPart field => ValueOf(field.Field, index),
+            };
+            _resources.WeighText(filled.Length, said.Length);
+            _ = filled.Append(said);
+        }
+
+        return filled.ToString();
+    }
+
+    private string ValueOf(StampTextField field, PdfPageIndex index)
+    {
+        switch (field)
+        {
+            case StampTextField.Page:
+                return (index.Value + 1).ToString(CultureInfo.InvariantCulture);
+            case StampTextField.Pages:
+                return _document.Pages.Count.ToString(CultureInfo.InvariantCulture);
+            case StampTextField.Label:
+                var label = _document.Pages.Labels.GetLabel(index);
+
+                if (label.Length == 0 && _unlabeled.Add(index.Value))
+                {
+                    _entries.Add(new PdfOperationEntry(
+                        PdfOperationCode.StampFieldEmpty,
+                        string.Create(CultureInfo.InvariantCulture, $"Page {index} has an empty label: its mark says nothing for {{label}}."),
+                        index));
+                }
+
+                return label;
+            case StampTextField.Title:
+                return _title ??= ReadTitle();
+            default:
+                throw new System.Diagnostics.UnreachableException("A mark that has no piece to name refuses its fields when it is built.");
+        }
+    }
+
+    /// <summary>Reads the title, and reports once that there is none.</summary>
+    private string ReadTitle()
+    {
+        if (_document.Trailer.Get(PdfName.Info) is PdfDictionary information && information.Get(Title) is PdfString text && text.ToText() is var title && !string.IsNullOrWhiteSpace(title))
+        {
+            return title;
+        }
+
+        // PDF 2.0 leaves it to the metadata alone.
+        if (_document.Catalog?.Get(PdfName.Metadata) is PdfStream stream
+            && ConformanceClaims.Decode(stream, out var whole) is var bytes && whole
+            && Metadata.XmpPacketReader.Read(bytes.Span, out _)?.ValueOf(Metadata.XmpProperty.Title) is { } described && !string.IsNullOrWhiteSpace(described))
+        {
+            return described;
+        }
+
+        _entries.Add(new PdfOperationEntry(PdfOperationCode.StampFieldEmpty, "The document has no title: its marks say nothing for {title}."));
+        return string.Empty;
+    }
+}
