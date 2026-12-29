@@ -8,8 +8,8 @@ public sealed class PdfStampBuilderTests() : OptionsBuilderTests<PdfStamp, PdfSt
     new("Line", builder => builder.Line("DRAFT", Large), stamp => stamp with { Elements = [.. stamp.Elements, new PdfStampLine("DRAFT", Large)] }),
     new("OnEveryPage", builder => builder.OnEveryPage(), stamp => stamp with { Pages = PdfPageSelection.EveryPage }),
     new("OnPages", builder => builder.OnPages(0..3, 5), stamp => stamp with { Pages = PdfPageSelection.Create(0..3, 5) }),
-    new("Over", builder => builder.Over(), stamp => stamp with { Layer = PdfMarkLayer.Over }),
-    new("Under", builder => builder.Under(), stamp => stamp with { Layer = PdfMarkLayer.Under }))
+    new("Over", builder => builder.Over(), stamp => stamp with { Depth = PdfMarkDepth.Over }),
+    new("Under", builder => builder.Under(), stamp => stamp with { Depth = PdfMarkDepth.Under }))
 {
     private static readonly PdfTextStyle Large = PdfTextStyle.CreateBuilder().OfSize(30).Build();
 
@@ -31,7 +31,7 @@ public sealed class PdfStampBuilderTests() : OptionsBuilderTests<PdfStamp, PdfSt
         FluentActions.Invoking(() => Defaults with { Pages = PdfPageSelection.Create() }).Should().Throw<ArgumentException>();
         FluentActions.Invoking(() => Defaults with { Pages = null! }).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => PdfStamp.CreateBuilder().OnPages()).Should().Throw<ArgumentException>();
-        FluentActions.Invoking(() => Defaults with { Layer = (PdfMarkLayer)2 }).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => Defaults with { Depth = (PdfMarkDepth)2 }).Should().Throw<ArgumentOutOfRangeException>();
         FluentActions.Invoking(() => PdfStamp.CreateBuilder().Line(" ")).Should().Throw<ArgumentException>();
         FluentActions.Invoking(() => PdfStamp.CreateBuilder().Line("COPY", null!)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => new PdfStampLine("COPY") { Style = null! }).Should().Throw<ArgumentNullException>();
@@ -44,7 +44,7 @@ public sealed class PdfStampBuilderTests() : OptionsBuilderTests<PdfStamp, PdfSt
         var same = PdfStamp.CreateBuilder().Line("COPY").Line("of the original").Under().Build();
         same.Should().Be(stamp);
         same.GetHashCode().Should().Be(stamp.GetHashCode());
-        (stamp with { Layer = PdfMarkLayer.Over }).Should().NotBe(stamp);
+        (stamp with { Depth = PdfMarkDepth.Over }).Should().NotBe(stamp);
         (stamp with { Pages = PdfPageSelection.Create(0) }).Should().NotBe(stamp);
         (stamp with { Elements = [stamp.Elements[0]] }).Should().NotBe(stamp);
         stamp.Equals(null).Should().BeFalse();

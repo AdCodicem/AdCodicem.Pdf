@@ -11,12 +11,12 @@ public closed record PdfMark
     }
 
     /// <summary>Gets whether the mark is drawn over what the page shows, the default, or under it.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfMarkLayer"/>'s.</exception>
-    public PdfMarkLayer Layer
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfMarkDepth"/>'s.</exception>
+    public PdfMarkDepth Depth
     {
         get;
         init => field = Enum.IsDefined(value)
             ? value
-            : throw new ArgumentOutOfRangeException(nameof(Layer), value, "The value is not a layer.");
+            : throw new ArgumentOutOfRangeException(nameof(Depth), value, "The value is not a depth.");
     }
 }

@@ -14,7 +14,7 @@ public sealed class PdfStampBuilder
 {
     private readonly List<PdfStampElement> _elements = [];
     private PdfPageSelection _pages = PdfPageSelection.EveryPage;
-    private PdfMarkLayer _layer;
+    private PdfMarkDepth _depth;
 
     internal PdfStampBuilder()
     {
@@ -23,7 +23,7 @@ public sealed class PdfStampBuilder
     internal PdfStampBuilder(PdfStamp stamp)
     {
         _elements.AddRange(stamp.Elements);
-        (_pages, _layer) = (stamp.Pages, stamp.Layer);
+        (_pages, _depth) = (stamp.Pages, stamp.Depth);
     }
 
     /// <summary>Adds a line of text under what the stamp holds, in <see cref="PdfTextStyle.Default"/>.</summary>
@@ -69,19 +69,19 @@ public sealed class PdfStampBuilder
         return this;
     }
 
-    /// <summary>Sets <see cref="PdfMark.Layer"/> to <see cref="PdfMarkLayer.Over"/>.</summary>
+    /// <summary>Sets <see cref="PdfMark.Depth"/> to <see cref="PdfMarkDepth.Over"/>.</summary>
     /// <returns>This builder, to chain another call.</returns>
     public PdfStampBuilder Over()
     {
-        _layer = PdfMarkLayer.Over;
+        _depth = PdfMarkDepth.Over;
         return this;
     }
 
-    /// <summary>Sets <see cref="PdfMark.Layer"/> to <see cref="PdfMarkLayer.Under"/>.</summary>
+    /// <summary>Sets <see cref="PdfMark.Depth"/> to <see cref="PdfMarkDepth.Under"/>.</summary>
     /// <returns>This builder, to chain another call.</returns>
     public PdfStampBuilder Under()
     {
-        _layer = PdfMarkLayer.Under;
+        _depth = PdfMarkDepth.Under;
         return this;
     }
 
@@ -89,6 +89,6 @@ public sealed class PdfStampBuilder
     /// <returns>The immutable record.</returns>
     /// <exception cref="InvalidOperationException">The stamp has nothing on it.</exception>
     public PdfStamp Build() => _elements.Count > 0
-        ? new PdfStamp(_elements) { Pages = _pages, Layer = _layer }
+        ? new PdfStamp(_elements) { Pages = _pages, Depth = _depth }
         : throw new InvalidOperationException("The stamp has nothing on it: give it a line of text at least (Line).");
 }

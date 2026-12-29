@@ -42,7 +42,7 @@ PdfSaveResult result = document.Save("volume-stamped.pdf");
 ```
 
 **A mark is a closed record**, `PdfMark`: `PdfStamp`, `PdfHeaderFooter`, `PdfExhibitStamp` and `PdfBatesNumbering`, each with its
-builder. The parent holds what all four have, the identifier, the layer and the opacity; a case holds the rest, so that a footer has
+builder. The parent holds what all four have, the identifier, the depth and the opacity; a case holds the rest, so that a footer has
 no corner to sit in and no angle.
 
 - **Every mark can be found, replaced and removed by its identifier**, later and from another process. Each kind has a default
