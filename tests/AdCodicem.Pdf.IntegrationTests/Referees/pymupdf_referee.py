@@ -12,6 +12,7 @@ Run inside the Python referee container (PythonRefereeContainer.cs); every answe
                        when a channel does by more than FAR, and none within a pixel of it in the other drawing matches it
     marks PATH WORD... for each page, its size as it is shown, where each word is on it and whether it reads level from left to
                        right, and what is painted magenta: boxes in points, from the top left corner of the page as it is shown
+    trace PATH...      for each document, the characters of each page but its spaces, in the order MuPDF draws them
 """
 
 import json
@@ -158,6 +159,14 @@ def magenta_of(page):
     return [min(columns) / 2, min(rows) / 2, (max(columns) + 1) / 2, (max(rows) + 1) / 2] if rows else None
 
 
+def trace_of(path):
+    with pymupdf.open(path) as document:
+        return [
+            "".join(chr(char[0]) for span in page.get_texttrace() for char in span["chars"] if not chr(char[0]).isspace())
+            for page in document
+        ]
+
+
 def main(arguments):
     command, paths = arguments[0], arguments[1:]
 
@@ -167,6 +176,8 @@ def main(arguments):
         answer = marks_of(paths[0], paths[1:])
     elif command == "layout":
         answer = [layout_of(path) for path in paths]
+    elif command == "trace":
+        answer = [trace_of(path) for path in paths]
     elif command == "flatten":
         answer = flatten(*paths)
     elif command == "compare":
