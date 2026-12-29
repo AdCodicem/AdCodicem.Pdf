@@ -39,7 +39,11 @@ internal sealed class StandardFontResource(StandardFontMetrics metrics)
     private bool IsUsed => _first <= _last;
 
     /// <summary>Writes the font and its descriptor.</summary>
-    public void Write(PdfWriter writer, PdfObjectId id, bool compressed)
+    /// <param name="writer">What writes the document.</param>
+    /// <param name="id">The number reserved for the font.</param>
+    /// <param name="compressed">Whether streams are compressed.</param>
+    /// <param name="grouped">Whether the other objects go in object streams.</param>
+    public void Write(PdfWriter writer, PdfObjectId id, bool compressed, bool grouped)
     {
         // The content sets the font even where no character is its own: it is written, with the width of a space.
         var (first, last) = IsUsed ? (_first, _last) : (' ', ' ');
@@ -72,8 +76,8 @@ internal sealed class StandardFontResource(StandardFontMetrics metrics)
 
         font.Set(PdfName.Get("Widths"), widths);
         font.Set(PdfName.Get("FontDescriptor"), PdfObjectCopier.Own(descriptor));
-        writer.WriteObject(id, font, BalancedPageTree.OwnNumbers.Instance, compressed);
-        writer.WriteObject(descriptor, Describe(), BalancedPageTree.OwnNumbers.Instance, compressed);
+        writer.WriteObject(id, font, BalancedPageTree.OwnNumbers.Instance, grouped);
+        writer.WriteObject(descriptor, Describe(), BalancedPageTree.OwnNumbers.Instance, grouped);
     }
 
     /// <summary>Reports what the document lost by the font.</summary>

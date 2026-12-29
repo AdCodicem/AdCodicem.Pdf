@@ -63,7 +63,7 @@ internal sealed class StandardText : SimpleText
     }
 
     /// <inheritdoc/>
-    public override void Prepare(GeneratedDocument document)
+    public override void Prepare(DrawingHost document)
     {
         // The standard font is never opened: there is nothing to refuse in it.
         for (var at = _fallsBack ? 0 : Position; at < Position;)
@@ -84,11 +84,11 @@ internal sealed class StandardText : SimpleText
     protected override bool IsWritable() => (!_fallsBack || FaceText.IsSpacingWritable(Style)) && ContentNumber.IsWritable(Style.HorizontalScale * BoxAdvance / Font.Metrics.WidthOf(Space, Font.Metrics.Encoding));
 
     /// <inheritdoc/>
-    protected override void Set(PdfContentWriter content, GeneratedDocument document, bool shared) =>
+    protected override void Set(PdfContentWriter content, DrawingHost document, bool shared) =>
         TextSettings.Set(content, document.ReferenceTo(Font), Style, shared, strokes: HasMissing || (_fallsBack && _faces!.IsBold));
 
     /// <inheritdoc/>
-    protected override void Draw(PdfContentWriter content, GeneratedDocument document, Line line, double x, double y)
+    protected override void Draw(PdfContentWriter content, DrawingHost document, Line line, double x, double y)
     {
         var open = false;
 

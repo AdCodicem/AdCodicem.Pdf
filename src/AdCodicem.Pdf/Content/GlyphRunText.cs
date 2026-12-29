@@ -78,7 +78,7 @@ internal sealed class GlyphRunText
     /// <param name="y">Its baseline.</param>
     /// <param name="style">How it looks.</param>
     /// <param name="shared">Whether something else may have set what the text does not say.</param>
-    public void Draw(PdfContentWriter content, GeneratedDocument document, EmbeddedFace face, PdfGlyphRun run, double x, double y, PdfTextStyle style, bool shared)
+    public void Draw(PdfContentWriter content, DrawingHost document, EmbeddedFace face, PdfGlyphRun run, double x, double y, PdfTextStyle style, bool shared)
     {
         if (style.Language is { } language)
         {

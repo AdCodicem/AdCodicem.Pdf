@@ -108,14 +108,14 @@ internal sealed class FaceText : SimpleText
     }
 
     /// <summary>Does for what starts at <paramref name="at"/> what <see cref="SimpleText.Prepare"/> does for the lines.</summary>
-    public void PrepareAt(GeneratedDocument document, int at)
+    public void PrepareAt(DrawingHost document, int at)
     {
         var item = ItemAt(at);
         Prepare(document.FaceOf(item.Font.Face), item);
     }
 
     /// <summary>Draws the characters from <paramref name="start"/> to <paramref name="end"/>, and leaves what it set as it was but for the font.</summary>
-    public void DrawPart(PdfContentWriter content, GeneratedDocument document, int start, int end, double x, double y)
+    public void DrawPart(PdfContentWriter content, DrawingHost document, int start, int end, double x, double y)
     {
         (_drawn, _face, _isBold) = (null, null, false);
         Draw(content, document, new Line(start, end, 0), x, y);
@@ -124,7 +124,7 @@ internal sealed class FaceText : SimpleText
 
     /// <inheritdoc/>
     /// <remarks>It opens each font the lines are drawn with, and asks it for each width, which is what may refuse one.</remarks>
-    public override void Prepare(GeneratedDocument document)
+    public override void Prepare(DrawingHost document)
     {
         var (last, face) = (default(RegisteredFont), default(EmbeddedFace));
 
@@ -170,7 +170,7 @@ internal sealed class FaceText : SimpleText
     }
 
     /// <inheritdoc/>
-    protected override void Set(PdfContentWriter content, GeneratedDocument document, bool shared)
+    protected override void Set(PdfContentWriter content, DrawingHost document, bool shared)
     {
         var strokes = HasMissing;
         var first = default(RegisteredFont);
@@ -192,7 +192,7 @@ internal sealed class FaceText : SimpleText
     }
 
     /// <inheritdoc/>
-    protected override void Draw(PdfContentWriter content, GeneratedDocument document, Line line, double x, double y)
+    protected override void Draw(PdfContentWriter content, DrawingHost document, Line line, double x, double y)
     {
         var open = default(RegisteredFont);
 
@@ -314,13 +314,13 @@ internal sealed class FaceText : SimpleText
         }
     }
 
-    private static void End(PdfContentWriter content, GeneratedDocument document)
+    private static void End(PdfContentWriter content, DrawingHost document)
     {
         document.Glyphs.End();
         content.EndText();
     }
 
-    private void Begin(PdfContentWriter content, GeneratedDocument document, EmbeddedFace face, RegisteredFont font, double x, double y)
+    private void Begin(PdfContentWriter content, DrawingHost document, EmbeddedFace face, RegisteredFont font, double x, double y)
     {
         content.BeginText();
 
@@ -348,7 +348,7 @@ internal sealed class FaceText : SimpleText
     }
 
     /// <summary>Sets the font, and what draws it bolder where it has to be, if they are not.</summary>
-    private void Use(PdfContentWriter content, GeneratedDocument document, RegisteredFont font)
+    private void Use(PdfContentWriter content, DrawingHost document, RegisteredFont font)
     {
         var face = document.FaceOf(font.Face);
 
@@ -390,7 +390,7 @@ internal sealed class FaceText : SimpleText
     /// Draws a box for characters no face has, and says what they are: a space as wide as the box, where an extractor finds them, since it
     /// finds none where a path alone is drawn.
     /// </summary>
-    private void DrawBox(PdfContentWriter content, GeneratedDocument document, EmbeddedFace face, Item item, ReadOnlySpan<char> characters, double x, double y)
+    private void DrawBox(PdfContentWriter content, DrawingHost document, EmbeddedFace face, Item item, ReadOnlySpan<char> characters, double x, double y)
     {
         face.Missing.AddLacking(Text.Span.Slice(item.Start, item.Length), item.Font.Face.Coverage);
         BeginActualText(content, characters);
