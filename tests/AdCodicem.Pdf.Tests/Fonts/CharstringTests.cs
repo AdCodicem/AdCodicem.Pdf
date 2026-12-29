@@ -337,13 +337,19 @@ public class CharstringTests
         var use = new CffSubroutineUse(font);
         _ = charstrings.Run(40, use);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var glyph = 0; glyph < 500; glyph++)
-        {
-            _ = charstrings.Run(glyph, use);
-        }
+        var allocated = Allocations.Least(
+            () =>
+            {
+                for (var glyph = 0; glyph < 500; glyph++)
+                {
+                    _ = charstrings.Run(glyph, use);
+                }
 
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+                return 0;
+            },
+            out _);
+
+        allocated.Should().Be(0);
     }
 
     private static CffFont Read(CffFile file) => CffFont.Read(file.ToArray())!;
