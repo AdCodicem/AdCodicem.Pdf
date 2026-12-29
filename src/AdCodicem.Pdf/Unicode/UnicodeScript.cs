@@ -26,6 +26,12 @@ internal static class UnicodeScript
     /// <summary>Korean's, whose letters make syllables: a font has these whole, or its letters are written apart.</summary>
     public static int Hangul { get; } = NumberOf("Hang");
 
+    /// <summary>Thai's.</summary>
+    public static int Thai { get; } = NumberOf("Thai");
+
+    /// <summary>Lao's.</summary>
+    public static int Lao { get; } = NumberOf("Laoo");
+
     /// <summary>Gets how many scripts have a number.</summary>
     public static int Count => UnicodeScriptData.Codes.Length / 4;
 

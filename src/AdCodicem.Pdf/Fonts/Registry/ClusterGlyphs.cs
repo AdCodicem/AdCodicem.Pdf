@@ -53,16 +53,31 @@ internal static class ClusterGlyphs
                     break;
                 }
 
-                width += Take(glyph, measures.WidthOf(glyph), start);
+                width += TakeOne(codePoint, glyph, isOnLetter: width > 0, start);
             }
 
             foreach (var part in parts)
             {
                 var glyph = measures.GlyphOf(part, 0);
-                width += Take(glyph, measures.WidthOf(glyph), start);
+                width += TakeOne(part, glyph, isOnLetter: width > 0, start);
             }
 
             return width;
+        }
+
+        // A mark a font gives a cell of its own is drawn back over its letter's, or halfway back for a tie, whose other letter follows. It
+        // takes no room, as one the font gives no width.
+        int TakeOne(int codePoint, int glyph, bool isOnLetter, int start)
+        {
+            var width = measures.WidthOf(glyph);
+
+            if (width == 0 || !isOnLetter || !UnicodeComposition.IsOnLetter(codePoint))
+            {
+                return Take(glyph, width, start);
+            }
+
+            glyphs?.Add(new PdfGlyph(glyph, start, 0, OffsetX: UnicodeComposition.IsTie(codePoint) ? -(width / 2) : -width));
+            return 0;
         }
 
         // What a layout adds up is what the font declares, whole numbers, and a white space drawn for another is made one too.

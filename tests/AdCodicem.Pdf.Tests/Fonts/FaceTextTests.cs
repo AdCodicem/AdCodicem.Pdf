@@ -641,7 +641,7 @@ public class FaceTextTests
         var registry = RegistryOf(("Latin", "x\u0308\u0301"));
 
         Draw(registry, page => page.DrawText("x\u0344", 0, 0, Latin)).Shown.Should().ContainSingle().Which.Codes.Should().HaveCount(3);
-        registry.Measure("x\u0344", Latin with { Size = 1000 }).Should().Be(501 + 502 + 503);
+        registry.Measure("x\u0344", Latin with { Size = 1000 }).Should().Be(501);
     }
 
     [Fact]
@@ -701,10 +701,72 @@ public class FaceTextTests
     }
 
     [Theory]
+    [InlineData("a\u0301", 0, 600)]
+    [InlineData("a\u0301", -600, 0)]
+    [InlineData("a\u20DD", 0, 600)]
+    [InlineData("\u0E01\u0E34", 0, 600)]
+    [InlineData("\u0E81\u0EB4", 0, 600)]
+    [InlineData("a\u0345", 0, 700)]
+    [InlineData("a\u0315", 0, 700)]
+    [InlineData("\u3042\u3099", 0, 700)]
+    [InlineData("a\u0361", 0, 350)]
+    [InlineData("a\u035C", 0, 350)]
+    public void An_accent_with_a_width_goes_over_its_letter_and_takes_no_room(string text, int left, int moved)
+    {
+        // The letter is 0 to 400 wide of the 600 it takes, and so is its accent, of the 700 it does.
+        var shown = Marked(text, [600, 700, 500], [0, left, 0], "b");
+
+        shown.Text.Should().Be(text + "b");
+        shown.Moves.Should().Equal(moved is 0 or 700 ? [700] : [moved, 700 - moved]);
+        shown.End.Should().BeApproximately(11, 0.0001);
+        MarkedRegistry(text + "b", [600, 700, 500], [0, left, 0]).Measure(text + "b", Latin).Should().BeApproximately(11, 0.0001);
+    }
+
+    [Theory]
+    [InlineData(-600, new double[] { 1400 })]
+    [InlineData(-201, new double[] { 1400 })]
+    [InlineData(-200, new double[] { 700, 700 })]
+    [InlineData(0, new double[] { 700, 700 })]
+    public void A_mark_a_font_draws_back_over_its_letter_is_not_taken_back_again(int left, double[] moves)
+    {
+        // The vowel of a Lao word, whose tone is of a class that has no accent of the letter centered.
+        var shown = Marked("\u0E99\u0EB1\u0EC9", [600, 700, 700], [0, left, 0], "b");
+
+        shown.Text.Should().Be("\u0E99\u0EB1\u0EC9b");
+        shown.Moves.Should().Equal(moves);
+    }
+
+    [Theory]
+    [InlineData("\u0A95\u0ABE")]
+    [InlineData("\u0D15\u0D41")]
+    [InlineData("\u0C95\u0CCD")]
+    public void A_sign_the_fonts_of_its_script_draw_after_the_letter_keeps_its_place_and_its_width(string text)
+    {
+        var shown = Marked(text, [600, 700, 500], [0, 0, 0], "b");
+
+        shown.Text.Should().Be(text + "b");
+        shown.Moves.Should().BeEmpty();
+        shown.End.Should().BeApproximately(18, 0.0001);
+    }
+
+    [Theory]
+    [InlineData("\u0301", 7)]
+    [InlineData("\u0345", 7)]
+    [InlineData("\u0302\u0301", 7)]
+    public void An_accent_with_no_letter_before_it_is_drawn_where_it_stands(string text, double end)
+    {
+        var shown = Marked(text, [.. text.Select(_ => 700)], [.. text.Select(_ => 0)]);
+
+        shown.Text.Should().Be(text);
+        shown.End.Should().BeApproximately(end, 0.0001);
+        shown.Moves.Should().Equal(text.Length == 1 ? [] : [700]);
+    }
+
+    [Theory]
     [InlineData(0, 300)]
-    [InlineData(-300, 0)]
-    public void An_accent_goes_over_the_last_letter_with_a_width_before_it(int left, int moved) =>
-        Marked("a\u0316\u0301", [600, 300, 0], [0, 0, left]).Moves.Should().Equal(moved == 0 ? [] : [moved]);
+    [InlineData(-600, -300)]
+    public void Each_accent_goes_over_the_letter_whether_or_not_the_one_before_has_a_width(int left, int moved) =>
+        Marked("a\u0316\u0301", [600, 300, 0], [0, 0, left]).Moves.Should().Equal(600, moved);
 
     [Fact]
     public void A_space_with_an_accent_is_no_place_to_break_a_line()
@@ -739,7 +801,14 @@ public class FaceTextTests
         GeneratedText.Content(file).Count(line => line.EndsWith(" Tj", StringComparison.Ordinal) || line.EndsWith(" TJ", StringComparison.Ordinal)).Should().Be(4);
     }
 
-    private static ShownText Marked(string text, int[] advances, int[] lefts)
+    /// <summary>Draws a text, and what follows it, in a font whose glyphs are 400 wide and stand where they are told.</summary>
+    private static ShownText Marked(string text, int[] advances, int[] lefts, string after = "")
+    {
+        var (file, _) = GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4).DrawText(text + after, 0, 700, Latin), fonts: MarkedRegistry(text + after, advances, lefts));
+        return ShownText.Of(file).Should().ContainSingle().Subject;
+    }
+
+    private static PdfFontRegistry MarkedRegistry(string text, int[] advances, int[] lefts)
     {
         var font = FontFile.Font(false, [FontFile.Simple(0, 0, 400, 100), .. lefts.Select(left => FontFile.Simple(left, 0, left + 400, 100))])
             .With("head", FontFile.Head(1000))
@@ -747,8 +816,7 @@ public class FaceTextTests
             .With("hmtx", FontFile.Words([500, 0, .. advances.SelectMany((advance, i) => (int[])[advance, lefts[i]])]))
             .With("name", FontFile.Name((3, 1, 0x409, 1, "Latin")))
             .With("cmap", FontFile.Cmap((3, 10, FaceFile.Characters(text))));
-        var (file, _) = GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4).DrawText(text, 0, 700, Latin), fonts: new PdfFontRegistry(options => options.AddFont(font.ToArray())));
-        return ShownText.Of(file).Should().ContainSingle().Subject;
+        return new PdfFontRegistry(options => options.AddFont(font.ToArray()));
     }
 
     [Fact]
@@ -784,17 +852,17 @@ public class FaceTextTests
     }
 
     [Fact]
-    public void The_place_of_what_follows_many_wide_accents_is_right()
+    public void The_place_of_what_follows_many_wide_signs_is_right()
     {
         var wide = FontFile.Font(false, [], [], [])
             .With("head", FontFile.Head(16))
             .With("hhea", FontFile.Hhea(3))
             .With("hmtx", FontFile.Words(16, 0, 16, 0, 65535, 0))
             .With("name", FontFile.Name((3, 1, 0x409, 1, "Latin")))
-            .With("cmap", FontFile.Cmap((3, 10, FaceFile.Characters("a\u0327"))));
+            .With("cmap", FontFile.Cmap((3, 10, FaceFile.Characters("a\u0903"))));
         var registry = new PdfFontRegistry(options => options.AddFont(wide.ToArray()));
 
-        registry.Measure("a" + new string('\u0327', 600), Latin with { Size = 1 }).Should().BeGreaterThan(600 * 4095d);
+        registry.Measure("a" + new string('\u0903', 600), Latin with { Size = 1 }).Should().BeGreaterThan(600 * 4095d);
     }
 
     /// <summary>A long text, in the timing collection: a test beside it would count in its time.</summary>

@@ -33,4 +33,9 @@
     <Using Include="AdCodicem.Pdf.TestSupport" />
   </ItemGroup>
 
+  <!-- The fonts the unit tests build byte by byte, for what no font we may commit has. -->
+  <ItemGroup>
+    <Compile Include="../AdCodicem.Pdf.Tests/Fonts/FontFile.cs;../AdCodicem.Pdf.Tests/Fonts/FaceFile.cs" LinkBase="Fonts" />
+  </ItemGroup>
+
 </Project>
