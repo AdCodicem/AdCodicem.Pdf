@@ -400,6 +400,12 @@ rebuilds alone:
 - `documents/scan/qpdf-scan-batch-blank-separators.pdf` holds three scanned documents with a blank page after the first,
   without content, and after the second, whose content paints nothing.
 
+**The acceptance text of M08**, by three producers, which `build_corpus.py --typography` rebuilds alone, with the fonts of
+`tests/fonts` and no other: `chromium-`, `libreoffice-` and `weasyprint-typography-fr.pdf`, under `documents/report/`, from the one
+source `typography-fr.html`. `CorpusTextTests` holds what is extracted from each to the lines our own document is held to. Of the same
+two fonts with CFF outlines, Chromium makes Type 3, LibreOffice Type 1, and WeasyPrint alone keeps their outlines, in subsets embedded as `/OpenType`.
+WeasyPrint's packages are pinned in `build/requirements-weasyprint.txt`, apart from what the referees need.
+
 ## Use-case categories
 
 The corpus is organized by what the document *is*, not by which feature it exercises, so that coverage

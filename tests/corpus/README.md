@@ -32,8 +32,9 @@ and a suite that shifts underneath you is worse than no suite. Regenerate delibe
 and say in the commit message why the corpus changed.
 
 ```bash
-pip install -r tests/corpus/build/requirements.txt
+pip install -r tests/corpus/build/requirements.txt -r tests/corpus/build/requirements-weasyprint.txt
 apt-get install -y --no-install-recommends qpdf libtiff-tools   # a referee, and the writer of the TIFF files
+apt-get install -y --no-install-recommends libpangoft2-1.0-0    # what WeasyPrint sets text with
 python3 tests/corpus/build/build_corpus.py
 ```
 
@@ -73,6 +74,9 @@ old file behind, to delete by hand; its entry goes once the file is gone.
 
 **Rebuilding the linked pieces, the portfolio and the scan batch only** — `python3 tests/corpus/build/build_corpus.py
 --pieces` — needs Chromium, LibreOffice, qpdf and the packages of `requirements.txt`, and replaces their six entries.
+
+**Rebuilding the acceptance text of M08 only** — `python3 tests/corpus/build/build_corpus.py --typography` — needs Chromium,
+LibreOffice, qpdf, Pango and the packages of both requirements files, and replaces its three entries.
 
 **Rebuilding the image files only** — `python3 tests/corpus/build/build_corpus.py --images` — writes the files of
 `corpus_images.py` under `documents/scan/` again, with libtiff's `tiffcp` (Debian's `libtiff-tools`) and the packages of

@@ -8,6 +8,7 @@ and record the producer versions it prints in the manifest.
 Producers used:
   * Chromium (Skia PDF backend)  - classic cross-reference tables, Type0 subsets, internal links
   * LibreOffice                  - classic cross-reference tables, a different font pipeline, PDF/A export
+  * WeasyPrint                   - CFF outlines kept, in subsets embedded as OpenType (M08)
   * ReportLab                    - a third writer, plus AcroForms and image-only pages
   * qpdf via pikepdf             - encryption, linearization, object-stream rewrites, attachments
   * Pillow, OpenJPEG and libtiff - image files: JPEG, PNG, TIFF and JPEG 2000 (M07, corpus_images.py)
@@ -45,6 +46,9 @@ by git - and which the tests use when they are present.
     python3 build_corpus.py --pieces           rebuild only the pieces that link to one another, the portfolio and the
                                                scan batch with blank separators (M07): needs Chromium, LibreOffice,
                                                qpdf and requirements.txt
+    python3 build_corpus.py --typography       rebuild only the acceptance text of M08 through three producers, with the
+                                               test fonts and no other: needs Chromium, LibreOffice, qpdf,
+                                               requirements.txt and requirements-weasyprint.txt
     python3 build_corpus.py --images           rebuild only the image files (M07, corpus_images.py), from our own
                                                drawing and a committed scan, and record what Pillow reads in every
                                                committed image: needs libtiff's tiffcp and requirements.txt
@@ -2493,6 +2497,83 @@ def refresh_pieces() -> int:
     return 0
 
 
+# M08's acceptance text, which GeneratedSample draws, by three producers, with the test fonts it needs.
+TYPOGRAPHY_FILES = tuple(f"documents/report/{producer}-typography-fr.pdf" for producer in ("chromium", "libreoffice", "weasyprint"))
+TYPOGRAPHY_FONTS = ("NotoSans-Regular.ttf", "NotoSansCJKjp-Sample.otf", "STIX-Regular.otf")
+
+
+@contextlib.contextmanager
+def only_test_fonts(names: tuple[str, ...]):
+    """Makes the fonts of tests/fonts so named the only ones a producer finds, so that no machine's own is embedded."""
+    before = os.environ.get("FONTCONFIG_FILE")
+    with tempfile.TemporaryDirectory() as folder:
+        fonts = Path(folder) / "fonts"
+        fonts.mkdir()
+        for name in names:
+            shutil.copyfile(ROOT.parent / "fonts" / name, fonts / name)
+        configuration = Path(folder) / "fonts.conf"
+        configuration.write_text(
+            '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd">'
+            f"<fontconfig><dir>{fonts}</dir><cachedir>{folder}/cache</cachedir></fontconfig>", encoding="utf-8")
+        os.environ["FONTCONFIG_FILE"] = str(configuration)
+        try:
+            yield
+        finally:
+            if before is None:
+                del os.environ["FONTCONFIG_FILE"]
+            else:
+                os.environ["FONTCONFIG_FILE"] = before
+
+
+def weasyprint_version() -> str:
+    """WeasyPrint's version, which it gives only where Pango is found too."""
+    try:
+        return run([sys.executable, "-m", "weasyprint", "--version"]).stdout.strip().replace(" version", "")
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError("WeasyPrint and Pango are required to build the corpus (tests/corpus/README.md)") from error
+
+
+def build_typography_documents(versions: dict[str, str]) -> list[dict]:
+    """Writes M08's acceptance text through three producers, and returns their manifest entries."""
+    versions["weasyprint"] = weasyprint_version()
+    source = SOURCES / "typography-fr.html"
+    chromium, libreoffice, weasyprint = (ROOT / file for file in TYPOGRAPHY_FILES)
+    with only_test_fonts(TYPOGRAPHY_FONTS):
+        build_with_chromium(source, chromium)
+        build_with_libreoffice(source, libreoffice)
+        run([sys.executable, "-m", "weasyprint", str(source), str(weasyprint)])
+
+    def entry(path: Path, title: str, producer: str, *features: str) -> dict:
+        return make_entry(path, title=title, useCase="report", producer=producer, origin="generated",
+                          license="MIT (our own source)",
+                          table=True, features=["tounicode-surrogate-pairs", "ligatures", "cjk", *features],
+                          expect={"pages": page_count(path), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
+                                  "textContains": ["Pièce n° 2", "Жуков", "東京都渋谷区", "office, fluide, affiche"]})
+
+    text = "accented French with ligatures, Cyrillic, Japanese and characters past the first plane"
+    return [
+        entry(chromium, f"M08's acceptance text: {text}, its CFF fonts turned into Type 3",
+              # The version that wrote this file: a partial rebuild leaves the other documents to the one in `producers`.
+              run([chromium_path(), "--version"]).stdout.strip(), "type0-subset", "type3-font"),
+        entry(libreoffice, f"The same text through LibreOffice: {text}, its CFF fonts turned into Type 1",
+              run(["soffice", "--version"]).stdout.strip().splitlines()[0], "type1-and-truetype"),
+        entry(weasyprint, f"The same text through WeasyPrint: {text}, its CFF fonts embedded as OpenType",
+              versions["weasyprint"], "type0-subset", "opentype-cff-font"),
+    ]
+
+
+def refresh_typography() -> int:
+    """
+    Rebuilds M08's acceptance text through its three producers alone (`--typography`), and replaces their entries where the
+    manifest holds them: nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    versions = dict(manifest.get("producers", {}))
+    write_manifest(versions, replace_entries(
+        manifest["documents"], build_typography_documents(versions), lambda entry: is_ours(entry) and entry["file"] in TYPOGRAPHY_FILES))
+    return 0
+
+
 def refresh_links() -> int:
     """
     Rebuilds the exhibits list and its variant with a base URI alone (`--links`), and replaces their entries where the
@@ -2630,11 +2711,14 @@ def main() -> int:
         return refresh_metadata()
     if "--pieces" in sys.argv[1:]:
         return refresh_pieces()
+    if "--typography" in sys.argv[1:]:
+        return refresh_typography()
     if "--images" in sys.argv[1:]:
         return refresh_images()
 
     if not shutil.which("tiffcp"):
         raise RuntimeError("libtiff's tiffcp is required to build the corpus")
+    weasyprint_version()
 
     manifest = read_manifest()
     kept = [entry for entry in manifest["documents"] if not is_ours(entry)]
@@ -2795,6 +2879,7 @@ def main() -> int:
     entries.append(build_metadata_document(versions))
     entries.extend(build_image_files(versions))
     entries.extend(build_piece_documents(versions))
+    entries.extend(build_typography_documents(versions))
 
     # Every other document comes last, untouched but for the referee's verdict: it cannot be regenerated,
     # only attributed.
