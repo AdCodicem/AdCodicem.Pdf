@@ -33,7 +33,7 @@ took more than one save and one restore ([Stamp report codes](../reference/stamp
 
 There is one thing this cannot mend. Where the compressed data of a page is damaged, viewers draw what comes before the
 damage and stop: poppler, MuPDF and PDFium all do. What follows is not shown, whether it is the rest of the page or a mark
-over it. The page is reported, and a mark put under the page is not concerned: it is drawn first.
+over it. So there, and there only, a mark asked over the page is put under it, where it is drawn first, and the page is reported.
 
 ## Where the reader sees it
 

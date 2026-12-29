@@ -50,6 +50,11 @@ no corner to sit in and no angle.
 - **Two marks put on one page before a save under one identifier are refused**: a watermark and a logo, both left with the default,
   would otherwise replace each other in silence. The message names `KnownAs`.
 - **What a caller draws on one page through `Draw`** is no mark: it has no identifier, and is not found again.
+- **A mark asked over a page goes under it where the page's content is damaged**, settled by the maintainer on 2026-12-29, and is reported
+  (`stamp.placed-under`, once a page): viewers stop at the damage, and show nothing drawn after it. Damaged means a stream that holds
+  what its filter does not decode, or whose checksum disagrees with its data; not content that only leaves something open, which the wrapper closes, nor
+  content that ends early or that a limit cuts, which keeps the mark over it (`stamp.content-unverified`). Over the 17 such pages of the
+  corpus, a mark is shown on 0 by poppler, 3 by MuPDF and 6 by PDFium; under them, all three show it. What `Draw` draws follows the same rule.
 
 **A text with fields is checked when the mark is built.** `"Page {page} / {pages}"` is a `PdfStampText`; an unknown field, or one
 that this kind of mark cannot fill, is refused there, never at the save. A brace is written twice, `{{`.
@@ -175,6 +180,13 @@ What placing the marks added, names and defaults settled by the maintainer on 20
 | `PdfFrameCorners`, `PdfFrameLines` | `Squared`, `Rounded`; `One`, `Two` | `Squared`, `One` |
 | `PdfMarkBuilder<>`, `PdfPlacedMarkBuilder<>` | What the builder of every mark has, and of every mark with a place | |
 | `PdfTrueStampSize`, `PdfFittedStampSize`, `PdfWideStampSize`, `PdfHighStampSize` | The four sizes of a page or an image; the third has `Width`, the fourth `Height` | `PdfTrueStampSize` |
+
+What headers and footers added, kept consistent with the stamp's, settled by the maintainer on 2026-12-29:
+
+| Type | Holds | Default |
+|---|---|---|
+| `PdfHeaderFooterSlots`, `PdfHeaderFooterSlotsBuilder` | `Left`, `Center`, `Right`, each a text or none; `Empty`, `IsEmpty` | Nothing said |
+| `PdfHeaderFooter` | `Header`, `Footer`, `Style`, `SideMargin`, `EdgeMargin`, `SkipFirstPage`, `Pages` | 24 points for both margins |
 
 A stamp larger than the room its place leaves is scaled down to it, whatever the size asked for the pages and images in it. `Watermark` is one line of 144 points, gray at 0.5, turned by 45
 degrees, at an opacity of 0.3, in the center.
