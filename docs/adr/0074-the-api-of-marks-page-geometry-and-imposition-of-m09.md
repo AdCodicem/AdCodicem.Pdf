@@ -4,8 +4,8 @@ Date: 2026-12-29
 
 ## Status
 
-Proposed on 2026-12-29. The maintainer settled the shape and most names through the questions put when M09 opened; what this
-record adds to them is listed under *Added here*. To be implemented by M09's slices. Builds on
+Accepted on 2026-12-29 by the maintainer: the shape and most names through the questions put when M09 opened, and what this
+record adds to them, listed under *Added here*, once its text was read. To be implemented by M09's slices. Builds on
 [ADR 63](0063-an-assembly-is-a-plan-of-parts-behind-a-service.md) (page edits wait for the save),
 [ADR 64](0064-every-service-is-an-interface-and-an-implementation.md) (services),
 [ADR 65](0065-a-value-with-a-rule-of-its-own-is-a-value-object.md) (value objects),

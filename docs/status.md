@@ -8,9 +8,13 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: M09 — Content on existing documents (`docs/milestones/M09.md`), next by the roadmap's order, not
-  started: its slices open as issues when it starts, with the questions its public API asks, beside what is filed under it, the
-  `help wanted` [#66], [#70] and [#88] that moved to it with M08's closing among them.
+- **Current milestone**: **M09 — Content on existing documents** (`docs/milestones/M09.md`), opened on 2026-12-29. The
+  maintainer settled its public API that day (ADR 74): marks put in a document's change set by `IPdfStamper` and written by its
+  save, a set numbered one document at a time, page geometry on `document.Pages` and `Pages.Only(…)`, imposition as a service,
+  five value objects and seven closed types. Its slices are the issues labeled `slice` under the
+  [M09 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/10); they run in parallel sessions. No code yet.
+- **Beside it**: a dedicated session reviews what M08 built for unions and closed types ADR 70 asks for and that were not made
+  (the maintainer's request, 2026-12-29).
 - **Last milestone closed**: **M08 — Fonts, text and content streams** (`docs/milestones/M08.md`), on 2026-12-29: its exit criteria
   ticked, the remote rows on `Remote corpus` run 280, green on the closing group's branch at `0ea1ba0d`, with all 251 remote documents,
   and every issue filed under the [M08 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/9) closed. It opened on
