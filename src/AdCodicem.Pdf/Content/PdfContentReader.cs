@@ -35,6 +35,10 @@ internal ref struct PdfContentReader
     /// </remarks>
     internal const int MaxOperands = 256;
 
+    /// <summary>Made once: hostile content drops operands by the million, and only the first is reported.</summary>
+    private static readonly string OperandsDropped =
+        string.Create(CultureInfo.InvariantCulture, $"An operator is given more than {MaxOperands} operands, where none takes more than 33: those past them are dropped");
+
     /// <summary>
     /// How much white space may lie between the data of an inline image whose length is known and its <c>EI</c>.
     /// </summary>
@@ -588,7 +592,7 @@ internal ref struct PdfContentReader
         Report(
             Reports.OperandsDropped,
             PdfDiagnosticCode.ContentOperandsDropped,
-            string.Create(CultureInfo.InvariantCulture, $"An operator is given more than {MaxOperands} operands, where none takes more than 33: those past them are dropped"),
+            OperandsDropped,
             operand.Start);
     }
 

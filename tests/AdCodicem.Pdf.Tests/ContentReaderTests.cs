@@ -360,6 +360,27 @@ public class ContentReaderTests
     }
 
     [Fact]
+    public void Operands_dropped_by_the_thousand_cost_one_report()
+    {
+        var content = Encoding.Latin1.GetBytes(new string('/', 100_000));
+
+        Allocations.Least(
+            () =>
+            {
+                var diagnostics = new PdfDiagnostics();
+                using var reader = new PdfContentReader(content, diagnostics);
+
+                while (reader.Read())
+                {
+                }
+
+                return diagnostics.Count(entry => entry.Code == PdfDiagnosticCode.ContentOperandsDropped);
+            },
+            out var reports).Should().BeLessThan(16 * 1024);
+        reports.Should().Be(1);
+    }
+
+    [Fact]
     public void Any_bytes_are_read_to_their_end_and_every_read_advances()
     {
         var pieces = Gen.Elements(
