@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-impose-1.json",
+  "title": "adpdf impose --json, version 1",
+  "description": "What 'adpdf impose --json' writes: the layout, the sheets with what each cell holds, and the PdfOperationReport of the write. Lengths are in points. Nothing in it depends on the time, the machine or the files' paths. Members may be added within version 1, none removed or given another meaning, so a reader ignores what it does not know.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "layout",
+    "pages",
+    "sheets",
+    "bytesWritten",
+    "report",
+    "diagnostics",
+    "suppressedDiagnostics"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-impose-1.json"
+    },
+    "layout": {
+      "description": "PdfImpositionOptions.Layout.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "columns",
+            "rows",
+            "order"
+          ],
+          "properties": {
+            "kind": {
+              "const": "grid"
+            },
+            "columns": {
+              "description": "PdfGridLayout.Columns.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "rows": {
+              "description": "PdfGridLayout.Rows.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "order": {
+              "description": "PdfGridLayout.Order.",
+              "enum": [
+                "across",
+                "down"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "booklet"
+            }
+          }
+        }
+      ]
+    },
+    "pages": {
+      "description": "How many pages the document read has.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "sheets": {
+      "description": "IPdfImpositionPlan.Sheets: each one page of the document written.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "width",
+          "height",
+          "cells"
+        ],
+        "properties": {
+          "width": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "height": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "cells": {
+            "description": "PdfImposedSheet.Cells, those left blank included: a blank one has its area alone.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "area"
+              ],
+              "properties": {
+                "area": {
+                  "$ref": "#/$defs/rectangle"
+                },
+                "pageIndex": {
+                  "description": "PdfImposedPage.Page: the page the cell holds, counted from 0 in the document read.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "bounds": {
+                  "$ref": "#/$defs/rectangle",
+                  "description": "PdfImposedPage.Bounds: where the page's visible area lies on the sheet."
+                },
+                "scale": {
+                  "description": "PdfImposedPage.Scale: by how much the page is scaled.",
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "turned": {
+                  "description": "PdfImposedPage.Turned: whether the page is turned a quarter counterclockwise.",
+                  "type": "boolean"
+                }
+              },
+              "dependentRequired": {
+                "pageIndex": [
+                  "bounds",
+                  "scale",
+                  "turned"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "bytesWritten": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "report": {
+      "description": "The PdfOperationReport's entries, in their order: what the write changed or left behind beyond what was asked of it.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "description": "A code of PdfOperationCode: a family, such as geometry or assembly, a period and a kebab-case name.",
+            "type": "string",
+            "pattern": "^[a-z]+\\.[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "part": {
+            "description": "0: the document read is the one part.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "pageIndex": {
+            "description": "The page the entry concerns, counted from 0 in the document read.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "object": {
+            "$ref": "#/$defs/objectId"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "description": "PdfOperationReport.Diagnostics, in their order: what reading the parts raised, each with the part it was read from, then what the write raised, with none.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "information",
+              "repair",
+              "warning",
+              "conformanceLoss"
+            ]
+          },
+          "code": {
+            "description": "A code of PdfDiagnosticCode.",
+            "type": "string",
+            "minLength": 1
+          },
+          "part": {
+            "description": "The part whose reading raised it, counted from 0 in the order given; absent for what the write raised.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "position": {
+            "description": "The byte offset in the part's file, or in the file written, the diagnostic concerns.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "suppressedDiagnostics": {
+      "description": "PdfOperationReport.SuppressedCount: the diagnostics raised past what a record keeps, counted and not listed.",
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "$defs": {
+    "objectId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "generation"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "rectangle": {
+      "description": "Left, bottom, right, top, from the lower-left corner of the sheet.",
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "number"
+      }
+    }
+  }
+}

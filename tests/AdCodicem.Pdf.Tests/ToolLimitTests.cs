@@ -61,6 +61,8 @@ public class ToolLimitTests
     [InlineData("merge")]
     [InlineData("attachments")]
     [InlineData("collate")]
+    [InlineData("normalize")]
+    [InlineData("impose")]
     [InlineData("images")]
     [InlineData("outline")]
     [InlineData("split")]
