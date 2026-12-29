@@ -14,6 +14,10 @@ namespace AdCodicem.Pdf.Documents;
 /// (<see cref="PdfOperationCode.ImposedAnnotationsDropped"/>), and its logical structure, a stamp being no part of what a
 /// document says. Its layers come with it, shown or hidden as its document has them. A page with no content draws nothing.
 /// </para>
+/// <para>
+/// No signature comes with a page of a signed document, nor what a signature shows on it, which is an annotation: the page is drawn, not
+/// copied as a document. <see cref="PdfSaveOptions.Signatures"/> is about the document stamped, and refuses no page for the signatures of its own.
+/// </para>
 /// <para>Two are equal where they name the same open document, page and size.</para>
 /// </remarks>
 public sealed record PdfStampPage : PdfStampElement
