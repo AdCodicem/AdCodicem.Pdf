@@ -48,8 +48,18 @@ internal sealed class PageEditWriter : IDisposable
     private readonly MarkForms _forms;
     private readonly MarkFields _fields;
 
+    /// <summary>What judges what the callers draw by what the document claims, for each policy; null where it claims nothing.</summary>
+    private readonly ClaimJudge? _refusing;
+    private readonly ClaimJudge? _removing;
+
+    /// <summary>What judges under a policy that takes claims out where the save cannot: it refuses.</summary>
+    private readonly ClaimJudge? _held;
+
+    /// <summary>How the fonts of the marks are embedded, for what the document claims.</summary>
+    private readonly PdfGenerationOptions _embedding;
+
     private PageEditWriter(
-        PdfDocument document, PdfWriter writer, IPdfReferenceMap map, bool grouped, PdfDiagnostics diagnostics, Dictionary<int, int> indexes, PdfObjectId[] pages)
+        PdfDocument document, PdfWriter writer, IPdfReferenceMap map, bool grouped, int version, PdfDiagnostics diagnostics, Dictionary<int, int> indexes, PdfObjectId[] pages)
     {
         _document = document;
         _writer = writer;
@@ -62,20 +72,49 @@ internal sealed class PageEditWriter : IDisposable
         Pages = pages;
         _contents = new PageContentScan(document.Reader, diagnostics);
         _resources = new PageResources(writer, document.Reader, map, grouped);
-        _forms = new MarkForms(writer, map, grouped);
+        _forms = new MarkForms(writer, map, grouped, version);
         _fields = new MarkFields(document, _entries, _resources);
+
+        // A page whose geometry alone changed has nothing to judge.
+        var found = Array.Exists(pages, page => _edits[page.Number].Marks is not PageEdit.NoMark) ? document.Claims.Read() : DocumentClaims.Found.None;
+        _embedding = PdfGenerationOptions.Default with { Target = TargetOf(found.Claims) };
+
+        if (found.Any)
+        {
+            _refusing = new ClaimJudge(found, PdfConformancePolicy.RefuseConformanceLoss);
+
+            if (Draws(PdfConformancePolicy.RemoveBrokenClaims) && document.Claims.Late() is { } late)
+            {
+                (_removing, Late) = (new ClaimJudge(found, PdfConformancePolicy.RemoveBrokenClaims), late);
+            }
+
+            _held = new ClaimJudge(found, PdfConformancePolicy.RemoveBrokenClaims, isHeld: true);
+        }
     }
 
     /// <summary>Gets the pages added to, ordered by number.</summary>
     public PdfObjectId[] Pages { get; }
+
+    /// <summary>
+    /// Gets the document's metadata where what a caller draws may break its claim: the save writes it once the pages are written, by what
+    /// <see cref="Written"/> makes of it. Null where nothing may.
+    /// </summary>
+    public PdfObjectId? Late { get; }
+
+    /// <summary>Gets whether what the pages drew has the metadata written without a claim.</summary>
+    public bool ChangesLate => _removing?.HasBroken == true;
+
+    /// <summary>Whether object <paramref name="number"/> is written once the pages are (<see cref="Late"/>).</summary>
+    public bool IsLate(int number) => Late is { } late && late.Number == number;
 
     /// <summary>Gives what adds to the pages of <paramref name="document"/> in a save, or null where nothing does.</summary>
     /// <param name="document">The document saved, its index settled.</param>
     /// <param name="writer">What writes it.</param>
     /// <param name="map">What maps the references of the document's own objects.</param>
     /// <param name="grouped">Whether the objects that are no stream go in object streams.</param>
+    /// <param name="version">The version written, ten times its value.</param>
     /// <param name="diagnostics">The save's own.</param>
-    public static PageEditWriter? For(PdfDocument document, PdfWriter writer, IPdfReferenceMap map, bool grouped, PdfDiagnostics diagnostics)
+    public static PageEditWriter? For(PdfDocument document, PdfWriter writer, IPdfReferenceMap map, bool grouped, int version, PdfDiagnostics diagnostics)
     {
         if (document.Changes is not { PageEdits: { Count: > 0 } edits })
         {
@@ -98,7 +137,7 @@ internal sealed class PageEditWriter : IDisposable
         }
 
         pages.Sort(static (left, right) => left.Number.CompareTo(right.Number));
-        return new PageEditWriter(document, writer, map, grouped, diagnostics, indexes, [.. pages]);
+        return new PageEditWriter(document, writer, map, grouped, version, diagnostics, indexes, [.. pages]);
     }
 
     /// <summary>Whether the page whose object <paramref name="number"/> numbers is added to.</summary>
@@ -114,6 +153,14 @@ internal sealed class PageEditWriter : IDisposable
     /// </exception>
     public PdfObject Written(int number, PdfObject value)
     {
+        if (IsLate(number) && ChangesLate)
+        {
+            // The save asked for it to be parsed as it began, and wrote the pages since. The metadata it plans is the library's own.
+            var kept = _document.Claims.Without((PdfStream)value, _removing!) ?? throw new InvalidOperationException("The metadata no longer reads as it did when the save began.");
+            _entries.AddRange(_removing!.Entries(left: false));
+            return kept;
+        }
+
         if (!_indexes.TryGetValue(number, out var index) || value is not PdfDictionary dictionary)
         {
             return value;
@@ -267,14 +314,58 @@ internal sealed class PageEditWriter : IDisposable
             switch (put)
             {
                 case PageEdit.PlacedMark { Mark: var drawn } mark when drawn.Depth == depth:
-                    _forms.LayoutOf(drawn, mark.Forms, FontsOf(mark.Fonts)).Draw(page, _fields, new PdfContentWriter(_buffer, scope));
+                    _forms.LayoutOf(drawn, mark.Forms, FontsOf(mark.Fonts), JudgeOf(mark.Conformance)).Draw(page, _fields, new PdfContentWriter(_buffer, scope));
                     break;
                 case PageEdit.PlacedDrawing drawing when drawing.Depth == depth:
-                    MarkCanvas.Draw(drawing, page, FontsOf(drawing.Fonts), _buffer, scope);
+                    MarkCanvas.Draw(drawing, page, FontsOf(drawing.Fonts), _buffer, scope, JudgeOf(drawing.Conformance));
                     break;
             }
         }
     }
+
+    /// <summary>
+    /// Gives what judges what is drawn under <paramref name="policy"/>. One that would remove a claim refuses where the save could not, the
+    /// metadata having changed since the drawing was put on the page.
+    /// </summary>
+    private ClaimJudge? JudgeOf(PdfConformancePolicy policy) => policy == PdfConformancePolicy.RemoveBrokenClaims ? _removing ?? _held : _refusing;
+
+    /// <summary>Gives whether a caller draws on a page under <paramref name="policy"/>.</summary>
+    private bool Draws(PdfConformancePolicy policy)
+    {
+        PageEdit? last = null;
+
+        foreach (var number in _indexes.Keys)
+        {
+            // Pages marked alike share one.
+            if (ReferenceEquals(_edits[number], last))
+            {
+                continue;
+            }
+
+            last = _edits[number];
+
+            foreach (var mark in InOrder(last.Marks))
+            {
+                if (mark is PageEdit.PlacedDrawing drawing ? drawing.Conformance == policy
+                    : mark is PageEdit.PlacedMark placed && placed.Conformance == policy && PageEdit.Draws(placed.Mark))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gives how fonts are embedded for <paramref name="claims"/>: with the glyphs each holds listed, as PDF/A-1 asks (ISO 19005-1, 6.3.5), and
+    /// a box in place of a glyph a font lacks, as every later part and PDF/UA ask (ISO 19005-2, 6.2.11.8).
+    /// </summary>
+    private static ConformanceTarget TargetOf(ConformanceClaims claims) =>
+        claims.PdfAPart == 1 ? ConformanceTarget.PdfA1b
+        : claims.PdfAPart > 1 ? ConformanceTarget.PdfA2u
+        : claims.PdfUAPart > 0 ? ConformanceTarget.PdfUA1
+        : ConformanceTarget.None;
 
     private MarkFonts FontsOf(PdfFontRegistry registry)
     {
@@ -286,7 +377,7 @@ internal sealed class PageEditWriter : IDisposable
             }
         }
 
-        var fonts = new MarkFonts(registry, _writer);
+        var fonts = new MarkFonts(registry, _writer, _embedding);
         _fonts.Add(fonts);
         return fonts;
     }

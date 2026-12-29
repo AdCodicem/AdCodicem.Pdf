@@ -9,9 +9,25 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>A builder is not safe to share between threads; what <see cref="Build"/> gives is.</remarks>
 public sealed class PdfStampOptionsBuilder
 {
-    private readonly PdfStampOptions _options;
+    private PdfStampOptions _options;
 
     internal PdfStampOptionsBuilder(PdfStampOptions options) => _options = options;
+
+    /// <summary>Sets <see cref="PdfStampOptions.Conformance"/> to <see cref="PdfConformancePolicy.RefuseConformanceLoss"/>.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfStampOptionsBuilder RefuseConformanceLoss()
+    {
+        _options = _options with { Conformance = PdfConformancePolicy.RefuseConformanceLoss };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfStampOptions.Conformance"/> to <see cref="PdfConformancePolicy.RemoveBrokenClaims"/>.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfStampOptionsBuilder RemoveBrokenClaims()
+    {
+        _options = _options with { Conformance = PdfConformancePolicy.RemoveBrokenClaims };
+        return this;
+    }
 
     /// <summary>Gives the options as this builder holds them; a later call on the builder changes nothing in them.</summary>
     /// <returns>The immutable record.</returns>

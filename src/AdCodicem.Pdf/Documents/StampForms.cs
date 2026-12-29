@@ -44,8 +44,10 @@ internal static class StampForms
     /// <summary>Brings what <paramref name="stamp"/> draws, all or, where one is refused, none.</summary>
     /// <param name="document">The document stamped, which <see cref="Check"/> let through.</param>
     /// <param name="stamp">The stamp.</param>
+    /// <param name="judge">What judges them by what the document claims; null where it claims nothing.</param>
     /// <returns>The form each of its pages and images became, in their order.</returns>
-    public static PageEdit.BroughtForms Bring(PdfDocument document, PdfStamp stamp)
+    /// <exception cref="Diagnostics.PdfConformanceException">One breaks a claim, and the policy refuses it.</exception>
+    public static PageEdit.BroughtForms Bring(PdfDocument document, PdfStamp stamp, ClaimJudge? judge)
     {
         var count = stamp.Elements.Count(static element => element is PdfStampPage or PdfStampImage);
 
@@ -66,10 +68,11 @@ internal static class StampForms
                 switch (element)
                 {
                     case PdfStampPage page:
+                        judge?.Page(PdfDocument.Of(page.Document).Claims.Read());
                         forms.Add(PageOverlay.Bring(document, PdfDocument.Of(page.Document), page.Index));
                         break;
                     case PdfStampImage image:
-                        forms.Add(PageOverlay.BringImage(document, image.Source, image.Size is not PdfTrueStampSize, opened));
+                        forms.Add(PageOverlay.BringImage(document, image.Source, image.Size is not PdfTrueStampSize, opened, judge));
                         break;
                     case PdfStampLine or PdfStampRule or PdfStampDrawing:
                         break;

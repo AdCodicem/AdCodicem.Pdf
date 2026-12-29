@@ -47,6 +47,9 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
     /// <summary>The object the plan's packet is written as — the stream it replaces, or a new one —; default for none.</summary>
     private PdfObjectId _packetId;
 
+    /// <summary>Whether the metadata is written, once the pages are, only where what they drew breaks its claim: the file's own section lists it otherwise.</summary>
+    private bool _isLateOptional;
+
     /// <summary>The object the plan's information dictionary is written as — the file's, or a new one —; default for none.</summary>
     private PdfObjectId _infoId;
 
@@ -74,7 +77,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
     /// <summary>The objects written so far: the units of <see cref="PdfProgressStage.Writing"/>.</summary>
     private long _written;
 
-    private UpdateWriter(PdfDocument document, PdfWriter writer, int cuts, MetadataPlan metadata, PdfDiagnostics diagnostics)
+    private UpdateWriter(PdfDocument document, PdfWriter writer, int cuts, MetadataPlan metadata, int version, PdfDiagnostics diagnostics)
     {
         _metadata = metadata;
         _document = document;
@@ -88,7 +91,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
             writer.ContinueArray(reattachment.Kids, reattachment.Attached);
         }
 
-        _pageEdits = PageEditWriter.For(document, writer, this, grouped: false, diagnostics);
+        _pageEdits = PageEditWriter.For(document, writer, this, grouped: false, version, diagnostics);
         DocumentRewriter.ThrowIfCut(_reader, cuts);
     }
 
@@ -347,8 +350,8 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
                 $"The update raised the version the file declares, {PdfVersionRequirements.Format(floor)}, to {PdfVersionRequirements.Format(version)} through the catalog's /Version, object {catalogId.Number} {catalogId.Generation}, written in the revision: the header is among the bytes the update copies.");
         }
 
-        using var update = new UpdateWriter(document, writer, cuts, metadata, diagnostics);
-        update.PlaceMetadata(changes, trailer, addPacket);
+        using var update = new UpdateWriter(document, writer, cuts, metadata, version, diagnostics);
+        update.PlaceMetadata(changes, trailer, addPacket, complete: newest is null);
         update.List(changes, catalogId, complete: newest is null, chain?.Index);
         await update.WriteObjects(changes, catalogId, catalog, raise ? PdfVersionRequirements.Format(version) : null, addPacket, buffer, cancellationToken).ConfigureAwait(false);
         update.ReportDangling(diagnostics);
@@ -872,6 +875,11 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
 
             if (_pageEdits is not null)
             {
+                if (_pageEdits.IsLate(id.Number))
+                {
+                    continue;
+                }
+
                 value = _pageEdits.Written(id.Number, value);
             }
 
@@ -888,7 +896,22 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
         // array, since a span does not outlive the await (#1262).
         foreach (var id in (PdfObjectId[])[_infoId, _packetId])
         {
-            if (id != default && changes?.Holds(id.Number) != true)
+            if (_pageEdits?.IsLate(id.Number) == true)
+            {
+                // Once the pages are written: what they drew may have broken what it claims. Where nothing else has it written, only then.
+                if (_isLateOptional)
+                {
+                    if (!_pageEdits.ChangesLate)
+                    {
+                        continue;
+                    }
+
+                    _writer.Declare(id);
+                }
+
+                await WriteOne(id, _pageEdits.Written(id.Number, Planned(id) ?? _document.GetRecorded(id)), [], buffer, cancellationToken).ConfigureAwait(false);
+            }
+            else if (id != default && changes?.Holds(id.Number) != true)
             {
                 await WriteOne(id, Planned(id)!, [], buffer, cancellationToken).ConfigureAwait(false);
             }
@@ -943,7 +966,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
     /// to name; the information dictionary as the object the change set holds for the trailer's <c>/Info</c>, or a new one —
     /// never the file's, which another value may share.
     /// </summary>
-    private void PlaceMetadata(PdfChangeSet? changes, PdfDictionary trailer, bool addPacket)
+    private void PlaceMetadata(PdfChangeSet? changes, PdfDictionary trailer, bool addPacket, bool complete)
     {
         if (_metadata.Packet is not null)
         {
@@ -952,6 +975,17 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
             if (!addPacket && changes?.Holds(_packetId.Number) != true)
             {
                 _writer.Declare(_packetId);
+            }
+        }
+        else if (_pageEdits?.Late is { } late)
+        {
+            _packetId = late;
+            _isLateOptional = !complete && changes?.Holds(late.Number) != true;
+
+            // A section that stands alone is settled before the pages are drawn, and lists every object: this one is written, whatever they draw.
+            if (complete && changes?.Holds(late.Number) != true)
+            {
+                _writer.Declare(late);
             }
         }
 
@@ -968,10 +1002,11 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
         if (_info is not null)
         {
             // The change set's own object for the trailer's /Info is written as the plan's, unless the caller removed it, or it
-            // is the catalog, as only a damaged file names it.
+            // is the catalog or the metadata, as only a damaged file names it.
             _infoId = trailer.GetRaw(PdfName.Info) is PdfReference info && changes?.Holds(info.Id.Number) == true
                 && !(changes.TryGet(info.Id.Number, out var change) && change.Kind == PdfChangeKind.Removed)
                 && !(trailer.GetRaw(PdfName.Root) is PdfReference root && root.Id.Number == info.Id.Number)
+                && !(_document.Catalog.GetRaw(PdfName.Metadata) is PdfReference packet && packet.Target().Number == info.Id.Number)
                     ? info.Id
                     : _writer.Reserve();
         }

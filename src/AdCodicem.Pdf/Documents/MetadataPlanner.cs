@@ -848,7 +848,7 @@ internal static class MetadataPlanner
             }
 
             var bytes = packet is null ? XmpPacketWriter.Create(settled.Added) : XmpPacketWriter.Edit(packet, settled.Removed, settled.Added);
-            var target = stream is not null && metadataEntry is PdfReference reference ? reference.Id : default;
+            var target = stream is not null && metadataEntry is PdfReference reference ? reference.Target() : default;
 
             if (stream?.Dictionary.GetRaw(PdfName.Length) is PdfReference length)
             {

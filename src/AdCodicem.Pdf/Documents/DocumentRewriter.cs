@@ -138,7 +138,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap, IDisposable
     /// <summary>The objects written so far: the units of <see cref="PdfProgressStage.Writing"/>.</summary>
     private long _written;
 
-    private DocumentRewriter(PdfDocument document, PdfWriter writer, PdfDiagnostics diagnostics, int cuts, MetadataPlan metadata, bool objectStreams, bool async, CancellationToken cancellationToken)
+    private DocumentRewriter(PdfDocument document, PdfWriter writer, PdfDiagnostics diagnostics, int cuts, MetadataPlan metadata, bool objectStreams, int version, bool async, CancellationToken cancellationToken)
     {
         _metadata = metadata;
         _objectStreams = objectStreams;
@@ -159,7 +159,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap, IDisposable
         }
 
         _tree = PlanTree();
-        _pageEdits = PageEditWriter.For(document, writer, this, objectStreams, diagnostics);
+        _pageEdits = PageEditWriter.For(document, writer, this, objectStreams, version, diagnostics);
         ThrowIfCut(_reader, cuts);
     }
 
@@ -446,7 +446,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap, IDisposable
                 deferred: async,
                 crossReferenceStream: plan.Stream,
                 objectStreams: plan.ObjectStreams);
-            using var rewriter = new DocumentRewriter(document, writer, diagnostics, cuts, metadata, plan.ObjectStreams, async, cancellationToken);
+            using var rewriter = new DocumentRewriter(document, writer, diagnostics, cuts, metadata, plan.ObjectStreams, resolved, async, cancellationToken);
             await rewriter.Write(version, options.DocumentId).ConfigureAwait(false);
             return new PdfSaveResult(writer.Position, version, PdfSaveMode.FullRewrite, writer.Count, diagnostics, plan) { Report = SignedDocumentRules.AfterRewrite(rewriter.Report, document, signatures) };
         }
@@ -700,9 +700,26 @@ internal sealed class DocumentRewriter : IPdfReferenceMap, IDisposable
     {
         _reader.Monitor.Start(PdfProgressStage.Writing, -1);
 
-        for (var i = 0; i < _pending.Count; i++)
+        PdfObjectId? late = null;
+        var pages = true;
+
+        for (var i = 0; i < _pending.Count || late is not null; i++)
         {
+            if (i == _pending.Count)
+            {
+                // The pages are written: the metadata, which what they drew may have changed, then what it alone refers to.
+                _pending.Add(new Pending(late!.Value, _pageEdits!.Late!.Value));
+                (late, pages) = (null, false);
+            }
+
             var (id, source, direct) = _pending[i];
+
+            if (pages && _pageEdits?.IsLate(source.Number) == true)
+            {
+                late = id;
+                continue;
+            }
+
             await WriteOne(id, source, direct, rootId, version, buffer).ConfigureAwait(false);
             await Flush().ConfigureAwait(false);
 

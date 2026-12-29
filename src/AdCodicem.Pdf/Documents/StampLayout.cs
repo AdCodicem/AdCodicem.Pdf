@@ -29,6 +29,9 @@ internal sealed class StampLayout : IMarkLayout
     private readonly MarkFonts _fonts;
     private readonly MarkForms _forms;
 
+    /// <summary>What says to assistive technology, and to the tools that extract or remove marks, what the stamp is.</summary>
+    private readonly PdfDictionary _artifact;
+
     /// <summary>What the stamp takes, but for the fields each page fills and what is as large as it.</summary>
     private readonly Laid _laid;
 
@@ -50,7 +53,8 @@ internal sealed class StampLayout : IMarkLayout
     /// <param name="brought">The form each of its pages and images became, in their order.</param>
     /// <param name="fonts">The fonts it is drawn with.</param>
     /// <param name="forms">What writes its forms.</param>
-    public StampLayout(PdfStamp stamp, PageForm[] brought, MarkFonts fonts, MarkForms forms)
+    /// <param name="judge">What judges what its drawings draw by what the document claims; null where it claims nothing.</param>
+    public StampLayout(PdfStamp stamp, PageForm[] brought, MarkFonts fonts, MarkForms forms, ClaimJudge? judge)
     {
         (_stamp, _fonts, _forms) = (stamp, fonts, forms);
         var rows = new Row[stamp.Elements.Count];
@@ -59,7 +63,7 @@ internal sealed class StampLayout : IMarkLayout
 
         for (var i = 0; i < rows.Length; i++)
         {
-            var row = rows[i] = Lay(stamp.Elements[i], brought, ref next);
+            var row = rows[i] = Lay(stamp.Elements[i], brought, ref next, judge);
             hasFields |= row.IsFilled;
             _isFitted |= row.IsFitted;
             _reach = Math.Max(_reach, stamp.Elements[i] is PdfStampLine ? row.Height : 0);
@@ -67,6 +71,7 @@ internal sealed class StampLayout : IMarkLayout
 
         _laid = Laid.Of(rows);
         _isSizedByPage = hasFields || _isFitted;
+        _artifact = MarkArtifact.Of(stamp, _isFitted, forms.Version);
 
         _border = stamp.Frame switch
         {
@@ -108,7 +113,7 @@ internal sealed class StampLayout : IMarkLayout
 
         // Taken as one object: drawn apart, what overlaps would show through.
         var whole = isFaded && _isSizedByPage ? Write(laid, canvas => DrawOn(canvas.On, canvas.Drawn, laid, texts)) : null;
-        _forms.Begin(content, _stamp.Opacity);
+        _forms.Begin(content, _artifact, _stamp.Opacity);
 
         MatrixOn(page, laid.Width + (2 * _border), laid.Height + (2 * _border)).ApplyTo(content);
 
@@ -178,11 +183,11 @@ internal sealed class StampLayout : IMarkLayout
         return room > 0 ? room : length;
     }
 
-    private Row Lay(PdfStampElement element, PageForm[] brought, ref int next) => element switch
+    private Row Lay(PdfStampElement element, PageForm[] brought, ref int next, ClaimJudge? judge) => element switch
     {
         PdfStampLine line => LayLine(line),
         PdfStampRule rule => new Row(rule, 0, rule.Thickness + (2 * RuleSpacing)),
-        PdfStampDrawing drawing => new Row(drawing, drawing.Width, drawing.Height, Form: _forms.FormOf(drawing, _fonts)),
+        PdfStampDrawing drawing => new Row(drawing, drawing.Width, drawing.Height, Form: _forms.FormOf(drawing, _fonts, judge)),
         PdfStampPage page => LayForm(page, page.Size, brought[next++]),
         PdfStampImage image => LayForm(image, image.Size, brought[next++]),
     };

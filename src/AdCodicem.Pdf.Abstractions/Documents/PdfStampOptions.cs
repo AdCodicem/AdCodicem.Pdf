@@ -1,11 +1,22 @@
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>How an <see cref="IPdfStamper"/> puts marks on documents. Immutable, and safe to share.</summary>
-/// <remarks>It has no setting yet: those of tagged, signed and already marked documents come with what handles them (M09).</remarks>
 public sealed record PdfStampOptions
 {
     /// <summary>Gets the options of a stamper given none.</summary>
     public static PdfStampOptions Default { get; } = new();
+
+    /// <summary>
+    /// Gets what is done with a mark that breaks the PDF/A or PDF/UA claim of the document it is put on. It is refused by default: by the
+    /// call that puts it, before anything changes, but for what a drawing of the caller's draws, which the save alone knows, and refuses
+    /// as it is drawn.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is no policy.</exception>
+    public PdfConformancePolicy Conformance
+    {
+        get;
+        init => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(Conformance), value, "The value is not a conformance policy.");
+    }
 
     /// <summary>Starts options from the defaults.</summary>
     /// <returns>The builder.</returns>

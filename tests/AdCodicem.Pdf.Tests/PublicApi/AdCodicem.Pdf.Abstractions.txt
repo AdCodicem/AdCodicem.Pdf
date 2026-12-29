@@ -1360,6 +1360,11 @@ namespace AdCodicem.Pdf.Documents
         public static AdCodicem.Pdf.Documents.PdfColor Black { get; }
         public static AdCodicem.Pdf.Documents.PdfColor White { get; }
     }
+    public enum PdfConformancePolicy
+    {
+        RefuseConformanceLoss = 0,
+        RemoveBrokenClaims = 1,
+    }
     public sealed record PdfContinuousPageLabels : AdCodicem.Pdf.Documents.PdfPageLabelPlan, System.IEquatable<AdCodicem.Pdf.Documents.PdfContinuousPageLabels> { }
     public enum PdfCoverPagePolicy
     {
@@ -2397,6 +2402,8 @@ namespace AdCodicem.Pdf.Documents
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SplitPageOverSize;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SplitPagesLeftOut;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StampConformanceClaimRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StampDrawingNotTagged;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -3813,6 +3820,7 @@ namespace AdCodicem.Pdf.Documents
     public sealed record PdfStampOptions : System.IEquatable<AdCodicem.Pdf.Documents.PdfStampOptions>
     {
         public PdfStampOptions() { }
+        public AdCodicem.Pdf.Documents.PdfConformancePolicy Conformance { get; init; }
         public static AdCodicem.Pdf.Documents.PdfStampOptions Default { get; }
         public AdCodicem.Pdf.Documents.PdfStampOptionsBuilder ToBuilder() { }
         public static AdCodicem.Pdf.Documents.PdfStampOptionsBuilder CreateBuilder() { }
@@ -3820,6 +3828,8 @@ namespace AdCodicem.Pdf.Documents
     public sealed class PdfStampOptionsBuilder
     {
         public AdCodicem.Pdf.Documents.PdfStampOptions Build() { }
+        public AdCodicem.Pdf.Documents.PdfStampOptionsBuilder RefuseConformanceLoss() { }
+        public AdCodicem.Pdf.Documents.PdfStampOptionsBuilder RemoveBrokenClaims() { }
     }
     public sealed record PdfStampPage : AdCodicem.Pdf.Documents.PdfStampElement, System.IEquatable<AdCodicem.Pdf.Documents.PdfStampPage>
     {

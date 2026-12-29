@@ -91,6 +91,9 @@ public sealed class PdfContentWriter
         _resources = resources;
     }
 
+    /// <summary>Gets what judges the content as it is said; null, as for every content but a caller's drawing on a document that claims a conformance, where nothing does.</summary>
+    internal IContentJudge? Judge { get; init; }
+
     /// <summary>Gets a value indicating whether the content is finished.</summary>
     internal bool IsFinished => _place == ContentPlaces.Finished;
 
@@ -259,6 +262,7 @@ public sealed class PdfContentWriter
     {
         ArgumentNullException.ThrowIfNull(state);
         Require(ContentPlaces.Page | ContentPlaces.Text);
+        Judge?.State(state);
         return Write(_resources.GraphicsState(state), "gs"u8);
     }
 
@@ -395,6 +399,7 @@ public sealed class PdfContentWriter
     {
         ArgumentNullException.ThrowIfNull(color);
         Require(ContentPlaces.Page | ContentPlaces.Text);
+        Judge?.Color(color);
         _settings &= ~ContentSettings.FillSpace;
         return color switch
         {
@@ -413,6 +418,7 @@ public sealed class PdfContentWriter
     {
         ArgumentNullException.ThrowIfNull(color);
         Require(ContentPlaces.Page | ContentPlaces.Text);
+        Judge?.Color(color);
         _settings &= ~ContentSettings.StrokeSpace;
         return color switch
         {
@@ -563,6 +569,7 @@ public sealed class PdfContentWriter
             throw new ArgumentException("The writer gives an inline image's length itself.", nameof(parameters));
         }
 
+        Judge?.InlineImage(parameters);
         var prepared = BeginOperand();
         prepared.Write("BI\n"u8);
 

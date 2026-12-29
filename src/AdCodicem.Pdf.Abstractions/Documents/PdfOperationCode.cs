@@ -794,6 +794,14 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode StampDrawingNotTagged = Known(PdfOperationCodes.StampDrawingNotTagged);
 
     /// <summary>
+    /// A mark broke the PDF/A or PDF/UA claim of the document's metadata, and the claim was taken out of it, as
+    /// <see cref="PdfConformancePolicy.RemoveBrokenClaims"/> asks: the entry says what broke it. Where the metadata does not parse, and the
+    /// claim cannot be taken out of it, the metadata was left out whole.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StampConformanceClaimRemoved = Known(PdfOperationCodes.StampConformanceClaimRemoved);
+
+    /// <summary>
     /// A page's content lay in several streams: they were decoded, joined and compressed once, as a form XObject has one stream. The
     /// entry names the page.
     /// </summary>

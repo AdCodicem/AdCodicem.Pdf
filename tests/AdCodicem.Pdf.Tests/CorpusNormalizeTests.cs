@@ -100,8 +100,8 @@ public class CorpusNormalizeTests
         (document, _) => document.Pages.MoveOriginToZero(),
         (document, _) => document.Pages.FoldUserUnit(),
         (document, _) => document.Pages.FlattenRotation(),
-        (document, rank) => new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().Line("COPY").KnownAs(NameOf(rank)).Build()),
-        (document, rank) => new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().Line("UNDER").Under().KnownAs(NameOf(rank)).Build()),
+        (document, rank) => new PdfStamper(null, options => options.RemoveBrokenClaims()).Stamp(document, PdfStamp.CreateBuilder().Line("COPY").KnownAs(NameOf(rank)).Build()),
+        (document, rank) => new PdfStamper(null, options => options.RemoveBrokenClaims()).Stamp(document, PdfStamp.CreateBuilder().Line("UNDER").Under().KnownAs(NameOf(rank)).Build()),
     ];
 
     /// <summary>

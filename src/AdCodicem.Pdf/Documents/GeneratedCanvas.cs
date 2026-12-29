@@ -23,6 +23,7 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
         get
         {
             ThrowIfClosed();
+            JudgeContent();
             _shared = true;
             return Writer;
         }
@@ -39,6 +40,7 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
         PdfContentWriter.CheckNumber(x, nameof(x));
         PdfContentWriter.CheckNumber(y, nameof(y));
         ThrowIfFinished();
+        JudgeText(style, isShaped: false);
 
         try
         {
@@ -75,6 +77,7 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
         }
 
         ThrowIfFinished();
+        JudgeText(style, isShaped: false);
 
         try
         {
@@ -110,6 +113,7 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
         PdfContentWriter.CheckNumber(x, nameof(x));
         PdfContentWriter.CheckNumber(y, nameof(y));
         ThrowIfFinished();
+        JudgeText(style, isShaped: true);
 
         try
         {
@@ -203,6 +207,16 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
             _document.Fail();
             throw;
         }
+    }
+
+    /// <summary>Judges a text before it is drawn, where what is drawn is held to a conformance.</summary>
+    private protected virtual void JudgeText(PdfTextStyle style, bool isShaped)
+    {
+    }
+
+    /// <summary>Judges, before the caller writes the content itself, what it starts with, where what is drawn is held to a conformance.</summary>
+    private protected virtual void JudgeContent()
+    {
     }
 
     private void ThrowIfFinished()

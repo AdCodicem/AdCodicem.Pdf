@@ -370,7 +370,7 @@ public class PageOverlayTests
         var file = ImageFiles.Jpeg(600, 300, 3, ImageFiles.Jfif(1, 100, 100));
         using var document = Open(ImposedDocument.Of(1));
 
-        var form = PageOverlay.BringImage(document, PdfImageSource.FromStream(() => new MemoryStream(file)), sized: false, []);
+        var form = PageOverlay.BringImage(document, PdfImageSource.FromStream(() => new MemoryStream(file)), sized: false, [], judge: null);
         OverlaidDocument.Draw(document, 0, form);
         var (written, result) = OverlaidDocument.Save(document, PdfSaveMode.Incremental);
 
@@ -384,6 +384,19 @@ public class PageOverlayTests
         result.Report.Entries.Should().BeEmpty();
     }
 
+    [Fact]
+    public void A_source_that_names_no_image_is_none_brought()
+    {
+        // What a stamp refuses, which no call brings here.
+        using var document = Open(ImposedDocument.Of(1));
+        _ = PageOverlay.BringImage(document, PdfImageSource.FromStream(() => new MemoryStream(ImageFiles.Jpeg(10, 10, 1))), sized: true, [], judge: null);
+        var brought = document.Changes!.Overlays!;
+
+        brought.Add(default, null!);
+
+        brought.ImageOf(default).Should().BeNull();
+    }
+
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 0)]
@@ -391,7 +404,7 @@ public class PageOverlayTests
     {
         using var document = Open(ImposedDocument.Of(1));
 
-        _ = PageOverlay.BringImage(document, PdfImageSource.FromStream(() => new MemoryStream(ImageFiles.Jpeg(10, 10, 1))), sized, []);
+        _ = PageOverlay.BringImage(document, PdfImageSource.FromStream(() => new MemoryStream(ImageFiles.Jpeg(10, 10, 1))), sized, [], judge: null);
 
         document.PendingReport.Count(PdfOperationCode.ImageResolutionAssumed).Should().Be(entries);
     }

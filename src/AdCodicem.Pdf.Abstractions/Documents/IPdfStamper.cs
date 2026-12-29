@@ -16,6 +16,12 @@ namespace AdCodicem.Pdf.Documents;
 /// (<see cref="IPdfPageCollection.Extract"/>, a merge, a split): open the file saved for that.
 /// </para>
 /// <para>
+/// A mark that breaks the PDF/A or PDF/UA claim of the document is refused, or put and the claim taken out, as
+/// <see cref="PdfStampOptions.Conformance"/> says. What is judged is the mark: its fonts, its colors, its transparency, the language of its text, and
+/// what a page or an image it draws brings, the page by what its own document claims. Not whether the document held to its claim before, nor what a
+/// drawing names of the objects the document has.
+/// </para>
+/// <para>
 /// <c>PdfStamper</c> implements it; a caller depends on the interface, which a test substitutes, and registers the
 /// implementation as a singleton: it holds its options and its fonts, which do not change, and serves any number of threads.
 /// </para>
@@ -40,6 +46,7 @@ public interface IPdfStamper
     /// or not, or is being read; or either was edited meanwhile, from a callback; or that page has layers, and the trailer of <paramref name="document"/> names no catalog to list them; or the page has a size no page has; or the factory of an image gave no stream, or one that does not read and seek.
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet; or that of a page the stamp draws is.</exception>
+    /// <exception cref="PdfConformanceException">The stamp breaks the PDF/A or PDF/UA claim of the document, and <see cref="PdfStampOptions.Conformance"/> refuses it.</exception>
     /// <exception cref="PdfImageException">An image the stamp draws is of no format the library takes, or its headers are damaged.</exception>
     /// <exception cref="PdfLimitExceededException">A page or an image the stamp draws passes a guard, and would be drawn cut.</exception>
     /// <exception cref="PdfWriteException">A value a page the stamp draws brings nests deeper than the document's <see cref="PdfReaderLimits.MaxNestingDepth"/>.</exception>
@@ -63,6 +70,7 @@ public interface IPdfStamper
     /// under the same identifier (<see cref="PdfMark.Id"/>) already; or the document is a revision's view, or is being read or saved.
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
+    /// <exception cref="PdfConformanceException">The mark breaks the PDF/A or PDF/UA claim of the document, and <see cref="PdfStampOptions.Conformance"/> refuses it.</exception>
     /// <exception cref="ObjectDisposedException">The document is closed.</exception>
     /// <remarks>Where it throws, no page was marked.</remarks>
     void Stamp(IPdfDocument document, PdfHeaderFooter headerFooter);
@@ -82,6 +90,13 @@ public interface IPdfStamper
     /// <para>
     /// What is drawn is an artifact, which assistive technology passes over: on a tagged document, the save's report says so
     /// (<see cref="PdfOperationCode.StampDrawingNotTagged"/>).
+    /// </para>
+    /// <para>
+    /// In a document that claims PDF/A or PDF/UA, each thing is judged as it is drawn, by <see cref="PdfStampOptions.Conformance"/>. Where it
+    /// refuses, the call on the canvas that breaks the claim throws <see cref="PdfConformanceException"/>, and the save ends with it, whether
+    /// <paramref name="draw"/> catches it or not: a save to a path leaves no file, one to a stream may have written to it. Where it takes the claim out, the same
+    /// save does, and its report says so; but this call does, whatever is drawn, where the save could not: where the metadata does not parse, and goes
+    /// whole, or is no object of its own.
     /// </para>
     /// </remarks>
     /// <param name="document">The document, opened by the library's own reader.</param>

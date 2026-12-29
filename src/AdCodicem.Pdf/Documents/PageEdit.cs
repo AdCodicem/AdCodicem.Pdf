@@ -15,6 +15,9 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
     /// <summary>Gets the edit that adds nothing.</summary>
     public static PageEdit None { get; } = new(new NoMark(), PageTransform.None);
 
+    /// <summary>Gives whether <paramref name="mark"/> holds a drawing of the caller's, which the save alone knows.</summary>
+    public static bool Draws(PdfMark mark) => mark is PdfStamp stamp && stamp.Elements.Any(static element => element is PdfStampDrawing);
+
     /// <summary>The marks put on a page.</summary>
     internal closed record PlacedMarks;
 
@@ -26,7 +29,8 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
     /// <param name="Mark">The mark.</param>
     /// <param name="Forms">What the pages of other documents and the images it draws became in the document, in their order.</param>
     /// <param name="Fonts">The fonts it is drawn with.</param>
-    internal sealed record PlacedMark(PlacedMarks Before, PdfMark Mark, BroughtForms Forms, PdfFontRegistry Fonts) : PlacedMarks;
+    /// <param name="Conformance">What is done where what a drawing in it draws breaks a claim of the document's.</param>
+    internal sealed record PlacedMark(PlacedMarks Before, PdfMark Mark, BroughtForms Forms, PdfFontRegistry Fonts, PdfConformancePolicy Conformance) : PlacedMarks;
 
     /// <summary>What one stamping brought of other files: by itself, not by what it holds, it names that stamping.</summary>
     /// <param name="forms">The form each of the stamp's pages and images became, in their order.</param>
@@ -44,5 +48,6 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
     /// <param name="Draw">What draws.</param>
     /// <param name="Depth">Whether it draws over the page's content or under it.</param>
     /// <param name="Fonts">The fonts it may draw with.</param>
-    internal sealed record PlacedDrawing(PlacedMarks Before, Action<IPdfCanvas> Draw, PdfMarkDepth Depth, PdfFontRegistry Fonts) : PlacedMarks;
+    /// <param name="Conformance">What is done where what it draws breaks a claim of the document's.</param>
+    internal sealed record PlacedDrawing(PlacedMarks Before, Action<IPdfCanvas> Draw, PdfMarkDepth Depth, PdfFontRegistry Fonts, PdfConformancePolicy Conformance) : PlacedMarks;
 }
