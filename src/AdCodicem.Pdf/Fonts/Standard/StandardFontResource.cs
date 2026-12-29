@@ -23,7 +23,7 @@ internal sealed class StandardFontResource(StandardFontMetrics metrics)
     public StandardFontMetrics Metrics { get; } = metrics;
 
     /// <summary>Gets or sets what names the font in the document's content; null until something is drawn with it.</summary>
-    public PdfReference? Reference { get; set; }
+    public PdfFontReference? Reference { get; set; }
 
     /// <summary>Gets the characters drawn as boxes for want of a glyph.</summary>
     public MissingCharacters Missing { get; } = new();

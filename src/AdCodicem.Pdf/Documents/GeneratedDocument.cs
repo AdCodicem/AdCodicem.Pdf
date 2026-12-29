@@ -113,14 +113,14 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
     }
 
     /// <inheritdoc/>
-    public PdfReference AddForm(PdfFormWriter form)
+    public PdfFormReference AddForm(PdfFormWriter form)
     {
         ArgumentNullException.ThrowIfNull(form);
         return AddForm(form, nameof(form));
     }
 
     /// <inheritdoc/>
-    public PdfReference AddForm(PdfRectangle box, Action<IPdfCanvas> draw)
+    public PdfFormReference AddForm(PdfRectangle box, Action<IPdfCanvas> draw)
     {
         ArgumentNullException.ThrowIfNull(draw);
         ThrowIfOver();
@@ -269,10 +269,10 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
     }
 
     /// <summary>Gives what names <paramref name="font"/> in a page's content, its number reserved the first time it is drawn with.</summary>
-    public PdfReference ReferenceTo(PdfFontResource font) => font.Reference ??= Give(_writer.Reserve());
+    public PdfFontReference ReferenceTo(PdfFontResource font) => font.Reference ??= new PdfFontReference(Give(_writer.Reserve()));
 
     /// <summary>Gives what names <paramref name="font"/> in a page's content, its number reserved the first time it is drawn with.</summary>
-    public PdfReference ReferenceTo(StandardFontResource font) => font.Reference ??= Give(_writer.Reserve());
+    public PdfFontReference ReferenceTo(StandardFontResource font) => font.Reference ??= new PdfFontReference(Give(_writer.Reserve()));
 
     /// <inheritdoc/>
     /// <remarks>What is written is not kept: a reference of a document under way names an object, and reads as null.</remarks>
@@ -304,7 +304,7 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
     /// <summary>Finishes a form and writes it.</summary>
     /// <param name="form">The form.</param>
     /// <param name="parameter">What the caller calls what drew it.</param>
-    private PdfReference AddForm(PdfFormWriter form, string parameter)
+    private PdfFormReference AddForm(PdfFormWriter form, string parameter)
     {
         // What draws a form may have finished the document.
         ThrowIfOver();
@@ -324,7 +324,7 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
             throw;
         }
 
-        return Give(id);
+        return new PdfFormReference(Give(id));
     }
 
     private PdfReference Give(PdfObjectId id)
@@ -426,7 +426,7 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
         {
             if (font.Reference is { } reference)
             {
-                font.Write(_writer, reference.Id, _options.Compress);
+                font.Write(_writer, reference.Reference.Id, _options.Compress);
                 font.Report(_diagnostics, _options);
             }
         }
@@ -484,7 +484,7 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
     {
         if (face.Font.Reference is { } reference)
         {
-            face.Font.Write(_writer, reference.Id, _options.Compress, listsGlyphs: _options.Target == ConformanceTarget.PdfA1b);
+            face.Font.Write(_writer, reference.Reference.Id, _options.Compress, listsGlyphs: _options.Target == ConformanceTarget.PdfA1b);
         }
 
         var name = NameOf(face.Face);

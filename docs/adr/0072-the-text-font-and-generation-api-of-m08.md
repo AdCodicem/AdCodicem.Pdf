@@ -74,6 +74,9 @@ A family is written `(PdfFontFamily)"Inter"`: no member takes a string for it. S
   hyphenation nor justification: M12's. Coordinates are points from the bottom left corner, as everywhere in the library.
 - `PdfContentWriter` says PDF's operators in words, chained, without an allocation per operator: `Save`, `Transform`,
   `Rectangle`, `Stroke`, `Fill`, `Clip`, `DrawForm`, `Restore`. A call out of place throws `InvalidOperationException`.
+- **A form, an image and a font are named by a type of their own** (decided on 2026-12-29): `AddForm` gives a `PdfFormReference`, which
+  `DrawForm` takes, `DrawImage` a `PdfImageReference` and `SetFont` a `PdfFontReference`, each written `new PdfFormReference(reference)`
+  around the `PdfReference` of an object the caller has. Color spaces, patterns, shadings and property lists stay `PdfReference`.
 - **The reader of content streams and the balance analysis stay internal**: M09 and M15, which need them, are in the core.
 
 **Fonts and conformance.**

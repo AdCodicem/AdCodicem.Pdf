@@ -52,14 +52,14 @@ public interface IPdfDocumentWriter : IDisposable
     /// added.
     /// </remarks>
     /// <param name="form">The form, which this finishes.</param>
-    /// <returns>What names the form in the content of this document's pages and forms.</returns>
+    /// <returns>What draws the form in the content of this document's pages and forms.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="form"/> is null.</exception>
     /// <exception cref="ArgumentException">The form draws an object that is not this document's.</exception>
     /// <exception cref="InvalidOperationException">
     /// The document is finished, or an earlier write failed; or the form is finished already, or its content leaves something open.
     /// </exception>
     /// <exception cref="IOException">The stream cannot be written.</exception>
-    PdfReference AddForm(PdfFormWriter form);
+    PdfFormReference AddForm(PdfFormWriter form);
 
     /// <summary>
     /// Adds a form drawn as a page is, text included, as <see cref="AddForm(PdfFormWriter)"/> adds one made beforehand, which a matrix or a
@@ -72,7 +72,7 @@ public interface IPdfDocumentWriter : IDisposable
     /// </remarks>
     /// <param name="box">What the form shows, in its own coordinates: what is drawn past it is not shown.</param>
     /// <param name="draw">Draws the form, which is finished when this returns; an <c>async</c> lambda does not compile.</param>
-    /// <returns>What names the form in the content of this document's pages and forms.</returns>
+    /// <returns>What draws the form in the content of this document's pages and forms.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="draw"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="box"/> covers no area; or the form draws an object that is not this document's.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An edge of <paramref name="box"/> is no number a reader holds.</exception>
@@ -86,7 +86,7 @@ public interface IPdfDocumentWriter : IDisposable
     /// page.Content.DrawForm(letterhead);
     /// </code>
     /// </example>
-    PdfReference AddForm(PdfRectangle box, Action<IPdfCanvas> draw);
+    PdfFormReference AddForm(PdfRectangle box, Action<IPdfCanvas> draw);
 
     /// <summary>Refuses, as the caller compiles, a drawing that awaits: the form is finished when the call returns.</summary>
     /// <remarks>
@@ -99,7 +99,7 @@ public interface IPdfDocumentWriter : IDisposable
     /// <exception cref="NotSupportedException">Always, where a caller reaches it all the same.</exception>
     [Obsolete("A form is drawn at once: await the data before the call, then draw.", error: true)]
     [EditorBrowsable(EditorBrowsableState.Never)]
-    PdfReference AddForm(PdfRectangle box, Func<IPdfCanvas, Task> draw) =>
+    PdfFormReference AddForm(PdfRectangle box, Func<IPdfCanvas, Task> draw) =>
         throw new NotSupportedException("A form is drawn at once: await the data before the call, then draw.");
 
     /// <summary>Finishes the last page and the document: nothing is written to it after.</summary>

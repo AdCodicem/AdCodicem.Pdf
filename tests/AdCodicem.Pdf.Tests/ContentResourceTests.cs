@@ -165,7 +165,7 @@ public class ContentResourceTests
     public void A_form_holds_its_box_its_content_and_what_it_names()
     {
         var form = new PdfFormWriter(new PdfRectangle(0, 0, 200.5, 50)).SetMatrix(1, 0, 0, 1, 10, 0.5).AsTransparencyGroup(isolated: true, knockout: true);
-        form.Content.DrawImage(Five);
+        form.Content.DrawImage(new PdfImageReference(Five));
 
         var stream = form.Finish();
 
@@ -223,7 +223,7 @@ public class ContentResourceTests
         var reference = document.AddObject(form.Finish());
 
         reference.Resolve().Should().BeOfType<PdfStream>().Which.Dictionary.GetName(PdfName.Subtype)!.Value.Should().Be("Form");
-        new PdfFormWriter(new PdfRectangle(0, 0, 10, 10)).Content.DrawForm(reference).Finish().GetDictionary(PdfName.XObject)!.Count.Should().Be(1);
+        new PdfFormWriter(new PdfRectangle(0, 0, 10, 10)).Content.DrawForm(new PdfFormReference(reference)).Finish().GetDictionary(PdfName.XObject)!.Count.Should().Be(1);
     }
 
     private static List<string> Entries(PdfDictionary dictionary) => [.. dictionary.Select(entry => $"{entry.Key.Value} {Text(entry.Value)}")];

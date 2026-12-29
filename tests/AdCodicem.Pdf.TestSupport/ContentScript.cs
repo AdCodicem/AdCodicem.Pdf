@@ -222,10 +222,10 @@ public sealed class ContentScript
                 Do(page, Named("Sh", Resource(), "sh", out var shading), writer => writer.DrawShading(shading));
                 break;
             case 36:
-                Do(page, Named("X", Resource(), "Do", out var form), writer => writer.DrawForm(form));
+                Do(page, Named("X", Resource(), "Do", out var form), writer => writer.DrawForm(new PdfFormReference(form)));
                 break;
             case 37:
-                Do(page, Named("X", Resource(), "Do", out var image), writer => writer.DrawImage(image));
+                Do(page, Named("X", Resource(), "Do", out var image), writer => writer.DrawImage(new PdfImageReference(image)));
                 break;
             case 38:
                 Image(page);
@@ -242,7 +242,7 @@ public sealed class ContentScript
                 break;
             case 44 or 45:
                 var line = Named("F", Resource(), string.Empty, out var font);
-                _state = _state with { Font = Do(state, line + ContentLines.Line("Tf", Real(a)), writer => writer.SetFont(font, a)) || _state.Font };
+                _state = _state with { Font = Do(state, line + ContentLines.Line("Tf", Real(a)), writer => writer.SetFont(new PdfFontReference(font), a)) || _state.Font };
                 break;
             case 46:
                 Do(state, "Tc", writer => writer.SetCharacterSpacing(a), a);

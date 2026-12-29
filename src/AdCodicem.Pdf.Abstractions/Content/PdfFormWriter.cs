@@ -11,13 +11,13 @@ namespace AdCodicem.Pdf.Content;
 /// </summary>
 /// <remarks>
 /// <see cref="Finish"/> gives the form as a stream, which a document is given as any object
-/// (<see cref="IPdfDocument.AddObject"/>). The form is held in memory until then.
+/// (<see cref="IPdfDocument.AddObject"/>), and <see cref="PdfFormReference"/> says of its reference that it is a form. The form is held in memory until then.
 /// </remarks>
 /// <example>
 /// <code>
 /// var form = new PdfFormWriter(new PdfRectangle(0, 0, 200, 50));
 /// form.Content.SetFillColor(new PdfRgbColor(0.8, 0, 0)).Rectangle(0, 0, 200, 50).Fill();
-/// var stamp = document.AddObject(form.Finish());
+/// var stamp = new PdfFormReference(document.AddObject(form.Finish()));
 /// </code>
 /// </example>
 public sealed class PdfFormWriter

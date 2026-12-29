@@ -33,8 +33,8 @@ namespace AdCodicem.Pdf.Content
         public AdCodicem.Pdf.Content.PdfContentWriter ClipEvenOdd() { }
         public AdCodicem.Pdf.Content.PdfContentWriter ClosePath() { }
         public AdCodicem.Pdf.Content.PdfContentWriter CurveTo(double x1, double y1, double x2, double y2, double x3, double y3) { }
-        public AdCodicem.Pdf.Content.PdfContentWriter DrawForm(AdCodicem.Pdf.Objects.PdfReference form) { }
-        public AdCodicem.Pdf.Content.PdfContentWriter DrawImage(AdCodicem.Pdf.Objects.PdfReference image) { }
+        public AdCodicem.Pdf.Content.PdfContentWriter DrawForm(AdCodicem.Pdf.Content.PdfFormReference form) { }
+        public AdCodicem.Pdf.Content.PdfContentWriter DrawImage(AdCodicem.Pdf.Content.PdfImageReference image) { }
         public AdCodicem.Pdf.Content.PdfContentWriter DrawInlineImage(AdCodicem.Pdf.Objects.PdfDictionary parameters, System.ReadOnlySpan<byte> data) { }
         public AdCodicem.Pdf.Content.PdfContentWriter DrawShading(AdCodicem.Pdf.Objects.PdfReference shading) { }
         public AdCodicem.Pdf.Content.PdfContentWriter EndMarkedContent() { }
@@ -61,7 +61,7 @@ namespace AdCodicem.Pdf.Content
         public AdCodicem.Pdf.Content.PdfContentWriter SetFillColorSpace(AdCodicem.Pdf.Objects.PdfReference space) { }
         public AdCodicem.Pdf.Content.PdfContentWriter SetFillComponents([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<double> components) { }
         public AdCodicem.Pdf.Content.PdfContentWriter SetFillPattern(AdCodicem.Pdf.Objects.PdfReference pattern) { }
-        public AdCodicem.Pdf.Content.PdfContentWriter SetFont(AdCodicem.Pdf.Objects.PdfReference font, double size) { }
+        public AdCodicem.Pdf.Content.PdfContentWriter SetFont(AdCodicem.Pdf.Content.PdfFontReference font, double size) { }
         public AdCodicem.Pdf.Content.PdfContentWriter SetHorizontalScaling(double percentage) { }
         public AdCodicem.Pdf.Content.PdfContentWriter SetLeading(double leading) { }
         public AdCodicem.Pdf.Content.PdfContentWriter SetLineCap(AdCodicem.Pdf.Content.PdfLineCap cap) { }
@@ -94,6 +94,18 @@ namespace AdCodicem.Pdf.Content
         public AdCodicem.Pdf.Fonts.PdfFontWidth Width { get; init; }
         public bool Equals(AdCodicem.Pdf.Content.PdfFamilyTextFont? other) { }
         public override int GetHashCode() { }
+        public override string ToString() { }
+    }
+    public sealed class PdfFontReference
+    {
+        public PdfFontReference(AdCodicem.Pdf.Objects.PdfReference reference) { }
+        public AdCodicem.Pdf.Objects.PdfReference Reference { get; }
+        public override string ToString() { }
+    }
+    public sealed class PdfFormReference
+    {
+        public PdfFormReference(AdCodicem.Pdf.Objects.PdfReference reference) { }
+        public AdCodicem.Pdf.Objects.PdfReference Reference { get; }
         public override string ToString() { }
     }
     public sealed class PdfFormWriter
@@ -131,6 +143,12 @@ namespace AdCodicem.Pdf.Content
         public double? MiterLimit { get; init; }
         public double? StrokeOpacity { get; init; }
         public override int GetHashCode() { }
+    }
+    public sealed class PdfImageReference
+    {
+        public PdfImageReference(AdCodicem.Pdf.Objects.PdfReference reference) { }
+        public AdCodicem.Pdf.Objects.PdfReference Reference { get; }
+        public override string ToString() { }
     }
     public enum PdfLineCap
     {
@@ -681,10 +699,10 @@ namespace AdCodicem.Pdf.Documents
     }
     public interface IPdfDocumentWriter : System.IDisposable
     {
-        AdCodicem.Pdf.Objects.PdfReference AddForm(AdCodicem.Pdf.Content.PdfFormWriter form);
-        AdCodicem.Pdf.Objects.PdfReference AddForm(AdCodicem.Pdf.Documents.PdfRectangle box, System.Action<AdCodicem.Pdf.Documents.IPdfCanvas> draw);
+        AdCodicem.Pdf.Content.PdfFormReference AddForm(AdCodicem.Pdf.Content.PdfFormWriter form);
+        AdCodicem.Pdf.Content.PdfFormReference AddForm(AdCodicem.Pdf.Documents.PdfRectangle box, System.Action<AdCodicem.Pdf.Documents.IPdfCanvas> draw);
         [System.Obsolete("A form is drawn at once: await the data before the call, then draw.", true)]
-        AdCodicem.Pdf.Objects.PdfReference AddForm(AdCodicem.Pdf.Documents.PdfRectangle box, System.Func<AdCodicem.Pdf.Documents.IPdfCanvas, System.Threading.Tasks.Task> draw);
+        AdCodicem.Pdf.Content.PdfFormReference AddForm(AdCodicem.Pdf.Documents.PdfRectangle box, System.Func<AdCodicem.Pdf.Documents.IPdfCanvas, System.Threading.Tasks.Task> draw);
         AdCodicem.Pdf.Documents.IPdfPageWriter AddPage(AdCodicem.Pdf.Documents.PdfPageSize size);
         System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.IPdfPageWriter> AddPageAsync(AdCodicem.Pdf.Documents.PdfPageSize size, System.Threading.CancellationToken cancellationToken = default);
         AdCodicem.Pdf.Documents.PdfOperationReport Finish(System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);

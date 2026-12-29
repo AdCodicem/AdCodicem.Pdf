@@ -19,7 +19,7 @@ public class ContentBenchmarks
     private const int Cells = 1000;
     private const int OperatorsPerCell = 16;
 
-    private static readonly PdfReference Font = new(new PdfObjectId(5, 0));
+    private static readonly PdfFontReference Font = new(new PdfReference(new PdfObjectId(5, 0)));
     private static readonly PdfName Tag = PdfName.Get("TD");
 
     private readonly ArrayBufferWriter<byte> _output = new(1 << 20);

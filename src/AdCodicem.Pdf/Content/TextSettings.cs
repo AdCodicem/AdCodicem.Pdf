@@ -15,7 +15,7 @@ internal static class TextSettings
     /// <param name="style">How the text looks.</param>
     /// <param name="shared">Whether something else may have set what the text does not say: it is then set to what it is by default.</param>
     /// <param name="strokes">Whether lines are drawn besides the text, a box among them.</param>
-    public static void Set(PdfContentWriter content, PdfReference font, PdfTextStyle style, bool shared, bool strokes)
+    public static void Set(PdfContentWriter content, PdfFontReference font, PdfTextStyle style, bool shared, bool strokes)
     {
         if (style.Painting == PdfTextPainting.Filled && (shared || style.Color != PdfColor.Black))
         {
