@@ -213,7 +213,7 @@ public class CffSubsetTests
 
         var (_, composed) = Subset(many, [.. Enumerable.Range(3, Glyphs + 1)]);
 
-        composed.RunCharstring(Glyphs + 1).Should().Be(new CharstringResult(650, null, CharstringFault.None));
+        composed.RunCharstring(Glyphs + 1).Should().Be(new CharstringResult(650, CharstringFault.None));
         diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitCharstringOperations);
     }
 
@@ -527,7 +527,7 @@ public class CffSubsetTests
 
         result.Program.Length.Should().BeInRange(1_000_000, 1_100_000);
         subset.BoxOf(1).Should().Be(program.BoxOf(3));
-        subset.RunCharstring(300).Should().Be(new CharstringResult(650, null, CharstringFault.None), "a glyph drawn empty keeps its width");
+        subset.RunCharstring(300).Should().Be(new CharstringResult(650, CharstringFault.None), "a glyph drawn empty keeps its width");
         diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitFontLength);
     }
 
@@ -566,7 +566,7 @@ public class CffSubsetTests
 
         var (_, subset) = Subset(program, 3);
 
-        subset.RunCharstring(1).Should().Be(new CharstringResult(650, null, CharstringFault.None));
+        subset.RunCharstring(1).Should().Be(new CharstringResult(650, CharstringFault.None));
         diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitCharstringOperations);
     }
 
@@ -673,7 +673,7 @@ public class CffSubsetTests
 
         var (_, subset) = Subset(source, 1);
 
-        subset.RunCharstring(1).Should().Be(new CharstringResult(width, null, CharstringFault.None));
+        subset.RunCharstring(1).Should().Be(new CharstringResult(width, CharstringFault.None));
     }
 
     [Fact]

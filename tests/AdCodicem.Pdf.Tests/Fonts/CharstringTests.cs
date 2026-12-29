@@ -59,7 +59,7 @@ public class CharstringTests
     public void The_box_holds_every_point_the_outline_goes_through_or_bends_to(string code, string? box)
     {
         // The last line writes its numbers on one byte and on two: 100, 0, 108 and 0.
-        Run(code + " endchar").Should().Be(new CharstringResult(500, box is null ? null : Box(box), CharstringFault.None));
+        Run(code + " endchar").Should().Be(new CharstringResult(500, CharstringFault.None, Box: box is null ? null : Box(box)));
     }
 
     [Theory]
@@ -100,7 +100,7 @@ public class CharstringTests
         // Drawn as a line that far across, or, as a check that nothing else is left, as a width that is not there.
         var result = Run($"0 hmoveto {code} 1 rlineto endchar");
 
-        result.Should().Be(new CharstringResult(500, new PdfRectangle(0, 0, expected, 1), CharstringFault.None));
+        result.Should().Be(new CharstringResult(500, CharstringFault.None, Box: new PdfRectangle(0, 0, expected, 1)));
     }
 
     [Theory]
@@ -135,7 +135,7 @@ public class CharstringTests
     [InlineData("1 2 300 65 endchar", nameof(CharstringFault.Component))]
     public void A_charstring_that_does_not_hold_together_has_no_box_and_keeps_its_width(string code, string fault)
     {
-        Run($"7 3 4 rmoveto 5 6 rlineto {code}").Should().Be(new CharstringResult(607, null, Enum.Parse<CharstringFault>(fault)));
+        Run($"7 3 4 rmoveto 5 6 rlineto {code}").Should().Be(new CharstringResult(607, Enum.Parse<CharstringFault>(fault)));
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public class CharstringTests
         // Some 1.4 × 10^308 is a number yet, and a line that long is drawn; two of them, one after the other, lead nowhere.
         var huge = $"30000 {string.Join(' ', Enumerable.Repeat("dup mul", 6))} {string.Join(' ', Enumerable.Repeat("30000 mul", 4))} 5000 mul 0";
         Run($"0 hmoveto {huge} rlineto endchar").Fault.Should().Be(CharstringFault.None);
-        Run($"0 hmoveto {huge} {huge} rlineto endchar").Should().Be(new CharstringResult(500, null, CharstringFault.Operands));
+        Run($"0 hmoveto {huge} {huge} rlineto endchar").Should().Be(new CharstringResult(500, CharstringFault.Operands));
     }
 
     [Theory]
@@ -185,7 +185,7 @@ public class CharstringTests
         var font = Read(new CffFile { Glyphs = [Code("0 hmoveto -107 callsubr 5 6 rlineto"), Code("0 hmoveto -106 callsubr 5 6 rlineto")], Local = [[Code("endchar"), Code("1 1 rlineto")]] });
         var charstrings = new CharstringInterpreter(font, 100);
 
-        charstrings.Run(0).Should().Be(new CharstringResult(500, null, CharstringFault.None, Depth: 1));
+        charstrings.Run(0).Should().Be(new CharstringResult(500, CharstringFault.None, Depth: 1));
         charstrings.Run(1).Box.Should().Be(new PdfRectangle(0, 0, 6, 7));
     }
 
@@ -224,9 +224,9 @@ public class CharstringTests
         var bomb = Enumerable.Range(1, 9).Select(next => Code(string.Concat(Enumerable.Repeat($"{next - 107} callsubr ", 100)))).Append(Code("return")).ToList();
         var font = Read(new CffFile { Glyphs = [Code("7 -107 callsubr endchar"), Code("7 0 hmoveto 1 1 rlineto endchar")], Local = [bomb] });
 
-        new CharstringInterpreter(font, 65_536).Run(0).Should().Be(new CharstringResult(500, null, CharstringFault.Limit, Depth: 10));
+        new CharstringInterpreter(font, 65_536).Run(0).Should().Be(new CharstringResult(500, CharstringFault.Limit, Depth: 10));
         new CharstringInterpreter(font, 3).Run(1).Fault.Should().Be(CharstringFault.None);
-        new CharstringInterpreter(font, 2).Run(1).Should().Be(new CharstringResult(607, null, CharstringFault.Limit));
+        new CharstringInterpreter(font, 2).Run(1).Should().Be(new CharstringResult(607, CharstringFault.Limit));
     }
 
     [Fact]
@@ -240,9 +240,9 @@ public class CharstringTests
         });
         var charstrings = new CharstringInterpreter(font, 100);
 
-        charstrings.Run(3).Should().Be(new CharstringResult(607, new PdfRectangle(0, 0, 103, 203), CharstringFault.None, Base: 1, Accent: 2));
+        charstrings.Run(3).Should().Be(new CharstringResult(607, CharstringFault.None, Base: 1, Accent: 2, Box: new PdfRectangle(0, 0, 103, 203)));
         charstrings.Run(4).Fault.Should().Be(CharstringFault.Component, "the accent is composed itself, of glyph 4");
-        charstrings.Run(1).Should().Be(new CharstringResult(609, new PdfRectangle(0, 0, 10, 20), CharstringFault.None));
+        charstrings.Run(1).Should().Be(new CharstringResult(609, CharstringFault.None, Box: new PdfRectangle(0, 0, 10, 20)));
     }
 
     [Theory]

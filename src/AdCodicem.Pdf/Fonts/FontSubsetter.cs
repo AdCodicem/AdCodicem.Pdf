@@ -42,7 +42,10 @@ internal sealed class FontSubsetter
 
     private readonly List<int> _sources = [0];
 
-    /// <summary>What each number stands for; null for one that stands for nothing yet.</summary>
+    /// <summary>What a number stands for that stands for no text yet.</summary>
+    private const string? Nothing = null;
+
+    /// <summary>What each number stands for; <see cref="Nothing"/> for one that stands for no text yet.</summary>
     private readonly List<string?> _texts = [string.Empty];
 
     /// <summary>The texts of the pairs whose glyph had a number already, for another text, each once.</summary>
@@ -80,7 +83,7 @@ internal sealed class FontSubsetter
         {
             _numbers[glyph] = glyph;
             _sources.Add(glyph);
-            _texts.Add(null);
+            _texts.Add(Nothing);
             _components?.Add(glyph);
         }
     }
@@ -106,7 +109,7 @@ internal sealed class FontSubsetter
                 return number;
             }
 
-            _texts[number] = null;
+            _texts[number] = Nothing;
         }
 
         if (_texts[_numbers[glyph]] is null)

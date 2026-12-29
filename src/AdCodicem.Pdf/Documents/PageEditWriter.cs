@@ -634,7 +634,7 @@ internal sealed class PageEditWriter : IDisposable
     }
 
     private void Add(PdfOperationCode code, PdfPageIndex index, FormattableString message) =>
-        _entries.Add(new PdfOperationEntry(code, message.ToString(CultureInfo.InvariantCulture), index, null));
+        _entries.Add(new PdfOperationEntry(code, message.ToString(CultureInfo.InvariantCulture), index));
 
     /// <summary>A mark the page is written with.</summary>
     /// <param name="Id">What it is known by; null for what a caller drew, which nothing names.</param>

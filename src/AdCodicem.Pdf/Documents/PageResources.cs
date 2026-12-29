@@ -139,7 +139,7 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
     /// </summary>
     /// <exception cref="PdfLimitExceededException">What was written again passed the limit.</exception>
     public PdfObject Placed(PdfObject value) =>
-        value is PdfReference || IsSmall(value) ? value : Shared(value, null);
+        value is PdfReference || IsSmall(value) ? value : Shared(value);
 
     private PdfObject Extended(PdfDictionary? category, PdfDictionary added)
     {
@@ -185,7 +185,7 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
     }
 
     /// <summary>Gives the object that holds <paramref name="value"/> with <paramref name="added"/>, written where none does yet.</summary>
-    private PdfReference Shared(PdfObject value, PdfDictionary? added)
+    private PdfReference Shared(PdfObject value, PdfDictionary? added = null)
     {
         var large = Find(value) ?? Remember(value);
 

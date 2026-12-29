@@ -88,7 +88,7 @@ public sealed class PdfImposer : IPdfImposer
         }
 
         // A certified document is refused here, before a byte is written.
-        var (signatures, version) = PageAssemblyWriter.Inspect(source, Every(count), new PartSignatures.Reads(), 0, several: false, Settings(sheets: null), monitor);
+        var (signatures, version) = PageAssemblyWriter.Inspect(source, Every(count), new PartSignatures.Reads(), 0, several: false, Settings(), monitor);
         var measured = new (ContentMatrix Matrix, double Width, double Height)[count];
 
         for (var i = 0; i < count; i++)
@@ -235,6 +235,6 @@ public sealed class PdfImposer : IPdfImposer
             [.. own.Report.Entries, .. written.Report.Entries], diagnostics, written.Diagnostics.SuppressedCount + raised.SuppressedCount - own.SuppressedFrom);
     }
 
-    private AssemblySettings Settings(ImposedPages? sheets) =>
+    private AssemblySettings Settings(ImposedPages? sheets = null) =>
         AssemblySettings.For(Options.SaveOptions) with { Structure = PdfStructurePolicy.Drop, Sheets = sheets };
 }

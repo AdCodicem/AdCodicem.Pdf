@@ -97,10 +97,10 @@ internal sealed class CharstringInterpreter(CffFont font, int mostOperations)
         if (_fault != CharstringFault.None)
         {
             _use?.UseAll(_dictIndex);
-            return new CharstringResult(double.IsFinite(_width) ? _width : 0, null, _fault, _components.Base, _components.Accent, _depth);
+            return new CharstringResult(double.IsFinite(_width) ? _width : 0, _fault, _components.Base, _components.Accent, _depth);
         }
 
-        return new CharstringResult(_width, isDrawn ? new PdfRectangle(_left, _bottom, _right, _top) : null, CharstringFault.None, _components.Base, _components.Accent, _depth);
+        return new CharstringResult(_width, CharstringFault.None, _components.Base, _components.Accent, _depth, isDrawn ? new PdfRectangle(_left, _bottom, _right, _top) : null);
     }
 
     /// <summary>The number added to the operand of a call, so that small ones reach every subroutine.</summary>

@@ -85,12 +85,12 @@ internal sealed class PageForms(PdfObjectCopier copier, PdfLimitGuard guard, Lis
 
         if (streams.Count == 0)
         {
-            return new PageForm(null, shown.Width, shown.Height, matrix);
+            return new PageForm(shown.Width, shown.Height, matrix);
         }
 
         var dictionary = Describe(page, matrix);
         var data = streams is [var single] ? Alone(single, page.Index, dictionary) : Joined(streams, page.Index, dictionary);
-        return new PageForm(new PdfFormReference(PdfObjectCopier.Own(copier.WriteForm(dictionary, data, buffer))), shown.Width, shown.Height, matrix);
+        return new PageForm(shown.Width, shown.Height, matrix, new PdfFormReference(PdfObjectCopier.Own(copier.WriteForm(dictionary, data, buffer))));
     }
 
     /// <summary>Gives the form's dictionary, without what its data adds.</summary>
