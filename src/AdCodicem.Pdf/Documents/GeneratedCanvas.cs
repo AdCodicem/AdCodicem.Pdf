@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Diagnostics;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -38,9 +39,18 @@ internal abstract class GeneratedCanvas(GeneratedDocument document, string name,
         PdfContentWriter.CheckNumber(x, nameof(x));
         PdfContentWriter.CheckNumber(y, nameof(y));
         ThrowIfFinished();
-        var layout = _document.TextOf(text.AsMemory(), style);
-        layout.AddLine();
-        Draw(layout, x, y, 0, 0, PdfTextAlignment.Left);
+
+        try
+        {
+            var layout = _document.TextOf(text.AsMemory(), style);
+            layout.AddLine();
+            Draw(layout, x, y, 0, 0, PdfTextAlignment.Left);
+        }
+        catch (PdfFontFormatException)
+        {
+            _document.FailWhereAFontIsLost();
+            throw;
+        }
     }
 
     /// <inheritdoc/>
@@ -65,7 +75,20 @@ internal abstract class GeneratedCanvas(GeneratedDocument document, string name,
         }
 
         ThrowIfFinished();
-        block ??= PdfTextBlockOptions.Default;
+
+        try
+        {
+            return DrawBlock(text, rectangle, style, block ?? PdfTextBlockOptions.Default);
+        }
+        catch (PdfFontFormatException)
+        {
+            _document.FailWhereAFontIsLost();
+            throw;
+        }
+    }
+
+    private PdfTextFit DrawBlock(ReadOnlyMemory<char> text, PdfRectangle rectangle, PdfTextStyle style, PdfTextBlockOptions block)
+    {
         var layout = _document.TextOf(text, style);
         var step = style.Size * block.LineSpacing;
 
@@ -89,6 +112,20 @@ internal abstract class GeneratedCanvas(GeneratedDocument document, string name,
         PdfContentWriter.CheckNumber(x, nameof(x));
         PdfContentWriter.CheckNumber(y, nameof(y));
         ThrowIfFinished();
+
+        try
+        {
+            DrawRun(run, x, y, style);
+        }
+        catch (PdfFontFormatException)
+        {
+            _document.FailWhereAFontIsLost();
+            throw;
+        }
+    }
+
+    private void DrawRun(PdfGlyphRun run, double x, double y, PdfTextStyle style)
+    {
         var face = _document.FaceOf(run.Face);
 
         if (_document.RefusesMissingCharacters && GlyphRunText.MissingOf(run) is { Count: > 0 } missing)
@@ -136,8 +173,18 @@ internal abstract class GeneratedCanvas(GeneratedDocument document, string name,
         layout.RefuseOutOfReach(x, y, step, width);
         layout.Prepare(_document);
         Writer.Save();
-        layout.Draw(Writer, _document, x, y, step, width, alignment, _inherits || _shared);
-        Writer.Restore();
+
+        try
+        {
+            layout.Draw(Writer, _document, x, y, step, width, alignment, _inherits || _shared);
+            Writer.Restore();
+        }
+        catch
+        {
+            // As for a run of glyphs, the content ends in the middle of a text.
+            _document.Fail();
+            throw;
+        }
     }
 
     private void ThrowIfFinished()

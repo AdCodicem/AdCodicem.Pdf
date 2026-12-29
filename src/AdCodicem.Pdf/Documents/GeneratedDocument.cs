@@ -189,6 +189,18 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
         return _faceText;
     }
 
+    /// <summary>
+    /// Has the document fail where the file of a face it draws with can no longer be read to its end. A font refused for another reason, or
+    /// before the document draws with it, leaves the document as it was.
+    /// </summary>
+    public void FailWhereAFontIsLost()
+    {
+        if (_faces.Exists(static face => face.IsLost))
+        {
+            Fail();
+        }
+    }
+
     /// <summary>Records that a text of <paramref name="script"/> was drawn as it is written, without what shapes it.</summary>
     public void ReportUnshaped(int script) => _unshaped[script] = true;
 

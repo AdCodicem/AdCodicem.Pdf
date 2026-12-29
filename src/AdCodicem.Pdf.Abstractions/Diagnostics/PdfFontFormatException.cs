@@ -1,6 +1,6 @@
 namespace AdCodicem.Pdf.Diagnostics;
 
-/// <summary>Thrown when what was given as a font is none the library reads.</summary>
+/// <summary>Thrown when what was given as a font is none the library reads, or its file no longer holds it.</summary>
 /// <remarks>
 /// A font that is damaged is read as far as it goes, and what is wrong with it reported under a <c>font-program.*</c> code of
 /// <see cref="PdfDiagnosticCode"/>.

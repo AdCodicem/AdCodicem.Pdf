@@ -106,7 +106,10 @@ public interface IPdfDocumentWriter
     /// The document has no page, is finished, or an earlier write failed; or the content of the last page leaves something open, and stays
     /// to be completed.
     /// </exception>
-    /// <exception cref="IOException">The stream cannot be written.</exception>
+    /// <exception cref="IOException">The stream cannot be written, or the file of a registered font can no longer be read.</exception>
+    /// <exception cref="Diagnostics.PdfFontFormatException">
+    /// The file of a font the document draws with was cut since: its letters would be blank. The document has failed.
+    /// </exception>
     /// <exception cref="OperationCanceledException">The token was canceled: what was written so far stays in the stream.</exception>
     PdfOperationReport Finish(IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
 

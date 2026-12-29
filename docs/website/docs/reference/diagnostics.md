@@ -202,7 +202,8 @@ The `limit.*` codes report the reader's own limits, not faults of the file; each
 
 A font program is one a document embeds or a font file. What is wrong with it is reported with no position, its offsets
 counting from its own start, and what can be read of it is read; only a source that holds no TrueType, OpenType or CFF font at all is
-refused, with `PdfFontFormatException`.
+refused, with `PdfFontFormatException`, as is one whose file is found shorter than when it was opened. Of a font longer than `MaxFontLength`,
+what the bound may have caused is reported under `limit.font-length` alone, not as damage of the font.
 
 | Code | Raised when |
 |---|---|

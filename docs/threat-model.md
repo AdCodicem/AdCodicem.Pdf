@@ -1117,7 +1117,8 @@ with another number of glyphs, of units to the em or another box around them, be
 the font registered (`FontLoader`, `RegisteredFont.OpenProgram`); a font that differs in none of these is not told apart. The documents under way
 share one opened file a face, closed with the last that finishes or fails: those a caller gives up, which nothing disposes of, hold no more
 than that one, until they are collected; one that was cut since, or can no longer
-be read, is opened again for the next document (`SharedFontSource`). A file that can no longer be read in the middle of a run fails the document. `RegisteredFontProgramTests` holds these.
+be read, is opened again for the next document (`SharedFontSource`). A file that can no longer be read in the middle of a run or of a text fails the document, and one found shorter than when it was opened does wherever a read finds
+it, in a drawing or in `Finish`, with a `PdfFontFormatException` (`PdfFontProgram.Read`): a short read is never taken for what the font holds. `RegisteredFontProgramTests` holds these.
 
 ## Font programs
 
