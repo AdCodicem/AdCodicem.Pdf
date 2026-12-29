@@ -183,7 +183,7 @@ internal abstract class SimpleText
             return;
         }
 
-        var missing = new MissingCharacters();
+        var (missing, apart) = (new MissingCharacters(), new MissingCharacters());
 
         foreach (var line in _lines)
         {
@@ -191,16 +191,17 @@ internal abstract class SimpleText
             {
                 var piece = Next(at, breaks: false);
 
-                if (piece.Kind == PieceKind.Missing)
+                if (piece.Kind == PieceKind.Missing && !TryAddMissing(missing, Text.Span.Slice(at, piece.Length)))
                 {
-                    missing.Add(Text.Span.Slice(at, piece.Length));
+                    apart.Add(Text.Span.Slice(at, piece.Length));
                 }
 
                 at += piece.Length;
             }
         }
 
-        throw new ArgumentException($"{Refusal} {missing}, and the options refuse a missing character.", "text");
+        var named = missing.Count > 0 ? $"{missing}" : $"{apart} together";
+        throw new ArgumentException($"{Refusal} {named}, and the options refuse a missing character.", "text");
     }
 
     /// <summary>Has the document ready for what draws the lines, so that a font which cannot be drawn with is refused before anything is written.</summary>
@@ -262,6 +263,9 @@ internal abstract class SimpleText
 
     /// <summary>Gets what a refusal says of the characters no font has, before it names them.</summary>
     protected abstract string Refusal { get; }
+
+    /// <summary>Counts, of characters seen as one that no font has, those every font lacks; false where each is in one font or another.</summary>
+    protected abstract bool TryAddMissing(MissingCharacters missing, ReadOnlySpan<char> characters);
 
     /// <summary>Gives what draws the characters at <paramref name="at"/> that a reader sees as one.</summary>
     protected abstract Piece Next(int at, bool breaks);

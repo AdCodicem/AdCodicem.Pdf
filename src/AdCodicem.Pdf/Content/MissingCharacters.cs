@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Unicode;
 
@@ -31,6 +32,39 @@ internal sealed class MissingCharacters
 
             characters = characters[length..];
         }
+    }
+
+    /// <summary>Counts the code points of <paramref name="characters"/>, seen as one, that a font lacks; all of them where it has each, but not together.</summary>
+    public void AddLacking(ReadOnlySpan<char> characters, PdfFontCoverage coverage)
+    {
+        if (!TryAddLacking(characters, coverage, static (coverage, codePoint) => coverage.Covers(codePoint)))
+        {
+            Add(characters);
+        }
+    }
+
+    /// <summary>Counts the code points of <paramref name="characters"/> that show something and that <paramref name="has"/> says are lacking; false for none.</summary>
+    /// <param name="characters">The characters.</param>
+    /// <param name="fonts">What <paramref name="has"/> is given, which then captures nothing.</param>
+    /// <param name="has">Tells whether it has a code point.</param>
+    public bool TryAddLacking<T>(ReadOnlySpan<char> characters, T fonts, Func<T, int, bool> has)
+    {
+        var isLacking = false;
+
+        for (var at = 0; at < characters.Length;)
+        {
+            var codePoint = UnicodeText.CodePointAt(characters, at, out var length);
+
+            if (!UnicodeText.IsIgnorable(codePoint) && !has(fonts, codePoint))
+            {
+                Add(characters.Slice(at, length));
+                isLacking = true;
+            }
+
+            at += length;
+        }
+
+        return isLacking;
     }
 
     /// <summary>Lists the code points in their order, each with its count where it is more than one, up to <see cref="Listed"/>.</summary>

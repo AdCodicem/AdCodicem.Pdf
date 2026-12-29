@@ -234,6 +234,39 @@ public class FaceTextTests
         report.Diagnostics.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("1\uFE0F\u20E3", "1", "", "U+20E3", "U+20E3")]
+    [InlineData("\u0E01\u0301", "\u0301", "", "U+0E01", "U+0E01")]
+    [InlineData("\u0E01\u0301", "a", "\u0301", "U+0301, U+0E01", "U+0E01")]
+    [InlineData("1\uFE0F\u20E3", "1", "\u20E3", "U+20E3", "U+0031, U+20E3 together")]
+    public void Of_characters_seen_as_one_those_the_font_has_are_not_said_to_be_missing(string text, string first, string other, string reported, string refused)
+    {
+        var registry = other.Length == 0 ? RegistryOf(("Latin", first)) : RegistryOf(("Latin", first), ("Other", other));
+
+        Draw(registry, page => page.DrawText(text, 0, 0, Latin)).Report.Diagnostics.Should().ContainSingle()
+            .Which.Diagnostic.Message.Should().StartWith($"The font Latin has no glyph for {reported}: ");
+        GeneratedText.Generate(
+            document => FluentActions.Invoking(() => document.AddPage(PdfPageSize.A4).DrawText(text, 0, 0, Latin)).Should().Throw<ArgumentException>()
+                .WithMessage($"No font registered has a glyph for {refused}, and*"),
+            new PdfGenerationOptions { MissingCharacters = PdfMissingCharacterPolicy.Refuse },
+            registry);
+    }
+
+    [Fact]
+    public void Of_a_cluster_a_shaper_gave_the_glyph_of_a_missing_character_only_what_the_font_lacks_is_named()
+    {
+        var registry = RegistryOf(("Latin", "1"));
+        var run = new PdfGlyphRun(registry.Faces[0], "1\u20E3", [new PdfGlyph(1, 0, 500), new PdfGlyph(0, 0, 500)]);
+
+        Draw(registry, page => page.DrawGlyphs(run, 0, 0, Latin)).Report.Diagnostics.Should().ContainSingle()
+            .Which.Diagnostic.Message.Should().StartWith("The font Latin has no glyph for U+20E3: ");
+        GeneratedText.Generate(
+            document => FluentActions.Invoking(() => document.AddPage(PdfPageSize.A4).DrawGlyphs(run, 0, 0, Latin)).Should().Throw<ArgumentException>()
+                .WithMessage("The run draws U+20E3 by*"),
+            new PdfGenerationOptions { MissingCharacters = PdfMissingCharacterPolicy.Refuse },
+            registry);
+    }
+
     [Fact]
     public void A_bold_no_font_has_is_drawn_thicker_and_an_oblique_slanted()
     {
