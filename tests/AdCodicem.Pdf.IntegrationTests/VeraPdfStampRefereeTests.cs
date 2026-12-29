@@ -80,7 +80,7 @@ public class VeraPdfStampRefereeTests(VeraPdfContainer referee, RefereeOutput ou
     }
 
     /// <summary>
-    /// Marks every page of <paramref name="file"/> as a case file has it: a framed exhibit stamp, a header and a footer, a Bates number that its label mirrors, a gray watermark under the page,
+    /// Marks every page of <paramref name="file"/> as a case file has it: a framed exhibit stamp, a separator page before it, a header and a footer, a Bates number that its label mirrors, a gray watermark under the page,
     /// what the caller draws and, where <paramref name="source"/> says so, the document's own first page, tagged where it is, as a letterhead.
     /// </summary>
     private string Mark(string file, string prefix, PdfSaveMode mode, bool source)
@@ -90,7 +90,7 @@ public class VeraPdfStampRefereeTests(VeraPdfContainer referee, RefereeOutput ou
         using var document = new PdfReader(options).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
         using var letterhead = new PdfReader(options).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
         var stamper = new PdfStamper();
-        stamper.Stamp(document, PdfStamp.CreateBuilder().Line("Exhibit 12").Framed(PdfLineFrame.Default).AtTopRight().KnownAs("exhibit").Build());
+        _ = stamper.Stamp(document, PdfExhibitStamp.French("Martin").ToBuilder().InsertSeparators().Build(), [new PdfPiece(PdfExhibitNumber.Create("12")) { Title = "Lease" }]);
         stamper.Stamp(document, PdfHeaderFooter.CreateBuilder().Header(header => header.Left("Case 24/118")).Footer(footer => footer.Center("Page {page} of {pages}")).Build());
         stamper.Stamp(document, PdfStamp.Watermark("COPY").ToBuilder().Under().Faded(1).KnownAs("watermark").Build());
         _ = stamper.Number(document, PdfBatesNumbering.CreateBuilder().Prefixed("ABC").MirrorInPageLabels().Build(), PdfBatesNumber.First);
