@@ -49,6 +49,8 @@ by git - and which the tests use when they are present.
     python3 build_corpus.py --typography       rebuild only the acceptance text of M08 through three producers, with the
                                                test fonts and no other: needs Chromium, LibreOffice, qpdf,
                                                requirements.txt and requirements-weasyprint.txt
+    python3 build_corpus.py --letterhead       rebuild only the letterhead a page is laid over (M09), with one test font and
+                                               no other: needs Chromium, qpdf and requirements.txt
     python3 build_corpus.py --images           rebuild only the image files (M07, corpus_images.py), from our own
                                                drawing and a committed scan, and record what Pillow reads in every
                                                committed image: needs libtiff's tiffcp and requirements.txt
@@ -2502,6 +2504,10 @@ TYPOGRAPHY_FILES = tuple(f"documents/report/{producer}-typography-fr.pdf" for pr
 TYPOGRAPHY_FONTS = ("NotoSans-Regular.ttf", "NotoSansCJKjp-Sample.otf", "STIX-Regular.otf")
 
 
+# The page M09 lays others over.
+LETTERHEAD = "documents/report/chromium-letterhead-fr.pdf"
+
+
 @contextlib.contextmanager
 def only_test_fonts(names: tuple[str, ...]):
     """Makes the fonts of tests/fonts so named the only ones a producer finds, so that no machine's own is embedded."""
@@ -2571,6 +2577,30 @@ def refresh_typography() -> int:
     versions = dict(manifest.get("producers", {}))
     write_manifest(versions, replace_entries(
         manifest["documents"], build_typography_documents(versions), lambda entry: is_ours(entry) and entry["file"] in TYPOGRAPHY_FILES))
+    return 0
+
+
+def build_letterhead_document() -> dict:
+    """Prints the letterhead that goes under other pages (M09), and returns its manifest entry."""
+    target = ROOT / LETTERHEAD
+    with only_test_fonts(("NotoSans-Regular.ttf",)):
+        build_with_chromium(SOURCES / "letterhead-fr.html", target)
+    return make_entry(target, title="Letterhead alone, to go under other pages: a colored band, a vector logo, an address block and a footer",
+                      useCase="report", origin="generated", license="MIT (our own source)",
+                      # The version that wrote this file: a partial rebuild leaves the other documents to the one in `producers`.
+                      producer=run([chromium_path(), "--version"]).stdout.strip(),
+                      table=True, features=["letterhead", "vector-logo", "type0-subset"],
+                      expect={"pages": page_count(target), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
+                              "textContains": ["Cabinet Codicem & Associés", "75001 Paris", "RCS Paris"]})
+
+
+def refresh_letterhead() -> int:
+    """
+    Rebuilds the letterhead alone (`--letterhead`), and replaces its entry where the manifest holds it: nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    write_manifest(dict(manifest.get("producers", {})), replace_entries(
+        manifest["documents"], [build_letterhead_document()], lambda entry: is_ours(entry) and entry["file"] == LETTERHEAD))
     return 0
 
 
@@ -2713,6 +2743,8 @@ def main() -> int:
         return refresh_pieces()
     if "--typography" in sys.argv[1:]:
         return refresh_typography()
+    if "--letterhead" in sys.argv[1:]:
+        return refresh_letterhead()
     if "--images" in sys.argv[1:]:
         return refresh_images()
 
@@ -2880,6 +2912,7 @@ def main() -> int:
     entries.extend(build_image_files(versions))
     entries.extend(build_piece_documents(versions))
     entries.extend(build_typography_documents(versions))
+    entries.append(build_letterhead_document())
 
     # Every other document comes last, untouched but for the referee's verdict: it cannot be regenerated,
     # only attributed.

@@ -4297,6 +4297,34 @@
       }
     },
     {
+      "file": "documents/report/chromium-letterhead-fr.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Letterhead alone, to go under other pages: a colored band, a vector logo, an address block and a footer",
+      "useCase": "report",
+      "origin": "generated",
+      "license": "MIT (our own source)",
+      "producer": "Google Chrome for Testing 159.0.8154.112",
+      "features": [
+        "xref-table",
+        "letterhead",
+        "vector-logo",
+        "type0-subset"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Cabinet Codicem & Associés",
+          "75001 Paris",
+          "RCS Paris"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
       "file": "vendor/verapdf/pdfa1b-annotations-pass.pdf",
       "title": "veraPDF test suite: 6.5.3 Annotation dictionaries, valid PDF/A-1b",
       "useCase": "archival",

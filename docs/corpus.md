@@ -406,6 +406,10 @@ source `typography-fr.html`. `CorpusTextTests` holds what is extracted from each
 two fonts with CFF outlines, Chromium makes Type 3, LibreOffice Type 1, and WeasyPrint alone keeps their outlines, in subsets embedded as `/OpenType`.
 WeasyPrint's packages are pinned in `build/requirements-weasyprint.txt`, apart from what the referees need.
 
+**The letterhead of M09**, which `build_corpus.py --letterhead` rebuilds alone: `documents/report/chromium-letterhead-fr.pdf`, a colored band to the
+paper's edges, a vector logo, an address block and a footer, with nothing between them, for other pages to be laid over. Chromium paints no
+background under it, and embeds a subset of Noto Sans alone.
+
 ## Use-case categories
 
 The corpus is organized by what the document *is*, not by which feature it exercises, so that coverage

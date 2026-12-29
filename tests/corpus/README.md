@@ -78,6 +78,9 @@ old file behind, to delete by hand; its entry goes once the file is gone.
 **Rebuilding the acceptance text of M08 only** — `python3 tests/corpus/build/build_corpus.py --typography` — needs Chromium,
 LibreOffice, qpdf, Pango and the packages of both requirements files, and replaces its three entries.
 
+**Rebuilding the letterhead of M09 only** — `python3 tests/corpus/build/build_corpus.py --letterhead` — needs Chromium, qpdf and
+the packages of `requirements.txt`, and replaces its entry.
+
 **Rebuilding the image files only** — `python3 tests/corpus/build/build_corpus.py --images` — writes the files of
 `corpus_images.py` under `documents/scan/` again, with libtiff's `tiffcp` (Debian's `libtiff-tools`) and the packages of
 `requirements.txt`, replaces their entries, and records what Pillow reads in every committed image file. The same
