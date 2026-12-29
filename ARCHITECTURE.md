@@ -191,7 +191,9 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   ReportLab (BSD-3-Clause), pikepdf, Pillow and pyHanko with the packages they share with the integration referees,
   charset-normalizer, tzlocal, oscrypto, asn1crypto and uritools (MIT) — at the exact versions
   `tests/corpus/build/requirements.txt` pins, every one of them, as built wheels from PyPI; qpdf from Alpine's packages
-  or the maintainer's system.
+  or the maintainer's system. A maintainer's run alone also uses WeasyPrint, cssselect2, pydyf, tinycss2 and webencodings (BSD-3-Clause),
+  tinyhtml5, Brotli and fontTools (MIT), zopfli (Apache-2.0) and Pyphen (GPL-2.0-or-later, LGPL-2.1-or-later or MPL-1.1), as
+  `requirements-weasyprint.txt` beside it pins them, with Pango (LGPL-2.0-or-later) from the system.
 - **`adpdf`'s Native AOT executables**, in the tool's platform packages and attached to each release, compile in the
   .NET runtime and libraries (MIT), with the third-party software they include, whose notices each such package carries
   under `licenses/dotnet/`, beside `NOTICE`, and each release attaches beside the executables. They link the system's C

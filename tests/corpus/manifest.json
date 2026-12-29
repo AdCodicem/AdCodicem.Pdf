@@ -8,7 +8,8 @@
     "pyhanko": "pyHanko 0.38.2",
     "pillow": "Pillow 13.0.0 (libtiff 4.7.2)",
     "openjpeg": "OpenJPEG 2.5.4 via Pillow 13.0.0",
-    "tiffcp": "tiffcp, LibTIFF 4.5.1"
+    "tiffcp": "tiffcp, LibTIFF 4.5.1",
+    "weasyprint": "WeasyPrint 70.0"
   },
   "documents": [
     {
@@ -4198,6 +4199,99 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/report/chromium-typography-fr.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "M08's acceptance text: accented French with ligatures, Cyrillic, Japanese and characters past the first plane, its CFF fonts turned into Type 3",
+      "useCase": "report",
+      "producer": "Google Chrome for Testing 159.0.8154.112",
+      "origin": "generated",
+      "license": "MIT (our own source)",
+      "features": [
+        "xref-table",
+        "tounicode-surrogate-pairs",
+        "ligatures",
+        "cjk",
+        "type0-subset",
+        "type3-font"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Pièce n° 2",
+          "Жуков",
+          "東京都渋谷区",
+          "office, fluide, affiche"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/report/libreoffice-typography-fr.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The same text through LibreOffice: accented French with ligatures, Cyrillic, Japanese and characters past the first plane, its CFF fonts turned into Type 1",
+      "useCase": "report",
+      "producer": "LibreOffice 24.2.7.2 420(Build:2)",
+      "origin": "generated",
+      "license": "MIT (our own source)",
+      "features": [
+        "xref-table",
+        "tounicode-surrogate-pairs",
+        "ligatures",
+        "cjk",
+        "type1-and-truetype"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Pièce n° 2",
+          "Жуков",
+          "東京都渋谷区",
+          "office, fluide, affiche"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/report/weasyprint-typography-fr.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The same text through WeasyPrint: accented French with ligatures, Cyrillic, Japanese and characters past the first plane, its CFF fonts embedded as OpenType",
+      "useCase": "report",
+      "producer": "WeasyPrint 70.0",
+      "origin": "generated",
+      "license": "MIT (our own source)",
+      "features": [
+        "object-streams",
+        "xref-stream",
+        "tounicode-surrogate-pairs",
+        "ligatures",
+        "cjk",
+        "type0-subset",
+        "opentype-cff-font"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Pièce n° 2",
+          "Жуков",
+          "東京都渋谷区",
+          "office, fluide, affiche"
+        ],
         "refereeCheckSucceeds": true,
         "revisions": 1
       }

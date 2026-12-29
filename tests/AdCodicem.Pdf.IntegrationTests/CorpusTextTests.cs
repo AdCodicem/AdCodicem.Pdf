@@ -1,3 +1,4 @@
+using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 
@@ -23,6 +24,23 @@ public class CorpusTextTests(RefereeContainer referee, RefereeOutput output)
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var path = await WriteAsync($"acceptance-{version}.pdf", file);
         await ShouldExtractAsync(path, GeneratedSample.Lines);
+    }
+
+    /// <summary>
+    /// The text the generated document is held to is the one three producers' renderings of it give, line for line, so that nothing asked of
+    /// ours is out of their reach. MuPDF takes apart the lines LibreOffice changes font in and the Japanese one of WeasyPrint, and is asked
+    /// for the characters alone in both.
+    /// </summary>
+    [Theory]
+    [InlineData("chromium", true)]
+    [InlineData("libreoffice", false)]
+    [InlineData("weasyprint", false)]
+    public async Task Other_producers_renderings_of_the_same_text_extract_to_it(string producer, bool whole)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var path = Corpus.PathOf($"documents/report/{producer}-typography-fr.pdf");
+
+        await ShouldExtractAsync(path, GeneratedSample.Lines, whole);
     }
 
     [Fact]
@@ -76,7 +94,7 @@ public class CorpusTextTests(RefereeContainer referee, RefereeOutput output)
         return path;
     }
 
-    private async Task ShouldExtractAsync(string path, IReadOnlyList<string> lines)
+    private async Task ShouldExtractAsync(string path, IReadOnlyList<string> lines, bool whole = true)
     {
         var (check, stdout, stderr) = await referee.RunAsync("qpdf", "--check", referee.Map(path));
         (check, stderr).Should().Be((0, string.Empty), stdout);
@@ -87,6 +105,16 @@ public class CorpusTextTests(RefereeContainer referee, RefereeOutput output)
 
         var (exitCode, mupdf, errors) = await referee.RunAsync("mutool", "draw", "-F", "txt", referee.Map(path));
         exitCode.Should().Be(0, errors);
-        Lines(mupdf).Should().Equal(lines.Select(Spaced));
+
+        if (whole)
+        {
+            Lines(mupdf).Should().Equal(lines.Select(Spaced));
+            return;
+        }
+
+        Shown(mupdf).Should().Equal(Shown(string.Concat(lines)));
     }
+
+    /// <summary>The characters of a text but its white space, in the order of their code points.</summary>
+    private static IEnumerable<int> Shown(string text) => text.EnumerateRunes().Where(rune => !Rune.IsWhiteSpace(rune)).Select(rune => rune.Value).Order();
 }

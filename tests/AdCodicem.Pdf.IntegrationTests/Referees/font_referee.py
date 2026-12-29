@@ -225,10 +225,13 @@ def rendered(face, glyph, hinting=freetype.FT_LOAD_NO_HINTING):
     return face.glyph.metrics.horiAdvance, sorted(contours)
 
 
-def alike(one, other):
+def alike(one, other, bare=False):
     """Whether two renderings are the same but for what a scale rounds off, two 64ths of a pixel in 1,000."""
     if one is None or other is None:
         return one is other
+    if bare and one == (0, []) and not other[1]:
+        # A glyph emptied in an OpenType font: hmtx gives it no width, and its charstring, all that the other, a CFF font alone, has, keeps one (#1293).
+        return True
     points = [point for contour in one[1] for point in contour], [point for contour in other[1] for point in contour]
     return abs(one[0] - other[0]) <= 2 and len(points[0]) == len(points[1]) and all(
         abs(a[0] - b[0]) <= 2 and abs(a[1] - b[1]) <= 2 and a[2] == b[2] for a, b in zip(*points))
@@ -281,7 +284,7 @@ def subset_answer(source, index, subset, glyphs):
     numbers = numbers_of(before, source)
     wrong += [
         f"FreeType draws glyph {number} otherwise than glyph {glyph} of the source"
-        for number, glyph in enumerate(glyphs) if not alike(rendered(before, numbers[glyph]), rendered(after, number))]
+        for number, glyph in enumerate(glyphs) if not alike(rendered(before, numbers[glyph]), rendered(after, number), bare is not None)]
     if bare or not {"fpgm", "prep"} & set(TTFont(subset, lazy=True).keys()):
         # FreeType hints a font without instructions by what its glyphs have in common, which a subset changes.
         return wrong
