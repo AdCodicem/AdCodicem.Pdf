@@ -28,7 +28,7 @@ internal static class MarkArtifact
     public static PdfDictionary Of(StampLook stamp, bool isFitted, int version)
     {
         var (subtype, edges) = At(stamp.Place.Anchor);
-        return isFitted ? Of(null, [], version) : Of(subtype ?? (edges.Length == 0 && !stamp.IsExhibit ? "Watermark" : null), edges, version);
+        return isFitted ? Of(version) : Of(version, subtype ?? (edges.Length == 0 && !stamp.IsExhibit ? "Watermark" : null), edges);
     }
 
     /// <summary>
@@ -40,11 +40,11 @@ internal static class MarkArtifact
     public static PdfDictionary Of(PdfBatesNumbering numbering, int version)
     {
         var (subtype, edges) = At(numbering.Place.Anchor);
-        return Of(version >= NamesBates ? "Bates" : subtype, edges, version);
+        return Of(version, version >= NamesBates ? "Bates" : subtype, edges);
     }
 
     /// <summary>Gives what says that a line across the page is a header, or a footer, as <paramref name="isHeader"/> says, in the <paramref name="version"/> written.</summary>
-    public static PdfDictionary Of(bool isHeader, int version) => isHeader ? Of("Header", ["Top"], version) : Of("Footer", ["Bottom"], version);
+    public static PdfDictionary Of(bool isHeader, int version) => isHeader ? Of(version, "Header", "Top") : Of(version, "Footer", "Bottom");
 
     /// <summary>Gives the subtype, header or footer, of what stands at <paramref name="anchor"/>, where it has one, and the edges it stands by: none in the middle.</summary>
     private static (string? Subtype, string[] Edges) At(PdfMarkAnchor anchor) => anchor switch
@@ -60,7 +60,7 @@ internal static class MarkArtifact
         _ => (null, []),
     };
 
-    private static PdfDictionary Of(string? subtype, string[] edges, int version)
+    private static PdfDictionary Of(int version, string? subtype = null, params string[] edges)
     {
         var properties = new PdfDictionary(3);
         properties.Set(PdfName.Type, Pagination);

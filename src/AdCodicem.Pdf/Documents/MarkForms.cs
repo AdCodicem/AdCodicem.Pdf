@@ -77,7 +77,7 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
     /// <summary>Gives what <paramref name="drawing"/> draws, as a form, which <paramref name="judge"/> judges as it is drawn.</summary>
     public PdfFormReference FormOf(PdfStampDrawing drawing, MarkFonts fonts, ClaimJudge? judge)
     {
-        var form = new PdfFormWriter(new PdfRectangle(0, 0, drawing.Width, drawing.Height), judge);
+        var form = new PdfFormWriter(new PdfRectangle(0, 0, drawing.Width, drawing.Height)) { Judge = judge };
         var canvas = new MarkCanvas(fonts, form.Content, inherits: true, judge);
 
         try

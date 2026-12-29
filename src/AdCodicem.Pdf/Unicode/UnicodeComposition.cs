@@ -31,7 +31,7 @@ internal static class UnicodeComposition
     public static int Compose(ReadOnlySpan<char> text, Span<int> composed)
     {
         var count = Decompose(text, composed);
-        return count < 0 ? count : Join(composed[..count], null);
+        return count < 0 ? count : Join(composed[..count]);
     }
 
     /// <summary>Gives the characters of a font some others are made of, as few as it has: a letter, and its accents apart where the font has them apart.</summary>
@@ -84,7 +84,7 @@ internal static class UnicodeComposition
 
     /// <summary>Determines whether a character is made of no other.</summary>
     public static bool IsWhole(int codePoint) =>
-        codePoint is < FirstSyllable or >= FirstSyllable + (Leadings * Vowels * Trailings) && Find(UnicodeCompositionData.Decompositions, codePoint, null) < 0;
+        codePoint is < FirstSyllable or >= FirstSyllable + (Leadings * Vowels * Trailings) && Find(UnicodeCompositionData.Decompositions, codePoint) < 0;
 
     /// <summary>Writes what a character is made of. The tables go four deep at most, and hold no character that is made of itself.</summary>
     private static void Decompose(int codePoint, Span<int> into, ref int count)
@@ -104,7 +104,7 @@ internal static class UnicodeComposition
         }
 
         var rows = UnicodeCompositionData.Decompositions;
-        var row = Find(rows, codePoint, null);
+        var row = Find(rows, codePoint);
 
         if (row < 0)
         {
@@ -141,8 +141,8 @@ internal static class UnicodeComposition
 
     /// <summary>Joins each letter with the marks that compose with it, in place; gives how many code points are left.</summary>
     /// <param name="codePoints">The letters and the marks.</param>
-    /// <param name="coverage">What may be made; null for all.</param>
-    private static int Join(Span<int> codePoints, PdfFontCoverage? coverage)
+    /// <param name="coverage">What may be made; left out for all.</param>
+    private static int Join(Span<int> codePoints, PdfFontCoverage? coverage = null)
     {
         var (count, letter, last) = (0, -1, 0);
 
@@ -192,7 +192,7 @@ internal static class UnicodeComposition
     }
 
     /// <summary>Gives where the row of three numbers is that starts with one, and has the other second where one is asked; negative for none.</summary>
-    private static int Find(ReadOnlySpan<int> rows, int first, int? second)
+    private static int Find(ReadOnlySpan<int> rows, int first, int? second = null)
     {
         var (low, high) = (0, (rows.Length / 3) - 1);
 

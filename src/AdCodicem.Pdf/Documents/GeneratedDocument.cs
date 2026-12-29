@@ -246,7 +246,7 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
 
         try
         {
-            CheckReferences(page.Resources, null);
+            CheckReferences(page.Resources);
         }
         catch
         {
@@ -267,8 +267,8 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
         CompletePage();
     }
 
-    /// <summary>Refuses content that names what is not this document's, before a byte of what names it is written.</summary>
-    private void CheckReferences(PdfDictionary dictionary, string? parameter)
+    /// <summary>Refuses content that names what is not this document's, before a byte of what names it is written; no parameter is named where a page's content does.</summary>
+    private void CheckReferences(PdfDictionary dictionary, string? parameter = null)
     {
         try
         {

@@ -150,7 +150,7 @@ public sealed class PdfFontRegistry : IPdfFontRegistry, IFontProgramSource
             var characters = text.AsSpan(cluster.Start, cluster.Length);
             shown++;
             spaces += ClusterGlyphs.IsSpace(characters, cluster.Kind) ? 1 : 0;
-            thousandths += ClusterGlyphs.Add(characters, cluster, measures!, glyphs: null);
+            thousandths += ClusterGlyphs.Add(characters, cluster, measures!);
         }
 
         return ((thousandths * style.Size / 1000) + (Math.Max(0, shown - 1) * style.CharacterSpacing) + (spaces * style.WordSpacing)) * style.HorizontalScale / 100;

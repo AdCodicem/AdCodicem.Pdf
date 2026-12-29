@@ -442,7 +442,7 @@ public class PageOverlayTests
     [Fact]
     public void A_page_is_scaled_to_the_size_asked_with_its_proportions()
     {
-        var form = new PageForm(null, 200, 100, default);
+        var form = new PageForm(200, 100, default);
 
         form.ScaleAt(PdfStampSize.TrueSize, 50, 50).Should().Be(1);
         form.ScaleAt(PdfStampSize.Wide(50), 1, 1).Should().Be(0.25);

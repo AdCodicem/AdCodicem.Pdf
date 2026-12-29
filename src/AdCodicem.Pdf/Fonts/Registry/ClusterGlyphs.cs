@@ -10,8 +10,8 @@ internal static class ClusterGlyphs
     /// <param name="characters">Its characters.</param>
     /// <param name="cluster">The cluster.</param>
     /// <param name="measures">Its face's measures.</param>
-    /// <param name="glyphs">The list, whose advances are in thousandths too; null to measure alone.</param>
-    public static double Add(ReadOnlySpan<char> characters, FontCluster cluster, FontMeasures measures, List<PdfGlyph>? glyphs)
+    /// <param name="glyphs">The list, whose advances are in thousandths too; left out to measure alone.</param>
+    public static double Add(ReadOnlySpan<char> characters, FontCluster cluster, FontMeasures measures, List<PdfGlyph>? glyphs = null)
     {
         var first = glyphs?.Count ?? 0;
 

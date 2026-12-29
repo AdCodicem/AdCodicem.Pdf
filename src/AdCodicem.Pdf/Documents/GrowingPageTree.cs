@@ -35,7 +35,7 @@ internal sealed class GrowingPageTree(PdfWriter writer, bool compressed)
 
             if (level == _levels.Count - 1)
             {
-                Write(node, null);
+                Write(node);
                 return node.Id;
             }
 
@@ -63,7 +63,8 @@ internal sealed class GrowingPageTree(PdfWriter writer, bool compressed)
         return node.Id;
     }
 
-    private void Write(Node node, PdfObjectId? parent)
+    /// <summary>Writes a node under <paramref name="parent"/>; the root has none.</summary>
+    private void Write(Node node, PdfObjectId? parent = null)
     {
         var dictionary = new PdfDictionary(4);
         dictionary.Set(PdfName.Type, PdfName.Pages);

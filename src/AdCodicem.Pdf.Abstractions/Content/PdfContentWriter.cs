@@ -92,7 +92,7 @@ public sealed class PdfContentWriter
     }
 
     /// <summary>Gets what judges the content as it is said; null, as for every content but a caller's drawing on a document that claims a conformance, where nothing does.</summary>
-    internal IContentJudge? Judge { get; init; }
+    internal IContentJudge? Judge { get; set; }
 
     /// <summary>Gets a value indicating whether the content is finished.</summary>
     internal bool IsFinished => _place == ContentPlaces.Finished;
@@ -961,8 +961,8 @@ public sealed class PdfContentWriter
     private static double Defined(int value, int last, string name) =>
         value >= 0 && value <= last ? value : throw new ArgumentOutOfRangeException(name, value, "The enumeration has no such value.");
 
-    /// <summary>Refuses a number no reader holds.</summary>
-    internal static void CheckNumber(double value, string? name)
+    /// <summary>Refuses a number no reader holds; <paramref name="name"/> is the parameter that gave it, left out where several verbs share the check.</summary>
+    internal static void CheckNumber(double value, string? name = null)
     {
         if (!ContentNumber.IsWritable(value))
         {
@@ -1089,7 +1089,7 @@ public sealed class PdfContentWriter
 
         foreach (var operand in operands)
         {
-            CheckNumber(operand, null);
+            CheckNumber(operand);
             written += ContentNumber.Format(operand, room[written..]);
             room[written++] = (byte)' ';
         }

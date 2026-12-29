@@ -234,14 +234,14 @@ internal static class DocumentFonts
                         stream.Data.Position);
                 }
 
-                return new DocumentFontProgram(id, FontProgramFormat.Unknown, null, diagnostics);
+                return new DocumentFontProgram(id, FontProgramFormat.Unknown, diagnostics);
             }
 
             var data = PdfFilterPipeline.Decode(stream, diagnostics, out var produced);
             _budget.Spend(Math.Min(stream.Data.Length, guard.Bound(PdfLimit.StreamLength)) + produced);
             var format = FormatOf(data.Span);
             var glyphs = format is FontProgramFormat.TrueType or FontProgramFormat.OpenTypeCff or FontProgramFormat.Cff ? CountGlyphs(data, format, stream.Data.LimitGuard, diagnostics) : null;
-            return new DocumentFontProgram(id, format, glyphs, diagnostics);
+            return new DocumentFontProgram(id, format, diagnostics, glyphs);
         }
     }
 }
