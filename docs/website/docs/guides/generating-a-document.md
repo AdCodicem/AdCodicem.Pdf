@@ -42,21 +42,50 @@ var generator = new PdfGenerator(options => options.InLanguage("en"), fonts);
 var body = PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)"Inter", PdfFontFamily.SansSerif).OfSize(11).Build();
 ```
 
-Each font drawn with is embedded, with the glyphs the document shows and no more. A character the style's families lack is drawn in another
+Each font drawn with is [embedded](../concepts/fonts.md#what-a-document-embeds-of-a-font), cut down to the glyphs the document shows where its license allows it. A character the style's families lack is drawn in another
 font registered, and so is one a standard font lacks; `Finish` reports it under `text.fallback-used`. A generator given no registry has
 Liberation Sans alone, which the library carries.
 
 A text is drawn a glyph a character, in the order it is written. That suits Latin, Greek, Cyrillic, Chinese, Japanese and Korean, though lines
 break at spaces alone: a block of Chinese or Japanese, which has none, breaks wherever its width ends, before a full stop too. Arabic,
-Hebrew, the scripts of India and Thai need a shaper: `Finish` reports `text.shaping-required` for them. Shape them yourself, and give
-`DrawGlyphs` the glyphs:
+Hebrew, the scripts of India and Thai need a shaper: `Finish` reports `text.shaping-required` for them.
+
+## Draw a text your shaper shaped
+
+For those scripts, or for ligatures and kerning, shape the text yourself and give `DrawGlyphs` the glyphs. With the `HarfBuzzSharp`
+package, for a text of one direction, one script and one font:
 
 ```csharp
-var run = new PdfGlyphRun(face, "ﬁn", new PdfGlyph(Id: 1284, Cluster: 0, Advance: 602), new PdfGlyph(Id: 81, Cluster: 1, Advance: 618));
+using HarfBuzzSharp;
+
+var fonts = new PdfFontRegistry(options => options.AddFont("fonts/NotoNaskhArabic-Regular.ttf"));
+var face = fonts.Faces[0];
+
+using var blob = Blob.FromFile("fonts/NotoNaskhArabic-Regular.ttf");
+using var shapedFace = new Face(blob, 0);
+using var font = new Font(shapedFace);
+using var buffer = new HarfBuzzSharp.Buffer();
+font.SetScale(face.UnitsPerEm, face.UnitsPerEm);
+buffer.AddUtf16(text);
+buffer.GuessSegmentProperties();
+font.Shape(buffer);
+
+var glyphs = buffer.GlyphInfos.Zip(buffer.GlyphPositions, (info, position) => new PdfGlyph(
+    (int)info.Codepoint, (int)info.Cluster, position.XAdvance, position.XOffset, position.YOffset));
+var run = new PdfGlyphRun(face, text, [.. glyphs]);
+
 page.DrawGlyphs(run, 72, 700, body);
 ```
 
-The face is one of the registry's, and `Cluster` is where in the text the glyph's characters start.
+- **Shape with the font registered**, the same file and the same face of it: the number of a glyph means nothing in another. The generator is
+  given the registry that holds the face, or refuses the run.
+- **Keep the units of the face**, as `SetScale` does here. The style gives the size, the color and the spacing; its family is not looked at.
+- **Give the text as it is read**, not as it is laid out: it is what a reader who searches or copies finds. In Arabic,
+  many readers turn round the two letters of the ligature `لا`, in this document as in those of other producers.
+- **Cut a text of several directions, scripts or fonts** into a run for each, and place each after the one before: a run is as wide as the
+  sum of its advances, times the size, over `UnitsPerEm`, plus the spacing the style adds. `fonts.Resolve` says which face draws which part.
+
+[Text and content streams](../concepts/text-and-content-streams.md#glyphs-a-shaper-placed) says what the page keeps of a run.
 
 ## Lay a text over several pages
 
@@ -115,9 +144,10 @@ var english = body.ToBuilder().InLanguage("en").Build();
 
 ## Send the document as it is written
 
-A page is given to the stream when the next one is added, so memory follows the heaviest page, not their number. Where the stream
-takes asynchronous writes only, as an ASP.NET Core response does, add the pages and finish the document with the asynchronous
-methods, which write the same bytes:
+A page is given to the stream when the next one is added, so memory follows the heaviest page, not their number: a document
+that draws dense pages of text holds 50 KB with a standard font, and 1 MB with a font of 400 KB it embeds, at its tenth page as at its
+thousandth. Where the stream takes asynchronous writes only, as an ASP.NET Core response
+does, add the pages and finish the document with the asynchronous methods, which write the same bytes:
 
 ```csharp
 var document = generator.Begin(response.Body);
