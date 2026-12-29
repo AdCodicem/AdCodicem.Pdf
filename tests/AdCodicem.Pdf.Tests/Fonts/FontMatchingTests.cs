@@ -20,7 +20,7 @@ public class FontMatchingTests
     {
         var registry = RegistryOf([.. held.Select(width => FaceFile.Of("Test", "a", width: width))]);
 
-        FaceOf(registry, style => style.OfWidth((PdfFontWidth)asked)).Should().BeSameAs(registry.Faces[Array.IndexOf(held, expected)]);
+        FaceOf(registry, font => font with { Width = (PdfFontWidth)asked }).Should().BeSameAs(registry.Faces[Array.IndexOf(held, expected)]);
     }
 
     [Theory]
@@ -34,8 +34,7 @@ public class FontMatchingTests
     {
         var registry = RegistryOf([.. held.Select(selection => FaceFile.Of("Test", "a", selection: selection))]);
 
-        var style = PdfTextStyle.Default with { Font = PdfTextFont.OfFamily((PdfFontFamily)"Test"), Slope = asked };
-        registry.Resolve("a", style)[0].Face.Should().BeSameAs(registry.Faces[Array.IndexOf(held, expected)]);
+        registry.Resolve("a", Test with { Slope = asked })[0].Face.Should().BeSameAs(registry.Faces[Array.IndexOf(held, expected)]);
     }
 
     [Theory]
@@ -56,7 +55,7 @@ public class FontMatchingTests
     {
         var registry = RegistryOf([.. held.Select(weight => FaceFile.Of("Test", "a", weight))]);
 
-        FaceOf(registry, style => style.OfWeight((PdfFontWeight)asked)).Weight.Value.Should().Be(expected);
+        FaceOf(registry, font => font with { Weight = (PdfFontWeight)asked }).Weight.Value.Should().Be(expected);
     }
 
     [Fact]
@@ -67,9 +66,9 @@ public class FontMatchingTests
             FaceFile.Of("Test", "a", 700),
             FaceFile.Of("Test", "a", 100, selection: 1));
 
-        FaceOf(registry, style => style.Bold().Italic()).Should().BeSameAs(registry.Faces[2]);
-        FaceOf(registry, style => style.Bold()).Should().BeSameAs(registry.Faces[1]);
-        FaceOf(registry, style => style.OfWidth(PdfFontWidth.Condensed)).Should().BeSameAs(registry.Faces[0]);
+        FaceOf(registry, font => font with { Weight = PdfFontWeight.Bold, Slope = PdfFontSlope.Italic }).Should().BeSameAs(registry.Faces[2]);
+        FaceOf(registry, font => font with { Weight = PdfFontWeight.Bold }).Should().BeSameAs(registry.Faces[1]);
+        FaceOf(registry, font => font with { Width = PdfFontWidth.Condensed }).Should().BeSameAs(registry.Faces[0]);
     }
 
     [Theory]
@@ -80,10 +79,10 @@ public class FontMatchingTests
     public void A_bold_is_imitated_where_the_family_has_no_bold_face(int asked, int held, bool isImitated)
     {
         var registry = RegistryOf(FaceFile.Of("Test", "a", held));
-        var style = Test.OfWeight((PdfFontWeight)asked);
+        var font = Test with { Weight = (PdfFontWeight)asked };
 
-        registry.Resolve("a", style.Build())[0].SynthesizesBold.Should().Be(isImitated);
-        registry.Resolve("a", style.RefuseSynthesis().Build())[0].SynthesizesBold.Should().BeFalse();
+        registry.Resolve("a", font)[0].SynthesizesBold.Should().Be(isImitated);
+        registry.Resolve("a", font with { SynthesizeStyles = false })[0].SynthesizesBold.Should().BeFalse();
     }
 
     [Fact]
@@ -92,12 +91,12 @@ public class FontMatchingTests
         var upright = RegistryOf(FaceFile.Of("Test", "a"));
         var leaning = RegistryOf(FaceFile.Of("Test", "a", selection: 1));
 
-        upright.Resolve("a", Test.Italic().Build())[0].Should().Match<PdfFontRun>(run => run.SynthesizesOblique && !run.SynthesizesBold);
-        upright.Resolve("a", Test.Oblique().Build())[0].SynthesizesOblique.Should().BeTrue();
-        upright.Resolve("a", Test.Upright().Build())[0].SynthesizesOblique.Should().BeFalse();
-        upright.Resolve("a", Test.Italic().RefuseSynthesis().Build())[0].SynthesizesOblique.Should().BeFalse();
-        leaning.Resolve("a", Test.Oblique().Build())[0].SynthesizesOblique.Should().BeFalse();
-        leaning.Resolve("a", Test.Upright().Build())[0].SynthesizesOblique.Should().BeFalse();
+        upright.Resolve("a", Test with { Slope = PdfFontSlope.Italic })[0].Should().Match<PdfFontRun>(run => run.SynthesizesOblique && !run.SynthesizesBold);
+        upright.Resolve("a", Test with { Slope = PdfFontSlope.Oblique })[0].SynthesizesOblique.Should().BeTrue();
+        upright.Resolve("a", Test with { Slope = PdfFontSlope.Upright })[0].SynthesizesOblique.Should().BeFalse();
+        upright.Resolve("a", Test with { Slope = PdfFontSlope.Italic, SynthesizeStyles = false })[0].SynthesizesOblique.Should().BeFalse();
+        leaning.Resolve("a", Test with { Slope = PdfFontSlope.Oblique })[0].SynthesizesOblique.Should().BeFalse();
+        leaning.Resolve("a", Test with { Slope = PdfFontSlope.Upright })[0].SynthesizesOblique.Should().BeFalse();
     }
 
     [Fact]
@@ -108,7 +107,7 @@ public class FontMatchingTests
 
         registry.Faces.Select(face => face.Weight).Should().Equal(PdfFontWeight.Regular, PdfFontWeight.Bold);
         registry.Diagnostics.Should().BeEmpty();
-        registry.Resolve("a", Test.Bold().Build()).Should().ContainSingle()
+        registry.Resolve("a", Test with { Weight = PdfFontWeight.Bold }).Should().ContainSingle()
             .Which.Should().Match<PdfFontRun>(run => run.Face == registry.Faces[1] && !run.SynthesizesBold);
     }
 
@@ -122,7 +121,7 @@ public class FontMatchingTests
         RegistryOf(FaceFile.Of("Test", "a", weight, selection: selection, style: style)).Faces[0].Weight.Value.Should().Be(weight);
     }
 
-    private static PdfTextStyleBuilder Test => PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)"Test");
+    private static PdfFamilyTextFont Test => PdfTextFont.OfFamily((PdfFontFamily)"Test");
 
     private static PdfFontRegistry RegistryOf(params FontFile[] fonts) => new(options =>
     {
@@ -132,6 +131,6 @@ public class FontMatchingTests
         }
     });
 
-    private static PdfFontFace FaceOf(PdfFontRegistry registry, Func<PdfTextStyleBuilder, PdfTextStyleBuilder> style) =>
-        registry.Resolve("a", style(Test).Build()).Should().ContainSingle().Which.Face;
+    private static PdfFontFace FaceOf(PdfFontRegistry registry, Func<PdfFamilyTextFont, PdfFamilyTextFont> asks) =>
+        registry.Resolve("a", asks(Test)).Should().ContainSingle().Which.Face;
 }

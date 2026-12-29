@@ -66,6 +66,9 @@ A family is written `(PdfFontFamily)"Inter"`: no member takes a string for it. S
 
 - `PdfTextStyle` is an immutable record with its builder. `PdfColor` is a closed record: `PdfGrayColor`, `PdfRgbColor` and
   `PdfCmykColor`. `PdfRgbColor`, a structure that bookmarks use, becomes one of its cases.
+- **A style's font says the face it asks for**: `PdfFamilyTextFont` has the weight, the width, the slope and whether they are
+  synthesized, beside its families, and `PdfStandardTextFont` its font alone, whose name says them. `IPdfFontRegistry.Resolve` takes a
+  `PdfFamilyTextFont`. (Decided on 2026-12-29: they were the style's, and said nothing of a standard font.)
 - A page draws a line, `DrawText(text, x, y, style)`; a block, `DrawText(text, rectangle, style, b => …)`, wrapped at spaces and
   aligned, which gives a `PdfTextFit`, the height used and the text left over; and glyphs already shaped, `DrawGlyphs`. Neither
   hyphenation nor justification: M12's. Coordinates are points from the bottom left corner, as everywhere in the library.
@@ -93,6 +96,12 @@ The names the maintainer settled:
 | Text style | `InFamily`, `UseStandardFont`, `OfSize`, `Regular` / `Bold` / `OfWeight`, `Upright` / `Italic` / `Oblique`, `OfWidth`, `Colored`, `SpaceCharactersBy`, `SpaceWordsBy`, `ScaleHorizontallyTo`, `Filled` / `Outlined` / `Invisible`, `SynthesizeStyles` / `RefuseSynthesis`, `InLanguage` |
 | Text block | `AlignLeft` / `AlignCenter` / `AlignRight`, `SpaceLinesBy` |
 | Reader limits | `CapFontLength`, `CapCharstringOperations` |
+
+**On a standard font, the verbs take the font of its family that is as asked** (decided on 2026-12-29): `UseStandardFont(Helvetica)`
+then `Bold()` is Helvetica-Bold, then `Italic()` or `Oblique()` Helvetica-BoldOblique; `Regular()` and `Upright()` go back, and
+`OfWeight` takes regular and bold. What none of the 14 is throws `InvalidOperationException`: another weight or width, a bold or a leaning
+font of symbols, a word on synthesis. `UseStandardFont` names the whole font, so it replaces what was said before it. `InFamily` keeps the
+weight, the width, the slope and the synthesis of a font of families, and starts from the defaults after a standard one.
 
 **Added by the slices**, and accepted on 2026-12-29:
 

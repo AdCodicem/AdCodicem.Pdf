@@ -62,7 +62,7 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().SpaceCharactersBy(double.PositiveInfinity), "CharacterSpacing");
         Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().SpaceWordsBy(double.NaN), "WordSpacing");
         Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().ScaleHorizontallyTo(-1), "HorizontalScale");
-        Refuses<ArgumentOutOfRangeException>(() => _ = new PdfTextStyle { Slope = (PdfFontSlope)9 }, "Slope");
+        Refuses<ArgumentOutOfRangeException>(() => _ = new PdfFamilyTextFont(PdfFontFamily.Serif) { Slope = (PdfFontSlope)9 }, "Slope");
         Refuses<ArgumentOutOfRangeException>(() => _ = new PdfTextStyle { Painting = (PdfTextPainting)9 }, "Painting");
         Refuses<ArgumentNullException>(() => _ = new PdfTextStyle { Font = null! }, "Font");
         Refuses<ArgumentNullException>(() => _ = new PdfTextStyle { Color = null! }, "value");

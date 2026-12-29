@@ -28,7 +28,7 @@ internal sealed class FaceText : SimpleText
     private readonly List<Item> _items = [];
     private readonly List<PdfGlyph> _glyphs = [];
     private PdfFontRegistry? _fonts;
-    private PdfTextStyle? _resolved;
+    private PdfFamilyTextFont? _font;
     private FontResolver? _resolver;
     private FontMeasures? _measures;
     private RegisteredFont? _measured;
@@ -53,26 +53,29 @@ internal sealed class FaceText : SimpleText
     protected override string Refusal => "No font registered has a glyph for";
 
     /// <summary>Gets a value indicating whether a face lighter than the style is drawn thicker.</summary>
-    public bool IsBold => Style.SynthesizeStyles && Style.Painting != PdfTextPainting.Invisible && FontMatcher.IsBold(Style.Weight);
+    public bool IsBold => Font.SynthesizeStyles && Style.Painting != PdfTextPainting.Invisible && FontMatcher.IsBold(Font.Weight);
 
     /// <summary>Gets how many parts of a text there is memory for.</summary>
     public int Kept => Math.Max(_items.Capacity, _glyphs.Capacity);
+
+    /// <summary>Gets the families the text asks for, and the face it asks of them.</summary>
+    private PdfFamilyTextFont Font => _font!;
 
     private PdfFontFace Primary => _resolver!.Primary.Face;
 
     /// <summary>Starts a text, with no line yet.</summary>
     /// <param name="text">The text.</param>
     /// <param name="fonts">The fonts registered.</param>
-    /// <param name="families">Those the style asks for.</param>
+    /// <param name="font">Those the text asks for, whatever the style's own is.</param>
     /// <param name="style">How the text looks.</param>
     /// <param name="drawsBoxes">Whether a missing character is a box drawn, where the glyph a face has for one is forbidden.</param>
     /// <exception cref="InvalidOperationException">No font is registered.</exception>
-    public void Begin(ReadOnlyMemory<char> text, PdfFontRegistry fonts, PdfFamilyTextFont families, PdfTextStyle style, bool drawsBoxes)
+    public void Begin(ReadOnlyMemory<char> text, PdfFontRegistry fonts, PdfFamilyTextFont font, PdfTextStyle style, bool drawsBoxes)
     {
-        if (!ReferenceEquals(_resolved, style) || _resolver is null)
+        if (!ReferenceEquals(_font, font) || _resolver is null)
         {
-            _resolver = fonts.ResolverOf(families, style);
-            _resolved = style;
+            _resolver = fonts.ResolverOf(font);
+            _font = font;
         }
 
         _fonts = fonts;
@@ -86,9 +89,9 @@ internal sealed class FaceText : SimpleText
     }
 
     /// <summary>Starts a text whose own font is a standard one: this lays the parts that font lacks, each a fallback.</summary>
-    public void BeginFallback(ReadOnlyMemory<char> text, PdfFontRegistry fonts, SimpleEncoding encoding, PdfTextStyle style)
+    public void BeginFallback(ReadOnlyMemory<char> text, PdfFontRegistry fonts, SimpleEncoding encoding, PdfFamilyTextFont font, PdfTextStyle style)
     {
-        Begin(text, fonts, (PdfFamilyTextFont)style.Font, style, drawsBoxes: false);
+        Begin(text, fonts, font, style, drawsBoxes: false);
         _encoding = encoding;
     }
 
@@ -321,7 +324,7 @@ internal sealed class FaceText : SimpleText
     {
         content.BeginText();
 
-        if (Style.SynthesizeStyles && FontMatcher.SynthesizesOblique(font.Face, Style.Slope))
+        if (Font.SynthesizeStyles && FontMatcher.SynthesizesOblique(font.Face, Font.Slope))
         {
             face.IsLeaned = true;
             content.SetTextMatrix(1, 0, Lean, 1, x, y);
@@ -381,7 +384,7 @@ internal sealed class FaceText : SimpleText
         }
     }
 
-    private bool Thickens(RegisteredFont font) => IsBold && FontMatcher.SynthesizesBold(font.Face, Style.Weight);
+    private bool Thickens(RegisteredFont font) => IsBold && FontMatcher.SynthesizesBold(font.Face, Font.Weight);
 
     /// <summary>
     /// Draws a box for characters no face has, and says what they are: a space as wide as the box, where an extractor finds them, since it

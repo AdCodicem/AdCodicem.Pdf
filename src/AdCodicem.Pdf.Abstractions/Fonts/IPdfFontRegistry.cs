@@ -29,8 +29,8 @@ public interface IPdfFontRegistry
     /// <remarks>
     /// <para>
     /// A face is chosen for each character as a reader sees one — a letter with its accents, an emoji with its modifiers —, which is never
-    /// split: from the style's families in order, as CSS matches a weight, a width and a slope (CSS Fonts 4, 5.2); then from those the
-    /// options give the character's script; then from every other font, in the order they were registered: the face of each family nearest to the style
+    /// split: from the font's families in order, as CSS matches a weight, a width and a slope (CSS Fonts 4, 5.2); then from those the
+    /// options give the character's script; then from every other font, in the order they were registered: the face of each family nearest to the one asked for
     /// first, so that a bold text falls back on a bold face, then every face.
     /// </para>
     /// <para>
@@ -43,11 +43,10 @@ public interface IPdfFontRegistry
     /// </para>
     /// </remarks>
     /// <param name="text">The text.</param>
-    /// <param name="style">Its style, which names families.</param>
+    /// <param name="font">The families it is drawn with, and the weight, the width and the slope asked of them.</param>
     /// <returns>The runs: in order, each starting where the one before ends, and covering the whole text.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="style"/> names a standard font, which is no face of the registry.</exception>
-    IReadOnlyList<PdfFontRun> Resolve(string text, PdfTextStyle style);
+    IReadOnlyList<PdfFontRun> Resolve(string text, PdfFamilyTextFont font);
 
     /// <summary>Gives how wide a text is on one line, a line break in it taken for a space, as the simple path of a page lays it.</summary>
     /// <param name="text">The text.</param>

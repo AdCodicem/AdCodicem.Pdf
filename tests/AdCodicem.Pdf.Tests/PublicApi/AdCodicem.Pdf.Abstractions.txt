@@ -88,6 +88,10 @@ namespace AdCodicem.Pdf.Content
     {
         public PdfFamilyTextFont([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Fonts.PdfFontFamily> families) { }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontFamily> Families { get; }
+        public AdCodicem.Pdf.Fonts.PdfFontSlope Slope { get; init; }
+        public bool SynthesizeStyles { get; init; }
+        public AdCodicem.Pdf.Fonts.PdfFontWeight Weight { get; init; }
+        public AdCodicem.Pdf.Fonts.PdfFontWidth Width { get; init; }
         public bool Equals(AdCodicem.Pdf.Content.PdfFamilyTextFont? other) { }
         public override int GetHashCode() { }
         public override string ToString() { }
@@ -191,8 +195,8 @@ namespace AdCodicem.Pdf.Content
     public abstract record PdfTextFont : System.IEquatable<AdCodicem.Pdf.Content.PdfTextFont>
     {
         protected PdfTextFont() { }
-        public static AdCodicem.Pdf.Content.PdfTextFont OfFamily([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Fonts.PdfFontFamily> families) { }
-        public static AdCodicem.Pdf.Content.PdfTextFont Standard(AdCodicem.Pdf.Fonts.PdfStandardFont font) { }
+        public static AdCodicem.Pdf.Content.PdfFamilyTextFont OfFamily([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Fonts.PdfFontFamily> families) { }
+        public static AdCodicem.Pdf.Content.PdfStandardTextFont Standard(AdCodicem.Pdf.Fonts.PdfStandardFont font) { }
     }
     public enum PdfTextPainting
     {
@@ -227,10 +231,6 @@ namespace AdCodicem.Pdf.Content
         public string? Language { get; init; }
         public AdCodicem.Pdf.Content.PdfTextPainting Painting { get; init; }
         public double Size { get; init; }
-        public AdCodicem.Pdf.Fonts.PdfFontSlope Slope { get; init; }
-        public bool SynthesizeStyles { get; init; }
-        public AdCodicem.Pdf.Fonts.PdfFontWeight Weight { get; init; }
-        public AdCodicem.Pdf.Fonts.PdfFontWidth Width { get; init; }
         public double WordSpacing { get; init; }
         public static AdCodicem.Pdf.Content.PdfTextStyle Default { get; }
         public AdCodicem.Pdf.Content.PdfTextStyleBuilder ToBuilder() { }
@@ -3217,7 +3217,7 @@ namespace AdCodicem.Pdf.Fonts
         System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontFace> Faces { get; }
         AdCodicem.Pdf.Fonts.PdfFontRegistryOptions Options { get; }
         double Measure(string text, AdCodicem.Pdf.Content.PdfTextStyle style);
-        System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontRun> Resolve(string text, AdCodicem.Pdf.Content.PdfTextStyle style);
+        System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontRun> Resolve(string text, AdCodicem.Pdf.Content.PdfFamilyTextFont font);
     }
     public readonly struct PdfCodePointRange : System.IEquatable<AdCodicem.Pdf.Fonts.PdfCodePointRange>
     {

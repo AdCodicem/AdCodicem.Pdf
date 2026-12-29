@@ -13,7 +13,7 @@ using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 
 var generator = new PdfGenerator(options => options.DescribedBy(information => information.Titled("Statement")));
-var heading = PdfTextStyle.CreateBuilder().UseStandardFont(PdfStandardFont.HelveticaBold).OfSize(18).Build();
+var heading = PdfTextStyle.CreateBuilder().UseStandardFont(PdfStandardFont.Helvetica).Bold().OfSize(18).Build();
 var body = PdfTextStyle.CreateBuilder().UseStandardFont(PdfStandardFont.Helvetica).OfSize(11).Build();
 
 using var output = File.Create("statement.pdf");

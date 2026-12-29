@@ -65,33 +65,31 @@ public sealed class PdfFontRegistry : IPdfFontRegistry, IFontProgramSource
     public PdfDiagnostics Diagnostics { get; }
 
     /// <inheritdoc/>
-    public IReadOnlyList<PdfFontRun> Resolve(string text, PdfTextStyle style)
+    public IReadOnlyList<PdfFontRun> Resolve(string text, PdfFamilyTextFont font)
     {
         ArgumentNullException.ThrowIfNull(text);
-        ArgumentNullException.ThrowIfNull(style);
+        ArgumentNullException.ThrowIfNull(font);
 
-        var families = style.Font as PdfFamilyTextFont
-            ?? throw new ArgumentException($"The style asks for the standard font {style.Font}, which is no face of the registry.", nameof(style));
-        var resolver = ResolverOf(text, families, style);
+        var resolver = ResolverOf(text, font);
         var runs = new List<PdfFontRun>();
-        var (start, end, font, isMissing) = (0, 0, default(RegisteredFont), false);
+        var (start, end, face, isMissing) = (0, 0, default(RegisteredFont), false);
 
         while (resolver.TryRead(out var cluster))
         {
             var isMissingToo = cluster.Kind == FontClusterKind.Missing || (cluster.Kind == FontClusterKind.Nothing && isMissing);
 
-            if (font is not null && (cluster.Font != font || isMissingToo != isMissing))
+            if (face is not null && (cluster.Font != face || isMissingToo != isMissing))
             {
-                runs.Add(RunOf(font, start, end, isMissing, style));
+                runs.Add(RunOf(face, start, end, isMissing, font));
                 start = cluster.Start;
             }
 
-            (end, font, isMissing) = (cluster.Start + cluster.Length, cluster.Font, isMissingToo);
+            (end, face, isMissing) = (cluster.Start + cluster.Length, cluster.Font, isMissingToo);
         }
 
-        if (font is not null)
+        if (face is not null)
         {
-            runs.Add(RunOf(font, start, end, isMissing, style));
+            runs.Add(RunOf(face, start, end, isMissing, font));
         }
 
         return runs.AsReadOnly();
@@ -106,7 +104,7 @@ public sealed class PdfFontRegistry : IPdfFontRegistry, IFontProgramSource
         return style.Font switch
         {
             PdfStandardTextFont standard => MeasureStandard(text, standard, style),
-            PdfFamilyTextFont families => MeasureFaces(ResolverOf(text, families, style), text, style),
+            PdfFamilyTextFont font => MeasureFaces(ResolverOf(text, font), text, style),
         };
     }
 
@@ -158,15 +156,15 @@ public sealed class PdfFontRegistry : IPdfFontRegistry, IFontProgramSource
         return ((thousandths * style.Size / 1000) + (Math.Max(0, shown - 1) * style.CharacterSpacing) + (spaces * style.WordSpacing)) * style.HorizontalScale / 100;
     }
 
-    private static PdfFontRun RunOf(RegisteredFont font, int start, int end, bool isMissing, PdfTextStyle style) => new(
-        font.Face,
+    private static PdfFontRun RunOf(RegisteredFont face, int start, int end, bool isMissing, PdfFamilyTextFont font) => new(
+        face.Face,
         start..end,
-        style.SynthesizeStyles && FontMatcher.SynthesizesBold(font.Face, style.Weight),
-        style.SynthesizeStyles && FontMatcher.SynthesizesOblique(font.Face, style.Slope),
+        font.SynthesizeStyles && FontMatcher.SynthesizesBold(face.Face, font.Weight),
+        font.SynthesizeStyles && FontMatcher.SynthesizesOblique(face.Face, font.Slope),
         isMissing);
 
-    /// <summary>Gives what chooses the faces of the texts of a style.</summary>
-    internal FontResolver ResolverOf(PdfFamilyTextFont families, PdfTextStyle style) => new(_fonts, families, style);
+    /// <summary>Gives what chooses the faces of the texts of a font.</summary>
+    internal FontResolver ResolverOf(PdfFamilyTextFont font) => new(_fonts, font);
 
     /// <summary>Determines whether a face registered has a character; the letters of a font of symbols are signs, and not those characters.</summary>
     internal bool Covers(int codePoint)
@@ -187,9 +185,9 @@ public sealed class PdfFontRegistry : IPdfFontRegistry, IFontProgramSource
     /// <exception cref="PdfFontFormatException">The font file no longer holds the font.</exception>
     internal FontMeasures MeasuresOf(RegisteredFont font) => _measures.Get(font);
 
-    private FontResolver ResolverOf(string text, PdfFamilyTextFont families, PdfTextStyle style)
+    private FontResolver ResolverOf(string text, PdfFamilyTextFont font)
     {
-        var resolver = ResolverOf(families, style);
+        var resolver = ResolverOf(font);
         resolver.Begin(text.AsMemory());
         return resolver;
     }

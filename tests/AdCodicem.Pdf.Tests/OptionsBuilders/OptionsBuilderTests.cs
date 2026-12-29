@@ -56,7 +56,7 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
     {
         foreach (var verb in _verbs)
         {
-            foreach (var start in Starts())
+            foreach (var start in Starts().Where(verb.IsTaken))
             {
                 var builder = ToBuilder(start);
 
@@ -121,7 +121,7 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
         foreach (var property in Properties)
         {
             var given = Starts()
-                .SelectMany(start => _verbs.Select(verb => (Before: property.GetValue(start), After: property.GetValue(Build(verb.Call(ToBuilder(start)))))))
+                .SelectMany(start => _verbs.Where(verb => verb.IsTaken(start)).Select(verb => (Before: property.GetValue(start), After: property.GetValue(Build(verb.Call(ToBuilder(start)))))))
                 .Where(change => !Same(change.Before, change.After))
                 .Select(change => change.After)
                 .ToArray();
@@ -174,5 +174,9 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
     private static bool Same(object[] left, object[] right) => left.Length == right.Length && left.Zip(right).All(pair => Same(pair.First, pair.Second));
 
     /// <summary>A method of the builder, called with a value other than the default, and what it makes of any options.</summary>
-    protected sealed record Verb(string Name, Func<TBuilder, TBuilder> Call, Func<TOptions, TOptions> Expected);
+    protected sealed record Verb(string Name, Func<TBuilder, TBuilder> Call, Func<TOptions, TOptions> Expected)
+    {
+        /// <summary>Whether the options take it: false where the builder refuses it for what they hold, which a test of its own says.</summary>
+        public Func<TOptions, bool> IsTaken { get; init; } = static _ => true;
+    }
 }

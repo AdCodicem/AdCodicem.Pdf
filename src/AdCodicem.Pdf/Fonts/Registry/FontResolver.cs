@@ -15,7 +15,7 @@ internal sealed class FontResolver
     private const int MostAhead = 256;
 
     private readonly FontSet _fonts;
-    private readonly PdfTextStyle _style;
+    private readonly PdfFamilyTextFont _font;
     private ReadOnlyMemory<char> _text;
 
     /// <summary>The faces of the style's families, nearest to it, in order.</summary>
@@ -56,12 +56,11 @@ internal sealed class FontResolver
     private int? _composedCount;
 
     /// <param name="fonts">The faces, one at least.</param>
-    /// <param name="families">The style's families.</param>
-    /// <param name="style">The style.</param>
-    public FontResolver(FontSet fonts, PdfFamilyTextFont families, PdfTextStyle style)
+    /// <param name="font">The families asked for, and the weight, the width and the slope asked of them.</param>
+    public FontResolver(FontSet fonts, PdfFamilyTextFont font)
     {
-        (_fonts, _style) = (fonts, style);
-        _asked = Match(families.Families);
+        (_fonts, _font) = (fonts, font);
+        _asked = Match(font.Families);
     }
 
     /// <summary>Starts a text: nothing is kept of the one before but what its characters were found in.</summary>
@@ -454,5 +453,5 @@ internal sealed class FontResolver
         return once;
     }
 
-    private RegisteredFont Match(List<RegisteredFont> family) => FontMatcher.Match(family, _style.Weight, _style.Width, _style.Slope);
+    private RegisteredFont Match(List<RegisteredFont> family) => FontMatcher.Match(family, _font.Weight, _font.Width, _font.Slope);
 }

@@ -40,7 +40,7 @@ public class FontFallbackTests
             .AddFont(FaceFile.Of("Other", "вг").ToArray())
             .AddFont(FaceFile.Of("Other", "в", 700).ToArray()));
 
-        var runs = registry.Resolve("вг", PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)"Latin").Bold().Build());
+        var runs = registry.Resolve("вг", Asking("Latin") with { Weight = PdfFontWeight.Bold });
 
         // The bold face lacks the second letter, which the regular one has: it is drawn thicker.
         runs.Should().Equal(new PdfFontRun(registry.Faces[2], ..1), new PdfFontRun(registry.Faces[1], 1..2, SynthesizesBold: true));
@@ -246,11 +246,11 @@ public class FontFallbackTests
     {
         var registry = RegistryOf(("Other", "b"), ("Latin", "a "));
 
-        var runs = registry.Resolve("bжж\u00AD \uD800a", InFamily("Latin"));
+        var runs = registry.Resolve("bжж\u00AD \uD800a", Asking("Latin"));
 
         runs.Select(run => (run.Face.Family!.Value.Value, run.Range, run.IsMissing)).Should().Equal(
             ("Other", ..1, false), ("Latin", 1..4, true), ("Latin", 4..5, false), ("Latin", 5..6, true), ("Latin", 6..7, false));
-        registry.Resolve("ж", InFamily("Absent"))[0].Face.Should().BeSameAs(registry.Faces[0]);
+        registry.Resolve("ж", Asking("Absent"))[0].Face.Should().BeSameAs(registry.Faces[0]);
     }
 
     [Fact]
@@ -273,7 +273,7 @@ public class FontFallbackTests
         Runs(registry, "a", "sans-serif").Should().Equal(("a", "Second"));
         Runs(registry, "a", "serif").Should().Equal(("a", "Third"));
         Runs(registry, "a", "monospace").Should().Equal(("a", "monospace"));
-        registry.Resolve("a", PdfTextStyle.Default)[0].Face.Should().BeSameAs(registry.Faces[1]);
+        registry.Resolve("a", PdfTextFont.OfFamily(PdfFontFamily.SansSerif))[0].Face.Should().BeSameAs(registry.Faces[1]);
 
         var mono = new PdfFontRegistry(options => Add(options, ("First", "a"), ("Second", "a")).UseForMonospace((PdfFontFamily)"Second"));
         Runs(mono, "a", "monospace").Should().Equal(("a", "Second"));
@@ -293,7 +293,7 @@ public class FontFallbackTests
         Runs(registry, "e\u0301", "Signs").Should().Equal(("e\u0301", "Signs"));
         registry.Measure("A", InFamily("Signs")).Should().Be(registry.Measure("\uF041", InFamily("Signs"))).And.BeApproximately(12 * 0.502, 1e-9);
         Runs(registry, "aA\uF0411", "Latin").Should().Equal(("a", "Latin"), ("A", "Last"), ("\uF041", "Signs"), ("1", "Latin"));
-        registry.Resolve("ae\u0301", InFamily("Latin"))[1].IsMissing.Should().BeTrue();
+        registry.Resolve("ae\u0301", Asking("Latin"))[1].IsMissing.Should().BeTrue();
     }
 
     [Theory]
@@ -323,7 +323,7 @@ public class FontFallbackTests
 
         Check.One(Config.QuickThrowOnFailure.WithMaxTest(2_000), Prop.ForAll(texts.ToArbitrary(), text =>
         {
-            var runs = registry.Resolve(text, PdfTextStyle.Default);
+            var runs = registry.Resolve(text, PdfTextFont.OfFamily(PdfFontFamily.SansSerif));
             var end = 0;
 
             foreach (var run in runs)
@@ -370,11 +370,12 @@ public class FontFallbackTests
             rune is '\t' or (>= '\n' and <= '\r') or 0x85 or 0x2028 or 0x2029 or 0x0301 || AdCodicem.Pdf.Unicode.UnicodeText.IsIgnorable(rune) || AdCodicem.Pdf.Unicode.UnicodeText.IsWhiteSpace(rune);
     }
 
-    private static PdfTextStyle InFamily(params string[] families) =>
-        PdfTextStyle.CreateBuilder().InFamily([.. families.Select(family => (PdfFontFamily)family)]).Build();
+    private static PdfTextStyle InFamily(params string[] families) => PdfTextStyle.Default with { Font = Asking(families) };
+
+    private static PdfFamilyTextFont Asking(params string[] families) => new([.. families.Select(family => (PdfFontFamily)family)]);
 
     private static IEnumerable<(string Text, string Font)> Runs(PdfFontRegistry registry, string text, params string[] families) =>
-        registry.Resolve(text, InFamily(families)).Select(run => (text[run.Range], run.Face.Family!.Value.Value));
+        registry.Resolve(text, Asking(families)).Select(run => (text[run.Range], run.Face.Family!.Value.Value));
 
     private static PdfFontRegistry RegistryOf(params (string Family, string Characters)[] fonts) => new(options => Add(options, fonts));
 

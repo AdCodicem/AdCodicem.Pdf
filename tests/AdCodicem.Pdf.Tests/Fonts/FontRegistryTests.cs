@@ -26,7 +26,7 @@ public sealed class FontRegistryTests : IDisposable
         registry.Faces.Should().OnlyContain(face => face.PostScriptName == "NotoSans-Regular" && face.GlyphCount == registry.Faces[0].GlyphCount);
         registry.Diagnostics.Should().HaveCount(2).And.OnlyContain(report => report.Code == PdfDiagnosticCode.FontRegistryDuplicateFace && report.Severity == PdfDiagnosticSeverity.Information);
         registry.Diagnostics[0].Message.Should().StartWith("font 1 in memory: ").And.Contain("'Noto Sans' Regular");
-        registry.Resolve("a", InFamily("Noto Sans"))[0].Face.Should().BeSameAs(registry.Faces[0]);
+        registry.Resolve("a", Asking("Noto Sans"))[0].Face.Should().BeSameAs(registry.Faces[0]);
     }
 
     [Fact]
@@ -50,10 +50,10 @@ public sealed class FontRegistryTests : IDisposable
 
         foreach (var name in new[] { "Gothic", "GOTHIC", "ゴシック" })
         {
-            registry.Resolve("a", InFamily(name))[0].Face.Should().BeSameAs(registry.Faces[1], name);
+            registry.Resolve("a", Asking(name))[0].Face.Should().BeSameAs(registry.Faces[1], name);
         }
 
-        registry.Resolve("a", InFamily("Goth"))[0].Face.Should().BeSameAs(registry.Faces[0]);
+        registry.Resolve("a", Asking("Goth"))[0].Face.Should().BeSameAs(registry.Faces[0]);
     }
 
     [Fact]
@@ -68,10 +68,10 @@ public sealed class FontRegistryTests : IDisposable
         face.FamilyNames.Should().Equal((PdfFontFamily)"Alias");
         face.PostScriptName.Should().Be(registry.Faces[1].PostScriptName);
         (face.UnitsPerEm, face.GlyphCount, face.Ascender, face.Coverage).Should().Be((1000, FontFile.GlyphCount, registry.Faces[1].Ascender, face.Coverage));
-        registry.Resolve("a", InFamily("Alias"))[0].Face.Should().BeSameAs(face);
-        registry.Resolve("a", InFamily("Real"))[0].Face.Should().BeSameAs(face, "the first face of all draws what no family asked for does");
+        registry.Resolve("a", Asking("Alias"))[0].Face.Should().BeSameAs(face);
+        registry.Resolve("a", Asking("Real"))[0].Face.Should().BeSameAs(face, "the first face of all draws what no family asked for does");
         new PdfFontRegistry(options => options.AddFont(FaceFile.Of("X", "b").ToArray()).AddFont(FaceFile.Of("Real", "a").ToArray(), font => font.KnownAs((PdfFontFamily)"Alias")))
-            .Resolve("\u0001", InFamily("Real"))[0].Face.Family.Should().Be((PdfFontFamily)"X");
+            .Resolve("\u0001", Asking("Real"))[0].Face.Family.Should().Be((PdfFontFamily)"X");
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public sealed class FontRegistryTests : IDisposable
         {
             var registry = Within(limit, font, FaceFile.Of("Sound", "в").ToArray());
 
-            registry.Resolve("в", InFamily("Long")).Should().ContainSingle().Which.Face.Family.Should().Be((PdfFontFamily)"Sound");
+            registry.Resolve("в", Asking("Long")).Should().ContainSingle().Which.Face.Family.Should().Be((PdfFontFamily)"Sound");
             registry.Faces.Should().ContainSingle();
             var said = registry.Diagnostics.Should().ContainSingle(report => report.Message.StartsWith("font 1 in memory: ", StringComparison.Ordinal)).Subject;
             said.Code.Should().Be(PdfDiagnosticCode.LimitFontLength);
@@ -457,7 +457,7 @@ public sealed class FontRegistryTests : IDisposable
     {
         var registry = new PdfFontRegistry();
 
-        registry.Resolve(string.Empty, PdfTextStyle.Default).Should().BeEmpty();
+        registry.Resolve(string.Empty, Asking("a")).Should().BeEmpty();
         registry.Measure(string.Empty, PdfTextStyle.Default).Should().Be(0);
         registry.Measure("AA", Standard()).Should().BeApproximately(12 * 2 * 0.667, 1e-9);
     }
@@ -467,11 +467,10 @@ public sealed class FontRegistryTests : IDisposable
     {
         var registry = new PdfFontRegistry();
 
-        FluentActions.Invoking(() => registry.Resolve(null!, PdfTextStyle.Default)).Should().Throw<ArgumentNullException>().WithParameterName("text");
-        FluentActions.Invoking(() => registry.Resolve("a", null!)).Should().Throw<ArgumentNullException>().WithParameterName("style");
+        FluentActions.Invoking(() => registry.Resolve(null!, Asking("a"))).Should().Throw<ArgumentNullException>().WithParameterName("text");
+        FluentActions.Invoking(() => registry.Resolve("a", null!)).Should().Throw<ArgumentNullException>().WithParameterName("font");
         FluentActions.Invoking(() => registry.Measure(null!, PdfTextStyle.Default)).Should().Throw<ArgumentNullException>().WithParameterName("text");
         FluentActions.Invoking(() => registry.Measure("a", null!)).Should().Throw<ArgumentNullException>().WithParameterName("style");
-        FluentActions.Invoking(() => registry.Resolve("a", Standard())).Should().Throw<ArgumentException>().WithParameterName("style").WithMessage("*Helvetica*");
     }
 
     [Fact]
@@ -490,7 +489,7 @@ public sealed class FontRegistryTests : IDisposable
         registry.Measure("a\u00ADb\u200D", style with { CharacterSpacing = 10 }).Should().BeApproximately(501 + 502 + 10, 1e-9, "what shows nothing has no width");
         registry.Measure("\u00AD", style).Should().Be(0);
         registry.Measure("жa", style).Should().BeApproximately(500 + 501, 1e-9);
-        registry.Measure("a", style with { SynthesizeStyles = false }).Should().BeApproximately(501, 1e-9);
+        registry.Measure("a", style with { Font = Asking("Test") with { SynthesizeStyles = false } }).Should().BeApproximately(501, 1e-9);
     }
 
     [Fact]
@@ -663,6 +662,8 @@ public sealed class FontRegistryTests : IDisposable
         source.Dispose();
         FluentActions.Invoking(() => source.Read(0, new byte[4])).Should().Throw<ObjectDisposedException>();
     }
+
+    private static PdfFamilyTextFont Asking(string family) => PdfTextFont.OfFamily((PdfFontFamily)family);
 
     private static PdfTextStyle InFamily(string family) => PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)family).Build();
 

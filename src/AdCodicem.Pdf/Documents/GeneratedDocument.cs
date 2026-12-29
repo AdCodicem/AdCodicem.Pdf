@@ -185,14 +185,23 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
     /// <exception cref="InvalidOperationException">The style asks for a family, and no font is registered.</exception>
     public SimpleText TextOf(ReadOnlyMemory<char> text, PdfTextStyle style)
     {
-        if (style.Font is PdfStandardTextFont standard)
+        return style.Font switch
         {
-            _standardText.Begin(text, FontOf(standard.Font), _programs as PdfFontRegistry, style);
+            PdfStandardTextFont font => InStandardFont(font.Font),
+            PdfFamilyTextFont font => InFaces(font),
+        };
+
+        StandardText InStandardFont(PdfStandardFont font)
+        {
+            _standardText.Begin(text, FontOf(font), _programs as PdfFontRegistry, style);
             return _standardText;
         }
 
-        _faceText.Begin(text, Fonts, (PdfFamilyTextFont)style.Font, style, drawsBoxes: _options.Target is not ConformanceTarget.None and not ConformanceTarget.PdfA1b);
-        return _faceText;
+        FaceText InFaces(PdfFamilyTextFont font)
+        {
+            _faceText.Begin(text, Fonts, font, style, drawsBoxes: _options.Target is not ConformanceTarget.None and not ConformanceTarget.PdfA1b);
+            return _faceText;
+        }
     }
 
     /// <summary>

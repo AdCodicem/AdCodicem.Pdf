@@ -59,6 +59,7 @@ In both, a switch that leaves out a case raises a warning, which this build make
 | `PdfPageLabelPlan` | closed record | `PdfKeptPageLabels`, `PdfContinuousPageLabels`, `PdfPerPartPageLabels`, `PdfExplicitPageLabels` |
 | `PdfPieceLinks` | closed record | `PdfInternalPieceLinks`, `PdfUntouchedPieceLinks` |
 | `PdfOpenView` | closed record | `PdfZoomView`, `PdfFitView`, `PdfRectangleView` |
+| `PdfTextFont` | closed record | `PdfFamilyTextFont`, with the weight, the width, the slope and the synthesis asked of its families; `PdfStandardTextFont` (M08, decided on 2026-12-29) |
 
 **No parameter takes null, unless it is optional.** An optional parameter has a default value, and leaving it out says the same.
 

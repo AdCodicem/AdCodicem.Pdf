@@ -20,7 +20,7 @@ internal sealed class StandardText : SimpleText
     /// <summary>What lays the characters the font lacks, with the fonts registered, and how: made at the first text that needs it.</summary>
     private FaceText? _faces;
     private PdfFontRegistry? _fonts;
-    private (StandardFontResource Font, PdfTextStyle Asked, PdfTextStyle Given)? _facesStyle;
+    private (StandardFontResource Of, PdfFamilyTextFont Font)? _facesFont;
     private bool _fallsBack;
 
     /// <inheritdoc/>
@@ -278,34 +278,32 @@ internal sealed class StandardText : SimpleText
         if (!_fallsBack)
         {
             _faces ??= new FaceText();
-            _faces.BeginFallback(Text, _fonts, Font.Metrics.Encoding, FacesStyle());
+            _faces.BeginFallback(Text, _fonts, Font.Metrics.Encoding, FacesFont(), Style);
             _fallsBack = true;
         }
 
         return _faces!.WidthAt(at, out var length) is { } width ? new Piece(PieceKind.Fallback, length, width) : null;
     }
 
-    /// <summary>Gives the style nearest to the font among the families of the options: a sans-serif for Helvetica, in the font's own weight and slope.</summary>
-    private PdfTextStyle FacesStyle()
+    /// <summary>Gives the font nearest to the standard one among the families of the options: a sans-serif for Helvetica, in the font's own weight and slope.</summary>
+    private PdfFamilyTextFont FacesFont()
     {
-        if (_facesStyle is { } known && known.Font == Font && ReferenceEquals(known.Asked, Style))
+        if (_facesFont is { } known && known.Of == Font)
         {
-            return known.Given;
+            return known.Font;
         }
 
         var name = Font.Metrics.Name;
-        var family = name.StartsWith("Times", StringComparison.Ordinal) ? PdfFontFamily.Serif
+        var given = PdfTextFont.OfFamily(name.StartsWith("Times", StringComparison.Ordinal) ? PdfFontFamily.Serif
             : name.StartsWith("Courier", StringComparison.Ordinal) ? PdfFontFamily.Monospace
-            : PdfFontFamily.SansSerif;
-        var given = Style with
+            : PdfFontFamily.SansSerif) with
         {
-            Font = PdfTextFont.OfFamily(family),
             Weight = name.Contains("Bold", StringComparison.Ordinal) ? PdfFontWeight.Bold : PdfFontWeight.Regular,
             Slope = name.Contains("Italic", StringComparison.Ordinal) ? PdfFontSlope.Italic
                 : name.Contains("Oblique", StringComparison.Ordinal) ? PdfFontSlope.Oblique
                 : PdfFontSlope.Upright,
         };
-        _facesStyle = (Font, Style, given);
+        _facesFont = (Font, given);
         return given;
     }
 

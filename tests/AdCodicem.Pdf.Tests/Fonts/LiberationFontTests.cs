@@ -178,9 +178,9 @@ public class LiberationFontTests
     public void The_set_stands_for_the_fonts_it_has_the_widths_of(string name, string family)
     {
         var fonts = new PdfFontRegistry(options => options.AddFont(FaceFile.Of("Own", "Ét").ToArray()).AddLiberationFonts());
-        var style = PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)name).Bold().Italic().Build();
+        var font = PdfTextFont.OfFamily((PdfFontFamily)name) with { Weight = PdfFontWeight.Bold, Slope = PdfFontSlope.Italic };
 
-        var face = fonts.Resolve("Été", style).Should().ContainSingle().Which.Face;
+        var face = fonts.Resolve("Été", font).Should().ContainSingle().Which.Face;
 
         face.Family.Should().Be((PdfFontFamily)family);
         (face.Weight, face.Slope).Should().Be((PdfFontWeight.Bold, PdfFontSlope.Italic));
@@ -232,7 +232,7 @@ public class LiberationFontTests
         var fonts = new PdfFontRegistry(options => options
             .AddFont(FaceFile.Of("Other", "b").ToArray()).AddFont(FaceFile.Of("Own", "a").ToArray()).AddLiberationFonts().UseForSerif((PdfFontFamily)"Own"));
 
-        var runs = fonts.Resolve("ab", PdfTextStyle.CreateBuilder().InFamily(PdfFontFamily.Serif).Build());
+        var runs = fonts.Resolve("ab", PdfTextFont.OfFamily(PdfFontFamily.Serif));
 
         runs.Select(run => run.Face.Family!.Value.Value).Should().Equal("Own", "Other");
     }
@@ -257,7 +257,7 @@ public class LiberationFontTests
             {
                 var face = fonts.Faces.Should().ContainSingle().Which;
                 (face.Family, face.Weight, face.Slope).Should().Be(((PdfFontFamily)"Liberation Sans", PdfFontWeight.Regular, PdfFontSlope.Upright));
-                fonts.Resolve("Été", PdfTextStyle.Default).Should().ContainSingle().Which.Face.Should().BeSameAs(face);
+                fonts.Resolve("Été", PdfTextFont.OfFamily(PdfFontFamily.SansSerif)).Should().ContainSingle().Which.Face.Should().BeSameAs(face);
                 fonts.Measure("A", PdfTextStyle.Default with { Size = 1000 }).Should().BeApproximately(667, 0.5);
                 fonts.Diagnostics.Should().BeEmpty();
             }
@@ -285,7 +285,7 @@ public class LiberationFontTests
     }
 
     private static string FamilyOf(PdfFontRegistry fonts, string name) =>
-        fonts.Resolve("a", PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)name).Build())[0].Face.Family!.Value.Value;
+        fonts.Resolve("a", PdfTextFont.OfFamily((PdfFontFamily)name))[0].Face.Family!.Value.Value;
 
     /// <summary>Gives the file of the face that stands for a font by its PostScript name, or as Word and PDFMaker name it; null for another font.</summary>
     private static string? StandsFor(string name)
