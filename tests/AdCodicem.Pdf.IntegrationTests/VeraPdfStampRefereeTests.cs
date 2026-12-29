@@ -41,11 +41,11 @@ public class VeraPdfStampRefereeTests(VeraPdfContainer referee, RefereeOutput ou
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var expected = new VeraPdfVerdict(Corpus.Get(file).Expect.ClaimsConformance!, true);
+        var modes = Enum.GetValues<PdfSaveMode>();
 
-        foreach (var mode in Enum.GetValues<PdfSaveMode>())
-        {
-            (await _veraPdf.VerdictAsync(Mark(file, $"marks-{mode}", mode, source: true))).Should().Be(expected, $"veraPDF upholds the claim of {file} marked, saved as {mode}");
-        }
+        var verdicts = await _veraPdf.VerdictsAsync([.. modes.Select(mode => Mark(file, $"marks-{mode}", mode, source: true))]);
+
+        verdicts.Should().Equal(modes.Select(_ => expected), $"veraPDF upholds the claim of {file} marked, saved as {string.Join(" and as ", modes)}");
     }
 
     [Theory]
@@ -55,10 +55,9 @@ public class VeraPdfStampRefereeTests(VeraPdfContainer referee, RefereeOutput ou
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var claim = Corpus.Get(file).Expect.ClaimsConformance!["PDF/A-".Length..];
 
-        var before = await _veraPdf.FailedRulesAsync(Corpus.PathOf(file), claim);
-        var after = await _veraPdf.FailedRulesAsync(Mark(file, "marks-rejected", PdfSaveMode.FullRewrite, source: false), claim);
+        var failed = await _veraPdf.FailedRulesAsync(claim, [Corpus.PathOf(file), Mark(file, "marks-rejected", PdfSaveMode.FullRewrite, source: false)]);
 
-        after.Keys.Should().BeSubsetOf(before.Keys);
+        failed[1].Keys.Should().BeSubsetOf(failed[0].Keys);
     }
 
     [Theory]
@@ -66,19 +65,18 @@ public class VeraPdfStampRefereeTests(VeraPdfContainer referee, RefereeOutput ou
     public async Task Tagged_documents_stay_as_accessible_as_they_were(string file)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
-        var before = (await _veraPdf.FailedUaRulesAsync(Corpus.PathOf(file))).Keys.ToHashSet();
+        var failed = await _veraPdf.FailedRulesAsync("ua1", [Corpus.PathOf(file), Mark(file, "marks-tagged", PdfSaveMode.Incremental, source: false)]);
+        var allowed = failed[0].Keys.ToHashSet();
 
         using (var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken))
         {
             if (document.Catalog!.Get(PdfName.Get("Lang")) is null)
             {
-                _ = before.Add(Language);
+                _ = allowed.Add(Language);
             }
         }
 
-        var after = await _veraPdf.FailedUaRulesAsync(Mark(file, "marks-tagged", PdfSaveMode.Incremental, source: false));
-
-        after.Keys.Should().BeSubsetOf(before);
+        failed[1].Keys.Should().BeSubsetOf(allowed);
     }
 
     /// <summary>
