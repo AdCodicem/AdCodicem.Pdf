@@ -454,6 +454,21 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     }
 
     /// <summary>
+    /// Writes a page of the source as a form XObject: <paramref name="data"/> under <paramref name="dictionary"/>, a dictionary of
+    /// the caller's that holds references of the source — the page's resources, shared across the output as a page's are — and none of its keys
+    /// into the parent tree.
+    /// </summary>
+    /// <returns>The form's number: its data is written where the writer settles the copy (<see cref="Settle"/>).</returns>
+    public PdfObjectId WriteForm(PdfDictionary dictionary, PdfStreamData data, byte[] buffer)
+    {
+        MapShared(dictionary.GetRaw(PdfName.Resources) ?? PdfNull.Instance);
+        var target = _writer.Reserve();
+        _queue.Enqueue(new Item(target, new PdfStream((PdfDictionary)Rewritten(dictionary), data), shared: false));
+        Drain(buffer);
+        return target;
+    }
+
+    /// <summary>
     /// Has every reference to object <paramref name="source"/> of the source written as nothing — left out of a dictionary,
     /// null in an array —, wherever the copy meets one: a value no copy may carry, such as a signature dictionary. Called before
     /// the pages are copied, so that no reference to it was mapped already.
@@ -1009,6 +1024,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
                     break;
             }
         }
+
+        // What a caller maps next is no resource, whatever was written last: a sheet's links after the form of their page.
+        _shared = false;
     }
 
     /// <summary>

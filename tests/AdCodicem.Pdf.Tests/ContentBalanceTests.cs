@@ -30,6 +30,20 @@ public class ContentBalanceTests
             .Should().Be(new PdfContentBalance(unansweredRestores, openSaves, endsInText, unansweredMarkEnds, openMarkedContent, transformsOutsideSaves), because);
     }
 
+    [Theory]
+    [InlineData("/P BMC BT /S BMC /T BMC", 3, 2)]
+    [InlineData("/P BMC BT EMC", 0, 0)]
+    [InlineData("/P BMC BT /S BMC EMC EMC", 0, 0)]
+    [InlineData("BT /S BMC ET", 1, 0)]
+    [InlineData("BT /S BMC ET BT /T BMC", 2, 1)]
+    [InlineData("BT /S BMC BT /T BMC", 2, 2, "a text object nests in none, and one begun again is the same")]
+    public void Marked_content_open_in_the_text_object_it_ends_in_is_told_apart(string content, int open, int inText, string because = "")
+    {
+        var balance = PdfContentBalance.Of(Encoding.Latin1.GetBytes(content), new PdfDiagnostics());
+
+        (balance.OpenMarkedContent, balance.OpenMarksInText).Should().Be((open, inText), because);
+    }
+
     [Fact]
     public void What_reading_the_content_meets_is_reported()
     {
