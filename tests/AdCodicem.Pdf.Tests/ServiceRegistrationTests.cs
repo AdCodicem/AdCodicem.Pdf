@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.DependencyInjection;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
@@ -57,6 +58,26 @@ public class ServiceRegistrationTests
 
         registry.Faces.Select(face => face.PostScriptName).Should().Equal("NotoSans-Regular", "STIX-Regular");
         registry.Options.EmbedRestrictedFonts.Should().BeTrue();
+    }
+
+    [Fact]
+    public void The_registered_generator_draws_with_the_registered_fonts_and_with_the_librarys_own_without_them()
+    {
+        var style = PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)"Noto Sans").Build();
+        using var alone = new ServiceCollection().AddPdfGenerator().BuildServiceProvider();
+        using var provider = new ServiceCollection().AddPdfGenerator().AddPdfFontRegistry(fonts => fonts.AddFont(TestFonts.PathOf(TestFonts.NotoSansLatin))).BuildServiceProvider();
+        using var output = new MemoryStream();
+
+        var document = provider.GetRequiredService<IPdfGenerator>().Begin(output);
+        document.AddPage(PdfPageSize.A4).DrawText("Été", 72, 700, style);
+        _ = document.Finish(cancellationToken: TestContext.Current.CancellationToken);
+
+        ShownText.Of(output.ToArray()).Should().ContainSingle().Which.Text.Should().Be("Été");
+        output.SetLength(0);
+        document = alone.GetRequiredService<IPdfGenerator>().Begin(output);
+        document.AddPage(PdfPageSize.A4).DrawText("Été", 72, 700, style);
+        _ = document.Finish(cancellationToken: TestContext.Current.CancellationToken);
+        ShownText.Of(output.ToArray()).Should().ContainSingle().Which.Font.Should().StartWith("Liberation");
     }
 
     [Fact]

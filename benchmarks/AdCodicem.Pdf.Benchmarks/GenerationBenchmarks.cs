@@ -11,15 +11,20 @@ public class GenerationBenchmarks
 {
     private const int Lines = 60;
 
-    private static readonly PdfTextStyle Style = PdfTextStyle.CreateBuilder().UseStandardFont(PdfStandardFont.TimesRoman).OfSize(9).Build();
+    private static readonly PdfTextStyle Standard = PdfTextStyle.CreateBuilder().UseStandardFont(PdfStandardFont.TimesRoman).OfSize(9).Build();
+    private static readonly PdfTextStyle Registered = PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)"Noto Sans").OfSize(9).Build();
     private static readonly PdfRectangle Area = new(72, 72, 523, 770);
 
-    private readonly PdfGenerator _generator = new();
+    private readonly PdfGenerator _generator = new(PdfGenerationOptions.Default, new PdfFontRegistry(options => options.AddFont(Path.Combine(Corpus.Root, "..", "fonts", "NotoSans-Regular.ttf"))));
     private string _text = "";
 
     /// <summary>Gets or sets the pages of the document.</summary>
     [Params(1, 10, 100)]
     public int Pages { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the text is drawn with a font registered, which is embedded, rather than a standard one.</summary>
+    [Params(false, true)]
+    public bool Embeds { get; set; }
 
     /// <summary>Makes a page of French text.</summary>
     [GlobalSetup]
@@ -34,7 +39,7 @@ public class GenerationBenchmarks
 
         for (var i = 0; i < Pages; i++)
         {
-            left += document.AddPage(PdfPageSize.A4).DrawText(_text, Area, Style).Remaining.Length;
+            left += document.AddPage(PdfPageSize.A4).DrawText(_text, Area, Embeds ? Registered : Standard).Remaining.Length;
         }
 
         _ = document.Finish();

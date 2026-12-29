@@ -28,7 +28,10 @@ internal static class FontMatcher
     }
 
     /// <summary>Tells whether a face is thickened for <paramref name="weight"/>.</summary>
-    public static bool SynthesizesBold(PdfFontFace face, PdfFontWeight weight) => weight >= BoldFrom && face.Weight < BoldFrom;
+    public static bool SynthesizesBold(PdfFontFace face, PdfFontWeight weight) => IsBold(weight) && face.Weight < BoldFrom;
+
+    /// <summary>Tells whether a weight is one a lighter face is drawn thicker for.</summary>
+    public static bool IsBold(PdfFontWeight weight) => weight >= BoldFrom;
 
     /// <summary>Tells whether a face is slanted for <paramref name="slope"/>.</summary>
     public static bool SynthesizesOblique(PdfFontFace face, PdfFontSlope slope) => slope != PdfFontSlope.Upright && face.Slope == PdfFontSlope.Upright;

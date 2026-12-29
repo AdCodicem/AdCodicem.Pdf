@@ -427,18 +427,18 @@ public class PdfGeneratorTests
     {
         var (file, report) = GeneratedText.Generate(document =>
         {
-            var form = document.AddForm(new PdfRectangle(0, 0, 100, 20), form => form.DrawText("\u0416", 0, 0, GeneratedText.Helvetica));
+            var form = document.AddForm(new PdfRectangle(0, 0, 100, 20), form => form.DrawText("\u4E2D", 0, 0, GeneratedText.Helvetica));
             document.AddPage(PdfPageSize.A4).Content.DrawForm(form);
         });
 
-        FormLines(file).Should().Contain("/Span <</ActualText <FEFF0416>>> BDC");
+        FormLines(file).Should().Contain("/Span <</ActualText <FEFF4E2D>>> BDC");
         report.Diagnostics.Should().ContainSingle().Which.Diagnostic.Code.Should().Be(PdfDiagnosticCode.TextCodePointNotCovered);
 
         using var output = new MemoryStream();
         var refusing = new PdfGenerator(options => options.RefuseMissingCharacters().StoreUncompressed()).Begin(output);
         refusing.AddPage(PdfPageSize.A4);
-        FluentActions.Invoking(() => refusing.AddForm(new PdfRectangle(0, 0, 100, 20), form => form.DrawText("\u0416", 0, 0, GeneratedText.Helvetica)))
-            .Should().Throw<ArgumentException>().WithMessage("*U+0416*");
+        FluentActions.Invoking(() => refusing.AddForm(new PdfRectangle(0, 0, 100, 20), form => form.DrawText("\u4E2D", 0, 0, GeneratedText.Helvetica)))
+            .Should().Throw<ArgumentException>().WithMessage("*U+4E2D*");
 
         // The form is left out, and nothing else.
         refusing.Finish(cancellationToken: Token);

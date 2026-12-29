@@ -72,7 +72,7 @@ public sealed class PdfFontRegistry : IPdfFontRegistry, IFontProgramSource
 
         var families = style.Font as PdfFamilyTextFont
             ?? throw new ArgumentException($"The style asks for the standard font {style.Font}, which is no face of the registry.", nameof(style));
-        var resolver = new FontResolver(_fonts, text, families, style);
+        var resolver = ResolverOf(text, families, style);
         var runs = new List<PdfFontRun>();
         var (start, end, font, isMissing) = (0, 0, default(RegisteredFont), false);
 
@@ -106,7 +106,7 @@ public sealed class PdfFontRegistry : IPdfFontRegistry, IFontProgramSource
         return style.Font switch
         {
             PdfStandardTextFont standard => MeasureStandard(text, standard, style),
-            PdfFamilyTextFont families => MeasureFaces(new FontResolver(_fonts, text, families, style), text, style),
+            PdfFamilyTextFont families => MeasureFaces(ResolverOf(text, families, style), text, style),
         };
     }
 
@@ -124,10 +124,10 @@ public sealed class PdfFontRegistry : IPdfFontRegistry, IFontProgramSource
         throw new ArgumentException("The face is not one of the registry's (IPdfFontRegistry.Faces).", nameof(face));
     }
 
-    private static double MeasureStandard(string text, PdfStandardTextFont font, PdfTextStyle style)
+    private double MeasureStandard(string text, PdfStandardTextFont font, PdfTextStyle style)
     {
-        var line = new SimpleText();
-        line.Begin(text.AsMemory(), new StandardFontResource(StandardFontMetrics.Find(font.Font.Value)!), style);
+        var line = new StandardText();
+        line.Begin(text.AsMemory(), new StandardFontResource(StandardFontMetrics.Find(font.Font.Value)!), this, style);
         line.AddLine();
         return line.LineWidth(0);
     }
@@ -151,45 +151,11 @@ public sealed class PdfFontRegistry : IPdfFontRegistry, IFontProgramSource
 
             var characters = text.AsSpan(cluster.Start, cluster.Length);
             shown++;
-
-            // As a standard font does, which has the no-break space as a character of its own.
-            spaces += cluster.Kind == FontClusterKind.Space || (UnicodeText.IsWhiteSpace(characters[^1]) && characters[^1] != '\u00A0') ? 1 : 0;
-            thousandths += cluster.Kind switch
-            {
-                FontClusterKind.Space => measures!.SpaceWidth,
-                FontClusterKind.WhiteSpace => UnicodeText.WhiteSpaceWidth(characters[^1], measures!.SpaceWidth, measures.DigitWidth, measures.PeriodWidth),
-                FontClusterKind.Missing => measures!.MissingWidth,
-                _ => WidthOf(characters, font!.Face, measures!),
-            };
+            spaces += ClusterGlyphs.IsSpace(characters, cluster.Kind) ? 1 : 0;
+            thousandths += ClusterGlyphs.Add(characters, cluster, measures!, glyphs: null);
         }
 
         return ((thousandths * style.Size / 1000) + (Math.Max(0, shown - 1) * style.CharacterSpacing) + (spaces * style.WordSpacing)) * style.HorizontalScale / 100;
-    }
-
-    private static double WidthOf(ReadOnlySpan<char> cluster, PdfFontFace face, FontMeasures measures)
-    {
-        var width = 0d;
-        Span<int> composed = stackalloc int[UnicodeComposition.Room];
-        composed = composed[..FontResolver.ComposeFor(cluster, face.Coverage, composed)];
-
-        foreach (var codePoint in composed)
-        {
-            width += measures.WidthOf(codePoint, 0);
-        }
-
-        for (var at = 0; at < cluster.Length && composed.IsEmpty;)
-        {
-            var codePoint = UnicodeText.CodePointAt(cluster, at, out var length);
-            at += length;
-
-            if (!UnicodeText.IsIgnorable(codePoint))
-            {
-                var next = at < cluster.Length ? UnicodeText.CodePointAt(cluster, at, out _) : 0;
-                width += measures.WidthOf(codePoint, UnicodeText.IsVariationSelector(next) ? next : 0);
-            }
-        }
-
-        return width;
     }
 
     private static PdfFontRun RunOf(RegisteredFont font, int start, int end, bool isMissing, PdfTextStyle style) => new(
@@ -198,4 +164,19 @@ public sealed class PdfFontRegistry : IPdfFontRegistry, IFontProgramSource
         style.SynthesizeStyles && FontMatcher.SynthesizesBold(font.Face, style.Weight),
         style.SynthesizeStyles && FontMatcher.SynthesizesOblique(font.Face, style.Slope),
         isMissing);
+
+    /// <summary>Gives what chooses the faces of the texts of a style.</summary>
+    internal FontResolver ResolverOf(PdfFamilyTextFont families, PdfTextStyle style) => new(_fonts, families, style);
+
+    /// <summary>Gives the measures of a face, read where they are not held.</summary>
+    /// <exception cref="IOException">The font file can no longer be read.</exception>
+    /// <exception cref="PdfFontFormatException">The font file no longer holds the font.</exception>
+    internal FontMeasures MeasuresOf(RegisteredFont font) => _measures.Get(font);
+
+    private FontResolver ResolverOf(string text, PdfFamilyTextFont families, PdfTextStyle style)
+    {
+        var resolver = ResolverOf(families, style);
+        resolver.Begin(text.AsMemory());
+        return resolver;
+    }
 }

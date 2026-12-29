@@ -191,6 +191,19 @@ public class PdfFontResourceTests
         embedded.BoxOf(code).Should().Be(program.BoxOf(glyph));
     }
 
+    [Fact]
+    public void The_box_of_a_glyph_is_worked_out_once()
+    {
+        var (resource, program) = Resource(TestFonts.Stix);
+        var glyph = program.GlyphOf('A');
+        var box = resource.BoxOf(glyph);
+        var cost = program.Cost;
+
+        resource.BoxOf(glyph).Should().Be(box).And.NotBeNull();
+
+        program.Cost.Should().Be(cost, "its charstring runs once");
+    }
+
     private static (PdfFontResource Resource, Pdf.Fonts.PdfFontProgram Program) Resource(string file)
     {
         var program = Open(TestFonts.Read(file)).Program;

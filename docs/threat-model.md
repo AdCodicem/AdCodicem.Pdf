@@ -1085,26 +1085,31 @@ the names alone (`PdfContentNames`), and is described with the copy of pages (*P
 M08 opened it. The caller of `DrawText`, on a page or a form (`IPdfCanvas`), may give it what a user typed: any string, whole or not in UTF-16. The
 options, the styles and the content are the application's own.
 
-- **A text only ever writes text.** `SimpleText` turns each character into a code of the font or into a hexadecimal string in the
+- **A text only ever writes text.** `StandardText` and `FaceText` turn each character into a code of the font or into a hexadecimal string in the
   property list of a missing one; the writer escapes the first and serializes the second, so that no character ends a string or
   starts an operator.
 - **Laying a text costs its length.** Each line starts where the last ended, and looks again at no more than the word it could not
   hold. What is left over is the end of the text given, not a copy, so that a text laid over any number of pages costs its length once.
-  A cluster of combining marks is one box however long it is, and only a letter and one mark compose.
-- **The same text gives the same bytes on every host.** What a letter and its accent make is listed (`ComposedCharacters`), not asked of
+  A cluster of combining marks is one box however long it is, and a letter composes with 16 characters at most. With the fonts registered, a
+  text's faces are chosen as far as its lines go, once (`FaceText.ItemAt`), looking for the letters a sign goes with 256 characters ahead at most (`FontResolver.MostAhead`), and memory follows the text drawn on one page: it is
+  given back past 16,384 parts (`FaceText.MostKept`).
+- **The same text gives the same bytes on every host.** What a letter and its accent make is listed (`UnicodeComposition`), not asked of
   the platform, whose answer depends on its globalization data.
 - **Nothing breaks on half a character.** A surrogate alone is a missing character, whose text is U+FFFD.
 - **A report has a bounded length**: it lists 64 code points of a font at most, and counts the others (`MissingCharacters`). The counts
   hold an entry a code point, 1,114,112 at most.
 
-`SimpleTextTests` holds these, over any string by a property.
+- **What a font refuses is refused before anything is written.** Each font a text falls back on is opened, and asked for the widths of its
+  glyphs, before the page is (`FaceText.Prepare`).
+
+`SimpleTextTests` and `FaceTextTests` hold these, over any string by a property.
 
 `DrawGlyphs` takes a run a shaper made of such a text (`PdfGlyphRun`). The run refuses a glyph its face lacks, a cluster outside its text
 and clusters that go both ways, so that drawing it reads nothing outside either; a place too far for a number of a file is refused before
 anything is written (`GlyphRunText.RefuseOutOfReach`). A text past the 256 UTF-16 units a code maps to at most (`UnicodeMap.MaxLength`) is said once beside its
 glyphs, so that glyphs of a long cluster do not each repeat it. A face is embedded once whatever is drawn with it: the numbers second texts
 take leave one for every glyph of the face (`FontSubsetter.TryAdd`), and the page says the texts past them. The charstring that gives a glyph's
-width runs once however often the glyph is shown (`PdfFontProgram.AdvanceOf`), and before anything of the run is written. A font's name is cut to the 127 bytes
+width runs once however often the glyph is shown (`PdfFontProgram.AdvanceOf`), as does the one that gives the box an accent is placed by (`PdfFontResource.BoxOf`), and before anything of the run is written. A font's name is cut to the 127 bytes
 a name of a file has (`PdfFontResource.NameOf`). `GlyphRunTests`, `PdfFontResourceTests`, `FontSubsetterTests` and `FontTimingTests` hold these.
 
 A font file may change after its registry read it. A document reads it again under the registry's guards, and refuses one of another length, or
@@ -1134,7 +1139,7 @@ stream guards, or from a file the caller names; either is hostile.
 | A web font — WOFF 1.0 or 2.0 — that states gigabytes, or that a few kilobytes of Brotli make gigabytes of | Decoded in memory before it is read, never past `MaxFontLength`: the lengths its directory states for its data, and the directories a collection's fonts are to have, are summed against it before anything is allocated for them, each stream is decompressed into the length stated and no further, and what is made again of the glyphs is counted as it is written (`WebFontSource`, `SfntBuilder`). A length within the guard is taken at its word: a file of a few bytes can have a buffer of that size rented | `WebFontDecoderTests`, `WebFontSourceTests` | Yes |
 | A WOFF 2.0 transform that states more points, contours, instructions or metrics than its streams hold; a collection that lists fonts or tables without number | Every count is checked against the bytes left in the stream that is to hold it, and a glyph's points against the 65,535 a font can have (`Woff2GlyphDecoder`, `Woff2Decoder.ReadFonts`); a table fonts share is made again once | `WebFontDecoderTests` | Yes |
 | A folder of fonts that links back to itself, or that holds files that are no fonts | A folder reached through a link is not entered, only the names of font files are opened, and one that holds no font, or cannot be read, is left out and reported (`FontLoader`). The folder is the application's: its files are counted by nothing | `FontRegistryTests` | No |
-| A text that asks for a font for each of millions of characters | A cluster is composed once, whatever faces it is looked for in, each by a binary search a character; the families of a style, of a script and of the registry are matched once a text, and what every font was looked through for is kept for 8,192 characters (`FontResolver`). A text that goes on asking for characters no font has, each another, or with marks on it, costs a look-up a face for each: the faces are the application's. More than 16 characters on one letter are not composed (`UnicodeComposition.MaxCharacters`, an internal constant: no writing has as many) | `FontFallbackTests`, `FontRegistryMemoryTests`, `UnicodeCompositionTests` | No |
+| A text that asks for a font for each of millions of characters | A cluster is composed once, whatever faces it is looked for in, each by a binary search a character; the families of a style, of a script and of the registry are matched once a text, and what every font was looked through for is kept for 8,192 characters (`FontResolver`). A text that goes on asking for characters no font has, each another, or with marks on it, costs a look-up a face for each, and another for what it is made of (`UnicodeComposition.TakeApart`): the faces are the application's. More than 16 characters on one letter are not composed (`UnicodeComposition.MaxCharacters`, an internal constant: no writing has as many) | `FontFallbackTests`, `FontRegistryMemoryTests`, `UnicodeCompositionTests` | No |
 | Fonts that each make much memory of few bytes, measured in turn | What the fonts measured last hold is 32 MB together, or one font's (`FontMeasuresCache`), and a web font is held for its character map and its advances alone (`DecodedFontSource`) | `FontRegistryTests`, `FontRegistryMemoryTests` | No |
 | A subset many times the size of its font, or long to make: glyphs or subroutines that share their bytes, a long glyph drawn for texts without number, thousands of glyphs that each call the same endless subroutine or are composed of it | A glyph runs and is copied once however many texts it stands for: the others are a composite of it past 4,096 bytes, or 1 MB in all (`TrueTypeSubsetWriter`), or call it as a subroutine (`CffSubsetWriter.Share`). What a CFF subset copies is counted against the font's length and 1 MB, and what it writes besides against `MaxFontLength` (`CffSubsetWriter.Allowance`), where a glyph written whole stops too. What its glyphs run together is counted against the font's length and 1 KB for each of `MaxCharstringOperations` (`CffSubroutineUse.Run`). 65,535 glyphs at most, the format's own (`FontSubsetter`) | `FontSubsetterTests`, `CffSubsetTests` | Yes |
 | A font that does not hold together made a failure of the document | `PdfFontFormatException` for a source that holds no font, reports for the rest | `FontPropertyTests` | Yes |

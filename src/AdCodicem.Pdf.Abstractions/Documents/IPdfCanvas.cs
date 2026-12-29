@@ -32,7 +32,8 @@ public interface IPdfCanvas
     /// The text holds a character no font given has, and <see cref="PdfGenerationOptions.MissingCharacters"/> refuse it; or the text would reach
     /// farther than the numbers of a PDF file go. Nothing is drawn.
     /// </exception>
-    /// <exception cref="NotSupportedException">The style names families: this version draws with the 14 standard fonts alone.</exception>
+    /// <exception cref="IOException">The file of a registered font can no longer be read.</exception>
+    /// <exception cref="Diagnostics.PdfFontFormatException">The file no longer holds the font, or the font has no outline to embed.</exception>
     /// <exception cref="InvalidOperationException">
     /// The canvas is finished; or <see cref="Content"/> was left in a path or a text object.
     /// </exception>
@@ -56,7 +57,8 @@ public interface IPdfCanvas
     /// <see cref="PdfGenerationOptions.MissingCharacters"/> refuse it; or the text would reach
     /// farther than the numbers of a PDF file go. Nothing is drawn.
     /// </exception>
-    /// <exception cref="NotSupportedException">The style names families: this version draws with the 14 standard fonts alone.</exception>
+    /// <exception cref="IOException">The file of a registered font can no longer be read.</exception>
+    /// <exception cref="Diagnostics.PdfFontFormatException">The file no longer holds the font, or the font has no outline to embed.</exception>
     /// <exception cref="InvalidOperationException">
     /// The canvas is finished; or <see cref="Content"/> was left in a path or a text object.
     /// </exception>
@@ -80,7 +82,8 @@ public interface IPdfCanvas
     /// <see cref="PdfGenerationOptions.MissingCharacters"/> refuse it; or the text would reach
     /// farther than the numbers of a PDF file go. Nothing is drawn.
     /// </exception>
-    /// <exception cref="NotSupportedException">The style names families: this version draws with the 14 standard fonts alone.</exception>
+    /// <exception cref="IOException">The file of a registered font can no longer be read.</exception>
+    /// <exception cref="Diagnostics.PdfFontFormatException">The file no longer holds the font, or the font has no outline to embed.</exception>
     /// <exception cref="InvalidOperationException">
     /// The canvas is finished; or <see cref="Content"/> was left in a path or a text object.
     /// </exception>

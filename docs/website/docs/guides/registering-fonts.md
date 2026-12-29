@@ -107,7 +107,7 @@ foreach (var run in fonts.Resolve(text, style))
 var width = fonts.Measure(text, style);
 ```
 
-Drawing on a page with a registered font is not built yet: [Generate a document](generating-a-document.md) uses the standard ones.
+Give the registry to a `PdfGenerator` to draw with its fonts: [Generate a document](generating-a-document.md#draw-with-your-own-fonts).
 
 ## Use a font whose license forbids embedding
 
@@ -120,7 +120,7 @@ with. Where your license gives you the right the font does not state, say so wit
 builder.Services.AddPdfFontRegistry(fonts => fonts.AddFolder("fonts").UseForSansSerif((PdfFontFamily)"Inter"));
 ```
 
-`IPdfFontRegistry` is then a singleton, whose fonts are read the first time it is resolved.
+`IPdfFontRegistry` is then a singleton, whose fonts are read the first time it is resolved, and the `IPdfGenerator` registered draws with it.
 [Register the services](register-the-services.md) covers the rest.
 
 [Fonts](../concepts/fonts.md) explains how a face is chosen, and

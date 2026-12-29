@@ -18,6 +18,7 @@ internal sealed class PdfFontResource
     private readonly PdfFontFace _face;
     private readonly PdfFontProgram _program;
     private readonly FontSubsetter _subsetter;
+    private readonly Dictionary<int, PdfRectangle?> _boxes = new(SeededComparer.Instance);
 
     /// <summary>Starts the resource of <paramref name="face"/>, whose <paramref name="program"/> stays open until it is written.</summary>
     /// <exception cref="PdfFontFormatException">The font has no outline the library reads: there is nothing to embed.</exception>
@@ -53,6 +54,20 @@ internal sealed class PdfFontResource
     /// lays out is what a viewer advances by.
     /// </summary>
     public int WidthOf(int glyph) => Scale(_program.AdvanceOf(glyph));
+
+    /// <summary>Gives the smallest rectangle around <paramref name="glyph"/>, in thousandths of the size; null for one without outline.</summary>
+    /// <remarks>Each is asked of the font once: a text may show an accent any number of times, whose charstring has to run.</remarks>
+    public PdfRectangle? BoxOf(int glyph)
+    {
+        if (!_boxes.TryGetValue(glyph, out var box))
+        {
+            var unit = 1000d / _program.UnitsPerEm;
+            box = _program.BoxOf(glyph) is { } read ? new PdfRectangle(read.Left * unit, read.Bottom * unit, read.Right * unit, read.Top * unit) : null;
+            _boxes.Add(glyph, box);
+        }
+
+        return box;
+    }
 
     /// <summary>Writes the font, its descendant, its descriptor, its characters and its program.</summary>
     /// <param name="writer">What writes the document.</param>

@@ -110,8 +110,8 @@ public class SimpleTextTests
     [InlineData('\u00A0', 250, "Symbol")]
     public void Each_white_space_has_its_width(char space, double width, string font)
     {
-        var text = new SimpleText();
-        text.Begin(space.ToString().AsMemory(), new StandardFontResource(StandardFontMetrics.Find(font)!), PdfTextStyle.Default with { Size = 1000 });
+        var text = new StandardText();
+        text.Begin(space.ToString().AsMemory(), new StandardFontResource(StandardFontMetrics.Find(font)!), null, PdfTextStyle.Default with { Size = 1000 });
 
         text.AddLine();
 
@@ -127,8 +127,8 @@ public class SimpleTextTests
         var metrics = StandardFontMetrics.Find(font)!;
         var style = PdfTextStyle.Default with { Size = 7, CharacterSpacing = 0.25, WordSpacing = 1.5, HorizontalScale = 90 };
         const string Line = "Pièce n° 2 — « Été »";
-        var text = new SimpleText();
-        text.Begin(Line.AsMemory(), new StandardFontResource(metrics), style);
+        var text = new StandardText();
+        text.Begin(Line.AsMemory(), new StandardFontResource(metrics), null, style);
 
         text.AddLine();
 
@@ -200,26 +200,26 @@ public class SimpleTextTests
     [Fact]
     public void A_character_the_font_lacks_is_a_box_that_says_what_it_is()
     {
-        var (file, report) = GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4).DrawText("a\u0416b\U0001F600", 0, 0, Helvetica));
+        var (file, report) = GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4).DrawText("a\u4E2Db\U0001F600", 0, 0, Helvetica));
 
         GeneratedText.Content(file).Should().Equal(
             "q", "0 G", "0.3333 w", "/F1 10 Tf",
             "BT", "0 0 Td", "(a) Tj", "ET",
-            "/Span <</ActualText <FEFF0416>>> BDC", "6.31 0 4.5 6.6 re", "S", "BT", "215.8273 Tz", "5.56 0 Td", "( ) Tj", "100 Tz", "ET", "EMC",
+            "/Span <</ActualText <FEFF4E2D>>> BDC", "6.31 0 4.5 6.6 re", "S", "BT", "215.8273 Tz", "5.56 0 Td", "( ) Tj", "100 Tz", "ET", "EMC",
             "BT", "11.56 0 Td", "(b) Tj", "ET",
             "/Span <</ActualText <FEFFD83DDE00>>> BDC", "17.87 0 4.5 6.6 re", "S", "BT", "215.8273 Tz", "17.12 0 Td", "( ) Tj", "100 Tz", "ET", "EMC",
             "Q");
         var diagnostic = report.Diagnostics.Should().ContainSingle().Which.Diagnostic;
         diagnostic.Code.Should().Be(PdfDiagnosticCode.TextCodePointNotCovered);
         diagnostic.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
-        diagnostic.Message.Should().Be("The font Helvetica has no glyph for U+0416, U+1F600: a box is drawn in place of each.");
+        diagnostic.Message.Should().Be("The font Helvetica has no glyph for U+4E2D, U+1F600: a box is drawn in place of each.");
     }
 
     [Fact]
     public void A_missing_character_of_an_invisible_text_is_said_and_not_painted()
     {
-        GeneratedText.Content(page => page.DrawText("\u0416", 0, 0, Helvetica with { Painting = PdfTextPainting.Invisible }))
-            .Should().Equal("q", "/F1 10 Tf", "3 Tr", "/Span <</ActualText <FEFF0416>>> BDC", "BT", "215.8273 Tz", "0 0 Td", "( ) Tj", "100 Tz", "ET", "EMC", "Q");
+        GeneratedText.Content(page => page.DrawText("\u4E2D", 0, 0, Helvetica with { Painting = PdfTextPainting.Invisible }))
+            .Should().Equal("q", "/F1 10 Tf", "3 Tr", "/Span <</ActualText <FEFF4E2D>>> BDC", "BT", "215.8273 Tz", "0 0 Td", "( ) Tj", "100 Tz", "ET", "EMC", "Q");
     }
 
     [Theory]
@@ -256,7 +256,7 @@ public class SimpleTextTests
     [Fact]
     public void Characters_a_block_left_over_are_not_missing()
     {
-        GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4).DrawText("a \u0416", new PdfRectangle(0, 0, 10, 12), Helvetica).Remaining.ToString().Should().Be("\u0416"))
+        GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4).DrawText("a \u4E2D", new PdfRectangle(0, 0, 10, 12), Helvetica).Remaining.ToString().Should().Be("\u4E2D"))
             .Report.Diagnostics.Should().BeEmpty();
     }
 
@@ -267,8 +267,8 @@ public class SimpleTextTests
             document =>
             {
                 var page = document.AddPage(PdfPageSize.A4);
-                FluentActions.Invoking(() => page.DrawText("a\u0416\u0416", 0, 0, Helvetica)).Should().Throw<ArgumentException>().WithParameterName("text")
-                    .WithMessage("The font Helvetica has no glyph for U+0416 (2 times), and the options refuse a missing character.*");
+                FluentActions.Invoking(() => page.DrawText("a\u4E2D\u4E2D", 0, 0, Helvetica)).Should().Throw<ArgumentException>().WithParameterName("text")
+                    .WithMessage("Neither the font Helvetica nor one registered has a glyph for U+4E2D (2 times), and the options refuse a missing character.*");
                 page.DrawText("b", 0, 0, Helvetica);
             },
             new PdfGenerationOptions { Compress = false, MissingCharacters = PdfMissingCharacterPolicy.Refuse });
@@ -278,14 +278,9 @@ public class SimpleTextTests
     }
 
     [Fact]
-    public void A_style_that_names_families_is_not_supported_yet()
-    {
-        GeneratedText.Generate(document =>
-        {
-            var page = document.AddPage(PdfPageSize.A4);
-            FluentActions.Invoking(() => page.DrawText("a", 0, 0, PdfTextStyle.Default)).Should().Throw<NotSupportedException>().WithMessage("*sans-serif*UseStandardFont*");
-        });
-    }
+    public void A_style_that_names_families_is_drawn_with_the_librarys_own_font_where_none_is_registered() =>
+        ShownText.Of(GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4).DrawText("a", 0, 0, PdfTextStyle.Default)).File)
+            .Should().ContainSingle().Which.Font.Should().StartWith("Liberation");
 
     [Fact]
     public void Text_that_reaches_past_any_page_is_refused_whole()
@@ -410,10 +405,10 @@ public class SimpleTextTests
             var narrow = new PdfRectangle(0, 0, 12, 100);
 
             // "ab" and a box of 6 points do not hold in 12.
-            page.DrawText("ab \u0301cd", narrow, Helvetica).Height.Should().Be(page.DrawText("ab\u4E2Dcd", narrow, Helvetica).Height);
+            page.DrawText("ab \u0E34cd", narrow, Helvetica).Height.Should().Be(page.DrawText("ab\u4E2Dcd", narrow, Helvetica).Height);
         });
 
-        Boxes("abc \u0301").Should().Equal(Boxes("abc\u4E2D"));
+        Boxes("abc \u0E34").Should().Equal(Boxes("abc\u4E2D"));
 
         // All but the characters the box stands for.
         static string[] Boxes(string text) =>
@@ -557,7 +552,7 @@ public class SimpleTextTests
     [Fact]
     public void A_block_draws_or_gives_back_every_character()
     {
-        var pieces = Gen.Elements("a", " ", "Wm", "\n", "\r\n", "\u0301", "\u202F", "\u200B", "\u0416", "\uD83D\uDE00", "\uD83D", "\u00AD", "\u2028", "\t", "\uFFFE", "\uFFFF", "e\u0301");
+        var pieces = Gen.Elements("a", " ", "Wm", "\n", "\r\n", "\u0301", "\u202F", "\u200B", "\u4E2D", "\uD83D\uDE00", "\uD83D", "\u00AD", "\u2028", "\t", "\uFFFE", "\uFFFF", "e\u0301");
 
         Check.One(
             Config.QuickThrowOnFailure.WithMaxTest(500).WithQuietOnSuccess(true),

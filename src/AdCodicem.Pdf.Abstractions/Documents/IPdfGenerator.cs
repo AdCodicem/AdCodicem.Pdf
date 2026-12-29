@@ -3,7 +3,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <summary>Makes new documents, a page at a time, written as they are made (ADR 72).</summary>
 /// <remarks>
 /// <c>PdfGenerator</c> implements it; a caller depends on the interface, which a test substitutes, and registers the
-/// implementation as a singleton: it holds no state beyond its options, and serves any number of threads.
+/// implementation as a singleton: it holds its options and its fonts, which do not change, and serves any number of threads.
 /// </remarks>
 public interface IPdfGenerator
 {

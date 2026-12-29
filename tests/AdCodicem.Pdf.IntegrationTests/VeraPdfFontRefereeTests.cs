@@ -29,4 +29,20 @@ public class VeraPdfFontRefereeTests(VeraPdfContainer referee, RefereeOutput out
         failed.Should().NotBeEmpty("the document claims nothing, which each profile asks of it");
         failed.Where(rule => rule.Key.StartsWith(clause, StringComparison.Ordinal)).Should().BeEmpty();
     }
+
+    [Theory]
+    [InlineData("2u", "6.2.11.")]
+    [InlineData("ua1", "7.21.")]
+    public async Task The_fonts_of_drawn_text_fail_no_clause_on_fonts_nor_does_a_character_none_has(string profile, string clause)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var options = new PdfGenerationOptions { Compress = false, Target = profile == "2u" ? ConformanceTarget.PdfA2u : ConformanceTarget.PdfUA1 };
+        var path = output.PathOf($"drawn-text-{profile}.pdf");
+        await File.WriteAllBytesAsync(path, GeneratedSample.Generate(options, GeneratedSample.Missing).File, TestContext.Current.CancellationToken);
+
+        var failed = await _veraPdf.FailedRulesAsync(path, profile);
+
+        failed.Should().NotBeEmpty("the document claims nothing, which each profile asks of it");
+        failed.Where(rule => rule.Key.StartsWith(clause, StringComparison.Ordinal)).Should().BeEmpty();
+    }
 }
