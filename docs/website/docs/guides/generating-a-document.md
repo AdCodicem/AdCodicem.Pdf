@@ -17,7 +17,7 @@ var heading = PdfTextStyle.CreateBuilder().UseStandardFont(PdfStandardFont.Helve
 var body = PdfTextStyle.CreateBuilder().UseStandardFont(PdfStandardFont.Helvetica).OfSize(11).Build();
 
 using var output = File.Create("statement.pdf");
-var document = generator.Begin(output);
+using var document = generator.Begin(output);
 
 var page = document.AddPage(PdfPageSize.A4);
 page.DrawText("Statement", 72, 760, heading);
@@ -27,7 +27,8 @@ var report = document.Finish();
 ```
 
 Coordinates are in points, seventy-two to an inch, from the page's bottom left corner, upward. A document that is not finished is
-none: discard what the stream was given if an exception comes before `Finish` returns.
+none: discard what the stream was given if an exception comes before `Finish` returns. The `using` lets go of its fonts and buffers then;
+it does not finish it.
 
 This text is drawn with two of the 14 fonts every PDF reader has, which the document names and does not embed.
 [Fonts](../concepts/fonts.md) says what that costs.
@@ -152,7 +153,7 @@ thousandth. Where the stream takes asynchronous writes only, as an ASP.NET Core 
 does, add the pages and finish the document with the asynchronous methods, which write the same bytes:
 
 ```csharp
-var document = generator.Begin(response.Body);
+using var document = generator.Begin(response.Body);
 
 foreach (var line in lines)
 {

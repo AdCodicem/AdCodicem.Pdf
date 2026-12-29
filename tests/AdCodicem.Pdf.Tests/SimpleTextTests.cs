@@ -548,7 +548,7 @@ public class SimpleTextTests
         buffer.GetSpan();
 
         buffer.Dispose();
-        FluentActions.Invoking(() => buffer.Clear()).Should().Throw<NotSupportedException>("what it held is closed");
+        FluentActions.Invoking(() => buffer.GetSpan()).Should().Throw<ObjectDisposedException>("what it held is let go of");
     }
 
     [Fact]

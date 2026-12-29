@@ -12,7 +12,7 @@ namespace AdCodicem.Pdf.IO;
 /// </remarks>
 internal sealed class HeldOutput(Stream output) : Stream
 {
-    private readonly ArrayBufferWriter<byte> _held = new();
+    private ArrayBufferWriter<byte> _held = new();
     private readonly Stream _output = output;
     private bool _passes;
 
@@ -46,6 +46,9 @@ internal sealed class HeldOutput(Stream output) : Stream
 
     /// <summary>Holds what is written from now on.</summary>
     public void Hold() => _passes = false;
+
+    /// <summary>Lets go of what is held, of which an asynchronous write under way keeps its own part. The stream stays open.</summary>
+    public void Release() => _held = new ArrayBufferWriter<byte>();
 
     /// <summary>Gives the stream what is held through its asynchronous write.</summary>
     public async ValueTask GiveAsync(CancellationToken cancellationToken)

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -13,6 +14,7 @@ namespace AdCodicem.Pdf.Benchmarks;
 /// <summary>What a run of glyphs costs by the glyph (#1246): one the font has and the run leaves in its place, and one the run moves, as kerning does.</summary>
 /// <remarks>The document has drawn the run before: what a long document costs once its characters were all met. A glyph then allocates nothing.</remarks>
 [MemoryDiagnoser]
+[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "The runner calls Cleanup, not Dispose.")]
 public class GlyphRunBenchmarks : IFontProgramSource
 {
     private const int Glyphs = 1060;
@@ -42,6 +44,9 @@ public class GlyphRunBenchmarks : IFontProgramSource
         _content = new PdfContentWriter(_output);
         _ = Draw();
     }
+
+    [GlobalCleanup]
+    public void Cleanup() => _document.Dispose();
 
     [Benchmark(OperationsPerInvoke = Glyphs)]
     public int Draw()

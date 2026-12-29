@@ -34,7 +34,7 @@ public class GenerationBenchmarks
     [Benchmark]
     public int DrawTextOnEveryPage()
     {
-        var document = _generator.Begin(Stream.Null);
+        using var document = _generator.Begin(Stream.Null);
         var left = 0;
 
         for (var i = 0; i < Pages; i++)

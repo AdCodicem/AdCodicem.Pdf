@@ -35,6 +35,41 @@ public sealed class GenerationMemoryTests
     public void Generating_a_thousand_pages_with_a_font_embedded_holds_memory_flat() =>
         ShouldHoldFlat(new PdfGenerator(PdfGenerationOptions.Default, new PdfFontRegistry()), PdfTextStyle.CreateBuilder().InFamily(PdfFontFamily.SansSerif).OfSize(9).Build(), EmbeddingCeiling);
 
+    /// <summary>A caller may keep a document it disposed of, and what it drew on: neither keeps what the page and the stream's share grew to.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_document_disposed_of_keeps_nothing_it_grew_to(bool isUnderWay)
+    {
+        const int Rectangles = 200_000;
+        var token = TestContext.Current.CancellationToken;
+        var given = new TaskCompletionSource();
+        var document = new PdfGenerator(options => options.StoreUncompressed()).Begin(new Waiting(given.Task));
+        var before = CheckpointStream.Retained();
+        var content = document.AddPage(PdfPageSize.A4).Content;
+
+        for (var i = 0; i < Rectangles; i++)
+        {
+            content.Rectangle(i, 0, 1, 1);
+        }
+
+        content.Fill();
+        (CheckpointStream.Retained() - before).Should().BeGreaterThan(10 * Rectangles, "the page is held until it is finished");
+        var pending = isUnderWay ? document.AddPageAsync(PdfPageSize.A4, token).AsTask() : null;
+
+        document.Dispose();
+        given.SetResult();
+
+        if (pending is not null)
+        {
+            await FluentActions.Awaiting(() => pending).Should().ThrowAsync<ObjectDisposedException>();
+        }
+
+        (CheckpointStream.Retained() - before).Should().BeLessThan(Rectangles);
+        GC.KeepAlive(document);
+        GC.KeepAlive(content);
+    }
+
     private static void ShouldHoldFlat(PdfGenerator generator, PdfTextStyle style, long ceiling)
     {
         _ = Generate(generator, 20, style);
@@ -67,5 +102,15 @@ public sealed class GenerationMemoryTests
 
         document.Finish().Diagnostics.Should().NotContain(said => said.Diagnostic.Code == PdfDiagnosticCode.TextCodePointNotCovered);
         return retained;
+    }
+
+    /// <summary>A stream that takes what it is given once <paramref name="turn"/> comes, and keeps none of it.</summary>
+    private sealed class Waiting(Task turn) : MemoryStream
+    {
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+        }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => await turn;
     }
 }

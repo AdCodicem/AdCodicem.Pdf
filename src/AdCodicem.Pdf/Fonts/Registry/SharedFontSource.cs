@@ -5,7 +5,7 @@ namespace AdCodicem.Pdf.Fonts.Registry;
 
 /// <summary>What a registered font is read from, opened once for all the documents that draw with it at the same time.</summary>
 /// <remarks>
-/// A caller has nothing to dispose of in a document it gives up, whose lease is then never given back. So nothing but the leases holds what is
+/// A caller may give a document up without disposing of it, whose lease is then never given back. So nothing but the leases holds what is
 /// open: such documents keep one file open between them, until they are collected.
 /// </remarks>
 /// <param name="open">Opens what the font was registered from.</param>

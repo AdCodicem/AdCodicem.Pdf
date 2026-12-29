@@ -679,7 +679,7 @@ namespace AdCodicem.Pdf.Documents
         void SetObject(AdCodicem.Pdf.Objects.PdfObjectId id, AdCodicem.Pdf.Objects.PdfObject value);
         void SetOutline(AdCodicem.Pdf.Documents.PdfOutline outline);
     }
-    public interface IPdfDocumentWriter
+    public interface IPdfDocumentWriter : System.IDisposable
     {
         AdCodicem.Pdf.Objects.PdfReference AddForm(AdCodicem.Pdf.Content.PdfFormWriter form);
         AdCodicem.Pdf.Objects.PdfReference AddForm(AdCodicem.Pdf.Documents.PdfRectangle box, System.Action<AdCodicem.Pdf.Documents.IPdfCanvas> draw);

@@ -350,7 +350,7 @@ public class PdfGeneratorTests
         new PdfValidator().Validate(read, cancellationToken: Token).Findings.Should().BeEmpty();
 
         using var asynchronous = new MemoryStream();
-        var document = new PdfGenerator(options).Begin(asynchronous);
+        using var document = new PdfGenerator(options).Begin(asynchronous);
         await document.AddPageAsync(PdfPageSize.A4, Token);
         await document.FinishAsync(cancellationToken: Token);
         asynchronous.ToArray().Should().Equal(file);
@@ -703,6 +703,76 @@ public class PdfGeneratorTests
         FluentActions.Invoking(() => empty.AddForm(new PdfFormWriter(new PdfRectangle(0, 0, 1, 1)))).Should().Throw<InvalidOperationException>().WithMessage("The document is finished.");
         FluentActions.Invoking(() => empty.Finish(cancellationToken: Token)).Should().Throw<InvalidOperationException>().WithMessage("The document is finished.");
         await FluentActions.Awaiting(() => empty.AddPageAsync(PdfPageSize.A4, Token).AsTask()).Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    /// <summary>The document is left with a page under way, a form given and a font drawn with, none of it finished.</summary>
+    [Fact]
+    public async Task A_document_disposed_of_gives_the_stream_nothing_more_and_refuses_every_call()
+    {
+        using var output = new MemoryStream();
+        var document = new PdfGenerator().Begin(output);
+        document.AddForm(Heavy());
+        document.AddPage(PdfPageSize.A4).DrawText("a", 0, 0, GeneratedText.Helvetica);
+        var page = document.AddPage(PdfPageSize.A4);
+        page.DrawText("\u0416", 0, 0, GeneratedText.Helvetica);
+        var given = output.Length;
+
+        document.Dispose();
+        document.Dispose();
+
+        output.Length.Should().Be(given);
+        output.CanWrite.Should().BeTrue("the stream is the caller's");
+        FluentActions.Invoking(() => document.AddPage(PdfPageSize.A4)).Should().Throw<ObjectDisposedException>();
+        FluentActions.Invoking(() => document.AddForm(new PdfFormWriter(PdfRectangle.A4))).Should().Throw<ObjectDisposedException>();
+        FluentActions.Invoking(() => document.AddForm(PdfRectangle.A4, _ => { })).Should().Throw<ObjectDisposedException>();
+        FluentActions.Invoking(() => document.Finish(cancellationToken: Token)).Should().Throw<ObjectDisposedException>();
+        await FluentActions.Awaiting(() => document.AddPageAsync(PdfPageSize.A4, Token).AsTask()).Should().ThrowAsync<ObjectDisposedException>();
+        await FluentActions.Awaiting(() => document.FinishAsync(cancellationToken: Token).AsTask()).Should().ThrowAsync<ObjectDisposedException>();
+        FluentActions.Invoking(() => page.DrawText("a", 0, 0, GeneratedText.Helvetica)).Should().Throw<InvalidOperationException>().WithMessage("The page is finished.");
+    }
+
+    [Fact]
+    public void A_document_finished_is_whole_once_disposed_of()
+    {
+        using var output = new MemoryStream();
+
+        using (var document = new PdfGenerator().Begin(output))
+        {
+            document.AddPage(PdfPageSize.A4);
+            document.Finish(cancellationToken: Token);
+        }
+
+        using var read = new PdfReader().Open(output.ToArray());
+        read.Pages.Should().ContainSingle();
+        read.Diagnostics.Should().BeEmpty();
+    }
+
+    /// <summary>What a task gives the stream stays its own.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_document_disposed_of_while_a_task_is_under_way_does_not_stop_it(bool finishes)
+    {
+        using var slow = new SlowStream();
+        var document = new PdfGenerator(options => options.StoreUncompressed()).Begin(slow);
+        document.AddPage(PdfPageSize.A4).DrawText(new string('a', 100_000), 0, 0, GeneratedText.Helvetica);
+        var pending = finishes ? document.FinishAsync(cancellationToken: Token).AsTask() : (Task)document.AddPageAsync(PdfPageSize.A4, Token).AsTask();
+        pending.IsCompleted.Should().BeFalse();
+
+        document.Dispose();
+        FluentActions.Invoking(() => document.AddPage(PdfPageSize.A4)).Should().Throw<ObjectDisposedException>();
+        slow.Resume.SetResult();
+
+        if (finishes)
+        {
+            await pending;
+            using var read = new PdfReader().Open(slow.ToArray());
+            read.Pages.Should().ContainSingle();
+        }
+        else
+        {
+            await FluentActions.Awaiting(() => pending).Should().ThrowAsync<ObjectDisposedException>();
+        }
     }
 
     [Fact]
