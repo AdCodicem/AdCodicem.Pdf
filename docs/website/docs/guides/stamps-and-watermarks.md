@@ -1,12 +1,12 @@
 ---
 title: Stamp pages
-description: Put a stamp or a watermark on the pages of an existing document, in a corner or across them, with a frame, the page's number, a page of another document, an image or a drawing of your own, and read what the save had to close around it.
+description: Put a stamp, a watermark, a header or a footer on the pages of an existing document, with a frame, the page's number, a page of another document, an image or a drawing of your own, and read what the save had to close around it.
 ---
 
 # Stamp pages
 
 `IPdfStamper` puts marks on the pages of a document you opened, and the next save writes them. A stamp is what you stack in a
-box — lines of text, rules, drawings, pages of other documents, images —, at one place of each page. [Content on existing pages](../concepts/content-on-existing-pages.md) explains what
+box — lines of text, rules, drawings, pages of other documents, images —, at one place of each page; a header and a footer are lines along its top and bottom edges. [Content on existing pages](../concepts/content-on-existing-pages.md) explains what
 a mark changes in the file, and what it never touches.
 
 ## Stamp every page
@@ -94,6 +94,44 @@ A line has fields, which each page fills:
 
 `{{` writes a brace. A document without a title, or a page without a label, leaves the field empty, and the save reports it
 (`stamp.field-empty`).
+
+## Add a header and a footer
+
+```csharp
+stamper.Stamp(document, PdfHeaderFooter.CreateBuilder()
+    .Header(header => header.Left("{title}").Right("Confidential"))
+    .Footer(footer => footer.Center("{label}").Right("{page} / {pages}"))
+    .SkipFirstPage()
+    .Build());
+```
+
+Each has a text on the left, in the center and on the right, with the fields above. Texts too long to stand side by side are made
+smaller together. `SkipFirstPage` leaves the document's cover without; the page after it is still page 2.
+
+They stand 24 points from the edges of the page. A document that has a footer already keeps it, and nothing moves it: choose margins that clear
+it, from the sides then from the top and bottom edges:
+
+```csharp
+stamper.Stamp(document, PdfHeaderFooter.CreateBuilder()
+    .Footer(footer => footer.Center("{page} / {pages}"))
+    .KeepMargins(40, 12)
+    .Build());
+```
+
+Where odd and even pages differ, put two, each with its own identifier:
+
+```csharp
+stamper.Stamp(document, PdfHeaderFooter.CreateBuilder()
+    .Footer(footer => footer.Right("{page}"))
+    .OnPages(PdfPageSelection.Parse("1-z:odd"))
+    .KnownAs("odd")
+    .Build());
+stamper.Stamp(document, PdfHeaderFooter.CreateBuilder()
+    .Footer(footer => footer.Left("{page}"))
+    .OnPages(PdfPageSelection.Parse("1-z:even"))
+    .KnownAs("even")
+    .Build());
+```
 
 ## Put several stamps on a page
 
@@ -198,12 +236,13 @@ report names the signatures the marks come after. To leave signed documents unma
 
 ## Read what the save met
 
-A page whose content is damaged may show a mark otherwise than asked, or not at all. The save says which:
+On a page whose content is damaged, a mark or a drawing asked over it is put under it, or may not be shown. The save says which pages to look at:
 
 ```csharp
 var result = document.Save("contract-copy.pdf");
 
-foreach (var entry in result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.ContentUnverified && entry.Part is null))
+foreach (var entry in result.Report.Entries.Where(entry =>
+    entry.Part is null && (entry.Code == PdfOperationCode.MarkPlacedUnder || entry.Code == PdfOperationCode.ContentUnverified)))
 {
     Console.WriteLine($"Look at page {entry.PageIndex}: {entry.Message}");
 }
