@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>Whether a mark is drawn over what a page shows, or under it.</summary>
-public enum PdfMarkLayer
+public enum PdfMarkDepth
 {
     /// <summary>Over it: nothing of the page hides the mark. The default.</summary>
     Over,

@@ -137,7 +137,7 @@ internal sealed class PageEditWriter : IDisposable
 
         // The state the page starts with, kept for the marks over it.
         Repeat("q\n"u8, pieces.Count > 0 ? 1 : 0);
-        Draw(marks, PdfMarkLayer.Under, page, scope);
+        Draw(marks, PdfMarkDepth.Under, page, scope);
 
         if (pieces.Count > 0)
         {
@@ -155,7 +155,7 @@ internal sealed class PageEditWriter : IDisposable
             Report((PdfPageIndex)index, found);
         }
 
-        Draw(marks, PdfMarkLayer.Over, page, scope);
+        Draw(marks, PdfMarkDepth.Over, page, scope);
         written.Add(Stream());
 
         var edited = new PdfDictionary(dictionary.Count + 2) { IsCut = dictionary.IsCut };
@@ -217,11 +217,11 @@ internal sealed class PageEditWriter : IDisposable
         return [.. marks];
     }
 
-    private void Draw(PageEdit.PlacedMarks[] marks, PdfMarkLayer layer, PdfPage page, PdfResourceScope scope)
+    private void Draw(PageEdit.PlacedMarks[] marks, PdfMarkDepth depth, PdfPage page, PdfResourceScope scope)
     {
         foreach (var (_, mark, fonts) in marks)
         {
-            if (mark.Layer == layer)
+            if (mark.Depth == depth)
             {
                 new MarkCanvas(FontsOf(fonts), _buffer, scope).Draw(mark, page);
             }

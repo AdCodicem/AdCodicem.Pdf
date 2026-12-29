@@ -1850,7 +1850,7 @@ namespace AdCodicem.Pdf.Documents
             typeof(AdCodicem.Pdf.Documents.PdfStamp)})]
     public abstract record PdfMark : System.IEquatable<AdCodicem.Pdf.Documents.PdfMark>
     {
-        public AdCodicem.Pdf.Documents.PdfMarkLayer Layer { get; init; }
+        public AdCodicem.Pdf.Documents.PdfMarkDepth Depth { get; init; }
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<double>(AllowDefault=true, Description="How far a mark is turned, in degrees counterclockwise: 0 or more, less than 360.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfMarkAngle.ValueTypeConverter))]
@@ -1909,6 +1909,11 @@ namespace AdCodicem.Pdf.Documents
             public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
+    }
+    public enum PdfMarkDepth
+    {
+        Over = 0,
+        Under = 1,
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="What a mark is known by in a document, such as stamp.", ExplicitConversionFromValue=true)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfMarkId.ValueTypeConverter))]
@@ -1972,11 +1977,6 @@ namespace AdCodicem.Pdf.Documents
             public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
-    }
-    public enum PdfMarkLayer
-    {
-        Over = 0,
-        Under = 1,
     }
     public enum PdfMissingCharacterPolicy
     {
