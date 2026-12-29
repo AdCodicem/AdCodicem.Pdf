@@ -193,6 +193,19 @@ What headers and footers added, kept consistent with the stamp's, settled by the
 | `PdfHeaderFooterSlots`, `PdfHeaderFooterSlotsBuilder` | `Left`, `Center`, `Right`, each a text or none; `Empty`, `IsEmpty` | Nothing said |
 | `PdfHeaderFooter` | `Header`, `Footer`, `Style`, `SideMargin`, `EdgeMargin`, `SkipFirstPage`, `Pages` | 24 points for both margins |
 
+What Bates numbering added, settled by the maintainer on 2026-12-29:
+
+| Type | Holds | Default |
+|---|---|---|
+| `PdfBatesNumbering` | `Prefix`, `Suffix`, `Digits` (1 to 19), `Overflow`, `PageLabels`, `Style`, `Place`, `Pages` | No text around the number, 6 digits, 24 points from the bottom right |
+| `PdfBatesOverflow`, `PdfBatesPageLabels` | `Widen`, `Refuse`; `Keep`, `Mirror` | `Widen`, `Keep` |
+| `PdfBatesRange` | `First`, `Count`, `Next`, `Prefix`, `Digits`, `Suffix`, `TextOf(number)`; `Last`, null exactly where `Count` is 0 | |
+| `PdfBatesMap`, `PdfBatesMapEntry` | `Entries`, each a `Name` and a `Range`; `ToJson`, `WriteJson`, `FromJson` (`bates-map-1.json`), whose documents have a range's seven values and no text twice | |
+| `PdfOperationCode.BatesWidened`, `PageLabelsReplaced` | What a numbering reports | |
+
+Pages are numbered in the document's order, whatever the order they are named in, and a number is its page's from the call on. A number the
+numbering refuses to widen for, or past the highest one, throws `OverflowException` before anything is changed.
+
 A stamp larger than the room its place leaves is scaled down to it, whatever the size asked for the pages and images in it. `Watermark` is one line of 144 points, gray at 0.5, turned by 45
 degrees, at an opacity of 0.3, in the center.
 
