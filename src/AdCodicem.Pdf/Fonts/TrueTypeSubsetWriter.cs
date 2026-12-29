@@ -52,31 +52,32 @@ internal static class TrueTypeSubsetWriter
         var glyphs = new ArrayBufferWriter<byte>();
         var offsets = new int[sources.Count + blanks + 1];
         var isNested = false;
-        var unread = program.Glyphs!.MostData;
+        var outlines = components.Table;
+        var unread = outlines.MostData;
         var repeated = 0;
 
         for (var number = 0; number < sources.Count; number++)
         {
             var source = sources[number];
-            var length = program.Glyphs.LengthOf(source);
+            var length = outlines.LengthOf(source);
             var isRepeated = numbers[source] != number;
 
             if (length > 0 && !components.IsCut(source))
             {
                 if (isRepeated && (length > MaxRepeatedLength || (repeated += length) > MaxRepeated))
                 {
-                    WriteReference(glyphs, program.Glyphs.HeaderOf(source).Span, numbers[source]);
+                    WriteReference(glyphs, outlines.HeaderOf(source).Span, numbers[source]);
                     isNested = true;
                 }
                 else if (unread >= 0)
                 {
                     var start = glyphs.WrittenCount;
-                    WriteGlyph(glyphs, program.Glyphs, source, numbers);
+                    WriteGlyph(glyphs, outlines, source, numbers);
                     unread -= isRepeated ? 0 : glyphs.WrittenCount - start;
                 }
                 else
                 {
-                    program.Glyphs.ReportMalformed(source, GlyfTable.SharedData);
+                    outlines.ReportMalformed(source, GlyfTable.SharedData);
                 }
             }
 

@@ -22,8 +22,8 @@ public class CffSubsetTests
         result.IsCff.Should().BeTrue();
         subset.GlyphCount.Should().Be(result.Glyphs.Count);
         subset.UnitsPerEm.Should().Be(source.UnitsPerEm);
-        subset.Cff!.IsKeyedByCid.Should().BeTrue();
-        subset.Cff.Name.Should().Be(source.Cff!.Name);
+        subset.Cff.IsKeyedByCid.Should().BeTrue();
+        subset.Cff.Name.Should().Be(source.Cff.Name);
         subset.Cff.BoundingBox.Should().Be(source.Cff.BoundingBox);
         result.Program.Length.Should().BeLessThan(source.LoadTable(FontTag.Cff).Length);
 
@@ -48,7 +48,7 @@ public class CffSubsetTests
 
         var (_, subset) = Subset(Open(file.ToArray()).Program, 1);
 
-        Objects(subset.Cff!.FontDicts[0].Subroutines).Should().Equal(Convert.ToHexString(file.Local[0][0]), "0B", "0B");
+        Objects(subset.Cff.FontDicts[0].Subroutines).Should().Equal(Convert.ToHexString(file.Local[0][0]), "0B", "0B");
         Objects(subset.Cff.GlobalSubroutines).Should().Equal("0B", Convert.ToHexString(file.Global[1]));
     }
 
@@ -59,7 +59,7 @@ public class CffSubsetTests
 
         var (_, subset) = Subset(Open(file.ToArray()).Program, 2);
 
-        (subset.Cff!.FontDicts[0].Subroutines.Count, subset.Cff.GlobalSubroutines.Count, subset.AdvanceOf(1)).Should().Be((0, 0, 609));
+        (subset.Cff.FontDicts[0].Subroutines.Count, subset.Cff.GlobalSubroutines.Count, subset.AdvanceOf(1)).Should().Be((0, 0, 609));
     }
 
     [Theory]
@@ -73,7 +73,7 @@ public class CffSubsetTests
         var (result, subset) = Subset(Open(file.ToArray()).Program, 1);
 
         subset.UnitsPerEm.Should().Be(unitsPerEm);
-        subset.Cff!.Matrix.Length.Should().Be(unitsPerEm == 1000 ? 0 : 6);
+        subset.Cff.Matrix.Length.Should().Be(unitsPerEm == 1000 ? 0 : 6);
         subset.Cff.FontDicts.Should().ContainSingle().Which.Matrix.Length.Should().Be(0);
 
         // The Font DICT's name is followed by the place of its Private DICT, a number: by no matrix, not even one without its numbers.
@@ -94,7 +94,7 @@ public class CffSubsetTests
 
         var (result, subset) = Repeated(program, 500, once: 0, 1, 2, 3);
 
-        var globals = subset.Cff!.GlobalSubroutines;
+        var globals = subset.Cff.GlobalSubroutines;
         Objects(globals).Should().Equal(new[] { file.Global[0], file.Glyphs[1], file.Glyphs[2] }.Select(Convert.ToHexString));
         subset.Cff.CharStrings[1].ToArray().Should().Equal(33, 29);
         subset.Cff.CharStrings[3].ToArray().Should().Equal(file.Glyphs[3], "a short one is written each time");
@@ -114,8 +114,8 @@ public class CffSubsetTests
         var (result, subset) = Repeated(program, 5, once: 0, 2);
         var (all, whole) = Repeated(program, 5, once: 1, 2);
 
-        subset.Cff!.GlobalSubroutines.Count.Should().Be(1, "none of the font's is called");
-        whole.Cff!.GlobalSubroutines.Count.Should().Be(1_239);
+        subset.Cff.GlobalSubroutines.Count.Should().Be(1, "none of the font's is called");
+        whole.Cff.GlobalSubroutines.Count.Should().Be(1_239);
         whole.Cff.CharStrings[1].Length.Should().Be(isShared ? 3 : 1_000);
         AssertDrawn(program, subset, result);
         AssertDrawn(program, whole, all);
@@ -137,7 +137,7 @@ public class CffSubsetTests
 
         var (result, subset) = Repeated(program, 3, once: 0, 1);
 
-        subset.Cff!.GlobalSubroutines.Count.Should().Be(isShared ? 1 : 0);
+        subset.Cff.GlobalSubroutines.Count.Should().Be(isShared ? 1 : 0);
         AssertDrawn(program, subset, result);
     }
 
@@ -166,7 +166,7 @@ public class CffSubsetTests
 
         var (result, subset) = Repeated(program, 3, once: 0, [.. Enumerable.Range(1, 1_240)]);
 
-        subset.Cff!.GlobalSubroutines.Count.Should().Be(1_240);
+        subset.Cff.GlobalSubroutines.Count.Should().Be(1_240);
         subset.Cff.CharStrings[1].Length.Should().BeLessThan(5);
         AssertDrawn(program, subset, result);
         diagnostics.Should().BeEmpty();
@@ -183,7 +183,7 @@ public class CffSubsetTests
 
         var (_, subset) = Repeated(program, 3, once: 0, 1, 2, 3);
 
-        subset.Cff!.GlobalSubroutines.Count.Should().Be(0);
+        subset.Cff.GlobalSubroutines.Count.Should().Be(0);
         diagnostics.Should().Contain(entry => entry.Message.Contains("has no room for"));
     }
 
@@ -206,8 +206,8 @@ public class CffSubsetTests
         var (_, small) = Subset(few, 3, 4);
         var (result, subset) = Subset(many, [.. Enumerable.Range(3, Glyphs)]);
 
-        small.Cff!.FontDicts[0].Subroutines[1].ToArray().Should().Equal(Code("return"));
-        subset.Cff!.FontDicts[0].Subroutines[1].ToArray().Should().Equal(file.Local[0][1]);
+        small.Cff.FontDicts[0].Subroutines[1].ToArray().Should().Equal(Code("return"));
+        subset.Cff.FontDicts[0].Subroutines[1].ToArray().Should().Equal(file.Local[0][1]);
         AssertDrawn(many, subset, result);
         diagnostics.Should().BeEmpty();
 
@@ -225,7 +225,7 @@ public class CffSubsetTests
 
         var (_, subset) = Subset(program, 3);
 
-        Convert.ToHexString(subset.Cff!.CharStrings[1].Span).Should().Be("BD8B8B15959F05908B05E0F7481592930 50E".Replace(" ", "", StringComparison.Ordinal), "a width, then a move, two lines, a move and a line");
+        Convert.ToHexString(subset.Cff.CharStrings[1].Span).Should().Be("BD8B8B15959F05908B05E0F7481592930 50E".Replace(" ", "", StringComparison.Ordinal), "a width, then a move, two lines, a move and a line");
         subset.AdvanceOf(1).Should().Be(650);
         diagnostics.Should().BeEmpty();
     }
@@ -280,9 +280,9 @@ public class CffSubsetTests
         var (_, several) = Subset(Of(isOne: false), 1);
         var (_, one) = Subset(Of(isOne: true), 1);
 
-        several.Cff!.Matrix.Length.Should().Be(0);
+        several.Cff.Matrix.Length.Should().Be(0);
         several.Cff.FontDicts.Select(dict => dict.Matrix.Span[0]).Should().Equal(0.00048828125, 0.001);
-        one.Cff!.Matrix.ToArray().Should().Equal(0.001, 0, 0, 0.001, 0, 0);
+        one.Cff.Matrix.ToArray().Should().Equal(0.001, 0, 0, 0.001, 0, 0);
         one.Cff.FontDicts.Should().OnlyContain(dict => dict.Matrix.Length == 0);
     }
 
@@ -296,11 +296,11 @@ public class CffSubsetTests
     {
         static double[] Of(double scale) => scale == 0 ? [] : [scale, 0, 0, scale, 0, 0];
         var (source, diagnostics) = Open(Keyed(Of(top), Of(first), Of(second)));
-        source.Cff!.FontDicts.Should().HaveCount(2);
+        source.Cff.FontDicts.Should().HaveCount(2);
 
         var (_, subset) = Subset(source, 1);
 
-        subset.Cff!.Matrix.ToArray().Should().Equal(Of(topKept));
+        subset.Cff.Matrix.ToArray().Should().Equal(Of(topKept));
         subset.Cff.FontDicts[0].Matrix.ToArray().Should().Equal(Of(firstKept));
         subset.Cff.FontDicts[1].Matrix.ToArray().Should().Equal(Of(secondKept));
         subset.UnitsPerEm.Should().Be(source.UnitsPerEm);
@@ -316,7 +316,7 @@ public class CffSubsetTests
 
         var (_, subset) = Subset(Open(font.ToArray(0x4F54544F)).Program, 1);
 
-        subset.Cff!.Matrix.ToArray().Should().Equal(top);
+        subset.Cff.Matrix.ToArray().Should().Equal(top);
         subset.Cff.FontDicts.Should().OnlyContain(dict => dict.Matrix.Length == 0);
     }
 
@@ -331,7 +331,7 @@ public class CffSubsetTests
 
         var (_, subset) = Subset(Open(new CffFile { Glyphs = [Code("endchar"), glyph], OffsetSize = 4 }.ToArray()).Program, 1);
 
-        subset.Cff!.CharStrings[1].Length.Should().Be(length - 1);
+        subset.Cff.CharStrings[1].Length.Should().Be(length - 1);
         subset.Cff.CharStrings.IsTruncated.Should().BeFalse();
     }
 
@@ -354,7 +354,7 @@ public class CffSubsetTests
 
         var (_, subset) = Subset(program, 2);
 
-        subset.Cff!.CharStrings[1].Length.Should().Be(isWhole ? length : 1);
+        subset.Cff.CharStrings[1].Length.Should().Be(isWhole ? length : 1);
         diagnostics.Count(entry => entry.Message.Contains("has no room for")).Should().Be(isWhole ? 0 : 1);
     }
 
@@ -399,7 +399,7 @@ public class CffSubsetTests
 
         var (result, subset) = Repeated(program, 3, once: 0, 1, 2);
 
-        subset.Cff!.GlobalSubroutines.Count.Should().Be(65_535);
+        subset.Cff.GlobalSubroutines.Count.Should().Be(65_535);
         AssertDrawn(program, subset, result);
         diagnostics.Should().BeEmpty();
     }
@@ -412,7 +412,7 @@ public class CffSubsetTests
 
         var (result, subset) = Repeated(program, 3, once: 0, 1, 2);
 
-        subset.Cff!.CharStrings[2].Length.Should().BeLessThan(5);
+        subset.Cff.CharStrings[2].Length.Should().BeLessThan(5);
         AssertDrawn(program, subset, result);
     }
 
@@ -424,7 +424,7 @@ public class CffSubsetTests
 
         var (_, subset) = Repeated(program, 3, once: 0, 1);
 
-        subset.Cff!.GlobalSubroutines.Count.Should().Be(0);
+        subset.Cff.GlobalSubroutines.Count.Should().Be(0);
         subset.Cff.CharStrings[3].Length.Should().Be(1_000);
     }
 
@@ -465,7 +465,7 @@ public class CffSubsetTests
     [Fact]
     public void A_glyph_runs_what_is_left_to_the_last_byte_and_a_kilobyte_whatever_is()
     {
-        var font = Open(new CffFile().ToArray()).Program.Cff!;
+        var font = Open(new CffFile().ToArray()).Program.Cff;
         var use = new CffSubroutineUse(font, most: 2_000);
 
         (use.Run(2_000), use.Run(1)).Should().Be((true, false));
@@ -507,7 +507,7 @@ public class CffSubsetTests
     {
         var (_, subset) = Subset(Open(new CffFile { Glyphs = [Code("endchar"), []] }.ToArray()).Program, 1);
 
-        subset.Cff!.CharStrings[1].ToArray().Should().Equal(Code("endchar"));
+        subset.Cff.CharStrings[1].ToArray().Should().Equal(Code("endchar"));
         subset.AdvanceOf(1).Should().Be(500);
     }
 
@@ -578,7 +578,7 @@ public class CffSubsetTests
     {
         var (_, subset) = Subset(Open(new CffFile { Name = name }.ToArray()).Program);
 
-        subset.Cff!.Name.Should().Be(written);
+        subset.Cff.Name.Should().Be(written);
     }
 
     [Fact]
@@ -589,7 +589,7 @@ public class CffSubsetTests
 
         var (_, subset) = Subset(Open(file.ToArray()).Program);
 
-        subset.Cff!.FontDicts[0].Private.ToArray().Should().Equal([.. kept, .. Entry(20, 500), .. Entry(21, 600)]);
+        subset.Cff.FontDicts[0].Private.ToArray().Should().Equal([.. kept, .. Entry(20, 500), .. Entry(21, 600)]);
     }
 
     [Fact]
@@ -606,9 +606,9 @@ public class CffSubsetTests
 
         var (_, subset) = Subset(source, 3, 1);
 
-        subset.Cff!.FontDicts.Select(dict => dict.DefaultWidth).Should().Equal(100, 200);
+        subset.Cff.FontDicts.Select(dict => dict.DefaultWidth).Should().Equal(100, 200);
         Enumerable.Range(0, 3).Select(subset.AdvanceOf).Should().Equal(100, 200, 200);
-        Subset(source, 2).Subset.Cff!.FontDicts.Select(dict => dict.DefaultWidth).Should().Equal(100, 300);
+        Subset(source, 2).Subset.Cff.FontDicts.Select(dict => dict.DefaultWidth).Should().Equal(100, 300);
     }
 
     [Fact]
@@ -632,8 +632,8 @@ public class CffSubsetTests
         var (source, _) = Open(Build(Build(0).Length));
         var (result, subset) = Subset(source, 1, 2);
 
-        subset.Cff!.FontDicts.Should().HaveCount(2);
-        Objects(subset.Cff.FontDicts[1].Subroutines).Should().Equal(Objects(source.Cff!.FontDicts[1].Subroutines).Take(2).Append("0B"));
+        subset.Cff.FontDicts.Should().HaveCount(2);
+        Objects(subset.Cff.FontDicts[1].Subroutines).Should().Equal(Objects(source.Cff.FontDicts[1].Subroutines).Take(2).Append("0B"));
         result.Program.Span.Count((byte)29).Should().BeLessThan(40);
         (subset.BoxOf(1), subset.BoxOf(2)).Should().Be((source.BoxOf(1), source.BoxOf(2)));
     }
@@ -701,7 +701,7 @@ public class CffSubsetTests
 
         var subset = Open(subsetter.Finish().Program.ToArray()).Program;
 
-        subset.Cff!.CharStrings[2].ToArray().Should().Equal(subset.Cff.CharStrings[1].ToArray());
+        subset.Cff.CharStrings[2].ToArray().Should().Equal(subset.Cff.CharStrings[1].ToArray());
     }
 
     [Fact]

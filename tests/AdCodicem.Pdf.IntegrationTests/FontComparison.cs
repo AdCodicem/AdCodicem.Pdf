@@ -15,13 +15,18 @@ internal static class FontComparison
     /// <summary>Gives a box as text, to compare many quickly.</summary>
     public static string Text(int[]? box) => box is null ? "none" : string.Join(' ', box);
 
-    /// <summary>Gives the glyphs each glyph of <c>glyf</c> is made of, as its data names them.</summary>
+    /// <summary>Gives the glyphs each glyph of <c>glyf</c> is made of, as its data names them; nothing for a font without one.</summary>
     public static IEnumerable<int[]> Components(PdfFontProgram program)
     {
+        if (program.Outlines is not GlyfTable outlines)
+        {
+            yield break;
+        }
+
         for (var glyph = 0; glyph < program.GlyphCount; glyph++)
         {
             var parts = new List<int>();
-            var reader = new GlyfComponentReader(program.Glyphs!.DataOf(glyph).Span);
+            var reader = new GlyfComponentReader(outlines.DataOf(glyph).Span);
 
             while (reader.Next(out var part))
             {

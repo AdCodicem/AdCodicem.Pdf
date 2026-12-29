@@ -32,6 +32,9 @@ internal sealed class FontSubsetter
     private const string Unsaid = "\uFFFD";
 
     private readonly PdfFontProgram _program;
+    private readonly FontOutlines _outlines;
+
+    /// <summary>What the glyphs are made of; null for those of a CFF font, which are made of nothing.</summary>
     private readonly GlyfComponents? _components;
 
     /// <summary>The first number of each glyph of the source; 0 for one that has none, <c>.notdef</c> among them.</summary>
@@ -58,15 +61,16 @@ internal sealed class FontSubsetter
     /// <exception cref="PdfFontFormatException">The font has no outline the library reads: there is nothing to embed.</exception>
     public FontSubsetter(PdfFontProgram program, bool isWhole = false)
     {
-        if (program.GlyphCount == 0 || (program.Glyphs is null && program.Cff is null))
+        if (program.GlyphCount == 0 || program.Outlines is not { } outlines)
         {
             throw new PdfFontFormatException("The font has no glyph whose outline the library reads, and cannot be embedded.");
         }
 
         _program = program;
+        _outlines = outlines;
         _numbers = new int[program.GlyphCount];
 
-        if (program.Glyphs is { } glyphs)
+        if (outlines is GlyfTable glyphs)
         {
             _components = new GlyfComponents(glyphs);
             _components.Add(0);
@@ -186,15 +190,15 @@ internal sealed class FontSubsetter
             }
         }
 
-        if (_components is null)
+        if (_outlines is CffFont cff)
         {
-            var font = CffSubsetWriter.Write(_program, sources);
+            var font = CffSubsetWriter.Write(_program, cff, sources);
             return new FontSubset(font, true, TagOf(font), sources, 0);
         }
 
         var isHinted = _program.HasTable(FontTag.Fpgm) || _program.HasTable(FontTag.Prep);
         var blanks = isHinted ? Math.Max(0, LeastHinted - sources.Count) : 0;
-        var program = TrueTypeSubsetWriter.Write(_program, sources, numbers, _components, blanks);
+        var program = TrueTypeSubsetWriter.Write(_program, sources, numbers, _components!, blanks);
         return new FontSubset(program, false, TagOf(program), sources, blanks);
     }
 

@@ -411,7 +411,7 @@ public sealed class RegisteredFontProgramTests : IDisposable
         {
             ("hmtx", program => program.AdvanceOf(1)),
             ("cmap", program => program.GlyphOf('A')),
-            ("loca", program => _ = program.Glyphs),
+            ("loca", program => _ = program.Outlines),
             ("name", program => program.CopyOf(FontTag.Name)),
             ("glyf", program => program.BoxOf(1)),
         };
@@ -421,7 +421,7 @@ public sealed class RegisteredFontProgramTests : IDisposable
             var source = new BrokenSource(font);
             var diagnostics = new PdfDiagnostics();
             var program = PdfFontProgram.Open(source, PdfLimitGuard.Default, diagnostics);
-            _ = name == "glyf" ? program.Glyphs : null;
+            _ = name == "glyf" ? program.Outlines : null;
             program.IsSourceWhole.Should().BeTrue();
             source.Left = 12;
 

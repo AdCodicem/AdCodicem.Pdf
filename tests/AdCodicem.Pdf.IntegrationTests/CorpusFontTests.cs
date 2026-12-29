@@ -36,7 +36,7 @@ public class CorpusFontTests(PythonRefereeContainer referee, RefereeOutput outpu
                 FontComparison.Boxes(program).Select(FontComparison.Text).Should().Equal(answer.Boxes.Select(FontComparison.Text), font.Name);
             }
 
-            if (program.Cff is not null)
+            if (program.Outlines is CffFont)
             {
                 // What fontTools refuses of one is told by Cff_programs_fonttools_refuses_are_sound.
                 diagnostics.Should().NotContain(entry => entry.Severity == PdfDiagnosticSeverity.Warning && entry.Code != PdfDiagnosticCode.FontProgramTableMissing, font.Name);
@@ -77,7 +77,7 @@ public class CorpusFontTests(PythonRefereeContainer referee, RefereeOutput outpu
         var program = PdfFontProgram.Open(PdfFileSource.FromMemory(font.Bytes), PdfLimitGuard.Default, diagnostics);
         answer.Problem.Should().Be("AttributeError: charset");
         FontComparison.Advances(program).Should().Equal(answer.Advances);
-        program.Cff!.CharacterOf(1).Should().Be(1, "the set's first glyph is the space");
+        (program.Outlines is CffFont cff ? cff.CharacterOf(1) : 0).Should().Be(1, "the set's first glyph is the space");
         diagnostics.Should().BeEmpty();
     }
 

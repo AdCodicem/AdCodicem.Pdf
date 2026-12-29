@@ -46,7 +46,7 @@ internal static class FontPrograms
             _ = program.BoxOf(glyph);
         }
 
-        if (program.Glyphs is { } glyphs)
+        if (program.Outlines is GlyfTable glyphs)
         {
             var components = new GlyfComponents(glyphs);
 
@@ -56,12 +56,12 @@ internal static class FontPrograms
             }
         }
 
-        if (program.Cff is { } cff)
+        if (program.Outlines is CffFont cff)
         {
             _ = (cff.CharacterOf(1), cff.GlyphOfCode(65), program.RunCharstring(0, new CffSubroutineUse(cff)));
         }
 
-        if (program.GlyphCount > 0 && (program.Glyphs is not null || program.Cff is not null))
+        if (program.GlyphCount > 0 && program.Outlines is not null)
         {
             var subsetter = new FontSubsetter(program);
 
