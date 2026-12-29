@@ -195,8 +195,8 @@ public sealed class StampWeightTests
     }
 
     [Theory]
-    [InlineData(35, false)]
-    [InlineData(34, true)]
+    [InlineData(70, false)]
+    [InlineData(69, true)]
     public void Resources_written_weigh_up_to_the_limit(int limit, bool refused) => Refuses(1, limit, "/Resources << /Foo 1 >>", _ => { }).Should().Be(refused);
 
     [Fact]
@@ -222,8 +222,8 @@ public sealed class StampWeightTests
     {
         var spaces = string.Concat(Enumerable.Range(1, PageResources.Small).Select(space => string.Create(CultureInfo.InvariantCulture, $"/C{space} [/CalGray] ")));
 
-        // The key written in each page weighs 26.
-        Refuses(40, 40 * 26, "/Resources << /ColorSpace 6 0 R >>", builder => builder.WithObject(6, $"<< {spaces} >>")).Should().BeFalse();
+        // What each page has of its own weighs 26, and 42 in the record of what it had.
+        Refuses(40, 40 * (26 + 42), "/Resources << /ColorSpace 6 0 R >>", builder => builder.WithObject(6, $"<< {spaces} >>")).Should().BeFalse();
     }
 
     [Theory]

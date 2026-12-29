@@ -38,13 +38,21 @@ public sealed class PdfStamper : IPdfStamper
         };
     }
 
-    /// <summary>Initializes a stamper with the options <paramref name="configure"/> builds.</summary>
-    /// <param name="fonts">The fonts marks are drawn with, beside the 14 standard ones; those of <see cref="PdfFontRegistryOptions.Default"/> when null.</param>
+    /// <summary>Initializes a stamper with the options <paramref name="configure"/> builds, whose marks are drawn with the fonts of <see cref="PdfFontRegistryOptions.Default"/>.</summary>
     /// <param name="configure">Sets how marks are put on documents, from <see cref="PdfStampOptions.Default"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
+    public PdfStamper(Action<PdfStampOptionsBuilder> configure)
+        : this(options: PdfStampOptionsBuilder.Apply(PdfStampOptions.Default, configure))
+    {
+    }
+
+    /// <summary>Initializes a stamper with the options <paramref name="configure"/> builds.</summary>
+    /// <param name="fonts">The fonts marks are drawn with, beside the 14 standard ones.</param>
+    /// <param name="configure">Sets how marks are put on documents, from <see cref="PdfStampOptions.Default"/>.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="fonts"/> is not the library's own registry.</exception>
-    public PdfStamper(IPdfFontRegistry? fonts, Action<PdfStampOptionsBuilder> configure)
-        : this(fonts, PdfStampOptionsBuilder.Apply(PdfStampOptions.Default, configure))
+    public PdfStamper(IPdfFontRegistry fonts, Action<PdfStampOptionsBuilder> configure)
+        : this(fonts ?? throw new ArgumentNullException(nameof(fonts)), PdfStampOptionsBuilder.Apply(PdfStampOptions.Default, configure))
     {
     }
 
@@ -120,6 +128,7 @@ public sealed class PdfStamper : IPdfStamper
                 marked.RequireOpacity(mark);
                 return before => new PageEdit.PlacedMark(before, mark, forms, fonts, Options.Conformance, PageNumbers.None);
             },
+            Options.ReplacesMarks ? null : mark.Id,
             skipFirst);
     }
 
@@ -128,6 +137,12 @@ public sealed class PdfStamper : IPdfStamper
     {
         var marked = PdfDocument.Of(document);
         ArgumentNullException.ThrowIfNull(numbering);
-        return marked.Pages.Number(numbering, first, _fonts.Value, Options.Conformance);
+        return marked.Pages.Number(numbering, first, _fonts.Value, Options.Conformance, Options.ReplacesMarks ? null : numbering.Id);
     }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<PdfPlacedMark> Find(IPdfDocument document) => PdfDocument.Of(document).Pages.FindMarks();
+
+    /// <inheritdoc/>
+    public int Remove(IPdfDocument document, PdfMarkId mark) => PdfDocument.Of(document).Pages.Unmark(mark);
 }

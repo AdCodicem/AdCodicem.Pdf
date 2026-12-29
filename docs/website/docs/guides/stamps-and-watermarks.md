@@ -241,7 +241,7 @@ the clause of the standard, and what to change. Marks as they are by default hol
 it states its language. To put the mark all the same, have the stamper take the claim out of the document's metadata:
 
 ```csharp
-var stamper = new PdfStamper(null, options => options.RemoveBrokenClaims());
+var stamper = new PdfStamper(options => options.RemoveBrokenClaims());
 
 stamper.Stamp(document, PdfStamp.Watermark("COPY"));
 var result = document.Save("contract-copy.pdf");

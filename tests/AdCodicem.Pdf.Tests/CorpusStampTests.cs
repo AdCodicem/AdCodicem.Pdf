@@ -14,7 +14,7 @@ public sealed class CorpusStampTests
     private const string Said = "MARKED 42";
 
     private static readonly PdfStamp Mark = PdfStamp.CreateBuilder().Line(Said).Build();
-    private static readonly PdfStamper Stamper = new(null, options => options.RemoveBrokenClaims());
+    private static readonly PdfStamper Stamper = new(options => options.RemoveBrokenClaims());
     private static readonly PdfSaveOptions Update = new() { Mode = PdfSaveMode.Incremental };
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -107,6 +107,60 @@ public sealed class CorpusStampTests
             result.Diagnostics.Contains(PdfDiagnosticCode.WriteCatalogVersionDropped),
             CorpusRoundTripTests.RewritesMetadata(result),
             marked).Should().BeNull($"{entry.Name} marked holds everything it held");
+    }
+
+    [Theory]
+    [MemberData(nameof(RewritableDocuments))]
+    public void Stamping_again_updates_rather_than_stacks(string file)
+    {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Stamping_again_updates_rather_than_stacks)), $"{entry.Name}: {entry.Expect.Unsupported}");
+        var options = CorpusReadingTests.OptionsFor(entry);
+        using var original = new PdfReader(options).Open(Corpus.PathOf(file));
+        var marked = Stamp(original, entry);
+        var once = Rewritten(original);
+
+        using var first = new PdfReader(options).Open(once);
+        Stamper.Find(first).Sum(mark => mark.Pages.Count).Should().Be(marked.Count, $"every page marked of {entry.Name} says so");
+        _ = Stamp(first, entry);
+        Rewritten(first).AsSpan().SequenceEqual(once).Should().BeTrue($"{entry.Name} stamped twice is {entry.Name} stamped once");
+    }
+
+    [Theory]
+    [MemberData(nameof(RewritableDocuments))]
+    public void Removing_our_marks_leaves_everyone_elses(string file)
+    {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Removing_our_marks_leaves_everyone_elses)), $"{entry.Name}: {entry.Expect.Unsupported}");
+        var options = CorpusReadingTests.OptionsFor(entry);
+        using var original = new PdfReader(options).Open(Corpus.PathOf(file));
+        Stamper.Find(original).Should().BeEmpty("what other programs draw is no mark of ours");
+        Stamper.Remove(original, Mark.Id).Should().Be(0);
+        var before = Rewritten(original);
+        var marked = Stamp(original, entry);
+        using var stamped = new PdfReader(options).Open(Rewritten(original));
+
+        if (original.PendingReport.Entries.Any(reported => reported.Code == PdfOperationCode.StampConformanceClaimRemoved))
+        {
+            // A claim the mark broke does not come back with it: the document is the one it was, without the claim.
+            Stamper.Remove(original, Mark.Id).Should().Be(marked.Count);
+            before = Rewritten(original);
+        }
+
+        using var plain = new PdfReader(options).Open(before);
+
+        Stamper.Remove(stamped, Mark.Id).Should().Be(marked.Count);
+        using var removed = new PdfReader(options).Open(Rewritten(stamped));
+
+        Stamper.Find(removed).Should().BeEmpty();
+        PdfGraphComparer.Compare(plain, removed).Should().BeNull($"{entry.Name} is what it was before it was marked");
+    }
+
+    private static byte[] Rewritten(PdfDocument document)
+    {
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
+        return output.ToArray();
     }
 
     [Theory]
@@ -285,6 +339,7 @@ public sealed class CorpusStampTests
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Encrypted_documents_are_refused_until_m16)), $"{entry.Name}: {entry.Expect.Unsupported}");
         using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
         FluentActions.Invoking(() => Stamper.Stamp(document, Mark)).Should().Throw<PdfEncryptedException>();
+        FluentActions.Invoking(() => Stamper.Remove(document, Mark.Id)).Should().Throw<PdfEncryptedException>();
     }
 
     public static TheoryData<string> CertifiedDocuments => Signed(static kinds => kinds.Contains("certification"));

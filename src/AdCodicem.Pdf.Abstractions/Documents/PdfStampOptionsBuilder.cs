@@ -29,6 +29,22 @@ public sealed class PdfStampOptionsBuilder
         return this;
     }
 
+    /// <summary>Has a mark take the place of the one a page has under its identifier, the default (<see cref="PdfStampOptions.ReplacesMarks"/>).</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfStampOptionsBuilder ReplaceMarks()
+    {
+        _options = _options with { ReplacesMarks = true };
+        return this;
+    }
+
+    /// <summary>Refuses a mark where a page has one under its identifier (<see cref="PdfStampOptions.ReplacesMarks"/>).</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfStampOptionsBuilder RefuseReplacement()
+    {
+        _options = _options with { ReplacesMarks = false };
+        return this;
+    }
+
     /// <summary>Gives the options as this builder holds them; a later call on the builder changes nothing in them.</summary>
     /// <returns>The immutable record.</returns>
     public PdfStampOptions Build() => _options;

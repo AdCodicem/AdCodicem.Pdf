@@ -404,6 +404,97 @@ public sealed class BatesNumberingTests
         document.Changes.Should().BeNull();
     }
 
+    /// <summary>A set numbered again: each page has its new number in the place of the old, in its label as well where it is mirrored.</summary>
+    [Theory]
+    [InlineData(PdfSaveMode.FullRewrite, true)]
+    [InlineData(PdfSaveMode.FullRewrite, false)]
+    [InlineData(PdfSaveMode.Incremental, true)]
+    [InlineData(PdfSaveMode.Incremental, false)]
+    public void A_document_numbered_again_has_the_new_numbers_alone(PdfSaveMode mode, bool mirrors)
+    {
+        var mirrored = PdfBatesNumbering.CreateBuilder().Prefixed("A").PaddedTo(3).MirrorInPageLabels().Build();
+        using var document = Open(File(3));
+        _ = Stamper.Number(document, mirrored, PdfBatesNumber.First);
+        using var numbered = Reopened(document, mode);
+        Stamper.Find(numbered).Should().ContainSingle().Which.Should().Match<PdfPlacedMark>(mark => mark.Id == PdfMarkId.Bates && mark.Pages.Count == 3);
+
+        _ = Stamper.Number(numbered, mirrors ? mirrored : mirrored with { PageLabels = PdfBatesPageLabels.Keep }, PdfBatesNumber.Create(41));
+        using var again = Reopened(numbered, mode);
+
+        Enumerable.Range(0, 3).Select(page => string.Join('|', Lines(again, page))).Should().Equal("A041", "A042", "A043");
+        Labels(again).Should().Equal(mirrors ? ["A041", "A042", "A043"] : ["A001", "A002", "A003"]);
+
+        // Some pages alone: the others keep the number they have.
+        _ = Stamper.Number(again, mirrored with { Pages = PdfPageSelection.Create(1) }, PdfBatesNumber.Create(7));
+        using var some = Reopened(again, mode);
+        Enumerable.Range(0, 3).Select(page => string.Join('|', Lines(some, page))).Should().Equal("A041", "A007", "A043");
+    }
+
+    /// <summary>A number kept from the file is written as it was drawn: no call of this process gave it.</summary>
+    [Theory]
+    [InlineData(PdfSaveMode.FullRewrite)]
+    [InlineData(PdfSaveMode.Incremental)]
+    public void A_number_stays_its_pages_beside_another_mark_put_and_removed(PdfSaveMode mode)
+    {
+        using var document = Open(File(3));
+        _ = Stamper.Number(document, PdfBatesNumbering.CreateBuilder().Prefixed("A").PaddedTo(3).Build(), PdfBatesNumber.Create(9));
+        using var numbered = Reopened(document, mode);
+
+        Stamper.Stamp(numbered, PdfStamp.CreateBuilder().Line("COPY").Build());
+        using var stamped = Reopened(numbered, mode);
+        Enumerable.Range(0, 3).Select(page => string.Join('|', Lines(stamped, page))).Should().Equal("A009|COPY", "A010|COPY", "A011|COPY");
+
+        Stamper.Remove(stamped, PdfStamp.CreateBuilder().Line("COPY").Build().Id).Should().Be(3);
+        using var kept = Reopened(stamped, mode);
+        Texts(kept).Should().Equal("A009", "A010", "A011");
+    }
+
+    /// <summary>Nothing says where the labels came from, nor what they replaced.</summary>
+    [Theory]
+    [InlineData(PdfSaveMode.FullRewrite)]
+    [InlineData(PdfSaveMode.Incremental)]
+    public void Numbers_removed_leave_the_labels_they_were_mirrored_in(PdfSaveMode mode)
+    {
+        using var document = Open(File(2));
+        _ = Stamper.Number(document, PdfBatesNumbering.CreateBuilder().Prefixed("A").PaddedTo(3).MirrorInPageLabels().Build(), PdfBatesNumber.First);
+
+        // Before the first save as after it.
+        using var numbered = Reopened(document, mode);
+        Stamper.Remove(document, PdfMarkId.Bates).Should().Be(2);
+        Stamper.Remove(numbered, PdfMarkId.Bates).Should().Be(2);
+
+        foreach (var removed in new[] { document, numbered })
+        {
+            using var saved = Reopened(removed, mode);
+            Stamper.Find(saved).Should().BeEmpty();
+            saved.Pages.Select(page => page.Dictionary.GetRaw(PdfName.Contents)).Should().NotContain(contents => contents is PdfArray);
+            Labels(saved).Should().Equal("A001", "A002");
+        }
+    }
+
+    [Fact]
+    public void A_number_does_not_take_the_place_of_another_where_the_options_say_so()
+    {
+        var numbering = PdfBatesNumbering.CreateBuilder().MirrorInPageLabels().Build();
+        using var document = Open(File([10, 11, 11]));
+        _ = Stamper.Number(document, numbering with { Pages = PdfPageSelection.Create(1) }, PdfBatesNumber.First);
+        using var numbered = Reopened(document, PdfSaveMode.FullRewrite);
+        var strict = new PdfStamper(options => options.RefuseReplacement());
+
+        FluentActions.Invoking(() => strict.Number(numbered, numbering, PdfBatesNumber.Create(5))).Should().Throw<InvalidOperationException>().WithMessage("Page 1 has a mark known as \"bates\" already*");
+        numbered.Changes.Should().BeNull("nothing was changed");
+        Labels(numbered).Should().Equal("1", "000001", "000001");
+        strict.Number(numbered, numbering with { Pages = PdfPageSelection.Create(0) }, PdfBatesNumber.Create(5)).Count.Should().Be(1);
+        strict.Number(numbered, numbering with { Id = PdfMarkId.Create("theirs") }, PdfBatesNumber.Create(9)).Count.Should().Be(2);
+    }
+
+    private static PdfDocument Reopened(PdfDocument document, PdfSaveMode mode)
+    {
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = mode });
+        return Open(output.ToArray());
+    }
+
     private static (ShownText Line, (double X, double Y) Start, (double X, double Y) End, double Width) Seen(PdfDocument saved)
     {
         var page = saved.Pages[(PdfPageIndex)0];

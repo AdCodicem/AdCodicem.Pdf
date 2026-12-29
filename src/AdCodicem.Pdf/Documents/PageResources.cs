@@ -106,13 +106,12 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
         return scope;
     }
 
-    /// <summary>Gives the page's own dictionary, with what <paramref name="scope"/> named.</summary>
+    /// <summary>Gives the page's own dictionary, with what the marks need.</summary>
     /// <param name="effective">What <see cref="Begin"/> was given.</param>
-    /// <param name="scope">What it gave.</param>
+    /// <param name="added">What the marks name, by category.</param>
     /// <exception cref="PdfLimitExceededException">The dictionaries copied for the pages passed the limit.</exception>
-    public PdfDictionary Finish(PdfObject? effective, PdfResourceScope scope)
+    public PdfDictionary Finish(PdfObject? effective, PdfDictionary added)
     {
-        var added = scope.ToResources();
         var resources = effective?.Resolve() as PdfDictionary;
         var own = new PdfDictionary((resources?.Count ?? 0) + added.Count) { IsCut = resources?.IsCut == true };
 
@@ -135,8 +134,11 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
         return own;
     }
 
-    /// <summary>Gives a category as it was, or, where it is written in the dictionary and large, the object written for it.</summary>
-    private PdfObject Placed(PdfObject value) =>
+    /// <summary>
+    /// Gives a category, or another value of a page's, as it was, or, where it is written in the dictionary and large, the object written for it.
+    /// </summary>
+    /// <exception cref="PdfLimitExceededException">What was written again passed the limit.</exception>
+    public PdfObject Placed(PdfObject value) =>
         value is PdfReference || IsSmall(value) ? value : Shared(value, null);
 
     private PdfObject Extended(PdfDictionary? category, PdfDictionary added)
@@ -165,6 +167,9 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
         var past = Math.Min(length, Math.Max(0, (long)before + length - LongText));
         Weigh((length * (long)ValueCost) + (past * LongTextCost));
     }
+
+    /// <summary>Gives about how many bytes <paramref name="value"/> takes, the containers written in it included.</summary>
+    public static long WeightOf(PdfObject value) => Measure(value, long.MaxValue).Size;
 
     /// <summary>Whether <paramref name="value"/> is written where it is, for each page, and weighs it then.</summary>
     private bool IsSmall(PdfObject value)
@@ -330,7 +335,10 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
         _ => 0,
     };
 
-    /// <summary>Whether two additions name the same objects by the same names.</summary>
+    /// <summary>
+    /// Whether two additions name the same objects by the same names. One of the document and one the save wrote are not the same, whatever their
+    /// numbers: a mark kept names the first, a new one the second.
+    /// </summary>
     private static bool AreSame(PdfDictionary? left, PdfDictionary? right)
     {
         if (left is null || right is null || left.Count != right.Count)
@@ -340,7 +348,8 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
 
         foreach (var (name, value) in left)
         {
-            if (value is not PdfReference reference || right.GetRaw(name) is not PdfReference other || reference.Id != other.Id)
+            if (value is not PdfReference reference || right.GetRaw(name) is not PdfReference other || reference.Id != other.Id
+                || !ReferenceEquals(reference.Source, other.Source))
             {
                 return false;
             }
@@ -349,7 +358,9 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
         return true;
     }
 
-    private void Weigh(long size)
+    /// <summary>Weighs <paramref name="size"/> bytes the save writes or reads again for a page.</summary>
+    /// <exception cref="PdfLimitExceededException">What was written or read again passed the limit.</exception>
+    public void Weigh(long size)
     {
         _copied += size;
 

@@ -806,6 +806,30 @@ public sealed class StampConformanceTests
         }
     }
 
+    /// <summary>A mark is judged as it is put: kept from the file, it is what the document holds, and its removal gives no claim back.</summary>
+    [Fact]
+    public void A_mark_kept_from_the_file_is_not_judged_again_nor_its_removal_a_claim_given_back()
+    {
+        foreach (var mode in Enum.GetValues<PdfSaveMode>())
+        {
+            using var document = Open(Claiming(A2, 4));
+            Removing.Stamp(document, Mark("red") with { Id = PdfMarkId.Create("red") });
+            using var marked = OverlaidDocument.Save(document, mode).Written;
+
+            // The caller claims it again, whatever the mark.
+            marked.SetObject(((PdfReference)marked.Catalog!.GetRaw(PdfName.Metadata)!).Target(), Open(Claiming(A2, 4)).GetObject(new PdfObjectId(4, 0)));
+            Refusing.Stamp(marked, Mark("plain"));
+            using var both = OverlaidDocument.Save(marked, mode).Written;
+            both.Claims.Read().Any.Should().BeTrue();
+            Refusing.Find(both).Should().HaveCount(2);
+
+            _ = Refusing.Number(document, PdfBatesNumbering.CreateBuilder().Build(), PdfBatesNumber.First);
+            Refusing.Remove(document, PdfMarkId.Create("red")).Should().Be(1);
+            using var removed = OverlaidDocument.Save(document, mode).Written;
+            removed.Claims.Read().Any.Should().BeFalse();
+        }
+    }
+
     [Theory]
     [InlineData(PdfMarkAnchor.TopLeft, "Header", "/Top /Left")]
     [InlineData(PdfMarkAnchor.MiddleLeft, null, "/Left")]

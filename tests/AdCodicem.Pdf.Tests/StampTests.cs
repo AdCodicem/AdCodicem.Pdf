@@ -540,7 +540,7 @@ public sealed class StampTests
         document.Dispose();
         FluentActions.Invoking(() => Stamper.Stamp(document, Copy)).Should().Throw<ObjectDisposedException>();
         FluentActions.Invoking(() => new PdfStamper(Substitute.For<IPdfFontRegistry>())).Should().Throw<ArgumentException>();
-        FluentActions.Invoking(() => new PdfStamper(null, (Action<PdfStampOptionsBuilder>)null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => new PdfStamper(null!, static _ => { })).Should().Throw<ArgumentNullException>();
     }
 
     [Fact]

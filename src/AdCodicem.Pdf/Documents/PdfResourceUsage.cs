@@ -151,7 +151,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
         }
 
         var root = Hold(default, page);
-        Contents(root, Raw(page, PdfName.Contents));
+        var (last, record) = Contents(root, Raw(page, PdfName.Contents));
         Space(Load(Raw(page, Group), out _) is PdfDictionary group ? Raw(group, CS) : PdfNull.Instance);
         Annotations(annotations);
         Follow();
@@ -164,7 +164,74 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
 
         Kept.Prune();
         _pruned++;
-        return root.Pruned();
+        var pruned = root.Pruned();
+
+        if (pruned is not null && Load(record, out _) is PdfDictionary was)
+        {
+            KeepRecord(last, was, pruned);
+        }
+
+        return pruned;
+    }
+
+    /// <summary>
+    /// Gives what object <paramref name="id"/>, the last content stream of the page last pruned, is written with in place of what it says the page
+    /// was before the library added marks to it (<see cref="PageMarks"/>), or null for any other object.
+    /// </summary>
+    public PdfDictionary? RecordOf(PdfObjectId id) => _holdings?.RecordOf(id);
+
+    /// <summary>
+    /// Keeps <paramref name="record"/>, what content stream <paramref name="stream"/> says a page was before the library marked it, without the
+    /// resources the page is no longer given, which it would bring along.
+    /// </summary>
+    private void KeepRecord(PdfObjectId stream, PdfDictionary record, PdfDictionary pruned)
+    {
+        if (Load(Raw(record, PdfName.Resources), out _) is not PdfDictionary resources)
+        {
+            return;
+        }
+
+        var kept = new PdfDictionary(resources.Count);
+
+        foreach (var (key, value) in resources)
+        {
+            if (Array.IndexOf(CategoryNames, key) < 0 || Load(value, out _) is not PdfDictionary had)
+            {
+                kept.Set(key, value);
+                continue;
+            }
+
+            Weigh(CategoryCost + (had.Count * (long)EntryCost));
+
+            if (_stopped)
+            {
+                return;
+            }
+
+            var given = Load(Raw(pruned, key), out _) as PdfDictionary;
+            var some = new PdfDictionary();
+
+            foreach (var (name, entry) in had)
+            {
+                if (given?.ContainsKey(name) == true)
+                {
+                    some.Set(name, entry);
+                }
+            }
+
+            if (some.Count == had.Count)
+            {
+                kept.Set(key, value);
+            }
+            else if (some.Count > 0)
+            {
+                kept.Set(key, some);
+            }
+        }
+
+        var written = record.Clone();
+        written.Set(PdfName.Resources, kept);
+        Weigh(Kept.KeepRecord(stream, written));
     }
 
     /// <summary>
@@ -286,7 +353,7 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
                     break;
                 }
 
-                Contents(type3, glyph);
+                _ = Contents(type3, glyph);
             }
         }
     }
@@ -448,7 +515,8 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
     }
 
     /// <summary>Scans the content <paramref name="value"/> gives <paramref name="holder"/>: a stream, or an array of them read as one.</summary>
-    private void Contents(ResourceHoldings.Holder holder, PdfObject value)
+    /// <returns>The last of the array, an object of its own, and what it says the page was before the library marked it (<see cref="PageMarks"/>); null for none.</returns>
+    private (PdfObjectId Last, PdfObject Record) Contents(ResourceHoldings.Holder holder, PdfObject value)
     {
         switch (Load(value, out _))
         {
@@ -460,15 +528,17 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
             case PdfArray pieces:
                 Weigh(pieces.Count * (long)EntryCost);
                 var cut = false;
+                (PdfObjectId Last, PdfObject Record) marked = (default, PdfNull.Instance);
 
                 for (var i = 0; i < pieces.Count && !_stopped; i++)
                 {
-                    switch (Load(pieces[i], out _))
+                    switch (Load(pieces[i], out var id))
                     {
                         case PdfNull:
                             break;
                         case PdfStream piece:
                             cut = Scan(holder, piece, cut);
+                            marked = i == pieces.Count - 1 && id != default ? (id, Raw(piece.Dictionary, PageMarks.Key)) : marked;
                             break;
                         default:
                             Unread(holder, "holds a value that is no stream");
@@ -476,11 +546,13 @@ internal sealed class PdfResourceUsage(PdfObjectCopier copier, PdfObject form, P
                     }
                 }
 
-                break;
+                return marked;
             default:
                 Unread(holder, "is no stream");
                 break;
         }
+
+        return (default, PdfNull.Instance);
     }
 
     /// <summary>

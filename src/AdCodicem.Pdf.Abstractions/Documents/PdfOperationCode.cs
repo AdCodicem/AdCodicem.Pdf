@@ -779,6 +779,14 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode MarkPlacedUnder = Known(PdfOperationCodes.MarkPlacedUnder);
 
     /// <summary>
+    /// A page's content has a stream that says it draws marks of this library, but the page is not as the library leaves one: another program
+    /// added to its content since, or changed it, or the file says what is not. Its marks are no mark <see cref="IPdfStamper"/> finds, and
+    /// stay where they are, whatever is stamped or removed. The entry names the page.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ForeignMark = Known(PdfOperationCodes.ForeignMark);
+
+    /// <summary>
     /// A mark's text has a field the document has nothing to fill with: <c>{title}</c> where it has no title, once for the document,
     /// or <c>{label}</c> on a page whose label is empty, whose entry names the page. Nothing is written in its place.
     /// </summary>

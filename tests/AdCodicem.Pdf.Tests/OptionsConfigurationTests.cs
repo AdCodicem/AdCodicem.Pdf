@@ -183,14 +183,14 @@ public class OptionsConfigurationTests
     }
 
     [Fact]
-    public void A_stamper_s_key_sets_what_a_broken_claim_does_and_another_is_refused()
+    public void A_stamper_reads_its_keys_and_refuses_another()
     {
-        using var provider = new ServiceCollection().AddAdCodicemPdf(Configuration(new() { ["Stamper:Conformance"] = "RemoveBrokenClaims" })).BuildServiceProvider();
+        using var provider = new ServiceCollection().AddAdCodicemPdf(Configuration(new() { ["Stamper:ReplacesMarks"] = "false", ["Stamper:Conformance"] = "RemoveBrokenClaims" })).BuildServiceProvider();
 
-        provider.GetRequiredService<IPdfStamper>().Options.Should().Be(new PdfStampOptions { Conformance = PdfConformancePolicy.RemoveBrokenClaims });
+        provider.GetRequiredService<IPdfStamper>().Options.Should().Be(PdfStampOptions.CreateBuilder().RefuseReplacement().RemoveBrokenClaims().Build());
 
         // An option added later is either bound or listed here as code's to set.
-        InitProperties(typeof(PdfStampOptions)).Select(property => property.Name).Should().Equal(nameof(PdfStampOptions.Conformance));
+        InitProperties(typeof(PdfStampOptions)).Select(property => property.Name).Should().Equal(nameof(PdfStampOptions.Conformance), nameof(PdfStampOptions.ReplacesMarks));
         Refusal(services => services.AddPdfStamper(Configuration(new() { ["Opacity"] = "0.5" })))
             .Should().Contain("'Opacity' is not an option of PdfStampOptions");
         Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Stamper:Opacity"] = "0.5" })))

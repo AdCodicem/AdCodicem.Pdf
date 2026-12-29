@@ -27,7 +27,7 @@ public class OverlayVeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutput 
         using (var letterhead = new PdfReader().Open(Corpus.PathOf("documents/report/chromium-letterhead-fr.pdf"), cancellationToken: TestContext.Current.CancellationToken))
         {
             states = document.Catalog!.Get(PdfName.Get("Lang")) is not null;
-            new PdfStamper(null, options => options.RemoveBrokenClaims()).Stamp(document, PdfStamp.CreateBuilder().Page(letterhead).Under().Build());
+            new PdfStamper(options => options.RemoveBrokenClaims()).Stamp(document, PdfStamp.CreateBuilder().Page(letterhead).Under().Build());
             _ = document.Save(path, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: TestContext.Current.CancellationToken);
         }
 

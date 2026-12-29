@@ -7,7 +7,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 internal static class StampedOutput
 {
     /// <summary>Puts every mark: a claim one breaks is taken out, which <see cref="VeraPdfStampRefereeTests"/> holds.</summary>
-    private static readonly PdfStamper Stamper = new(null, static options => options.RemoveBrokenClaims());
+    private static readonly PdfStamper Stamper = new(static options => options.RemoveBrokenClaims());
 
     /// <summary>The line stamped.</summary>
     public const string Said = "MARKED 42";

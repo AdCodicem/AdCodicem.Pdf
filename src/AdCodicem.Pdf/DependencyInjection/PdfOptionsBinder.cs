@@ -152,6 +152,7 @@ internal static class PdfOptionsBinder
     private static readonly OptionBinding<PdfStampOptions>[] StamperBindings =
     [
         new(nameof(PdfStampOptions.Conformance), static (options, section) => options with { Conformance = Named<PdfConformancePolicy>(section) }),
+        new(nameof(PdfStampOptions.ReplacesMarks), static (options, section) => options with { ReplacesMarks = Boolean(section) }),
     ];
 
     /// <summary>The font registry's options configuration sets. Which fonts it holds, and what they stand for, code sets.</summary>

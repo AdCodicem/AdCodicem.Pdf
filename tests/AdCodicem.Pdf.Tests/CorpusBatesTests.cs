@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -43,6 +44,78 @@ public sealed class CorpusBatesTests
         map.Entries.Select(entry => (entry.Name, entry.Range.Count)).Should().Equal(BatesSet.Files.Select(file => (file, Corpus.Get(file).Expect.Pages!.Value)));
         map.Entries[^1].Range.Next.Value.Should().Be(number + 1);
         PdfBatesMap.FromJson(Encoding.UTF8.GetBytes(map.ToJson())).Should().Be(map);
+    }
+
+    /// <summary>
+    /// In both modes of a save: the numbers removed, each page has the contents and the resources it had, and the document rewritten is the one
+    /// never numbered, rewritten; numbered from another start instead, it shows the new numbers alone.
+    /// </summary>
+    [Theory]
+    [InlineData(PdfSaveMode.FullRewrite)]
+    [InlineData(PdfSaveMode.Incremental)]
+    public void Removing_bates_numbers_restores_every_content_stream(PdfSaveMode mode)
+    {
+        var stamper = new PdfStamper();
+        var numbering = PdfBatesNumbering.CreateBuilder().Prefixed("ABC").Build();
+
+        foreach (var file in BatesSet.Files)
+        {
+            using var original = new PdfReader().Open(Corpus.PathOf(file));
+            using var document = new PdfReader().Open(Corpus.PathOf(file));
+            var pages = stamper.Number(document, numbering, PdfBatesNumber.First).Count;
+            using var numbered = Saved(document, mode);
+            using var renumbered = Saved(document, mode);
+
+            stamper.Remove(numbered, PdfMarkId.Bates).Should().Be((int)pages, file);
+            using var removed = Saved(numbered, mode);
+
+            if (mode == PdfSaveMode.Incremental)
+            {
+                for (var index = 0; index < original.Pages.Count; index++)
+                {
+                    var (before, after) = (original.Pages[(PdfPageIndex)index].Dictionary, removed.Pages[(PdfPageIndex)index].Dictionary);
+                    Same(before.GetRaw(PdfName.Contents), after.GetRaw(PdfName.Contents)).Should().BeTrue($"page {index} of {file} has its contents");
+                    Same(before.GetRaw(PdfName.Resources), after.GetRaw(PdfName.Resources)).Should().BeTrue($"page {index} of {file} has its resources");
+                    StreamsOf(before).Zip(StreamsOf(after)).All(pair => pair.First.GetRawBytes().Span.SequenceEqual(pair.Second.GetRawBytes().Span)).Should().BeTrue($"page {index} of {file} has its streams");
+                }
+            }
+            else
+            {
+                using var plain = Saved(original, mode);
+                PdfGraphComparer.Compare(plain, removed).Should().BeNull($"{file} is what it was before it was numbered");
+            }
+
+            _ = stamper.Number(renumbered, numbering, PdfBatesNumber.Create(5001));
+            using var again = Saved(renumbered, mode);
+
+            for (var index = 0; index < again.Pages.Count; index++)
+            {
+                var page = StampedPage.Of(again, index);
+                var ours = page.Prefix + page.Suffix;
+                ours.Split("/Artifact").Should().HaveCount(2, $"page {index} of {file} has one number");
+                var drawn = new[] { page.Prefix, page.Suffix }.Single(content => content.Contains("/Artifact", StringComparison.Ordinal));
+                ShownText.Of(drawn[drawn.IndexOf("/Artifact", StringComparison.Ordinal)..], page.Resources).Select(line => line.Text)
+                    .Should().Equal([string.Create(CultureInfo.InvariantCulture, $"ABC{5001 + index:D6}")], $"page {index} of {file}");
+                page.Between.Count.Should().Be(StreamsOf(original.Pages[(PdfPageIndex)index].Dictionary).Count(), $"page {index} of {file} has no stream of the first numbers");
+            }
+        }
+
+        static PdfDocument Saved(PdfDocument document, PdfSaveMode mode)
+        {
+            using var output = new MemoryStream();
+            _ = document.Save(output, new PdfSaveOptions { Mode = mode });
+            return new PdfReader().Open(output.ToArray());
+        }
+
+        static bool Same(PdfObject? before, PdfObject? after) =>
+            before is null ? after is null : after is not null && PdfObjectComparer.Compare(before, after) == PdfObjectComparison.Identical;
+
+        static IEnumerable<PdfStream> StreamsOf(PdfDictionary page) => page.Get(PdfName.Contents) switch
+        {
+            PdfStream one => [one],
+            PdfArray several => several.Select(item => item.Resolve()).OfType<PdfStream>(),
+            _ => [],
+        };
     }
 
     /// <summary>What a numbering holds, measured alone: it is the heap of the whole process.</summary>

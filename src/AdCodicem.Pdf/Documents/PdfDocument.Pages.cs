@@ -31,6 +31,24 @@ public sealed partial class PdfDocument
         Changed();
     }
 
+    /// <summary>Removes the mark known as <paramref name="id"/> from pages.</summary>
+    /// <param name="pages">The number of each page's object, and whether the file has the mark on it.</param>
+    /// <param name="id">The identifier.</param>
+    internal void Unmark(Dictionary<int, bool> pages, PdfMarkId id)
+    {
+        var edit = StartEdit();
+
+        foreach (var (page, isInFile) in pages)
+        {
+            edit.Unmark(page, id, isInFile);
+        }
+
+        edit.SettleMarks();
+        edit.ForgetForms();
+
+        Changed();
+    }
+
     /// <summary>Records where the content of the page whose object <paramref name="page"/> numbers goes.</summary>
     internal void Transform(int page, PageTransform transform)
     {
@@ -57,33 +75,16 @@ public sealed partial class PdfDocument
                 continue;
             }
 
-            if (Has(edit.Marks, id))
+            foreach (var done in edit.InOrder())
             {
-                throw new InvalidOperationException(
-                    $"A page the mark goes on was given one known as \"{id.Value}\" already, and one would replace the other in the document saved: name one of the two (KnownAs).");
+                if (done is PageEdit.PlacedMark placed && placed.Mark.Id == id)
+                {
+                    throw new InvalidOperationException(
+                        $"A page the mark goes on was given one known as \"{id.Value}\" already, and one would replace the other in the document saved: name one of the two (KnownAs).");
+                }
             }
 
             checkedLast = edit;
-        }
-
-        static bool Has(PageEdit.PlacedMarks marks, PdfMarkId id)
-        {
-            while (true)
-            {
-                switch (marks)
-                {
-                    case PageEdit.PlacedMark placed when placed.Mark.Id == id:
-                        return true;
-                    case PageEdit.PlacedMark placed:
-                        marks = placed.Before;
-                        break;
-                    case PageEdit.PlacedDrawing drawing:
-                        marks = drawing.Before;
-                        break;
-                    case PageEdit.NoMark:
-                        return false;
-                }
-            }
         }
     }
 

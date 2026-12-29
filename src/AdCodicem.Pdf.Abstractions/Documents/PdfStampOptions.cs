@@ -18,6 +18,12 @@ public sealed record PdfStampOptions
         init => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(Conformance), value, "The value is not a conformance policy.");
     }
 
+    /// <summary>
+    /// Gets a value indicating whether a mark takes the place of the one a page of the file has under its identifier
+    /// (<see cref="PdfMark.Id"/>), so that stamping a file again updates its marks: true by default. False refuses the call, and marks nothing.
+    /// </summary>
+    public bool ReplacesMarks { get; init; } = true;
+
     /// <summary>Starts options from the defaults.</summary>
     /// <returns>The builder.</returns>
     public static PdfStampOptionsBuilder CreateBuilder() => new(Default);

@@ -161,8 +161,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
     }
 
     /// <summary>Puts what <paramref name="bring"/> gives on the pages <paramref name="pages"/> names, which gives what is put on a page after what was put on it before; not on its first page with <paramref name="skipFirst"/>.</summary>
-    /// <remarks>Everything that refuses it comes before the first page is marked; <paramref name="bring"/> is called once the pages are known to take it.</remarks>
-    internal void Mark(PdfPageSelection pages, Func<ReadOnlyMemory<int>, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks>> bring, bool skipFirst = false)
+    /// <remarks>Everything that refuses it comes before the first page is marked; <paramref name="bring"/> is called once the pages are known to take it. A page that has a mark in the file known as <paramref name="unlessIn"/>, where one is given, refuses it.</remarks>
+    internal void Mark(PdfPageSelection pages, Func<ReadOnlyMemory<int>, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks>> bring, PdfMarkId? unlessIn = null, bool skipFirst = false)
     {
         var numbers = Markable(pages, skipFirst);
 
@@ -172,6 +172,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             return;
         }
 
+        ThrowIfInFile(numbers, unlessIn);
         Array.Sort(numbers);
         _document.Mark(numbers, bring(numbers));
         Settle();
@@ -181,8 +182,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// Puts <paramref name="numbering"/>'s numbers, from <paramref name="first"/>, on the pages it names, drawn with <paramref name="fonts"/>
     /// when the document is saved, and in their labels where it mirrors them; what breaks a claim of the document's is dealt with as <paramref name="conformance"/> says.
     /// </summary>
-    /// <remarks>Everything that refuses it comes before the first page is marked.</remarks>
-    internal PdfBatesRange Number(PdfBatesNumbering numbering, PdfBatesNumber first, PdfFontRegistry fonts, PdfConformancePolicy conformance)
+    /// <remarks>Everything that refuses it comes before the first page is marked. A page that has a mark in the file known as <paramref name="unlessIn"/>, where one is given, refuses it.</remarks>
+    internal PdfBatesRange Number(PdfBatesNumbering numbering, PdfBatesNumber first, PdfFontRegistry fonts, PdfConformancePolicy conformance, PdfMarkId? unlessIn)
     {
         var pages = Markable(numbering.Pages, skipFirst: false);
 
@@ -208,6 +209,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         }
 
         var numbers = new PageNumbers(pages, range);
+        ThrowIfInFile(pages, unlessIn);
         _document.ThrowIfMarkedAs(numbering.Id, numbers.Pages);
         var judge = _document.Claims.JudgeOf(conformance);
         judge?.Judge(numbering);
@@ -308,6 +310,29 @@ public sealed class PdfPageCollection : IPdfPageCollection
         return [.. numbers];
     }
 
+    /// <summary>Refuses a mark where one of the pages whose objects <paramref name="pages"/> numbers has one in the file known as <paramref name="id"/>; none where it is null.</summary>
+    /// <exception cref="InvalidOperationException">A page has one.</exception>
+    private void ThrowIfInFile(int[] pages, PdfMarkId? id)
+    {
+        if (id is not { } refused)
+        {
+            return;
+        }
+
+        var asked = new HashSet<int>(pages, SeededComparer.Instance);
+        using var file = new MarksInFile(_document);
+
+        for (var index = 0; index < Count; index++)
+        {
+            // Each once, where the tree lists it twice.
+            if (this[(PdfPageIndex)index] is { Id: { } own } page && asked.Remove(own.Number) && file.On(page).Contains(refused))
+            {
+                throw new InvalidOperationException(
+                    $"Page {index} has a mark known as \"{refused.Value}\" already, which the options do not let another take the place of: remove it, name the other (KnownAs), or replace it (ReplaceMarks).");
+            }
+        }
+    }
+
     /// <summary>
     /// The labels of the pages once those of <paramref name="numbers"/> have theirs, the others keeping the one they show, and whether the
     /// document had any.
@@ -345,6 +370,131 @@ public sealed class PdfPageCollection : IPdfPageCollection
         }
 
         return (PdfPageIndex)index;
+    }
+
+    /// <summary>Gives the marks the pages have, once saved, in the order the pages show them.</summary>
+    internal IReadOnlyList<PdfPlacedMark> FindMarks()
+    {
+        _document.ThrowIfDisposed();
+        using var file = new MarksInFile(_document);
+        var found = new List<PdfPlacedMark>();
+        var pages = new Dictionary<PdfMarkId, List<PdfPageIndex>>();
+
+        for (var i = 0; i < Count; i++)
+        {
+            foreach (var id in file.On(this[(PdfPageIndex)i]).Concat(Put(this[(PdfPageIndex)i])))
+            {
+                if (!pages.TryGetValue(id, out var those))
+                {
+                    pages.Add(id, those = []);
+                    found.Add(new PdfPlacedMark(id, those.AsReadOnly()));
+                }
+
+                // The file may say a page has two of one name, and a mark put replaces the one of its name.
+                if (those is [] || those[^1] != i)
+                {
+                    those.Add((PdfPageIndex)i);
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Removes the mark known as <paramref name="id"/> from every page, and says how many had it.</summary>
+    internal int Unmark(PdfMarkId id)
+    {
+        _document.ThrowIfDisposed();
+
+        if (_document.IsEncrypted)
+        {
+            throw new PdfEncryptedException("The document is encrypted: no mark is removed from it, since the library cannot save it yet.");
+        }
+
+        _document.SettleIndex();
+        var count = 0;
+        var changed = new Dictionary<int, bool>(SeededComparer.Instance);
+
+        using (var file = new MarksInFile(_document))
+        {
+            for (var i = 0; i < Count; i++)
+            {
+                // Only a page that is an object of its own was marked.
+                if (this[(PdfPageIndex)i] is { Id: { } own } page && file.On(page).Contains(id) is var isInFile && (isInFile || Put(page).Contains(id)))
+                {
+                    count++;
+                    changed[own.Number] = isInFile;
+                }
+            }
+        }
+
+        if (count > 0)
+        {
+            _document.Unmark(changed, id);
+            Settle();
+        }
+
+        return count;
+    }
+
+    /// <summary>Gives the names of the marks put on <paramref name="page"/> since the document was opened.</summary>
+    private IEnumerable<PdfMarkId> Put(PdfPage page) =>
+        page.Id is { } id && _document.Changes?.PageEdits.GetValueOrDefault(id.Number) is { } edit
+            ? edit.InOrder().OfType<PageEdit.PlacedMark>().Select(static placed => placed.Mark.Id)
+            : [];
+
+    /// <summary>The marks pages have in the file, but for those removed since.</summary>
+    private sealed class MarksInFile : IDisposable
+    {
+        private readonly PdfDocument _document;
+        private readonly PageMarkReader _marks;
+        private readonly bool _counts;
+        private readonly long _reloaded;
+        private long _weighed;
+
+        public MarksInFile(PdfDocument document)
+        {
+            _document = document;
+            _marks = new PageMarkReader(document.Reader, Weigh);
+            _counts = !document.Reader.CountsReloads;
+            _reloaded = document.Reader.ReloadingCost;
+
+            if (_counts)
+            {
+                document.Reader.CountReloads();
+            }
+        }
+
+        public IEnumerable<PdfMarkId> On(PdfPage page)
+        {
+            if (_marks.Of(page.Dictionary.GetRaw(PdfName.Contents)) is not PageMarkReader.Ours { Marks.Marks: var marks })
+            {
+                return [];
+            }
+
+            var removed = page.Id is { } id && _document.Changes?.PageEdits.GetValueOrDefault(id.Number) is { } edit
+                ? edit.InOrder().OfType<PageEdit.RemovedMark>().Select(static done => done.Id).ToArray()
+                : [];
+            return marks.Select(static mark => mark.Id).OfType<PdfMarkId>().Where(known => !removed.Contains(known));
+        }
+
+        public void Dispose()
+        {
+            if (_counts)
+            {
+                _document.Reader.CountReloads(counting: false);
+            }
+        }
+
+        private void Weigh(long size)
+        {
+            _weighed += size;
+
+            if (_weighed + _document.Reader.ReloadingCost - _reloaded > PageContentScan.Most(_document.Reader.Guard))
+            {
+                throw _document.Reader.Guard.Refusal(PdfLimit.ContentCheck, "The marks of the document's pages, which name the same streams again and again, are more than may be read.");
+            }
+        }
     }
 
     /// <inheritdoc/>
@@ -818,6 +968,14 @@ public sealed class PdfPageCollection : IPdfPageCollection
                 Value(list, page, PageList.InheritableKey.Rotate, PdfName.Rotate, node.Rotate),
                 Value(list, page, PageList.InheritableKey.Resources, PdfName.Resources, node.Resources)),
             slot.Id.Number > 0 ? slot.Id : null);
+    }
+
+    /// <summary>Gives the resources the nodes above the page at <paramref name="index"/> would give it, whether it has its own or not; null for none.</summary>
+    internal PdfObject? ResourcesAbove(int index)
+    {
+        var list = List();
+        var slot = list[index];
+        return slot.Node < 0 ? null : Value(list, new PdfDictionary(0), PageList.InheritableKey.Resources, PdfName.Resources, list.NodeAt(slot.Node).Resources);
     }
 
     /// <summary>Gives the resources the page at <paramref name="index"/> takes from a node above it; null where it has its own, or none.</summary>
