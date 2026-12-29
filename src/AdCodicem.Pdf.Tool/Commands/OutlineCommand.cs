@@ -216,7 +216,7 @@ internal sealed class OutlineCommand(IDocumentOpener opener) : IToolCommand
         try
         {
             using var file = File.OpenRead(path);
-            bytes = MergePlan.ReadAll(file, path, unbounded ? Array.MaxLength - 1 : MaxLength, "outline", unbounded ? "" : Remedy);
+            bytes = PlanFile.ReadAll(file, path, unbounded ? Array.MaxLength - 1 : MaxLength, "outline", unbounded ? "" : Remedy);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 
@@ -11,25 +10,18 @@ namespace AdCodicem.Pdf.Cli;
 /// pages it gives and its options, and the assembly's options. A member left out keeps the library's default; a member the
 /// schema does not name is refused, so that a misspelled option is not dropped unseen.
 /// </summary>
-internal sealed partial class MergePlan
+internal sealed class MergePlan
 {
     /// <summary>The schema a plan follows.</summary>
     public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-plan-1.json";
 
-    /// <summary>
-    /// The longest plan read: a plan names files and options, a few kilobytes for a case file of hundreds of parts; a larger
-    /// file is not one.
-    /// </summary>
-    internal const int MaxLength = 1024 * 1024;
+    private const string SchemaName = "adpdf-merge-plan-1.json";
 
     /// <summary>
     /// The longest packet file read for <c>metadata</c>: a packet runs to a few kilobytes, some hundred with a thumbnail or
     /// the extension schemas PDF/A asks for; a larger file is not one.
     /// </summary>
     internal const int MaxMetadataLength = 16 * 1024 * 1024;
-
-    // A plan nests four levels deep at most: the plan, its parts or its viewer preferences, an element, a pair of pages.
-    private static readonly JsonDocumentOptions Reading = new() { MaxDepth = 8, AllowDuplicateProperties = false };
 
     private MergePlan(string path, IReadOnlyList<MergePlanPart>? parts, PdfAssemblyOptions options, bool allowInvalidatingSignatures, string? metadataPath)
     {
@@ -55,160 +47,15 @@ internal sealed partial class MergePlan
     /// <summary>The packet file the plan's <c>metadata</c> names, as it was opened, or null where it names none: what a refusal of its packet names.</summary>
     public string? MetadataPath { get; }
 
-    /// <summary>Reads the plan at <paramref name="path"/>, as <see cref="Read(Stream, string)"/> does.</summary>
-    /// <exception cref="ToolInputException">The plan cannot be read: missing, unreadable, or past <see cref="MaxLength"/>.</exception>
+    /// <summary>Reads the plan at <paramref name="path"/>.</summary>
+    /// <exception cref="ToolInputException">The plan cannot be read: missing, unreadable, or past <see cref="PlanFile.MaxLength"/>.</exception>
     /// <exception cref="ToolUsageException">The plan is not JSON, holds a string that is no text, or does not follow its schema.</exception>
-    public static MergePlan Read(string path)
-    {
-        FileStream file;
+    public static MergePlan Read(string path) => PlanFile.Read(path, SchemaName, (reader, root, folder) => Of(path, reader, root, folder));
 
-        try
-        {
-            file = File.OpenRead(path);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
-        {
-            throw new ToolInputException($"{path}: {exception.Message}", exception);
-        }
+    /// <summary>Reads the plan <paramref name="file"/> holds, opened from <paramref name="path"/>, as <see cref="Read(string)"/> does.</summary>
+    internal static MergePlan Read(Stream file, string path) => PlanFile.Read(file, path, SchemaName, (reader, root, folder) => Of(path, reader, root, folder));
 
-        using (file)
-        {
-            return Read(file, path);
-        }
-    }
-
-    /// <summary>
-    /// Reads the plan <paramref name="file"/> holds, opened from <paramref name="path"/>. A part the plan names by a relative
-    /// path is found from the plan's folder; a plan piped in — <c>--plan &lt;(jq …)</c>, <c>--plan /dev/stdin</c> — has none,
-    /// and its parts are found from the working directory, as the command line's are.
-    /// </summary>
-    /// <exception cref="ToolInputException">The plan cannot be read: unreadable, or past <see cref="MaxLength"/>.</exception>
-    /// <exception cref="ToolUsageException">The plan is not JSON, holds a string that is no text, or does not follow its schema.</exception>
-    internal static MergePlan Read(Stream file, string path)
-    {
-        ReadOnlyMemory<byte> bytes;
-
-        try
-        {
-            bytes = ReadAll(file, path, MaxLength, "plan");
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            throw new ToolInputException($"{path}: {exception.Message}", exception);
-        }
-
-        var folder = FolderOf(file, path);
-
-        // A plan is UTF-8; an editor may write a byte order mark before it, which RFC 8259 lets a reader ignore.
-        if (bytes.Span.StartsWith("\uFEFF"u8))
-        {
-            bytes = bytes[3..];
-        }
-
-        JsonDocument? json = null;
-
-        try
-        {
-            json = JsonDocument.Parse(bytes, Reading);
-            return Of(path, new Reader(path), json.RootElement, folder);
-        }
-        catch (JsonException exception)
-        {
-            throw new ToolUsageException($"{path}: the plan is not JSON: {exception.Message}");
-        }
-        catch (InvalidOperationException exception)
-        {
-            // A parsed document keeps its escapes: a member's name or a string escaping a lone surrogate, which UTF-16 does
-            // not encode, fails when it is read as text — the names by the parse, which compares them, the strings later.
-            // Every kind is checked before it is read, so that no other read throws it.
-            throw new ToolUsageException($"{path}: the plan holds a string that is no text: {exception.Message}");
-        }
-        finally
-        {
-            json?.Dispose();
-        }
-    }
-
-    /// <summary>
-    /// The folder a relative part is found from: the plan's own, or null — the working directory — for a plan piped in: a
-    /// stream that cannot seek, or a descriptor a shell names — <c>/dev/stdin</c>, <c>/dev/fd/N</c>, <c>/proc/…/fd/N</c> —, a
-    /// pipe or a file the shell opened, whose folder is not where the plan was written.
-    /// </summary>
-    internal static string? FolderOf(Stream file, string path)
-    {
-        var full = System.IO.Path.GetFullPath(path);
-        return !file.CanSeek || Descriptor(full) ? null : System.IO.Path.GetDirectoryName(full);
-
-        static bool Descriptor(string full)
-        {
-            if (OperatingSystem.IsWindows())
-            {
-                return false;
-            }
-
-            if (full == "/dev/stdin" || full.StartsWith("/dev/fd/", StringComparison.Ordinal))
-            {
-                return true;
-            }
-
-            // /proc/self/fd/N, /proc/<pid>/fd/N, /proc/<pid>/task/<tid>/fd/N.
-            return full.StartsWith("/proc/", StringComparison.Ordinal) && full.Contains("/fd/", StringComparison.Ordinal);
-        }
-    }
-
-    /// <summary>
-    /// Reads the whole of <paramref name="file"/>, <paramref name="most"/> bytes at most: a file by its length, checked before a
-    /// byte is read; a pipe, which gives none — <c>--plan &lt;(jq …)</c> —, a chunk at a time, refused once it passes the bound.
-    /// </summary>
-    /// <param name="file">The file, opened.</param>
-    /// <param name="path">Its path, which a refusal names.</param>
-    /// <param name="most">The most bytes it may hold: <see cref="MaxLength"/> for a plan, <see cref="MaxMetadataLength"/> for a packet, <see cref="OutlineCommand.MaxLength"/> for an outline.</param>
-    /// <param name="what">What it is, as a refusal names it: <c>plan</c>, <c>packet</c>, <c>outline</c>.</param>
-    /// <exception cref="ToolInputException">The file is longer than <paramref name="most"/>.</exception>
-    internal static ReadOnlyMemory<byte> ReadAll(Stream file, string path, int most, string what, string remedy = "")
-    {
-        if (file.CanSeek)
-        {
-            if (file.Length > most)
-            {
-                throw new ToolInputException($"{path}: the {what} is {file.Length} bytes long, past the {most} it may take.{remedy}");
-            }
-
-            var bytes = new byte[file.Length];
-            file.ReadExactly(bytes);
-            return bytes;
-        }
-
-        var buffer = new byte[4096];
-        var count = 0;
-
-        while (true)
-        {
-            if (count == buffer.Length)
-            {
-                if (count > most)
-                {
-                    throw new ToolInputException($"{path}: the {what} is longer than the {most} bytes it may take.{remedy}");
-                }
-
-                Array.Resize(ref buffer, Grown(buffer.Length, most));
-            }
-
-            var read = file.Read(buffer, count, buffer.Length - count);
-
-            if (read == 0)
-            {
-                return buffer.AsMemory(0, count);
-            }
-
-            count += read;
-        }
-    }
-
-    /// <summary>The length a buffer of <paramref name="length"/> bytes grows to: twice as long, one byte past <paramref name="most"/> at most.</summary>
-    internal static int Grown(int length, int most) => (int)Math.Min(length * 2L, most + 1L);
-
-    private static MergePlan Of(string path, Reader reader, JsonElement root, string? folder)
+    private static MergePlan Of(string path, PlanReader reader, JsonElement root, string? folder)
     {
         reader.Expect(root, JsonValueKind.Object, "the plan");
         IReadOnlyList<MergePlanPart>? parts = null;
@@ -290,7 +137,7 @@ internal sealed partial class MergePlan
     /// Reads the document information the document is written with: each member a text, the two dates as RFC 3339 writes
     /// one, with its offset, as invariant 6 asks — no date is the clock's, nor the machine's time zone.
     /// </summary>
-    private static PdfDocumentInformation Information(Reader reader, JsonElement value)
+    private static PdfDocumentInformation Information(PlanReader reader, JsonElement value)
     {
         const string Where = "information";
         reader.Expect(value, JsonValueKind.Object, Where);
@@ -329,7 +176,7 @@ internal sealed partial class MergePlan
     }
 
     /// <summary>The packet file <c>metadata</c> names: found from the plan's folder where it is relative, as a part is.</summary>
-    private static string MetadataFile(Reader reader, JsonElement value, string? folder)
+    private static string MetadataFile(PlanReader reader, JsonElement value, string? folder)
     {
         var file = reader.String(value, "metadata");
 
@@ -348,7 +195,7 @@ internal sealed partial class MergePlan
         try
         {
             using var stream = File.OpenRead(file);
-            var packet = ReadAll(stream, file, MaxMetadataLength, "packet");
+            var packet = PlanFile.ReadAll(stream, file, MaxMetadataLength, "packet");
 
             // An empty packet would read as none given, the base part's carried: what the plan names is refused instead.
             return packet.IsEmpty ? throw new ToolInputException($"{path}: metadata: {file} is empty, which is no XMP packet.") : packet;
@@ -359,7 +206,7 @@ internal sealed partial class MergePlan
         }
     }
 
-    private static List<MergePlanPart> ReadParts(Reader reader, JsonElement value, string? folder)
+    private static List<MergePlanPart> ReadParts(PlanReader reader, JsonElement value, string? folder)
     {
         reader.Expect(value, JsonValueKind.Array, "parts");
 
@@ -380,7 +227,7 @@ internal sealed partial class MergePlan
         return parts;
     }
 
-    private static MergePlanPart Part(Reader reader, JsonElement element, string where, string? folder)
+    private static MergePlanPart Part(PlanReader reader, JsonElement element, string where, string? folder)
     {
         reader.Expect(element, JsonValueKind.Object, where);
         string? file = null;
@@ -437,7 +284,7 @@ internal sealed partial class MergePlan
         return new MergePlanPart(folder is null ? file : System.IO.Path.Combine(folder, file), options);
     }
 
-    private static PdfPageOrder Order(Reader reader, JsonElement value)
+    private static PdfPageOrder Order(PlanReader reader, JsonElement value)
     {
         if (value.ValueKind == JsonValueKind.String)
         {
@@ -489,7 +336,7 @@ internal sealed partial class MergePlan
             : order;
     }
 
-    private static PdfPageLabelPlan Labels(Reader reader, JsonElement value)
+    private static PdfPageLabelPlan Labels(PlanReader reader, JsonElement value)
     {
         if (value.ValueKind == JsonValueKind.String)
         {
@@ -516,7 +363,7 @@ internal sealed partial class MergePlan
         }
     }
 
-    private static PdfPageLabelRange LabelRange(Reader reader, JsonElement element, string where)
+    private static PdfPageLabelRange LabelRange(PlanReader reader, JsonElement element, string where)
     {
         reader.Expect(element, JsonValueKind.Object, where);
         int? start = null;
@@ -556,7 +403,7 @@ internal sealed partial class MergePlan
         return new PdfPageLabelRange((PdfPageIndex)start.Value, style.Value, prefix, first);
     }
 
-    private static PdfViewerPreferences Preferences(Reader reader, JsonElement value)
+    private static PdfViewerPreferences Preferences(PlanReader reader, JsonElement value)
     {
         const string Where = "viewerPreferences";
         reader.Expect(value, JsonValueKind.Object, Where);
@@ -595,7 +442,7 @@ internal sealed partial class MergePlan
     /// <see cref="PdfDestination.Page"/> counts it, and the fit with the numbers it takes. A <c>FitR</c> takes its four;
     /// a number another fit does not take is refused rather than dropped, as the plan would not say what it writes.
     /// </summary>
-    private static PdfOpenAction Opening(Reader reader, JsonElement value)
+    private static PdfOpenAction Opening(PlanReader reader, JsonElement value)
     {
         const string Where = "openAction";
         reader.Expect(value, JsonValueKind.Object, Where);
@@ -686,7 +533,7 @@ internal sealed partial class MergePlan
     }
 
     /// <summary>Reads <c>[[first, last], …]</c>, page numbers counted from 1 as <c>/PrintPageRange</c> counts them.</summary>
-    private static List<PdfPageRange> PrintRanges(Reader reader, JsonElement value, string where)
+    private static List<PdfPageRange> PrintRanges(PlanReader reader, JsonElement value, string where)
     {
         reader.Expect(value, JsonValueKind.Array, where, "an array of [first, last] pairs");
 
@@ -722,7 +569,7 @@ internal sealed partial class MergePlan
         return ranges;
     }
 
-    private static PdfViewerPreferences Enforcing(Reader reader, PdfViewerPreferences preferences, JsonElement value, string where)
+    private static PdfViewerPreferences Enforcing(PlanReader reader, PdfViewerPreferences preferences, JsonElement value, string where)
     {
         reader.Expect(value, JsonValueKind.Array, where, "an array of preference names");
         var names = new List<PdfName>(value.GetArrayLength());
@@ -777,183 +624,4 @@ internal sealed partial class MergePlan
         ("none", PdfPageLabelStyle.None), ("decimal", PdfPageLabelStyle.Decimal), ("upperRoman", PdfPageLabelStyle.UpperRoman),
         ("lowerRoman", PdfPageLabelStyle.LowerRoman), ("upperLetters", PdfPageLabelStyle.UpperLetters), ("lowerLetters", PdfPageLabelStyle.LowerLetters),
     ];
-
-    /// <summary>
-    /// The forms of an RFC 3339 date and time, its T and Z in upper case: an offset, or Z — universal time —, never none, which
-    /// would read as the machine's time zone.
-    /// </summary>
-    private static readonly string[] DateFormats =
-    [
-        "yyyy'-'MM'-'dd'T'HH':'mm':'sszzz", "yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'FFFFFFFzzz",
-        "yyyy'-'MM'-'dd'T'HH':'mm':'ss'Z'", "yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'FFFFFFF'Z'",
-    ];
-
-    /// <summary>
-    /// The shape RFC 3339 writes a date and time with its offset in, as the schema's pattern says it: what
-    /// <see cref="DateFormats"/> would also read — an offset with no colon, a point with no digit after it — is refused.
-    /// </summary>
-    [GeneratedRegex(@"^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,7})?([Zz]|[+-][0-9]{2}:[0-9]{2})\z", RegexOptions.CultureInvariant)]
-    private static partial Regex DateShape();
-
-    /// <summary>Reads the plan's values, each error naming the plan and the member it is in.</summary>
-    private readonly struct Reader(string path)
-    {
-        public delegate bool TryCreate<T>(string value, out T result);
-
-        public void Expect(JsonElement value, JsonValueKind kind, string where, string? what = null)
-        {
-            if (value.ValueKind != kind)
-            {
-                throw Invalid(where, $"is not {what ?? Article(kind)}.");
-            }
-        }
-
-        public string String(JsonElement value, string where)
-        {
-            Expect(value, JsonValueKind.String, where);
-            return value.GetString()!;
-        }
-
-        public bool Boolean(JsonElement value, string where) => value.ValueKind switch
-        {
-            JsonValueKind.True => true,
-            JsonValueKind.False => false,
-            _ => throw Invalid(where, "is not true or false."),
-        };
-
-        /// <summary>Reads a whole number, written as JSON Schema counts one: <c>2</c>, <c>2.0</c> or <c>2e0</c>.</summary>
-        public long Integer(JsonElement value, string where, long least, long most)
-        {
-            if (value.ValueKind != JsonValueKind.Number || !Whole(value, out var number) || number < least || number > most)
-            {
-                throw Invalid(where, $"is not a whole number from {least.ToString(CultureInfo.InvariantCulture)} to {most.ToString(CultureInfo.InvariantCulture)}.");
-            }
-
-            return number;
-
-            static bool Whole(JsonElement value, out long number)
-            {
-                if (value.TryGetInt64(out number))
-                {
-                    return true;
-                }
-
-                if (value.TryGetDecimal(out var exact) && decimal.IsInteger(exact) && exact >= long.MinValue && exact <= long.MaxValue)
-                {
-                    number = (long)exact;
-                    return true;
-                }
-
-                return false;
-            }
-        }
-
-        /// <summary>Reads a number a PDF real can write: finite, as JSON gives one.</summary>
-        public double Number(JsonElement value, string where)
-        {
-            if (value.ValueKind != JsonValueKind.Number || !value.TryGetDouble(out var number) || !double.IsFinite(number))
-            {
-                throw Invalid(where, "is not a finite number.");
-            }
-
-            return number;
-        }
-
-        /// <summary>Reads a PDF name's text: 127 bytes at most, each a character from U+0001 to U+00FF.</summary>
-        public PdfName PlainName(JsonElement value, string where)
-        {
-            var text = String(value, where);
-
-            if (text.Length is 0 or > 127 || text.AsSpan().ContainsAnyExceptInRange('\u0001', '\u00FF'))
-            {
-                throw Invalid(where, $"is '{text.Printable()}', which is no PDF name.");
-            }
-
-            return PdfName.Get(text);
-        }
-
-        public PdfPageSelection Pages(JsonElement value, string where)
-        {
-            var text = String(value, where);
-
-            try
-            {
-                return PageSelections.Parse(text);
-            }
-            catch (ToolUsageException exception)
-            {
-                throw Rejected(where, exception.Message);
-            }
-        }
-
-        public T Choice<T>(JsonElement value, string where, (string Name, T Value)[] choices)
-        {
-            var text = String(value, where);
-
-            foreach (var (name, choice) in choices)
-            {
-                if (name == text)
-                {
-                    return choice;
-                }
-            }
-
-            var names = new string[choices.Length];
-
-            for (var index = 0; index < choices.Length; index++)
-            {
-                names[index] = choices[index].Name;
-            }
-
-            throw Invalid(where, $"is '{text.Printable()}', none of {string.Join(", ", names)}.");
-        }
-
-        public T Name<T>(JsonElement value, string where, TryCreate<T> create)
-        {
-            var text = String(value, where);
-
-            if (!create(text, out var name))
-            {
-                throw Invalid(where, $"is '{text.Printable()}', which is no PDF name.");
-            }
-
-            return name;
-        }
-
-        /// <summary>
-        /// Reads a date and time as RFC 3339 writes one, as JSON Schema's <c>date-time</c> format names it: with its seconds and
-        /// its offset, <c>Z</c> or <c>±hh:mm</c>, a fraction of a second to seven digits.
-        /// </summary>
-        public DateTimeOffset Date(JsonElement value, string where)
-        {
-            var text = String(value, where);
-
-            if (!DateShape().IsMatch(text))
-            {
-                throw Invalid(where, $"is '{text.Printable()}', which is no date and time with its offset as RFC 3339 writes one: 2026-12-18T10:30:00+01:00.");
-            }
-
-            // RFC 3339 lets the T and the Z be written in lower case.
-            if (!DateTimeOffset.TryParseExact(text.ToUpperInvariant(), DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date))
-            {
-                throw Invalid(where, $"is '{text.Printable()}', which names no moment a date can hold: a month, day, hour, minute or second past its range — a leap second included —, an offset past ±14:00, or a moment outside years 1 to 9999 once the offset is applied.");
-            }
-
-            return date;
-        }
-
-        public ToolUsageException Invalid(string where, string problem) => new($"{path}: {where} {problem}");
-
-        public ToolUsageException Rejected(string where, string message) => new($"{path}: {where}: {message}");
-
-        public ToolUsageException Unknown(string member, string where) =>
-            new($"{path}: {where} has a member '{member.Printable()}' that adpdf-merge-plan-1.json does not name.");
-
-        private static string Article(JsonValueKind kind) => kind switch
-        {
-            JsonValueKind.Object => "an object",
-            JsonValueKind.Array => "an array",
-            _ => "a string",
-        };
-    }
 }
