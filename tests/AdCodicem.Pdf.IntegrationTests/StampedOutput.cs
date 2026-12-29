@@ -6,6 +6,9 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// <summary>Writes corpus documents with a line of text stamped on every page, for the referees to read beside the original.</summary>
 internal static class StampedOutput
 {
+    /// <summary>Puts every mark: a claim one breaks is taken out, which <see cref="VeraPdfStampRefereeTests"/> holds.</summary>
+    private static readonly PdfStamper Stamper = new(null, static options => options.RemoveBrokenClaims());
+
     /// <summary>The line stamped.</summary>
     public const string Said = "MARKED 42";
 
@@ -41,7 +44,6 @@ internal static class StampedOutput
     public static (string Path, HashSet<int> Unverified) WritePlaced(RefereeOutput output, string file)
     {
         using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file));
-        var stamper = new PdfStamper();
         PdfStampBuilder[] corners =
         [
             PdfStamp.CreateBuilder().AtTopLeft(), PdfStamp.CreateBuilder().AtTopRight(), PdfStamp.CreateBuilder().AtBottomLeft(), PdfStamp.CreateBuilder().AtBottomRight(),
@@ -49,10 +51,10 @@ internal static class StampedOutput
 
         foreach (var (word, stamp) in Corners.Zip(corners))
         {
-            stamper.Stamp(document, stamp.Line(word).KnownAs(word).Build());
+            Stamper.Stamp(document, stamp.Line(word).KnownAs(word).Build());
         }
 
-        stamper.Stamp(document, PdfStamp.CreateBuilder().Drawing(40, 40, static canvas => canvas.Content
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Drawing(40, 40, static canvas => canvas.Content
             .SetFillColor(PdfColor.White).Rectangle(0, 0, 40, 40).Fill()
             .SetFillColor(new PdfRgbColor(1, 0, 1)).Rectangle(0, 0, 20, 20).Fill()).Build());
 
@@ -114,7 +116,7 @@ internal static class StampedOutput
 
         try
         {
-            new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().Line(Said).Build());
+            Stamper.Stamp(document, PdfStamp.CreateBuilder().Line(Said).Build());
         }
         catch (InvalidOperationException refused) when (refused.Message.Contains("no page object of its own", StringComparison.Ordinal))
         {
