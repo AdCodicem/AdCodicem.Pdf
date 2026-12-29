@@ -37,7 +37,7 @@ internal sealed class PageContentScan(PdfFileReader reader, PdfDiagnostics diagn
     private readonly PdfFileReader _reader = reader;
     private readonly PdfDiagnostics _diagnostics = diagnostics;
     private readonly HashSet<PdfContentSequence.StreamPlace> _read = [];
-    private static readonly Found Unknown = new(default, IsWhole: false, []);
+    private static readonly Found Unknown = new(default, IsWhole: false, IsDamaged: false, []);
 
     private long _again;
     private bool _spent;
@@ -53,8 +53,9 @@ internal sealed class PageContentScan(PdfFileReader reader, PdfDiagnostics diagn
     /// <summary>What a page's content was found to hold.</summary>
     /// <param name="Balance">What it leaves open; nothing where that is not known.</param>
     /// <param name="IsWhole">Whether it was read whole, so that <paramref name="Balance"/> is what every viewer makes of it.</param>
+    /// <param name="IsDamaged">Whether its data is damaged at some point, restored by the library or not, where viewers stop: they do not show what is drawn after it.</param>
     /// <param name="Taken">The names it holds that the library could give (<see cref="PdfResourceScope.Taken"/>).</param>
-    public readonly record struct Found(PdfContentBalance Balance, bool IsWhole, long[] Taken);
+    public readonly record struct Found(PdfContentBalance Balance, bool IsWhole, bool IsDamaged, long[] Taken);
 
     /// <summary>Reads the content <paramref name="contents"/> gives: the value of a page's <c>/Contents</c>, as the page has it.</summary>
     /// <exception cref="PdfLimitExceededException">A limit was reached, and the document asked to throw there.</exception>
@@ -95,7 +96,7 @@ internal sealed class PageContentScan(PdfFileReader reader, PdfDiagnostics diagn
 
         Weigh(Math.Max(0, weight + reloaded));
         Forward(apart);
-        (_last, _lastNumber, _found) = (value, number, new Found(balance, whole, TakenBy(content.Span)));
+        (_last, _lastNumber, _found) = (value, number, new Found(balance, whole, extent == PdfContentExtent.Damaged, TakenBy(content.Span)));
         return Answered(_found);
     }
 

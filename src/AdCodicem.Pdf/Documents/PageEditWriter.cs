@@ -21,7 +21,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// The prefix saves the graphics state, draws the marks under the page, moves what follows as the page's geometry changed
 /// (<see cref="PageTransform"/>), then saves the state once more for each the content restores without having saved it. The suffix ends what the content leaves open, restores as many states as the content leaves saved
-/// and one more, and draws the marks over the page: in the state the page starts with, whatever the content set.
+/// and one more, and draws the marks over the page: in the state the page starts with, whatever the content set. Where the content is damaged, viewers
+/// stop before the suffix: the marks over the page go in the prefix, after those under it.
 /// </para>
 /// </remarks>
 internal sealed class PageEditWriter : IDisposable
@@ -146,13 +147,21 @@ internal sealed class PageEditWriter : IDisposable
             _resources.WeighList(pieces);
         }
 
-        var found = pieces.Count > 0 ? _contents.Of(contents!) : new PageContentScan.Found(default, IsWhole: true, []);
+        var found = pieces.Count > 0 ? _contents.Of(contents!) : new PageContentScan.Found(default, IsWhole: true, IsDamaged: false, []);
         var scope = _resources.Begin(resources, found.Taken, loaded);
         var written = new PdfArray(pieces.Count + 2);
 
         // The state the page starts with, kept for the marks over it.
         Repeat("q\n"u8, pieces.Count > 0 ? 1 : 0);
         Draw(marks, PdfMarkDepth.Under, page, scope);
+
+        // Viewers stop at the damage, and show nothing drawn after it.
+        var isPlacedUnder = found.IsDamaged && Array.Exists(marks, static put => put is PageEdit.PlacedMark { Mark.Depth: PdfMarkDepth.Over } or PageEdit.PlacedDrawing { Depth: PdfMarkDepth.Over });
+
+        if (isPlacedUnder)
+        {
+            Draw(marks, PdfMarkDepth.Over, page, scope);
+        }
 
         if (pieces.Count > 0)
         {
@@ -167,10 +176,13 @@ internal sealed class PageEditWriter : IDisposable
             }
 
             Close(found.Balance);
-            Report((PdfPageIndex)index, found);
+            Report((PdfPageIndex)index, found, isPlacedUnder);
         }
 
-        Draw(marks, PdfMarkDepth.Over, page, scope);
+        if (!isPlacedUnder)
+        {
+            Draw(marks, PdfMarkDepth.Over, page, scope);
+        }
 
         if (_tagged && Array.Exists(marks, static mark => mark is PageEdit.PlacedDrawing))
         {
@@ -345,11 +357,15 @@ internal sealed class PageEditWriter : IDisposable
         return stream;
     }
 
-    private void Report(PdfPageIndex index, PageContentScan.Found found)
+    private void Report(PdfPageIndex index, PageContentScan.Found found, bool isPlacedUnder)
     {
         var balance = found.Balance;
 
-        if (!found.IsWhole)
+        if (isPlacedUnder)
+        {
+            Add(PdfOperationCode.MarkPlacedUnder, index, $"The content of page {index} is damaged, and viewers show nothing drawn after the damage: the marks asked over it were drawn under it. Look at the page: what it covers whole, an image most often, hides them.");
+        }
+        else if (!found.IsWhole)
         {
             Add(PdfOperationCode.ContentUnverified, index, $"The content of page {index} could not be read whole, ends inside a value, or leaves more open than content does: a viewer may draw the marks over it otherwise, or stop before them.");
         }

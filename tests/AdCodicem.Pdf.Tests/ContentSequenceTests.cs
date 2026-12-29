@@ -207,10 +207,48 @@ public class ContentSequenceTests
 
         ExtentOf(new PdfArray([Stream("q"), Stream("Q")])).Should().Be(PdfContentExtent.Whole);
         ExtentOf(new PdfArray([Stream("q"), new PdfStream(flate, PdfStreamData.FromMemory(Deflated(damaged: false)))])).Should().Be(PdfContentExtent.Whole);
-        ExtentOf(new PdfArray([Stream("q"), new PdfStream(flate, PdfStreamData.FromMemory(Deflated(damaged: true)))])).Should().Be(PdfContentExtent.Damaged);
-        ExtentOf(new PdfStream(flate, PdfStreamData.FromMemory("no Flate data"u8.ToArray()))).Should().Be(PdfContentExtent.Cut);
+        ExtentOf(new PdfArray([Stream("q"), new PdfStream(flate, PdfStreamData.FromMemory(Deflated(damaged: true)))])).Should().Be(PdfContentExtent.Damaged, "its checksum disagrees");
+        ExtentOf(new PdfStream(flate, PdfStreamData.FromMemory(Deflated(damaged: false).AsMemory(..^4)))).Should().Be(PdfContentExtent.Doubtful, "the data is whole, unchecked");
+        ExtentOf(new PdfStream(flate, PdfStreamData.FromMemory(Deflated(damaged: false).AsMemory(..^7)))).Should().Be(PdfContentExtent.Doubtful, "the data only ends early");
+        ExtentOf(new PdfStream(flate, PdfStreamData.FromMemory("no Flate data"u8.ToArray()))).Should().Be(PdfContentExtent.Damaged);
+        ExtentOf(new PdfArray([new PdfStream(flate, PdfStreamData.FromMemory("no Flate data"u8.ToArray())), Stream("q")])).Should().Be(PdfContentExtent.Damaged, "what follows does not mend it");
+        ExtentOf(new PdfArray([new PdfStream(flate, PdfStreamData.FromMemory("no Flate data"u8.ToArray())), new PdfStream(unknown, PdfStreamData.FromMemory("q"u8.ToArray()))])).Should().Be(PdfContentExtent.Cut);
         ExtentOf(new PdfStream(unknown, PdfStreamData.FromMemory("data"u8.ToArray()))).Should().Be(PdfContentExtent.Cut);
+        ExtentOf(Encoded("LZWDecode", 0x80, 0x0B, 0x60, 0x50)).Should().Be(PdfContentExtent.Doubtful, "no code ends it");
+        ExtentOf(Encoded("LZWDecode", 0xFF, 0xFF)).Should().Be(PdfContentExtent.Damaged, "a code it does not define");
+        ExtentOf(Encoded("RunLengthDecode", 5, (byte)'q')).Should().Be(PdfContentExtent.Doubtful, "it ends inside a run");
+        ExtentOf(Encoded("ASCIIHexDecode", [.. "713"u8])).Should().Be(PdfContentExtent.Doubtful, "it ends after a digit without its pair");
+        ExtentOf(Encoded("ASCIIHexDecode", [.. "71!>"u8])).Should().Be(PdfContentExtent.Damaged, "a byte encodes nothing");
+        ExtentOf(Encoded("ASCII85Decode", [.. "uuuuu~>"u8])).Should().Be(PdfContentExtent.Damaged, "a group fits in no four bytes");
+        ExtentOf(Encoded("ASCII85Decode", [.. "87cUR~x"u8])).Should().Be(PdfContentExtent.Damaged, "the marker that ends it is broken");
+        ExtentOf(Encoded("ASCII85Decode", [.. "87cUR8~>"u8])).Should().Be(PdfContentExtent.Damaged, "a group of one digit encodes nothing");
         ExtentOf(new PdfArray(Enumerable.Repeat(Stream("q Q"), 1000)), PdfReaderLimits.Default with { MaxContentCheckLength = 10_000 }).Should().Be(PdfContentExtent.Cut);
+
+        // The filter after the damaged one decodes what it is given whole.
+        var chained = new PdfDictionary();
+        chained.Set(PdfName.Filter, new PdfArray([PdfName.FlateDecode, PdfName.Get("ASCIIHexDecode")]));
+        var hexadecimal = Flate([.. "71>"u8]).GetRawBytes().ToArray();
+        hexadecimal[^1] ^= 1;
+        ExtentOf(new PdfStream(chained, PdfStreamData.FromMemory(hexadecimal))).Should().Be(PdfContentExtent.Damaged);
+
+        // The checksum's last byte is an end-of-line only a length a guard hides says is the data's or not.
+        var hidden = Flate([.. "0 0 1 1 re f"u8]).GetRawBytes().ToArray();
+        hidden[^1] = (byte)'\n';
+        ExtentOf(new PdfStream(flate, PdfStreamData.FromMemory(hidden))).Should().Be(PdfContentExtent.Damaged);
+        ExtentOf(new PdfStream(flate, new DataOfHiddenEnd(hidden))).Should().Be(PdfContentExtent.Whole);
+
+        // What the page before had says nothing of this one.
+        var diagnostics = new PdfDiagnostics();
+        diagnostics.Warn(PdfDiagnosticCode.FilterFailed, "The page before.");
+        _ = PdfContentSequence.JoinAndMeasure(Stream("q"), new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: false), null, diagnostics, [], out var next, out _);
+        next.Should().Be(PdfContentExtent.Whole);
+
+        static PdfStream Encoded(string filter, params byte[] data)
+        {
+            var dictionary = new PdfDictionary();
+            dictionary.Set(PdfName.Filter, PdfName.Get(filter));
+            return new PdfStream(dictionary, PdfStreamData.FromMemory(data));
+        }
 
         static byte[] Deflated(bool damaged)
         {
@@ -237,6 +275,16 @@ public class ContentSequenceTests
     {
         diagnostics = new PdfDiagnostics();
         return PdfContentSequence.Join(contents, new PdfLimitGuard(limits ?? PdfReaderLimits.Default, throwOnLimit: false), null, diagnostics);
+    }
+
+    /// <summary>Data whose end a guard hides.</summary>
+    private sealed class DataOfHiddenEnd(byte[] data) : PdfStreamData
+    {
+        public override int Length => data.Length;
+
+        internal override bool EndHidden => true;
+
+        public override ReadOnlyMemory<byte> GetBytes() => data;
     }
 
     private static PdfStream Stream(string content) => new(new PdfDictionary(), PdfStreamData.FromMemory(Encoding.Latin1.GetBytes(content)));

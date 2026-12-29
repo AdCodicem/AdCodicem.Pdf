@@ -69,7 +69,10 @@ public interface IPdfStamper
     /// <param name="document">The document, opened by the library's own reader.</param>
     /// <param name="page">The page drawn on.</param>
     /// <param name="draw">Draws on it, and leaves no graphics state, text object or marked content open; an <c>async</c> lambda does not compile.</param>
-    /// <param name="depth">Whether it is drawn over what the page shows, the default, or under it.</param>
+    /// <param name="depth">
+    /// Whether it is drawn over what the page shows, the default, or under it. Over a page whose content is damaged, it is drawn under it, as a
+    /// mark is (<see cref="PdfOperationCode.MarkPlacedUnder"/>).
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="draw"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="document"/> is not one the library's reader opened.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The document has no such page, or <paramref name="depth"/> is no value of its type.</exception>

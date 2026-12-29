@@ -123,9 +123,8 @@ public sealed class CorpusStampTests
             }
 
             var page = StampedPage.Of(stamped, i);
-            var shown = ShownText.Of(page.Suffix[page.Suffix.IndexOf("/Artifact", StringComparison.Ordinal)..], page.Resources);
+            var shown = ShownText.Of(MarkOf(page), page.Resources);
             shown.Select(line => line.Text).Should().Equal([Said], $"page {i} of {entry.Name} says what the mark does after its content");
-            page.Prefix.Replace("q\n", "", StringComparison.Ordinal).Should().BeEmpty();
 
             // As the page's reader sees it: level, from left to right, in the middle.
             var seen = ContentMatrix.OfPage(before);
@@ -163,7 +162,7 @@ public sealed class CorpusStampTests
         for (var i = 0; i < document.Pages.Count; i++)
         {
             var shown = StampedPage.Of(stamped, i);
-            var line = ShownText.Of(shown.Suffix[shown.Suffix.IndexOf("/Artifact", StringComparison.Ordinal)..], shown.Resources).Should().ContainSingle().Subject;
+            var line = ShownText.Of(MarkOf(shown), shown.Resources).Should().ContainSingle().Subject;
 
             // By the specification alone: /Rotate turns the page clockwise, and its unit is /UserUnit times 1/72 inch.
             var page = document.Pages[(PdfPageIndex)i];
@@ -187,9 +186,9 @@ public sealed class CorpusStampTests
     [InlineData("documents/report/chromium-report-fr.pdf", "")]
     [InlineData("vendor/node-signpdf/pdfkit-node-signpdf-unsigned-placeholder.pdf", "stamp.content-balanced")]
     [InlineData("vendor/pdf-association/handwritten-inline-image-abbreviations.pdf", "stamp.content-balanced")]
-    [InlineData("vendor/opf-format-corpus/distiller4-congress-hr1904-enrolled-bill.pdf", "stamp.content-unverified")]
-    [InlineData("vendor/opf-format-corpus/pdfmaker707-word-law-library-iraq-legal-history.pdf", "stamp.content-unverified")]
-    [InlineData("vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf", "stamp.content-unverified stamp.content-closed")]
+    [InlineData("vendor/opf-format-corpus/distiller4-congress-hr1904-enrolled-bill.pdf", "stamp.placed-under")]
+    [InlineData("vendor/opf-format-corpus/pdfmaker707-word-law-library-iraq-legal-history.pdf", "stamp.placed-under")]
+    [InlineData("vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volatile-organics-methods.pdf", "stamp.placed-under stamp.content-closed")]
     [InlineData("vendor/us-federal/distiller3-mac-msha-crusher-dust-card-1997.pdf", "")]
     public void A_stamp_survives_whatever_the_page_leaves_behind(string file, string code)
     {
@@ -209,7 +208,7 @@ public sealed class CorpusStampTests
             var contents = stamped.Pages[(PdfPageIndex)i].Dictionary.Get(PdfName.Contents)!;
             var whole = PdfContentBalance.Of(PdfContentSequence.Join(contents, stamped.Reader.Guard, stamped.Reader, diagnostics), diagnostics);
             whole.Should().Be(default(PdfContentBalance) with { UnansweredMarkEnds = whole.UnansweredMarkEnds }, $"page {i} of {entry.Name} leaves nothing open");
-            page.Suffix.Should().Contain("/Artifact");
+            MarkOf(page);
         }
     }
 
@@ -298,6 +297,40 @@ public sealed class CorpusStampTests
 
     private static TheoryData<string> Signed(Func<string[], bool> kinds) =>
         [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Signatures is { Length: > 0 } signatures && kinds([.. signatures.Select(signature => signature.Kind)]))];
+
+    /// <summary>
+    /// The seventeen pages of the corpus whose content no viewer reads to its end, which a mark over them would not be seen on.
+    /// </summary>
+    [Theory]
+    [InlineData("distiller3-dea-cfr-damaged", 1, 11, 12)]
+    [InlineData("distiller4-congress-hr1904-enrolled-bill", 10)]
+    [InlineData("distiller405-gpo-house-committee-markup", 21)]
+    [InlineData("distiller7-pscript5-census-housing-units-2005", 2)]
+    [InlineData("groff-distiller405-mac-usgs-gps-noise-spectra", 16, 17)]
+    [InlineData("pdfmaker707-word-law-library-iraq-legal-history", 3, 11, 31)]
+    [InlineData("word9-distiller405-usgs-nwql-volatile-organics-methods", 4, 18, 22, 71, 77, 80)]
+    public void Marks_are_drawn_under_the_pages_viewers_stop_in(string name, params int[] pages)
+    {
+        var file = $"vendor/opf-format-corpus/{name}.pdf";
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(Corpus.Get(file))).Open(Corpus.PathOf(file));
+        Stamper.Stamp(document, Mark);
+        var output = new MemoryStream();
+        var result = document.Save(output);
+        result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.MarkPlacedUnder).Select(entry => entry.PageIndex!.Value.Value).Should().Equal(pages);
+        using var stamped = new PdfReader().Open(output.ToArray());
+
+        for (var i = 0; i < stamped.Pages.Count; i++)
+        {
+            StampedPage.Of(stamped, i).Prefix.Contains("/Artifact", StringComparison.Ordinal).Should().Be(pages.Contains(i), $"page {i} of {name}");
+        }
+    }
+
+    /// <summary>Gives the content of the one mark of <paramref name="page"/>: before its content where that is damaged, after it otherwise.</summary>
+    private static string MarkOf(StampedPage page)
+    {
+        var drawn = new[] { page.Prefix, page.Suffix }.Where(content => content.Contains("/Artifact", StringComparison.Ordinal)).Should().ContainSingle().Subject;
+        return drawn[drawn.IndexOf("/Artifact", StringComparison.Ordinal)..];
+    }
 
     /// <summary>Marks every page of the document that is an object of its own, and gives them.</summary>
     private static List<PdfObjectId> Stamp(PdfDocument document, CorpusDocument entry)

@@ -178,19 +178,23 @@ internal static class PdfContentSequence
         var repeated = guard.Decodings?.Repeated ?? 0;
         var before = diagnostics.Count;
         var data = PdfFilterPipeline.Decode(
-            stream, diagnostics, guard, endHidden: false, reachedBefore: false, discard: false, out var leftEncoded, out var cutByGuard, out var undecoded, out var produced);
+            stream, diagnostics, guard, endHidden: false, reachedBefore: false, discard: false, out var leftEncoded, out var cutByGuard, out var undecoded, out var damaged, out var produced);
         cost = produced + (guard.Decodings?.Repeated ?? 0) - repeated;
 
-        if (leftEncoded || cutByGuard || undecoded || stream.HasImageFilter())
+        // A checksum that disagrees is damage though the data decodes to its end, and though the library restored it, as a viewer does
+        // not: every page of the corpus whose content viewers stop in has one, or data no filter reads on, and no other has. Data
+        // that only ends early, viewers draw to its end, and go on.
+        var met = damaged ? PdfContentExtent.Damaged : HasFailed(diagnostics, before) ? PdfContentExtent.Doubtful : PdfContentExtent.Whole;
+
+        if (leftEncoded || cutByGuard || stream.HasImageFilter() || (undecoded && !damaged))
         {
-            extent = PdfContentExtent.Cut;
-        }
-        else if (extent == PdfContentExtent.Whole && HasFault(diagnostics, before))
-        {
-            extent = PdfContentExtent.Damaged;
+            met = PdfContentExtent.Cut;
         }
 
-        return data;
+        extent = met > extent ? met : extent;
+
+        // Data corrupt from its first byte comes back as it was given, and says nothing.
+        return undecoded && met == PdfContentExtent.Damaged ? ReadOnlyMemory<byte>.Empty : data;
     }
 
     /// <summary>
@@ -206,13 +210,12 @@ internal static class PdfContentSequence
         public override int GetHashCode() => HashCode.Combine(Source, Position);
     }
 
-    /// <summary>Whether a filter met damage, from the report at <paramref name="from"/> on, and kept or restored what it could.</summary>
-    private static bool HasFault(PdfDiagnostics diagnostics, int from)
+    /// <summary>Determines whether a filter reported, from <paramref name="from"/> on, that its data is not as it should be.</summary>
+    private static bool HasFailed(PdfDiagnostics diagnostics, int from)
     {
         for (var i = from; i < diagnostics.Count; i++)
         {
-            // Data whose checksum disagrees may be wrong; data restored by it is not what a viewer that restores nothing reads.
-            if (diagnostics[i].Code.Value is PdfDiagnosticCodes.FilterFailed or PdfDiagnosticCodes.FilterChecksumMismatch)
+            if (diagnostics[i].Code == PdfDiagnosticCode.FilterFailed)
             {
                 return true;
             }
