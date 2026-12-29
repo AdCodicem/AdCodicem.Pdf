@@ -3331,12 +3331,10 @@ namespace AdCodicem.Pdf.Fonts
         public AdCodicem.Pdf.Fonts.PdfFontPermissions Permissions { get; }
         public string? PostScriptName { get; }
         public AdCodicem.Pdf.Fonts.PdfFontSlope Slope { get; }
-        public int StrikeoutPosition { get; }
-        public int StrikeoutThickness { get; }
+        public AdCodicem.Pdf.Fonts.PdfFontLine? Strikeout { get; }
         public string? StyleName { get; }
         public System.Collections.Generic.IReadOnlyList<string> StyleNames { get; }
-        public int UnderlinePosition { get; }
-        public int UnderlineThickness { get; }
+        public AdCodicem.Pdf.Fonts.PdfFontLine? Underline { get; }
         public int UnitsPerEm { get; }
         public AdCodicem.Pdf.Fonts.PdfFontWeight Weight { get; }
         public AdCodicem.Pdf.Fonts.PdfFontWidth Width { get; }
@@ -3414,6 +3412,11 @@ namespace AdCodicem.Pdf.Fonts
     {
         public PdfFontFolder(string path) { }
         public string Path { get; }
+    }
+    public sealed record PdfFontLine : System.IEquatable<AdCodicem.Pdf.Fonts.PdfFontLine>
+    {
+        public int Position { get; }
+        public int Thickness { get; }
     }
     public sealed record PdfFontOptions : System.IEquatable<AdCodicem.Pdf.Fonts.PdfFontOptions>
     {
@@ -5478,6 +5481,12 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Fonts.PdfFontFolder.ToString() : System.String
 // AdCodicem.Pdf.Fonts.PdfFontFolder.op_Equality(AdCodicem.Pdf.Fonts.PdfFontFolder left, AdCodicem.Pdf.Fonts.PdfFontFolder right) : System.Boolean
 // AdCodicem.Pdf.Fonts.PdfFontFolder.op_Inequality(AdCodicem.Pdf.Fonts.PdfFontFolder left, AdCodicem.Pdf.Fonts.PdfFontFolder right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontLine.Equals(AdCodicem.Pdf.Fonts.PdfFontLine other) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontLine.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontLine.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Fonts.PdfFontLine.ToString() : System.String
+// AdCodicem.Pdf.Fonts.PdfFontLine.op_Equality(AdCodicem.Pdf.Fonts.PdfFontLine left, AdCodicem.Pdf.Fonts.PdfFontLine right) : System.Boolean
+// AdCodicem.Pdf.Fonts.PdfFontLine.op_Inequality(AdCodicem.Pdf.Fonts.PdfFontLine left, AdCodicem.Pdf.Fonts.PdfFontLine right) : System.Boolean
 // AdCodicem.Pdf.Fonts.PdfFontOptions.Equals(AdCodicem.Pdf.Fonts.PdfFontOptions other) : System.Boolean
 // AdCodicem.Pdf.Fonts.PdfFontOptions.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Fonts.PdfFontOptions.GetHashCode() : System.Int32

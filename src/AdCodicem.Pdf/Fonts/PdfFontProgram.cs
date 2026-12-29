@@ -498,16 +498,17 @@ internal sealed class PdfFontProgram
             LineGap = line.LineGap,
             XHeight = hasHeights && os2.Int16At(86) > 0 ? os2.Int16At(86) : HeightOf('x'),
             CapHeight = hasHeights && os2.Int16At(88) > 0 ? os2.Int16At(88) : HeightOf('H'),
-            UnderlinePosition = post.Int16At(8),
-            UnderlineThickness = post.Int16At(10),
-            StrikeoutPosition = os2.Int16At(28),
-            StrikeoutThickness = os2.Int16At(26),
+            Underline = LineOf(post.Int16At(8), post.Int16At(10)),
+            Strikeout = LineOf(os2.Int16At(28), os2.Int16At(26)),
             ItalicAngle = (int)post.UInt32At(4) / 65536.0,
             IsMonospaced = post.UInt32At(12) != 0,
             BoundingBox = BoundingBox,
             IsSymbolic = IsSymbolic,
         };
     }
+
+    /// <summary>Gives a line of the text: none where the font gives it no thickness, as one without the table that states it does.</summary>
+    private static PdfFontLine? LineOf(int position, int thickness) => thickness > 0 ? new PdfFontLine(position, thickness) : null;
 
     /// <summary>Reads what a CFF font alone states: it has no style nor lines, and names its glyphs rather than its characters.</summary>
     private PdfFontFace ReadCffFace(CffFont cff) =>
@@ -519,8 +520,7 @@ internal sealed class PdfFontProgram
             GlyphCount = GlyphCount,
 
             // CFF places the middle of an underline, and post its top.
-            UnderlinePosition = cff.UnderlinePosition + (cff.UnderlineThickness / 2),
-            UnderlineThickness = cff.UnderlineThickness,
+            Underline = LineOf(cff.UnderlinePosition + (cff.UnderlineThickness / 2), cff.UnderlineThickness),
             ItalicAngle = cff.ItalicAngle,
             IsMonospaced = cff.IsMonospaced,
             BoundingBox = BoundingBox,

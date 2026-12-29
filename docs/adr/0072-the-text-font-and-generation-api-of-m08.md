@@ -64,6 +64,9 @@ settled before its slices, which run in parallel sessions, begin.
 A family is written `(PdfFontFamily)"Inter"`, and a language `(PdfLanguage)"fr-FR"` (decided on 2026-12-29): no member takes a string for
 them. Sizes and coordinates stay `double`.
 
+**A line of a face is one value** (decided on 2026-12-29): `PdfFontFace.Underline` and `Strikeout` are a `PdfFontLine?`, a `Position` and a
+`Thickness`, null where the face states none.
+
 **Text and color.**
 
 - `PdfTextStyle` is an immutable record with its builder. `PdfColor` is a closed record: `PdfGrayColor`, `PdfRgbColor` and

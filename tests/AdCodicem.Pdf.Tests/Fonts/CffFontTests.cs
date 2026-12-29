@@ -155,7 +155,7 @@ public class CffFontTests
 
         (face.PostScriptName, face.Family, face.UnitsPerEm, face.GlyphCount, face.ItalicAngle, face.Slope, face.IsMonospaced).Should()
             .Be(("Hand-Made", null, 2048, 4, -12.5, PdfFontSlope.Italic, true));
-        (face.UnderlinePosition, face.UnderlineThickness, face.BoundingBox).Should().Be((-100, 40, new PdfRectangle(-10, -20, 30, 40)));
+        (face.Underline, face.Strikeout, face.BoundingBox).Should().Be((new PdfFontLine(-100, 40), null, new PdfRectangle(-10, -20, 30, 40)));
         face.Coverage.Count.Should().Be(0);
         (program.Version, program.GlyphOf('A'), program.Glyphs).Should().Be((FontTag.Cff, 0, null));
         Enumerable.Range(-1, 6).Select(program.AdvanceOf).Should().Equal(0, 500, 607, 600, -1, 0);

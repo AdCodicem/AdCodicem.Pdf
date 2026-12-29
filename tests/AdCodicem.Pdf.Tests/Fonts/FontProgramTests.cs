@@ -23,7 +23,7 @@ public class FontProgramTests
         (face.Weight, face.Width, face.Slope).Should().Be((PdfFontWeight.Regular, PdfFontWidth.Normal, PdfFontSlope.Upright));
         (face.UnitsPerEm, face.GlyphCount).Should().Be((1000, 3317));
         (face.Ascender, face.Descender, face.LineGap, face.CapHeight, face.XHeight).Should().Be((1069, -293, 0, 714, 536));
-        (face.UnderlinePosition, face.UnderlineThickness, face.StrikeoutPosition, face.StrikeoutThickness).Should().Be((-100, 50, 322, 50));
+        (face.Underline, face.Strikeout).Should().Be((new PdfFontLine(-100, 50), new PdfFontLine(322, 50)));
         (face.ItalicAngle, face.IsMonospaced).Should().Be((0.0, false));
         face.BoundingBox.Should().Be(new PdfRectangle(-621, -389, 2800, 1067));
         face.Permissions.Should().Be(new PdfFontPermissions(PdfFontEmbedding.Installable, AllowsSubsetting: true, AllowsOutlines: true));
@@ -128,7 +128,7 @@ public class FontProgramTests
         var face = program.ReadFace();
 
         (face.Weight, face.Width, face.Family is null).Should().Be((PdfFontWeight.Regular, PdfFontWidth.Normal, tag == "name"));
-        (face.UnderlineThickness, face.CapHeight).Should().Be((tag == "post" ? 0 : 50, tag == "OS/2" ? null : 1400));
+        (face.Underline is null, face.Strikeout is null, face.CapHeight).Should().Be((tag == "post", tag == "OS/2", tag == "OS/2" ? null : 1400));
         diagnostics.Should().BeEmpty();
     }
 
@@ -198,7 +198,7 @@ public class FontProgramTests
 
         var (program, diagnostics) = Open(font);
 
-        program.ReadFace().UnderlinePosition.Should().Be(0);
+        program.ReadFace().Underline.Should().BeNull();
         program.AdvanceOf(99).Should().Be(599);
         diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.FontProgramChecksumMismatch);
     }
@@ -376,7 +376,22 @@ public class FontProgramTests
         // The first OS/2 tables of a Macintosh stop before the typographic line, and those of version 1 before the heights.
         var face = Open(Sound().With("OS/2", Os2()[..68]).ToArray()).Program.ReadFace();
 
-        (face.CapHeight, face.XHeight, face.Ascender, face.StrikeoutPosition).Should().Be((null, null, 1900, 512));
+        (face.CapHeight, face.XHeight, face.Ascender, face.Strikeout?.Position).Should().Be((null, null, 1900, 512));
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
+    [InlineData(-50, false)]
+    public void A_line_without_a_thickness_is_none(int thickness, bool stated)
+    {
+        var os2 = Os2();
+        System.Buffers.Binary.BinaryPrimitives.WriteInt16BigEndian(os2.AsSpan(26), (short)thickness);
+        var font = Sound().With("OS/2", os2).With("post", [.. Words(3, 0, 0, 0, 0xFF9C, (ushort)thickness, 0, 0), .. new byte[16]]).ToArray();
+
+        var face = Open(font).Program.ReadFace();
+
+        (face.Underline, face.Strikeout).Should().Be(stated ? (new PdfFontLine(-100, 1), new PdfFontLine(512, 1)) : (null, null));
     }
 
     [Fact]
@@ -384,7 +399,7 @@ public class FontProgramTests
     {
         var face = Open(Sound().ToArray()).Program.ReadFace();
 
-        (face.ItalicAngle, face.IsMonospaced, face.UnderlinePosition).Should().Be((-11.5, true, -100));
+        (face.ItalicAngle, face.IsMonospaced, face.Underline?.Position).Should().Be((-11.5, true, -100));
     }
 
     [Theory]
