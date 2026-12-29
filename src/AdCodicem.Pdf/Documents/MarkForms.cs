@@ -10,41 +10,50 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="grouped">Whether the objects that are no stream go in object streams.</param>
 internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool grouped)
 {
+    private static readonly PdfName Artifact = PdfName.Get("Artifact");
+    private static readonly PdfName Pagination = PdfName.Get("Pagination");
+
     private readonly PdfWriter _writer = writer;
     private readonly IPdfReferenceMap _map = map;
     private readonly bool _grouped = grouped;
     private readonly Dictionary<PdfOpacity, PdfReference> _opacities = [];
 
-    /// <summary>By the stamp itself, not by what it holds, which each page would compare: a selection may name thousands of pages.</summary>
-    private readonly Dictionary<MarkFonts, Dictionary<PdfStamp, StampLayout>> _stamps = [];
+    private readonly Dictionary<MarkFonts, Layouts> _layouts = [];
 
     /// <summary>Those that draw other files, by what one stamping brought, which is one stamp's in one registry's fonts: a stamp put on again may have brought another.</summary>
     private readonly Dictionary<PageEdit.BroughtForms, StampLayout> _brought = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Gives a stamp's layout, the form that shows what it says on every page written the first time.</summary>
-    public StampLayout LayoutOf(PdfStamp stamp, PageEdit.BroughtForms brought, MarkFonts fonts)
+    /// <summary>Gives a mark's layout, what it shows alike on every page written the first time.</summary>
+    /// <param name="mark">The mark.</param>
+    /// <param name="brought">What the pages of other documents and the images it draws became.</param>
+    /// <param name="fonts">The fonts it is drawn with.</param>
+    public IMarkLayout LayoutOf(PdfMark mark, PageEdit.BroughtForms brought, MarkFonts fonts)
     {
-        if (brought.Forms.Length > 0)
+        if (!_layouts.TryGetValue(fonts, out var layouts))
         {
-            if (!_brought.TryGetValue(brought, out var drawn))
-            {
-                _brought.Add(brought, drawn = new StampLayout(stamp, brought.Forms, fonts, this));
-            }
-
-            return drawn;
+            _layouts.Add(fonts, layouts = new Layouts());
         }
 
-        if (!_stamps.TryGetValue(fonts, out var layouts))
+        return mark switch
         {
-            _stamps.Add(fonts, layouts = new(ReferenceEqualityComparer.Instance));
-        }
+            PdfStamp stamp when brought.Forms.Length > 0 =>
+                _brought.TryGetValue(brought, out var laid) ? laid : _brought[brought] = new StampLayout(stamp, brought.Forms, fonts, this),
+            PdfStamp stamp => layouts.Stamps.TryGetValue(stamp, out var laid) ? laid : layouts.Stamps[stamp] = new StampLayout(stamp, [], fonts, this),
+            PdfHeaderFooter lines => layouts.HeaderFooters.TryGetValue(lines, out var laid) ? laid : layouts.HeaderFooters[lines] = new HeaderFooterLayout(lines, fonts, this),
+        };
+    }
 
-        if (!layouts.TryGetValue(stamp, out var layout))
+    /// <summary>Begins the artifact a mark is, in a state of its own, which hides as much as <paramref name="opacity"/> says.</summary>
+    public void Begin(PdfContentWriter content, PdfOpacity opacity)
+    {
+        var properties = new PdfDictionary(1);
+        properties.Set(PdfName.Type, Pagination);
+        _ = content.BeginMarkedContent(Artifact, properties).Save();
+
+        if (opacity != PdfOpacity.Opaque)
         {
-            layouts.Add(stamp, layout = new StampLayout(stamp, [], fonts, this));
+            _ = content.UseSharedGraphicsState(StateOf(opacity));
         }
-
-        return layout;
     }
 
     /// <summary>Gives the graphics state parameters that make what is drawn hide as much as <paramref name="opacity"/> says.</summary>
@@ -90,5 +99,16 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
         _writer.BeginStream(id, stream.Dictionary, data.Length, _map).Write(data.Span);
         _writer.EndStream();
         return new PdfFormReference(PdfObjectCopier.Own(id));
+    }
+
+    /// <summary>
+    /// The marks laid out with the same fonts, by the mark itself, not by what it holds, which each page would compare: a selection may
+    /// name thousands of pages. A table for each kind: no table is keyed by a record that others derive from.
+    /// </summary>
+    private sealed class Layouts
+    {
+        public Dictionary<PdfStamp, StampLayout> Stamps { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public Dictionary<PdfHeaderFooter, HeaderFooterLayout> HeaderFooters { get; } = new(ReferenceEqualityComparer.Instance);
     }
 }

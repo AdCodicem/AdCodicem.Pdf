@@ -266,8 +266,8 @@ internal sealed class PageEditWriter : IDisposable
         {
             switch (put)
             {
-                case PageEdit.PlacedMark { Mark: PdfStamp stamp } mark when stamp.Depth == depth:
-                    _forms.LayoutOf(stamp, mark.Forms, FontsOf(mark.Fonts)).Draw(page, _fields, new PdfContentWriter(_buffer, scope));
+                case PageEdit.PlacedMark { Mark: var drawn } mark when drawn.Depth == depth:
+                    _forms.LayoutOf(drawn, mark.Forms, FontsOf(mark.Fonts)).Draw(page, _fields, new PdfContentWriter(_buffer, scope));
                     break;
                 case PageEdit.PlacedDrawing drawing when drawing.Depth == depth:
                     MarkCanvas.Draw(drawing, page, FontsOf(drawing.Fonts), _buffer, scope);

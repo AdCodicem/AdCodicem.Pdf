@@ -4,8 +4,8 @@ using AdCodicem.Pdf.Diagnostics;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// Puts marks on the pages of an existing document, around what they show already, which it leaves as it is (ADR 74): a stamp, or what the
-/// caller draws.
+/// Puts marks on the pages of an existing document, around what they show already, which it leaves as it is (ADR 74): stamps, headers and
+/// footers, or what the caller draws.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -48,6 +48,24 @@ public interface IPdfStamper
     /// <exception cref="ObjectDisposedException">The document is closed, or that of a page the stamp draws.</exception>
     /// <remarks>Where it throws, no page was marked.</remarks>
     void Stamp(IPdfDocument document, PdfStamp stamp);
+
+    /// <summary>Puts a header, a footer or both on the pages they name.</summary>
+    /// <param name="document">The document, opened by the library's own reader.</param>
+    /// <param name="headerFooter">The header and the footer.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="headerFooter"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="document"/> is not one the library's reader opened, or the pages name a label or a bookmark the
+    /// document lacks.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The pages name one the document does not have.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A page is no object of its own, which a repair of the document's page tree makes it (<c>IPdfRepairer</c>); or it was given a mark
+    /// under the same identifier (<see cref="PdfMark.Id"/>) already; or the document is a revision's view, or is being read or saved.
+    /// </exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
+    /// <exception cref="ObjectDisposedException">The document is closed.</exception>
+    /// <remarks>Where it throws, no page was marked.</remarks>
+    void Stamp(IPdfDocument document, PdfHeaderFooter headerFooter);
 
     /// <summary>Draws on a page whatever the caller draws, over what it shows already or under it.</summary>
     /// <remarks>

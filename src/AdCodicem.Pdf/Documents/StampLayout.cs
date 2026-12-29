@@ -8,7 +8,7 @@ namespace AdCodicem.Pdf.Documents;
 /// the lines whose fields it fills, with the frame and the rules where these change how wide it is. A stamp that holds a page or an
 /// image as large as each page lets it (<see cref="PdfFittedStampSize"/>) is laid out for each, its drawings alone written once.
 /// </summary>
-internal sealed class StampLayout
+internal sealed class StampLayout : IMarkLayout
 {
     /// <summary>The room above a rule, and under it.</summary>
     private const double RuleSpacing = 3;
@@ -24,9 +24,6 @@ internal sealed class StampLayout
 
     /// <summary>How far the points that bend a curve into a quarter of a circle are, for a radius of 1.</summary>
     private const double Bend = 0.5522847498;
-
-    private static readonly PdfName Artifact = PdfName.Get("Artifact");
-    private static readonly PdfName Pagination = PdfName.Get("Pagination");
 
     private readonly PdfStamp _stamp;
     private readonly MarkFonts _fonts;
@@ -92,10 +89,7 @@ internal sealed class StampLayout
         }
     }
 
-    /// <summary>Draws the stamp on <paramref name="page"/>, as an artifact: what assistive technology passes over, and no part of what the document says.</summary>
-    /// <param name="page">The page, as the save leaves it.</param>
-    /// <param name="fields">What fills the fields.</param>
-    /// <param name="content">What writes the content put around the page's.</param>
+    /// <inheritdoc/>
     public void Draw(PdfPage page, MarkFields fields, PdfContentWriter content)
     {
         var laid = _isFitted ? _laid.FittedTo(page, _stamp.Angle) : _laid;
@@ -114,14 +108,7 @@ internal sealed class StampLayout
 
         // Taken as one object: drawn apart, what overlaps would show through.
         var whole = isFaded && _isSizedByPage ? Write(laid, canvas => DrawOn(canvas.On, canvas.Drawn, laid, texts)) : null;
-        var properties = new PdfDictionary(1);
-        properties.Set(PdfName.Type, Pagination);
-        _ = content.BeginMarkedContent(Artifact, properties).Save();
-
-        if (isFaded)
-        {
-            _ = content.UseSharedGraphicsState(_forms.StateOf(_stamp.Opacity));
-        }
+        _forms.Begin(content, _stamp.Opacity);
 
         MatrixOn(page, laid.Width + (2 * _border), laid.Height + (2 * _border)).ApplyTo(content);
 
@@ -185,7 +172,7 @@ internal sealed class StampLayout
     /// Gives the room a stamp <paramref name="offset"/> away from an edge, or from the middle, has in <paramref name="length"/>: all of
     /// it where the offset leaves none, or takes the stamp past the edge, as its caller asked.
     /// </summary>
-    private static double Room(double length, double offset, bool isAtEdge)
+    internal static double Room(double length, double offset, bool isAtEdge)
     {
         var room = length - (isAtEdge ? Math.Max(offset, 0) : 2 * Math.Abs(offset));
         return room > 0 ? room : length;
@@ -209,14 +196,9 @@ internal sealed class StampLayout
         var style = StyleOf(line);
         var height = style.Size * PdfTextBlockOptions.Default.LineSpacing;
 
-        if (MarkFields.Holds(line.Text))
-        {
-            return new Row(line, 0, height, IsFilled: true);
-        }
-
-        // Its braces are written twice.
-        var text = string.Concat(line.Text.ReadParts().Select(static part => ((StampTextLiteral)part).Text));
-        return new Row(line, _fonts.WidthOf(text, style), height, text);
+        return MarkFields.Constant(line.Text) is { } text
+            ? new Row(line, _fonts.WidthOf(text, style), height, text)
+            : new Row(line, 0, height, IsFilled: true);
     }
 
     private PdfTextStyle StyleOf(PdfStampLine line) => line.Style ?? _stamp.Style;

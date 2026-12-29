@@ -37,7 +37,7 @@ public sealed class PdfStampBuilder : PdfPlacedMarkBuilder<PdfStampBuilder>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="text"/> is blank, or has a field an exhibit stamp alone fills.</exception>
     /// <exception cref="ValueObjectException"><paramref name="text"/> has another field, or a brace alone.</exception>
-    public PdfStampBuilder Line(string text) => Add(new PdfStampLine(TextOf(text)));
+    public PdfStampBuilder Line(string text) => Add(new PdfStampLine(PdfStamp.TextOf(text)));
 
     /// <summary>Adds a line of text under what the stamp holds.</summary>
     /// <param name="text">What it says, with fields each page fills (<see cref="PdfStampText"/>): <c>Page {page} of {pages}</c>.</param>
@@ -48,7 +48,7 @@ public sealed class PdfStampBuilder : PdfPlacedMarkBuilder<PdfStampBuilder>
     /// <exception cref="ValueObjectException"><paramref name="text"/> has another field, or a brace alone.</exception>
     public PdfStampBuilder Line(string text, PdfTextStyle style)
     {
-        var read = TextOf(text);
+        var read = PdfStamp.TextOf(text);
         ArgumentNullException.ThrowIfNull(style);
         return Add(new PdfStampLine(read, style));
     }
@@ -213,14 +213,6 @@ public sealed class PdfStampBuilder : PdfPlacedMarkBuilder<PdfStampBuilder>
     public PdfStamp Build() => _elements.Exists(static element => element is not PdfStampRule)
         ? new PdfStamp(_elements) { Id = Id, Depth = Depth, Opacity = Opacity, Style = _style, Frame = _frame, Place = Place, Angle = _angle, Pages = _pages }
         : throw new InvalidOperationException("The stamp has nothing on it: give it a line of text, a drawing, a page or an image at least (Line, Drawing, Page, Image).");
-
-    private static PdfStampText TextOf(string text)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        var read = PdfStampText.Create(text);
-        PdfStamp.RefuseFieldsOfAPiece(read, nameof(text));
-        return read;
-    }
 
     private PdfStampBuilder Add(PdfStampElement element)
     {

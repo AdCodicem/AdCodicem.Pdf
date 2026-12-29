@@ -909,6 +909,7 @@ namespace AdCodicem.Pdf.Documents
         void Draw(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfPageIndex page, System.Action<AdCodicem.Pdf.Documents.IPdfCanvas> draw, AdCodicem.Pdf.Documents.PdfMarkDepth depth = 0);
         [System.Obsolete("A page is drawn at once: await the data before the call, then draw.", true)]
         void Draw(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfPageIndex page, System.Func<AdCodicem.Pdf.Documents.IPdfCanvas, System.Threading.Tasks.Task> draw, AdCodicem.Pdf.Documents.PdfMarkDepth depth = 0);
+        void Stamp(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfHeaderFooter headerFooter);
         void Stamp(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfStamp stamp);
     }
     public interface IPdfUnpackPlan : System.IDisposable
@@ -1752,6 +1753,53 @@ namespace AdCodicem.Pdf.Documents
         Across = 0,
         Down = 1,
     }
+    public sealed record PdfHeaderFooter : AdCodicem.Pdf.Documents.PdfMark, System.IEquatable<AdCodicem.Pdf.Documents.PdfHeaderFooter>
+    {
+        public PdfHeaderFooter(AdCodicem.Pdf.Documents.PdfHeaderFooterSlots header, AdCodicem.Pdf.Documents.PdfHeaderFooterSlots footer) { }
+        public double EdgeMargin { get; init; }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterSlots Footer { get; }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterSlots Header { get; }
+        public AdCodicem.Pdf.Documents.PdfPageSelection Pages { get; init; }
+        public double SideMargin { get; init; }
+        public bool SkipFirstPage { get; init; }
+        public AdCodicem.Pdf.Content.PdfTextStyle Style { get; init; }
+        public override int GetHashCode() { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Documents.PdfHeaderFooterBuilder CreateBuilder() { }
+    }
+    public sealed class PdfHeaderFooterBuilder : AdCodicem.Pdf.Documents.PdfMarkBuilder<AdCodicem.Pdf.Documents.PdfHeaderFooterBuilder>
+    {
+        public AdCodicem.Pdf.Documents.PdfHeaderFooter Build() { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterBuilder Footer(AdCodicem.Pdf.Documents.PdfHeaderFooterSlots slots) { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterBuilder Footer(System.Action<AdCodicem.Pdf.Documents.PdfHeaderFooterSlotsBuilder> configure) { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterBuilder Header(AdCodicem.Pdf.Documents.PdfHeaderFooterSlots slots) { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterBuilder Header(System.Action<AdCodicem.Pdf.Documents.PdfHeaderFooterSlotsBuilder> configure) { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterBuilder IncludeFirstPage() { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterBuilder KeepMargins(double fromSides, double fromEdges) { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterBuilder OnEveryPage() { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterBuilder OnPages([System.Runtime.CompilerServices.ParamCollection] AdCodicem.Pdf.Documents.PdfPageSelection pages) { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterBuilder SkipFirstPage() { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterBuilder StyledAs(AdCodicem.Pdf.Content.PdfTextStyle style) { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterBuilder StyledAs(System.Action<AdCodicem.Pdf.Content.PdfTextStyleBuilder> configure) { }
+    }
+    public sealed record PdfHeaderFooterSlots : System.IEquatable<AdCodicem.Pdf.Documents.PdfHeaderFooterSlots>
+    {
+        public PdfHeaderFooterSlots() { }
+        public AdCodicem.Pdf.Documents.PdfStampText? Center { get; init; }
+        public bool IsEmpty { get; }
+        public AdCodicem.Pdf.Documents.PdfStampText? Left { get; init; }
+        public AdCodicem.Pdf.Documents.PdfStampText? Right { get; init; }
+        public static AdCodicem.Pdf.Documents.PdfHeaderFooterSlots Empty { get; }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterSlotsBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Documents.PdfHeaderFooterSlotsBuilder CreateBuilder() { }
+    }
+    public sealed class PdfHeaderFooterSlotsBuilder
+    {
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterSlots Build() { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterSlotsBuilder Center(string text) { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterSlotsBuilder Left(string text) { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterSlotsBuilder Right(string text) { }
+    }
     public sealed record PdfHighStampSize : AdCodicem.Pdf.Documents.PdfStampSize, System.IEquatable<AdCodicem.Pdf.Documents.PdfHighStampSize>
     {
         public double Height { get; }
@@ -1944,6 +1992,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfLineFrameBuilder Unfilled() { }
     }
     [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
+            typeof(AdCodicem.Pdf.Documents.PdfHeaderFooter),
             typeof(AdCodicem.Pdf.Documents.PdfStamp)})]
     public abstract record PdfMark : System.IEquatable<AdCodicem.Pdf.Documents.PdfMark>
     {
@@ -5888,6 +5937,18 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfGridLayout.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfGridLayout.op_Equality(AdCodicem.Pdf.Documents.PdfGridLayout left, AdCodicem.Pdf.Documents.PdfGridLayout right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfGridLayout.op_Inequality(AdCodicem.Pdf.Documents.PdfGridLayout left, AdCodicem.Pdf.Documents.PdfGridLayout right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfHeaderFooter.Equals(AdCodicem.Pdf.Documents.PdfHeaderFooter other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfHeaderFooter.Equals(AdCodicem.Pdf.Documents.PdfMark other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfHeaderFooter.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfHeaderFooter.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfHeaderFooter.op_Equality(AdCodicem.Pdf.Documents.PdfHeaderFooter left, AdCodicem.Pdf.Documents.PdfHeaderFooter right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfHeaderFooter.op_Inequality(AdCodicem.Pdf.Documents.PdfHeaderFooter left, AdCodicem.Pdf.Documents.PdfHeaderFooter right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfHeaderFooterSlots.Equals(AdCodicem.Pdf.Documents.PdfHeaderFooterSlots other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfHeaderFooterSlots.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfHeaderFooterSlots.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfHeaderFooterSlots.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfHeaderFooterSlots.op_Equality(AdCodicem.Pdf.Documents.PdfHeaderFooterSlots left, AdCodicem.Pdf.Documents.PdfHeaderFooterSlots right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfHeaderFooterSlots.op_Inequality(AdCodicem.Pdf.Documents.PdfHeaderFooterSlots left, AdCodicem.Pdf.Documents.PdfHeaderFooterSlots right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfHighStampSize.Equals(AdCodicem.Pdf.Documents.PdfHighStampSize other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfHighStampSize.Equals(AdCodicem.Pdf.Documents.PdfStampSize other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfHighStampSize.Equals(System.Object obj) : System.Boolean

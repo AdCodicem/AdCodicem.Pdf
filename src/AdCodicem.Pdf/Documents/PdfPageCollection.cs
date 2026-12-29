@@ -160,9 +160,9 @@ public sealed class PdfPageCollection : IPdfPageCollection
         Settle();
     }
 
-    /// <summary>Puts what <paramref name="bring"/> gives on the pages <paramref name="pages"/> names, which gives what is put on a page after what was put on it before.</summary>
+    /// <summary>Puts what <paramref name="bring"/> gives on the pages <paramref name="pages"/> names, which gives what is put on a page after what was put on it before; not on its first page with <paramref name="skipFirst"/>.</summary>
     /// <remarks>Everything that refuses it comes before the first page is marked; <paramref name="bring"/> is called once the pages are known to take it.</remarks>
-    internal void Mark(PdfPageSelection pages, Func<ReadOnlyMemory<int>, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks>> bring)
+    internal void Mark(PdfPageSelection pages, Func<ReadOnlyMemory<int>, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks>> bring, bool skipFirst = false)
     {
         _document.ThrowIfDisposed();
 
@@ -174,6 +174,12 @@ public sealed class PdfPageCollection : IPdfPageCollection
         // Before the pages are read, as every edit of them: each marked is written back whole.
         _document.SettleIndex();
         var indexes = pages.Resolve(_document, "The mark", "document", out _);
+
+        if (skipFirst)
+        {
+            indexes = Array.FindAll(indexes, static index => index != 0);
+        }
+
         var list = List();
         var numbers = new int[indexes.Length];
         var catalog = (_document.Trailer.GetRaw(PdfName.Root) as PdfReference)?.Id.Number;
