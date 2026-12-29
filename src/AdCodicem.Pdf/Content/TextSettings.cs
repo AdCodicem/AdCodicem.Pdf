@@ -7,7 +7,7 @@ namespace AdCodicem.Pdf.Content;
 internal static class TextSettings
 {
     /// <summary>What an outline, and the edge of a box, is wide: this part of the size.</summary>
-    private const double OutlineRatio = 1 / 30d;
+    internal const double OutlineRatio = 1 / 30d;
 
     /// <summary>Sets the color, the font and the text state of <paramref name="style"/>.</summary>
     /// <param name="content">The content.</param>

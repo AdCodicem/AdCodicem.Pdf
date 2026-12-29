@@ -21,7 +21,8 @@ They make small files, and cost three things:
   break and align as they were laid, since the library writes the widths Adobe published for these fonts, but the letters are the
   reader's.
 - **They have few characters**, those of Western European languages, in the encoding Windows gave them. A Polish or a Greek name is
-  out of their reach.
+  out of their reach. The library draws those
+  characters with a font registered that has them, its own where you gave none, and embeds it.
 - **Archiving and accessibility forbid them.** PDF/A and PDF/UA ask that every font be embedded, and PDF 2.0 deprecates those that are
   not, which the library reports as
   [`text.standard-font-not-embedded`](../reference/diagnostics.md#codes-a-generated-document-reports).
@@ -36,8 +37,8 @@ does. The fonts are those the application gives an [`IPdfFontRegistry`](../refer
 no other: a registry that read the machine's would draw one document on a desktop and another in a container.
 [Register fonts](../guides/registering-fonts.md) builds one.
 
-The registry says which font draws what, and how wide a text is. Drawing with it is not built yet: a page refuses a text whose style names
-a family, rather than draw it in a font nobody chose.
+The registry says which font draws what, and how wide a text is. A generator given one embeds the fonts it draws with, each cut down to the
+glyphs shown.
 
 ### The nearest face
 
@@ -45,7 +46,8 @@ A family is a set of faces, and a style asks for one that may not be there. The 
 the slope, then the weight. A text asked in 600 where the family has 400 and 700 is drawn in 700.
 
 Where only an upright regular face is left for a bold or an italic, the style says whether its letters may be thickened or slanted, with
-`SynthesizeStyles`. A face so made is a poor one, and is no substitute for the real.
+`SynthesizeStyles`. A face so made is a poor one, and is no substitute for the real: the document reports each
+([`text.style-synthesized`](../reference/diagnostics.md#codes-a-generated-document-reports)).
 
 ### The fonts the library carries
 
@@ -62,12 +64,14 @@ Unlike the standard fonts of the same names, these are embedded: the page looks 
 Few fonts have every character, so the choice is made for each one, as a reader sees it: a letter with its accents, or an emoji with its
 modifiers, comes from one font whole. A letter and its accents written apart, as macOS writes the names of files, are the one character
 they make where the font has it. The style's families are asked first, then those the options name for the character's script,
-then every font registered, in order.
+then every font registered, in order. Where none has a letter with its accents whole, the first that has them apart draws them so, each
+accent where the font puts it, or over the middle of the letter where that would be beside it.
 
 A space, a digit or a comma belongs to every script. It stays in the font of the last letter before it where that has it, so that a
 sentence in Greek does not change font at each word. A check mark taken from a font of signs takes nothing after it along.
 
-A character no font has is drawn as the box that the first of the style's fonts has for that. A font of symbols, whose letters are signs, is never fallen back
+A character no font has is drawn as the box that the first of the style's fonts has for that, or as one the library draws where that
+font has none, or where the document is meant for a standard that forbids its use. A font of symbols, whose letters are signs, is never fallen back
 on for a letter: only a style that names it gets them.
 
 ### What a font allows

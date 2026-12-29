@@ -38,8 +38,7 @@ internal abstract class GeneratedCanvas(GeneratedDocument document, string name,
         PdfContentWriter.CheckNumber(x, nameof(x));
         PdfContentWriter.CheckNumber(y, nameof(y));
         ThrowIfFinished();
-        var layout = _document.Text;
-        layout.Begin(text.AsMemory(), _document.FontOf(style.Font), style);
+        var layout = _document.TextOf(text.AsMemory(), style);
         layout.AddLine();
         Draw(layout, x, y, 0, 0, PdfTextAlignment.Left);
     }
@@ -67,9 +66,7 @@ internal abstract class GeneratedCanvas(GeneratedDocument document, string name,
 
         ThrowIfFinished();
         block ??= PdfTextBlockOptions.Default;
-        var font = _document.FontOf(style.Font);
-        var layout = _document.Text;
-        layout.Begin(text, font, style);
+        var layout = _document.TextOf(text, style);
         var step = style.Size * block.LineSpacing;
 
         // A height the caller computed as so many lines holds them, whatever its last digits.
@@ -79,8 +76,7 @@ internal abstract class GeneratedCanvas(GeneratedDocument document, string name,
         }
 
         // The letters stand in the middle of their line's height, from their highest to their lowest.
-        var shape = font.Metrics.Shape;
-        var baseline = ((step - ((shape.Ascender - shape.Descender) * style.Size / 1000)) / 2) + (shape.Ascender * style.Size / 1000);
+        var baseline = ((step - ((layout.Ascender - layout.Descender) * style.Size / 1000)) / 2) + (layout.Ascender * style.Size / 1000);
         Draw(layout, rectangle.Left, rectangle.Top - baseline, step, rectangle.Width, block.Alignment);
         return new PdfTextFit(layout.LineCount * step, text[layout.Position..]);
     }
@@ -138,8 +134,9 @@ internal abstract class GeneratedCanvas(GeneratedDocument document, string name,
 
         // What refuses the text comes before the font is named: a font the document names is one it shows a glyph of.
         layout.RefuseOutOfReach(x, y, step, width);
+        layout.Prepare(_document);
         Writer.Save();
-        layout.Draw(Writer, _document.ReferenceTo(layout.Font), x, y, step, width, alignment, _inherits || _shared);
+        layout.Draw(Writer, _document, x, y, step, width, alignment, _inherits || _shared);
         Writer.Restore();
     }
 

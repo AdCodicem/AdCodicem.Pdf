@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Unicode;
 
 namespace AdCodicem.Pdf.Content;
 
@@ -15,14 +16,19 @@ internal sealed class MissingCharacters
     /// <summary>Gets how many code points there are.</summary>
     public int Count => _counts.Count;
 
-    /// <summary>Counts the code points of <paramref name="characters"/>; half of a pair, alone, counts as itself.</summary>
+    /// <summary>Counts the code points of <paramref name="characters"/>; half of a pair, alone, counts as itself, and one that shows nothing is not missed.</summary>
     public void Add(ReadOnlySpan<char> characters)
     {
         while (!characters.IsEmpty)
         {
             var valid = Rune.DecodeFromUtf16(characters, out var rune, out var length) == System.Buffers.OperationStatus.Done;
             var codePoint = valid ? rune.Value : characters[0];
-            _counts[codePoint] = _counts.GetValueOrDefault(codePoint) + 1;
+
+            if (!UnicodeText.IsIgnorable(codePoint))
+            {
+                _counts[codePoint] = _counts.GetValueOrDefault(codePoint) + 1;
+            }
+
             characters = characters[length..];
         }
     }

@@ -29,8 +29,34 @@ var report = document.Finish();
 Coordinates are in points, seventy-two to an inch, from the page's bottom left corner, upward. A document that is not finished is
 none: discard what the stream was given if an exception comes before `Finish` returns.
 
-For now a text is drawn with one of the 14 fonts every PDF reader has, which the document names and does not embed.
-[Fonts](../concepts/fonts.md) says what that costs. A style that names a family instead throws `NotSupportedException`.
+This text is drawn with two of the 14 fonts every PDF reader has, which the document names and does not embed.
+[Fonts](../concepts/fonts.md) says what that costs.
+
+## Draw with your own fonts
+
+[Register the fonts](registering-fonts.md), give the registry to the generator, and name a family in the style:
+
+```csharp
+var fonts = new PdfFontRegistry(options => options.AddFolder("fonts").UseForSansSerif((PdfFontFamily)"Inter"));
+var generator = new PdfGenerator(options => options.InLanguage("en"), fonts);
+var body = PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)"Inter", PdfFontFamily.SansSerif).OfSize(11).Build();
+```
+
+Each font drawn with is embedded, with the glyphs the document shows and no more. A character the style's families lack is drawn in another
+font registered, and so is one a standard font lacks; `Finish` reports it under `text.fallback-used`. A generator given no registry has
+Liberation Sans alone, which the library carries.
+
+A text is drawn a glyph a character, in the order it is written. That suits Latin, Greek, Cyrillic, Chinese, Japanese and Korean, though lines
+break at spaces alone: a block of Chinese or Japanese, which has none, breaks wherever its width ends, before a full stop too. Arabic,
+Hebrew, the scripts of India and Thai need a shaper: `Finish` reports `text.shaping-required` for them. Shape them yourself, and give
+`DrawGlyphs` the glyphs:
+
+```csharp
+var run = new PdfGlyphRun(face, "ﬁn", new PdfGlyph(Id: 1284, Cluster: 0, Advance: 602), new PdfGlyph(Id: 81, Cluster: 1, Advance: 618));
+page.DrawGlyphs(run, 72, 700, body);
+```
+
+The face is one of the registry's, and `Cluster` is where in the text the glyph's characters start.
 
 ## Lay a text over several pages
 
@@ -107,7 +133,7 @@ await document.FinishAsync(cancellationToken: cancellationToken);
 
 ## Decide what becomes of a missing character
 
-A character the font lacks is drawn as a box, and `Finish` reports it under
+A character neither the font nor one registered has is drawn as a box, and `Finish` reports it under
 [`text.code-point-not-covered`](../reference/diagnostics.md#codes-a-generated-document-reports), with the code points and how many
 times each was drawn:
 

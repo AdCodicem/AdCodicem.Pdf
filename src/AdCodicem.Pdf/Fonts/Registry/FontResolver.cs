@@ -11,9 +11,12 @@ internal sealed class FontResolver
     /// <summary>How many characters <see cref="_found"/> holds at most: more than a text of any writing has.</summary>
     private const int MostFound = 8192;
 
+    /// <summary>How far a sign that opens a text looks for the letters it goes with: some lines, past which nothing ties them.</summary>
+    private const int MostAhead = 256;
+
     private readonly FontSet _fonts;
     private readonly PdfTextStyle _style;
-    private readonly string _text;
+    private ReadOnlyMemory<char> _text;
 
     /// <summary>The faces of the style's families, nearest to it, in order.</summary>
     private readonly List<RegisteredFont> _asked;
@@ -29,6 +32,10 @@ internal sealed class FontResolver
 
     private int _position;
     private RegisteredFont? _current;
+
+    /// <summary>The script of the cluster read last, or -1, and whether its face is one the style does not ask for.</summary>
+    private int _clusterScript;
+    private bool _isFallback;
 
     /// <summary>
     /// The face of the last character that has a script to itself, and whether it is one of the style's families: a font of symbols is not
@@ -49,17 +56,39 @@ internal sealed class FontResolver
     private int? _composedCount;
 
     /// <param name="fonts">The faces, one at least.</param>
-    /// <param name="text">The text.</param>
     /// <param name="families">The style's families.</param>
     /// <param name="style">The style.</param>
-    public FontResolver(FontSet fonts, string text, PdfFamilyTextFont families, PdfTextStyle style)
+    public FontResolver(FontSet fonts, PdfFamilyTextFont families, PdfTextStyle style)
     {
-        (_fonts, _text, _style) = (fonts, text, style);
+        (_fonts, _style) = (fonts, style);
         _asked = Match(families.Families);
     }
 
+    /// <summary>Starts a text: nothing is kept of the one before but what its characters were found in.</summary>
+    public void Begin(ReadOnlyMemory<char> text)
+    {
+        _text = text;
+        _position = 0;
+        (_current, _written, _ahead) = (null, null, null);
+        (_script, _aheadScript, _aheadAt) = (UnicodeScript.Unknown, UnicodeScript.Unknown, -1);
+    }
+
     /// <summary>Gets the face whose box shows a character that no face has: the first the style asks for, or the first of all.</summary>
-    private RegisteredFont Primary => _asked.Count > 0 ? _asked[0] : _fonts.Fonts[0];
+    public RegisteredFont Primary => _asked.Count > 0 ? _asked[0] : _fonts.Fonts[0];
+
+    /// <summary>Determines whether a face the style asks for has a character.</summary>
+    public bool AsksForOneWith(int codePoint)
+    {
+        foreach (var font in _asked)
+        {
+            if (font.Face.Coverage.Covers(codePoint))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Gives the next cluster of the text; false once it is over.</summary>
     public bool TryRead(out FontCluster cluster)
@@ -75,8 +104,9 @@ internal sealed class FontResolver
             // What shows nothing goes with what comes before it, and with what comes after where the text opens with it.
             if (kind != FontClusterKind.Nothing || _current is not null)
             {
-                kind = kind == FontClusterKind.Nothing ? kind : Choose(kind, _text.AsSpan(at, length));
-                cluster = new FontCluster(start, _position - start, kind == FontClusterKind.Missing ? Primary : _current!, kind);
+                (_clusterScript, _isFallback) = (-1, false);
+                kind = kind == FontClusterKind.Nothing ? kind : Choose(kind, _text.Span.Slice(at, length));
+                cluster = new FontCluster(start, _position - start, kind == FontClusterKind.Missing ? Primary : _current!, kind, _clusterScript, _isFallback);
                 return true;
             }
         }
@@ -89,7 +119,7 @@ internal sealed class FontResolver
     /// <summary>Gives how many characters the next cluster is, and what it is before a face is chosen for it.</summary>
     private FontClusterKind Next(out int length)
     {
-        var text = _text.AsSpan(_position);
+        var text = _text.Span[_position..];
         var character = text[0];
 
         if (UnicodeText.IsLineBreak(character) || character == '\t')
@@ -130,6 +160,10 @@ internal sealed class FontResolver
         var (font, isAsked) = script >= 0 ? FindWritten(script, drawn) : FindShared(shared, drawn);
         _current = font ?? Primary;
 
+        // A character that stays with the writing before or after it is no fallback where a font asked for has it.
+        _clusterScript = script;
+        _isFallback = font is not null && !isAsked && !_asked.Contains(font) && (script >= 0 || Find(_asked, drawn, isAsked: true) is null);
+
         if (script >= 0)
         {
             _script = script;
@@ -141,7 +175,7 @@ internal sealed class FontResolver
 
     /// <summary>Finds a face for a cluster of a script.</summary>
     private (RegisteredFont? Font, bool IsAsked) FindWritten(int script, ReadOnlySpan<char> cluster) =>
-        Find(_asked, cluster, isAsked: true) is { } asked ? (asked, true) : (Find(OfScript(script), cluster) ?? FindAnywhere(cluster), false);
+        Find(_asked, cluster, isAsked: true) is { } asked ? (asked, true) : (Find(OfScript(script), cluster) ?? FindAnywhere(cluster, script), false);
 
     /// <summary>Finds a face for a cluster of no script: it stays with the writing before it, and else goes with the one after it.</summary>
     private (RegisteredFont? Font, bool IsAsked) FindShared(ReadOnlySpan<byte> shared, ReadOnlySpan<char> cluster)
@@ -184,10 +218,13 @@ internal sealed class FontResolver
             }
         }
 
-        return (FindAnywhere(cluster), false);
+        return (FindAnywhere(cluster, UnicodeScript.Common), false);
     }
 
-    /// <summary>Finds the face of the next character that has a script to itself, once for all that is before it, so that a text is read twice at most.</summary>
+    /// <summary>
+    /// Finds the face of the next character that has a script to itself, once for all that is before it, and not past
+    /// <see cref="MostAhead"/> characters, so that a text is read twice at most however many times what is left of it is drawn on.
+    /// </summary>
     private void LookAhead()
     {
         if (_aheadAt >= _position)
@@ -195,17 +232,20 @@ internal sealed class FontResolver
             return;
         }
 
-        (_ahead, _aheadScript, _aheadAt) = (null, UnicodeScript.Unknown, int.MaxValue);
+        var end = Math.Min(_text.Length, _position + MostAhead);
+        (_ahead, _aheadScript, _aheadAt) = (null, UnicodeScript.Unknown, end);
 
-        for (var at = _position; at < _text.Length;)
+        var text = _text.Span;
+
+        for (var at = _position; at < end;)
         {
-            var codePoint = UnicodeText.CodePointAt(_text, at, out var length);
+            var codePoint = UnicodeText.CodePointAt(text, at, out var length);
             var script = UnicodeScript.Of(codePoint);
 
             if (IsWritten(script))
             {
                 _composedCount = null;
-                var (font, isAsked) = FindWritten(script, _text.AsSpan(at, StringInfo.GetNextTextElementLength(_text.AsSpan(at))));
+                var (font, isAsked) = FindWritten(script, text.Slice(at, StringInfo.GetNextTextElementLength(text[at..])));
                 (_ahead, _aheadScript, _aheadAt) = (font is null ? null : (font, isAsked), script, at);
 
                 // The cluster that looked ahead goes on.
@@ -217,18 +257,18 @@ internal sealed class FontResolver
         }
     }
 
-    private RegisteredFont? FindAnywhere(ReadOnlySpan<char> cluster)
+    private RegisteredFont? FindAnywhere(ReadOnlySpan<char> cluster, int script)
     {
         var codePoint = UnicodeText.CodePointAt(cluster, 0, out var length);
 
         if (length < cluster.Length)
         {
-            return Find(Others, cluster);
+            return Find(Others, cluster) ?? FindApart(cluster, script);
         }
 
         if (!_found.TryGetValue(codePoint, out var font))
         {
-            font = Find(Others, cluster);
+            font = Find(Others, cluster) ?? FindApart(cluster, script);
 
             if (_found.Count < MostFound)
             {
@@ -237,6 +277,31 @@ internal sealed class FontResolver
         }
 
         return font;
+    }
+
+    /// <summary>Finds a face that has a letter and its accents apart, where none has them whole: drawn without shaping, they show better so than as a box.</summary>
+    private RegisteredFont? FindApart(ReadOnlySpan<char> cluster, int script)
+    {
+        Span<int> parts = stackalloc int[UnicodeComposition.Room];
+
+        // A single character that is made of no others is asked of no face again.
+        if (cluster.Length == 1 && UnicodeComposition.IsWhole(cluster[0]))
+        {
+            return null;
+        }
+
+        foreach (var fonts in (ReadOnlySpan<List<RegisteredFont>>)[_asked, OfScript(script), Others])
+        {
+            foreach (var font in fonts)
+            {
+                if ((ReferenceEquals(fonts, _asked) || !font.Face.IsSymbolic) && UnicodeComposition.TakeApart(cluster, font.Face.Coverage, parts) > 0)
+                {
+                    return font;
+                }
+            }
+        }
+
+        return null;
     }
 
     private RegisteredFont? Find(List<RegisteredFont> fonts, ReadOnlySpan<char> cluster, bool isAsked = false)

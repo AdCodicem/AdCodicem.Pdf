@@ -7,6 +7,7 @@ using AdCodicem.Pdf.Fonts.Embedding;
 using AdCodicem.Pdf.Fonts.Standard;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.Unicode;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -21,6 +22,9 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
     private readonly GrowingPageTree _tree;
     private readonly Dictionary<PdfStandardFont, StandardFontResource> _fonts = [];
     private readonly List<EmbeddedFace> _faces = [];
+    private StandardText _standardText = new();
+    private FaceText _faceText = new();
+    private readonly bool[] _unshaped = new bool[UnicodeScript.Count];
     private readonly IFontProgramSource? _programs;
     private readonly PdfDiagnostics _diagnostics = new();
 
@@ -54,11 +58,8 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
         Finished,
     }
 
-    /// <summary>Gets how the text of its pages is laid: one, since one page is drawn at a time.</summary>
-    public SimpleText Text { get; } = new();
-
     /// <summary>Gets how its runs of glyphs are drawn.</summary>
-    public GlyphRunText Glyphs { get; } = new();
+    public GlyphRunText Glyphs { get; private set; } = new();
 
     /// <summary>Gets a value indicating whether a character no font has is refused rather than drawn as a box.</summary>
     public bool RefusesMissingCharacters => _options.MissingCharacters == PdfMissingCharacterPolicy.Refuse;
@@ -174,15 +175,28 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
         }
     }
 
-    /// <summary>Gives the document's resource of <paramref name="font"/>, written when the document finishes.</summary>
-    /// <exception cref="NotSupportedException">The font is one of a family, which only a registered font has.</exception>
-    public StandardFontResource FontOf(PdfTextFont font)
+    /// <summary>Starts to lay a text; one is laid at a time, since it is drawn in the call that lays it.</summary>
+    /// <exception cref="InvalidOperationException">The style asks for a family, and no font is registered.</exception>
+    public SimpleText TextOf(ReadOnlyMemory<char> text, PdfTextStyle style)
     {
-        if (font is not PdfStandardTextFont { Font: var standard })
+        if (style.Font is PdfStandardTextFont standard)
         {
-            throw new NotSupportedException($"The style names the font family {font}, and this version draws with the 14 standard fonts alone: PdfTextStyleBuilder.UseStandardFont names one.");
+            _standardText.Begin(text, FontOf(standard.Font), _programs as PdfFontRegistry, style);
+            return _standardText;
         }
 
+        _faceText.Begin(text, Fonts, (PdfFamilyTextFont)style.Font, style, drawsBoxes: _options.Target is not ConformanceTarget.None and not ConformanceTarget.PdfA1b);
+        return _faceText;
+    }
+
+    /// <summary>Records that a text of <paramref name="script"/> was drawn as it is written, without what shapes it.</summary>
+    public void ReportUnshaped(int script) => _unshaped[script] = true;
+
+    private PdfFontRegistry Fonts => _programs as PdfFontRegistry
+        ?? throw new InvalidOperationException("The document was given no fonts to draw a family with.");
+
+    private StandardFontResource FontOf(PdfStandardFont standard)
+    {
         if (!_fonts.TryGetValue(standard, out var resource))
         {
             _fonts.Add(standard, resource = new StandardFontResource(StandardFontMetrics.Find(standard.Value)!));
@@ -395,6 +409,16 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
             WriteFace(face);
         }
 
+        for (var script = 0; script < _unshaped.Length; script++)
+        {
+            if (_unshaped[script])
+            {
+                _diagnostics.Warn(
+                    PdfDiagnosticCode.TextShapingRequired,
+                    $"The document has text of the script {UnicodeScript.CodeOf(script)}, drawn a glyph a character in the order it is written, which does not write it right: DrawGlyphs draws glyphs already shaped.");
+            }
+        }
+
         var catalog = new PdfDictionary(3);
         catalog.Set(PdfName.Type, PdfName.Catalog);
         catalog.Set(PdfName.Pages, Own(_tree.Finish()));
@@ -437,8 +461,25 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
         {
             _diagnostics.Warn(
                 PdfDiagnosticCode.TextCodePointNotCovered,
-                $"The font {name} has no glyph for {face.Missing}: the one it has for a missing character is drawn in place of each.");
+                $"The font {name} has no glyph for {face.Missing}: a box, or the glyph the font has for one, is drawn in place of each.");
         }
+
+        if (face.Fallback.Count > 0)
+        {
+            Inform(PdfDiagnosticCode.TextFallbackUsed, $"The font {name} draws {face.Fallback}, which no font the style asks for has.");
+        }
+
+        if (face.IsThickened)
+        {
+            Inform(PdfDiagnosticCode.TextStyleSynthesized, $"The font {name} is drawn bolder than it is, for a style that asks for a bold it is not.");
+        }
+
+        if (face.IsLeaned)
+        {
+            Inform(PdfDiagnosticCode.TextStyleSynthesized, $"The font {name} is drawn slanted, for a style that asks for an italic or an oblique it is not.");
+        }
+
+        void Inform(PdfDiagnosticCode code, string message) => _diagnostics.Add(PdfDiagnosticSeverity.Information, code, message);
     }
 
     /// <summary>Gives the name a report has for a face, its start where a font makes it long.</summary>
@@ -474,8 +515,9 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
             face.Dispose();
         }
 
-        // A caller may keep a document long after its end: its fonts are not kept with it.
+        // A caller may keep a document long after its end: its fonts are not kept with it, nor its last text.
         _faces.Clear();
+        (_standardText, _faceText, Glyphs) = (new StandardText(), new FaceText(), new GlyphRunText());
     }
 
     /// <summary>Refuses a call the document takes no more.</summary>

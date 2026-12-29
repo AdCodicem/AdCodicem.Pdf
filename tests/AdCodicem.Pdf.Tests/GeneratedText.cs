@@ -13,10 +13,10 @@ internal static class GeneratedText
     public static readonly PdfTextStyle Helvetica = PdfTextStyle.CreateBuilder().UseStandardFont(PdfStandardFont.Helvetica).OfSize(10).Build();
 
     /// <summary>Generates a document, uncompressed unless the options say otherwise, whose pages <paramref name="draw"/> draws.</summary>
-    public static (byte[] File, PdfOperationReport Report) Generate(Action<IPdfDocumentWriter> draw, PdfGenerationOptions? options = null)
+    public static (byte[] File, PdfOperationReport Report) Generate(Action<IPdfDocumentWriter> draw, PdfGenerationOptions? options = null, IPdfFontRegistry? fonts = null)
     {
         using var output = new MemoryStream();
-        var document = new PdfGenerator(options ?? new PdfGenerationOptions { Compress = false }).Begin(output);
+        var document = new PdfGenerator(options ?? new PdfGenerationOptions { Compress = false }, fonts).Begin(output);
         draw(document);
         var report = document.Finish(cancellationToken: TestContext.Current.CancellationToken);
         return (output.ToArray(), report);

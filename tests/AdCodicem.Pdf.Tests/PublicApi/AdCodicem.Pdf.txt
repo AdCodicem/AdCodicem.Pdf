@@ -81,8 +81,8 @@ namespace AdCodicem.Pdf.Documents
     public sealed class PdfGenerator : AdCodicem.Pdf.Documents.IPdfGenerator
     {
         [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
-        public PdfGenerator(AdCodicem.Pdf.Documents.PdfGenerationOptions? options = null) { }
-        public PdfGenerator(System.Action<AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder> configure) { }
+        public PdfGenerator(AdCodicem.Pdf.Documents.PdfGenerationOptions? options = null, AdCodicem.Pdf.Fonts.IPdfFontRegistry? fonts = null) { }
+        public PdfGenerator(System.Action<AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder> configure, AdCodicem.Pdf.Fonts.IPdfFontRegistry? fonts = null) { }
         public AdCodicem.Pdf.Documents.PdfGenerationOptions Options { get; }
         public AdCodicem.Pdf.Documents.IPdfDocumentWriter Begin(System.IO.Stream output) { }
     }

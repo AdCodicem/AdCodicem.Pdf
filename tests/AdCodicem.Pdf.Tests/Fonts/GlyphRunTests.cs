@@ -157,7 +157,7 @@ public class GlyphRunTests
 
         FluentActions.Invoking(() => Generate(run, Ten, new PdfGenerationOptions())).Should().Throw<ArgumentException>();
         FluentActions.Invoking(() => new PdfGenerator().Begin(new MemoryStream()).AddPage(PdfPageSize.A4).DrawGlyphs(run, 0, 0, Ten))
-            .Should().Throw<ArgumentException>().WithMessage("*not one of the fonts*");
+            .Should().Throw<ArgumentException>().WithMessage("*not one of the registry's*");
     }
 
     [Fact]
@@ -263,6 +263,29 @@ public class GlyphRunTests
     [Fact]
     public void A_language_goes_around_the_run() =>
         Draw(Noto.Run("A"), Ten.ToBuilder().InLanguage("fr").Build()).Lines.Should().ContainInOrder("/Span <</Lang (fr)>> BDC", "BT", "ET", "EMC");
+
+    [Fact]
+    public void Glyphs_left_by_a_text_refused_halfway_are_not_drawn_with_the_next()
+    {
+        using var output = new MemoryStream();
+        var document = new GeneratedDocument(output, new PdfGenerationOptions { Compress = false }, Noto);
+        var content = document.AddPage(PdfPageSize.A4).Content;
+        var face = document.FaceOf(Noto.Face);
+        var run = Noto.Run("AB");
+        content.BeginText().SetFont(document.ReferenceTo(face.Font), 10);
+
+        // The second is moved, which has the first held apart.
+        document.Glyphs.Begin(content, face, Ten, 1);
+        document.Glyphs.Add("A", run.Glyphs[..1], isSpace: false);
+        document.Glyphs.Add("B", [run.Glyphs[1] with { OffsetX = 50 }], isSpace: false);
+        document.Glyphs.Begin(content, face, Ten, 1);
+        document.Glyphs.Add("B", run.Glyphs[1..], isSpace: false);
+        document.Glyphs.End();
+        content.EndText();
+        _ = document.Finish(cancellationToken: TestContext.Current.CancellationToken);
+
+        Encoding.Latin1.GetString(output.ToArray()).Should().Contain("[(\0\u0002)] TJ").And.NotContain("[(\0\u0001");
+    }
 
     [Fact]
     public void A_page_and_a_form_draw_a_run_alike_with_the_same_font()

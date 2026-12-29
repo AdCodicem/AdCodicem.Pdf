@@ -1220,6 +1220,28 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode TextCodePointNotCovered = Known(PdfDiagnosticCodes.TextCodePointNotCovered);
 
     /// <summary>
+    /// Characters were drawn with a font registered that the style does not ask for, since none it asks for, a standard one included, has them. The message names
+    /// the font and lists their code points as <see cref="TextCodePointNotCovered"/> does. Information, once for each such font of the document.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode TextFallbackUsed = Known(PdfDiagnosticCodes.TextFallbackUsed);
+
+    /// <summary>
+    /// A text has a script whose letters join, change or move with their neighbors, or that is read from right to left, and was drawn a
+    /// glyph a character in the order it is written: it does not read as it should. The message has the script's code. Warning, once for
+    /// each script of the document; a text drawn as glyphs already shaped is not looked at.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode TextShapingRequired = Known(PdfDiagnosticCodes.TextShapingRequired);
+
+    /// <summary>
+    /// A bold or an oblique was imitated: of the fonts registered, the one nearest to what a style asks for that has the characters is
+    /// neither, and its letters are drawn thicker, or slanted. Information, once for each font and each of the two.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode TextStyleSynthesized = Known(PdfDiagnosticCodes.TextStyleSynthesized);
+
+    /// <summary>
     /// A document was drawn with one of the 14 standard fonts, which is not embedded: its letters are those of the reader's own font.
     /// Warning in PDF 2.0, which deprecates it, once for each such font; not reported in PDF 1.7.
     /// </summary>

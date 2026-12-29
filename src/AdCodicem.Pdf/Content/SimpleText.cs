@@ -1,8 +1,6 @@
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using AdCodicem.Pdf.Documents;
-using AdCodicem.Pdf.Fonts.Standard;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Unicode;
@@ -11,13 +9,10 @@ namespace AdCodicem.Pdf.Content;
 
 /// <summary>
 /// The core's own path from a text to a page: a glyph a character, in the order they are written, without kerning, ligature or
-/// reordering, on lines broken at spaces. One lays every text of a document, a text at a time.
+/// reordering, on lines broken at spaces. One lays every text of a document in one kind of font, a text at a time.
 /// </summary>
-/// <remarks>
-/// A line holds where it starts and ends in the text, whose characters are looked up again when it is drawn: nothing is allocated for a
-/// character.
-/// </remarks>
-internal sealed class SimpleText
+/// <remarks>A line holds where it starts and ends in the text, whose characters are looked up again when it is drawn.</remarks>
+internal abstract class SimpleText
 {
     /// <summary>How wide the box drawn for a missing character is, in thousandths of the size, its margins included.</summary>
     internal const int BoxAdvance = 600;
@@ -25,45 +20,38 @@ internal sealed class SimpleText
     /// <summary>What a width that is computed may pass the one it is held to by, for its last digits.</summary>
     private const double Tolerance = 1 + 1e-9;
 
-    private const byte Space = 32;
-
     private static readonly PdfName Span = PdfName.Get("Span");
     private static readonly PdfName ActualText = PdfName.Get("ActualText");
 
     private readonly List<Line> _lines = [];
-    private readonly byte[] _codes = new byte[1024];
-    private readonly byte[] _space = [Space];
-    private int _pending;
-    private ReadOnlyMemory<char> _text;
-    private PdfTextStyle _style = PdfTextStyle.Default;
-    private StandardFontResource? _font;
-    private double _scale;
-
-    /// <summary>How far from the start of its line the text goes, in points: either way, and further than its end where a spacing is negative.</summary>
-    private double _reach;
     private bool _drawn;
-    private bool _missing;
 
-    private enum PieceKind
+    protected enum PieceKind
     {
-        /// <summary>A code of the font's.</summary>
-        Code,
+        /// <summary>What a font has for them.</summary>
+        Glyphs,
 
-        /// <summary>A white space the encoding lacks, drawn as the space, as wide as the character asks for.</summary>
+        /// <summary>A white space the font lacks, drawn as its space, as wide as the character asks for.</summary>
         WhiteSpace,
 
         /// <summary>Characters that show nothing and have no width.</summary>
         Nothing,
 
-        /// <summary>Characters the encoding lacks, drawn as a box.</summary>
+        /// <summary>Characters a font registered has, and the standard one the text asks for lacks.</summary>
+        Fallback,
+
+        /// <summary>Characters no font has, drawn as a box.</summary>
         Missing,
 
         /// <summary>The end of a line of the text's.</summary>
         LineBreak,
     }
 
-    /// <summary>Gets the font the text is drawn with.</summary>
-    public StandardFontResource Font => _font!;
+    /// <summary>Gets how far above the baseline the letters of the font go, in thousandths of the size.</summary>
+    public abstract double Ascender { get; }
+
+    /// <summary>Gets how far from the baseline they go under it, as a negative number of the same.</summary>
+    public abstract double Descender { get; }
 
     /// <summary>Gets how many lines were added.</summary>
     public int LineCount => _lines.Count;
@@ -72,27 +60,44 @@ internal sealed class SimpleText
     public int Position { get; private set; }
 
     /// <summary>Gets a value indicating whether the lines hold the whole text.</summary>
-    public bool IsAtEnd => Position == _text.Length;
+    public bool IsAtEnd => Position == Text.Length;
 
     /// <summary>Gets a value indicating whether the lines draw nothing, a space included.</summary>
     public bool IsBlank => !_drawn;
 
     /// <summary>Gets the room added after each character, in points, which a line's last has none of.</summary>
-    private double Gap => _style.CharacterSpacing * _scale;
+    private double Gap => Style.CharacterSpacing * Scale;
 
     /// <summary>Gives how wide a line is, in points, without the spaces it ends with where it was broken there.</summary>
     internal double LineWidth(int line) => _lines[line].Width;
 
+    /// <summary>Gets the lines.</summary>
+    protected ReadOnlySpan<Line> Lines => CollectionsMarshal.AsSpan(_lines);
+
+    /// <summary>Gets the text.</summary>
+    protected ReadOnlyMemory<char> Text { get; private set; }
+
+    /// <summary>Gets how it looks.</summary>
+    protected PdfTextStyle Style { get; private set; } = PdfTextStyle.Default;
+
+    /// <summary>Gets what the horizontal scale of the style multiplies by.</summary>
+    protected double Scale { get; private set; }
+
+    /// <summary>Gets a value indicating whether a line holds a character no font has.</summary>
+    protected bool HasMissing { get; private set; }
+
+    /// <summary>Gets how far from the start of its line the text goes, in points: either way, and further than its end where a spacing is negative.</summary>
+    protected double Farthest { get; private set; }
+
     /// <summary>Starts a text, with no line yet.</summary>
-    public void Begin(ReadOnlyMemory<char> text, StandardFontResource font, PdfTextStyle style)
+    protected void Begin(ReadOnlyMemory<char> text, PdfTextStyle style)
     {
         _lines.Clear();
-        _text = text;
-        _font = font;
-        _style = style;
-        _scale = style.HorizontalScale / 100;
-        _drawn = _missing = false;
-        _reach = 0;
+        Text = text;
+        Style = style;
+        Scale = style.HorizontalScale / 100;
+        _drawn = HasMissing = false;
+        Farthest = 0;
         Position = 0;
     }
 
@@ -102,7 +107,7 @@ internal sealed class SimpleText
         var width = 0d;
         var visible = 0d;
 
-        for (var at = 0; at < _text.Length;)
+        for (var at = 0; at < Text.Length;)
         {
             var piece = Next(at, breaks: false);
             Take(piece);
@@ -112,8 +117,8 @@ internal sealed class SimpleText
             at += piece.Length;
         }
 
-        _lines.Add(new Line(0, _text.Length, visible));
-        Position = _text.Length;
+        _lines.Add(new Line(0, Text.Length, visible));
+        Position = Text.Length;
     }
 
     /// <summary>
@@ -130,7 +135,7 @@ internal sealed class SimpleText
         // The width of the line without what follows its last letter: the spaces it ends with, and the room added after each character.
         var visible = 0d;
 
-        while (at < _text.Length)
+        while (at < Text.Length)
         {
             var piece = Next(at, breaks: true);
 
@@ -143,8 +148,8 @@ internal sealed class SimpleText
             var next = width + Advance(piece);
             Reach(next);
 
-            // A mark on a space makes it a box, which is seen.
-            if (piece.Kind != PieceKind.Missing && IsBreakingSpace(_text.Span[at]))
+            // A mark on a space makes it a box or a letter of its own, which is seen.
+            if (piece.Kind != PieceKind.Missing && IsBreakingSpace(Text.Span.Slice(at, piece.Length)))
             {
                 (at, width) = (at + piece.Length, next);
                 (end, endWidth) = (at, visible);
@@ -173,7 +178,7 @@ internal sealed class SimpleText
     /// <exception cref="ArgumentException">One does.</exception>
     public void RefuseMissingCharacters()
     {
-        if (!_missing)
+        if (!HasMissing)
         {
             return;
         }
@@ -188,35 +193,38 @@ internal sealed class SimpleText
 
                 if (piece.Kind == PieceKind.Missing)
                 {
-                    missing.Add(_text.Span.Slice(at, piece.Length));
+                    missing.Add(Text.Span.Slice(at, piece.Length));
                 }
 
                 at += piece.Length;
             }
         }
 
-        throw new ArgumentException($"The font {Font.Metrics.Name} has no glyph for {missing}, and the options refuse a missing character.", "text");
+        throw new ArgumentException($"{Refusal} {missing}, and the options refuse a missing character.", "text");
     }
+
+    /// <summary>Has the document ready for what draws the lines, so that a font which cannot be drawn with is refused before anything is written.</summary>
+    public abstract void Prepare(GeneratedDocument document);
 
     /// <summary>Draws the lines, in a graphics state of their own the caller saved: what they set stays in it.</summary>
     /// <param name="content">The page's content.</param>
-    /// <param name="font">What names the font in it.</param>
+    /// <param name="document">The document, which names its fonts.</param>
     /// <param name="x">The left edge of the lines.</param>
     /// <param name="y">The baseline of the first.</param>
     /// <param name="step">How far each is under the one before.</param>
     /// <param name="width">The width they are aligned in.</param>
     /// <param name="alignment">How they are.</param>
     /// <param name="shared">Whether the caller writes this content too, and may have set what a text does not say; or it starts with what another set.</param>
-    public void Draw(PdfContentWriter content, PdfReference font, double x, double y, double step, double width, PdfTextAlignment alignment, bool shared)
+    public void Draw(PdfContentWriter content, GeneratedDocument document, double x, double y, double step, double width, PdfTextAlignment alignment, bool shared)
     {
-        if (_style.Language is { } language)
+        if (Style.Language is { } language)
         {
             var properties = new PdfDictionary(1);
             properties.Set(PdfName.Lang, PdfString.FromText(language));
             content.BeginMarkedContent(Span, properties);
         }
 
-        TextSettings.Set(content, font, _style, shared, strokes: _missing);
+        Set(content, document, shared);
 
         for (var i = 0; i < _lines.Count; i++)
         {
@@ -228,10 +236,10 @@ internal sealed class SimpleText
                 _ => 0,
             };
 
-            Draw(content, line, x + offset, y - (i * step));
+            Draw(content, document, line, x + offset, y - (i * step));
         }
 
-        if (_style.Language is not null)
+        if (Style.Language is not null)
         {
             content.EndMarkedContent();
         }
@@ -242,110 +250,53 @@ internal sealed class SimpleText
     public void RefuseOutOfReach(double x, double y, double step, double width)
     {
         // Where it starts in the width it is aligned in, then as far as it goes, and a box more.
-        var reach = Math.Abs(width) + _reach + (_style.Size * _scale);
+        var reach = Math.Abs(width) + Farthest + (Style.Size * Scale);
 
-        // The box of a missing character scales a space up to its width, at most by a few times.
         if (!ContentNumber.IsWritable(Math.Abs(x) + (2 * reach))
-            || !ContentNumber.IsWritable(Math.Abs(y) + (_lines.Count * step) + _style.Size)
-            || !ContentNumber.IsWritable(_style.HorizontalScale * BoxAdvance / Font.Metrics.WidthOf(Space, Font.Metrics.Encoding)))
+            || !ContentNumber.IsWritable(Math.Abs(y) + (_lines.Count * step) + Style.Size)
+            || !IsWritable())
         {
             throw new ArgumentException("The text reaches farther than a number of a PDF file does.");
         }
     }
 
-    private void Draw(PdfContentWriter content, Line line, double x, double y)
+    /// <summary>Gets what a refusal says of the characters no font has, before it names them.</summary>
+    protected abstract string Refusal { get; }
+
+    /// <summary>Gives what draws the characters at <paramref name="at"/> that a reader sees as one.</summary>
+    protected abstract Piece Next(int at, bool breaks);
+
+    /// <summary>Tells whether the numbers this kind of font is drawn with, beside the places, are ones a PDF file holds.</summary>
+    protected abstract bool IsWritable();
+
+    /// <summary>Sets what the lines are drawn with.</summary>
+    protected abstract void Set(PdfContentWriter content, GeneratedDocument document, bool shared);
+
+    /// <summary>Draws a line from where it starts.</summary>
+    protected abstract void Draw(PdfContentWriter content, GeneratedDocument document, Line line, double x, double y);
+
+    /// <summary>Gives how far <paramref name="piece"/> moves the position, in points (ISO 32000-1, 9.4.4).</summary>
+    protected double Advance(Piece piece) => piece.Kind == PieceKind.Nothing
+        ? 0
+        : ((piece.Width * Style.Size / 1000) + Style.CharacterSpacing + (piece.IsSpace ? Style.WordSpacing : 0)) * Scale;
+
+    /// <summary>Draws the box of a missing character, unless the text is invisible, within what says the character.</summary>
+    /// <param name="content">The content.</param>
+    /// <param name="advance">How far the box moves the position, in thousandths of the size.</param>
+    /// <param name="x">Where it starts.</param>
+    /// <param name="y">The baseline.</param>
+    protected void DrawBox(PdfContentWriter content, double advance, double x, double y)
     {
-        var open = false;
+        var unit = Style.Size / 1000;
 
-        for (var at = line.Start; at < line.End;)
+        if (Style.Painting != PdfTextPainting.Invisible)
         {
-            var piece = Next(at, breaks: false);
-
-            if (piece.Kind == PieceKind.Missing)
-            {
-                if (open)
-                {
-                    Show(content);
-                    content.EndText();
-                    open = false;
-                }
-
-                var characters = _text.Span.Slice(at, piece.Length);
-                Font.Missing.Add(characters);
-                DrawBox(content, characters, x, y);
-            }
-            else if (piece.Kind != PieceKind.Nothing)
-            {
-                if (!open)
-                {
-                    content.BeginText().MoveText(x, y);
-                    open = true;
-                }
-
-                Font.Use(piece.Code);
-
-                if (piece.Kind == PieceKind.WhiteSpace)
-                {
-                    Show(content);
-                    BeginActualText(content, _text.Span.Slice(at, piece.Length));
-                    content.ShowText(new PdfTextPiece(_space, Font.Metrics.WidthOf(Space, Font.Metrics.Encoding) - piece.Width)).EndMarkedContent();
-                }
-                else
-                {
-                    _codes[_pending++] = piece.Code;
-
-                    if (_pending == _codes.Length)
-                    {
-                        Show(content);
-                    }
-                }
-            }
-
-            x += Advance(piece);
-            at += piece.Length;
-        }
-
-        if (open)
-        {
-            Show(content);
-            content.EndText();
+            content.Rectangle(x + (advance / 8 * unit * Scale), y, advance * 3 / 4 * unit * Scale, 660 * unit).Stroke();
         }
     }
 
-    private void Show(PdfContentWriter content)
-    {
-        if (_pending > 0)
-        {
-            content.ShowText(_codes.AsSpan(0, _pending));
-            _pending = 0;
-        }
-    }
-
-    /// <summary>
-    /// Draws a box for characters the font lacks, and says what they are: a space as wide as the box, where an extractor finds them, since
-    /// it finds none where a path alone is drawn.
-    /// </summary>
-    private void DrawBox(PdfContentWriter content, ReadOnlySpan<char> characters, double x, double y)
-    {
-        var unit = _style.Size / 1000;
-        BeginActualText(content, characters);
-
-        if (_style.Painting != PdfTextPainting.Invisible)
-        {
-            content.Rectangle(x + (75 * unit * _scale), y, 450 * unit * _scale, 660 * unit).Stroke();
-        }
-
-        Font.Use(Space);
-        content.BeginText()
-            .SetHorizontalScaling(_style.HorizontalScale * BoxAdvance / Font.Metrics.WidthOf(Space, Font.Metrics.Encoding))
-            .MoveText(x, y)
-            .ShowText((ReadOnlySpan<byte>)_space)
-            .SetHorizontalScaling(_style.HorizontalScale)
-            .EndText()
-            .EndMarkedContent();
-    }
-
-    private static void BeginActualText(PdfContentWriter content, ReadOnlySpan<char> characters)
+    /// <summary>Marks what follows as showing <paramref name="characters"/>.</summary>
+    internal static void BeginActualText(PdfContentWriter content, ReadOnlySpan<char> characters)
     {
         // Half of a surrogate pair, alone, is no character: decoding puts U+FFFD in its place.
         var properties = new PdfDictionary(1);
@@ -366,80 +317,33 @@ internal sealed class SimpleText
         Position = next;
     }
 
-    private void Reach(double width) => _reach = Math.Max(_reach, Math.Abs(width));
+    private void Reach(double width) => Farthest = Math.Max(Farthest, Math.Abs(width));
 
     private void Take(Piece piece)
     {
         _drawn |= piece.Kind != PieceKind.Nothing;
-        _missing |= piece.Kind == PieceKind.Missing;
+        HasMissing |= piece.Kind == PieceKind.Missing;
     }
 
-    /// <summary>Gives how far <paramref name="piece"/> moves the position, in points (ISO 32000-1, 9.4.4).</summary>
-    private double Advance(Piece piece) => piece.Kind == PieceKind.Nothing
-        ? 0
-        : ((piece.Width * _style.Size / 1000) + _style.CharacterSpacing + (piece.Kind != PieceKind.Missing && piece.Code == Space ? _style.WordSpacing : 0)) * _scale;
-
-    /// <summary>Gives what draws the characters at <paramref name="at"/> that a reader sees as one.</summary>
-    private Piece Next(int at, bool breaks)
+    /// <summary>Determines whether a line may end after some characters seen as one: a space, and what shows nothing after it.</summary>
+    private static bool IsBreakingSpace(ReadOnlySpan<char> characters)
     {
-        var text = _text.Span;
-        var character = text[at];
-        var metrics = Font.Metrics;
-        var encoding = metrics.Encoding;
-
-        if (UnicodeText.IsLineBreak(character))
+        if (!IsBreakingSpace(characters[0]))
         {
-            var length = character == '\r' && at + 1 < text.Length && text[at + 1] == '\n' ? 2 : 1;
-            return breaks
-                ? new Piece(PieceKind.LineBreak, length)
-                : new Piece(PieceKind.Code, length, Space, metrics.WidthOf(Space, encoding));
+            return false;
         }
 
-        if (character == '\t')
+        for (var at = 1; at < characters.Length;)
         {
-            return new Piece(PieceKind.Code, 1, Space, metrics.WidthOf(Space, encoding));
+            if (!UnicodeText.IsIgnorable(UnicodeText.CodePointAt(characters, at, out var length)))
+            {
+                return false;
+            }
+
+            at += length;
         }
 
-        // No character under U+0300 joins the one before it, but for the soft hyphen, which shows nothing.
-        var cluster = character < '\u0300' && (at + 1 == text.Length || text[at + 1] < '\u0300') ? 1 : StringInfo.GetNextTextElementLength(text[at..]);
-
-        if (cluster == 1)
-        {
-            if (UnicodeText.IsIgnorable(character))
-            {
-                return new Piece(PieceKind.Nothing, 1);
-            }
-
-            if (encoding.TryEncode(character, out var code))
-            {
-                return new Piece(PieceKind.Code, 1, code, metrics.WidthOf(code, encoding));
-            }
-
-            if (UnicodeText.IsWhiteSpace(character))
-            {
-                return new Piece(PieceKind.WhiteSpace, 1, Space, UnicodeText.WhiteSpaceWidth(
-                    character,
-                    metrics.WidthOf(Space, encoding),
-                    metrics.WidthOf((byte)'0', encoding),
-                    metrics.WidthOf((byte)'.', encoding)));
-            }
-        }
-
-        return NextOf(text.Slice(at, cluster), encoding);
-    }
-
-    /// <summary>Gives what draws one or several characters seen as one: the one they are once composed, where the encoding has it.</summary>
-    private Piece NextOf(ReadOnlySpan<char> cluster, SimpleEncoding encoding)
-    {
-        Span<int> composed = stackalloc int[UnicodeComposition.Room];
-
-        return UnicodeComposition.Compose(cluster, composed) switch
-        {
-            0 => new Piece(PieceKind.Nothing, cluster.Length),
-            1 when composed[0] <= char.MaxValue && encoding.TryEncode((char)composed[0], out var code) =>
-                new Piece(PieceKind.Code, cluster.Length, code, Font.Metrics.WidthOf(code, encoding)),
-            _ => new Piece(PieceKind.Missing, cluster.Length, Space, BoxAdvance),
-        };
+        return true;
     }
 
     /// <summary>Determines whether a line may end after <paramref name="character"/>: a space, but those that forbid it.</summary>
@@ -447,8 +351,13 @@ internal sealed class SimpleText
         character is ' ' or '\t' or '\u1680' or (>= '\u2000' and <= '\u200B' and not '\u2007') or '\u205F' or '\u3000';
 
     /// <summary>A line: what it holds of the text, and how wide that is without the spaces it was broken at.</summary>
-    private readonly record struct Line(int Start, int End, double Width);
+    protected readonly record struct Line(int Start, int End, double Width);
 
     /// <summary>What draws one or several characters of the text.</summary>
-    private readonly record struct Piece(PieceKind Kind, int Length, byte Code = 0, double Width = 0);
+    /// <param name="Kind">What it is.</param>
+    /// <param name="Length">How many characters it draws.</param>
+    /// <param name="Width">How wide it is, in thousandths of the size.</param>
+    /// <param name="IsSpace">Whether the word spacing is added after it.</param>
+    /// <param name="Code">The code that draws it in a standard font.</param>
+    protected readonly record struct Piece(PieceKind Kind, int Length, double Width = 0, bool IsSpace = false, byte Code = 0);
 }

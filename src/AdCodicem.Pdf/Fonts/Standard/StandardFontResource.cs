@@ -35,9 +35,14 @@ internal sealed class StandardFontResource(StandardFontMetrics metrics)
         (_first, _last) = (Math.Min(_first, code), Math.Max(_last, code));
     }
 
+    /// <summary>Gets a value indicating whether a code of the font is shown; false where others drew all of what asked for it.</summary>
+    private bool IsUsed => _first <= _last;
+
     /// <summary>Writes the font and its descriptor.</summary>
     public void Write(PdfWriter writer, PdfObjectId id, bool compressed)
     {
+        // The content sets the font even where no character is its own: it is written, with the width of a space.
+        var (first, last) = IsUsed ? (_first, _last) : (' ', ' ');
         var descriptor = writer.Reserve();
         var font = new PdfDictionary(8);
         font.Set(PdfName.Type, PdfName.Font);
@@ -56,11 +61,11 @@ internal sealed class StandardFontResource(StandardFontMetrics metrics)
             font.Set(PdfName.Get("ToUnicode"), PdfObjectCopier.Own(characters));
         }
 
-        font.Set(PdfName.Get("FirstChar"), PdfInteger.Create(_first));
-        font.Set(PdfName.Get("LastChar"), PdfInteger.Create(_last));
-        var widths = new PdfArray(_last - _first + 1);
+        font.Set(PdfName.Get("FirstChar"), PdfInteger.Create(first));
+        font.Set(PdfName.Get("LastChar"), PdfInteger.Create(last));
+        var widths = new PdfArray(last - first + 1);
 
-        for (var code = _first; code <= _last; code++)
+        for (var code = first; code <= last; code++)
         {
             widths.Add(PdfInteger.Create(Metrics.WidthOf((byte)code, Metrics.Encoding)));
         }
@@ -74,14 +79,14 @@ internal sealed class StandardFontResource(StandardFontMetrics metrics)
     /// <summary>Reports what the document lost by the font.</summary>
     public void Report(PdfDiagnostics diagnostics, PdfGenerationOptions options)
     {
-        if (options.Target != ConformanceTarget.None)
+        if (IsUsed && options.Target != ConformanceTarget.None)
         {
             diagnostics.Add(
                 PdfDiagnosticSeverity.ConformanceLoss,
                 PdfDiagnosticCode.TextStandardFontNotEmbedded,
                 $"The standard font {Metrics.Name} is not embedded, which PDF/A and PDF/UA require of every font.");
         }
-        else if (options.Version == PdfOutputVersion.Pdf20)
+        else if (IsUsed && options.Version == PdfOutputVersion.Pdf20)
         {
             diagnostics.Warn(
                 PdfDiagnosticCode.TextStandardFontNotEmbedded,

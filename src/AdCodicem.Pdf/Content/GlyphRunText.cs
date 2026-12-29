@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts.Embedding;
@@ -26,12 +25,22 @@ internal sealed class GlyphRunText
     private const int MaxShown = 2048;
 
     private static readonly PdfName Span = PdfName.Get("Span");
-    private static readonly PdfName ActualText = PdfName.Get("ActualText");
 
     private readonly List<PdfTextPiece> _pieces = [];
     private readonly byte[] _codes = new byte[MaxShown];
     private int _length;
     private int _start;
+    private PdfContentWriter? _content;
+    private EmbeddedFace? _face;
+    private PdfTextStyle _style = PdfTextStyle.Default;
+    private double _toThousandths;
+
+    /// <summary>Where the glyphs have the next one, in thousandths of the size.</summary>
+    private double _pen;
+
+    /// <summary>Where a viewer would draw it.</summary>
+    private double _position;
+    private int _rise;
 
     /// <summary>Refuses a run whose place, or whose glyphs' places, a PDF file does not hold.</summary>
     /// <remarks>It asks the font for each width the run is drawn with, so that what refuses one does before anything is written.</remarks>
@@ -79,14 +88,9 @@ internal sealed class GlyphRunText
         }
 
         var glyphs = run.Glyphs;
-        var toThousandths = 1000d / run.Face.UnitsPerEm;
-        var (spacing, wordSpacing) = (style.CharacterSpacing * 1000 / style.Size, style.WordSpacing * 1000 / style.Size);
-
-        // Where the run has the next glyph, and where a viewer would draw it, in thousandths of the size.
-        var (pen, position, rise) = (0d, 0d, 0);
-        var font = face.Font;
-        TextSettings.Set(content, document.ReferenceTo(font), style, shared, strokes: false);
+        TextSettings.Set(content, document.ReferenceTo(face.Font), style, shared, strokes: false);
         content.BeginText().MoveText(x, y);
+        Begin(content, face, style, 1000d / run.Face.UnitsPerEm);
 
         for (var first = 0; first < glyphs.Length;)
         {
@@ -98,77 +102,11 @@ internal sealed class GlyphRunText
             }
 
             var text = TextOf(run, first, next);
-            var isShort = text.Length <= UnicodeMap.MaxLength;
-            var code = isShort ? (ushort)0 : font.Use(glyphs[first].Id);
-            var says = isShort && font.TryUse(glyphs[first].Id, text, out code);
-            var isMarked = next - first > 1 || !says;
-
-            if (isMarked)
-            {
-                Show(content);
-            }
-
-            for (var i = first; i < next; i++)
-            {
-                var glyph = glyphs[i];
-
-                if (i > first)
-                {
-                    code = font.Use(glyph.Id);
-                }
-
-                if (glyph.OffsetY != rise)
-                {
-                    Show(content);
-                    rise = glyph.OffsetY;
-                    content.SetTextRise(rise * toThousandths * style.Size / 1000);
-                }
-
-                if (isMarked && i == first)
-                {
-                    Mark(content, text);
-                }
-
-                var adjustment = Math.Round(position - pen - (glyph.OffsetX * toThousandths), MidpointRounding.AwayFromZero);
-
-                if (adjustment != 0)
-                {
-                    Adjust(adjustment);
-                    position -= adjustment;
-                }
-
-                if (_length == MaxShown)
-                {
-                    Show(content);
-                }
-
-                Add(code);
-                position += font.WidthOf(glyph.Id) + spacing;
-                pen += glyph.Advance * toThousandths;
-            }
-
-            // A viewer adds the word spacing to no code of two bytes.
-            pen += spacing + (IsSpace(text[^1]) ? wordSpacing : 0);
-
-            if (isMarked)
-            {
-                Show(content);
-                content.EndMarkedContent();
-            }
-
-            for (var i = first; i < next; i++)
-            {
-                if (glyphs[i].Id == 0)
-                {
-                    face.Missing.Add(text);
-                    break;
-                }
-            }
-
+            Add(text, glyphs[first..next], IsSpace(text[^1]));
             first = next;
         }
 
-        Show(content);
+        End();
         content.EndText();
 
         if (style.Language is not null)
@@ -176,6 +114,98 @@ internal sealed class GlyphRunText
             content.EndMarkedContent();
         }
     }
+
+    /// <summary>Starts to show glyphs where the text object the caller began stands, its font and its settings set.</summary>
+    /// <param name="content">The content.</param>
+    /// <param name="face">The face of the glyphs.</param>
+    /// <param name="style">How they look.</param>
+    /// <param name="toThousandths">What makes thousandths of the size of the glyphs' advances and offsets.</param>
+    public void Begin(PdfContentWriter content, EmbeddedFace face, PdfTextStyle style, double toThousandths)
+    {
+        (_content, _face, _style, _toThousandths) = (content, face, style, toThousandths);
+        (_pen, _position, _rise) = (0, 0, 0);
+
+        // What was drawn before may have been refused halfway.
+        (_length, _start) = (0, 0);
+        _pieces.Clear();
+    }
+
+    /// <summary>Shows the glyphs of a cluster.</summary>
+    /// <param name="text">The characters they draw.</param>
+    /// <param name="glyphs">The glyphs.</param>
+    /// <param name="isSpace">Whether the word spacing is added after them.</param>
+    public void Add(ReadOnlySpan<char> text, ReadOnlySpan<PdfGlyph> glyphs, bool isSpace)
+    {
+        var (content, font) = (_content!, _face!.Font);
+        var isShort = text.Length <= UnicodeMap.MaxLength;
+        var code = isShort ? (ushort)0 : font.Use(glyphs[0].Id);
+        var says = isShort && font.TryUse(glyphs[0].Id, text, out code);
+        var isMarked = glyphs.Length > 1 || !says;
+        var isMissing = false;
+        var spacing = _style.CharacterSpacing * 1000 / _style.Size;
+
+        if (isMarked)
+        {
+            Show(content);
+        }
+
+        for (var i = 0; i < glyphs.Length; i++)
+        {
+            var glyph = glyphs[i];
+            isMissing |= glyph.Id == 0;
+
+            if (i > 0)
+            {
+                code = font.Use(glyph.Id);
+            }
+
+            if (glyph.OffsetY != _rise)
+            {
+                Show(content);
+                _rise = glyph.OffsetY;
+                content.SetTextRise(_rise * _toThousandths * _style.Size / 1000);
+            }
+
+            if (isMarked && i == 0)
+            {
+                SimpleText.BeginActualText(content, text);
+            }
+
+            var adjustment = Math.Round(_position - _pen - (glyph.OffsetX * _toThousandths), MidpointRounding.AwayFromZero);
+
+            if (adjustment != 0)
+            {
+                Adjust(adjustment);
+                _position -= adjustment;
+            }
+
+            if (_length == MaxShown)
+            {
+                Show(content);
+            }
+
+            Add(code);
+            _position += font.WidthOf(glyph.Id) + spacing;
+            _pen += glyph.Advance * _toThousandths;
+        }
+
+        // A viewer adds the word spacing to no code of two bytes.
+        _pen += spacing + (isSpace ? _style.WordSpacing * 1000 / _style.Size : 0);
+
+        if (isMarked)
+        {
+            Show(content);
+            content.EndMarkedContent();
+        }
+
+        if (isMissing)
+        {
+            _face.Missing.Add(text);
+        }
+    }
+
+    /// <summary>Shows what is left, before the text object ends.</summary>
+    public void End() => Show(_content!);
 
     /// <summary>Gives the characters a face has no glyph for, which the run draws by glyph 0.</summary>
     public static MissingCharacters MissingOf(PdfGlyphRun run)
@@ -226,14 +256,6 @@ internal sealed class GlyphRunText
     /// <summary>Tells whether the style's word spacing follows <paramref name="character"/> (<see cref="PdfTextStyle.WordSpacing"/>).</summary>
     private static bool IsSpace(char character) =>
         character is ' ' or '\t' || UnicodeText.IsLineBreak(character) || (UnicodeText.IsWhiteSpace(character) && character != '\u00A0');
-
-    private static void Mark(PdfContentWriter content, ReadOnlySpan<char> text)
-    {
-        // Half of a surrogate pair, alone, is no character: decoding puts U+FFFD in its place.
-        var properties = new PdfDictionary(1);
-        properties.Set(ActualText, PdfString.FromText(Encoding.Unicode.GetString(MemoryMarshal.AsBytes(text))));
-        content.BeginMarkedContent(Span, properties);
-    }
 
     private void Add(ushort code)
     {

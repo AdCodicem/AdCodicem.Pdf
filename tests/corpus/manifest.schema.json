@@ -820,7 +820,10 @@
               "content.inline-image-end-guessed",
               "content.operands-dropped",
               "text.code-point-not-covered",
-              "text.standard-font-not-embedded"
+              "text.fallback-used",
+              "text.shaping-required",
+              "text.standard-font-not-embedded",
+              "text.style-synthesized"
             ]
           },
           "uniqueItems": true

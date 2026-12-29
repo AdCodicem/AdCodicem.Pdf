@@ -162,7 +162,8 @@ internal sealed class FontLoader(PdfFontRegistryOptions options, PdfLimitGuard g
             {
                 program = PdfFontProgram.Open(font, guard, reports, face);
 
-                if (program.HasOutlines)
+                // A font may have outlines that do not read: nothing could be drawn with it.
+                if (program is { HasOutlines: true, GlyphCount: > 0 } && (program.Cff is not null || program.Glyphs is not null))
                 {
                     isDrawn = true;
 

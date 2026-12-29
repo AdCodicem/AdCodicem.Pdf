@@ -17,6 +17,15 @@ internal sealed class EmbeddedFace(PdfFontFace face, OpenedFont opened) : IDispo
     /// <summary>Gets the characters drawn by the glyph a face has for those it lacks.</summary>
     public MissingCharacters Missing { get; } = new();
 
+    /// <summary>Gets the characters drawn with this face for want of one the style asks for.</summary>
+    public MissingCharacters Fallback { get; } = new();
+
+    /// <summary>Gets or sets a value indicating whether a bold was imitated with it.</summary>
+    public bool IsThickened { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether an oblique was.</summary>
+    public bool IsLeaned { get; set; }
+
     /// <summary>Gets what its program reported as it was drawn with and written, which does not name it.</summary>
     public IEnumerable<PdfDiagnostic> Reports => opened.Reports;
 

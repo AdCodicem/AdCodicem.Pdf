@@ -54,7 +54,9 @@ internal static class PdfServiceRegistration
     public static void AddGenerator(IServiceCollection services)
     {
         AddFactory(services, PdfGenerationOptions.Default, static (validation, name, options) => validation.Validate(name, options));
-        services.TryAddSingleton<IPdfGenerator>(static provider => new PdfGenerator(provider.GetRequiredService<IOptions<PdfGenerationOptions>>().Value));
+        services.TryAddSingleton<IPdfGenerator>(static provider => new PdfGenerator(
+            provider.GetRequiredService<IOptions<PdfGenerationOptions>>().Value,
+            provider.GetService<IPdfFontRegistry>()));
     }
 
     public static void AddFontRegistry(IServiceCollection services)

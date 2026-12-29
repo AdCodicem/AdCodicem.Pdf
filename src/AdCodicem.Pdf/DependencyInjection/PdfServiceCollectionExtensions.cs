@@ -452,7 +452,7 @@ public static class PdfServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>Registers <see cref="IPdfGenerator"/>, with <paramref name="options"/> if given.</summary>
+    /// <summary>Registers <see cref="IPdfGenerator"/>, with <paramref name="options"/> if given. It draws with the fonts of the <see cref="IPdfFontRegistry"/> registered, if one is.</summary>
     /// <param name="services">The service collection.</param>
     /// <param name="options">The generator's options, or null to keep those registered before, or the defaults.</param>
     /// <returns>The service collection, to chain another call.</returns>
@@ -469,7 +469,7 @@ public static class PdfServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>Registers <see cref="IPdfGenerator"/>, with the options <paramref name="configure"/> changes.</summary>
+    /// <summary>Registers <see cref="IPdfGenerator"/>, with the options <paramref name="configure"/> changes. It draws with the fonts of the <see cref="IPdfFontRegistry"/> registered, if one is.</summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configure">Changes the generator's options, from those registered before, or the defaults.</param>
     /// <returns>The service collection, to chain another call.</returns>
@@ -483,7 +483,7 @@ public static class PdfServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>Registers <see cref="IPdfGenerator"/>, with the options <paramref name="configuration"/> sets.</summary>
+    /// <summary>Registers <see cref="IPdfGenerator"/>, with the options <paramref name="configuration"/> sets. It draws with the fonts of the <see cref="IPdfFontRegistry"/> registered, if one is.</summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configuration">
     /// The section whose keys name properties of <see cref="PdfGenerationOptions"/>: <c>Version</c> and <c>MissingCharacters</c>, the names of

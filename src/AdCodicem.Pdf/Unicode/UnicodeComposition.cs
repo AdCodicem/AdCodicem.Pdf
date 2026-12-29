@@ -1,3 +1,6 @@
+using System.Globalization;
+using AdCodicem.Pdf.Fonts;
+
 namespace AdCodicem.Pdf.Unicode;
 
 /// <summary>The characters that a letter and its accents make, and those Unicode holds equal to others: its normalization form C (UAX #15).</summary>
@@ -27,6 +30,34 @@ internal static class UnicodeComposition
     /// <returns>How many there are; -1 where <paramref name="text"/> shows more than <see cref="MaxCharacters"/>.</returns>
     public static int Compose(ReadOnlySpan<char> text, Span<int> composed)
     {
+        var count = Decompose(text, composed);
+        return count < 0 ? count : Join(composed[..count], null);
+    }
+
+    /// <summary>Gives the characters of a font some others are made of, as few as it has: a letter, and its accents apart where the font has them apart.</summary>
+    /// <param name="text">The characters, which a reader sees as one.</param>
+    /// <param name="coverage">What the font has.</param>
+    /// <param name="parts">Where to write them: <see cref="Room"/> code points.</param>
+    /// <returns>How many there are; 0 where the font lacks one, or for more characters than any writing puts together.</returns>
+    public static int TakeApart(ReadOnlySpan<char> text, PdfFontCoverage coverage, Span<int> parts)
+    {
+        var count = Decompose(text, parts);
+        count = count < 0 ? 0 : Join(parts[..count], coverage);
+
+        foreach (var part in parts[..count])
+        {
+            if (!coverage.Covers(part))
+            {
+                return 0;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>Writes what some characters are made of, in their order; gives how many there are, or -1.</summary>
+    private static int Decompose(ReadOnlySpan<char> text, Span<int> composed)
+    {
         var (count, shown) = (0, 0);
 
         for (var at = 0; at < text.Length;)
@@ -48,8 +79,12 @@ internal static class UnicodeComposition
         }
 
         Order(composed[..count]);
-        return Join(composed[..count]);
+        return count;
     }
+
+    /// <summary>Determines whether a character is made of no other.</summary>
+    public static bool IsWhole(int codePoint) =>
+        codePoint is < FirstSyllable or >= FirstSyllable + (Leadings * Vowels * Trailings) && Find(UnicodeCompositionData.Decompositions, codePoint, null) < 0;
 
     /// <summary>Writes what a character is made of. The tables go four deep at most, and hold no character that is made of itself.</summary>
     private static void Decompose(int codePoint, Span<int> into, ref int count)
@@ -105,7 +140,9 @@ internal static class UnicodeComposition
     }
 
     /// <summary>Joins each letter with the marks that compose with it, in place; gives how many code points are left.</summary>
-    private static int Join(Span<int> codePoints)
+    /// <param name="codePoints">The letters and the marks.</param>
+    /// <param name="coverage">What may be made; null for all.</param>
+    private static int Join(Span<int> codePoints, PdfFontCoverage? coverage)
     {
         var (count, letter, last) = (0, -1, 0);
 
@@ -114,7 +151,8 @@ internal static class UnicodeComposition
             var mark = ClassOf(codePoint);
 
             // A mark reaches its letter past those of lesser classes alone, and a letter another only where nothing is between them.
-            if (letter >= 0 && (letter == count - 1 || last < mark) && TryJoin(codePoints[letter], codePoint, out var joined))
+            if (letter >= 0 && (letter == count - 1 || last < mark) && TryJoin(codePoints[letter], codePoint, out var joined)
+                && coverage?.Covers(joined) != false)
             {
                 codePoints[letter] = joined;
                 continue;
@@ -173,6 +211,26 @@ internal static class UnicodeComposition
         }
 
         return -1;
+    }
+
+    /// <summary>Tells whether the marks among some characters all go through, over or under their letter: not a tie between two, nor one beside it.</summary>
+    public static bool CentersMarks(ReadOnlySpan<char> text)
+    {
+        for (var at = 0; at < text.Length;)
+        {
+            var codePoint = UnicodeText.CodePointAt(text, at, out var length);
+            at += length;
+
+            // None, through, the points of Hebrew but those of a shin, which stand at its sides, those of Arabic, attached below, below and
+            // above. A vowel of its own width has no class, and stands where the font draws it even where it declares none.
+            if (ClassOf(codePoint) is not (0 or 1 or (>= 10 and <= 23) or (>= 27 and <= 35) or 202 or 220 or 230)
+                || CharUnicodeInfo.GetUnicodeCategory(codePoint) == UnicodeCategory.SpacingCombiningMark)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Gives the class that orders a mark among those of its letter (Canonical_Combining_Class); 0 for what is no such mark.</summary>
