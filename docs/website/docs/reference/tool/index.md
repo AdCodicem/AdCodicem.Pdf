@@ -30,6 +30,10 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `repair` | `adpdf repair IN -o OUT [--mode MODE] [--allow-invalidating-signatures] [--no-content] [--no-limits] [--json]` | Repairs the file as [`PdfRepairer`](../../guides/repairing-a-document.md) does and writes it to `OUT`, which may be `IN`. |
 | `pages` | `adpdf pages IN -o OUT ACTION PAGES [options] [--no-limits] [--json]` | Edits the pages as [`PdfDocument.Pages`](../../guides/edit-pages.md) does and writes the result to `OUT`, which may be `IN`. `ACTION` is one of the actions below. |
 | `merge` | `adpdf merge -o OUT [--plan PLAN] IN[:PAGES]... [--links POLICY] [--keep-unused-resources] [--allow-invalidating-signatures] [--no-limits] [--json]` | Makes one document of the parts, in the order given, as [`IPdfAssembler`](../../guides/assemble-documents.md) does: each part a file, whole or the pages `PAGES` names, and writes it to `OUT`, which may be one of the parts. A plan gives the parts and the assembly's options, or the options alone. |
+| `stamp` | `adpdf stamp IN -o OUT --text TEXT\|--image FILE\|--pdf FILE[:PAGE]\|--plan PLAN [options] [--no-limits] [--json]`<br />`adpdf stamp IN -o OUT --header SLOT=TEXT... --footer SLOT=TEXT... [options] [--no-limits] [--json]` | Puts a mark on the pages, or every mark of a plan in one save, as [`IPdfStamper`](../../guides/stamps-and-watermarks.md) does, and writes the result to `OUT`, which may be `IN`. `adpdf stamp IN -o OUT --remove ID` takes a mark out. |
+| `bates` | `adpdf bates IN... -o DIR --prefix TEXT --digits N [options] [--no-limits] [--json]` | Gives every page of a set of documents a number of its own, on from one document to the next in the order given, as [`IPdfStamper.Number`](../../guides/exhibits-and-bates-numbers.md) does, and writes each under its own name in the folder `DIR`: all of them, or none. |
+| `normalize` | `adpdf normalize IN -o OUT [options] [--no-limits] [--json]` | Gives pages their boxes, crops them, writes them in points, upright and from the origin, and fits them to a size, as [the geometry of `PdfDocument.Pages`](../../guides/crop-and-fit-pages.md) does, and writes the result to `OUT`, which may be `IN`. |
+| `impose` | `adpdf impose IN -o OUT --grid CxR\|--booklet [options] [--no-limits] [--json]` | Puts several pages on each sheet of a new document, as [`IPdfImposer`](../../guides/page-geometry.md) does, and writes it to `OUT`, which may be `IN`. |
 | `attachments` | `adpdf attachments FILE list\|extract\|add\|remove [ARGS] [options] [--no-limits] [--json]` | Lists the files the document carries at every level, writes them out, attaches files or removes them, as [`PdfDocument.Attachments`](../../guides/attachments.md) does. `add` and `remove` write the result to `-o OUT`, which may be `FILE`. |
 | `collate` | `adpdf collate -o OUT IN[:PAGES]... [--by ORDER] [--links POLICY] [--keep-unused-resources] [--allow-invalidating-signatures] [--no-limits] [--json]` | Makes one document of the parts, as `merge` does, their pages interleaved or put back in order from the fronts and the backs of a scan, as [`PdfPageOrder`](../../guides/assemble-documents.md#collate-the-pages-of-the-parts) does. |
 | `split` | `adpdf split FILE --by STRATEGY -o OUT [--name PATTERN] [--front-matter PART] [--keep-separators] [--links POLICY] [--attachments PARTS] [--keep-unused-resources] [--allow-invalidating-signatures] [--dry-run] [--no-limits] [--json]` | Makes several documents of one, as [`IPdfSplitter`](../../guides/splitting.md) does, in a folder or a zip archive. |
@@ -64,6 +68,51 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `pages` | `--size SIZE` | `insert-blank` only: `a4`, `letter`, or `WIDTHxHEIGHT` in points, each side up to 14,400. By default the size of the page the blank goes before, or of the last page. |
 | `pages` | `--incremental` | Saves as an incremental update, which leaves the original bytes — and a signature over them — as they are. A full rewrite by default. |
 | `pages` | `--allow-invalidating-signatures` | Writes an edit that voids a signature — any edit of a signed file saved as a full rewrite, any page edit of a certified one, an insertion of a certified file's pages, whose copy voids its certification —, which is otherwise refused with exit code 4. |
+| `stamp` | `-o`, `--output OUT` | The file to write. Required; it may be `IN`, and is refused, with exit code 2, where it is a file the marks are drawn from or the plan. [The output](#the-output) says the rest. |
+| `stamp` | `--text TEXT` | Stamps a line of text, of 12 points. `{page}`, `{pages}`, `{label}` and `{title}` are the page's number, their count, the page's label and the document's title; a brace of the text is written twice. |
+| `stamp` | `--image FILE` | Stamps an image, JPEG, JPEG 2000, TIFF or PNG, at its true size. |
+| `stamp` | `--pdf FILE[:PAGE]` | Stamps a page of another document, its first by default, at its true size: a letterhead, with `--under`. |
+| `stamp` | `--header SLOT=TEXT`, `--footer SLOT=TEXT` | Writes a header, a footer or both, one mark; given once for each slot, `left`, `center` or `right`. `TEXT` is as for `--text`. |
+| `stamp` | `--plan PLAN` | Puts every mark a JSON file describes, as [the plan](#stamp-plan) below says: several marks, and their style, their frame, their sizes and their distances. |
+| `stamp` | `--position PLACE` | Where a stamp goes: `top-left`, `top-center`, `top-right`, `middle-left`, `center`, the default, `middle-right`, `bottom-left`, `bottom-center` or `bottom-right`, as the page's reader sees it, 24 points from the edges. Not with a header or a footer. |
+| `stamp` | `--pages PAGES` | The pages to mark, a [page selection](../page-selection.md); every page by default. |
+| `stamp` | `--under` | Puts the mark under what the page shows, instead of over it. |
+| `stamp` | `--opacity N` | From 0, invisible, to 1, opaque, the default. |
+| `stamp` | `--angle DEGREES` | How far a stamp is turned, counterclockwise. Not with a header or a footer. |
+| `stamp` | `--id ID` | The name the mark is known by in the file; `stamp` or `header-footer` by default. |
+| `stamp` | `--remove-broken-claims` | Puts a mark that breaks the PDF/A or PDF/UA conformance the document claims, and takes the claim out, which is reported; refused with exit code 4 otherwise. |
+| `stamp` | `--refuse-replacement` | Refuses, with exit code 4, a mark where a page has one of the same `ID`, whose place it otherwise takes: stamping a file again updates its marks. |
+| `stamp` | `--remove ID` | Takes out the mark known as `ID`, one this tool or the library put, from every page that has it, and puts none: only `-o`, `--overwrite`, `--incremental`, `--allow-invalidating-signatures`, `--no-limits` and `--json` go with it. Where no page has it, nothing is written, the exit code is 2, and the message names the marks there are: a script that runs over many files meets it at each one without the mark. |
+| `stamp` | `--incremental`, `--allow-invalidating-signatures` | As for `pages`. |
+| `bates` | `-o`, `--output DIR` | The folder to write the files in, made if missing. Required. Two inputs of one name are refused, with exit code 2. [All or none](#bates-writes-all-or-none) says the rest. |
+| `bates` | `--overwrite` | Replaces the files that exist in `DIR`, and `MAP`: the inputs too, where `DIR` is their folder. |
+| `bates` | `--prefix TEXT` | The text before each number. Required; `--prefix ""` for none. |
+| `bates` | `--digits N` | How many digits a number has, zeros before it, from 1 to 19. Required. A number that needs more has more, which is reported as `stamp.bates-widened`. |
+| `bates` | `--start N` | The first page's number; 1 by default. |
+| `bates` | `--position PLACE` | Where the numbers stand, one of the places of `stamp`; `bottom-right` by default. |
+| `bates` | `--map MAP` | Also writes which numbers each file was given, as [`bates-map-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/bates-map-1.json) describes. |
+| `bates` | `--labels` | Makes the numbers the pages' labels too, in place of those the document has. |
+| `bates` | `--remove-broken-claims`, `--refuse-replacement`, `--incremental`, `--allow-invalidating-signatures` | As for `stamp`, for each document. |
+| `normalize` | `-o`, `--output OUT` | The file to write. Required; it may be `IN`. [The output](#the-output) says the rest. |
+| `normalize` | `--boxes BOXES` | Gives boxes, or removes them, separated by semicolons: `BOX=X0,Y0,X1,Y1`, two corners in the page's own units, or `BOX=remove`, `BOX` being `media`, `crop`, `bleed`, `trim` or `art`, as in `"trim=20,20,575,822;art=remove"`. The media box is given, never removed. |
+| `normalize` | `--crop AREA` | Cuts margins off each page as its reader sees it: `N` on each side, or `LEFT,TOP,RIGHT,BOTTOM`, in points; or keeps `box=X0,Y0,X1,Y1`, two corners in the page's own units. |
+| `normalize` | `--fold-user-unit` | Writes in points the pages that have a user unit, at the same size on paper. |
+| `normalize` | `--flatten-rotation` | Writes the pages shown turned as their reader sees them, without a rotation. |
+| `normalize` | `--move-origin` | Moves the lower left corner of each page to the origin. |
+| `normalize` | `--fit SIZE` | Scales each page to `a4`, `letter`, or `WIDTHxHEIGHT` in points, and centers it. A page shown lying gets the size lying. |
+| `normalize` | `--margins N` | With `--fit` only: the points left empty on each side; 0 by default. |
+| `normalize` | `--scale SCALE` | With `--fit` only: `only-shrink`, a page smaller than the size keeps its own scale; `fill`, the page covers the size, and what passes it is cut. By default a page shrinks or grows until all of it fits. |
+| `normalize` | `--pages PAGES` | The pages to change, a [page selection](../page-selection.md); every page by default. |
+| `normalize` | `--incremental`, `--allow-invalidating-signatures` | As for `pages`. |
+| `impose` | `-o`, `--output OUT` | The file to write. Required; it may be `IN`. [The output](#the-output) says the rest. |
+| `impose` | `--grid CxR` | `C` columns and `R` rows of pages on each sheet, as in `2x1`. |
+| `impose` | `--booklet` | Two pages on each side of a sheet, in the order that a stack of sheets printed on both sides, folded in the middle, reads in. |
+| `impose` | `--sheet SIZE` | `a4`, `letter`, or `WIDTHxHEIGHT` in points. By default the size that holds the pages at their own. |
+| `impose` | `--order ORDER` | With `--grid` only: `across`, the default, fills a row after another; `down`, a column after another. |
+| `impose` | `--margins N`, `--spacing N` | The points left empty on each side of a sheet, and between two cells; 0 by default. |
+| `impose` | `--borders` | Draws a thin line around each page. |
+| `impose` | `--keep-upright` | Turns no page. By default a page is turned a quarter where it is then larger. |
+| `impose` | `--allow-invalidating-signatures` | Imposes a certified document, which is otherwise refused with exit code 4. The sheets of a signed one never carry its signatures, which is reported. |
 | `attachments` | `-o`, `--output OUT` | `extract`: the directory to write the files in, created if missing. `add`, `remove`: the file to write, required; it may be `FILE`, and `add` refuses, with exit code 2, one of the files to attach. [The output](#the-output) says the rest. |
 | `attachments` | `--key KEY` | `add`, one file only: the file's key in the document's embedded files. Its name by default. |
 | `attachments` | `--rename` | `add`: where the key is taken, takes the first free one, `name~2`, `name~3`; refused with exit code 2 otherwise. |
@@ -181,6 +230,65 @@ message naming the member, as `parts[1].outline`, and so are a string escaping a
 explicit `pageLabels` with a range past the last page merged, and a part's `pages` past its end, naming its file; a plan that cannot be read, or longer than 1 MB, ends with
 exit code 3.
 
+### Stamp plan
+
+`stamp --plan PLAN` reads a JSON file that follows [`adpdf-stamp-plan-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-stamp-plan-1.json): its `marks`,
+put in that order, a later one over an earlier one, and written by one save. Each names its `kind`:
+
+- `stamp`, a [`PdfStamp`](../api/AdCodicem.Pdf.Documents.PdfStamp.md): its `elements`, one under the other, with its `place`, its
+  `angle` and its `frame`. An element is of the kind `text`, `rule`, `image` or `page`, and the last two have a `size`: `trueSize`,
+  `fitPage`, or a `width` or a `height` in points;
+- `headerFooter`, a [`PdfHeaderFooter`](../api/AdCodicem.Pdf.Documents.PdfHeaderFooter.md): the texts `left`, `center` and `right` of its
+  `header` and its `footer`, with its margins and `skipFirstPage`.
+
+Both have an `id`, `under`, an `opacity`, `pages` written as `--pages` takes them, and a `style`, which a line of a stamp may change in
+part. A member left out keeps the library's default. A color is `"#RRGGBB"`, or a gray from 0, black, to 1, white.
+
+```json
+{
+  "$schema": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-stamp-plan-1.json",
+  "marks": [
+    {
+      "kind": "stamp",
+      "elements": [
+        { "kind": "text", "text": "RECEIVED" },
+        { "kind": "rule" },
+        { "kind": "text", "text": "3 March 2027", "style": { "size": 9 } }
+      ],
+      "style": { "color": "#CC0000" },
+      "frame": { "color": "#CC0000", "corners": "rounded" },
+      "place": "topRight",
+      "pages": "1"
+    },
+    { "kind": "headerFooter", "footer": { "center": "Page {page} / {pages}" } }
+  ]
+}
+```
+
+A relative `file` is found, and the plan is bounded and may be piped in, as for [the merge plan](#merge-plan). A member the schema does
+not name, or that goes with another kind, and a value it does not allow, a number past 1,000,000 among them, are refused with exit code 2, the message naming the
+mark and the member, as `marks[0].elements[2]`; so are two marks of one `id` on a page, since the second would replace the first.
+
+### `bates` writes all or none
+
+Every document is numbered and written under a hidden name, `.adpdf.` and random letters, beside its place; the files, and the map, take
+their names once the last is whole. A document that cannot be read or numbered, or that has no page, leaves nothing behind, nor `DIR` where the run made it. Two inputs `DIR`'s file
+system would hold as one file, `a.pdf` and `A.pdf` on some, are refused before any is read.
+
+Giving several files their names is not one step for the system. Where one cannot take its name, because a folder was put there meanwhile say, those named
+before it are taken back, the files `--overwrite` had replaced are put back, and the exit code is 7. A file replaced is kept under a hidden name
+until every other has its own: it is never lost. Three cases leave something: a file that cannot be taken back, which the message names, with where
+the file it replaced is; a standard output that cannot be written once every file is in its place, which ends with exit code 7 too, as for
+`split`; and a run killed while it names the files, which leaves some named, and beside them the hidden files, those replaced
+among them. A `MAP` that is a pipe or a device is written before the files take their names, and cannot be taken back.
+
+### The order of `normalize`
+
+Whatever the order they are given in, `normalize` makes its changes in this one, each on the pages the one before left: `--boxes`,
+`--crop`, `--fold-user-unit`, `--flatten-rotation`, `--move-origin`, `--fit`. The first two come first since what they are given is in
+the page's own units, those a viewer or `adpdf info` tells, which the next ones change. The origin is moved after the rotation is
+flattened, so that the corner at the origin is the lower left one a reader sees. The size is last: it is the one the file has.
+
 ### Attachment actions
 
 | Action | What it does |
@@ -238,7 +346,7 @@ A font that is not embedded does not change the exit code; `validate` reports it
 
 ## The output
 
-For `repair`, `pages`, `merge`, `collate`, `images`, `outline`, `unpack` and the `add` and `remove` of `attachments`:
+For `repair`, `pages`, `stamp`, the `--map` of `bates`, `normalize`, `impose`, `merge`, `collate`, `images`, `outline`, `unpack` and the `add` and `remove` of `attachments`:
 
 - **A file** is written beside its final place and moved into it once whole, so that a failure leaves what was there as it
   was. Where `OUT` is a link, the file takes the place of the link, and what the link leads to stays as it is.
@@ -263,9 +371,9 @@ One table for every verb. A later verb uses it and never gives a code a second m
 |---|---|
 | 0 | The verb did what it was asked, and found nothing at error severity. |
 | 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored. |
-| 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder, a block device, a file that exists without `--overwrite`, or, whatever the options, a file `images`, `outline`, `split`, `unpack` or `attachments add` reads and would destroy, the plan of `merge` or the packet it names, or JSON `outline import` is given that is no outline, leads to a page the document lacks, or passes a bound on its levels, items or titles, which `--no-limits` lifts. |
-| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge`, `collate`, `split`, `unpack`, `outline` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` and `outline` cannot, an edit `pages`, `attachments` or `outline`, or a conservative `repair`, cannot number its objects in — the input naming the last number there is —, a part `merge` or the file `pages insert` takes from finds no page in, pages of that file no copy can take — one page object its tree lists twice, named twice, or a value nesting past what the document reads back —, a file to attach that does not exist, a document `split` is given that has no page, a file `images` is given that is no image it reads or is damaged, a document `unpack` is given that is no portfolio, JSON to import that is missing or longer than its bound, or a file that reaches one of the reader's guards where the library cannot go on past it — a write that would lose what the guard cut —, which `--no-limits` lifts. |
-| 4 | Refused by policy: a repair, a page edit, an attachment edit or an import of bookmarks that would void a signature, or a merge, a collation, a split or an insertion of a certified file's pages, without `--allow-invalidating-signatures`; or an attachment, or a removal, that would break the document's PDF/A claim; or an image that must be encoded otherwise, with `--no-rewrites`; or a signed member of a portfolio, with `--refuse-signed-members`. |
+| 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder, a block device, a file that exists without `--overwrite`, or, whatever the options, a file `images`, `stamp`, `outline`, `split`, `unpack` or `attachments add` reads and would destroy, the plan of `stamp`, or that of `merge` or the packet it names, or JSON `outline import` is given that is no outline, leads to a page the document lacks, or passes a bound on its levels, items or titles, which `--no-limits` lifts. |
+| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `stamp`, `bates`, `normalize`, `impose`, `merge`, `collate`, `split`, `unpack`, `outline` and `attachments`, until M16), a page tree `pages`, `stamp`, `bates` or `normalize` cannot edit in place or a catalog `attachments` and `outline` cannot, an edit `pages`, `attachments` or `outline`, or a conservative `repair`, cannot number its objects in — the input naming the last number there is —, a part `merge` or the file `pages insert` takes from finds no page in, pages of that file no copy can take — one page object its tree lists twice, named twice, or a value nesting past what the document reads back —, a file to attach that does not exist, a document `stamp`, `bates`, `normalize`, `impose` or `split` is given that has no page, a file `images` is given that is no image it reads or is damaged, a document `unpack` is given that is no portfolio, JSON to import that is missing or longer than its bound, or a file that reaches one of the reader's guards where the library cannot go on past it — a write that would lose what the guard cut —, which `--no-limits` lifts. |
+| 4 | Refused by policy: a repair, a page edit, a mark, a change of `normalize`, an attachment edit or an import of bookmarks that would void a signature, or a merge, a collation, a split, an imposition or an insertion of a certified file's pages, without `--allow-invalidating-signatures`; or an attachment, or a removal, that would break the document's PDF/A claim; or a mark that would break its PDF/A or PDF/UA claim, without `--remove-broken-claims`; or one that would replace another, with `--refuse-replacement`; or an image that must be encoded otherwise, with `--no-rewrites`; or a signed member of a portfolio, with `--refuse-signed-members`. |
 | 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run. No verb answers it yet. |
 | 6 | Done at a lower level than asked, as the caller allowed. No verb answers it yet. |
 | 7 | The output, a file, a pipe, a device or the standard output, could not be written whole, or `unpack` could not write a member to the temporary folder. |
@@ -288,6 +396,10 @@ meaning: a reader ignores what it does not know. Each document ends with a line 
 | `outline` | [`adpdf-outline-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-outline-1.json): how many bookmarks were exported to a file or imported and how deep they nest, the file's size and, for an import, the save's numbers and its report |
 | `split` | [`adpdf-split-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-split-1.json): the strategy, then each part's file name, title and pages, counted from 1, with its size and its report once written, and the plan's own report; `dryRun` says whether nothing was written |
 | `unpack` | [`adpdf-unpack-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-unpack-1.json): what each member becomes — `pages`, `portfolio`, whose own members it nests, or `attached`, with the reason —, the pages, then the file's size and the report, as `merge` writes them, but with `--dry-run` |
+| `stamp` | [`adpdf-stamp-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-stamp-1.json): each mark, by its kind and its identifier, and how many pages it was put on, or, with `--remove`, the mark taken out, the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md), whose `stamp.*` codes [Stamp report codes](../stamp-report-codes.md) describes |
+| `bates` | [`adpdf-bates-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-bates-1.json): each document's file, its first and last numbers, its save's numbers and its report, then the number that follows |
+| `normalize` | [`adpdf-normalize-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-normalize-1.json): the changes, in the order they were made, how many pages were named, the save's numbers and its report |
+| `impose` | [`adpdf-impose-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-impose-1.json): each sheet, its size and the pages on it, then the file's size and the report, as `merge` writes them |
 | `attachments` | [`adpdf-attachments-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-attachments-1.json): the files listed, written out or edited, and for an edit the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
 | `pages` | [`adpdf-pages-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-pages-1.json): the edit, the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
 

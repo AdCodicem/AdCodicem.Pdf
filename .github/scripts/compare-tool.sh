@@ -18,11 +18,14 @@ trap 'rm -rf "$work"' EXIT
 
 compared=0
 while IFS= read -r -d '' file; do
-  for verb in info validate repair pages merge attachments outline; do
+  for verb in info validate repair pages merge attachments outline stamp normalize impose; do
     extra=()
     [[ "$verb" == repair ]] && extra=(-o "$work/aot.pdf" --overwrite)
     [[ "$verb" == pages ]] && extra=(-o "$work/aot.pdf" --overwrite select "z,1" --incremental)
     [[ "$verb" == merge ]] && extra=(-o "$work/aot.pdf" --overwrite "$file:1")
+    [[ "$verb" == stamp ]] && extra=(-o "$work/aot.pdf" --overwrite --text "Page {page}" --position bottom-right --remove-broken-claims)
+    [[ "$verb" == normalize ]] && extra=(-o "$work/aot.pdf" --overwrite --flatten-rotation --fit a4 --margins 20)
+    [[ "$verb" == impose ]] && extra=(-o "$work/aot.pdf" --overwrite --grid 2x1 --sheet a4)
     [[ "$verb" == attachments ]] && extra=(list)
     [[ "$verb" == outline ]] && extra=(export)
     set +e
@@ -30,6 +33,9 @@ while IFS= read -r -d '' file; do
     [[ "$verb" == repair ]] && extra=(-o "$work/dll.pdf" --overwrite)
     [[ "$verb" == pages ]] && extra=(-o "$work/dll.pdf" --overwrite select "z,1" --incremental)
     [[ "$verb" == merge ]] && extra=(-o "$work/dll.pdf" --overwrite "$file:1")
+    [[ "$verb" == stamp ]] && extra=(-o "$work/dll.pdf" --overwrite --text "Page {page}" --position bottom-right --remove-broken-claims)
+    [[ "$verb" == normalize ]] && extra=(-o "$work/dll.pdf" --overwrite --flatten-rotation --fit a4 --margins 20)
+    [[ "$verb" == impose ]] && extra=(-o "$work/dll.pdf" --overwrite --grid 2x1 --sheet a4)
     [[ "$verb" == attachments ]] && extra=(list)
     [[ "$verb" == outline ]] && extra=(export)
     dotnet "$dll" "$verb" "$file" --json ${extra[@]+"${extra[@]}"} >"$work/dll.out" 2>"$work/dll.err"; dll_code=$?
@@ -40,7 +46,7 @@ while IFS= read -r -d '' file; do
       diff "$work/dll.err" "$work/aot.err" | head -20 >&2 || true
       exit 1
     fi
-    if [[ "$verb" == repair || "$verb" == pages || "$verb" == merge ]] && [[ "$aot_code" -le 1 ]] && ! cmp -s "$work/aot.pdf" "$work/dll.pdf"; then
+    if [[ "$verb" == repair || "$verb" == pages || "$verb" == merge || "$verb" == stamp || "$verb" == normalize || "$verb" == impose ]] && [[ "$aot_code" -le 1 ]] && ! cmp -s "$work/aot.pdf" "$work/dll.pdf"; then
       echo "::error::adpdf $verb $file: the AOT binary and the dotnet tool wrote different files." >&2
       exit 1
     fi
@@ -106,6 +112,38 @@ same split "$corpus/vendor/opf-format-corpus/word9-distiller405-usgs-nwql-volati
 same split "$corpus/documents/scan/qpdf-scan-batch-blank-separators.pdf" --by blank --keep-separators -o @-blank.zip --json
 same merge -o @.pdf --overwrite "${contract[0]}" "${contract[3]}:1" --links keep --json
 same split "$corpus/vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf" --by count=20 --keep-unused-resources -o @-unused.zip --json
+# M09's verbs: marks of each kind, one from the options and several from a plan, boxes and a booklet.
+cat >"$work/marks.json" <<PLAN
+{ "marks": [
+  { "kind": "stamp", "elements": [{ "kind": "text", "text": "COPY {label}" }, { "kind": "rule" }], "frame": {}, "place": "topRight" },
+  { "kind": "headerFooter", "footer": { "center": "Page {page} / {pages}" } }
+] }
+PLAN
+for file in "${contract[@]}"; do
+  same stamp "$file" -o @.pdf --overwrite --plan "$work/marks.json" --remove-broken-claims --json
+done
+same stamp "${contract[0]}" -o @.pdf --overwrite --text "Page {page}" --position bottom-right --opacity 0.5 --angle 90 --incremental --json
+same stamp "${contract[0]}" -o @.pdf --overwrite --image "$corpus/vendor/pngsuite/ch1n3p04.png" --json
+same stamp "${contract[0]}" -o @.pdf --overwrite --pdf "${contract[3]}:1" --under --json
+same normalize "${contract[0]}" -o @.pdf --overwrite --boxes "trim=10,10,500,700" --crop 10 --move-origin --fold-user-unit --json
+same impose "${contract[0]}" -o @.pdf --overwrite --booklet --borders --json
+# A set numbered: each binary in a folder of its own, so that both name the same files.
+mkdir "$work/aot-set" "$work/dll-set"
+set_of=()
+for file in "${contract[@]}"; do set_of+=("$(cd "$(dirname "$file")" && pwd)/$(basename "$file")"); done
+aot_path="$(cd "$(dirname "$aot")" && pwd)/$(basename "$aot")"
+dll_path="$(cd "$(dirname "$dll")" && pwd)/$(basename "$dll")"
+numbering=(bates "${set_of[@]}" -o out --prefix ABC --digits 3 --start 999 --labels --map map.json --remove-broken-claims --json)
+(cd "$work/aot-set" && "$aot_path" "${numbering[@]}" >run.json)
+(cd "$work/dll-set" && dotnet "$dll_path" "${numbering[@]}" >run.json)
+if ! diff -r "$work/dll-set" "$work/aot-set" >&2; then
+  echo "::error::adpdf bates of the contract set: the AOT binary and the dotnet tool differ." >&2
+  exit 1
+fi
+compared=$((compared + 1))
+# A mark put, then taken out.
+"$aot" stamp "${contract[0]}" -o "$work/marked.pdf" --overwrite --text COPY >/dev/null
+same stamp "$work/marked.pdf" -o @.pdf --overwrite --remove stamp --json
 # A file that exists, refused and then replaced.
 echo there >"$work/there.pdf"
 same repair "${contract[0]}" -o "$work/there.pdf"

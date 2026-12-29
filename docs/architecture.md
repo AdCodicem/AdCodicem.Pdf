@@ -231,6 +231,10 @@ The writer only ever moves forward: it alone knows byte offsets. As built in M03
   until committed (ADR 18) — past `PdfSaveOptions.IncrementalMemoryLimit`, given a directory, the buffer's earlier bytes in
   a temporary file —, then copies the original bytes a megabyte at a time, untouched — what keeps a signature
   valid — and appends the revision after them.
+- **`PageEditWriter`** puts marks on the pages either save writes, and moves their content where the geometry changed (M09): what
+  the change set keeps for a page (`PageEdit`) becomes a prefix and a suffix of ours around the page's own streams, which are named as they
+  were and never rewritten, and names added to resources of the page's own. The key `ADCP_Marks`, under the library's developer prefix, says in
+  these streams which marks they hold; `PageMarkReader` finds them there, so that a mark can be replaced or removed.
 - **`PdfVersionRequirements`** computes the minimum version the document needs before the header is written, and the
   output is raised to it, reported (ADR 40).
 - Output is deterministic: the write order follows the graph, never the reader's cache, and the `/ID` is a hash of what is

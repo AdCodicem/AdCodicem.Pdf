@@ -306,3 +306,5 @@ in `result.Diagnostics` under `text.code-point-not-covered`: give the stamper a 
 - A page tree that writes a page inside its node's array, or lists something that is no page, throws
   `InvalidOperationException`: [repair the document](repairing-a-document.md) first, or leave that page out of the
   stamp's pages.
+
+From a shell, [`adpdf stamp`](command-line/stamp-pages.md) does the same.

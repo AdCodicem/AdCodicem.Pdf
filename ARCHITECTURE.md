@@ -101,7 +101,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 - **An outline's JSON and a map of Bates numbers'** (`PdfOutline` and `PdfBatesMap`, `ToJson`, `WriteJson` and `FromJson`), which follow
   published schemas: the text read may come from anywhere, and is checked as a document is, an outline's bounded as well.
 - **The `adpdf` command line** ([reference](https://adcodicem.github.io/AdCodicem.Pdf/reference/tool)): its
-  arguments and a merge plan are the caller's, the files they name hostile like any document; it calls the public API above and nothing
+  arguments and a plan of `merge` or `stamp` are the caller's, the files they name hostile like any document; it calls the public API above and nothing
   else. Its outputs are the standard output — text, or JSON following a published schema —, the standard error, the
   exit code from one documented table, and, for `repair`, the file `-o` names, written beside it and moved into place.
 - **No network, no process, no file it was not given.** The core opens no connection and resolves no reference in a

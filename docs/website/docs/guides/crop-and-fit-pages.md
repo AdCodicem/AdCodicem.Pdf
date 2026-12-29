@@ -106,3 +106,5 @@ foreach (var entry in result.Report.Entries)
 A page whose content moved, and that leaves something open or is damaged, has an entry too, under the
 [stamp report codes](../reference/stamp-report-codes.md). A page's thumbnail stays as it is, and is not reported. A comment or a stamp placed where the page was cropped can show once the
 page is larger: only the page's own content stays hidden there.
+
+From a shell, [`adpdf normalize`](command-line/normalize-pages.md) does the same.
