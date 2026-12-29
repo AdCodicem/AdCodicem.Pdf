@@ -66,7 +66,9 @@ modifiers, comes from one font whole. A letter and its accents written apart, as
 they make where the font has it. The style's families are asked first, then those the options name for the character's script,
 then every font registered, in order: of each family, the face nearest to the style first, so that a bold text falls back on a bold
 face. Where none has a letter with its accents whole, the first that has them apart draws them so, each
-accent where the font puts it, or over the middle of the letter where that would be beside it.
+accent where the font puts it, or over the middle of the letter where that would be beside it. An accent on a letter takes no room of its own, even
+in a font of fixed width that gives each a cell: `x̂` is as wide as `x`. The signs that the scripts of India and its neighbors write after a letter
+keep the place and the width the font gives them.
 
 A space, a digit or a comma belongs to every script. It stays in the font of the last letter before it where that has it, so that a
 sentence in Greek does not change font at each word. A check mark taken from a font of signs takes nothing after it along.

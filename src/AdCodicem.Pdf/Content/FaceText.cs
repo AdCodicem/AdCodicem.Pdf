@@ -259,8 +259,9 @@ internal sealed class FaceText : SimpleText
 
     /// <summary>Asks the font for each width, and puts the accents of a letter over it.</summary>
     /// <remarks>
-    /// A font made to be shaped leaves its accents beside the letter, for its own tables to place. One whose middle is outside the letter goes
-    /// over the letter's; the others are where the font means them, and so are those that belong elsewhere, as a tie between two letters.
+    /// A font made to be shaped leaves its accents beside the letter, for its own tables to place, and one of cells gives each its own. One
+    /// whose middle is outside the letter goes over the letter's; the others are where the font means them, and so are those that belong
+    /// elsewhere, as a tie between two letters, but for the cell <see cref="ClusterGlyphs"/> takes them back by.
     /// </remarks>
     private void Prepare(EmbeddedFace face, in Item item)
     {
@@ -281,6 +282,11 @@ internal sealed class FaceText : SimpleText
                 var middle = pen - start + ((accent.Left + accent.Right) / 2);
                 var offset = middle < under.Left || middle > under.Right ? ((under.Left + under.Right) / 2) - middle : 0;
                 glyph = glyph with { OffsetX = (int)Math.Round(offset, MidpointRounding.AwayFromZero) };
+            }
+            else if (glyph.OffsetX != 0 && face.Font.BoxOf(glyph.Id) is { } drawn && drawn.Left + drawn.Right < 0)
+            {
+                // The font draws it back over the letter already, for all the width it gives it.
+                glyph = glyph with { OffsetX = 0 };
             }
 
             pen += glyph.Advance;

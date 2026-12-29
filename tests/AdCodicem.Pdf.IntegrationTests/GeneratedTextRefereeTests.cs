@@ -1,6 +1,9 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Tests.Fonts;
 
 namespace AdCodicem.Pdf.IntegrationTests;
 
@@ -9,7 +12,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// share nothing, extract the text it was drawn with.
 /// </summary>
 [Collection(RefereeCollection.Name)]
-public class GeneratedTextRefereeTests(RefereeContainer referee, RefereeOutput output)
+public partial class GeneratedTextRefereeTests(RefereeContainer referee, RefereeOutput output)
 {
     /// <summary>What is drawn, a line each: French, whose colon follows a narrow no-break space and whose thousands a no-break one, some of the marks WinAnsi adds, and a name the font lacks.</summary>
     private static readonly string[] Latin =
@@ -45,6 +48,62 @@ public class GeneratedTextRefereeTests(RefereeContainer referee, RefereeOutput o
         exitCode.Should().Be(0, errors);
         Lines(mupdf).Should().Equal([.. drawn, "✓ ✔ ✗"]);
     }
+
+    [Fact]
+    public async Task An_accent_a_font_gives_a_width_is_extracted_with_its_letter_and_takes_no_room()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var path = output.PathOf("generated-wide-accents.pdf");
+        await File.WriteAllBytesAsync(path, GenerateAccents(), TestContext.Current.CancellationToken);
+
+        var (check, stdout, stderr) = await referee.RunAsync("qpdf", "--check", referee.Map(path));
+        (check, stderr).Should().Be((0, string.Empty), stdout);
+
+        var (poppler, repairs) = await new PopplerReferee(referee).TextAsync(path);
+        repairs.Should().BeEmpty();
+        Lines(poppler!).Should().Equal(Accented);
+        var (exitCode, mupdf, errors) = await referee.RunAsync("mutool", "draw", "-F", "txt", referee.Map(path));
+        exitCode.Should().Be(0, errors);
+        Lines(mupdf).Should().Equal(Accented);
+
+        // The last letter of each word is as far as it is in the word without accents, for who reads the page.
+        (exitCode, var words, errors) = await referee.RunAsync("pdftotext", "-bbox", referee.Map(path), "-");
+        exitCode.Should().Be(0, errors);
+        double[] ends = [.. XMax().Matches(words).Select(word => double.Parse(word.Groups[1].Value, CultureInfo.InvariantCulture))];
+        ends.Should().HaveCount(4);
+        ends[1].Should().BeApproximately(ends[0], 0.01);
+        ends[3].Should().BeApproximately(ends[2], 0.01);
+    }
+
+    /// <summary>Words, each without accents and then with ones no font has a letter whole with.</summary>
+    private static readonly string[] Accented = ["xMx", "x\u0302M\u0304x", "замок", "за\u0301мок"];
+
+    /// <summary>Draws them with a font that gives each letter and each accent a cell, as DejaVu Sans Mono does.</summary>
+    private static byte[] GenerateAccents()
+    {
+        const string characters = "xMзамок\u0302\u0304\u0301";
+        var font = FontFile.Font(false, [FontFile.Simple(100, 0, 500, 700), .. characters.Select(character => character < '\u0300' || character > '\u036F' ? FontFile.Simple(100, 0, 500, 500) : FontFile.Simple(200, 600, 400, 700))])
+            .With("head", FontFile.Head(1000))
+            .With("hhea", FontFile.Hhea(1))
+            .With("hmtx", FontFile.Words([600, 100, .. characters.Select(_ => 100)]))
+            .With("name", FontFile.Name((3, 1, 0x409, 1, "Cells")))
+            .With("cmap", FontFile.Cmap((3, 10, FaceFile.Characters(characters))))
+            .ToArray();
+        using var file = new MemoryStream();
+        var document = new PdfGenerator(PdfGenerationOptions.Default, new PdfFontRegistry(options => options.AddFont(font))).Begin(file);
+        var page = document.AddPage(PdfPageSize.A4);
+
+        for (var i = 0; i < Accented.Length; i++)
+        {
+            page.DrawText(Accented[i], 72, 760 - (i * 40), style => style.InFamily((PdfFontFamily)"Cells").OfSize(12));
+        }
+
+        _ = document.Finish(cancellationToken: TestContext.Current.CancellationToken);
+        return file.ToArray();
+    }
+
+    [GeneratedRegex("<word [^>]*xMax=\"([0-9.]+)\"")]
+    private static partial Regex XMax();
 
     [Fact]
     public async Task The_text_of_a_form_is_extracted_from_every_page_that_shows_it()

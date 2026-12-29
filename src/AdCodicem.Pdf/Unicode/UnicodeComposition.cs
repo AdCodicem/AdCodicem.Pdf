@@ -233,6 +233,25 @@ internal static class UnicodeComposition
         return true;
     }
 
+    /// <summary>Tells whether a character is a mark that goes on the letter before it, and takes no room beside it.</summary>
+    /// <remarks>
+    /// Unicode holds for such marks some vowels and viramas that the fonts of the scripts of India and its neighbors draw after the letter, as
+    /// the u of Malayalam: those stay where the font puts them. Every one of Thai and Lao goes over the letter or under it.
+    /// </remarks>
+    public static bool IsOnLetter(int codePoint)
+    {
+        if (CharUnicodeInfo.GetUnicodeCategory(codePoint) is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark))
+        {
+            return false;
+        }
+
+        var script = UnicodeScript.Of(codePoint);
+        return ClassOf(codePoint) is not (0 or 9) || !UnicodeScript.NeedsShaping(script) || script == UnicodeScript.Thai || script == UnicodeScript.Lao;
+    }
+
+    /// <summary>Tells whether a mark goes over, or under, its letter and the next one together.</summary>
+    public static bool IsTie(int codePoint) => ClassOf(codePoint) is 233 or 234;
+
     /// <summary>Gives the class that orders a mark among those of its letter (Canonical_Combining_Class); 0 for what is no such mark.</summary>
     private static int ClassOf(int codePoint)
     {
