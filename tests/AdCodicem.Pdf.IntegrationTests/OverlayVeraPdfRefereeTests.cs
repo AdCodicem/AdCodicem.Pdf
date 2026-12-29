@@ -4,18 +4,18 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
-/// A letterhead under the pages of the documents whose claim veraPDF upholds (M09, slice 6): one that conforms to nothing itself, but whose
-/// fonts are embedded and whose colors are the device's, breaks no claim but PDF/A-1's, which asks more of a font.
+/// A tagged letterhead that claims nothing under the pages of the documents whose claim veraPDF upholds (M09, slice 6): the claim goes, which
+/// nothing says it holds to, and the page's content stays as accessible as it was. One that claims as much is
+/// <see cref="VeraPdfStampRefereeTests"/>'.
 /// </summary>
 [Collection(VeraPdfCollection.Name)]
 public class OverlayVeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutput output)
 {
-    public static TheoryData<string> Upheld =>
-        [.. VeraPdfRoundTripTests.Upheld.Select(row => row.Data).Where(file => !Corpus.Get(file).Expect.ClaimsConformance!.StartsWith("PDF/A-1", StringComparison.Ordinal))];
+    public static TheoryData<string> Upheld => VeraPdfRoundTripTests.Upheld;
 
     [Theory]
     [MemberData(nameof(Upheld))]
-    public async Task A_letterhead_under_a_page_leaves_a_claim_verapdf_upholds(string file)
+    public async Task A_tagged_letterhead_under_a_page_adds_no_fault_to_what_assistive_technology_reads(string file)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var entry = Corpus.Get(file);
@@ -27,16 +27,19 @@ public class OverlayVeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutput 
         using (var letterhead = new PdfReader().Open(Corpus.PathOf("documents/report/chromium-letterhead-fr.pdf"), cancellationToken: TestContext.Current.CancellationToken))
         {
             states = document.Catalog!.Get(PdfName.Get("Lang")) is not null;
-            new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().Page(letterhead).Under().Build());
+            new PdfStamper(null, options => options.RemoveBrokenClaims()).Stamp(document, PdfStamp.CreateBuilder().Page(letterhead).Under().Build());
             _ = document.Save(path, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: TestContext.Current.CancellationToken);
         }
 
         var veraPdf = new VeraPdfReferee(referee);
-        (await veraPdf.VerdictAsync(path)).Should().Be(new VeraPdfVerdict(entry.Expect.ClaimsConformance!, true));
+        (await veraPdf.IsUpheldAsync(path)).Should().BeFalse("the claim went with the letterhead");
 
         // An artifact whose form holds the letterhead's own marked content adds no fault to what a tagged document had, but the one any
         // text adds, an artifact's too, where the catalog states no language.
         var before = (await veraPdf.FailedUaRulesAsync(Corpus.PathOf(file))).Keys.ToHashSet();
+
+        // What says that a document claims PDF/UA, which goes with the claim.
+        _ = before.Add("5-1");
 
         if (!states)
         {

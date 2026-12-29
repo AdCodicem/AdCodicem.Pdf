@@ -49,11 +49,32 @@ public class PikepdfStampRefereeTests(PythonRefereeContainer referee, RefereeOut
 
                 // The catalog as well where the file needs a version it did not declare.
                 var catalog = ((PdfReference)original.Trailer[PdfName.Root]!).Id.Number;
-                differing.Where(number => number != catalog && original.Reader.Index.TryGet(number, out _)).Order()
+
+                // The metadata of a document that claims PDF/A without the output intent a color of the device's asks for: the claim goes.
+                var metadata = original.Claims.Read() is { Claims.PdfAPart: > 0, IntentComponents: 0 } ? ((PdfReference)original.Catalog!.GetRaw(PdfName.Metadata)!).Id.Number : 0;
+                differing.Where(number => number != catalog && number != metadata && original.Reader.Index.TryGet(number, out _)).Order()
                     .Should().Equal(original.Pages.Select(page => page.Id!.Value.Number).Distinct().Order(), $"the update of {file} changes its pages alone");
             }
         }
 
         judged.Should().BeGreaterThanOrEqualTo(JudgedAtLeast);
+    }
+
+    [Fact]
+    public async Task Marks_leave_every_identifier_the_structure_names_where_it_was()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        using (new AssertionScope())
+        {
+            foreach (var row in VeraPdfStampRefereeTests.Tagged)
+            {
+                var file = row.Data;
+                var (path, _) = StampedOutput.Write(output, file, "stamp-structure", PdfSaveMode.Incremental);
+                var before = await _pikepdf.MarkedContentAsync(Corpus.PathOf(file));
+
+                (await _pikepdf.MarkedContentAsync(path)).Should().BeEquivalentTo(before, options => options.Excluding(marked => marked.Warnings), $"the marks of {file} have no identifier, and move none");
+            }
+        }
     }
 }
