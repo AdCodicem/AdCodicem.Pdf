@@ -71,7 +71,7 @@ the logical structure of a tagged document does not know it. The structure of a 
 draw yourself may well be the document's words, and is an artifact all the same: the save's report says so for each page of a tagged document.
 
 A mark also says what it is: a header at the top of the page, a footer at the bottom, a watermark in the middle, from PDF 1.7 on, which defines
-those words.
+those words; a Bates number says that it is one from PDF 2.0 on, and is a header or a footer before.
 
 ## Marks and a claim to conform
 
@@ -87,6 +87,27 @@ A document that claims to conform to PDF/A or PDF/UA makes a promise for all it 
 What breaks the claim is refused; or the claim is taken out of the metadata, and the report says so, for whoever prefers the mark. The claim is
 never left in a file the mark made it false in. But a claim false before the mark stays: the library judges what it adds, not what was there. Validate what you
 save where the claim matters, above all where a drawing of yours uses objects the document had, which are not judged.
+
+A mark is judged once, as it is put: one the file holds already is what was there, and removing a mark gives back no claim it had taken out.
+
+## Found again
+
+The two streams of ours say, in their dictionaries, that they are: the last one names each mark, says which part of the two streams
+draws it and which resources it uses, and what the page's own content and resources were. That goes where the page goes, through a
+merge or a split. So a mark can be found, replaced or removed later, by another program using this library, from the file alone.
+
+Whatever the number of marks, a page has one pair of streams: a second mark, put later, is written into the same two. Without its marks a page is
+given back the very values it had, and nothing of ours is left on it — unless its [geometry changed](../guides/crop-and-fit-pages.md) as well: the
+pair then stays, with the change alone.
+
+A file can say anything, and another program can add to a page after us. The library believes a page only where it is as it leaves one: its stream first, its stream last, between
+them the content it recorded, each mark a part that draws and closes what it opens, and nothing else drawn in its two streams. Otherwise it leaves
+all of it alone, adds what you ask around it, and reports the page.
+
+Resources are the page's, whoever gave them: those added, changed or removed since the first mark are what the page keeps when it is
+marked again, or when its marks go.
+
+What `Draw` drew has no identifier. It is kept with the page, moves with it, and is neither found nor removed.
 
 ## When it happens
 

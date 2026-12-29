@@ -200,11 +200,22 @@ What Bates numbering added, settled by the maintainer on 2026-12-29:
 | `PdfBatesNumbering` | `Prefix`, `Suffix`, `Digits` (1 to 19), `Overflow`, `PageLabels`, `Style`, `Place`, `Pages` | No text around the number, 6 digits, 24 points from the bottom right |
 | `PdfBatesOverflow`, `PdfBatesPageLabels` | `Widen`, `Refuse`; `Keep`, `Mirror` | `Widen`, `Keep` |
 | `PdfBatesRange` | `First`, `Count`, `Next`, `Prefix`, `Digits`, `Suffix`, `TextOf(number)`; `Last`, null exactly where `Count` is 0 | |
-| `PdfBatesMap`, `PdfBatesMapEntry` | `Entries`, each a `Name` and a `Range`; `ToJson`, `WriteJson`, `FromJson` (`bates-map-1.json`), whose documents have a range's seven values and no text twice | |
+| `PdfBatesMap`, `PdfBatesMapEntry` | `Entries`, each a `Name` and a `Range`; `ToJson`, `WriteJson`, `FromJson` (`bates-map-1.json`), each document's name with its range's numbers, count, prefix, digits and suffix; the formatted texts are not written | |
 | `PdfOperationCode.BatesWidened`, `PageLabelsReplaced` | What a numbering reports | |
 
 Pages are numbered in the document's order, whatever the order they are named in, and a number is its page's from the call on. A number the
 numbering refuses to widen for, or past the highest one, throws `OverflowException` before anything is changed.
+
+What finding, replacing and removing marks added, settled by the maintainer on 2026-12-29:
+
+| Type | Holds | Default |
+|---|---|---|
+| `PdfPlacedMark`, which `IPdfStamper.Find` lists | `Id`, `Pages` | |
+| `PdfStampOptions` | `ReplacesMarks`, which `ReplaceMarks` and `RefuseReplacement` set | True |
+| `PdfOperationCode` | `ForeignMark`, `stamp.foreign-mark` | |
+
+`Remove` on a Bates numbering leaves the page labels it mirrored, settled by the maintainer on 2026-12-29: nothing in the file says that
+they came from the numbering, nor what they took the place of. Its documentation says so.
 
 A stamp larger than the room its place leaves is scaled down to it, whatever the size asked for the pages and images in it. `Watermark` is one line of 144 points, gray at 0.5, turned by 45
 degrees, at an opacity of 0.3, in the center.

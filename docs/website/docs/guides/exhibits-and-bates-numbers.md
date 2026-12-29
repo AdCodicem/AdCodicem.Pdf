@@ -1,6 +1,6 @@
 ---
 title: Number a set of documents
-description: Give every page of a set of documents a Bates number of its own, mirror it in the page labels, and keep the map of which document has which numbers.
+description: Give every page of a set of documents a Bates number of its own, mirror it in the page labels, number again or remove, and keep the map of which document has which numbers.
 ---
 
 # Number a set of documents
@@ -48,12 +48,12 @@ File.WriteAllText("map.json", new PdfBatesMap(entries).ToJson());
 wants:
 
 ```csharp
-foreach (var (name, range) in entries.Select(entry => (entry.Name, entry.Range)))
+foreach (var entry in entries)
 {
     // Null where no page of the document was numbered.
-    if (range.Last is { } last)
+    if (entry.Range.Last is { } last)
     {
-        Console.WriteLine($"{name};{range.TextOf(range.First)};{range.TextOf(last)}");
+        Console.WriteLine($"{entry.Name};{entry.Range.TextOf(entry.Range.First)};{entry.Range.TextOf(last)}");
     }
 }
 ```
@@ -79,7 +79,8 @@ sort as text. To be stopped instead, before anything of the document is changed:
 var numbering = PdfBatesNumbering.CreateBuilder().Prefixed("ABC").PaddedTo(6).RefuseOverflow().Build();
 ```
 
-`Number` then throws `OverflowException`. Pad to more digits, and number the set again from its originals.
+`Number` then throws `OverflowException`. Pad to more digits, and number the set again, from its originals or from the files
+numbered already: [Number again, or remove the numbers](#number-again-or-remove-the-numbers).
 
 ## Place and style the number
 
@@ -93,4 +94,20 @@ A document has one numbering under each identifier. A second one, for a second p
 var theirs = numbering.ToBuilder().Prefixed("XYZ").AtBottomLeft().KnownAs("bates-xyz").KeepPageLabels().Build();
 ```
 
-What cannot be stamped cannot be numbered: [when a document cannot be stamped](stamps-and-watermarks.md#when-a-document-cannot-be-stamped).
+## Number again, or remove the numbers
+
+The file saved remembers its numbers. Number it again under the same identifier, and each page numbered has the new number in the place
+of the old. A page you leave out the second time keeps the number it had: to number fewer pages, remove the numbers first.
+
+```csharp
+int pages = stamper.Remove(document, PdfMarkId.Bates);
+```
+
+The page labels stay in both cases, unless the new numbering mirrors its own: nothing in the file says that they came from the numbers.
+To have a document already numbered refused, build the stamper with `new PdfStamper(options => options.RefuseReplacement())`.
+[Change or remove a mark later](stamps-and-watermarks.md#change-or-remove-a-mark-later) says the rest.
+
+## When a document cannot be numbered
+
+A document that claims PDF/A or PDF/UA refuses numbers that would break its claim, as it [refuses such a
+stamp](stamps-and-watermarks.md#stamp-a-pdfa-or-pdfua-document). What cannot be stamped cannot be numbered either: [when a document cannot be stamped](stamps-and-watermarks.md#when-a-document-cannot-be-stamped).

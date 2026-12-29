@@ -1,6 +1,6 @@
 ---
 title: Stamp pages
-description: Put a stamp, a watermark, a header or a footer on the pages of an existing document, with a frame, the page's number, a page of another document, an image or a drawing of your own, and read what the save had to close around it.
+description: Put a stamp, a watermark, a header or a footer on the pages of an existing document, with a frame, the page's number, a page of another document, an image or a drawing of your own, change or remove it later, and read what the save had to close around it.
 ---
 
 # Stamp pages
@@ -141,6 +141,35 @@ A page knows a mark by its identifier, `stamp` unless you say otherwise. A secon
 stamper.Stamp(document, PdfStamp.Watermark("COPY"));
 stamper.Stamp(document, PdfStamp.CreateBuilder().Line("Received").AtTopRight().KnownAs("received").Build());
 ```
+
+## Change or remove a mark later
+
+The file saved remembers the marks this library put on it. Stamp it again under the same identifier, and the new mark takes the place of
+the old one:
+
+```csharp
+using var document = new PdfReader().Open("contract-copy.pdf");
+stamper.Stamp(document, PdfStamp.CreateBuilder().Line("CERTIFIED COPY").Build());
+document.Save("contract-certified.pdf");
+```
+
+`Find` lists what a document has, and `Remove` takes a mark away from every page and says how many had it:
+
+```csharp
+foreach (var mark in stamper.Find(document))
+{
+    Console.WriteLine($"{mark.Id}: {mark.Pages.Count} pages");
+}
+
+int pages = stamper.Remove(document, (PdfMarkId)"received");
+```
+
+A page whose last mark goes has the content and the resources it had before the first. Save with a full rewrite, the default: an incremental update keeps the file as it
+was before it, the marks included.
+
+Another program's stamps are not listed, nor removed, nor is what `Draw` drew: put a drawing you may change later in a stamp. The layers of a page a stamp drew
+stay listed in the document after the stamp is replaced or removed. To have an identifier already on a page refused rather than replaced, build the stamper with
+`new PdfStamper(options => options.RefuseReplacement())`.
 
 ## Put the stamp under the page
 

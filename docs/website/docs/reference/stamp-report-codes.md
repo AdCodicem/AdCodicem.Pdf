@@ -30,6 +30,7 @@ by its index in the document read. The codes are named values of
 | `stamp.content-closed` | The page's content leaves a text object or a marked-content sequence open: it was closed after it ([`ContentClosed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ContentClosed)) |
 | `stamp.content-unverified` | The page's content could not be read whole, so that what it leaves open is not known for certain ([`ContentUnverified`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ContentUnverified)) |
 | `stamp.placed-under` | A stream of the page's content is damaged: the marks asked over the page were drawn under it ([`MarkPlacedUnder`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_MarkPlacedUnder)) |
+| `stamp.foreign-mark` | The page says this library marked it, but is not as the library leaves one: what is there was left, and is not found nor removed ([`ForeignMark`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ForeignMark)) |
 | `stamp.drawing-not-tagged` | What a caller drew on a page of a tagged document is an artifact, which assistive technology passes over ([`StampDrawingNotTagged`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StampDrawingNotTagged)) |
 
 A page whose content leaves nothing open has none of the first four. [Content on existing pages](../concepts/content-on-existing-pages.md) says
@@ -39,6 +40,9 @@ The first two say what was done, and ask nothing of you. The next two ask for a 
 before the end of the content may not show a mark over it. Where the marks matter, put them under the page's content, which every viewer draws first, or
 replace the damaged file. Where `result.Diagnostics` has a `limit.*` code as well, the file may be sound: raise the limit its
 message names, and stamp it again. Under `stamp.placed-under`, what the page paints whole, as a scan does, hides the marks: replace the damaged file.
+
+`stamp.foreign-mark` means that another program changed the content of a page this library had marked. A mark put again stands beside the old one, not in its
+place: to have one only, stamp the file as it was before the first mark.
 
 ## Codes of a page or an image a stamp draws
 
