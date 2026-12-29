@@ -243,7 +243,10 @@ internal sealed class PdfChangeSet
     /// Whether to forget what edits of the outline added alone: an outline read before the edit holds actions an insertion
     /// added, and may be put back.
     /// </param>
-    internal void ForgetUnreached(bool itemsOnly = false)
+    internal void ForgetUnreached(bool itemsOnly = false) => Forget(itemsOnly ? _items ?? new HashSet<int>(SeededComparer.Instance) : null);
+
+    /// <summary>Forgets the objects added that nothing reaches (<see cref="ForgetUnreached"/>), those of <paramref name="among"/> alone where it is given.</summary>
+    private void Forget(HashSet<int>? among)
     {
         if (_copied is not { } copied)
         {
@@ -251,7 +254,6 @@ internal sealed class PdfChangeSet
         }
 
         var reached = new HashSet<int>(SeededComparer.Instance);
-        var walked = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<PdfObject>();
 
         foreach (var (number, change) in _changes)
@@ -268,6 +270,18 @@ internal sealed class PdfChangeSet
             pending.Push(info);
         }
 
+        Reach(pending, reached);
+
+        // Each number an insertion gave that nothing reached is forgotten, and no other.
+        _ = copied.RemoveWhere(number => !reached.Contains(number) && among?.Contains(number) != false && _changes.Remove(number));
+        _ = _items?.RemoveWhere(number => !copied.Contains(number));
+    }
+
+    /// <summary>Adds to <paramref name="reached"/> the objects added that the values of <paramref name="pending"/> lead to.</summary>
+    private void Reach(Stack<PdfObject> pending, HashSet<int> reached)
+    {
+        var walked = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+
         while (pending.TryPop(out var item))
         {
             switch (item)
@@ -275,7 +289,7 @@ internal sealed class PdfChangeSet
                 case PdfReference reference:
                     var target = reference.Id.Number;
 
-                    if (copied.Contains(target) && reached.Add(target) && _changes.TryGetValue(target, out var held) && held.Value is { } value)
+                    if (_copied?.Contains(target) == true && reached.Add(target) && _changes.TryGetValue(target, out var held) && held.Value is { } value)
                     {
                         pending.Push(value);
                     }
@@ -300,10 +314,6 @@ internal sealed class PdfChangeSet
                     break;
             }
         }
-
-        // Each number an insertion gave that nothing reached is forgotten, and no other.
-        _ = copied.RemoveWhere(number => !reached.Contains(number) && (!itemsOnly || _items?.Contains(number) == true) && _changes.Remove(number));
-        _ = _items?.RemoveWhere(number => !copied.Contains(number));
     }
 
     /// <summary>Records <paramref name="change"/> in place of what its number held.</summary>
@@ -363,6 +373,83 @@ internal sealed class PdfChangeSet
 
             _pageEdits[page] = after;
         }
+    }
+
+    /// <summary>Removes the mark known as <paramref name="id"/> from the page whose object <paramref name="page"/> numbers.</summary>
+    /// <param name="page">The number of the page's object.</param>
+    /// <param name="id">The identifier.</param>
+    /// <param name="isInFile">Whether the page has the mark in the file, beside the one put on it since or without.</param>
+    internal void Unmark(int page, PdfMarkId id, bool isInFile)
+    {
+        _pageEdits ??= new Dictionary<int, PageEdit>(SeededComparer.Instance);
+
+        if (_pageEdits.GetValueOrDefault(page, PageEdit.None).Without(id, isInFile) is { } edit)
+        {
+            Note(PageChanges.Marks);
+            _pageEdits[page] = edit;
+        }
+        else if (_pageEdits.Remove(page) && _pageEdits.Count == 0)
+        {
+            _pageEdits = null;
+        }
+    }
+
+    /// <summary>Says no more that marks changed where those taken back were never saved, and nothing else was done to any.</summary>
+    internal void SettleMarks()
+    {
+        if (PageEdits.Values.All(static edit => edit.Marks is PageEdit.NoMark))
+        {
+            PageChanges &= ~PageChanges.Marks;
+        }
+    }
+
+    /// <summary>Whether <paramref name="form"/> is still held, as it was brought.</summary>
+    internal bool HoldsForm(PageForm form) => form.Target is not { } target || _forms?.Contains(target.Reference.Id.Number) == true;
+
+    /// <summary>Forgets the pages and the images brought for marks taken back before a save, which nothing draws any longer.</summary>
+    internal void ForgetForms()
+    {
+        if (_forms is not { } forms)
+        {
+            return;
+        }
+
+        var drawn = new HashSet<int>(SeededComparer.Instance);
+        PageEdit? last = null;
+
+        foreach (var (_, edit) in PageEdits)
+        {
+            // Pages that had the same marks share the record of them.
+            if (ReferenceEquals(edit, last))
+            {
+                continue;
+            }
+
+            last = edit;
+
+            foreach (var placed in edit.InOrder().OfType<PageEdit.PlacedMark>())
+            {
+                foreach (var form in placed.Forms.Forms)
+                {
+                    _ = drawn.Add(form.Target?.Reference.Id.Number ?? 0);
+                }
+            }
+        }
+
+        var dropped = forms.Where(form => !drawn.Contains(form)).ToList();
+
+        if (dropped.Count == 0)
+        {
+            return;
+        }
+
+        // What the next page brought would share may be forgotten with them. Nothing else that no object reaches is: an outline read before
+        // may hold it, and be put back.
+        ReleaseOverlays();
+        var among = new HashSet<int>(dropped, SeededComparer.Instance);
+        Reach(new Stack<PdfObject>(dropped.Select(form => _changes[form].Value).OfType<PdfObject>()), among);
+        forms.ExceptWith(dropped);
+        Forget(among);
     }
 
     /// <summary>Records where the content of the page whose object <paramref name="page"/> numbers goes, in place of what was recorded before.</summary>

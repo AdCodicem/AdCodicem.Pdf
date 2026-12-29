@@ -78,6 +78,12 @@ internal static class StampForms
                         break;
                 }
             }
+
+            if (document.Changes is { } changes && !forms.TrueForAll(changes.HoldsForm))
+            {
+                throw new InvalidOperationException(
+                    "What the stamp draws was let go of while it was put: a mark was removed from the callback of an image. Nothing was stamped.");
+            }
         }
         catch
         {

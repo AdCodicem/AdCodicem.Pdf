@@ -101,6 +101,9 @@ public sealed partial record ShownText(string Text, string Font, double X, doubl
                     said.Push(actual?.ToText());
                     text.Append(actual?.ToText());
                     break;
+                case "BMC":
+                    said.Push(null);
+                    break;
                 case "EMC":
                     said.Pop();
                     break;

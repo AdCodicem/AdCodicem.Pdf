@@ -82,6 +82,9 @@ internal sealed class ResourceHoldings(long bound, Func<int> tables, Action full
     /// </summary>
     private readonly Dictionary<PdfObjectId, PdfDictionary> _pruned = [];
 
+    /// <summary>What the last content stream of the page at hand says the page was before the library marked it, as it is written, until the next page is begun.</summary>
+    private (PdfObjectId Stream, PdfDictionary? Value) _record;
+
     /// <summary>The direct values left to measure.</summary>
     private readonly Stack<PdfObject> _direct = new();
 
@@ -329,6 +332,19 @@ internal sealed class ResourceHoldings(long bound, Func<int> tables, Action full
     /// </summary>
     public PdfDictionary? PrunedOf(PdfObjectId id) => _pruned.GetValueOrDefault(id);
 
+    /// <summary>Keeps <paramref name="record"/>, what content stream <paramref name="stream"/> is written with for what it says the page at hand was.</summary>
+    /// <returns>What writing it weighs.</returns>
+    public long KeepRecord(PdfObjectId stream, PdfDictionary record)
+    {
+        var size = Measure(record);
+        _record = (stream, record);
+        HoldMore(size.Held);
+        return size.Weight;
+    }
+
+    /// <summary>Gives what <see cref="KeepRecord"/> kept for content stream <paramref name="id"/>, or null for any other object.</summary>
+    public PdfDictionary? RecordOf(PdfObjectId id) => id == _record.Stream ? _record.Value : null;
+
     /// <summary>
     /// Gives what writing <paramref name="value"/> weighs and what it takes in memory, what it holds direct included.
     /// </summary>
@@ -413,6 +429,7 @@ internal sealed class ResourceHoldings(long bound, Func<int> tables, Action full
         _holders.Clear();
         _queue.Clear();
         _pruned.Clear();
+        _record = default;
 
         if (_holders.Capacity > KeptRoom)
         {

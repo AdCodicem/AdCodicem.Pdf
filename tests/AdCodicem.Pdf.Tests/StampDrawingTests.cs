@@ -272,6 +272,10 @@ public sealed class StampDrawingTests
 
         public PdfBatesRange Number(IPdfDocument document, PdfBatesNumbering numbering, PdfBatesNumber first) => throw new NotSupportedException();
 
+        public IReadOnlyList<PdfPlacedMark> Find(IPdfDocument document) => throw new NotSupportedException();
+
+        public int Remove(IPdfDocument document, PdfMarkId mark) => throw new NotSupportedException();
+
         public void Draw(IPdfDocument document, PdfPageIndex page, Action<IPdfCanvas> draw, PdfMarkDepth depth = PdfMarkDepth.Over) => throw new InvalidOperationException();
     }
 }

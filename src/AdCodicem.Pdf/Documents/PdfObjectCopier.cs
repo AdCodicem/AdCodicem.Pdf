@@ -727,6 +727,13 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     {
         var value = Read(id);
 
+        if (Resources?.RecordOf(id) is { } record && value is PdfStream marked)
+        {
+            var own = marked.Dictionary.Clone();
+            own.Set(PageMarks.Key, record);
+            return new PdfStream(own, marked.Data);
+        }
+
         if (Resources?.PrunedOf(id) is not { } resources)
         {
             return value;

@@ -41,14 +41,19 @@ public interface IPdfStamper
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The stamp's pages name one the document does not have, or it draws one its document does not have.</exception>
     /// <exception cref="InvalidOperationException">
-    /// A page is no object of its own, which a repair of the document's page tree makes it (<c>IPdfRepairer</c>); or the
+    /// A page is no object of its own, which a repair of the document's page tree makes it (<c>IPdfRepairer</c>); or it was given a mark
+    /// under the same identifier (<see cref="PdfMark.Id"/>) since the document was opened, or has one in the file and
+    /// <see cref="PdfStampOptions.ReplacesMarks"/> is false; or the
     /// document is a revision's view, or is being read or saved. Or the document of a page the stamp draws was marked, whether a save wrote the marks
     /// or not, or is being read; or either was edited meanwhile, from a callback; or that page has layers, and the trailer of <paramref name="document"/> names no catalog to list them; or the page has a size no page has; or the factory of an image gave no stream, or one that does not read and seek.
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet; or that of a page the stamp draws is.</exception>
     /// <exception cref="PdfConformanceException">The stamp breaks the PDF/A or PDF/UA claim of the document, and <see cref="PdfStampOptions.Conformance"/> refuses it.</exception>
     /// <exception cref="PdfImageException">An image the stamp draws is of no format the library takes, or its headers are damaged.</exception>
-    /// <exception cref="PdfLimitExceededException">A page or an image the stamp draws passes a guard, and would be drawn cut.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// A page or an image the stamp draws passes a guard, and would be drawn cut; or <see cref="PdfStampOptions.ReplacesMarks"/> is false, and the pages
+    /// name the same streams again and again, more than <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read.
+    /// </exception>
     /// <exception cref="PdfWriteException">A value a page the stamp draws brings nests deeper than the document's <see cref="PdfReaderLimits.MaxNestingDepth"/>.</exception>
     /// <exception cref="IOException">The file of an image cannot be read.</exception>
     /// <exception cref="UnauthorizedAccessException">The path of an image is a directory, or a file the caller may not read.</exception>
@@ -67,7 +72,12 @@ public interface IPdfStamper
     /// <exception cref="ArgumentOutOfRangeException">The pages name one the document does not have.</exception>
     /// <exception cref="InvalidOperationException">
     /// A page is no object of its own, which a repair of the document's page tree makes it (<c>IPdfRepairer</c>); or it was given a mark
-    /// under the same identifier (<see cref="PdfMark.Id"/>) already; or the document is a revision's view, or is being read or saved.
+    /// under the same identifier (<see cref="PdfMark.Id"/>) since the document was opened, or has one in the file and
+    /// <see cref="PdfStampOptions.ReplacesMarks"/> is false; or the document is a revision's view, or is being read or saved.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// <see cref="PdfStampOptions.ReplacesMarks"/> is false, and the pages name the same streams again and again, more than
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read.
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
     /// <exception cref="PdfConformanceException">The mark breaks the PDF/A or PDF/UA claim of the document, and <see cref="PdfStampOptions.Conformance"/> refuses it.</exception>
@@ -97,6 +107,10 @@ public interface IPdfStamper
     /// <paramref name="draw"/> catches it or not: a save to a path leaves no file, one to a stream may have written to it. Where it takes the claim out, the same
     /// save does, and its report says so; but this call does, whatever is drawn, where the save could not: where the metadata does not parse, and goes
     /// whole, or is no object of its own.
+    /// </para>
+    /// <para>
+    /// It has no identifier: once saved, it is neither found nor removed, and stays as it was drawn on a page stamped again. Give the drawing to a
+    /// stamp (<see cref="PdfStampDrawing"/>) to change it later.
     /// </para>
     /// </remarks>
     /// <param name="document">The document, opened by the library's own reader.</param>
@@ -153,7 +167,8 @@ public interface IPdfStamper
     /// <exception cref="ArgumentOutOfRangeException">The pages name one the document does not have.</exception>
     /// <exception cref="InvalidOperationException">
     /// A page is no object of its own, which a repair of the document's page tree makes it (<c>IPdfRepairer</c>); or it was given a mark
-    /// under the same identifier (<see cref="PdfMark.Id"/>) already; or the numbers are mirrored in the page labels
+    /// under the same identifier (<see cref="PdfMark.Id"/>) since the document was opened, or has one in the file and
+    /// <see cref="PdfStampOptions.ReplacesMarks"/> is false; or the numbers are mirrored in the page labels
     /// (<see cref="PdfBatesPageLabels.Mirror"/>), and the document has no catalog of its own to hold them, or no number left for a new object; or the
     /// document is a revision's view, or is being read or saved.
     /// </exception>
@@ -163,7 +178,8 @@ public interface IPdfStamper
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// The labels need a new object, and <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> stopped the search for the numbers the
-    /// file names, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says.
+    /// file names, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says; or <see cref="PdfStampOptions.ReplacesMarks"/> is false, and the pages name
+    /// the same streams again and again, more than <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read.
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
     /// <exception cref="PdfConformanceException">The numbers break the PDF/A or PDF/UA claim of the document, and <see cref="PdfStampOptions.Conformance"/> refuses it.</exception>
@@ -174,4 +190,43 @@ public interface IPdfStamper
     /// page's label, which goes on from the page before it, may read as one where the numbers are mirrored: insert pages first. A page the document's tree lists twice is one page, and has one number.
     /// </remarks>
     PdfBatesRange Number(IPdfDocument document, PdfBatesNumbering numbering, PdfBatesNumber first);
+
+    /// <summary>Finds the marks the library put on a document's pages. Marks not saved yet are among them; marks removed are not.</summary>
+    /// <remarks>
+    /// A mark is found by what the library left in the file saved, whichever process saved it, and stays so on a page copied into another
+    /// document. It is not where another program changed the page's content since, which the save of a mark put on that page reports
+    /// (<see cref="PdfOperationCode.ForeignMark"/>); nor are the marks other programs put, nor what a caller drew, which nothing names.
+    /// </remarks>
+    /// <param name="document">The document, opened by the library's own reader.</param>
+    /// <returns>The marks, in the order the pages show them; empty where there is none.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="document"/> is not one the library's reader opened.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The pages name the same streams again and again, more than <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document is closed.</exception>
+    IReadOnlyList<PdfPlacedMark> Find(IPdfDocument document);
+
+    /// <summary>
+    /// Removes a mark the library put from every page that has it, saved or not. A page left with no mark, and nothing a caller drew, has the content and the
+    /// resources it had before the first; one whose geometry changed keeps that change.
+    /// </summary>
+    /// <remarks>
+    /// A file saved by an incremental update still holds what was removed, in the revisions before: a full rewrite leaves it out. No other
+    /// program's mark is removed, nor one that <see cref="Find"/> does not give. The layers of a page of another document a stamp drew stay
+    /// listed in the document once the stamp is replaced or removed. So do the page labels Bates numbers were mirrored in (<see cref="PdfBatesPageLabels.Mirror"/>):
+    /// nothing in the file says that they came from the numbers, nor what they took the place of. A PDF/A or PDF/UA claim the mark had taken out does not come back.
+    /// </remarks>
+    /// <param name="document">The document, opened by the library's own reader.</param>
+    /// <param name="mark">What the mark is known by.</param>
+    /// <returns>How many pages had it: 0 where none did, and nothing changed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="document"/> is not one the library's reader opened.</exception>
+    /// <exception cref="InvalidOperationException">The document is a revision's view, or is being read or saved.</exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The pages name the same streams again and again, more than <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document is closed.</exception>
+    int Remove(IPdfDocument document, PdfMarkId mark);
 }

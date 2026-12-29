@@ -47,6 +47,13 @@ internal sealed class PageEditWriter : IDisposable
     private readonly List<PdfOperationEntry> _entries = [];
     private readonly MarkForms _forms;
     private readonly MarkFields _fields;
+    private readonly PageMarkReader _marks;
+    private readonly MarkedResources _unmarked;
+
+    /// <summary>The resources last compared (<see cref="Inherits"/>): a node's, those a page's record says it took from it, and whether they are the same.</summary>
+    private PdfObject? _above;
+    private PdfObject? _recorded;
+    private bool _areSame;
 
     /// <summary>What judges what the callers draw by what the document claims, for each policy; null where it claims nothing.</summary>
     private readonly ClaimJudge? _refusing;
@@ -90,6 +97,9 @@ internal sealed class PageEditWriter : IDisposable
 
             _held = new ClaimJudge(found, PdfConformancePolicy.RemoveBrokenClaims, isHeld: true);
         }
+
+        _marks = new PageMarkReader(document.Reader, _resources.Weigh);
+        _unmarked = new MarkedResources(_resources.Weigh);
     }
 
     /// <summary>Gets the pages added to, ordered by number.</summary>
@@ -174,18 +184,39 @@ internal sealed class PageEditWriter : IDisposable
 
         var before = _document.Reader.ReloadingCost;
         var page = _document.Pages[(PdfPageIndex)index];
-        var resources = page.Values.Resources;
-        var marks = InOrder(_edits[number].Marks);
-        var contents = dictionary.GetRaw(PdfName.Contents);
+        var edit = _edits[number];
+        var found = _marks.Of(dictionary.GetRaw(PdfName.Contents));
+
+        // The page as it was before the library first added to it, and where its content went since.
+        var original = found is PageMarkReader.Ours ours
+            ? _unmarked.Of(dictionary.GetRaw(PdfName.Resources), ours.Marks)
+            : new PageMarks(
+                dictionary.GetRaw(PdfName.Contents), page.Values.Resources, PdfPage.Present(dictionary.GetRaw(PdfName.Resources)) is null, PageTransform.None, []);
+        var transform = original.Transform.Then(edit.Transform.Matrix, edit.Transform.Clip);
+        var marks = MarksOf(edit, found);
+
+        if (found is PageMarkReader.Foreign)
+        {
+            Add(PdfOperationCode.ForeignMark, (PdfPageIndex)index, $"Page {index} has a stream that says it draws marks of this library, but not as the library leaves them: it was left as it is, and what was asked was added around it.");
+        }
+
+        // What the marks and the page shared is written again for each page, where one stream may say it for many.
+        if (marks.Count == 0 && transform == PageTransform.None)
+        {
+            return found is PageMarkReader.Ours ? Restored(dictionary, original, index) : value;
+        }
+
+        var contents = original.Contents;
+        var resources = original.Resources;
         var pieces = _contents.PiecesOf(contents);
 
         // Weighed with the resources, past whose limit the save stops: pages are gone through though their content is no longer read.
         var loaded = _document.Reader.ReloadingCost - before;
 
-        if (marks.Length == 0 && pieces.Count == 0)
+        if (marks.Count == 0 && pieces.Count == 0)
         {
             // A page that draws nothing, whose geometry changed: its boxes are written, and there is no content to move.
-            return value;
+            return found is PageMarkReader.Ours ? Restored(dictionary, original, index) : value;
         }
 
         if (contents is PdfReference && !(pieces.Count == 1 && ReferenceEquals(pieces[0], contents)))
@@ -194,59 +225,61 @@ internal sealed class PageEditWriter : IDisposable
             _resources.WeighList(pieces);
         }
 
-        var found = pieces.Count > 0 ? _contents.Of(contents!) : new PageContentScan.Found(default, IsWhole: true, IsDamaged: false, []);
-        var scope = _resources.Begin(resources, found.Taken, loaded);
+        var content = pieces.Count > 0 ? _contents.Of(contents!) : new PageContentScan.Found(default, IsWhole: true, IsDamaged: false, []);
+        var scope = _resources.Begin(resources, content.Taken, loaded);
+        var drawing = new MarkDrawing(page, marks, scope.Taken, edit.Transform);
         var written = new PdfArray(pieces.Count + 2);
 
         // The state the page starts with, kept for the marks over it.
         Repeat("q\n"u8, pieces.Count > 0 ? 1 : 0);
-        Draw(marks, PdfMarkDepth.Under, page, scope);
+        Draw(drawing, PdfMarkDepth.Under, isInPrefix: pieces.Count > 0);
 
         // Viewers stop at the damage, and show nothing drawn after it.
-        var isPlacedUnder = found.IsDamaged && Array.Exists(marks, static put => put is PageEdit.PlacedMark { Mark.Depth: PdfMarkDepth.Over } or PageEdit.PlacedDrawing { Depth: PdfMarkDepth.Over });
+        var isPlacedUnder = content.IsDamaged && marks.Exists(static mark => mark.Depth == PdfMarkDepth.Over);
 
         if (isPlacedUnder)
         {
-            Draw(marks, PdfMarkDepth.Over, page, scope);
+            Draw(drawing, PdfMarkDepth.Over, isInPrefix: true);
         }
 
         if (pieces.Count > 0)
         {
             // Before the states the content's unanswered Q restore, each of which then holds it, and after the marks under it.
-            Move(_edits[number].Transform);
-            found.Balance.WriteOpening(_buffer);
-            written.Add(Stream());
+            Move(transform);
+            content.Balance.WriteOpening(_buffer);
+            written.Add(Stream(PageMarks.OfPrefix()));
 
             foreach (var piece in pieces)
             {
                 written.Add(piece);
             }
 
-            Close(found.Balance);
-            Report((PdfPageIndex)index, found, isPlacedUnder);
+            Close(content.Balance);
+            Report((PdfPageIndex)index, content, isPlacedUnder);
         }
 
         if (!isPlacedUnder)
         {
-            Draw(marks, PdfMarkDepth.Over, page, scope);
+            Draw(drawing, PdfMarkDepth.Over, isInPrefix: false);
         }
 
-        if (_tagged && Array.Exists(marks, static mark => mark is PageEdit.PlacedDrawing))
+        if (_tagged && marks.Exists(static mark => mark is NewDrawing))
         {
             Add(PdfOperationCode.StampDrawingNotTagged, (PdfPageIndex)index, $"What was drawn on page {index} of this tagged document is an artifact: assistive technology passes over it.");
         }
 
-        written.Add(Stream());
+        // A stream written in the page itself, which only a caller builds, is written once, for the page and for its record.
+        var record = new PageMarks(
+            contents is not null ? _resources.Placed(contents) : null,
+            Recorded(resources, original.IsInherited),
+            original.IsInherited && resources is not null,
+            transform,
+            drawing.Written);
+        written.Add(Stream(record.ToRecord()));
 
-        var edited = new PdfDictionary(dictionary.Count + 2) { IsCut = dictionary.IsCut };
-
-        foreach (var (key, entry) in dictionary)
-        {
-            edited.Set(key, entry);
-        }
-
+        var edited = Copied(dictionary);
         edited.Set(PdfName.Contents, written);
-        edited.Set(PdfName.Resources, _resources.Finish(resources, scope));
+        edited.Set(PdfName.Resources, _resources.Finish(resources, drawing.Added));
         return edited;
     }
 
@@ -283,44 +316,166 @@ internal sealed class PageEditWriter : IDisposable
         }
     }
 
-    /// <summary>Gives the marks in the order they were put on the page.</summary>
-    private static PageEdit.PlacedMarks[] InOrder(PageEdit.PlacedMarks last)
+    /// <summary>
+    /// Gives the resources a page had as its record says them: written there where they were in the page, so that the page is given back as it was,
+    /// and once for all pages where they inherit them.
+    /// </summary>
+    private PdfObject? Recorded(PdfObject? resources, bool isInherited)
     {
-        var marks = new List<PageEdit.PlacedMarks>();
-
-        while (true)
+        if (resources is null || isInherited || resources is PdfReference)
         {
-            switch (last)
+            return resources is null ? null : _resources.Placed(resources);
+        }
+
+        _resources.Weigh(PageResources.WeightOf(resources));
+        return resources;
+    }
+
+    /// <summary>Gives the page as it was before the library added to it.</summary>
+    private PdfDictionary Restored(PdfDictionary page, PageMarks original, int index)
+    {
+        var restored = Copied(page);
+        Restore(PdfName.Contents, original.Contents);
+
+        // Its own node may have been left since, and what it inherited with it.
+        Restore(PdfName.Resources, original.IsInherited && Inherits(page, original.Resources, index) ? null : original.Resources);
+        return restored;
+
+        void Restore(PdfName key, PdfObject? value)
+        {
+            if (value is null)
             {
-                case PageEdit.PlacedMark mark:
-                    marks.Add(mark);
-                    last = mark.Before;
-                    break;
-                case PageEdit.PlacedDrawing drawing:
-                    marks.Add(drawing);
-                    last = drawing.Before;
-                    break;
-                case PageEdit.NoMark:
-                    marks.Reverse();
-                    return [.. marks];
+                _ = restored.Remove(key);
+            }
+            else
+            {
+                restored.Set(key, value);
             }
         }
     }
 
-    private void Draw(PageEdit.PlacedMarks[] marks, PdfMarkDepth depth, PdfPage page, PdfResourceScope scope)
+    /// <summary>Whether <paramref name="page"/>, without resources of its own, would be given <paramref name="resources"/> by the nodes above it.</summary>
+    private bool Inherits(PdfDictionary page, PdfObject? resources, int index)
     {
-        foreach (var put in marks)
+        // A page the save writes under a tree of its own is given nothing by it.
+        if (page.GetRaw(PdfName.Parent) is not PdfReference parent || ReferenceEquals(parent.Source, PdfObjectCopier.Written.Instance) || _document.Pages.ResourcesAbove(index) is not { } above || resources is null)
         {
-            switch (put)
+            return false;
+        }
+
+        if (above is PdfReference one && resources is PdfReference other && one.Id == other.Id)
+        {
+            return true;
+        }
+
+        var (left, right) = (above.Resolve(), resources.Resolve());
+
+        if (!ReferenceEquals(left, _above) || !ReferenceEquals(right, _recorded))
+        {
+            _resources.Weigh(PageResources.WeightOf(left));
+            (_above, _recorded, _areSame) = (left, right, PdfObjectComparer.Compare(left, right) == PdfObjectComparison.Identical);
+        }
+
+        return _areSame;
+    }
+
+    private static PdfDictionary Copied(PdfDictionary page)
+    {
+        var copy = new PdfDictionary(page.Count + 2) { IsCut = page.IsCut };
+
+        foreach (var (key, entry) in page)
+        {
+            copy.Set(key, entry);
+        }
+
+        return copy;
+    }
+
+    /// <summary>
+    /// Gives the marks the page is written with, in their order: those it has in the file, but for the ones removed, each one put under an
+    /// identifier it has in the place of that, and the others after them.
+    /// </summary>
+    private static List<DrawnMark> MarksOf(PageEdit edit, PageMarkReader.Found found)
+    {
+        var marks = new List<DrawnMark>();
+
+        if (found is PageMarkReader.Ours ours)
+        {
+            marks.AddRange(Array.ConvertAll(ours.Marks.Marks, mark => new KeptMark(mark.Id, mark.Depth, ours.ContentOf(mark), mark.Resources)));
+        }
+
+        foreach (var done in edit.InOrder())
+        {
+            switch (done)
             {
-                case PageEdit.PlacedMark mark when mark.Mark.Depth == depth:
-                    _forms.LayoutOf(mark, FontsOf(mark.Fonts), JudgeOf(mark.Conformance)).Draw(page, _fields, new PdfContentWriter(_buffer, scope));
+                case PageEdit.PlacedMark placed:
+                    var drawn = new NewMark(placed);
+
+                    if (marks.FindIndex(mark => mark.Id == drawn.Id) is >= 0 and var at)
+                    {
+                        marks[at] = drawn;
+                    }
+                    else
+                    {
+                        marks.Add(drawn);
+                    }
+
                     break;
-                case PageEdit.PlacedDrawing drawing when drawing.Depth == depth:
-                    MarkCanvas.Draw(drawing, page, FontsOf(drawing.Fonts), _buffer, scope, JudgeOf(drawing.Conformance));
+                case PageEdit.PlacedDrawing put:
+                    marks.Add(new NewDrawing(put));
+                    break;
+                case PageEdit.RemovedMark removed:
+                    _ = marks.RemoveAll(mark => mark.Id == removed.Id);
                     break;
             }
         }
+
+        return marks;
+    }
+
+    /// <summary>Draws the marks of <paramref name="drawing"/> asked at <paramref name="depth"/>.</summary>
+    private void Draw(MarkDrawing drawing, PdfMarkDepth depth, bool isInPrefix)
+    {
+        for (var i = 0; i < drawing.Marks.Count; i++)
+        {
+            var mark = drawing.Marks[i];
+
+            if (mark.Depth != depth)
+            {
+                continue;
+            }
+
+            var start = _buffer.Length;
+            var resources = mark switch
+            {
+                KeptMark kept => Keep(kept, drawing.Moved),
+                NewMark { Placed: var placed } => Draw(drawing, scope =>
+                    _forms.LayoutOf(placed, FontsOf(placed.Fonts), JudgeOf(placed.Conformance)).Draw(drawing.Page, _fields, new PdfContentWriter(_buffer, scope))),
+                NewDrawing { Placed: var placed } => Draw(drawing, scope => MarkCanvas.Draw(placed, drawing.Page, FontsOf(placed.Fonts), _buffer, scope, JudgeOf(placed.Conformance))),
+            };
+            drawing.Finish(i, new PageMarks.Mark(mark.Id, depth, new PageMarks.Section(isInPrefix, start, _buffer.Length - start), resources));
+        }
+    }
+
+    private static PdfDictionary Draw(MarkDrawing drawing, Action<PdfResourceScope> draw)
+    {
+        // Names of its own, so that a mark is removed with all it names.
+        var scope = new PdfResourceScope(PageResources.Prefix);
+        scope.Skip(drawing.Taken);
+        draw(scope);
+        drawing.Take(scope.Taken);
+        return scope.ToResources();
+    }
+
+    /// <summary>Writes a mark the page has as the file draws it, where the page's content goes.</summary>
+    private PdfDictionary Keep(KeptMark mark, PageTransform moved)
+    {
+        var isMoved = moved != PageTransform.None;
+        Repeat("q\n"u8, isMoved ? 1 : 0);
+        Move(moved);
+        _buffer.Write(mark.Content.Span);
+        Repeat("Q\n"u8, isMoved ? 1 : 0);
+        return mark.Resources;
     }
 
     /// <summary>
@@ -344,7 +499,7 @@ internal sealed class PageEditWriter : IDisposable
 
             last = _edits[number];
 
-            foreach (var mark in InOrder(last.Marks))
+            foreach (var mark in last.InOrder())
             {
                 if (mark is PageEdit.PlacedDrawing drawing ? drawing.Conformance == policy
                     : mark is PageEdit.PlacedMark placed && placed.Conformance == policy && PageEdit.Draws(placed.Mark))
@@ -437,12 +592,13 @@ internal sealed class PageEditWriter : IDisposable
         }
     }
 
-    /// <summary>Gives what was written to the buffer since the last, as a stream the save writes with the page and lets go of.</summary>
-    private PdfStream Stream()
+    /// <summary>Gives what was written to the buffer since the last, as a stream the save writes with the page and lets go of, which says it is ours.</summary>
+    private PdfStream Stream(PdfDictionary marker)
     {
         // Read-only, as the reader's are: neither way of saving keeps such a stream past its turn.
-        var dictionary = PdfDictionary.CreateReadOnly(1);
+        var dictionary = PdfDictionary.CreateReadOnly(2);
         dictionary.SetEntry(PdfName.Filter, FlateDecode);
+        dictionary.SetEntry(PageMarks.Key, marker);
         var stream = new PdfStream(dictionary, PdfStreamData.FromMemory(_buffer.Finish().ToArray()));
         _buffer.Clear();
         return stream;
@@ -474,4 +630,75 @@ internal sealed class PageEditWriter : IDisposable
 
     private void Add(PdfOperationCode code, PdfPageIndex index, FormattableString message) =>
         _entries.Add(new PdfOperationEntry(code, message.ToString(CultureInfo.InvariantCulture), index, null));
+
+    /// <summary>A mark the page is written with.</summary>
+    /// <param name="Id">What it is known by; null for what a caller drew, which nothing names.</param>
+    /// <param name="Depth">Whether it was asked over the page's content or under it.</param>
+    private closed record DrawnMark(PdfMarkId? Id, PdfMarkDepth Depth);
+
+    /// <summary>One the page has in the file.</summary>
+    /// <param name="Id">What it is known by; null for what a caller drew.</param>
+    /// <param name="Depth">Whether it was asked over the page's content or under it.</param>
+    /// <param name="Content">What draws it.</param>
+    /// <param name="Resources">What that names.</param>
+    private sealed record KeptMark(PdfMarkId? Id, PdfMarkDepth Depth, ReadOnlyMemory<byte> Content, PdfDictionary Resources) : DrawnMark(Id, Depth);
+
+    /// <summary>One put on the page since.</summary>
+    /// <param name="Placed">The mark.</param>
+    private sealed record NewMark(PageEdit.PlacedMark Placed) : DrawnMark(Placed.Mark.Id, Placed.Mark.Depth);
+
+    /// <summary>What a caller draws on the page.</summary>
+    /// <param name="Placed">The drawing.</param>
+    private sealed record NewDrawing(PageEdit.PlacedDrawing Placed) : DrawnMark(null, Placed.Depth);
+
+    /// <summary>The marks of a page, as they are drawn.</summary>
+    private sealed class MarkDrawing
+    {
+        private readonly PageMarks.Mark?[] _written;
+
+        /// <summary>Starts to draw <paramref name="marks"/>.</summary>
+        /// <param name="page">The page, as it is written.</param>
+        /// <param name="marks">The marks, in their order.</param>
+        /// <param name="taken">The names the page has.</param>
+        /// <param name="moved">Where the marks the page has go, with its content.</param>
+        public MarkDrawing(PdfPage page, List<DrawnMark> marks, long[] taken, PageTransform moved)
+        {
+            (Page, Marks, Moved) = (page, marks, moved);
+            _written = new PageMarks.Mark?[marks.Count];
+            var scope = new PdfResourceScope(PageResources.Prefix);
+            scope.Skip(taken);
+
+            foreach (var mark in marks)
+            {
+                foreach (var (_, category) in mark is KeptMark kept ? kept.Resources : new PdfDictionary(0))
+                {
+                    foreach (var (name, _) in (PdfDictionary)category)
+                    {
+                        scope.Skip(name.Value);
+                    }
+                }
+            }
+
+            Taken = scope.Taken;
+        }
+
+        public PdfPage Page { get; }
+
+        public List<DrawnMark> Marks { get; }
+
+        public PageTransform Moved { get; }
+
+        /// <summary>Gets the names given so far.</summary>
+        public long[] Taken { get; private set; }
+
+        /// <summary>Gets what each mark was written as.</summary>
+        public PageMarks.Mark[] Written => Array.ConvertAll(_written, static mark => mark!);
+
+        /// <summary>Gets what the marks name, by category.</summary>
+        public PdfDictionary Added => PageMarks.NamedBy(Written);
+
+        public void Take(long[] taken) => Taken = taken;
+
+        public void Finish(int index, PageMarks.Mark written) => _written[index] = written;
+    }
 }

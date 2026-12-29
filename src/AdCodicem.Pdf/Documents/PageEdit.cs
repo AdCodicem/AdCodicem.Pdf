@@ -18,7 +18,7 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
     /// <summary>Gives whether <paramref name="mark"/> holds a drawing of the caller's, which the save alone knows.</summary>
     public static bool Draws(PdfMark mark) => mark is PdfStamp stamp && stamp.Elements.Any(static element => element is PdfStampDrawing);
 
-    /// <summary>The marks put on a page.</summary>
+    /// <summary>What was done to a page's marks, the last first.</summary>
     internal closed record PlacedMarks;
 
     /// <summary>No mark.</summary>
@@ -51,4 +51,57 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
     /// <param name="Fonts">The fonts it may draw with.</param>
     /// <param name="Conformance">What is done where what it draws breaks a claim of the document's.</param>
     internal sealed record PlacedDrawing(PlacedMarks Before, Action<IPdfCanvas> Draw, PdfMarkDepth Depth, PdfFontRegistry Fonts, PdfConformancePolicy Conformance) : PlacedMarks;
+
+    /// <summary>The mark the page has in the file under an identifier removed, after what was done before.</summary>
+    /// <param name="Before">What was done before.</param>
+    /// <param name="Id">The identifier.</param>
+    internal sealed record RemovedMark(PlacedMarks Before, PdfMarkId Id) : PlacedMarks;
+
+    /// <summary>Gives what was done, the first first.</summary>
+    public PlacedMarks[] InOrder()
+    {
+        var done = new List<PlacedMarks>();
+
+        for (var last = Marks; last is not NoMark; last = Before(last))
+        {
+            done.Add(last);
+        }
+
+        done.Reverse();
+        return [.. done];
+    }
+
+    /// <summary>Gives this edit without the mark put on the page under <paramref name="id"/>, nothing where it adds nothing else.</summary>
+    /// <param name="id">The identifier.</param>
+    /// <param name="isInFile">Whether the page has one in the file, which the edit then removes.</param>
+    public PageEdit? Without(PdfMarkId id, bool isInFile)
+    {
+        PlacedMarks marks = new NoMark();
+
+        foreach (var done in InOrder())
+        {
+            marks = done switch
+            {
+                PlacedMark placed => placed.Mark.Id == id ? marks : placed with { Before = marks },
+                RemovedMark removed => removed with { Before = marks },
+                PlacedDrawing drawing => drawing with { Before = marks },
+                NoMark => marks,
+            };
+        }
+
+        if (isInFile)
+        {
+            marks = new RemovedMark(marks, id);
+        }
+
+        return marks is NoMark && Transform == PageTransform.None ? null : this with { Marks = marks };
+    }
+
+    private static PlacedMarks Before(PlacedMarks marks) => marks switch
+    {
+        PlacedMark placed => placed.Before,
+        PlacedDrawing drawing => drawing.Before,
+        RemovedMark removed => removed.Before,
+        NoMark none => none,
+    };
 }

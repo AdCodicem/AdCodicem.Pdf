@@ -20,12 +20,16 @@ internal sealed class PageContentBuffer(bool compress) : IBufferWriter<byte>, ID
     private ZLibStream? _deflate;
     private bool _isDisposed;
 
+    /// <summary>Gets how many bytes were written since the last <see cref="Clear"/>, before they are compressed.</summary>
+    public int Length { get; private set; }
+
     /// <inheritdoc/>
     public void Advance(int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(count, _chunk.Length - _pending);
         _pending += count;
+        Length += count;
     }
 
     /// <inheritdoc/>
@@ -52,7 +56,11 @@ internal sealed class PageContentBuffer(bool compress) : IBufferWriter<byte>, ID
     }
 
     /// <summary>Starts the next page's.</summary>
-    public void Clear() => _data.SetLength(0);
+    public void Clear()
+    {
+        _data.SetLength(0);
+        Length = 0;
+    }
 
     /// <inheritdoc/>
     public void Dispose()
