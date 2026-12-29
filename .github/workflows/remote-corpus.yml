@@ -25,14 +25,33 @@ env:
 
 jobs:
   remote:
-    name: Acceptance over the remote corpus
+    name: Remote corpus (${{ matrix.part }})
     runs-on: ubuntu-latest
-    # Kept at 80 by the maintainer's choice (#876 reverted): a run takes about 55 minutes, and a bound near it
-    # makes a slowdown of the library or of its tests fail the run rather than pass unnoticed.
+    # Kept at 80 by the maintainer's choice (#876 reverted), when one job ran the library's own tests, then the referees. It
+    # cut a run on 2026-12-29, on a slow runner and without a failing test, some two minutes before its end (#1064), so
+    # each part has a runner of its own: the library's tests took some 21 minutes there, the Python referees 33 and the
+    # others about 60, those two sharing the runner.
     timeout-minutes: 80
     permissions:
       contents: read
+    strategy:
+      # What one part finds says nothing of the others: a referee's verdict on a repaired damaged document (M05) is not
+      # hidden behind a failure of the library's own tests.
+      fail-fast: false
+      matrix:
+        part: [acceptance, python, others]
     env:
+      # Every class of PythonRefereeCollection, as in ci.yml's integration job: IntegrationShardTests holds both lists to it.
+      PYTHON_CLASSES: >-
+        *.AttachmentRefereeTests *.ChangeSetRefereeTests *.ClassificationRefereeTests *.CorpusContentTests *.CorpusFontTests *.CorpusLinkTests
+        *.DestinationRefereeTests *.EmbeddedFontRefereeTests *.FontSubsetRefereeTests *.FormMergeRefereeTests *.FreeTypeRefereeTests *.GeneratedLanguagePikepdfRefereeTests
+        *.GeneratedMetadataPikepdfRefereeTests
+        *.InheritedPageRefereeTests *.OutputVersionRefereeTests *.PageEditRefereeTests *.PikepdfContentRefereeTests
+        *.PageInsertPikepdfRefereeTests *.PageTreeRefereeTests *.PngPageRefereeTests
+        *.Pdf20MetadataRefereeTests *.PikepdfRefereeTests *.PikepdfRoundTripTests *.PillowRefereeTests *.PyHankoRefereeTests
+        *.PyHankoRepairRefereeTests *.ResourceUsageRefereeTests *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests *.RevisionRefereeTests
+        *.ShapedRunRefereeTests
+        *.SignedPartRefereeTests *.SplitPikepdfRefereeTests *.StructurePikepdfRefereeTests *.TiffPageRefereeTests *.WebFontRefereeTests *.WriteGuardRefereeTests
       # The remote corpus is kept between runs in the Actions cache, encrypted with this key (ADR 32, #204).
       # GitHub lets a pull request's run restore what its base branch cached, a fork's included, and a fork's
       # run uses the fork's workflow file: the cache is readable by any of them. The key is a secret of this
@@ -86,16 +105,16 @@ jobs:
         run: python3 tests/corpus/build/fetch_remote.py
 
       # Saved only whole, under a key that did not exist: a cache entry cannot be replaced, so one saved with a
-      # document missing would keep it missing from every run that found it.
+      # document missing would keep it missing from every run that found it. By one part of the three, which fetch the same.
       - name: Encrypt the remote corpus for the cache
-        if: env.CACHE_KEY != '' && steps.fetch.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
+        if: matrix.part == 'acceptance' && env.CACHE_KEY != '' && steps.fetch.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
         run: |
           python3 tests/corpus/build/fetch_remote.py --files > "$RUNNER_TEMP/remote-files"
           tar -c -C tests/corpus -T "$RUNNER_TEMP/remote-files" \
             | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:CACHE_KEY -out remote-corpus.tar.enc
 
       - name: Save the remote corpus
-        if: env.CACHE_KEY != '' && steps.fetch.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
+        if: matrix.part == 'acceptance' && env.CACHE_KEY != '' && steps.fetch.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: remote-corpus.tar.enc
@@ -107,7 +126,7 @@ jobs:
       # on a document (#193), measured on GitHub's runners rather than inferred from a sandbox's.
       # Every test but the timing collection's, which the next step runs.
       - name: Acceptance tests
-        id: acceptance
+        if: matrix.part == 'acceptance'
         run: |
           dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release \
             -- --filter-not-trait "Category=timing" \
@@ -119,14 +138,14 @@ jobs:
       # as many (bound 10) in three nights of six; 3.9 to 5.3 times in a process of their own (2026-12-18). That test compares
       # as many pages with each other since #1134, the reader's cache having weighed on its larger run too.
       - name: Timing and memory tests
-        if: ${{ !cancelled() && steps.acceptance.outcome != 'skipped' }}
+        if: ${{ !cancelled() && matrix.part == 'acceptance' }}
         run: |
           dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release --no-build \
             -- --filter-trait "Category=timing" --pre-enumerate-theories off \
             --report-xunit-ctrf --report-xunit-ctrf-filename timing.ctrf.json --results-directory TestResults
 
       - name: Keep the acceptance tests' durations
-        if: always()
+        if: ${{ always() && matrix.part == 'acceptance' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: acceptance-durations
@@ -136,29 +155,30 @@ jobs:
           if-no-files-found: warn
 
       # The images the referee containers run (RefereeImagesTests holds this list to them), pulled before the tests
-      # so a slow registry fails this bounded step rather than a container's start-up. The referees judge the remote
-      # documents whether or not an acceptance test failed: what qpdf and poppler say of a repaired damaged document
-      # (M05) is not hidden behind a failure of the library's own tests.
+      # so a slow registry fails this bounded step rather than a container's start-up.
       - name: Pull the referee images
-        id: pull
-        if: ${{ !cancelled() && steps.acceptance.outcome != 'skipped' }}
+        if: matrix.part != 'acceptance'
         timeout-minutes: 5
         run: |
           docker pull alpine:3.21
           docker pull verapdf/cli:v1.30.4@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88
 
-      # About 29 minutes before #669 put every update and every 2.0 rewrite to poppler and pikepdf as well; 30 to 50
-      # minutes over runs 246 to 259, as fast or slow as the runner is, on code that barely changed. Raised from 50 to 60
-      # by the maintainer's choice on 2026-12-18, after run 259 was cut at 50 on a runner a quarter slower than run 258's
-      # on the same tree; the tests before it take some 18 minutes, which leaves the job's 80. #1064 would shard it.
-      # Not after a failed pull: every referee would fail to start, and say less than the pull's own failure does.
+      # The bound is the maintainer's choice of 2026-12-18, when both parts ran in one process beside each other, after 30
+      # to 50 minutes over runs 246 to 259, as fast or slow as the runner is, on code that barely changed.
       - name: Referee checks
-        if: ${{ !cancelled() && steps.pull.outcome == 'success' }}
+        if: matrix.part != 'acceptance'
         timeout-minutes: 60
         # Docker is on the runner: a referee that fails to start fails the run (ADR 27).
         env:
           ADCODICEM_REFEREE_REQUIRED: "true"
-        run: dotnet test --project tests/AdCodicem.Pdf.IntegrationTests/AdCodicem.Pdf.IntegrationTests.csproj -c Release
+          PART: ${{ matrix.part }}
+        run: |
+          option=--filter-class
+          if [ "$PART" = others ]; then option=--filter-not-class; fi
+          read -ra classes <<< "$PYTHON_CLASSES"
+          filters=()
+          for class in "${classes[@]}"; do filters+=("$option" "$class"); done
+          dotnet test --project tests/AdCodicem.Pdf.IntegrationTests/AdCodicem.Pdf.IntegrationTests.csproj -c Release -- "${filters[@]}"
 
       - name: Report documents that could not be fetched
         if: steps.fetch.outcome == 'failure'
