@@ -150,7 +150,7 @@ public sealed class ContentScript
                 break;
             case 9:
                 var opacity = _random.Next(4) / 4d;
-                Do(state, Named("GS", new PdfReal(opacity), "gs"), writer => writer.UseGraphicsState(new PdfGraphicsState { FillOpacity = opacity }));
+                Do(state, Named("GS", new PdfReal(opacity), "gs"), writer => writer.UseGraphicsState(new PdfGraphicsState { FillOpacity = (PdfOpacity)opacity }));
                 break;
             case 10 or 11 or 12:
                 Begin(Do(page || path, "m", writer => writer.MoveTo(a, b), a, b));

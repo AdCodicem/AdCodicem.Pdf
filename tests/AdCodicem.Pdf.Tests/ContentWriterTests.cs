@@ -36,7 +36,7 @@ public class ContentWriterTests
             writer => writer.SetRenderingIntent(PdfRenderingIntent.AbsoluteColorimetric).SetRenderingIntent(PdfRenderingIntent.RelativeColorimetric)
                 .SetRenderingIntent(PdfRenderingIntent.Saturation).SetRenderingIntent(PdfRenderingIntent.Perceptual)
         },
-        { "/GS1 gs\n", writer => writer.UseGraphicsState(new PdfGraphicsState { FillOpacity = 0.5 }) },
+        { "/GS1 gs\n", writer => writer.UseGraphicsState(new PdfGraphicsState { FillOpacity = (PdfOpacity)0.5 }) },
         { "0 0 m\n1 2 l\n1 2 3 4 5 6 c\nh\nS\n", writer => writer.MoveTo(0, 0).LineTo(1, 2).CurveTo(1, 2, 3, 4, 5, 6).ClosePath().Stroke() },
         { "0 0 1 2 re\nf\n", writer => writer.Rectangle(0, 0, 1, 2).Fill() },
         { "0 0 1 2 re\nf*\n", writer => writer.Rectangle(0, 0, 1, 2).FillEvenOdd() },
@@ -451,7 +451,7 @@ public class ContentWriterTests
     {
         var output = new ArrayBufferWriter<byte>();
         var writer = new PdfContentWriter(output);
-        var state = new PdfGraphicsState { FillOpacity = 0.25 };
+        var state = new PdfGraphicsState { FillOpacity = (PdfOpacity)0.25 };
 
         writer.SetFont(Five, 1).SetFont(Six, 1).SetFont(new PdfReference(Five.Id), 2).DrawForm(Five).UseGraphicsState(state).UseGraphicsState(state with { })
             .SetFillColorSpace(Five).SetFillPattern(Five).DrawShading(Five).BeginMarkedContent(Span, Five).EndMarkedContent();
@@ -508,7 +508,7 @@ public class ContentWriterTests
     {
         var output = new ArrayBufferWriter<byte>(1 << 20);
         var writer = new PdfContentWriter(output);
-        var state = new PdfGraphicsState { FillOpacity = 0.5 };
+        var state = new PdfGraphicsState { FillOpacity = (PdfOpacity)0.5 };
         var color = new PdfRgbColor(0.1, 0.2, 0.3);
         var properties = Entries("<< /MCID 3 /Lang (fr-FR) >>");
         PdfTextPiece[] pieces = [new("Piece"u8.ToArray(), -12.5), new("work"u8.ToArray())];

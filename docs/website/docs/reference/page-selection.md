@@ -60,6 +60,7 @@ PdfPageSelection first = [0..3, 5, ^1];                       // pages 1 to 3, 6
 PdfPageSelection same = PdfPageSelection.Parse("1-3,6,z");
 PdfPageSelection run = [new PdfPageRange((PdfPageIndex)2, (PdfPageIndex)4)];   // a PdfPageRange includes its last page: "3-5"
 PdfPageSelection more = [.. same, 7];                         // the items of another, then page 8
+PdfPageSelection whole = PdfPageSelection.EveryPage;          // [0..], the whole document
 ```
 
 Labels, bookmarks, parities, exclusions and backward runs are written as text; `[.. PdfPageSelection.Parse("z-1"), 0..2]`
