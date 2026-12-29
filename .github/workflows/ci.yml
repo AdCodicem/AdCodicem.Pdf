@@ -241,9 +241,10 @@ jobs:
       - name: Build without runtime async
         run: dotnet build AdCodicem.Pdf.slnx -c Release -p:UseRuntimeAsync=false
 
-  # Two shards on two runners, each under the same bounds: the Python referees' collection (pikepdf, pyHanko), and
-  # every other class — qpdf, poppler, MuPDF, pdfsig, veraPDF, pdf.js and what has no collection —, so that a class
-  # added lands in a shard whatever its collection. The step had reached its 15 minutes as one job (#940).
+  # Three shards on three runners, each under the same bounds: the Python referees' collection (pikepdf, pyHanko),
+  # veraPDF's, and every other class — qpdf, poppler, MuPDF, pdfsig, pdf.js and what has no collection —, so that a
+  # class added lands in a shard whatever its collection. The step had reached its 15 minutes as one job (#940), and
+  # its 20 as two (#1317): a collection's tests run one after another, and each of veraPDF's starts a JVM.
   integration:
     name: Integration tests (${{ matrix.shard }})
     runs-on: ubuntu-latest
@@ -253,7 +254,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [python, others]
+        shard: [python, verapdf, others]
     env:
       # Every class of PythonRefereeCollection, as IntegrationShardTests holds it.
       PYTHON_CLASSES: >-
@@ -267,6 +268,11 @@ jobs:
         *.PyHankoRepairRefereeTests *.PyMuPdfStampRefereeTests *.ResourceUsageRefereeTests *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests *.RevisionRefereeTests
         *.ShapedRunRefereeTests
         *.SignedPartRefereeTests *.SplitPikepdfRefereeTests *.StructurePikepdfRefereeTests *.TiffPageRefereeTests *.WebFontRefereeTests *.WriteGuardRefereeTests
+      # Every class of VeraPdfCollection, held in the same way.
+      VERAPDF_CLASSES: >-
+        *.ConformanceClaimRefereeTests *.ImpositionVeraPdfRefereeTests *.OutlineVeraPdfRefereeTests *.OverlayVeraPdfRefereeTests
+        *.PageInsertVeraPdfRefereeTests *.Pdf20VeraPdfRefereeTests *.SplitVeraPdfRefereeTests *.StructureVeraPdfRefereeTests
+        *.VeraPdfFontRefereeTests *.VeraPdfRefereeTests *.VeraPdfRoundTripTests *.VeraPdfStampRefereeTests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -296,8 +302,12 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: |
           option=--filter-class
-          if [ "$SHARD" = others ]; then option=--filter-not-class; fi
-          read -ra classes <<< "$PYTHON_CLASSES"
+          case "$SHARD" in
+            python) list="$PYTHON_CLASSES" ;;
+            verapdf) list="$VERAPDF_CLASSES" ;;
+            others) list="$PYTHON_CLASSES $VERAPDF_CLASSES"; option=--filter-not-class ;;
+          esac
+          read -ra classes <<< "$list"
           filters=()
           for class in "${classes[@]}"; do filters+=("$option" "$class"); done
           dotnet test --project tests/AdCodicem.Pdf.IntegrationTests/AdCodicem.Pdf.IntegrationTests.csproj -c Release -- "${filters[@]}"
