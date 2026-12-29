@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
@@ -123,9 +124,58 @@ public sealed class CorpusStampTests
             shown.Select(line => line.Text).Should().Equal([Said], $"page {i} of {entry.Name} says what the mark does after its content");
             page.Prefix.Replace("q\n", "", StringComparison.Ordinal).Should().BeEmpty();
 
-            var center = shown[0];
-            ((center.X + center.End) / 2).Should().BeApproximately((before.CropBox.Left + before.CropBox.Right) / 2, 0.01);
-            center.Y.Should().BeInRange(before.CropBox.Bottom, before.CropBox.Top);
+            // As the page's reader sees it: level, from left to right, in the middle.
+            var seen = ContentMatrix.OfPage(before);
+            var area = seen.Apply(before.CropBox);
+            var (start, end) = (seen.Apply(shown[0].X, shown[0].Y), seen.Apply(shown[0].End, shown[0].EndY));
+            end.Y.Should().BeApproximately(start.Y, 0.01);
+            end.X.Should().BeGreaterThan(start.X);
+            ((start.X + end.X) / 2).Should().BeApproximately(area.Width / 2, 0.01);
+            start.Y.Should().BeInRange(area.Height * 0.4, area.Height / 2);
+        }
+    }
+
+    /// <summary>The rotated, landscape, offset and user-unit pages of the corpus, and a scan of pages of two sizes.</summary>
+    [Theory]
+    [InlineData("vendor/opf-format-corpus/pdfmaker7-powerpoint-va-cancer-database-course.pdf")]
+    [InlineData("vendor/opf-format-corpus/distiller7-pscript5-census-housing-units-2005.pdf")]
+    [InlineData("vendor/opf-format-corpus/distiller952-pscript5-kb-pdf-risk-inventory.pdf")]
+    [InlineData("vendor/us-federal/docusign-pdfkit-gsa-sf30-contract-modification.pdf")]
+    [InlineData("vendor/us-federal/print-to-pdf-excel-dod-fcf-rates-2021.pdf")]
+    [InlineData("vendor/opf-format-corpus/ibooks-author11-quartz-lorem-ipsum.pdf")]
+    [InlineData("vendor/us-federal/xerox-workcentre-5755-ocr-hud-fonsi-mrc.pdf")]
+    [InlineData("vendor/pdf-association/handwritten-compacted-syntax.pdf")]
+    [InlineData("vendor/us-federal/acrobat3-import-irs-1040-1988-scan.pdf")]
+    public void A_stamp_lands_where_the_reader_sees_it(string file)
+    {
+        // Ten millimeters from both edges.
+        const double Margin = 72 / 2.54;
+        var entry = Corpus.Get(file);
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line(Said).AtTopRight(Margin, Margin).Build());
+        var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var stamped = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output.ToArray());
+
+        for (var i = 0; i < document.Pages.Count; i++)
+        {
+            var shown = StampedPage.Of(stamped, i);
+            var line = ShownText.Of(shown.Suffix[shown.Suffix.IndexOf("/Artifact", StringComparison.Ordinal)..], shown.Resources).Should().ContainSingle().Subject;
+
+            // By the specification alone: /Rotate turns the page clockwise, and its unit is /UserUnit times 1/72 inch.
+            var page = document.Pages[(PdfPageIndex)i];
+            var box = page.CropBox;
+            var (above, right) = page.Rotate.Value switch
+            {
+                90 => (line.End - box.Left, box.Top - line.EndY),
+                180 => (line.EndY - box.Bottom, line.End - box.Left),
+                270 => (box.Right - line.End, line.EndY - box.Bottom),
+                _ => (box.Top - line.EndY, box.Right - line.End),
+            };
+            (right * page.UserUnit).Should().BeApproximately(Margin, 0.01, $"page {i} of {file}, turned by {page.Rotate}");
+
+            // The baseline of a line of 12 points, in the 14.4 it takes.
+            (above * page.UserUnit).Should().BeInRange(Margin + 7.2, Margin + 14.4, $"page {i} of {file}, turned by {page.Rotate}");
         }
     }
 
@@ -154,8 +204,8 @@ public sealed class CorpusStampTests
             var diagnostics = new PdfDiagnostics();
             var page = StampedPage.Of(stamped, i);
             var contents = stamped.Pages[(PdfPageIndex)i].Dictionary.Get(PdfName.Contents)!;
-            var whole = Content.PdfContentBalance.Of(Content.PdfContentSequence.Join(contents, stamped.Reader.Guard, stamped.Reader, diagnostics), diagnostics);
-            whole.Should().Be(default(Content.PdfContentBalance) with { UnansweredMarkEnds = whole.UnansweredMarkEnds }, $"page {i} of {entry.Name} leaves nothing open");
+            var whole = PdfContentBalance.Of(PdfContentSequence.Join(contents, stamped.Reader.Guard, stamped.Reader, diagnostics), diagnostics);
+            whole.Should().Be(default(PdfContentBalance) with { UnansweredMarkEnds = whole.UnansweredMarkEnds }, $"page {i} of {entry.Name} leaves nothing open");
             page.Suffix.Should().Contain("/Artifact");
         }
     }

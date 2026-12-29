@@ -18,11 +18,12 @@ namespace AdCodicem.Pdf.Tests;
 /// </summary>
 public sealed class StampTests
 {
-    /// <summary>What a stamp of one line draws, in operators.</summary>
-    private const string Mark = "BDC q Tf BT Td TJ ET Q EMC";
+    /// <summary>What a stamp of one line whose field each page fills draws, in operators.</summary>
+    private const string Mark = "BDC q cm q Tf BT Td TJ ET Q Q EMC";
 
-    private static readonly PdfStamp Copy = PdfStamp.CreateBuilder().Line("COPY").Build();
-    private static readonly PdfStamp Under = PdfStamp.CreateBuilder().Line("COPY").Under().Build();
+    /// <summary>With a field, so that each page names the font it is drawn with.</summary>
+    private static readonly PdfStamp Copy = PdfStamp.CreateBuilder().Line("COPY {page}").Build();
+    private static readonly PdfStamp Under = PdfStamp.CreateBuilder().Line("COPY {page}").Under().KnownAs("under").Build();
     private static readonly PdfStamper Stamper = new();
 
     public static TheoryData<PdfSaveMode> Modes => [PdfSaveMode.FullRewrite, PdfSaveMode.Incremental];
@@ -72,7 +73,7 @@ public sealed class StampTests
         using var document = Open(Page("/Contents 4 0 R").Stream(4, "", "Q 0 0 10 10 re f"));
         Stamper.Stamp(document, Under);
         Stamper.Stamp(document, Copy);
-        Stamper.Stamp(document, Under with { Elements = [new PdfStampLine("COPIE")] });
+        Stamper.Stamp(document, Under with { Elements = [new PdfStampLine((PdfStampText)"COPIE {page}")], Id = PdfMarkId.Create("other") });
         using var saved = Save(document, mode).Saved;
 
         var page = StampedPage.Of(saved);
@@ -185,7 +186,7 @@ public sealed class StampTests
 
             using (saved)
             {
-                StampedPage.OperatorsOf(StampedPage.Of(saved).Suffix).Split(' ').Count(name => name == "Q").Should().Be(known ? repeated + 2 : 2, "the wrapper's, and the mark's own");
+                StampedPage.OperatorsOf(StampedPage.Of(saved).Suffix).Split(' ').Count(name => name == "Q").Should().Be(known ? repeated + 3 : 3, "the wrapper's, and the mark's own two");
                 result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(known ? PdfOperationCode.ContentBalanced : PdfOperationCode.ContentUnverified);
             }
         }
@@ -210,7 +211,7 @@ public sealed class StampTests
                 .WithObject(6, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
                 .WithObject(7, "<< /F1 6 0 R >>")
                 .WithObject(8, $"<< /Type /Page /Parent 2 0 R /Contents 4 0 R {page} >>"));
-            Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").OnPages(0).Build());
+            Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY {page}").OnPages(0).Build());
             using var saved = Save(document, mode).Saved;
 
             var fonts = StampedPage.Of(saved).Resources.Get(PdfName.Font).AsDictionary()!;
@@ -292,7 +293,7 @@ public sealed class StampTests
             .WithObject(6, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
             .WithObject(7, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>"));
         Stamper.Stamp(document, Copy);
-        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("ALONE", PdfTextStyle.CreateBuilder().UseStandardFont(PdfStandardFont.HelveticaBold).Build()).OnPages(2).Build());
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().KnownAs("alone").Line("ALONE {page}", PdfTextStyle.CreateBuilder().UseStandardFont(PdfStandardFont.HelveticaBold).Build()).OnPages(2).Build());
         using var saved = Save(document, mode).Saved;
 
         PdfObjectId[] Of(string category) => [.. Enumerable.Range(0, 3).Select(page => IdOf(StampedPage.Of(saved, page).Resources.GetRaw(PdfName.Get(category))!))];
@@ -309,7 +310,7 @@ public sealed class StampTests
     {
         var original = ThreePages();
         using var document = new PdfReader().Open(original);
-        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").OnPages(0, 2).Build());
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY {page}").OnPages(0, 2).Build());
         var bytes = Bytes(document, PdfSaveMode.Incremental);
         bytes.AsSpan(0, original.Length).SequenceEqual(original).Should().BeTrue();
 
@@ -354,7 +355,7 @@ public sealed class StampTests
     public void A_mark_follows_its_page_through_the_edits_after_it(PdfSaveMode mode)
     {
         using var document = new PdfReader().Open(ThreePages());
-        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").OnPages(0, 1).Build());
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY {page}").OnPages(0, 1).Build());
         document.Pages.Rotate((PdfPageIndex)0, PdfPageRotation.Clockwise90);
         document.Pages.Move((PdfPageIndex)0, (PdfPageIndex)2);
         document.Pages.RemoveAt((PdfPageIndex)0);
@@ -439,7 +440,7 @@ public sealed class StampTests
         FluentActions.Invoking(() => Stamper.Stamp(null!, Copy)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => Stamper.Stamp(document, null!)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => Stamper.Stamp(Substitute.For<IPdfDocument>(), Copy)).Should().Throw<ArgumentException>();
-        FluentActions.Invoking(() => Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").OnPages(3).Build())).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY {page}").OnPages(3).Build())).Should().Throw<ArgumentOutOfRangeException>();
         document.Changes?.PageEdits.Should().BeEmpty();
         document.Dispose();
         FluentActions.Invoking(() => Stamper.Stamp(document, Copy)).Should().Throw<ObjectDisposedException>();
@@ -455,11 +456,11 @@ public sealed class StampTests
         stamper.Options.Should().Be(PdfStampOptions.Default);
         stamper.Options.ToBuilder().Build().Should().Be(PdfStampOptions.CreateBuilder().Build());
         stamper.Stamp(document, Copy);
-        Stamper.Stamp(document, Copy with { Elements = [new PdfStampLine("Payé 12 €")] });
+        Stamper.Stamp(document, Copy with { Elements = [new PdfStampLine((PdfStampText)"Payé 12 € {page}")], Id = PdfMarkId.Create("other") });
         using var saved = Save(document).Saved;
 
         var page = StampedPage.Of(saved);
-        ShownText.Of(page.Suffix, page.Resources).Select(line => line.Text).Should().Equal("COPY", "Payé 12 €");
+        ShownText.Of(page.Suffix, page.Resources).Select(line => line.Text).Should().Equal("COPY 1", "Payé 12 € 1");
         page.Resources.Get(PdfName.Font).AsDictionary()!.Count.Should().Be(2, "each registry has its own");
     }
 

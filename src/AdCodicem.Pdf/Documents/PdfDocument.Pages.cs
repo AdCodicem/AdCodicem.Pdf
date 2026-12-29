@@ -28,6 +28,38 @@ public sealed partial class PdfDocument
         Changed();
     }
 
+    /// <summary>Refuses a mark known as <paramref name="id"/> where one of the pages whose objects <paramref name="pages"/> numbers has one already.</summary>
+    /// <exception cref="InvalidOperationException">One has.</exception>
+    internal void ThrowIfMarkedAs(PdfMarkId id, ReadOnlySpan<int> pages)
+    {
+        if (_changes?.PageEdits is not { Count: > 0 } edits)
+        {
+            return;
+        }
+
+        // Pages that had the same marks share the record of them.
+        PageEdit? checkedLast = null;
+
+        foreach (var page in pages)
+        {
+            if (!edits.TryGetValue(page, out var edit) || ReferenceEquals(edit, checkedLast))
+            {
+                continue;
+            }
+
+            for (var marks = edit.Marks; marks is PageEdit.PlacedMark placed; marks = placed.Before)
+            {
+                if (placed.Mark.Id == id)
+                {
+                    throw new InvalidOperationException(
+                        $"A page the mark goes on was given one known as \"{id.Value}\" already, and one would replace the other in the document saved: name one of the two (KnownAs).");
+                }
+            }
+
+            checkedLast = edit;
+        }
+    }
+
     /// <summary>
     /// Refuses an operation that copies the document's pages once marks were put on them, or their content moved, which the copy would lack: a save writes them, and leaves the document as it was.
     /// </summary>

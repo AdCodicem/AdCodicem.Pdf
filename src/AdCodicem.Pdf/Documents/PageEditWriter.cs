@@ -41,6 +41,8 @@ internal sealed class PageEditWriter : IDisposable
     private readonly PageContentBuffer _buffer = new(compress: true);
     private readonly List<MarkFonts> _fonts = [];
     private readonly List<PdfOperationEntry> _entries = [];
+    private readonly MarkForms _forms;
+    private readonly MarkFields _fields;
 
     private PageEditWriter(
         PdfDocument document, PdfWriter writer, IPdfReferenceMap map, bool grouped, PdfDiagnostics diagnostics, Dictionary<int, int> indexes, PdfObjectId[] pages)
@@ -54,6 +56,8 @@ internal sealed class PageEditWriter : IDisposable
         Pages = pages;
         _contents = new PageContentScan(document.Reader, diagnostics);
         _resources = new PageResources(writer, document.Reader, map, grouped);
+        _forms = new MarkForms(writer, map, grouped);
+        _fields = new MarkFields(document, _entries, _resources);
     }
 
     /// <summary>Gets the pages added to, ordered by number.</summary>
@@ -193,8 +197,8 @@ internal sealed class PageEditWriter : IDisposable
             return edits;
         }
 
-        // A save writes the pages in an order of its own.
-        return new PdfOperationReport(edits.Entries.Concat(_entries.OrderBy(static entry => entry.PageIndex!.Value.Value)));
+        // A save writes the pages in an order of its own. What is said of the document comes first.
+        return new PdfOperationReport(edits.Entries.Concat(_entries.OrderBy(static entry => entry.PageIndex?.Value ?? -1)));
     }
 
     /// <inheritdoc/>
@@ -228,9 +232,16 @@ internal sealed class PageEditWriter : IDisposable
     {
         foreach (var (_, mark, fonts) in marks)
         {
-            if (mark.Depth == depth)
+            if (mark.Depth != depth)
             {
-                new MarkCanvas(FontsOf(fonts), _buffer, scope).Draw(mark, page);
+                continue;
+            }
+
+            switch (mark)
+            {
+                case PdfStamp stamp:
+                    _forms.LayoutOf(stamp, FontsOf(fonts)).Draw(page, _fields, new PdfContentWriter(_buffer, scope));
+                    break;
             }
         }
     }

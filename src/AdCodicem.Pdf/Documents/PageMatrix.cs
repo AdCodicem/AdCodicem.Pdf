@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Documents;
@@ -60,6 +61,29 @@ internal readonly record struct PageMatrix(double A, double B, double C, double 
         return turned.Then(Scaling(userUnit));
     }
 
+    /// <summary>
+    /// Gives the transformation that undoes <see cref="ToDisplay"/>: what draws under it draws upright, in points, from the lower left
+    /// corner of <paramref name="visible"/> as shown.
+    /// </summary>
+    /// <remarks>
+    /// Written as it is, not as <see cref="Inverse"/> gives it, which divides by the square of the unit: a file's may be such that the square
+    /// is infinite, or 0.
+    /// </remarks>
+    /// <param name="visible">The part of the page shown, in its own units.</param>
+    /// <param name="rotation">The page's rotation.</param>
+    /// <param name="userUnit">The size of the page's unit, in points.</param>
+    public static PageMatrix FromDisplay(PdfRectangle visible, PdfPageRotation rotation, double userUnit)
+    {
+        var units = 1 / userUnit;
+        return rotation.Value switch
+        {
+            90 => new(0, units, -units, 0, visible.Right, visible.Bottom),
+            180 => new(-units, 0, 0, -units, visible.Right, visible.Top),
+            270 => new(0, -units, units, 0, visible.Left, visible.Top),
+            _ => new(units, 0, 0, units, visible.Left, visible.Bottom),
+        };
+    }
+
     /// <summary>Gives this transformation followed by <paramref name="next"/>.</summary>
     public PageMatrix Then(PageMatrix next) => new(
         (A * next.A) + (B * next.C),
@@ -95,6 +119,14 @@ internal readonly record struct PageMatrix(double A, double B, double C, double 
 
     /// <summary>Gives a coordinate no farther than a reader holds.</summary>
     public static double Held(double value) => Math.Clamp(value, -ContentNumber.Largest, ContentNumber.Largest);
+
+    /// <summary>Has what <paramref name="content"/> draws next go through this transformation, 0 where it holds what is no number.</summary>
+    public void ApplyTo(PdfContentWriter content)
+    {
+        _ = content.Transform(Written(A), Written(B), Written(C), Written(D), Written(E), Written(F));
+
+        static double Written(double value) => double.IsNaN(value) ? 0 : Held(value);
+    }
 
     /// <summary>Gives the first coordinate of where a point goes, null where the one it comes from is.</summary>
     public double? X(double? x = null, double? y = null) => ExchangesAxes ? (C * y) + E : (A * x) + E;

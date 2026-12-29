@@ -42,6 +42,12 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
     /// <summary>What a value written weighs beside its text, in bytes: about what a reference or a number takes.</summary>
     private const int ValueCost = 16;
 
+    /// <summary>How many characters a line of a mark says before each weighs what laying it out holds; as many as a page's label may have by default.</summary>
+    private const int LongText = 4096;
+
+    /// <summary>What each character past <see cref="LongText"/> weighs.</summary>
+    private const int LongTextCost = 4096;
+
     /// <summary>What a stream a list names weighs beside its reference: a page has a few, and a list a file repeats may have a hundred thousand.</summary>
     private const long StreamCost = 112;
 
@@ -147,6 +153,18 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
     /// <param name="streams">The list.</param>
     /// <exception cref="PdfLimitExceededException">What was written again passed the limit.</exception>
     public void WeighList(PdfArray streams) => Weigh((streams.Count * StreamCost) + Measure(streams, long.MaxValue).Size);
+
+    /// <summary>
+    /// Weighs <paramref name="length"/> characters of the file that a mark's text says on a page, after the <paramref name="before"/>
+    /// it says already. Laying out a line holds hundreds of bytes for each of its characters: those past the length of any line
+    /// a page shows weigh far more, so that one title of megabytes is refused as many short ones are.
+    /// </summary>
+    /// <exception cref="PdfLimitExceededException">What was written again passed the limit.</exception>
+    public void WeighText(int before, int length)
+    {
+        var past = Math.Min(length, Math.Max(0, (long)before + length - LongText));
+        Weigh((length * (long)ValueCost) + (past * LongTextCost));
+    }
 
     /// <summary>Whether <paramref name="value"/> is written where it is, for each page, and weighs it then.</summary>
     private bool IsSmall(PdfObject value)
@@ -339,7 +357,7 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
         {
             throw _guard.Refusal(
                 PdfLimit.ContentCheck,
-                "The resources and the lists of content streams of the pages marked, which the file may hold once for many of them, are more than the save may write in each, or than it may read again for each.");
+                "The resources and the lists of content streams of the pages marked, and the title and labels their marks say, which the file may hold once for many of them, are more than the save may write in each, or than it may read again for each.");
         }
     }
 

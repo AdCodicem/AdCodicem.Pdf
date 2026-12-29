@@ -23,6 +23,20 @@ public class PageMatrixTests
         shown.Width.Should().Be(degrees % 180 == 0 ? 200 : 400);
     }
 
+    public static MatrixTheoryData<int, double> TurnsAndUnits => new([0, 90, 180, 270], [2, 1e200, 1e-200]);
+
+    /// <summary>The units are those whose square a double does not hold, which <see cref="PageMatrix.Inverse"/> divides by.</summary>
+    [Theory]
+    [MemberData(nameof(TurnsAndUnits))]
+    public void What_is_shown_goes_back_to_where_it_is_on_the_page(int degrees, double unit)
+    {
+        var rotation = PdfPageRotation.Create(degrees);
+        var (x, y) = PageMatrix.ToDisplay(Visible, rotation, unit).Apply(3, 7);
+        var (backX, backY) = PageMatrix.FromDisplay(Visible, rotation, unit).Apply(x, y);
+        backX.Should().BeApproximately(3, 1e-9);
+        backY.Should().BeApproximately(7, 1e-9);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

@@ -1689,6 +1689,16 @@ namespace AdCodicem.Pdf.Documents
         public bool Overwrite { get; }
         public string Path { get; }
     }
+    public enum PdfFrameCorners
+    {
+        Squared = 0,
+        Rounded = 1,
+    }
+    public enum PdfFrameLines
+    {
+        One = 0,
+        Two = 1,
+    }
     public sealed record PdfGenerationOptions : System.IEquatable<AdCodicem.Pdf.Documents.PdfGenerationOptions>
     {
         public PdfGenerationOptions() { }
@@ -1901,11 +1911,49 @@ namespace AdCodicem.Pdf.Documents
     public sealed record PdfKeptBox : AdCodicem.Pdf.Documents.PdfBoxChange, System.IEquatable<AdCodicem.Pdf.Documents.PdfKeptBox> { }
     public sealed record PdfKeptPageLabels : AdCodicem.Pdf.Documents.PdfPageLabelPlan, System.IEquatable<AdCodicem.Pdf.Documents.PdfKeptPageLabels> { }
     public sealed record PdfLabelSplitStrategy : AdCodicem.Pdf.Documents.PdfSplitStrategy, System.IEquatable<AdCodicem.Pdf.Documents.PdfLabelSplitStrategy> { }
+    public sealed record PdfLineFrame : AdCodicem.Pdf.Documents.PdfStampFrame, System.IEquatable<AdCodicem.Pdf.Documents.PdfLineFrame>
+    {
+        public PdfLineFrame() { }
+        public AdCodicem.Pdf.Documents.PdfColor Color { get; init; }
+        public AdCodicem.Pdf.Documents.PdfFrameCorners Corners { get; init; }
+        public AdCodicem.Pdf.Documents.PdfColor? Fill { get; init; }
+        public AdCodicem.Pdf.Documents.PdfFrameLines Lines { get; init; }
+        public double Padding { get; init; }
+        public static AdCodicem.Pdf.Documents.PdfLineFrame Default { get; }
+        public AdCodicem.Pdf.Documents.PdfLineFrameBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Documents.PdfLineFrameBuilder CreateBuilder() { }
+    }
+    public sealed class PdfLineFrameBuilder
+    {
+        public AdCodicem.Pdf.Documents.PdfLineFrame Build() { }
+        public AdCodicem.Pdf.Documents.PdfLineFrameBuilder Colored(AdCodicem.Pdf.Documents.PdfColor color) { }
+        public AdCodicem.Pdf.Documents.PdfLineFrameBuilder DoubleLined() { }
+        public AdCodicem.Pdf.Documents.PdfLineFrameBuilder Filled(AdCodicem.Pdf.Documents.PdfColor color) { }
+        public AdCodicem.Pdf.Documents.PdfLineFrameBuilder Padded(double points) { }
+        public AdCodicem.Pdf.Documents.PdfLineFrameBuilder Rounded() { }
+        public AdCodicem.Pdf.Documents.PdfLineFrameBuilder SingleLined() { }
+        public AdCodicem.Pdf.Documents.PdfLineFrameBuilder Squared() { }
+        public AdCodicem.Pdf.Documents.PdfLineFrameBuilder Unfilled() { }
+    }
     [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
             typeof(AdCodicem.Pdf.Documents.PdfStamp)})]
     public abstract record PdfMark : System.IEquatable<AdCodicem.Pdf.Documents.PdfMark>
     {
         public AdCodicem.Pdf.Documents.PdfMarkDepth Depth { get; init; }
+        public AdCodicem.Pdf.Documents.PdfMarkId Id { get; init; }
+        public AdCodicem.Pdf.Content.PdfOpacity Opacity { get; init; }
+    }
+    public enum PdfMarkAnchor
+    {
+        Center = 0,
+        TopLeft = 1,
+        TopCenter = 2,
+        TopRight = 3,
+        MiddleLeft = 4,
+        MiddleRight = 5,
+        BottomLeft = 6,
+        BottomCenter = 7,
+        BottomRight = 8,
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<double>(AllowDefault=true, Description="How far a mark is turned, in degrees counterclockwise: 0 or more, less than 360.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfMarkAngle.ValueTypeConverter))]
@@ -1964,6 +2012,20 @@ namespace AdCodicem.Pdf.Documents
             public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
+    }
+    public enum PdfMarkArea
+    {
+        VisibleArea = 0,
+        TrimBox = 1,
+        MediaBox = 2,
+    }
+    public abstract class PdfMarkBuilder<TBuilder>
+        where TBuilder : AdCodicem.Pdf.Documents.PdfMarkBuilder<TBuilder>
+    {
+        public TBuilder Faded(double opacity) { }
+        public TBuilder KnownAs(string id) { }
+        public TBuilder Over() { }
+        public TBuilder Under() { }
     }
     public enum PdfMarkDepth
     {
@@ -2033,6 +2095,15 @@ namespace AdCodicem.Pdf.Documents
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
     }
+    public sealed record PdfMarkPlace : System.IEquatable<AdCodicem.Pdf.Documents.PdfMarkPlace>
+    {
+        public PdfMarkPlace() { }
+        public AdCodicem.Pdf.Documents.PdfMarkAnchor Anchor { get; init; }
+        public AdCodicem.Pdf.Documents.PdfMarkArea Area { get; init; }
+        public double HorizontalOffset { get; init; }
+        public double VerticalOffset { get; init; }
+        public static AdCodicem.Pdf.Documents.PdfMarkPlace Center { get; }
+    }
     public enum PdfMissingCharacterPolicy
     {
         Draw = 0,
@@ -2045,6 +2116,7 @@ namespace AdCodicem.Pdf.Documents
         public bool Equals(AdCodicem.Pdf.Documents.PdfNamedDestinationTarget? other) { }
         public override int GetHashCode() { }
     }
+    public sealed record PdfNoFrame : AdCodicem.Pdf.Documents.PdfStampFrame, System.IEquatable<AdCodicem.Pdf.Documents.PdfNoFrame> { }
     public enum PdfNotAnalyzedReason
     {
         Encrypted = 0,
@@ -2264,6 +2336,8 @@ namespace AdCodicem.Pdf.Documents
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SplitPageOverSize;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SplitPagesLeftOut;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StampFieldEmpty;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureClassRenamed;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -2959,6 +3033,22 @@ namespace AdCodicem.Pdf.Documents
         public static AdCodicem.Pdf.Documents.PdfUntouchedPieceLinks Untouched { get; }
         public static AdCodicem.Pdf.Documents.PdfInternalPieceLinks Internal(AdCodicem.Pdf.Documents.PdfPieceLinkMatching matching = 0, AdCodicem.Pdf.Documents.PdfUnresolvedPieceLinks unresolved = 0) { }
     }
+    public abstract class PdfPlacedMarkBuilder<TBuilder> : AdCodicem.Pdf.Documents.PdfMarkBuilder<TBuilder>
+        where TBuilder : AdCodicem.Pdf.Documents.PdfPlacedMarkBuilder<TBuilder>
+    {
+        public TBuilder AtBottomCenter(double right = 0, double fromBottom = 24) { }
+        public TBuilder AtBottomLeft(double fromLeft = 24, double fromBottom = 24) { }
+        public TBuilder AtBottomRight(double fromRight = 24, double fromBottom = 24) { }
+        public TBuilder AtCenter(double right = 0, double up = 0) { }
+        public TBuilder AtMiddleLeft(double fromLeft = 24, double up = 0) { }
+        public TBuilder AtMiddleRight(double fromRight = 24, double up = 0) { }
+        public TBuilder AtTopCenter(double right = 0, double fromTop = 24) { }
+        public TBuilder AtTopLeft(double fromLeft = 24, double fromTop = 24) { }
+        public TBuilder AtTopRight(double fromRight = 24, double fromTop = 24) { }
+        public TBuilder FromMediaBox() { }
+        public TBuilder FromTrimBox() { }
+        public TBuilder FromVisibleArea() { }
+    }
     public sealed class PdfPortfolio
     {
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfPortfolioField> Fields { get; }
@@ -3579,31 +3669,59 @@ namespace AdCodicem.Pdf.Documents
     public sealed record PdfStamp : AdCodicem.Pdf.Documents.PdfMark, System.IEquatable<AdCodicem.Pdf.Documents.PdfStamp>
     {
         public PdfStamp(System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfStampElement> elements) { }
+        public AdCodicem.Pdf.Documents.PdfMarkAngle Angle { get; init; }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfStampElement> Elements { get; init; }
+        public AdCodicem.Pdf.Documents.PdfStampFrame Frame { get; init; }
         public AdCodicem.Pdf.Documents.PdfPageSelection Pages { get; init; }
+        public AdCodicem.Pdf.Documents.PdfMarkPlace Place { get; init; }
+        public AdCodicem.Pdf.Content.PdfTextStyle Style { get; init; }
         public bool Equals(AdCodicem.Pdf.Documents.PdfStamp? other) { }
         public override int GetHashCode() { }
         public AdCodicem.Pdf.Documents.PdfStampBuilder ToBuilder() { }
         public static AdCodicem.Pdf.Documents.PdfStampBuilder CreateBuilder() { }
+        public static AdCodicem.Pdf.Documents.PdfStamp Watermark(string text) { }
     }
-    public sealed class PdfStampBuilder
+    public sealed class PdfStampBuilder : AdCodicem.Pdf.Documents.PdfPlacedMarkBuilder<AdCodicem.Pdf.Documents.PdfStampBuilder>
     {
         public AdCodicem.Pdf.Documents.PdfStamp Build() { }
+        public AdCodicem.Pdf.Documents.PdfStampBuilder Drawing(double width, double height, System.Action<AdCodicem.Pdf.Documents.IPdfCanvas> draw) { }
+        public AdCodicem.Pdf.Documents.PdfStampBuilder Framed(AdCodicem.Pdf.Documents.PdfLineFrame frame) { }
+        public AdCodicem.Pdf.Documents.PdfStampBuilder Framed(System.Action<AdCodicem.Pdf.Documents.PdfLineFrameBuilder> configure) { }
         public AdCodicem.Pdf.Documents.PdfStampBuilder Line(string text) { }
         public AdCodicem.Pdf.Documents.PdfStampBuilder Line(string text, AdCodicem.Pdf.Content.PdfTextStyle style) { }
         public AdCodicem.Pdf.Documents.PdfStampBuilder OnEveryPage() { }
         public AdCodicem.Pdf.Documents.PdfStampBuilder OnPages([System.Runtime.CompilerServices.ParamCollection] AdCodicem.Pdf.Documents.PdfPageSelection pages) { }
-        public AdCodicem.Pdf.Documents.PdfStampBuilder Over() { }
-        public AdCodicem.Pdf.Documents.PdfStampBuilder Under() { }
+        public AdCodicem.Pdf.Documents.PdfStampBuilder Rule(double thickness = 1) { }
+        public AdCodicem.Pdf.Documents.PdfStampBuilder Rule(double thickness, AdCodicem.Pdf.Documents.PdfColor color) { }
+        public AdCodicem.Pdf.Documents.PdfStampBuilder StyledAs(AdCodicem.Pdf.Content.PdfTextStyle style) { }
+        public AdCodicem.Pdf.Documents.PdfStampBuilder StyledAs(System.Action<AdCodicem.Pdf.Content.PdfTextStyleBuilder> configure) { }
+        public AdCodicem.Pdf.Documents.PdfStampBuilder Turned(double degrees) { }
+        public AdCodicem.Pdf.Documents.PdfStampBuilder Unframed() { }
+    }
+    public sealed record PdfStampDrawing : AdCodicem.Pdf.Documents.PdfStampElement, System.IEquatable<AdCodicem.Pdf.Documents.PdfStampDrawing>
+    {
+        public PdfStampDrawing(double width, double height, System.Action<AdCodicem.Pdf.Documents.IPdfCanvas> draw) { }
+        public System.Action<AdCodicem.Pdf.Documents.IPdfCanvas> Draw { get; }
+        public double Height { get; }
+        public double Width { get; }
     }
     [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
-            typeof(AdCodicem.Pdf.Documents.PdfStampLine)})]
+            typeof(AdCodicem.Pdf.Documents.PdfStampDrawing),
+            typeof(AdCodicem.Pdf.Documents.PdfStampLine),
+            typeof(AdCodicem.Pdf.Documents.PdfStampRule)})]
     public abstract record PdfStampElement : System.IEquatable<AdCodicem.Pdf.Documents.PdfStampElement> { }
+    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
+            typeof(AdCodicem.Pdf.Documents.PdfLineFrame),
+            typeof(AdCodicem.Pdf.Documents.PdfNoFrame)})]
+    public abstract record PdfStampFrame : System.IEquatable<AdCodicem.Pdf.Documents.PdfStampFrame>
+    {
+        public static AdCodicem.Pdf.Documents.PdfStampFrame None { get; }
+    }
     public sealed record PdfStampLine : AdCodicem.Pdf.Documents.PdfStampElement, System.IEquatable<AdCodicem.Pdf.Documents.PdfStampLine>
     {
-        public PdfStampLine(string text, AdCodicem.Pdf.Content.PdfTextStyle? style = null) { }
-        public AdCodicem.Pdf.Content.PdfTextStyle Style { get; init; }
-        public string Text { get; init; }
+        public PdfStampLine(AdCodicem.Pdf.Documents.PdfStampText text, AdCodicem.Pdf.Content.PdfTextStyle? style = null) { }
+        public AdCodicem.Pdf.Content.PdfTextStyle? Style { get; init; }
+        public AdCodicem.Pdf.Documents.PdfStampText Text { get; init; }
     }
     public sealed record PdfStampOptions : System.IEquatable<AdCodicem.Pdf.Documents.PdfStampOptions>
     {
@@ -3615,6 +3733,12 @@ namespace AdCodicem.Pdf.Documents
     public sealed class PdfStampOptionsBuilder
     {
         public AdCodicem.Pdf.Documents.PdfStampOptions Build() { }
+    }
+    public sealed record PdfStampRule : AdCodicem.Pdf.Documents.PdfStampElement, System.IEquatable<AdCodicem.Pdf.Documents.PdfStampRule>
+    {
+        public PdfStampRule(double thickness = 1, AdCodicem.Pdf.Documents.PdfColor? color = null) { }
+        public AdCodicem.Pdf.Documents.PdfColor Color { get; init; }
+        public double Thickness { get; init; }
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A line of a mark\'s text, with fields between braces, such as Page {page} / {pages" +
         "}.", ExplicitConversionFromValue=true)]
@@ -5790,17 +5914,37 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfLabelSplitStrategy.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfLabelSplitStrategy.op_Equality(AdCodicem.Pdf.Documents.PdfLabelSplitStrategy left, AdCodicem.Pdf.Documents.PdfLabelSplitStrategy right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfLabelSplitStrategy.op_Inequality(AdCodicem.Pdf.Documents.PdfLabelSplitStrategy left, AdCodicem.Pdf.Documents.PdfLabelSplitStrategy right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfLineFrame.Equals(AdCodicem.Pdf.Documents.PdfLineFrame other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfLineFrame.Equals(AdCodicem.Pdf.Documents.PdfStampFrame other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfLineFrame.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfLineFrame.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfLineFrame.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfLineFrame.op_Equality(AdCodicem.Pdf.Documents.PdfLineFrame left, AdCodicem.Pdf.Documents.PdfLineFrame right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfLineFrame.op_Inequality(AdCodicem.Pdf.Documents.PdfLineFrame left, AdCodicem.Pdf.Documents.PdfLineFrame right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfMark.Equals(AdCodicem.Pdf.Documents.PdfMark other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfMark.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfMark.GetHashCode() : System.Int32
 // AdCodicem.Pdf.Documents.PdfMark.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfMark.op_Equality(AdCodicem.Pdf.Documents.PdfMark left, AdCodicem.Pdf.Documents.PdfMark right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfMark.op_Inequality(AdCodicem.Pdf.Documents.PdfMark left, AdCodicem.Pdf.Documents.PdfMark right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfMarkPlace.Equals(AdCodicem.Pdf.Documents.PdfMarkPlace other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfMarkPlace.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfMarkPlace.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfMarkPlace.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfMarkPlace.op_Equality(AdCodicem.Pdf.Documents.PdfMarkPlace left, AdCodicem.Pdf.Documents.PdfMarkPlace right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfMarkPlace.op_Inequality(AdCodicem.Pdf.Documents.PdfMarkPlace left, AdCodicem.Pdf.Documents.PdfMarkPlace right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfNamedDestinationTarget.Equals(AdCodicem.Pdf.Documents.PdfOutlineTarget other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfNamedDestinationTarget.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfNamedDestinationTarget.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfNamedDestinationTarget.op_Equality(AdCodicem.Pdf.Documents.PdfNamedDestinationTarget left, AdCodicem.Pdf.Documents.PdfNamedDestinationTarget right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfNamedDestinationTarget.op_Inequality(AdCodicem.Pdf.Documents.PdfNamedDestinationTarget left, AdCodicem.Pdf.Documents.PdfNamedDestinationTarget right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfNoFrame.Equals(AdCodicem.Pdf.Documents.PdfNoFrame other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfNoFrame.Equals(AdCodicem.Pdf.Documents.PdfStampFrame other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfNoFrame.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfNoFrame.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfNoFrame.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfNoFrame.op_Equality(AdCodicem.Pdf.Documents.PdfNoFrame left, AdCodicem.Pdf.Documents.PdfNoFrame right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfNoFrame.op_Inequality(AdCodicem.Pdf.Documents.PdfNoFrame left, AdCodicem.Pdf.Documents.PdfNoFrame right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfOpenAction.Equals(AdCodicem.Pdf.Documents.PdfOpenAction other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfOpenAction.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfOpenAction.GetHashCode() : System.Int32
@@ -6125,12 +6269,25 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfStamp.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfStamp.op_Equality(AdCodicem.Pdf.Documents.PdfStamp left, AdCodicem.Pdf.Documents.PdfStamp right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfStamp.op_Inequality(AdCodicem.Pdf.Documents.PdfStamp left, AdCodicem.Pdf.Documents.PdfStamp right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfStampDrawing.Equals(AdCodicem.Pdf.Documents.PdfStampDrawing other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfStampDrawing.Equals(AdCodicem.Pdf.Documents.PdfStampElement other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfStampDrawing.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfStampDrawing.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfStampDrawing.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfStampDrawing.op_Equality(AdCodicem.Pdf.Documents.PdfStampDrawing left, AdCodicem.Pdf.Documents.PdfStampDrawing right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfStampDrawing.op_Inequality(AdCodicem.Pdf.Documents.PdfStampDrawing left, AdCodicem.Pdf.Documents.PdfStampDrawing right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfStampElement.Equals(AdCodicem.Pdf.Documents.PdfStampElement other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfStampElement.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfStampElement.GetHashCode() : System.Int32
 // AdCodicem.Pdf.Documents.PdfStampElement.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfStampElement.op_Equality(AdCodicem.Pdf.Documents.PdfStampElement left, AdCodicem.Pdf.Documents.PdfStampElement right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfStampElement.op_Inequality(AdCodicem.Pdf.Documents.PdfStampElement left, AdCodicem.Pdf.Documents.PdfStampElement right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfStampFrame.Equals(AdCodicem.Pdf.Documents.PdfStampFrame other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfStampFrame.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfStampFrame.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfStampFrame.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfStampFrame.op_Equality(AdCodicem.Pdf.Documents.PdfStampFrame left, AdCodicem.Pdf.Documents.PdfStampFrame right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfStampFrame.op_Inequality(AdCodicem.Pdf.Documents.PdfStampFrame left, AdCodicem.Pdf.Documents.PdfStampFrame right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfStampLine.Equals(AdCodicem.Pdf.Documents.PdfStampElement other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfStampLine.Equals(AdCodicem.Pdf.Documents.PdfStampLine other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfStampLine.Equals(System.Object obj) : System.Boolean
@@ -6144,6 +6301,13 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfStampOptions.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfStampOptions.op_Equality(AdCodicem.Pdf.Documents.PdfStampOptions left, AdCodicem.Pdf.Documents.PdfStampOptions right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfStampOptions.op_Inequality(AdCodicem.Pdf.Documents.PdfStampOptions left, AdCodicem.Pdf.Documents.PdfStampOptions right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfStampRule.Equals(AdCodicem.Pdf.Documents.PdfStampElement other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfStampRule.Equals(AdCodicem.Pdf.Documents.PdfStampRule other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfStampRule.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfStampRule.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfStampRule.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfStampRule.op_Equality(AdCodicem.Pdf.Documents.PdfStampRule left, AdCodicem.Pdf.Documents.PdfStampRule right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfStampRule.op_Inequality(AdCodicem.Pdf.Documents.PdfStampRule left, AdCodicem.Pdf.Documents.PdfStampRule right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfStreamFactory.Equals(AdCodicem.Pdf.Documents.PdfStreamFactory other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfStreamFactory.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfStreamFactory.GetHashCode() : System.Int32

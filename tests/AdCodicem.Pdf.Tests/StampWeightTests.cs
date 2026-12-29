@@ -255,18 +255,18 @@ public sealed class StampWeightTests
         var fonts = string.Concat(Enumerable.Range(1, 100).Select(font => string.Create(CultureInfo.InvariantCulture, $"/F{font} 7 0 R ")));
 
         // Nine ways to add to one dictionary, in turn, each forgotten when its turn comes again.
-        using var saved = Save(2 * Ways, PdfReaderLimits.Default, page => $"/Resources << /Font 6 0 R >> /Contents {20 + (page % Ways)} 0 R", builder =>
+        using var saved = Save(2 * Ways, PdfReaderLimits.Default, page => $"/Resources << /XObject 6 0 R >> /Contents {20 + (page % Ways)} 0 R", builder =>
         {
-            _ = builder.WithObject(6, $"<< {fonts} >>").WithObject(7, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+            _ = builder.WithObject(6, $"<< {fonts} >>").Stream(7, "/Type /XObject /Subtype /Form /BBox [0 0 1 1]", "");
 
             for (var way = 0; way < Ways; way++)
             {
-                _ = builder.Stream(20 + way, "", $"/AdcF{way + 1} 12 Tf");
+                _ = builder.Stream(20 + way, "", $"/AdcX{way + 1} Do");
             }
         }, out _);
 
         Enumerable.Range(0, 2 * Ways)
-            .Select(page => ((PdfReference)StampedPage.Of(saved, page).Resources.GetRaw(PdfName.Font)!).Id)
+            .Select(page => ((PdfReference)StampedPage.Of(saved, page).Resources.GetRaw(PdfName.XObject)!).Id)
             .Distinct().Should().HaveCount(2 * Ways);
     }
 

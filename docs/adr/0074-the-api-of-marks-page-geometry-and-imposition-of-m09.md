@@ -149,6 +149,20 @@ The names of the builders:
 Of verbs that exclude each other, the first is the default. The place is the exception: a stamp starts in the center, an
 exhibit stamp at the top right, a Bates number at the bottom right.
 
+What placing the marks added, names and defaults settled by the maintainer on 2026-12-29:
+
+| Type | Holds | Default |
+|---|---|---|
+| `PdfMarkPlace` | `Anchor`, `HorizontalOffset`, `VerticalOffset`, `Area` | The builder's verbs: 24 points from the edges the anchor is at |
+| `PdfMarkAnchor` | The nine places, `TopLeft` to `BottomRight` | |
+| `PdfMarkArea` | What the place is measured in: `VisibleArea`, `TrimBox`, `MediaBox` | `VisibleArea` |
+| `PdfNoFrame`, `PdfLineFrame` | The two frames; the second has `Corners`, `Lines`, `Color`, `Fill`, `Padding` | No frame |
+| `PdfFrameCorners`, `PdfFrameLines` | `Squared`, `Rounded`; `One`, `Two` | `Squared`, `One` |
+| `PdfMarkBuilder<>`, `PdfPlacedMarkBuilder<>` | What the builder of every mark has, and of every mark with a place | |
+
+A stamp larger than the room its place leaves is scaled down to it. `Watermark` is one line of 144 points, gray at 0.5, turned by 45
+degrees, at an opacity of 0.3, in the center.
+
 **Our marks are recognized by a key under the prefix `ADCP`**, fixed by the library: the prefix names who defines the key's format,
 and no library looked at lets its caller choose it. It is registered before the first stable release
 ([#54](https://github.com/AdCodicem/AdCodicem.Pdf/issues/54)).

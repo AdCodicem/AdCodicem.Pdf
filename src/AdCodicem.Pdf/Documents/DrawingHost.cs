@@ -65,6 +65,15 @@ internal abstract class DrawingHost(PdfGenerationOptions options, IFontProgramSo
         }
     }
 
+    /// <summary>Gives how wide <paramref name="text"/> is on one line, laying it for that alone.</summary>
+    /// <exception cref="InvalidOperationException">The style asks for a family, and no font is registered.</exception>
+    public double WidthOf(string text, PdfTextStyle style)
+    {
+        var layout = TextOf(text.AsMemory(), style);
+        layout.AddLine();
+        return layout.LineWidth(0);
+    }
+
     /// <summary>
     /// Has the document fail where the file of a face it draws with can no longer be read to its end. A font refused for another reason, or
     /// before the document draws with it, leaves the document as it was.

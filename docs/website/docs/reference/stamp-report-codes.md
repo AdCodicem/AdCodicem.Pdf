@@ -11,6 +11,12 @@ to the page's content and what it left out. A save that writes the marks of an
 by its index in the document read. The codes are named values of
 [`PdfOperationCode`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md), whose documentation says each one's meaning.
 
+## Codes of a mark
+
+| Code | Raised when |
+|---|---|
+| `stamp.field-empty` | A mark's text has a field the document has nothing for: `{title}`, once for the document, or `{label}`, on each page concerned. Nothing is written in its place ([`StampFieldEmpty`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StampFieldEmpty)) |
+
 ## Codes of a page's content
 
 | Code | Raised when |

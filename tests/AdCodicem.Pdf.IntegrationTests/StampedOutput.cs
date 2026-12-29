@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.IntegrationTests;
@@ -18,6 +19,46 @@ internal static class StampedOutput
     /// <summary>The documents of <see cref="Documents"/> the manifest says have text.</summary>
     public static TheoryData<string> DocumentsWithText =>
         [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.CatalogRecoverable && !document.Expect.PagesLost && document.Expect.HasExtractableText == true)];
+
+    /// <summary>The words <see cref="WritePlaced"/> puts in the corners: the top left, the top right, the bottom left, the bottom right.</summary>
+    public static readonly string[] Corners = ["ZQTL", "ZQTR", "ZQBL", "ZQBR"];
+
+    /// <summary>
+    /// The documents of <see cref="Documents"/> with a page shown turned or lying, whose crop box starts away from the origin, or of a
+    /// <c>/UserUnit</c> of its own: those a mark placed without care would be misplaced on.
+    /// </summary>
+    public static TheoryData<string> DocumentsHardToPlaceOn => [.. Documents.Select(row => row.Data).Where(static file =>
+    {
+        using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file));
+        return document.Pages.Any(static page => page.Rotate != PdfPageRotation.None || page.UserUnit != 1 || page.CropBox.Left != 0 || page.CropBox.Bottom != 0 || page.CropBox.Width > page.CropBox.Height);
+    })];
+
+    /// <summary>
+    /// Stamps every page of <paramref name="file"/> with a word in each corner, 24 points from both edges, and in its middle a white
+    /// square of 40 points whose lower left quarter is magenta.
+    /// </summary>
+    /// <returns>The path written, and the pages whose content the save could not read whole, as <see cref="Write"/> gives them.</returns>
+    public static (string Path, HashSet<int> Unverified) WritePlaced(RefereeOutput output, string file)
+    {
+        using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file));
+        var stamper = new PdfStamper();
+        PdfStampBuilder[] corners =
+        [
+            PdfStamp.CreateBuilder().AtTopLeft(), PdfStamp.CreateBuilder().AtTopRight(), PdfStamp.CreateBuilder().AtBottomLeft(), PdfStamp.CreateBuilder().AtBottomRight(),
+        ];
+
+        foreach (var (word, stamp) in Corners.Zip(corners))
+        {
+            stamper.Stamp(document, stamp.Line(word).KnownAs(word).Build());
+        }
+
+        stamper.Stamp(document, PdfStamp.CreateBuilder().Drawing(40, 40, static canvas => canvas.Content
+            .SetFillColor(PdfColor.White).Rectangle(0, 0, 40, 40).Fill()
+            .SetFillColor(new PdfRgbColor(1, 0, 1)).Rectangle(0, 0, 20, 20).Fill()).Build());
+
+        var path = output.PathOf($"stamp-placed-{file.Replace('/', '_')}");
+        return (path, UnverifiedOf(document.Save(path, new PdfSaveOptions { AllowInvalidatingSignatures = true })));
+    }
 
     /// <summary>Stamps every page of <paramref name="file"/> and saves it under a name that starts with <paramref name="prefix"/>.</summary>
     /// <returns>
@@ -40,8 +81,11 @@ internal static class StampedOutput
 
         var path = output.PathOf($"{prefix}-{file.Replace('/', '_')}");
         var result = document.Save(path, new PdfSaveOptions { Mode = mode, AllowInvalidatingSignatures = true });
-        return (path, [.. result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.ContentUnverified).Select(entry => entry.PageIndex!.Value.Value)]);
+        return (path, UnverifiedOf(result));
     }
+
+    private static HashSet<int> UnverifiedOf(PdfSaveResult result) =>
+        [.. result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.ContentUnverified).Select(entry => entry.PageIndex!.Value.Value)];
 
     /// <summary>
     /// Holds each page's words after the stamp to its words before it and the stamp's, whatever their order; on a page of

@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Globalization;
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Images;
@@ -193,7 +194,15 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         // A page the tree lists twice is one object, marked once.
         Array.Sort(numbers);
-        _document.Mark(numbers.AsSpan(0, Distinct(numbers)), mark, fonts);
+        var marked = numbers.AsSpan(0, Distinct(numbers));
+        _document.ThrowIfMarkedAs(mark.Id, marked);
+        _document.Mark(marked, mark, fonts);
+
+        if (mark.Opacity != PdfOpacity.Opaque)
+        {
+            _document.Require(14, "a mark that lets what is behind it show,");
+        }
+
         Settle();
 
         static int Distinct(Span<int> sorted)
