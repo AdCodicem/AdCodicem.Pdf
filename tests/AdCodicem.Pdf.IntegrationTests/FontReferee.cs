@@ -35,6 +35,13 @@ public sealed class FontReferee(PythonRefereeContainer container, RefereeOutput 
         return await AskAsync<string[]>("subset", lines).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Tells what is wrong with the program of each composite font a document draws with, by the font's name: nothing where the sanitizer takes it,
+    /// it holds the glyphs drawn, their parts and <c>.notdef</c>, and no other, and no glyph drawn for a letter shows nothing.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, string[]>> EmbeddedAsync(string document) =>
+        (await AskAsync<Dictionary<string, string[]>>("embedded", [container.Map(document)]).ConfigureAwait(false)).Single();
+
     /// <summary>Puts a font in the output directory; gives its path in the container.</summary>
     private async Task<string> WriteAsync(byte[] font)
     {

@@ -2,6 +2,7 @@
 
     font_referee.py read <list>
     font_referee.py subset <list>
+    font_referee.py embedded <list>
 
 Of "read", the list is a file of one font a line, a face's index after a tab. The answer is a JSON array, an object a font:
 
@@ -19,15 +20,22 @@ each of its glyphs is, separated by commas. The answer is a JSON array of what i
 the sanitizer refuses it, a glyph is not drawn as the source's is, by fontTools without hints and by FreeType at 1,000 pixels an em, nor, where it has any, as its
 instructions have it at 16, its em has not the units of the source's, or a glyph
 of a CFF font has not its number as its CID. A bare CFF font is given to the sanitizer in an sfnt made around it here.
+
+Of "embedded", the list is a file of one document a line. The answer is a JSON array, an object a document: its composite fonts by their
+names, each with what is wrong with the program it embeds, a list of sentences: the sanitizer refuses it, a code the document draws is past its
+last glyph, or it holds a glyph that is neither drawn, nor a part of one drawn, nor .notdef, nor blank in a font of ten glyphs at most.
+pikepdf reads which codes the pages and the forms they show draw in each font.
 """
 
 import io
 import json
+import re
 import sys
 import tempfile
 
 import freetype
 import ots
+import pikepdf
 from fontTools.cffLib import CFFFontSet, cffISOAdobeStrings
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.basePen import NullPen
@@ -285,13 +293,104 @@ def subset_answer(source, index, subset, glyphs):
         if not alike(rendered(before, numbers[glyph], freetype.FT_LOAD_TARGET_MONO), rendered(after, number, freetype.FT_LOAD_TARGET_MONO))]
 
 
+def codes_of(holder, content, drawn, met):
+    """
+    Adds the codes of two bytes a content draws in each font it names, and those of the forms it shows, each form once: a form names
+    its fonts itself, as the library's do, and fails here where it takes its caller's.
+    """
+    resources, font, saved = holder.get("/Resources", {}), None, []
+    for operands, operator in pikepdf.parse_content_stream(content):
+        operator = str(operator)
+        if operator == "q":
+            saved.append(font)
+        elif operator == "Q":
+            font = saved.pop()
+        elif operator == "Tf":
+            font = resources["/Font"][str(operands[0])]
+        elif operator in ("Tj", "TJ", "'", '"'):
+            strings = operands[0] if operator == "TJ" else operands[-1:]
+            shown = b"".join(bytes(item) for item in strings if isinstance(item, pikepdf.String))
+            if font["/Subtype"] == "/Type0":
+                _, codes = drawn.setdefault(font.objgen, (font, set()))
+                codes.update(int.from_bytes(shown[at:at + 2], "big") for at in range(0, len(shown), 2))
+        elif operator == "Do":
+            shown = resources["/XObject"][str(operands[0])]
+            if shown["/Subtype"] == "/Form" and shown.objgen not in met:
+                met.add(shown.objgen)
+                codes_of(shown, shown, drawn, met)
+
+
+def meanings_of(font):
+    """The text of each code of two bytes a font's ToUnicode gives one, a code at a time."""
+    text = lambda written: bytes.fromhex(written).decode("utf-16-be")
+    cmap, meanings = bytes(font["/ToUnicode"].read_bytes()).decode("latin-1"), {}
+    for kind, block in re.findall(r"beginbf(char|range)(.*?)endbf", cmap, re.DOTALL):
+        if kind == "char":
+            meanings.update((int(code, 16), text(written)) for code, written in re.findall(r"<(\w+)>\s*<(\w+)>", block))
+            continue
+        for first, last, written in re.findall(r"<(\w+)>\s*<(\w+)>\s*<(\w+)>", block):
+            start = text(written)
+            meanings.update((int(first, 16) + step, start[:-1] + chr(ord(start[-1]) + step)) for step in range(int(last, 16) - int(first, 16) + 1))
+    return meanings
+
+
+def program_answer(font, codes):
+    """What is wrong with the program of a composite font, of which a document draws the codes."""
+    descendant = font["/DescendantFonts"][0]
+    if font["/Encoding"] != "/Identity-H" or descendant.get("/CIDToGIDMap", "/Identity") != "/Identity":
+        return ["its codes are not the numbers of its glyphs"]
+    descriptor = descendant["/FontDescriptor"]
+    data = bytes((descriptor.get("/FontFile2") or descriptor["/FontFile3"]).read_bytes())
+    wrong = []
+    with tempfile.NamedTemporaryFile() as file:
+        file.write(data)
+        file.flush()
+        if refused := sanitized(file.name, data):
+            wrong.append(f"the sanitizer refuses it: {refused}")
+        draw, count, parts = drawings_of(file.name, 0), freetype.Face(file.name).num_glyphs, {}
+        bare, hinted = bare_cff(file.name), False
+        if bare and [0 if name == ".notdef" else int(name[3:]) for name in bare.charset] != list(range(count)):
+            wrong.append("a glyph has not its number as its CID")
+        if bare is None and "glyf" in (sfnt := TTFont(file.name)):
+            order, hinted = sfnt.getGlyphOrder(), bool({"fpgm", "prep"} & set(sfnt.keys()))
+            parts = {number: [sfnt.getGlyphID(part) for part in sfnt["glyf"][name].getComponentNames(sfnt["glyf"])] for number, name in enumerate(order)}
+        wrong += [f"the document draws glyph {code}, and it has {count}" for code in sorted(codes) if code >= count]
+        held, waiting = set(), [0, *(code for code in codes if code < count)]
+        while waiting:
+            number = waiting.pop()
+            if number not in held:
+                held.add(number)
+                waiting += parts.get(number, [])
+        wrong += [f"nothing draws its glyph {number}" for number in range(count) if number not in held and (count > 10 or not hinted or draw(number))]
+        meanings = meanings_of(font)
+        wrong += [
+            f"glyph {code}, drawn for {meanings[code]!r}, shows nothing"
+            for code in sorted(codes) if code < count and meanings.get(code, "").strip() and not draw(code)]
+    return wrong
+
+
+def embedded_answer(path):
+    drawn, met = {}, set()
+    with pikepdf.open(path) as document:
+        for page in document.pages:
+            codes_of(page.obj, page, drawn, met)
+        answers = {str(font["/BaseFont"])[1:]: program_answer(font, codes) for font, codes in drawn.values()}
+        for font in document.objects:
+            if isinstance(font, pikepdf.Dictionary) and font.get("/Subtype") == "/Type0" and font.objgen not in drawn:
+                answers[str(font["/BaseFont"])[1:]] = ["nothing draws with it"]
+        return answers
+
+
 def main(command, listed):
-    assert command in ("read", "subset")
+    assert command in ("read", "subset", "embedded")
     answers = []
     for line in open(listed, encoding="utf-8").read().splitlines():
         if command == "subset":
             source, index, subset, glyphs = line.split("\t")
             answers.append(subset_answer(source, int(index), subset, [int(glyph) for glyph in glyphs.split(",")]))
+            continue
+        if command == "embedded":
+            answers.append(embedded_answer(line))
             continue
         path, index = line.split("\t")
         answers.append(freetype_answer(path, int(index)) | fonttools_answer(path, int(index)) | outline_answer(path, int(index)))
