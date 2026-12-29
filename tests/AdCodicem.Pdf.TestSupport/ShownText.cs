@@ -25,9 +25,16 @@ public sealed partial record ShownText(string Text, string Font, double X, doubl
     {
         using var document = new PdfReader().Open(file);
         var dictionary = document.Pages[(PdfPageIndex)page];
-        var content = (PdfStream)dictionary.Dictionary.Get(PdfName.Contents)!;
-        var fonts = dictionary.Resources.Get(PdfName.Font).AsDictionary()!;
-        using var reader = new PdfContentReader(content.Decode(), new PdfDiagnostics());
+        return Of(((PdfStream)dictionary.Dictionary.Get(PdfName.Contents)!).Decode(), dictionary.Resources!);
+    }
+
+    /// <summary>Reads the text objects of a content stream, in their order.</summary>
+    public static List<ShownText> Of(string content, PdfDictionary resources) => Of(Encoding.Latin1.GetBytes(content), resources);
+
+    private static List<ShownText> Of(ReadOnlyMemory<byte> content, PdfDictionary resources)
+    {
+        var fonts = resources.Get(PdfName.Font).AsDictionary()!;
+        using var reader = new PdfContentReader(content, new PdfDiagnostics());
         var shown = new List<ShownText>();
         var said = new Stack<string?>();
         var (text, codes, moves) = (new StringBuilder(), new List<int>(), new List<double>());

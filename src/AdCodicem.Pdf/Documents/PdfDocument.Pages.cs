@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -12,6 +13,26 @@ public sealed partial class PdfDocument
 
     /// <summary>Records what an edit did beyond what was asked of it, for the save's report.</summary>
     internal void Report(PdfOperationEntry entry) => StartEdit().Report(entry);
+
+    /// <summary>Records a mark put on the pages whose objects <paramref name="pages"/> numbers, each once.</summary>
+    internal void Mark(ReadOnlySpan<int> pages, PdfMark mark, PdfFontRegistry fonts)
+    {
+        StartEdit().Mark(pages, mark, fonts);
+        Changed();
+    }
+
+    /// <summary>
+    /// Refuses an operation that copies the document's pages once marks were put on them, which the copy would lack: a save writes them, and leaves the document as it was.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Marks do.</exception>
+    internal void ThrowIfMarked()
+    {
+        if (_changes is { PageEdits.Count: > 0 })
+        {
+            throw new InvalidOperationException(
+                "Marks were put on the document's pages, which its save writes and a copy of the pages would lack: save the document, open the file saved, and copy its pages.");
+        }
+    }
 
     /// <summary>The document's pages, made when first asked for.</summary>
     private PdfPageCollection? _pages;

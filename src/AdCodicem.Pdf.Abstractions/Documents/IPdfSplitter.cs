@@ -22,6 +22,9 @@ public interface IPdfSplitter
     /// The document is certified and <see cref="PdfSplitOptions.CertifiedParts"/> refuse it, or signed and
     /// <see cref="PdfSplitOptions.SignedParts"/> refuse it. A signature is never carried into a part.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Marks were put on the pages of the document (<see cref="IPdfStamper"/>), saved since or not: open the file saved in its place.
+    /// </exception>
     IPdfSplitPlan Analyze(IPdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
 
     /// <summary>Writes the parts of <paramref name="plan"/> into <paramref name="output"/>, one at a time.</summary>

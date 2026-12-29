@@ -1,0 +1,42 @@
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>The fonts one save draws the marks of one registry with, each written once, after the pages.</summary>
+internal sealed class MarkFonts(PdfFontRegistry fonts, PdfWriter writer) : DrawingHost(PdfGenerationOptions.Default, fonts), IDisposable
+{
+    private readonly PdfWriter _writer = writer;
+
+    /// <summary>Gets the registry.</summary>
+    public PdfFontRegistry Registry { get; } = fonts;
+
+    /// <inheritdoc/>
+    /// <remarks>Nothing is drawn but by the save, which ends with its marks.</remarks>
+    public override void ThrowIfOver()
+    {
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>What was left half drawn ends the save, which throws.</remarks>
+    public override void Fail()
+    {
+    }
+
+    /// <summary>Writes the fonts drawn with, and says what they lacked.</summary>
+    /// <param name="grouped">Whether the objects that are no stream go in object streams.</param>
+    /// <param name="diagnostics">Receives what they lacked.</param>
+    public void Write(bool grouped, PdfDiagnostics diagnostics)
+    {
+        WriteFonts(_writer, grouped);
+        ReportTo(diagnostics);
+    }
+
+    /// <inheritdoc/>
+    public void Dispose() => ReleaseFonts();
+
+    /// <inheritdoc/>
+    protected override PdfReference Give() => PdfObjectCopier.Own(_writer.Reserve());
+}

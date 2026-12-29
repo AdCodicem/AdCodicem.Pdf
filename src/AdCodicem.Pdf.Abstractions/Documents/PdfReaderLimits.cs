@@ -531,6 +531,15 @@ public sealed record PdfReaderLimits
     /// <see cref="Diagnostics.PdfLimitExceededException"/>, whether limits throw or not, rather than leave a page out.
     /// </para>
     /// <para>
+    /// A save that writes marks (<see cref="IPdfStamper"/>) weighs the content it reads again because several pages name it,
+    /// what other content decodes to far past the data the file holds for it, and what it writes to answer what each leaves open;
+    /// and, apart, the resources and the lists of content streams it writes in each page, which pages may share. What the reader
+    /// has to load again for a page, past the objects it keeps, weighs with either. Past the first,
+    /// the content left is not read, which is reported as <see cref="PdfOperationCode.ContentUnverified"/> and by the guard once a save; past the second, which no
+    /// page can do without, the save throws a <see cref="Diagnostics.PdfLimitExceededException"/>. A document of thousands of pages
+    /// that share a heavy background, or of a hundred thousand that share one large dictionary of resources, may need it raised.
+    /// </para>
+    /// <para>
     /// <c>adpdf fonts</c> weighs what it decodes of the embedded font programs against it: once it is spent, the programs left are not read.
     /// </para>
     /// </remarks>

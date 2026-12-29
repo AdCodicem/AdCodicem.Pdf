@@ -190,7 +190,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A field of the pages inserted collides with one of the document's and <see cref="PdfPageInsertOptions.FieldCollisions"/>
-    /// refuses it, or cannot join it; the document's structure holds keys into its parent tree up to the greatest a key can be,
+    /// refuses it, or cannot join it; marks were put on the source's pages (<see cref="IPdfStamper"/>), which are copied from the file its
+    /// save wrote; the document's structure holds keys into its parent tree up to the greatest a key can be,
     /// which leaves none for the pages' structure; the document has no page tree, or one an edit cannot change in place, its trailer names no
     /// catalog to write back, no
     /// object number is left, either document cannot change or be read now, or the document was edited while it was read,
@@ -263,7 +264,7 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// Writes the pages at <paramref name="indexes"/>, in that order, into <paramref name="output"/> as a new document: each
     /// page with what it inherited made its own, under a fresh balanced page tree, and every object it leads to copied with
     /// its streams as they are encoded, a resource equal to one written already written once. The document itself does not
-    /// change; its pending edits are what is copied.
+    /// change; its pending edits are what is copied, but for marks (<see cref="IPdfStamper"/>), with which it is refused.
     /// </summary>
     /// <remarks>
     /// The document written carries the pages, the labels they had (<see cref="Labels"/>), the document information
@@ -311,7 +312,10 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// A read the extraction made — the copy of the pages, or a merge of the catalog — was cut by a guard.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
-    /// <exception cref="InvalidOperationException">Another operation runs on the document.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Another operation runs on the document; or marks were put on its pages (<see cref="IPdfStamper"/>), saved since or not:
+    /// open the file saved, and extract from it.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     PdfSaveResult Extract(
         Stream output, ReadOnlySpan<PdfPageIndex> indexes, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);

@@ -1,4 +1,5 @@
 using System.Globalization;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Content;
@@ -14,21 +15,31 @@ namespace AdCodicem.Pdf.Content;
 /// </remarks>
 internal sealed class PdfResourceScope
 {
-    /// <summary>The most digits a name skipped has for its number to count: one longer is none this scope gives, which stays below 19 digits.</summary>
+    /// <summary>The most digits a name given has, and one skipped for its number to count: one longer is none this scope gives.</summary>
     private const int MaxDigits = 18;
 
-    private readonly Category[] _categories =
-    [
-        new(PdfName.Font, "F"),
-        new(PdfName.XObject, "X"),
-        new(PdfName.Get("ExtGState"), "GS"),
-        new(PdfName.Get("ColorSpace"), "CS"),
-        new(PdfName.Get("Pattern"), "P"),
-        new(PdfName.Get("Shading"), "Sh"),
-        new(PdfName.Get("Properties"), "MC"),
-    ];
+    /// <summary>The last number of <see cref="MaxDigits"/> digits.</summary>
+    private const long MaxNumber = 999_999_999_999_999_999;
+
+    private readonly Category[] _categories;
 
     private readonly Dictionary<PdfGraphicsState, PdfName> _states = [];
+
+    /// <summary>Initializes a scope whose names all start with <paramref name="prefix"/>, before the letters of their category.</summary>
+    /// <param name="prefix">What they start with; empty for the letters alone.</param>
+    public PdfResourceScope(string prefix = "") => _categories =
+    [
+        new(PdfName.Font, prefix + "F"),
+        new(PdfName.XObject, prefix + "X"),
+        new(PdfName.Get("ExtGState"), prefix + "GS"),
+        new(PdfName.Get("ColorSpace"), prefix + "CS"),
+        new(PdfName.Get("Pattern"), prefix + "P"),
+        new(PdfName.Get("Shading"), prefix + "Sh"),
+        new(PdfName.Get("Properties"), prefix + "MC"),
+    ];
+
+    /// <summary>The categories of resources this scope names, the only ones whose names a name given could be taken for.</summary>
+    public IEnumerable<PdfName> Keys => _categories.Select(static category => category.Key);
 
     /// <summary>Gives the name of font <paramref name="font"/>.</summary>
     public PdfName Font(PdfReference font) => _categories[0].NameOf(font);
@@ -69,6 +80,19 @@ internal sealed class PdfResourceScope
         }
     }
 
+    /// <summary>Gets, for each category, the number the names given start past: what a scope given it skips at once.</summary>
+    public long[] Taken => Array.ConvertAll(_categories, static category => category.Last);
+
+    /// <summary>Has the names given from now on start past those of another scope of the same prefix.</summary>
+    /// <param name="taken">What that scope's <see cref="Taken"/> was.</param>
+    public void Skip(ReadOnlySpan<long> taken)
+    {
+        for (var i = 0; i < taken.Length; i++)
+        {
+            _categories[i].Last = Math.Max(_categories[i].Last, taken[i]);
+        }
+    }
+
     /// <summary>Gives the resource dictionary: a category for each kind of resource named, none for the others.</summary>
     public PdfDictionary ToResources()
     {
@@ -94,7 +118,8 @@ internal sealed class PdfResourceScope
     private sealed class Category(PdfName key, string prefix)
     {
         private readonly Dictionary<Resource, PdfName> _names = [];
-        private long _last;
+
+        public long Last { get; set; }
 
         public PdfName Key { get; } = key;
 
@@ -112,9 +137,15 @@ internal sealed class PdfResourceScope
             return name;
         }
 
+        /// <exception cref="PdfWriteException">Existing content has the last name there is.</exception>
         public PdfName Add(PdfObject resource)
         {
-            var name = PdfName.Get(string.Create(CultureInfo.InvariantCulture, $"{prefix}{++_last}"));
+            if (Last == MaxNumber)
+            {
+                throw new PdfWriteException($"No name is left for a resource: existing content, or its resources, has /{prefix}{MaxNumber}, the last this library gives.");
+            }
+
+            var name = PdfName.Get(string.Create(CultureInfo.InvariantCulture, $"{prefix}{++Last}"));
             Entries.Set(name, resource);
             return name;
         }
@@ -125,7 +156,7 @@ internal sealed class PdfResourceScope
                 && name[prefix.Length..] is { Length: > 0 and <= MaxDigits } digits
                 && !digits.ContainsAnyExceptInRange('0', '9'))
             {
-                _last = Math.Max(_last, long.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture));
+                Last = Math.Max(Last, long.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture));
             }
         }
     }

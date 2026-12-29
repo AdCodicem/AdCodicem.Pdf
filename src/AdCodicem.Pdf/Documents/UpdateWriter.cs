@@ -34,7 +34,7 @@ namespace AdCodicem.Pdf.Documents;
 /// none of the rows that revision's chain gives (<see cref="PdfSaveOptions.RewriteIndexBase"/>).
 /// </para>
 /// </remarks>
-internal sealed class UpdateWriter : IPdfReferenceMap
+internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
 {
     private static readonly PdfName Version = PdfName.Version;
 
@@ -65,13 +65,16 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     /// </summary>
     private readonly Dictionary<PdfStream, PdfObjectId> _streams = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>What adds to the pages written what the change set says of them, or null where it says nothing.</summary>
+    private readonly PageEditWriter? _pageEdits;
+
     private int _dangling;
     private PdfObjectId _firstDangling;
 
     /// <summary>The objects written so far: the units of <see cref="PdfProgressStage.Writing"/>.</summary>
     private long _written;
 
-    private UpdateWriter(PdfDocument document, PdfWriter writer, int cuts, MetadataPlan metadata)
+    private UpdateWriter(PdfDocument document, PdfWriter writer, int cuts, MetadataPlan metadata, PdfDiagnostics diagnostics)
     {
         _metadata = metadata;
         _document = document;
@@ -84,7 +87,16 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         {
             writer.ContinueArray(reattachment.Kids, reattachment.Attached);
         }
+
+        _pageEdits = PageEditWriter.For(document, writer, this, grouped: false, diagnostics);
+        DocumentRewriter.ThrowIfCut(_reader, cuts);
     }
+
+    /// <summary>Gives the report of the save: what the edits reported, then what adding to the pages did.</summary>
+    private PdfOperationReport Report => _pageEdits?.Report(_document.PendingReport) ?? _document.PendingReport;
+
+    /// <summary>Closes the fonts the pages were added to with.</summary>
+    public void Dispose() => _pageEdits?.Dispose();
 
     /// <summary>
     /// Writes <paramref name="document"/>, whose index is settled, into <paramref name="output"/> as an incremental update of
@@ -154,6 +166,12 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             // the file's object of that number.
             NoteDangling(reference.Id);
             return false;
+        }
+
+        if (ReferenceEquals(reference.Source, PdfObjectCopier.Written.Instance))
+        {
+            // A reference the save built to an object it writes itself: a font a mark is drawn with.
+            return true;
         }
 
         if (!ReferenceEquals(reference.Source, _document.ObjectSource))
@@ -320,7 +338,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
                 $"The update raised the version the file declares, {PdfVersionRequirements.Format(floor)}, to {PdfVersionRequirements.Format(version)} through the catalog's /Version, object {catalogId.Number} {catalogId.Generation}, written in the revision: the header is among the bytes the update copies.");
         }
 
-        var update = new UpdateWriter(document, writer, cuts, metadata);
+        using var update = new UpdateWriter(document, writer, cuts, metadata, diagnostics);
         update.PlaceMetadata(changes, trailer, addPacket);
         update.List(changes, catalogId, complete: newest is null, chain?.Index);
         await update.WriteObjects(changes, catalogId, catalog, raise ? PdfVersionRequirements.Format(version) : null, addPacket, buffer, cancellationToken).ConfigureAwait(false);
@@ -347,7 +365,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
             if (guard.JudgeOnly)
             {
-                return new PdfSaveResult(0, PdfVersionRequirements.Format(version), PdfSaveMode.Incremental, writer.Count, diagnostics) { Report = document.PendingReport };
+                return new PdfSaveResult(0, PdfVersionRequirements.Format(version), PdfSaveMode.Incremental, writer.Count, diagnostics) { Report = update.Report };
             }
 
             SignatureGuard.Refuse(guard.Broken, options, diagnostics);
@@ -371,7 +389,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             writer.Count,
             diagnostics,
             new CrossReferencePlan(stream, ObjectStreams: false))
-        { Report = document.PendingReport };
+        { Report = update.Report };
     }
 
     /// <summary>
@@ -613,6 +631,11 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             _writer.Declare(catalogId);
         }
 
+        foreach (var id in EditedAlone(changes))
+        {
+            _writer.Declare(id);
+        }
+
         if (complete)
         {
             ListIndex(changes, catalogId, chain);
@@ -720,7 +743,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     /// index: object 0, the catalog it writes again, the plan's packet, an object of the change set.
     /// </summary>
     private bool Writes(PdfChangeSet? changes, PdfObjectId catalogId, int number) =>
-        number <= 0 || number == catalogId.Number || number == _packetId.Number || changes?.Holds(number) == true;
+        number <= 0 || number == catalogId.Number || number == _packetId.Number || changes?.Holds(number) == true || _pageEdits?.Holds(number) == true;
 
     /// <summary>
     /// The free rows of a revision's section, linked as they are listed: each names the next, the last 0, and object 0's the
@@ -789,16 +812,26 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         var restated = changes?.Restated ?? [];
         var stated = 0;
 
-        // The changes, the pages attached again and the objects written again as the file holds them, which no change
-        // records, merged in the order of their numbers: each read from the file as the writer comes to it (#856).
-        for (var next = 0; next < changed.Length || (reattachment is not null && attached < reattachment.Rewritten.Length) || stated < restated.Length;)
+        var edited = EditedAlone(changes);
+        var added = 0;
+
+        // The changes, the pages attached again, the objects written again as the file holds them and the pages added to, which no
+        // change records, merged in the order of their numbers: each read from the file as the writer comes to it (#856).
+        for (var next = 0; next < changed.Length || (reattachment is not null && attached < reattachment.Rewritten.Length) || stated < restated.Length || added < edited.Length;)
         {
             PdfObjectId id;
             PdfObject? value;
             var changeNumber = next < changed.Length ? changed[next].Id.Number : int.MaxValue;
             var restatedNumber = stated < restated.Length ? restated[stated] : int.MaxValue;
+            var editedNumber = added < edited.Length ? edited[added].Number : int.MaxValue;
+            var attachedNumber = reattachment is not null && attached < reattachment.Rewritten.Length ? reattachment.Rewritten[attached].Number : int.MaxValue;
 
-            if (reattachment is not null && attached < reattachment.Rewritten.Length &&
+            if (editedNumber < Math.Min(attachedNumber, Math.Min(changeNumber, restatedNumber)))
+            {
+                id = edited[added++];
+                value = _document.GetRecorded(id);
+            }
+            else if (reattachment is not null && attached < reattachment.Rewritten.Length &&
                 reattachment.Rewritten[attached].Number < Math.Min(changeNumber, restatedNumber))
             {
                 id = reattachment.Rewritten[attached++];
@@ -828,6 +861,11 @@ internal sealed class UpdateWriter : IPdfReferenceMap
                 (id, value) = (change.Id, reattachment?.Shared(change.Id.Number) ?? change.Value!);
             }
 
+            if (_pageEdits is not null)
+            {
+                value = _pageEdits.Written(id.Number, value);
+            }
+
             var written = id == catalogId ? catalog : null;
             await WriteOne(id, written ?? Planned(id) ?? value, written is not null ? catalogEntries : [], buffer, cancellationToken).ConfigureAwait(false);
         }
@@ -846,7 +884,14 @@ internal sealed class UpdateWriter : IPdfReferenceMap
                 await WriteOne(id, Planned(id)!, [], buffer, cancellationToken).ConfigureAwait(false);
             }
         }
+
+        // What the pages were added to with, once the last is written.
+        _pageEdits?.Finish();
     }
+
+    /// <summary>Gives the pages added to that nothing else has the revision write, ordered by number.</summary>
+    private PdfObjectId[] EditedAlone(PdfChangeSet? changes) =>
+        _pageEdits is null ? [] : Array.FindAll(_pageEdits.Pages, id => changes?.Holds(id.Number) != true);
 
     /// <summary>Writes object <paramref name="id"/>, then the direct streams it holds; a dictionary with <paramref name="replaced"/> in place of its entries of those keys.</summary>
     private async ValueTask WriteOne(PdfObjectId id, PdfObject value, KeyValuePair<PdfName, PdfObject?>[] replaced, byte[] buffer, CancellationToken cancellationToken)

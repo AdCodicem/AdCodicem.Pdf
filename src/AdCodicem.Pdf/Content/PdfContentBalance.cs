@@ -27,6 +27,9 @@ internal readonly record struct PdfContentBalance(
     /// <summary>Gets a value indicating whether it takes no state saved before it, and leaves nothing open: it may stand alone.</summary>
     public bool StandsAlone => this is { UnansweredRestores: 0, OpenSaves: 0, EndsInText: false, OpenMarkedContent: 0 };
 
+    /// <summary>Gets whether it ends inside a value or an inline image (<see cref="PdfContentReader.EndsInToken"/>), which nothing added after it is sure to end.</summary>
+    public bool EndsInToken { get; init; }
+
     /// <summary>Reads <paramref name="content"/>, decoded and joined, and says what it leaves open.</summary>
     public static PdfContentBalance Of(ReadOnlyMemory<byte> content, PdfDiagnostics diagnostics)
     {
@@ -74,7 +77,7 @@ internal readonly record struct PdfContentBalance(
             }
         }
 
-        return new PdfContentBalance(restores, saves, inText, ends, marks, transforms, inTextMarks);
+        return new PdfContentBalance(restores, saves, inText, ends, marks, transforms, inTextMarks) { EndsInToken = reader.EndsInToken };
     }
 
     /// <summary>Writes the states saved that <see cref="UnansweredRestores"/> take, before the content.</summary>

@@ -120,6 +120,17 @@ public sealed class PdfServicesBuilder
         return this;
     }
 
+    /// <summary>Changes the options of the registered <see cref="IPdfStamper"/>.</summary>
+    /// <param name="configure">Changes the options, from the options so far.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
+    public PdfServicesBuilder ConfigureStamper(Action<PdfStampOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        PdfServiceRegistration.AddStep<PdfStampOptions>(Services, options => PdfStampOptionsBuilder.Apply(options, configure));
+        return this;
+    }
+
     /// <summary>Changes the options of the registered <see cref="IPdfFontRegistry"/>: the fonts it holds, first.</summary>
     /// <param name="configure">Changes the options, from the options so far.</param>
     /// <returns>This builder, to chain another call.</returns>

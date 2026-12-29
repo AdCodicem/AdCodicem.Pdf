@@ -324,7 +324,7 @@ public interface IPdfDocument : IDisposable
     /// cannot hold in its place.
     /// </exception>
     /// <exception cref="IOException">
-    /// The output failed, or the file the document reads changed since it was read — shorter than it was, for an update; or
+    /// The output failed, or the file of a font a mark is drawn with (<see cref="IPdfStamper"/>), or the file the document reads changed since it was read — shorter than it was, for an update; or
     /// the temporary file of an update's revision (<see cref="PdfSaveOptions.TemporaryDirectory"/>) could not be made, written
     /// or read back.
     /// </exception>

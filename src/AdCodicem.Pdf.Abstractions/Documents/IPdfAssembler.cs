@@ -24,6 +24,9 @@ public interface IPdfAssembler
     /// voids the certification —, or a part is signed and <see cref="PdfAssemblyOptions.SignedParts"/> refuse it: the plan
     /// refuses it, before a byte is written. A part's signatures are never carried, each left out and reported.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Marks were put on the pages of a document given as a part (<see cref="IPdfStamper"/>), saved since or not: open the file saved in its place.
+    /// </exception>
     IPdfAssemblyPlan Analyze(IReadOnlyList<PdfAssemblyPart> parts, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
 
     /// <summary>Writes the document <paramref name="plan"/> makes into <paramref name="output"/>.</summary>

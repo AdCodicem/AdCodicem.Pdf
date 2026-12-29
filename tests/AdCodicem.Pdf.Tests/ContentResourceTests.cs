@@ -20,7 +20,7 @@ public class ContentResourceTests
     [InlineData("f1", "F1")]
     [InlineData("TT1", "F1")]
     [InlineData("X9", "F1", "a name another category gives counts there alone")]
-    [InlineData("F999999999999999999", "F1000000000000000000")]
+    [InlineData("F999999999999999998", "F999999999999999999")]
     [InlineData("F1000000000000000000", "F1", "a name of nineteen digits is none that is given")]
     [InlineData("F\u0661", "F1", "a digit is ASCII's")]
     public void A_name_given_is_past_those_the_page_has(string existing, string given, string because = "")
@@ -30,6 +30,16 @@ public class ContentResourceTests
         scope.Skip(existing);
 
         scope.Font(Five).Value.Should().Be(given, because);
+    }
+
+    [Fact]
+    public void No_name_is_given_past_the_last_one()
+    {
+        var scope = new PdfResourceScope();
+        scope.Skip("F999999999999999999");
+
+        FluentActions.Invoking(() => scope.Font(Five)).Should().Throw<PdfWriteException>().WithMessage("*/F999999999999999999*");
+        scope.XObject(Five).Value.Should().Be("X1");
     }
 
     [Theory]
@@ -65,6 +75,33 @@ public class ContentResourceTests
         {
             scope.Font(Five), scope.XObject(Five), scope.GraphicsState(new PdfGraphicsState()), scope.ColorSpace(Five), scope.Pattern(Five), scope.Shading(Five), scope.Properties(Five),
         }.Select(name => name.Value).Should().Equal("F4", "X4", "GS4", "CS4", "P4", "Sh4", "MC4");
+    }
+
+    [Fact]
+    public void A_scope_with_a_prefix_counts_the_names_that_start_with_it_alone()
+    {
+        var scope = new PdfResourceScope("Adc");
+
+        foreach (var name in new[] { "F9", "AdcF3", "AdcX", "adcGS4" })
+        {
+            scope.Skip(name);
+        }
+
+        new[] { scope.Font(Five), scope.XObject(Five), scope.GraphicsState(new PdfGraphicsState()) }.Select(name => name.Value).Should().Equal("AdcF4", "AdcX1", "AdcGS1");
+    }
+
+    [Fact]
+    public void A_scope_given_what_another_took_goes_on_past_both()
+    {
+        var other = new PdfResourceScope("Adc");
+        other.Skip("AdcF5");
+        other.Skip("AdcX2");
+        var scope = new PdfResourceScope("Adc");
+        scope.Skip("AdcX7");
+
+        scope.Skip(other.Taken);
+
+        new[] { scope.Font(Five), scope.XObject(Five), scope.Pattern(Five) }.Select(name => name.Value).Should().Equal("AdcF6", "AdcX8", "AdcP1");
     }
 
     [Fact]

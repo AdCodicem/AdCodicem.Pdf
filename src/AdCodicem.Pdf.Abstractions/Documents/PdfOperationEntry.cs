@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="Message">What happened, in English, for a person to read; its wording may change between releases.</param>
 /// <param name="PageIndex">
 /// The page the entry concerns, by its index in the document before the operation, or null. Page edits a save writes
-/// together each count from the pages as the one that made the entry found them. For an image made a page, whose file has no
+/// together each count from the pages as the one that made the entry found them. For a mark, the index in the document as saved. For an image made a page, whose file has no
 /// page: the index of its page in the document an assembly writes, or the one <see cref="IPdfPageCollection.InsertImage"/>
 /// gave it, which later edits do not move.
 /// </param>

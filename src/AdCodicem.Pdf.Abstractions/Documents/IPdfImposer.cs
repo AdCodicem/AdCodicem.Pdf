@@ -22,6 +22,9 @@ public interface IPdfImposer
     /// The document is certified, and <see cref="PdfImpositionOptions.SaveOptions"/> do not allow invalidating signatures. A
     /// signature is never carried onto the sheets.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Marks were put on the pages of the document (<see cref="IPdfStamper"/>), saved since or not: open the file saved in its place.
+    /// </exception>
     IPdfImpositionPlan Analyze(IPdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
 
     /// <summary>Writes the sheets of <paramref name="plan"/> into <paramref name="output"/>.</summary>

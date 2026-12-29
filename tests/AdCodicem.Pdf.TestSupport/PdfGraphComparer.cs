@@ -42,7 +42,12 @@ public static class PdfGraphComparer
     /// forms in step, as <c>write.metadata-moved-to-xmp</c>, <c>-synchronized</c> or <c>-conflict</c> says —: the trailer's
     /// <c>/Info</c> and the catalog's <c>/Metadata</c> are then left out, which the metadata tests check instead.
     /// </param>
-    public static string? Compare(PdfDocument expected, PdfDocument actual, bool catalogVersionDropped = false, bool metadataRewritten = false)
+    /// <param name="marked">
+    /// The pages of <paramref name="expected"/> marks were put on, each with its effective <c>/Resources</c>: their content must be
+    /// what it was between two streams, and their resources hold what they did, with others whose names start with <c>Adc</c>.
+    /// </param>
+    public static string? Compare(
+        PdfDocument expected, PdfDocument actual, bool catalogVersionDropped = false, bool metadataRewritten = false, IReadOnlyDictionary<PdfObjectId, PdfObject?>? marked = null)
     {
         ArgumentNullException.ThrowIfNull(expected);
         ArgumentNullException.ThrowIfNull(actual);
@@ -66,6 +71,7 @@ public static class PdfGraphComparer
         while (pending.TryPop(out var item))
         {
             var (left, right, step, inStream) = item;
+            var page = default(PdfObjectId);
 
             if (left is PdfReference a && right is PdfReference b)
             {
@@ -81,6 +87,7 @@ public static class PdfGraphComparer
                     continue;
                 }
 
+                page = a.Id;
                 left = expected.GetObject(a.Id);
                 right = actual.GetObject(b.Id);
 
@@ -145,9 +152,17 @@ public static class PdfGraphComparer
                     var isCatalog = catalogVersionDropped && catalog;
                     var skipMetadata = metadataRewritten && catalog;
 
+                    PdfObject? resources = null;
+                    var isMarked = marked?.TryGetValue(page, out resources) == true;
+
+                    if (isMarked && MarksOf(x, y, resources, step) is { } difference)
+                    {
+                        return difference;
+                    }
+
                     foreach (var (key, value) in x)
                     {
-                        if ((inStream && key == PdfName.Length) || (isCatalog && key == Version && !y.ContainsKey(Version)) || (skipMetadata && key == Metadata))
+                        if ((isMarked && (key == PdfName.Contents || key == PdfName.Resources)) || (inStream && key == PdfName.Length) || (isCatalog && key == Version && !y.ContainsKey(Version)) || (skipMetadata && key == Metadata))
                         {
                             continue;
                         }
@@ -168,7 +183,7 @@ public static class PdfGraphComparer
 
                     foreach (var (key, _) in y)
                     {
-                        if (!x.ContainsKey(key) && !(inStream && key == PdfName.Length) && !(skipMetadata && key == Metadata))
+                        if (!x.ContainsKey(key) && !(isMarked && (key == PdfName.Contents || key == PdfName.Resources)) && !(inStream && key == PdfName.Length) && !(skipMetadata && key == Metadata))
                         {
                             return $"{PathOf(steps, step)}: {key} is added.";
                         }
@@ -200,6 +215,77 @@ public static class PdfGraphComparer
         }
 
         return null;
+
+        // What a page marked holds beside the marks: pushed as any value is, or the first difference of its own.
+        string? MarksOf(PdfDictionary x, PdfDictionary y, PdfObject? resources, int step)
+        {
+            PdfObject[] pieces = x.GetRaw(PdfName.Contents) switch
+            {
+                { } stream when stream.Resolved() is PdfStream => [stream],
+                { } array when array.Resolved() is PdfArray several => [.. several],
+                _ => [],
+            };
+            var contents = y.GetRaw(PdfName.Contents).Resolved() as PdfArray;
+
+            if (contents?.Count != (pieces.Length == 0 ? 1 : pieces.Length + 2))
+            {
+                return $"{PathOf(steps, step)}: {pieces.Length} streams of content are {contents?.Count} with the marks.";
+            }
+
+            for (var i = 0; i < pieces.Length; i++)
+            {
+                pending.Push((pieces[i], contents[i + 1], AddStep(steps, step, $"/Contents [{i}]"), false));
+            }
+
+            var had = resources?.Resolved() as PdfDictionary ?? new PdfDictionary();
+
+            if (y.GetRaw(PdfName.Resources) is not PdfDictionary has)
+            {
+                return $"{PathOf(steps, step)}: the page marked has no resources of its own.";
+            }
+
+            foreach (var (key, value) in had)
+            {
+                var other = has.GetRaw(key);
+                var at = AddStep(steps, step, $"/Resources {key}");
+
+                if (value.Resolved() is not PdfDictionary category || other.Resolved() is not PdfDictionary now || (now.Count == category.Count && value is PdfReference == other is PdfReference))
+                {
+                    if (value.Resolved() is PdfDictionary || !IsMarks(other.Resolved()))
+                    {
+                        pending.Push((value, other, at, false));
+                    }
+
+                    continue;
+                }
+
+                foreach (var (name, _) in now)
+                {
+                    if (!category.ContainsKey(name) && !name.Value.StartsWith("Adc", StringComparison.Ordinal))
+                    {
+                        return $"{PathOf(steps, at)}: {name} is added.";
+                    }
+                }
+
+                foreach (var (name, resource) in category)
+                {
+                    pending.Push((resource, now.GetRaw(name), AddStep(steps, at, name.ToString()), false));
+                }
+            }
+
+            foreach (var (key, value) in has)
+            {
+                if (!had.ContainsKey(key) && !IsMarks(value.Resolved()))
+                {
+                    return $"{PathOf(steps, step)}: the resources {key} are added.";
+                }
+            }
+
+            return null;
+        }
+
+        static bool IsMarks(PdfObject? category) =>
+            category is PdfDictionary { Count: > 0 } added && added.All(entry => entry.Key.Value.StartsWith("Adc", StringComparison.Ordinal));
     }
 
     /// <summary>Adds the step <paramref name="text"/> taken from step <paramref name="from"/>, -1 for the trailer, and returns its index.</summary>

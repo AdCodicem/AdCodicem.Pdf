@@ -31,6 +31,7 @@ public sealed class OptionsCallbackTests
         new PdfSplitter(splitter => splitter.SplitByLabels()).Options.Should().Be(new PdfSplitOptions { Strategy = PdfSplitStrategy.ByLabels() });
         new PdfImposer(imposer => imposer.AsBooklet()).Options.Should().Be(new PdfImpositionOptions { Layout = PdfImpositionLayout.Booklet });
         new PdfGenerator(generator => generator.WritePdf20()).Options.Should().Be(new PdfGenerationOptions { Version = PdfOutputVersion.Pdf20 });
+        new PdfStamper(null, _ => { }).Options.Should().Be(PdfStampOptions.Default);
         new PdfFontRegistry(fonts => fonts.EmbedRestrictedFonts()).Options.Should().Be(new PdfFontRegistryOptions { EmbedRestrictedFonts = true });
         FluentActions.Invoking(() => new PdfAssembler(assembler => assembler.CarryXmp(new byte[] { 1 }))).Should().Throw<ArgumentException>();
     }
@@ -45,6 +46,7 @@ public sealed class OptionsCallbackTests
         new PdfAssembler(new() { BasePart = 1 }).Options.BasePart.Should().Be(1);
         new PdfGenerator(null).Options.Should().BeSameAs(PdfGenerationOptions.Default);
         new PdfGenerator(new() { Compress = false }).Options.Compress.Should().BeFalse();
+        new PdfStamper().Options.Should().BeSameAs(PdfStampOptions.Default);
         new PdfFontRegistry(null).Options.Should().BeSameAs(PdfFontRegistryOptions.Default);
         new PdfFontRegistry(new() { EmbedRestrictedFonts = true }).Options.EmbedRestrictedFonts.Should().BeTrue();
         new PdfSplitter(null).Options.Should().BeSameAs(PdfSplitOptions.Default);
@@ -234,6 +236,7 @@ public sealed class OptionsCallbackTests
         Refuses(() => _ = new PdfAssembler((Action<PdfAssemblyOptionsBuilder>)null!), "configure");
         Refuses(() => _ = new PdfSplitter((Action<PdfSplitOptionsBuilder>)null!), "configure");
         Refuses(() => _ = new PdfImposer((Action<PdfImpositionOptionsBuilder>)null!), "configure");
+        Refuses(() => _ = new PdfStamper(null, (Action<PdfStampOptionsBuilder>)null!), "configure");
         Refuses(() => _ = new PdfGenerator((Action<PdfGenerationOptionsBuilder>)null!), "configure");
         Refuses(() => _ = new PdfFontRegistry((Action<PdfFontRegistryOptionsBuilder>)null!), "configure");
         Refuses(() => PdfAssemblyPart.FromFile("a.pdf", noPart), "configure");
