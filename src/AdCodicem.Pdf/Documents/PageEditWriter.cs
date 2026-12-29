@@ -19,8 +19,8 @@ namespace AdCodicem.Pdf.Documents;
 /// stays shared; the prefix and the suffix go with the page's dictionary, and are written after it.
 /// </para>
 /// <para>
-/// The prefix saves the graphics state, draws the marks under the page, then saves the state once more for each the content restores
-/// without having saved it. The suffix ends what the content leaves open, restores as many states as the content leaves saved
+/// The prefix saves the graphics state, draws the marks under the page, moves what follows as the page's geometry changed
+/// (<see cref="PageTransform"/>), then saves the state once more for each the content restores without having saved it. The suffix ends what the content leaves open, restores as many states as the content leaves saved
 /// and one more, and draws the marks over the page: in the state the page starts with, whatever the content set.
 /// </para>
 /// </remarks>
@@ -125,6 +125,12 @@ internal sealed class PageEditWriter : IDisposable
         // Weighed with the resources, past whose limit the save stops: pages are gone through though their content is no longer read.
         var loaded = _document.Reader.ReloadingCost - before;
 
+        if (marks.Length == 0 && pieces.Count == 0)
+        {
+            // A page that draws nothing, whose geometry changed: its boxes are written, and there is no content to move.
+            return value;
+        }
+
         if (contents is PdfReference && !(pieces.Count == 1 && ReferenceEquals(pieces[0], contents)))
         {
             // Pages may share the list, which each is given its own of.
@@ -141,8 +147,8 @@ internal sealed class PageEditWriter : IDisposable
 
         if (pieces.Count > 0)
         {
-            // What transforms the page's content alone goes here (#1324): before the states its unanswered Q restore, each of
-            // which then holds it, and after the marks under it.
+            // Before the states the content's unanswered Q restore, each of which then holds it, and after the marks under it.
+            Move(_edits[number].Transform);
             found.Balance.WriteOpening(_buffer);
             written.Add(Stream());
 
@@ -204,20 +210,21 @@ internal sealed class PageEditWriter : IDisposable
     }
 
     /// <summary>Gives the marks in the order they were put on the page.</summary>
-    private static PageEdit.PlacedMarks[] InOrder(PageEdit.PlacedMarks last)
+    private static PageEdit.PlacedMark[] InOrder(PageEdit.PlacedMarks last)
     {
-        var marks = new List<PageEdit.PlacedMarks>();
+        var marks = new List<PageEdit.PlacedMark>();
 
-        for (var mark = last; mark is not null; mark = mark.Before)
+        while (last is PageEdit.PlacedMark mark)
         {
             marks.Add(mark);
+            last = mark.Before;
         }
 
         marks.Reverse();
         return [.. marks];
     }
 
-    private void Draw(PageEdit.PlacedMarks[] marks, PdfMarkDepth depth, PdfPage page, PdfResourceScope scope)
+    private void Draw(PageEdit.PlacedMark[] marks, PdfMarkDepth depth, PdfPage page, PdfResourceScope scope)
     {
         foreach (var (_, mark, fonts) in marks)
         {
@@ -253,6 +260,41 @@ internal sealed class PageEditWriter : IDisposable
         Repeat("\n"u8, 1);
         balance.WriteClosing(_buffer);
         Repeat("Q\n"u8, 1);
+    }
+
+    /// <summary>Writes where the page's content goes, then the part of it that is drawn, in its own coordinates.</summary>
+    private void Move(PageTransform transform)
+    {
+        if (transform.Matrix is var matrix && matrix != PageMatrix.Identity)
+        {
+            foreach (var scale in (ReadOnlySpan<double>)[matrix.A, matrix.B, matrix.C, matrix.D])
+            {
+                Number(ContentNumber.FormatScale(scale, _buffer.GetSpan(ContentNumber.MaxLength + 1)));
+            }
+
+            Coordinates(matrix.E, matrix.F);
+            Repeat("cm\n"u8, 1);
+        }
+
+        if (transform.Clip is { } clip)
+        {
+            Coordinates(clip.Left, clip.Bottom, clip.Width, clip.Height);
+            Repeat("re W n\n"u8, 1);
+        }
+
+        void Coordinates(params ReadOnlySpan<double> values)
+        {
+            foreach (var value in values)
+            {
+                Number(ContentNumber.Format(value, _buffer.GetSpan(ContentNumber.MaxLength + 1)));
+            }
+        }
+
+        void Number(int length)
+        {
+            _buffer.GetSpan(ContentNumber.MaxLength + 1)[length] = (byte)' ';
+            _buffer.Advance(length + 1);
+        }
     }
 
     private void Repeat(ReadOnlySpan<byte> text, int count)

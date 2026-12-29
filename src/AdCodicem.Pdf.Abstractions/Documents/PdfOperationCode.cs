@@ -759,8 +759,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A page's content does not decode whole, so that whether it leaves a graphics state or a text object open is not known. Laid on a
-    /// sheet, a single stream is used as the file encodes it; of several joined, what does not decode is left out. A page marked has
-    /// the entry as well where its content ends inside a string, another value or an inline image, leaves more open than any content
+    /// sheet, a single stream is used as the file encodes it; of several joined, what does not decode is left out. A page marked, or
+    /// moved by a change of its geometry, has the entry as well where its content ends inside a string, another value or an inline image, leaves more open than any content
     /// does, or is past a limit: most viewers stop at damaged content, so that a mark under the page is shown there, and one over it
     /// may not be. The entry names the page.
     /// </summary>
@@ -792,6 +792,28 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <summary>A booklet (<see cref="PdfBookletLayout"/>) was given blank pages after the last, for its pages to be a multiple of four.</summary>
     [KnownValue]
     public static readonly PdfOperationCode BookletPadded = Known(PdfOperationCodes.BookletPadded);
+
+    /// <summary>
+    /// A box of a page passed its media box: cut to it, or taken away where nothing was left (<see cref="IPdfPageGeometry"/>). One entry
+    /// for each page an operation changes, whose message names the boxes.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode BoxClipped = Known(PdfOperationCodes.BoxClipped);
+
+    /// <summary>
+    /// A page moved or was scaled, and something on it keeps coordinates or a size it had: a measure of an annotation or of the page
+    /// (<c>/Measure</c>, <c>/VP</c>), the views of a 3D annotation, or the text of a field a viewer draws again
+    /// (<c>/NeedAppearances</c>). The entry names the page, and the annotation where it is one.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode AnnotationNotTransformed = Known(PdfOperationCodes.AnnotationNotTransformed);
+
+    /// <summary>
+    /// An appearance that annotations shared was copied, for some turned with their page and others did not, or turned otherwise
+    /// (<see cref="IPdfPageGeometry.FlattenRotation"/>). The entry names the first page turned that shows it, and the appearance.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode AppearanceCopied = Known(PdfOperationCodes.AppearanceCopied);
 
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>

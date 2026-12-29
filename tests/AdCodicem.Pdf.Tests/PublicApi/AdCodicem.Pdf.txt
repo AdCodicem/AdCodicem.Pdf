@@ -98,20 +98,27 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfOperationReport Write(AdCodicem.Pdf.Documents.IPdfImpositionPlan plan, System.IO.Stream output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
         public System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.PdfOperationReport> WriteAsync(AdCodicem.Pdf.Documents.IPdfImpositionPlan plan, System.IO.Stream output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
     }
-    public sealed class PdfPageCollection : AdCodicem.Pdf.Documents.IPdfPageCollection, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.Generic.IReadOnlyCollection<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.IEnumerable
+    public sealed class PdfPageCollection : AdCodicem.Pdf.Documents.IPdfPageCollection, AdCodicem.Pdf.Documents.IPdfPageGeometry, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.Generic.IReadOnlyCollection<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.IEnumerable
     {
         public int Count { get; }
         public AdCodicem.Pdf.Documents.PdfPage this[AdCodicem.Pdf.Documents.PdfPageIndex index] { get; }
         public AdCodicem.Pdf.Documents.PdfPageLabels Labels { get; }
         public void AddBlank(AdCodicem.Pdf.Documents.PdfRectangle size) { }
+        public void Crop(AdCodicem.Pdf.Documents.PdfCropArea area) { }
         public AdCodicem.Pdf.Documents.PdfSaveResult Extract(System.IO.Stream output, System.ReadOnlySpan<AdCodicem.Pdf.Documents.PdfPageIndex> indexes, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+        public void FitTo(AdCodicem.Pdf.Documents.PdfPageSize size, AdCodicem.Pdf.Documents.PdfPageFitOptions? options = null) { }
+        public void FlattenRotation() { }
+        public void FoldUserUnit() { }
         public System.Collections.Generic.IEnumerator<AdCodicem.Pdf.Documents.PdfPage> GetEnumerator() { }
         public void Insert(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.IPdfDocument source, AdCodicem.Pdf.Documents.PdfAssemblyPartOptions? part = null, AdCodicem.Pdf.Documents.PdfPageInsertOptions? options = null) { }
         public void InsertBlank(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.PdfRectangle size) { }
         public void InsertImage(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.PdfImageSource source, AdCodicem.Pdf.Documents.PdfImagePageOptions? options = null) { }
         public void Move(AdCodicem.Pdf.Documents.PdfPageIndex from, AdCodicem.Pdf.Documents.PdfPageIndex to) { }
+        public void MoveOriginToZero() { }
+        public AdCodicem.Pdf.Documents.IPdfPageGeometry Only([System.Runtime.CompilerServices.ParamCollection] AdCodicem.Pdf.Documents.PdfPageSelection pages) { }
         public void RemoveAt([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Documents.PdfPageIndex> indexes) { }
         public void Rotate(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.PdfPageRotation turn) { }
+        public void SetBoxes(AdCodicem.Pdf.Documents.PdfPageBoxChanges boxes) { }
     }
     public sealed class PdfReader : AdCodicem.Pdf.Documents.IPdfReader
     {

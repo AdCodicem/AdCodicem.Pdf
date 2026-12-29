@@ -23,6 +23,7 @@ public sealed class PdfReaderLimitsBuilderTests() : OptionsBuilderTests<PdfReade
     new("CapPortfolioLength", builder => builder.CapPortfolioLength(28), options => options with { MaxPortfolioLength = 28 }),
     new("CapImagePieces", builder => builder.CapImagePieces(27), options => options with { MaxImagePieces = 27 }),
     new("CapSplitCatalogEntries", builder => builder.CapSplitCatalogEntries(28), options => options with { MaxSplitCatalogEntries = 28 }),
+    new("CapGeometryCopies", builder => builder.CapGeometryCopies(41), options => options with { MaxGeometryCopies = 41 }),
     new("CapResourceSearchMemory", builder => builder.CapResourceSearchMemory(29), options => options with { MaxResourceSearchMemory = 29 }),
     new("CapFontLength", builder => builder.CapFontLength(30), options => options with { MaxFontLength = 30 }),
     new("CapCharstringOperations", builder => builder.CapCharstringOperations(31), options => options with { MaxCharstringOperations = 31 }))

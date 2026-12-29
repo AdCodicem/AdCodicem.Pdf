@@ -115,7 +115,8 @@ public sealed class PdfPage
     internal static PdfObject? Present(PdfObject? value) =>
         value is null || value is PdfNull || value.Resolve() is PdfNull ? null : value;
 
-    private static PdfRectangle? Box(PdfObject? value)
+    /// <summary>Gives the rectangle <paramref name="value"/> is, its corners in order; null for one that is none, or that covers no area.</summary>
+    internal static PdfRectangle? Box(PdfObject? value)
     {
         if (value?.Resolve() is not PdfArray { Count: 4 } array)
         {

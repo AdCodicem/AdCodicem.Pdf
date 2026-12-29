@@ -31,5 +31,10 @@ public readonly partial struct PdfStampText : IValueObjectValidator<string>
 
     /// <summary>Reads the text's parts, in order: what is drawn as it is, and the fields, each with its position for a mark that cannot fill it to say where it stands.</summary>
     /// <returns>The parts; none for the default, which no mark takes.</returns>
-    internal IReadOnlyList<StampTextPart> ReadParts() => StampTextParser.TryParse(Value, out var parts, out _) ? parts : [];
+    internal IReadOnlyList<StampTextPart> ReadParts()
+    {
+        // The parser accepts every text the type holds, the default's empty one included: it gave them then.
+        _ = StampTextParser.TryParse(Value, out var parts, out _);
+        return parts!;
+    }
 }

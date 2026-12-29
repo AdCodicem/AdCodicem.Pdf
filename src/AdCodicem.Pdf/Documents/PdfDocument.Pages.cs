@@ -21,16 +21,23 @@ public sealed partial class PdfDocument
         Changed();
     }
 
+    /// <summary>Records where the content of the page whose object <paramref name="page"/> numbers goes.</summary>
+    internal void Transform(int page, PageTransform transform)
+    {
+        StartEdit().Transform(page, transform);
+        Changed();
+    }
+
     /// <summary>
-    /// Refuses an operation that copies the document's pages once marks were put on them, which the copy would lack: a save writes them, and leaves the document as it was.
+    /// Refuses an operation that copies the document's pages once marks were put on them, or their content moved, which the copy would lack: a save writes them, and leaves the document as it was.
     /// </summary>
-    /// <exception cref="InvalidOperationException">Marks do.</exception>
+    /// <exception cref="InvalidOperationException">Marks were put on a page, or its content moved.</exception>
     internal void ThrowIfMarked()
     {
         if (_changes is { PageEdits.Count: > 0 })
         {
             throw new InvalidOperationException(
-                "Marks were put on the document's pages, which its save writes and a copy of the pages would lack: save the document, open the file saved, and copy its pages.");
+                "Marks were put on the document's pages, or their geometry changed, which its save writes and a copy of the pages would lack: save the document, open the file saved, and copy its pages.");
         }
     }
 

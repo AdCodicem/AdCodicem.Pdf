@@ -59,7 +59,7 @@ internal sealed class PdfChangeSet
     private Dictionary<int, PageEdit>? _pageEdits;
 
     /// <summary>
-    /// Gets what the save adds to pages, by the number of each page's object: marks, drawn as the writer comes to the page, which
+    /// Gets what the save adds to pages, by the number of each page's object: marks, and where its content goes, written as the writer comes to the page, which
     /// holds nothing of it until then. The number of a page an edit removed since may still be there.
     /// </summary>
     public IReadOnlyDictionary<int, PageEdit> PageEdits => _pageEdits ?? s_noPageEdits;
@@ -323,11 +323,19 @@ internal sealed class PdfChangeSet
 
             if (after is null || !ReferenceEquals(held, before))
             {
-                (before, after) = (held, new PageEdit(new PageEdit.PlacedMarks(held?.Marks, mark, fonts)));
+                var edit = held ?? PageEdit.None;
+                (before, after) = (held, edit with { Marks = new PageEdit.PlacedMark(edit.Marks, mark, fonts) });
             }
 
             _pageEdits[page] = after;
         }
+    }
+
+    /// <summary>Records where the content of the page whose object <paramref name="page"/> numbers goes, in place of what was recorded before.</summary>
+    internal void Transform(int page, PageTransform transform)
+    {
+        _pageEdits ??= new Dictionary<int, PageEdit>(SeededComparer.Instance);
+        _pageEdits[page] = _pageEdits.GetValueOrDefault(page, PageEdit.None) with { Transform = transform };
     }
 
     /// <summary>Notes that a page was moved, removed or added (<see cref="PagesMoved"/>).</summary>

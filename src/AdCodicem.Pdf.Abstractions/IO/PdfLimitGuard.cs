@@ -80,6 +80,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.ProfileDecode => limits.MaxProfileDecodeLength,
         PdfLimit.ImagePieces => limits.MaxImagePieces,
         PdfLimit.SplitCatalog => limits.MaxSplitCatalogEntries,
+        PdfLimit.GeometryCopies => limits.MaxGeometryCopies,
         PdfLimit.ResourceSearch => limits.MaxResourceSearchMemory,
         PdfLimit.FontLength => limits.MaxFontLength,
         PdfLimit.CharstringOperations => limits.MaxCharstringOperations,
@@ -117,6 +118,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
             or PdfLimit.ObjectStreamDecodes or PdfLimit.NestingDepth or PdfLimit.NestedLoads or PdfLimit.ContentCheck
             or PdfLimit.SignatureClassifications or PdfLimit.ProfileDecode or PdfLimit.OutlineLength or PdfLimit.PortfolioLength
             or PdfLimit.ImagePieces or PdfLimit.SplitCatalog or PdfLimit.ResourceSearch or PdfLimit.CharstringOperations
+            or PdfLimit.GeometryCopies
             ? int.MaxValue
             : limit == PdfLimit.PageLabelLength ? PdfPageLabels.MaxStringLength : Array.MaxLength;
         return Bound(limit) >= ceiling
@@ -206,6 +208,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.ProfileDecode => PdfDiagnosticCode.LimitProfileDecode,
         PdfLimit.ImagePieces => PdfDiagnosticCode.LimitImagePieces,
         PdfLimit.SplitCatalog => PdfDiagnosticCode.LimitSplitCatalog,
+        PdfLimit.GeometryCopies => PdfDiagnosticCode.LimitGeometryCopies,
         PdfLimit.ResourceSearch => PdfDiagnosticCode.LimitResourceSearch,
         PdfLimit.FontLength => PdfDiagnosticCode.LimitFontLength,
         PdfLimit.CharstringOperations => PdfDiagnosticCode.LimitCharstringOperations,
@@ -233,6 +236,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.ProfileDecode => nameof(PdfReaderLimits.MaxProfileDecodeLength),
         PdfLimit.ImagePieces => nameof(PdfReaderLimits.MaxImagePieces),
         PdfLimit.SplitCatalog => nameof(PdfReaderLimits.MaxSplitCatalogEntries),
+        PdfLimit.GeometryCopies => nameof(PdfReaderLimits.MaxGeometryCopies),
         PdfLimit.ResourceSearch => nameof(PdfReaderLimits.MaxResourceSearchMemory),
         PdfLimit.FontLength => nameof(PdfReaderLimits.MaxFontLength),
         PdfLimit.CharstringOperations => nameof(PdfReaderLimits.MaxCharstringOperations),

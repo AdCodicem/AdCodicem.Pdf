@@ -58,6 +58,7 @@ public sealed record PdfReaderLimits
         MaxPortfolioLength = int.MaxValue,
         MaxImagePieces = int.MaxValue,
         MaxSplitCatalogEntries = int.MaxValue,
+        MaxGeometryCopies = int.MaxValue,
         MaxResourceSearchMemory = int.MaxValue,
         MaxFontLength = int.MaxValue,
         MaxCharstringOperations = int.MaxValue,
@@ -531,7 +532,7 @@ public sealed record PdfReaderLimits
     /// <see cref="Diagnostics.PdfLimitExceededException"/>, whether limits throw or not, rather than leave a page out.
     /// </para>
     /// <para>
-    /// A save that writes marks (<see cref="IPdfStamper"/>) weighs the content it reads again because several pages name it,
+    /// A save that writes marks (<see cref="IPdfStamper"/>) or moves content (<see cref="IPdfPageGeometry"/>) weighs the content it reads again because several pages name it,
     /// what other content decodes to far past the data the file holds for it, and what it writes to answer what each leaves open;
     /// and, apart, the resources and the lists of content streams it writes in each page, which pages may share. What the reader
     /// has to load again for a page, past the objects it keeps, weighs with either. Past the first,
@@ -753,6 +754,34 @@ public sealed record PdfReaderLimits
             field = value;
         }
     } = 100_000_000;
+
+    /// <summary>
+    /// Gets the most values a change of the pages' geometry (<see cref="IPdfPageGeometry"/>) writes again of those the document holds once,
+    /// for owners that do not move alike. Defaults to 10 million, about 300 MB, while no document of the corpus writes one. At
+    /// <see cref="int.MaxValue"/> it bounds nothing.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Points or resources that annotations or pages share are written once for all those that move alike. A file of a megabyte whose
+    /// thousands of pages, each of another size, share one long list would otherwise make gigabytes of it. A value counts for one: a
+    /// number of a list, an entry of a dictionary.
+    /// </para>
+    /// <para>
+    /// Past it the change throws a <see cref="Diagnostics.PdfLimitExceededException"/> under
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitGeometryCopies"/>, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says, and the
+    /// document is as it was.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxGeometryCopies
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxGeometryCopies));
+            field = value;
+        }
+    } = 10_000_000;
 
     /// <summary>
     /// Gets how many bytes of memory, about, a copy of pages may hold to find the resources they use

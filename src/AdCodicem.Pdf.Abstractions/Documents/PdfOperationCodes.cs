@@ -95,4 +95,7 @@ internal static class PdfOperationCodes
     internal const string ImposedAnnotationsDropped = "geometry.annotations-dropped";
     internal const string ImposedStructureDropped = "geometry.structure-dropped";
     internal const string BookletPadded = "geometry.booklet-padded";
+    internal const string BoxClipped = "geometry.box-clipped";
+    internal const string AnnotationNotTransformed = "geometry.annotation-not-transformed";
+    internal const string AppearanceCopied = "geometry.appearance-copied";
 }

@@ -177,8 +177,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   ([ADR 27](docs/adr/0027-integration-tests-run-the-referees-in-containers.md), `docs/corpus.md`, *The referees*):
   qpdf (Apache-2.0), poppler (GPL-2.0 or later), MuPDF's `mutool` (AGPL-3.0), NSS's `certutil` (MPL-2.0) and Google's
   `woff2` (MIT) from Alpine 3.21's packages, with Python (PSF-2.0) and tzdata (public domain); pikepdf (MPL-2.0), pyHanko
-  and fontTools (MIT), freetype-py, whose wheel holds FreeType, and the OpenType Sanitizer (BSD), uharfbuzz (Apache-2.0) with HarfBuzz (MIT) in it, with what they
-  depend on — cryptography (Apache-2.0 or BSD), certifi (MPL-2.0), pillow (MIT-CMU), lxml, idna and pycparser (BSD),
+  and fontTools (MIT), freetype-py, whose wheel holds FreeType, and the OpenType Sanitizer (BSD), uharfbuzz (Apache-2.0) with HarfBuzz (MIT) in it, PyMuPDF (AGPL-3.0), whose wheel holds MuPDF, with what they
+  depend on — cryptography (Apache-2.0 or BSD), certifi (MPL-2.0), pillow (MIT-CMU), lxml, idna, numpy and pycparser (BSD),
   aiohttp and its companions, packaging and frozenlist (Apache-2.0), typing_extensions and aiohappyeyeballs (PSF-2.0),
   the rest MIT —, at the exact versions
   `tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt` pins, as built wheels from PyPI; veraPDF (GPL-3.0 or

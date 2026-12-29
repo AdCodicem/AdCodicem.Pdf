@@ -57,6 +57,7 @@ public class ReaderLimitsTests
         limits.MaxPortfolioLength.Should().Be(128 * 1024 * 1024);
         limits.MaxImagePieces.Should().Be(262_144);
         limits.MaxSplitCatalogEntries.Should().Be(100_000_000);
+        limits.MaxGeometryCopies.Should().Be(10_000_000);
         limits.MaxResourceSearchMemory.Should().Be(128 * 1024 * 1024);
         limits.MaxFontLength.Should().Be(64 * 1024 * 1024);
         limits.MaxCharstringOperations.Should().Be(65_536);
@@ -86,6 +87,7 @@ public class ReaderLimitsTests
         limits.MaxPortfolioLength.Should().Be(int.MaxValue);
         limits.MaxImagePieces.Should().Be(int.MaxValue);
         limits.MaxSplitCatalogEntries.Should().Be(int.MaxValue);
+        limits.MaxGeometryCopies.Should().Be(int.MaxValue);
         limits.MaxResourceSearchMemory.Should().Be(int.MaxValue);
         limits.MaxFontLength.Should().Be(Array.MaxLength);
         limits.MaxCharstringOperations.Should().Be(int.MaxValue);
@@ -129,6 +131,7 @@ public class ReaderLimitsTests
     [InlineData(nameof(PdfReaderLimits.MaxPortfolioLength), -1)]
     [InlineData(nameof(PdfReaderLimits.MaxImagePieces), 0)]
     [InlineData(nameof(PdfReaderLimits.MaxSplitCatalogEntries), -1)]
+    [InlineData(nameof(PdfReaderLimits.MaxGeometryCopies), -1)]
     [InlineData(nameof(PdfReaderLimits.MaxResourceSearchMemory), -1)]
     [InlineData(nameof(PdfReaderLimits.MaxFontLength), 0)]
     [InlineData(nameof(PdfReaderLimits.MaxCharstringOperations), 0)]
@@ -164,6 +167,7 @@ public class ReaderLimitsTests
             MaxPortfolioLength = int.MaxValue,
             MaxImagePieces = int.MaxValue,
             MaxSplitCatalogEntries = int.MaxValue,
+            MaxGeometryCopies = int.MaxValue,
             MaxResourceSearchMemory = int.MaxValue,
             MaxFontLength = int.MaxValue,
             MaxCharstringOperations = int.MaxValue,
@@ -9738,6 +9742,7 @@ public class ReaderLimitsTests
         nameof(PdfReaderLimits.MaxPortfolioLength) => limits with { MaxPortfolioLength = value },
         nameof(PdfReaderLimits.MaxImagePieces) => limits with { MaxImagePieces = value },
         nameof(PdfReaderLimits.MaxSplitCatalogEntries) => limits with { MaxSplitCatalogEntries = value },
+        nameof(PdfReaderLimits.MaxGeometryCopies) => limits with { MaxGeometryCopies = value },
         nameof(PdfReaderLimits.MaxResourceSearchMemory) => limits with { MaxResourceSearchMemory = value },
         nameof(PdfReaderLimits.MaxFontLength) => limits with { MaxFontLength = value },
         nameof(PdfReaderLimits.MaxCharstringOperations) => limits with { MaxCharstringOperations = value },
@@ -9764,6 +9769,7 @@ public class ReaderLimitsTests
         nameof(PdfReaderLimits.MaxPortfolioLength) => limits.MaxPortfolioLength,
         nameof(PdfReaderLimits.MaxImagePieces) => limits.MaxImagePieces,
         nameof(PdfReaderLimits.MaxSplitCatalogEntries) => limits.MaxSplitCatalogEntries,
+        nameof(PdfReaderLimits.MaxGeometryCopies) => limits.MaxGeometryCopies,
         nameof(PdfReaderLimits.MaxResourceSearchMemory) => limits.MaxResourceSearchMemory,
         nameof(PdfReaderLimits.MaxFontLength) => limits.MaxFontLength,
         nameof(PdfReaderLimits.MaxCharstringOperations) => limits.MaxCharstringOperations,

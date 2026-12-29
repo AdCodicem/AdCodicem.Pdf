@@ -119,6 +119,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// <summary>Gives the list of pages, walked again when the document changed or its index was rebuilt since it was walked.</summary>
     internal PageList Listed() => List();
 
+    private PageGeometry EveryPage => new(_document, new ChangedPages.Every());
+
     private static int[] Numbers(ReadOnlySpan<PdfPageIndex> indexes)
     {
         var numbers = new int[indexes.Length];
@@ -209,6 +211,34 @@ public sealed class PdfPageCollection : IPdfPageCollection
             return count;
         }
     }
+
+    /// <inheritdoc/>
+    public IPdfPageGeometry Only(params PdfPageSelection pages)
+    {
+        ArgumentNullException.ThrowIfNull(pages);
+        _document.SettleIndex();
+        var list = List();
+        return new PageGeometry(
+            _document, new ChangedPages.Named(Array.ConvertAll(pages.Resolve(_document, "The selection", nameof(pages), out _), index => list[index].Id)));
+    }
+
+    /// <inheritdoc/>
+    public void FitTo(PdfPageSize size, PdfPageFitOptions? options = null) => EveryPage.FitTo(size, options);
+
+    /// <inheritdoc/>
+    public void Crop(PdfCropArea area) => EveryPage.Crop(area);
+
+    /// <inheritdoc/>
+    public void SetBoxes(PdfPageBoxChanges boxes) => EveryPage.SetBoxes(boxes);
+
+    /// <inheritdoc/>
+    public void MoveOriginToZero() => EveryPage.MoveOriginToZero();
+
+    /// <inheritdoc/>
+    public void FoldUserUnit() => EveryPage.FoldUserUnit();
+
+    /// <inheritdoc/>
+    public void FlattenRotation() => EveryPage.FlattenRotation();
 
     /// <inheritdoc/>
     public void RemoveAt(params ReadOnlySpan<PdfPageIndex> indexes)
@@ -653,6 +683,18 @@ public sealed class PdfPageCollection : IPdfPageCollection
                 Value(list, page, PageList.InheritableKey.Rotate, PdfName.Rotate, node.Rotate),
                 Value(list, page, PageList.InheritableKey.Resources, PdfName.Resources, node.Resources)),
             slot.Id.Number > 0 ? slot.Id : null);
+    }
+
+    /// <summary>Gives the resources the page at <paramref name="index"/> takes from a node above it; null where it has its own, or none.</summary>
+    internal PageMove.NodeResources? InheritedResources(PageList list, int index)
+    {
+        var slot = list[index];
+
+        return slot.Node >= 0 && list.NodeAt(slot.Node).Resources is >= 0 and var giver
+            && Read(list, slot.Id, slot.Held) is { } page && PdfPage.Present(page.GetRaw(PdfName.Resources)) is null
+            && Value(list, page, PageList.InheritableKey.Resources, PdfName.Resources, giver) is { } given
+                ? new PageMove.NodeResources(giver, given)
+                : null;
     }
 
     /// <summary>
