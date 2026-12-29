@@ -11,44 +11,25 @@ namespace AdCodicem.Pdf.IntegrationTests;
 public sealed class VeraPdfReferee(VeraPdfContainer container)
 {
     /// <summary>Gives veraPDF's verdict on the PDF/A level the document claims, or null when no PDF/A profile ran.</summary>
-    public async Task<VeraPdfVerdict?> VerdictAsync(string path)
+    public async Task<VeraPdfVerdict?> VerdictAsync(string path) => (await VerdictsAsync(path).ConfigureAwait(false))[0];
+
+    /// <summary>
+    /// Gives <see cref="VerdictAsync"/>'s verdict on each document, in their order, in one run of veraPDF: its start takes ten times
+    /// what a document does.
+    /// </summary>
+    public async Task<IReadOnlyList<VeraPdfVerdict?>> VerdictsAsync(params string[] paths)
     {
-        var (_, stdout, stderr) = await container.RunAsync(VeraPdfContainer.VeraPdf, "--format", "json", container.Map(path)).ConfigureAwait(false);
-
-        JsonDocument report;
-
-        try
-        {
-            report = JsonDocument.Parse(stdout);
-        }
-        catch (JsonException exception)
-        {
-            throw new InvalidOperationException($"veraPDF gave no report on {path}:\n{stdout}{stderr}", exception);
-        }
+        var (report, _) = await ReportAsync([], paths).ConfigureAwait(false);
 
         using (report)
         {
-            foreach (var job in report.RootElement.GetProperty("report").GetProperty("jobs").EnumerateArray())
-            {
-                if (!job.TryGetProperty("validationResult", out var results) || results.ValueKind != JsonValueKind.Array)
-                {
-                    continue;
-                }
+            return [.. paths.Select(path => ResultsOf(report, path)
+                .Where(static result => result.GetProperty("profileName").GetString()!.StartsWith("PDF/A-", StringComparison.Ordinal))
 
-                foreach (var result in results.EnumerateArray())
-                {
-                    var profile = result.GetProperty("profileName").GetString()!;
-
-                    if (profile.StartsWith("PDF/A-", StringComparison.Ordinal))
-                    {
-                        // "PDF/A-2b validation profile" names the level claimed.
-                        return new VeraPdfVerdict(profile.Split(' ')[0], result.GetProperty("compliant").GetBoolean());
-                    }
-                }
-            }
+                // "PDF/A-2b validation profile" names the level claimed.
+                .Select(static result => new VeraPdfVerdict(result.GetProperty("profileName").GetString()!.Split(' ')[0], result.GetProperty("compliant").GetBoolean()))
+                .FirstOrDefault())];
         }
-
-        return null;
     }
 
     /// <summary>
@@ -60,55 +41,64 @@ public sealed class VeraPdfReferee(VeraPdfContainer container)
     /// <summary>Runs one of veraPDF's profiles on a document, whatever it claims, and gives the rules it fails, as <see cref="FailedUaRulesAsync"/> does.</summary>
     /// <param name="path">The document.</param>
     /// <param name="flavour">The profile as veraPDF's option names it: <c>2u</c> for PDF/A-2u, <c>ua1</c> for PDF/UA-1.</param>
-    public async Task<IReadOnlyDictionary<string, string>> FailedRulesAsync(string path, string flavour)
+    public async Task<IReadOnlyDictionary<string, string>> FailedRulesAsync(string path, string flavour) =>
+        (await FailedRulesAsync(flavour, [path]).ConfigureAwait(false))[0];
+
+    /// <summary>Gives the rules each document fails, in their order, as the other overload does of one, in one run of veraPDF.</summary>
+    /// <param name="flavour">The profile, as veraPDF's option names it.</param>
+    /// <param name="paths">The documents.</param>
+    public async Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> FailedRulesAsync(string flavour, string[] paths)
     {
         var profile = flavour.StartsWith("ua", StringComparison.Ordinal) ? $"PDF/UA-{flavour[2..]}" : $"PDF/A-{flavour}";
-        var (_, stdout, stderr) = await container.RunAsync(VeraPdfContainer.VeraPdf, "--flavour", flavour, "--format", "json", container.Map(path)).ConfigureAwait(false);
-        var failed = new Dictionary<string, string>(StringComparer.Ordinal);
-        var ran = false;
-
-        JsonDocument report;
-
-        try
-        {
-            report = JsonDocument.Parse(stdout);
-        }
-        catch (JsonException exception)
-        {
-            throw new InvalidOperationException($"veraPDF gave no report on {path}:\n{stdout}{stderr}", exception);
-        }
+        var (report, text) = await ReportAsync(["--flavour", flavour], paths).ConfigureAwait(false);
 
         using (report)
         {
-            foreach (var job in report.RootElement.GetProperty("report").GetProperty("jobs").EnumerateArray())
+            return [.. paths.Select(path => FailedRules(ResultsOf(report, path), profile) ?? throw new InvalidOperationException($"veraPDF ran no {profile} profile on {path}:\n{text}"))];
+        }
+    }
+
+    private static Dictionary<string, string>? FailedRules(IEnumerable<JsonElement> results, string profile)
+    {
+        Dictionary<string, string>? failed = null;
+
+        foreach (var result in results.Where(result => result.GetProperty("profileName").GetString()!.StartsWith(profile, StringComparison.OrdinalIgnoreCase)))
+        {
+            failed ??= new Dictionary<string, string>(StringComparer.Ordinal);
+
+            foreach (var rule in result.GetProperty("details").GetProperty("ruleSummaries").EnumerateArray().Where(static rule => rule.GetProperty("status").GetString() == "failed"))
             {
-                if (!job.TryGetProperty("validationResult", out var results) || results.ValueKind != JsonValueKind.Array)
-                {
-                    continue;
-                }
-
-                foreach (var result in results.EnumerateArray())
-                {
-                    if (!result.GetProperty("profileName").GetString()!.StartsWith(profile, StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    ran = true;
-
-                    foreach (var rule in result.GetProperty("details").GetProperty("ruleSummaries").EnumerateArray())
-                    {
-                        if (rule.GetProperty("status").GetString() == "failed")
-                        {
-                            failed[$"{rule.GetProperty("clause").GetString()}-{rule.GetProperty("testNumber").GetInt32()}"] =
-                                $"{rule.GetProperty("failedChecks").GetInt32()} check(s): {rule.GetProperty("description").GetString()}";
-                        }
-                    }
-                }
+                failed[$"{rule.GetProperty("clause").GetString()}-{rule.GetProperty("testNumber").GetInt32()}"] =
+                    $"{rule.GetProperty("failedChecks").GetInt32()} check(s): {rule.GetProperty("description").GetString()}";
             }
         }
 
-        return ran ? failed : throw new InvalidOperationException($"veraPDF ran no {profile} profile on {path}:\n{stdout}{stderr}");
+        return failed;
+    }
+
+    /// <summary>Runs veraPDF on the documents, and gives its report with the text it is read from.</summary>
+    private async Task<(JsonDocument Report, string Text)> ReportAsync(string[] options, string[] paths)
+    {
+        var (_, stdout, stderr) = await container.RunAsync([VeraPdfContainer.VeraPdf, .. options, "--format", "json", .. paths.Select(container.Map)]).ConfigureAwait(false);
+
+        try
+        {
+            return (JsonDocument.Parse(stdout), $"{stdout}{stderr}");
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidOperationException($"veraPDF gave no report on {string.Join(", ", paths)}:\n{stdout}{stderr}", exception);
+        }
+    }
+
+    /// <summary>Gives what each profile veraPDF ran on <paramref name="path"/> says of it; none for a document it could not read.</summary>
+    private IEnumerable<JsonElement> ResultsOf(JsonDocument report, string path)
+    {
+        var name = container.Map(path);
+
+        return report.RootElement.GetProperty("report").GetProperty("jobs").EnumerateArray()
+            .Where(job => job.GetProperty("itemDetails").GetProperty("name").GetString() == name)
+            .SelectMany(static job => job.TryGetProperty("validationResult", out var results) && results.ValueKind == JsonValueKind.Array ? results.EnumerateArray().ToArray() : []);
     }
 
     /// <summary>Says whether veraPDF upholds the document's PDF/A claim: false for a claim it rejects, or no claim.</summary>
