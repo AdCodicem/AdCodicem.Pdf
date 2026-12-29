@@ -733,7 +733,9 @@ public sealed class PdfAssembler : IPdfAssembler
                 }
 
             case IPdfDocument document:
-                return new Opened(PdfDocument.Of(document, "parts"), false);
+                var held = PdfDocument.Of(document, "parts");
+                held.ThrowIfMarked();
+                return new Opened(held, false);
 
             case null:
                 throw Sourceless();

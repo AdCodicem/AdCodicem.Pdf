@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Images;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -105,6 +106,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
             throw new ArgumentException("No page is named: a document written needs one at least.", nameof(indexes));
         }
 
+        _document.ThrowIfMarked();
+
         return PageAssemblyWriter.Write(
             [new PageAssemblyWriter.Part(_document, Numbers(indexes))],
             output,
@@ -146,6 +149,65 @@ public sealed class PdfPageCollection : IPdfPageCollection
         turned.Set(PdfName.Rotate, PdfInteger.Create(page.Rotate.Then(turn).Value));
         _document.SetObject(id, turned);
         Settle();
+    }
+
+    /// <summary>Puts <paramref name="mark"/> on the pages <paramref name="pages"/> names, drawn with <paramref name="fonts"/> when the document is saved.</summary>
+    /// <remarks>Everything that refuses it comes before the first page is marked.</remarks>
+    internal void Mark(PdfMark mark, PdfPageSelection pages, PdfFontRegistry fonts)
+    {
+        _document.ThrowIfDisposed();
+
+        if (_document.IsEncrypted)
+        {
+            throw new PdfEncryptedException("The document is encrypted: no mark is put on it, since the library cannot save it yet.");
+        }
+
+        // Before the pages are read, as every edit of them: each marked is written back whole.
+        _document.SettleIndex();
+        var indexes = pages.Resolve(_document, "The mark", "document", out _);
+        var list = List();
+        var numbers = new int[indexes.Length];
+        var catalog = (_document.Trailer.GetRaw(PdfName.Root) as PdfReference)?.Id.Number;
+
+        for (var i = 0; i < indexes.Length; i++)
+        {
+            var id = list[indexes[i]].Id;
+
+            if (id.Number == catalog || _document.GetObject(id) is not PdfDictionary)
+            {
+                throw new InvalidOperationException(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Page {indexes[i]} is no page object of its own, and cannot be marked: repair the document's page tree first."));
+            }
+
+            numbers[i] = id.Number;
+        }
+
+        if (numbers.Length == 0)
+        {
+            // A selection that names none of the document's pages, or a document that has none.
+            return;
+        }
+
+        // A page the tree lists twice is one object, marked once.
+        Array.Sort(numbers);
+        _document.Mark(numbers.AsSpan(0, Distinct(numbers)), mark, fonts);
+        Settle();
+
+        static int Distinct(Span<int> sorted)
+        {
+            var count = 0;
+
+            foreach (var number in sorted)
+            {
+                if (count == 0 || sorted[count - 1] != number)
+                {
+                    sorted[count++] = number;
+                }
+            }
+
+            return count;
+        }
     }
 
     /// <inheritdoc/>
@@ -318,6 +380,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             throw new ArgumentException("The pages come from this document: move them (Move), or insert them from another one.", nameof(source));
         }
 
+        from.ThrowIfMarked();
         part ??= PdfAssemblyPartOptions.Default;
         options ??= PdfPageInsertOptions.Default;
         from.SettleIndex();

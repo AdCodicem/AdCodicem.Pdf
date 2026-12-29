@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
@@ -15,10 +16,13 @@ namespace AdCodicem.Pdf.Documents;
 /// (<see cref="HighestNumber"/>). The pages a repair attaches again are held apart, as <see cref="PageReattachment"/> says
 /// (<see cref="Reattachment"/>), and so are the objects a repair writes again as the file holds them, by number alone
 /// (<see cref="Restated"/>), and those a repair's full rewrite writes without the references to nothing of their array of
-/// content streams (<see cref="ContentsLeftOut"/>).
+/// content streams (<see cref="ContentsLeftOut"/>), and what is added to pages, whose objects no edit records for it
+/// (<see cref="PageEdits"/>).
 /// </remarks>
 internal sealed class PdfChangeSet
 {
+    private static readonly Dictionary<int, PageEdit> s_noPageEdits = new(SeededComparer.Instance);
+
     private readonly Dictionary<int, PdfChange> _changes = new(SeededComparer.Instance);
 
     /// <summary>What the edits reported beyond what was asked of them, in the order they were made.</summary>
@@ -51,11 +55,20 @@ internal sealed class PdfChangeSet
     /// </summary>
     public int FirstCopied { get; private set; }
 
+    /// <summary>What the save adds to each page, by the number of its object; null for none.</summary>
+    private Dictionary<int, PageEdit>? _pageEdits;
+
+    /// <summary>
+    /// Gets what the save adds to pages, by the number of each page's object: marks, drawn as the writer comes to the page, which
+    /// holds nothing of it until then. The number of a page an edit removed since may still be there.
+    /// </summary>
+    public IReadOnlyDictionary<int, PageEdit> PageEdits => _pageEdits ?? s_noPageEdits;
+
     /// <summary>Gets the number of object numbers changed, added or removed, but for the pages <see cref="Reattachment"/> holds.</summary>
     public int Count => _changes.Count;
 
-    /// <summary>Gets a value indicating whether nothing is recorded: no object, no page attached again and no <c>/Info</c>.</summary>
-    public bool IsEmpty => _changes.Count == 0 && Reattachment is null && Restated.Length == 0 && ContentsLeftOut is null && !InfoChanged;
+    /// <summary>Gets a value indicating whether nothing is recorded: no object, no page attached again or added to, and no <c>/Info</c>.</summary>
+    public bool IsEmpty => _changes.Count == 0 && Reattachment is null && Restated.Length == 0 && ContentsLeftOut is null && !InfoChanged && _pageEdits is null;
 
     /// <summary>
     /// Gets the highest object number the change set has recorded; 0 when
@@ -139,7 +152,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), Required = Required };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), Required = Required, _pageEdits = _pageEdits is null ? null : new(_pageEdits, SeededComparer.Instance) };
 
         foreach (var (number, change) in _changes)
         {
@@ -294,6 +307,27 @@ internal sealed class PdfChangeSet
     {
         Restated = numbers;
         HighestNumber = Math.Max(HighestNumber, numbers.Length == 0 ? 0 : numbers[^1]);
+    }
+
+    /// <summary>Puts a mark on the pages whose objects <paramref name="pages"/> numbers, each once, after those put on them before.</summary>
+    internal void Mark(ReadOnlySpan<int> pages, PdfMark mark, PdfFontRegistry fonts)
+    {
+        _pageEdits ??= new Dictionary<int, PageEdit>(SeededComparer.Instance);
+        PageEdit? before = null;
+        PageEdit? after = null;
+
+        foreach (var page in pages)
+        {
+            // Pages that had the same marks have the same after: one record for them, most often one for the call.
+            var held = _pageEdits.GetValueOrDefault(page);
+
+            if (after is null || !ReferenceEquals(held, before))
+            {
+                (before, after) = (held, new PageEdit(new PageEdit.PlacedMarks(held?.Marks, mark, fonts)));
+            }
+
+            _pageEdits[page] = after;
+        }
     }
 
     /// <summary>Notes that a page was moved, removed or added (<see cref="PagesMoved"/>).</summary>

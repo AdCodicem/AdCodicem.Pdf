@@ -42,7 +42,8 @@ public sealed class PdfSaveResult
 
     /// <summary>
     /// Gets what the document's edits changed beyond what was asked of them, as the save wrote them: the references to a
-    /// page removed that their owners dropped (<see cref="IPdfPageCollection.RemoveAt"/>). Empty when no edit reported anything.
+    /// page removed that their owners dropped (<see cref="IPdfPageCollection.RemoveAt"/>), and what the content of a page marked left open
+    /// (<see cref="IPdfStamper"/>). Empty when no edit reported anything.
     /// </summary>
     public PdfOperationReport Report { get; internal init; } = PdfOperationReport.Empty;
 

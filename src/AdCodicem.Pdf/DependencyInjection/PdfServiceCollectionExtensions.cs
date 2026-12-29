@@ -12,7 +12,7 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// <summary>
 /// Registers the library's services for dependency injection (ADR 64): <see cref="IPdfReader"/>, <see cref="IPdfValidator"/>,
 /// <see cref="IPdfRepairer"/>, <see cref="IPdfAssembler"/>, <see cref="IPdfSplitter"/>, <see cref="IPdfImposer"/>,
-/// <see cref="IPdfUnpacker"/>, <see cref="IPdfGenerator"/> and <see cref="IPdfFontRegistry"/>, each a singleton built with its immutable options, which a
+/// <see cref="IPdfUnpacker"/>, <see cref="IPdfGenerator"/>, <see cref="IPdfStamper"/> and <see cref="IPdfFontRegistry"/>, each a singleton built with its immutable options, which a
 /// configuration section, a callback or the options themselves set.
 /// </summary>
 /// <remarks>
@@ -56,13 +56,16 @@ public static class PdfServiceCollectionExtensions
     /// <summary>The section that sets the generator's options.</summary>
     private const string GeneratorSection = "Generator";
 
+    /// <summary>The section that sets the stamper's options.</summary>
+    private const string StamperSection = "Stamper";
+
     /// <summary>The section that sets the font registry's options.</summary>
     private const string FontsSection = "Fonts";
 
     /// <summary>
     /// Registers every service of the library: <see cref="IPdfReader"/>, <see cref="IPdfValidator"/>,
     /// <see cref="IPdfRepairer"/>, <see cref="IPdfAssembler"/>, <see cref="IPdfSplitter"/>, <see cref="IPdfImposer"/>,
-    /// <see cref="IPdfUnpacker"/>, <see cref="IPdfGenerator"/> and <see cref="IPdfFontRegistry"/>, with the options registered for them before, or their
+    /// <see cref="IPdfUnpacker"/>, <see cref="IPdfGenerator"/>, <see cref="IPdfStamper"/> and <see cref="IPdfFontRegistry"/>, with the options registered for them before, or their
     /// defaults, as <paramref name="configure"/> changes them.
     /// </summary>
     /// <param name="services">The service collection.</param>
@@ -80,6 +83,7 @@ public static class PdfServiceCollectionExtensions
         PdfServiceRegistration.AddImposer(services);
         PdfServiceRegistration.AddUnpacker(services);
         PdfServiceRegistration.AddGenerator(services);
+        PdfServiceRegistration.AddStamper(services);
         PdfServiceRegistration.AddFontRegistry(services);
         configure?.Invoke(new PdfServicesBuilder(services));
         return services;
@@ -95,7 +99,8 @@ public static class PdfServiceCollectionExtensions
     /// <c>Validator</c> section <see cref="PdfValidatorOptions"/>, its <c>Repairer</c> section
     /// <see cref="PdfRepairOptions"/>, its <c>Assembler</c> section <see cref="PdfAssemblyOptions"/>, its <c>Splitter</c>
     /// section <see cref="PdfSplitOptions"/>, its <c>Imposer</c> section <see cref="PdfImpositionOptions"/>, its <c>Unpacker</c>
-    /// section <see cref="PdfUnpackOptions"/>, its <c>Generator</c> section <see cref="PdfGenerationOptions"/> and its <c>Fonts</c>
+    /// section <see cref="PdfUnpackOptions"/>, its <c>Generator</c> section <see cref="PdfGenerationOptions"/>, its
+    /// <c>Stamper</c> section <see cref="PdfStampOptions"/> and its <c>Fonts</c>
     /// section <see cref="PdfFontRegistryOptions"/>, as the method of
     /// each service says. A section missing leaves its options as they were, and one of these nine that holds a value
     /// rather than keys is an error; a section of another name is left to the packages that extend the library, so a
@@ -130,6 +135,7 @@ public static class PdfServiceCollectionExtensions
         services.AddPdfImposer(configuration.GetSection(ImposerSection));
         services.AddPdfUnpacker(configuration.GetSection(UnpackerSection));
         services.AddPdfGenerator(configuration.GetSection(GeneratorSection));
+        services.AddPdfStamper(configuration.GetSection(StamperSection));
         services.AddPdfFontRegistry(configuration.GetSection(FontsSection));
         configure?.Invoke(new PdfServicesBuilder(services));
         return services;
@@ -556,6 +562,54 @@ public static class PdfServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configuration);
         PdfServiceRegistration.AddGenerator(services);
         PdfServiceRegistration.AddStep<PdfGenerationOptions>(services, options => PdfOptionsBinder.Bind(configuration, options));
+        return services;
+    }
+
+    /// <summary>Registers <see cref="IPdfStamper"/>, with <paramref name="options"/> if given. It draws with the fonts of the <see cref="IPdfFontRegistry"/> registered, if one is.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="options">The stamper's options, or null to keep those registered before, or the defaults.</param>
+    /// <returns>The service collection, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> is null.</exception>
+    public static IServiceCollection AddPdfStamper(this IServiceCollection services, PdfStampOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        PdfServiceRegistration.AddStamper(services);
+        if (options is not null)
+        {
+            PdfServiceRegistration.AddStep<PdfStampOptions>(services, _ => options);
+        }
+
+        return services;
+    }
+
+    /// <summary>Registers <see cref="IPdfStamper"/>, with the options <paramref name="configure"/> changes. It draws with the fonts of the <see cref="IPdfFontRegistry"/> registered, if one is.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configure">Changes the stamper's options, from those registered before, or the defaults.</param>
+    /// <returns>The service collection, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configure"/> is null.</exception>
+    public static IServiceCollection AddPdfStamper(this IServiceCollection services, Action<PdfStampOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configure);
+        PdfServiceRegistration.AddStamper(services);
+        PdfServiceRegistration.AddStep<PdfStampOptions>(services, options => PdfStampOptionsBuilder.Apply(options, configure));
+        return services;
+    }
+
+    /// <summary>Registers <see cref="IPdfStamper"/>, with the options <paramref name="configuration"/> sets. It draws with the fonts of the <see cref="IPdfFontRegistry"/> registered, if one is.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configuration">
+    /// The section whose keys name properties of <see cref="PdfStampOptions"/>, which has none yet: a key is an error.
+    /// </param>
+    /// <returns>The service collection, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configuration"/> is null.</exception>
+    /// <remarks>The section is read, and its errors reported, as <see cref="AddPdfReader(IServiceCollection, IConfiguration)"/> says.</remarks>
+    public static IServiceCollection AddPdfStamper(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        PdfServiceRegistration.AddStamper(services);
+        PdfServiceRegistration.AddStep<PdfStampOptions>(services, options => PdfOptionsBinder.Bind(configuration, options));
         return services;
     }
 

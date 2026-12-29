@@ -15,6 +15,12 @@ internal static class PdfContentSequence
     /// <summary>What an element weighs beside its data, and each filter of a stream: a million references to an empty one end.</summary>
     private const int DecodingCost = 1024;
 
+    /// <summary>
+    /// How many times its encoded data what is read for a stream may be before it weighs, the first time: content deflates to a
+    /// tenth or so, and Flate alone gives a thousand times its data at most, which filters one after the other multiply.
+    /// </summary>
+    private const long Expansion = 64;
+
     /// <summary>Decodes and joins what <paramref name="contents"/> gives: a stream, or an array of them.</summary>
     /// <param name="contents">The value of <c>/Contents</c>, or a stream of content.</param>
     /// <param name="guard">
@@ -29,14 +35,40 @@ internal static class PdfContentSequence
     /// <param name="diagnostics">Receives what decoding meets, and the guards reached.</param>
     /// <returns>The content, as far as it was read; empty where there is none.</returns>
     /// <exception cref="PdfLimitExceededException">A guard was reached, and the document asked to throw there.</exception>
-    public static ReadOnlyMemory<byte> Join(PdfObject contents, PdfLimitGuard guard, PdfFileReader? reader, PdfDiagnostics diagnostics)
+    public static ReadOnlyMemory<byte> Join(PdfObject contents, PdfLimitGuard guard, PdfFileReader? reader, PdfDiagnostics diagnostics) =>
+        JoinAndMeasure(contents, guard, reader, diagnostics, [], out _, out _);
+
+    /// <summary>
+    /// Decodes and joins what <paramref name="contents"/> gives, as
+    /// <see cref="Join(PdfObject, PdfLimitGuard, PdfFileReader?, PdfDiagnostics)"/> does, and says how much of it that is and what it took.
+    /// </summary>
+    /// <param name="contents">The value of <c>/Contents</c>, or a stream of content.</param>
+    /// <param name="guard">The document's guards.</param>
+    /// <param name="reader">What loads the streams, or null.</param>
+    /// <param name="diagnostics">Receives what decoding meets, and the guards reached.</param>
+    /// <param name="read">The streams read before, by where their data is; those read now are added.</param>
+    /// <param name="extent">How much of the content was read.</param>
+    /// <param name="weight">
+    /// What reading and decoding it weighs, past what a stream read for the first time gives of itself, in proportion to the data
+    /// the file holds for it (<see cref="Expansion"/>).
+    /// </param>
+    /// <returns>The content, as far as it was read; empty where there is none.</returns>
+    /// <exception cref="PdfLimitExceededException">A guard was reached, and the document asked to throw there.</exception>
+    public static ReadOnlyMemory<byte> JoinAndMeasure(
+        PdfObject contents, PdfLimitGuard guard, PdfFileReader? reader, PdfDiagnostics diagnostics, HashSet<StreamPlace> read, out PdfContentExtent extent, out long weight)
     {
+        extent = PdfContentExtent.Whole;
+        weight = DecodingCost;
+
         switch (contents.Resolve())
         {
             case PdfStream stream:
-                return stream.Decode(diagnostics);
+                var reloaded = reader?.ReloadingCost ?? 0;
+                var data = Decode(stream, diagnostics, ref extent, out var cost);
+                weight += WeightOf(stream) + cost + (reader?.ReloadingCost ?? 0) - reloaded - AllowanceOf(stream, read);
+                return data;
             case PdfArray pieces:
-                return JoinCounting(pieces, guard, reader, diagnostics);
+                return JoinCounting(pieces, guard, reader, diagnostics, read, ref extent, ref weight);
             case PdfNull:
                 return ReadOnlyMemory<byte>.Empty;
             default:
@@ -46,18 +78,19 @@ internal static class PdfContentSequence
     }
 
     /// <summary>Joins the streams with what is loaded again counted, unless whoever asked counts it already.</summary>
-    private static ReadOnlyMemory<byte> JoinCounting(PdfArray pieces, PdfLimitGuard guard, PdfFileReader? reader, PdfDiagnostics diagnostics)
+    private static ReadOnlyMemory<byte> JoinCounting(
+        PdfArray pieces, PdfLimitGuard guard, PdfFileReader? reader, PdfDiagnostics diagnostics, HashSet<StreamPlace> read, ref PdfContentExtent extent, ref long weight)
     {
         if (reader is null or { CountsReloads: true })
         {
-            return Join(pieces, guard, reader, diagnostics);
+            return Join(pieces, guard, reader, diagnostics, read, ref extent, ref weight);
         }
 
         reader.CountReloads();
 
         try
         {
-            return Join(pieces, guard, reader, diagnostics);
+            return Join(pieces, guard, reader, diagnostics, read, ref extent, ref weight);
         }
         finally
         {
@@ -65,13 +98,15 @@ internal static class PdfContentSequence
         }
     }
 
-    private static ReadOnlyMemory<byte> Join(PdfArray pieces, PdfLimitGuard guard, PdfFileReader? reader, PdfDiagnostics diagnostics)
+    private static ReadOnlyMemory<byte> Join(
+        PdfArray pieces, PdfLimitGuard guard, PdfFileReader? reader, PdfDiagnostics diagnostics, HashSet<StreamPlace> read, ref PdfContentExtent extent, ref long weight)
     {
         var joined = new ArrayBufferWriter<byte>();
         var most = guard.Bound(PdfLimit.DecodedStream);
         var budget = guard.Bound(PdfLimit.ContentCheck) is var bound and < int.MaxValue ? bound : long.MaxValue;
         var reloaded = reader?.ReloadingCost ?? 0;
         var weighed = 0L;
+        var allowed = 0L;
         var strays = false;
 
         foreach (var element in pieces)
@@ -82,13 +117,14 @@ internal static class PdfContentSequence
 
             if (stream is not null)
             {
-                weighed += stream.Data.Length + (DecodingCost * (stream.Dictionary.Get(PdfName.Filter) is PdfArray filters ? (long)filters.Count : 1));
+                weighed += WeightOf(stream);
             }
 
             // What the filters give is weighed once they gave it: a stream begun within the bound is decoded whole.
             if (weighed + (reader?.ReloadingCost ?? 0) - reloaded >= budget)
             {
                 guard.Reach(PdfLimit.ContentCheck, diagnostics, "The streams of a page's content were not all read.", stream?.Data.Position ?? -1);
+                extent = PdfContentExtent.Cut;
                 break;
             }
 
@@ -103,14 +139,16 @@ internal static class PdfContentSequence
                 continue;
             }
 
-            var data = Decode(stream, diagnostics, out var cost).Span;
+            var data = Decode(stream, diagnostics, ref extent, out var cost).Span;
             weighed += cost;
+            allowed += AllowanceOf(stream, read);
             var room = most - joined.WrittenCount;
 
             if (data.Length >= room)
             {
                 joined.Write(data[..room]);
                 guard.Reach(PdfLimit.DecodedStream, diagnostics, "The streams of a page's content, joined, were cut.", stream.Data.Position);
+                extent = PdfContentExtent.Cut;
                 break;
             }
 
@@ -118,17 +156,68 @@ internal static class PdfContentSequence
             joined.Write("\n"u8);
         }
 
+        weight += weighed + (reader?.ReloadingCost ?? 0) - reloaded - allowed;
         return joined.WrittenMemory;
     }
 
-    /// <summary>Decodes a stream, and gives what each of its filters produced, with what Flate's readings of its data again took.</summary>
-    private static ReadOnlyMemory<byte> Decode(PdfStream stream, PdfDiagnostics diagnostics, out long cost)
+    /// <summary>Gives what <paramref name="stream"/> weighs before it is decoded: its data, and each of its filters.</summary>
+    private static long WeightOf(PdfStream stream) =>
+        stream.Data.Length + (DecodingCost * (stream.Dictionary.Get(PdfName.Filter) is PdfArray filters ? (long)filters.Count : 1));
+
+    /// <summary>Gives what of a stream's weight is the file's own, the first time the stream is read; none after.</summary>
+    private static long AllowanceOf(PdfStream stream, HashSet<StreamPlace> read) =>
+        read.Add(StreamPlace.Of(stream.Data)) ? (4 * DecodingCost) + (Expansion * stream.Data.Length) : 0;
+
+    /// <summary>
+    /// Decodes a stream, gives what each of its filters produced, with what Flate's readings of its data again took, and lowers
+    /// <paramref name="extent"/> where that is not all it holds.
+    /// </summary>
+    private static ReadOnlyMemory<byte> Decode(PdfStream stream, PdfDiagnostics diagnostics, ref PdfContentExtent extent, out long cost)
     {
         var guard = stream.Data.LimitGuard;
         var repeated = guard.Decodings?.Repeated ?? 0;
+        var before = diagnostics.Count;
         var data = PdfFilterPipeline.Decode(
-            stream, diagnostics, guard, endHidden: false, reachedBefore: false, discard: false, out _, out _, out _, out var produced);
+            stream, diagnostics, guard, endHidden: false, reachedBefore: false, discard: false, out var leftEncoded, out var cutByGuard, out var undecoded, out var produced);
         cost = produced + (guard.Decodings?.Repeated ?? 0) - repeated;
+
+        if (leftEncoded || cutByGuard || undecoded || stream.HasImageFilter())
+        {
+            extent = PdfContentExtent.Cut;
+        }
+        else if (extent == PdfContentExtent.Whole && HasFault(diagnostics, before))
+        {
+            extent = PdfContentExtent.Damaged;
+        }
+
         return data;
+    }
+
+    /// <summary>
+    /// Where a stream's data is, which tells it whatever object leads to it: a file, by the guard of its reader, and an offset in it;
+    /// or the data itself where no file holds it.
+    /// </summary>
+    internal readonly record struct StreamPlace(object Source, long Position)
+    {
+        /// <summary>Gives where <paramref name="data"/> is.</summary>
+        public static StreamPlace Of(PdfStreamData data) => data.Position >= 0 ? new(data.LimitGuard, data.Position) : new(data, -1);
+
+        /// <summary>Hashes through the process's seed: a file chooses its offsets.</summary>
+        public override int GetHashCode() => HashCode.Combine(Source, Position);
+    }
+
+    /// <summary>Whether a filter met damage, from the report at <paramref name="from"/> on, and kept or restored what it could.</summary>
+    private static bool HasFault(PdfDiagnostics diagnostics, int from)
+    {
+        for (var i = from; i < diagnostics.Count; i++)
+        {
+            // Data whose checksum disagrees may be wrong; data restored by it is not what a viewer that restores nothing reads.
+            if (diagnostics[i].Code.Value is PdfDiagnosticCodes.FilterFailed or PdfDiagnosticCodes.FilterChecksumMismatch)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

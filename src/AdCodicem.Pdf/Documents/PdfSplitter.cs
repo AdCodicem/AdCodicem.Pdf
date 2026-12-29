@@ -83,6 +83,7 @@ public sealed class PdfSplitter : IPdfSplitter
     public IPdfSplitPlan Analyze(IPdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         var source = PdfDocument.Of(document, nameof(document));
+        source.ThrowIfMarked();
         source.ThrowIfDisposed();
 
         if (source.IsEncrypted)

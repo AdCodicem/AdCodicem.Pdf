@@ -197,6 +197,42 @@ public class ContentSequenceTests
             .Should().Throw<PdfLimitExceededException>();
     }
 
+    [Fact]
+    public void How_much_of_the_content_the_streams_gave_is_told()
+    {
+        var flate = new PdfDictionary();
+        flate.Set(PdfName.Filter, PdfName.Get("FlateDecode"));
+        var unknown = new PdfDictionary();
+        unknown.Set(PdfName.Filter, PdfName.Get("Unknown"));
+
+        ExtentOf(new PdfArray([Stream("q"), Stream("Q")])).Should().Be(PdfContentExtent.Whole);
+        ExtentOf(new PdfArray([Stream("q"), new PdfStream(flate, PdfStreamData.FromMemory(Deflated(damaged: false)))])).Should().Be(PdfContentExtent.Whole);
+        ExtentOf(new PdfArray([Stream("q"), new PdfStream(flate, PdfStreamData.FromMemory(Deflated(damaged: true)))])).Should().Be(PdfContentExtent.Damaged);
+        ExtentOf(new PdfStream(flate, PdfStreamData.FromMemory("no Flate data"u8.ToArray()))).Should().Be(PdfContentExtent.Cut);
+        ExtentOf(new PdfStream(unknown, PdfStreamData.FromMemory("data"u8.ToArray()))).Should().Be(PdfContentExtent.Cut);
+        ExtentOf(new PdfArray(Enumerable.Repeat(Stream("q Q"), 1000)), PdfReaderLimits.Default with { MaxContentCheckLength = 10_000 }).Should().Be(PdfContentExtent.Cut);
+
+        static byte[] Deflated(bool damaged)
+        {
+            var output = new MemoryStream();
+
+            using (var flate = new System.IO.Compression.ZLibStream(output, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+            {
+                flate.Write("0 0 1 1 re f"u8);
+            }
+
+            var data = output.ToArray();
+            data[^1] ^= damaged ? (byte)1 : (byte)0;
+            return data;
+        }
+
+        static PdfContentExtent ExtentOf(PdfObject contents, PdfReaderLimits? limits = null)
+        {
+            _ = PdfContentSequence.JoinAndMeasure(contents, new PdfLimitGuard(limits ?? PdfReaderLimits.Default, throwOnLimit: false), null, new PdfDiagnostics(), [], out var extent, out _);
+            return extent;
+        }
+    }
+
     private static ReadOnlyMemory<byte> Join(PdfObject contents, out PdfDiagnostics diagnostics, PdfReaderLimits? limits = null)
     {
         diagnostics = new PdfDiagnostics();

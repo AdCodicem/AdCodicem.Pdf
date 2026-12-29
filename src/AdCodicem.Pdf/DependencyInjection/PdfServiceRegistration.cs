@@ -65,6 +65,14 @@ internal static class PdfServiceRegistration
             provider.GetService<IPdfFontRegistry>()));
     }
 
+    public static void AddStamper(IServiceCollection services)
+    {
+        AddFactory(services, PdfStampOptions.Default, static (validation, name, options) => validation.Validate(name, options));
+        services.TryAddSingleton<IPdfStamper>(static provider => new PdfStamper(
+            provider.GetService<IPdfFontRegistry>(),
+            provider.GetRequiredService<IOptions<PdfStampOptions>>().Value));
+    }
+
     public static void AddFontRegistry(IServiceCollection services)
     {
         AddFactory(services, PdfFontRegistryOptions.Default, static (validation, name, options) => validation.Validate(name, options));

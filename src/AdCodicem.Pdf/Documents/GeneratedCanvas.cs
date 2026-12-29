@@ -98,9 +98,7 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
             layout.AddLine(rectangle.Width);
         }
 
-        // The letters stand in the middle of their line's height, from their highest to their lowest.
-        var baseline = ((step - ((layout.Ascender - layout.Descender) * style.Size / 1000)) / 2) + (layout.Ascender * style.Size / 1000);
-        Draw(layout, rectangle.Left, rectangle.Top - baseline, step, rectangle.Width, block.Alignment);
+        Draw(layout, rectangle.Left, rectangle.Top - BaselineOf(layout, step, style), step, rectangle.Width, block.Alignment);
         return new PdfTextFit(layout.LineCount * step, text[layout.Position..]);
     }
 
@@ -156,6 +154,26 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
 
     /// <summary>Has the canvas refuse every later call: it is written, or its document failed.</summary>
     public void Close() => _finished = true;
+
+    /// <summary>Draws a line of text whose middle is at <paramref name="center"/>, in a band <paramref name="height"/> high.</summary>
+    /// <param name="text">The text, one line whatever its length.</param>
+    /// <param name="center">Where the middle of the line is across.</param>
+    /// <param name="bottom">Where the band starts.</param>
+    /// <param name="height">How high it is: the letters stand in the middle of it.</param>
+    /// <param name="style">How the text looks.</param>
+    protected void DrawCentered(string text, double center, double bottom, double height, PdfTextStyle style)
+    {
+        var layout = _document.TextOf(text.AsMemory(), style);
+        layout.AddLine();
+        Draw(layout, center - (layout.LineWidth(0) / 2), bottom + height - BaselineOf(layout, height, style), 0, 0, PdfTextAlignment.Left);
+    }
+
+    /// <summary>
+    /// Gives how far under the top of a line its baseline is: the letters stand in the middle of its height, from their highest to
+    /// their lowest.
+    /// </summary>
+    private static double BaselineOf(SimpleText layout, double step, PdfTextStyle style) =>
+        ((step - ((layout.Ascender - layout.Descender) * style.Size / 1000)) / 2) + (layout.Ascender * style.Size / 1000);
 
     private void Draw(SimpleText layout, double x, double y, double step, double width, PdfTextAlignment alignment)
     {

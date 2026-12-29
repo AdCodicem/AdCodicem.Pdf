@@ -40,7 +40,7 @@ namespace AdCodicem.Pdf.Documents;
 /// encrypted document is refused.
 /// </para>
 /// </remarks>
-internal sealed class DocumentRewriter : IPdfReferenceMap
+internal sealed class DocumentRewriter : IPdfReferenceMap, IDisposable
 {
     /// <summary>The bytes of a stream's data copied at a time: 1 MB.</summary>
     internal const int CopyBufferLength = 1024 * 1024;
@@ -129,6 +129,9 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// <summary>The nodes of the document's tree that <see cref="_tree"/> replaces: a reference to one names nothing.</summary>
     private readonly HashSet<PdfObjectId> _replacedNodes = [];
 
+    /// <summary>What adds to the pages written what the change set says of them, or null where it says nothing.</summary>
+    private readonly PageEditWriter? _pageEdits;
+
     private int _dangling;
     private PdfObjectId _firstDangling;
 
@@ -156,7 +159,12 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         }
 
         _tree = PlanTree();
+        _pageEdits = PageEditWriter.For(document, writer, this, objectStreams, diagnostics);
+        ThrowIfCut(_reader, cuts);
     }
+
+    /// <summary>Gives the report of the save: what the edits reported, then what adding to the pages did.</summary>
+    private PdfOperationReport Report => _pageEdits?.Report(_document.PendingReport) ?? _document.PendingReport;
 
     /// <summary>
     /// Reserves a fresh balanced tree (M06, *Catalog structures*) when a page was moved, removed or added through the document's
@@ -433,8 +441,9 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
                 deferred: async,
                 crossReferenceStream: plan.Stream,
                 objectStreams: plan.ObjectStreams);
-            await new DocumentRewriter(document, writer, diagnostics, cuts, metadata, plan.ObjectStreams, async, cancellationToken).Write(version, options.DocumentId).ConfigureAwait(false);
-            return new PdfSaveResult(writer.Position, version, PdfSaveMode.FullRewrite, writer.Count, diagnostics, plan) { Report = document.PendingReport };
+            using var rewriter = new DocumentRewriter(document, writer, diagnostics, cuts, metadata, plan.ObjectStreams, async, cancellationToken);
+            await rewriter.Write(version, options.DocumentId).ConfigureAwait(false);
+            return new PdfSaveResult(writer.Position, version, PdfSaveMode.FullRewrite, writer.Count, diagnostics, plan) { Report = rewriter.Report };
         }
         finally
         {
@@ -480,6 +489,9 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             document.EndFileRead();
         }
     }
+
+    /// <summary>Closes the fonts the pages were added to with.</summary>
+    public void Dispose() => _pageEdits?.Dispose();
 
     /// <inheritdoc/>
     public bool TryMap(PdfReference reference, out PdfObjectId mapped)
@@ -706,6 +718,12 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             _held.Clear();
         }
 
+        if (_pageEdits is not null)
+        {
+            _pageEdits.Finish();
+            await Flush().ConfigureAwait(false);
+        }
+
         if (_tree is { } tree)
         {
             // The nodes of the fresh tree, each a unit of the writing too.
@@ -747,6 +765,13 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             // A page of the fresh tree, under its node, with what it inherited from the nodes it leaves made its own.
             var values = _document.Pages[(PdfPageIndex)index].Values;
             value = PdfObjectCopier.Flattened(page, values, PdfObjectCopier.Own(_tree!.ParentOf(index)), copy: false);
+        }
+
+        if (direct is null && _pageEdits is { } edits)
+        {
+            // After every other rewriting of the page: what is added to it goes around the page as it is written.
+            value = edits.Written(source.Number, value);
+            ThrowIfCut(_reader, _cuts);
         }
 
         if (value is PdfNull && direct is null && !IsDefined(source))

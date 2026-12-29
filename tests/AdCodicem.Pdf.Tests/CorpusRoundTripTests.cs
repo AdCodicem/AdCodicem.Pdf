@@ -259,9 +259,7 @@ public sealed partial class CorpusRoundTripTests
         rewritten.Version.Should().Be(result.Version);
 
         PageTreeWalk.Run(rewritten).PageCount.Should().Be(PageTreeWalk.Run(original).PageCount, $"{entry.Name} keeps its pages");
-        // Only the codes of a save that rewrote the metadata: write.metadata-not-moved says it left both forms as they were.
-        var metadataRewritten = result.Diagnostics.Any(diagnostic => diagnostic.Code.Value is PdfDiagnosticCodes.WriteMetadataMovedToXmp or PdfDiagnosticCodes.WriteMetadataSynchronized or PdfDiagnosticCodes.WriteMetadataConflict);
-        PdfGraphComparer.Compare(original, rewritten, result.Diagnostics.Contains(PdfDiagnosticCode.WriteCatalogVersionDropped), metadataRewritten)
+        PdfGraphComparer.Compare(original, rewritten, result.Diagnostics.Contains(PdfDiagnosticCode.WriteCatalogVersionDropped), RewritesMetadata(result))
             .Should().BeNull($"{entry.Name} keeps its object graph");
         rewritten.Diagnostics.Where(diagnostic => diagnostic.Code.Value.StartsWith("xref.", StringComparison.Ordinal) || diagnostic.Code.Value.StartsWith("syntax.", StringComparison.Ordinal) || diagnostic.Code.Value.StartsWith("header.", StringComparison.Ordinal) || diagnostic.Code.Value.StartsWith("trailer.", StringComparison.Ordinal) || diagnostic.Code.Value.StartsWith("stream.length-", StringComparison.Ordinal))
             .Should().BeEmpty($"{entry.Name} rewritten, every object read, reads with no cross-reference, syntax or stream length diagnostic");
@@ -271,6 +269,10 @@ public sealed partial class CorpusRoundTripTests
         sections[0].Kind.Should().Be(result.CrossReference.Stream ? IO.XRef.XRefSectionKind.Stream : IO.XRef.XRefSectionKind.Table, $"{entry.Name} is written with the section the save chose");
         rewritten.Reader.Index.Any(row => row.Value.Kind == IO.XRef.XRefEntryKind.Compressed).Should().Be(result.CrossReference.ObjectStreams, $"{entry.Name} has object streams when the save chose them");
     }
+
+    /// <summary>Only the codes of a save that rewrote the metadata: write.metadata-not-moved says it left both forms as they were.</summary>
+    internal static bool RewritesMetadata(PdfSaveResult result) =>
+        result.Diagnostics.Any(diagnostic => diagnostic.Code.Value is PdfDiagnosticCodes.WriteMetadataMovedToXmp or PdfDiagnosticCodes.WriteMetadataSynchronized or PdfDiagnosticCodes.WriteMetadataConflict);
 
     /// <summary>The cross-reference output <see cref="PdfCrossReferenceFormat.Auto"/> does not choose for <paramref name="document"/>.</summary>
     private static PdfSaveOptions Other(PdfDocument document)

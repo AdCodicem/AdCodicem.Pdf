@@ -171,6 +171,15 @@ internal abstract class DrawingHost(PdfGenerationOptions options, IFontProgramSo
     /// <summary>Gets how many reports were counted without being kept.</summary>
     protected int SuppressedReports => _diagnostics.SuppressedCount;
 
+    /// <summary>Adds what the fonts and the texts drawn reported to <paramref name="diagnostics"/>.</summary>
+    protected void ReportTo(PdfDiagnostics diagnostics)
+    {
+        foreach (var diagnostic in _diagnostics)
+        {
+            diagnostics.Add(diagnostic.Severity, diagnostic.Code, diagnostic.Message);
+        }
+    }
+
     /// <summary>Closes the fonts, and lets go of the last text.</summary>
     protected void ReleaseFonts()
     {

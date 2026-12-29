@@ -1,12 +1,13 @@
 ---
 title: Page content and geometry report codes
-description: The entries an operation that draws pages, or lays them on sheets, reports, and the code of each.
+description: The entries a save that puts marks on pages, or an operation that lays pages on sheets, reports, and the code of each.
 ---
 
 # Page content and geometry report codes
 
-An operation that draws a page reports, in a [`PdfOperationReport`](api/AdCodicem.Pdf.Documents.PdfOperationReport.md), what it did
-to the page's content and what it left out. Each [`PdfOperationEntry`](api/AdCodicem.Pdf.Documents.PdfOperationEntry.md) names the page
+An operation that draws a page, or draws marks on one, reports, in a [`PdfOperationReport`](api/AdCodicem.Pdf.Documents.PdfOperationReport.md), what it did
+to the page's content and what it left out. A save that writes the marks of an
+[`IPdfStamper`](api/AdCodicem.Pdf.Documents.IPdfStamper.md) gives it in `PdfSaveResult.Report`, after the entries of the page edits. Each [`PdfOperationEntry`](api/AdCodicem.Pdf.Documents.PdfOperationEntry.md) names the page
 by its index in the document read. The codes are named values of
 [`PdfOperationCode`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md), whose documentation says each one's meaning.
 
@@ -14,9 +15,17 @@ by its index in the document read. The codes are named values of
 
 | Code | Raised when |
 |---|---|
-| `stamp.content-balanced` | The page's content did not save and restore the graphics state as many times: what was missing was added around it ([`ContentBalanced`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ContentBalanced)) |
-| `stamp.content-closed` | The page's content left a text object or a marked-content sequence open: it was closed after it ([`ContentClosed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ContentClosed)) |
-| `stamp.content-unverified` | The page's content could not be decoded whole: a single stream is drawn as it is, and of several what does not decode is left out ([`ContentUnverified`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ContentUnverified)) |
+| `stamp.content-balanced` | The page's content does not save and restore the graphics state as many times: what was missing was added around it ([`ContentBalanced`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ContentBalanced)) |
+| `stamp.content-closed` | The page's content leaves a text object or a marked-content sequence open: it was closed after it ([`ContentClosed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ContentClosed)) |
+| `stamp.content-unverified` | The page's content could not be read whole, so that what it leaves open is not known for certain ([`ContentUnverified`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ContentUnverified)) |
+
+A page whose content leaves nothing open has none. [Content on existing pages](../concepts/content-on-existing-pages.md) says
+why the library looks.
+
+The first two say what was done, and ask nothing of you. The third asks for a look at a page marked: a viewer that stops at the
+damage may not show a mark over it. Where the marks matter, put them under the page's content, which every viewer draws first, or
+replace the damaged file. Where `result.Diagnostics` has a `limit.*` code as well, the file may be sound: raise the limit its
+message names, and stamp it again.
 
 ## Codes of an imposition
 

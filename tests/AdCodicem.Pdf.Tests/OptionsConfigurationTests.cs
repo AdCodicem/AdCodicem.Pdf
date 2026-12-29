@@ -183,6 +183,21 @@ public class OptionsConfigurationTests
     }
 
     [Fact]
+    public void A_stamper_has_no_key_yet_and_refuses_one()
+    {
+        using var provider = new ServiceCollection().AddAdCodicemPdf(Configuration(new() { ["Stamper"] = null })).BuildServiceProvider();
+
+        provider.GetRequiredService<IPdfStamper>().Options.Should().Be(PdfStampOptions.Default);
+
+        // An option added later is either bound or listed here as code's to set.
+        InitProperties(typeof(PdfStampOptions)).Should().BeEmpty();
+        Refusal(services => services.AddPdfStamper(Configuration(new() { ["Opacity"] = "0.5" })))
+            .Should().Contain("'Opacity' is not an option of PdfStampOptions");
+        Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Stamper:Opacity"] = "0.5" })))
+            .Should().Contain("Stamper:Opacity");
+    }
+
+    [Fact]
     public void How_fonts_are_read_is_set_by_the_keys_that_name_it_and_which_by_code()
     {
         using var provider = new ServiceCollection()
@@ -485,6 +500,7 @@ public class OptionsConfigurationTests
             provider.GetService<IPdfImposer>();
             provider.GetService<IPdfUnpacker>();
             provider.GetService<IPdfGenerator>();
+            provider.GetService<IPdfStamper>();
             provider.GetService<IPdfFontRegistry>();
         }).Message;
     }

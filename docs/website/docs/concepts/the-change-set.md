@@ -42,6 +42,9 @@ Five members record an edit:
 | `SetInfo(info)` | The document information dictionary the trailer's `/Info` refers to |
 | `RemoveInfo()` | The removal of the trailer's `/Info` |
 
+Page edits ([Edit pages](../guides/edit-pages.md)) and marks put on pages
+([Content on existing pages](content-on-existing-pages.md)) go in the change set as well.
+
 From then on the document reads the change set's version of what it holds: `GetObject`, every reference read from the
 document, `Trailer`, `Catalog` and `Info`. The change set keeps what it is given — not a copy — and nothing else, so its
 memory follows the edits, not the document, and an edit survives whatever the cache lets go.

@@ -88,10 +88,12 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
             .ToArray();
 
         _verbs.Select(verb => verb.Name).Distinct().Should().BeEquivalentTo(methods.Select(method => method.Name).Distinct());
-        methods.CountBy(method => method.Name).Should().OnlyContain(
-            overloads => _verbs.Count(verb => verb.Name == overloads.Key) >= overloads.Value,
+
+        // The builder of options with no setting yet has no verb.
+        methods.CountBy(method => method.Name).Should().NotContain(
+            overloads => _verbs.Count(verb => verb.Name == overloads.Key) < overloads.Value,
             "each overload is called once at least, and a verb that takes a named value once for each");
-        methods.Should().OnlyContain(method => method.ReturnType == typeof(TBuilder));
+        methods.Should().NotContain(method => method.ReturnType != typeof(TBuilder));
     }
 
     [Fact]

@@ -176,7 +176,7 @@ void. [Save a document](save-a-document.md) says more of signed documents.
 ## Extract pages into a new document
 
 `Extract` writes the pages named, in that order, into a new document, and leaves the document as it is — its pending
-edits are what is copied:
+edits are what is copied. A document with [stamps](stamps-and-watermarks.md) is refused: save it, and extract from the file saved.
 
 ```csharp
 using var output = File.Create("chapter-2.pdf");

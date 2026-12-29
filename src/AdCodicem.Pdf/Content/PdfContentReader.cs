@@ -103,6 +103,12 @@ internal ref struct PdfContentReader
     /// <summary>Gets the inline image read last, where <see cref="Operator"/> is <c>BI</c>.</summary>
     public PdfContentImage Image { get; private set; }
 
+    /// <summary>
+    /// Gets whether the content read so far ended inside a string, an array, a dictionary or an inline image, which takes in what
+    /// a viewer reads after it.
+    /// </summary>
+    public bool EndsInToken { get; private set; }
+
     /// <summary>Reads the next operator with its operands.</summary>
     /// <returns>False at the end of the content.</returns>
     public bool Read()
@@ -318,6 +324,7 @@ internal ref struct PdfContentReader
         if (!isGlued && !keyword.IsKeyword("ID"u8))
         {
             // No data: what follows is read as the content it is.
+            EndsInToken |= keyword.Kind == PdfTokenKind.EndOfInput;
             _lexer.Position = keyword.Start;
             Image = new PdfContentImage(start, end, end, end, Guessed: false);
             Report(Reports.UnexpectedToken, PdfDiagnosticCode.SyntaxUnexpectedToken, "An inline image has no data: no ID follows its entries", _operatorStart);
@@ -363,6 +370,7 @@ internal ref struct PdfContentReader
         {
             Image = new PdfContentImage(start, end, data, content.Length, Guessed: true);
             _lexer.Position = content.Length;
+            EndsInToken = true;
             Report(Reports.Truncated, PdfDiagnosticCode.SyntaxTruncatedObject, "An inline image has no EI: its data was taken to run to the end of the content", _operatorStart);
             return;
         }
@@ -523,6 +531,7 @@ internal ref struct PdfContentReader
                 // Closed, a string's token is longer than its text by both its delimiters.
                 if (token.End - token.Start != token.Text.Length + 2)
                 {
+                    EndsInToken = true;
                     Report(Reports.Truncated, PdfDiagnosticCode.SyntaxTruncatedObject, "The content ends in a string nothing closes", token.Start);
                 }
 
@@ -572,6 +581,7 @@ internal ref struct PdfContentReader
                     return token.Start;
 
                 case PdfTokenKind.EndOfInput:
+                    EndsInToken = true;
                     Report(Reports.Truncated, PdfDiagnosticCode.SyntaxTruncatedObject, "The content ends in an array or a dictionary nothing closes", start);
                     return token.Start;
 

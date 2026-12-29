@@ -36,6 +36,8 @@ public class ContentBalanceTests
     [InlineData("/P BMC BT /S BMC EMC EMC", 0, 0)]
     [InlineData("BT /S BMC ET", 1, 0)]
     [InlineData("BT /S BMC ET BT /T BMC", 2, 1)]
+    [InlineData("BT /P BMC EMC EMC /Q BMC", 1, 1)]
+    [InlineData("/P BMC BT EMC /Q BMC", 1, 1)]
     [InlineData("BT /S BMC BT /T BMC", 2, 2, "a text object nests in none, and one begun again is the same")]
     public void Marked_content_open_in_the_text_object_it_ends_in_is_told_apart(string content, int open, int inText, string because = "")
     {

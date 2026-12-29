@@ -262,8 +262,8 @@ jobs:
         *.GeneratedMetadataPikepdfRefereeTests
         *.InheritedPageRefereeTests *.OutputVersionRefereeTests *.PageEditRefereeTests *.PikepdfContentRefereeTests
         *.PageInsertPikepdfRefereeTests *.PageTreeRefereeTests *.PngPageRefereeTests
-        *.Pdf20MetadataRefereeTests *.PikepdfRefereeTests *.PikepdfRoundTripTests *.PillowRefereeTests *.PyHankoRefereeTests
-        *.PyHankoRepairRefereeTests *.ResourceUsageRefereeTests *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests *.RevisionRefereeTests
+        *.Pdf20MetadataRefereeTests *.PikepdfRefereeTests *.PikepdfRoundTripTests *.PikepdfStampRefereeTests *.PillowRefereeTests *.PyHankoRefereeTests
+        *.PyHankoRepairRefereeTests *.PyMuPdfStampRefereeTests *.ResourceUsageRefereeTests *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests *.RevisionRefereeTests
         *.ShapedRunRefereeTests
         *.SignedPartRefereeTests *.SplitPikepdfRefereeTests *.StructurePikepdfRefereeTests *.TiffPageRefereeTests *.WebFontRefereeTests *.WriteGuardRefereeTests
     steps:

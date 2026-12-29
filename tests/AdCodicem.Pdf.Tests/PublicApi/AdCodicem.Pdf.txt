@@ -13,6 +13,7 @@ namespace AdCodicem.Pdf.DependencyInjection
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureReader(System.Action<AdCodicem.Pdf.Documents.PdfReaderOptionsBuilder> configure) { }
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureRepairer(System.Action<AdCodicem.Pdf.Repair.PdfRepairOptionsBuilder> configure) { }
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureSplitter(System.Action<AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder> configure) { }
+        public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureStamper(System.Action<AdCodicem.Pdf.Documents.PdfStampOptionsBuilder> configure) { }
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureUnpacker(System.Action<AdCodicem.Pdf.Documents.PdfUnpackOptionsBuilder> configure) { }
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureValidator(System.Action<AdCodicem.Pdf.Validation.PdfValidatorOptionsBuilder> configure) { }
     }
@@ -151,6 +152,14 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfSplitResult Write(AdCodicem.Pdf.Documents.IPdfSplitPlan plan, AdCodicem.Pdf.Documents.PdfSplitOutput output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
         public System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.PdfSplitResult> WriteAsync(AdCodicem.Pdf.Documents.IPdfSplitPlan plan, AdCodicem.Pdf.Documents.PdfSplitOutput output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
     }
+    public sealed class PdfStamper : AdCodicem.Pdf.Documents.IPdfStamper
+    {
+        public PdfStamper(AdCodicem.Pdf.Fonts.IPdfFontRegistry? fonts, System.Action<AdCodicem.Pdf.Documents.PdfStampOptionsBuilder> configure) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public PdfStamper(AdCodicem.Pdf.Fonts.IPdfFontRegistry? fonts = null, AdCodicem.Pdf.Documents.PdfStampOptions? options = null) { }
+        public AdCodicem.Pdf.Documents.PdfStampOptions Options { get; }
+        public void Stamp(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfStamp stamp) { }
+    }
     public sealed class PdfUnpacker : AdCodicem.Pdf.Documents.IPdfUnpacker
     {
         [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
@@ -243,6 +252,9 @@ namespace Microsoft.Extensions.DependencyInjection
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfSplitter(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Documents.PdfSplitOptions? options = null) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfSplitter(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfSplitter(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Documents.PdfSplitOptionsBuilder> configure) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfStamper(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Documents.PdfStampOptions? options = null) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfStamper(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfStamper(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Documents.PdfStampOptionsBuilder> configure) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfUnpacker(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Documents.PdfUnpackOptions? options = null) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfUnpacker(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfUnpacker(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Documents.PdfUnpackOptionsBuilder> configure) { }

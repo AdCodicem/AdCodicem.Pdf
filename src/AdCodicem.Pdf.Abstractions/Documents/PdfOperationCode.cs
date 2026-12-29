@@ -743,22 +743,26 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode LinkUnresolved = Known(PdfOperationCodes.LinkUnresolved);
 
     /// <summary>
-    /// A page's content restored more graphics states than it saved, or left some saved: what was missing was added around it, so that
-    /// it changes nothing of what is drawn with it. The entry names the page.
+    /// A page's content restores more graphics states than it saves, or leaves some saved: what was missing was added around it, so that
+    /// it changes nothing of what is drawn with it — a mark over the page is drawn in the state the page starts with. The entry names
+    /// the page.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ContentBalanced = Known(PdfOperationCodes.ContentBalanced);
 
     /// <summary>
-    /// A page's content ended inside a text object, or inside marked content: both were closed after it, the last opened first. The entry
+    /// A page's content ends inside a text object, or inside marked content: both were closed after it, the last opened first. The entry
     /// names the page.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ContentClosed = Known(PdfOperationCodes.ContentClosed);
 
     /// <summary>
-    /// A page's content does not decode whole, so that whether it leaves a graphics state or a text object open is not known. A single
-    /// stream is used as the file encodes it; of several joined, what does not decode is left out. The entry names the page.
+    /// A page's content does not decode whole, so that whether it leaves a graphics state or a text object open is not known. Laid on a
+    /// sheet, a single stream is used as the file encodes it; of several joined, what does not decode is left out. A page marked has
+    /// the entry as well where its content ends inside a string, another value or an inline image, leaves more open than any content
+    /// does, or is past a limit: most viewers stop at damaged content, so that a mark under the page is shown there, and one over it
+    /// may not be. The entry names the page.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ContentUnverified = Known(PdfOperationCodes.ContentUnverified);

@@ -182,7 +182,7 @@ disclosure findings from M19, conformance verdicts from M20 — one list of ever
 PDF/UA, then PDF/X, PDF/VT and Well-Tagged PDF, each with its referee's verdict and failed clauses —, the expected
 conversion outcome from M21, decoded-sample hashes, blank pages, orientation and OCR sidecars from M22, optimization
 counts from M23, EU DSS's verdicts from M27, and the print referee's from M29. Each comes from an independent
-referee — qpdf, pikepdf, poppler, MuPDF, veraPDF, pyHanko, EU DSS, KoSIT's validator, the PDF/X referee M29 chooses
+referee — qpdf, pikepdf, poppler, MuPDF, alone or through PyMuPDF, veraPDF, pyHanko, EU DSS, KoSIT's validator, the PDF/X referee M29 chooses
 — or from the file itself, never from the library. An expectation is never weakened to make a test pass — either the
 library is fixed, or the expectation is corrected with the reason recorded in the commit message.
 

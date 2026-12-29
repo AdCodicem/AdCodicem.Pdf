@@ -72,7 +72,9 @@ Documents/    IPdfReader and PdfReader (open), PdfDocument (save), PdfReaderOpti
               PdfPageCollection, attribute inheritance, cross-document deep copy, assembly; PdfResourceUsage, which
               finds the resources a page copied uses by the names its content may be read to hold (M07). IPdfGenerator and
               PdfGenerator, whose document writer gives the output each page as it finishes; a page and a form are drawn
-              on alike, through IPdfCanvas (M08).
+              on alike, through IPdfCanvas (M08). IPdfStamper and PdfStamper, whose marks wait in the change set, kept by
+              page (PageEdit), and are put around a page's content by either save as it writes the page (PageEditWriter,
+              M09).
 Fonts/        The standard 14 fonts: metrics, encodings and glyph list, generated from Adobe's files by
               tools/ and committed (ADR 44), and the simple Type1 dictionaries that name them (M08). Registry/ holds
               what PdfFontRegistry reads of the fonts an application gives, and chooses a face for each cluster of a text by the
