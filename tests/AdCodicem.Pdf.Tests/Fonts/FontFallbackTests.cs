@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Fonts;
 using FsCheck;
@@ -316,16 +318,38 @@ public class FontFallbackTests
                 end.Should().BeGreaterThan(run.Range.Start.Value);
                 registry.Faces.Should().Contain(run.Face);
 
+                if (run.IsMissing)
+                {
+                    // A missing character is one no face has, or on a letter no face has it on. What shows nothing goes with its neighbor.
+                    foreach (var cluster in Clusters(text[run.Range]).Where(cluster => cluster.EnumerateRunes().Any(rune => !AdCodicem.Pdf.Unicode.UnicodeText.IsIgnorable(rune.Value))))
+                    {
+                        registry.Faces.Any(face => IsWholeIn(face, cluster)).Should().BeFalse($"no face has {string.Join(' ', cluster.EnumerateRunes().Select(rune => $"U+{rune.Value:X4}"))}");
+                    }
+
+                    continue;
+                }
+
                 foreach (var rune in text[run.Range].EnumerateRunes())
                 {
-                    // A missing character is one no face has, or on a letter no face has it on.
-                    (run.IsMissing || run.Face.Coverage.Covers(rune.Value) || IsDrawnOtherwise(rune.Value)).Should().BeTrue($"U+{rune.Value:X4} is in the face of its run");
+                    (run.Face.Coverage.Covers(rune.Value) || IsDrawnOtherwise(rune.Value)).Should().BeTrue($"U+{rune.Value:X4} is in the face of its run");
                 }
             }
 
             end.Should().Be(text.Length);
             double.IsFinite(registry.Measure(text, PdfTextStyle.Default)).Should().BeTrue();
         }));
+
+        static IEnumerable<string> Clusters(string text)
+        {
+            for (var clusters = StringInfo.GetTextElementEnumerator(text); clusters.MoveNext();)
+            {
+                yield return clusters.GetTextElement();
+            }
+        }
+
+        // Half a surrogate pair is no character, and no face has it, though it reads as U+FFFD.
+        static bool IsWholeIn(PdfFontFace face, string cluster) =>
+            Encoding.Unicode.GetString(Encoding.Unicode.GetBytes(cluster)) == cluster && cluster.EnumerateRunes().All(rune => face.Coverage.Covers(rune.Value) || AdCodicem.Pdf.Unicode.UnicodeText.IsIgnorable(rune.Value));
 
         static bool IsDrawnOtherwise(int rune) =>
             rune is '\t' or (>= '\n' and <= '\r') or 0x85 or 0x2028 or 0x2029 or 0x0301 || AdCodicem.Pdf.Unicode.UnicodeText.IsIgnorable(rune) || AdCodicem.Pdf.Unicode.UnicodeText.IsWhiteSpace(rune);

@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
 /// M08's acceptance on the document it generates (<see cref="GeneratedSample"/>): two engines that share nothing extract the exact text, its
-/// fonts are embedded and cut down, a character none has shows and is said, and the same calls give the same bytes.
+/// fonts are embedded and cut down, a character none has is said and still extracts, and the same calls give the same bytes.
 /// </summary>
 [Collection(RefereeCollection.Name)]
 public class CorpusTextTests(RefereeContainer referee, RefereeOutput output)
@@ -59,7 +59,7 @@ public class CorpusTextTests(RefereeContainer referee, RefereeOutput output)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task An_uncovered_character_is_visible_and_reported(bool underPdfA)
+    public async Task An_uncovered_character_is_reported_and_extracts(bool underPdfA)
     {
         var options = new PdfGenerationOptions { Target = underPdfA ? ConformanceTarget.PdfA2u : ConformanceTarget.None };
         var (file, report) = GeneratedSample.Generate(options, GeneratedSample.Missing);
