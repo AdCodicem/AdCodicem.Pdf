@@ -21,6 +21,21 @@ internal static class MarkPlaces
         ("bottomRight", "bottom-right", At(PdfMarkAnchor.BottomRight, FromEdge, FromEdge)),
     ];
 
+    /// <summary>Gives the place <paramref name="value"/> of <paramref name="option"/> names.</summary>
+    /// <exception cref="ToolUsageException">It names none.</exception>
+    public static PdfMarkPlace Named(string value, ToolOption option)
+    {
+        foreach (var (_, name, place) in All)
+        {
+            if (name == value)
+            {
+                return place;
+            }
+        }
+
+        throw new ToolUsageException($"Invalid value '{value.Printable()}' of {option.Name}: {string.Join(", ", Array.ConvertAll(All, static place => place.Option))}.");
+    }
+
     private static PdfMarkPlace At(PdfMarkAnchor anchor, double horizontal, double vertical) =>
         new() { Anchor = anchor, HorizontalOffset = horizontal, VerticalOffset = vertical };
 }

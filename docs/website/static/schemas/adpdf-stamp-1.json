@@ -2,18 +2,29 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-stamp-1.json",
   "title": "adpdf stamp --json, version 1",
-  "description": "What 'adpdf stamp IN -o OUT --json' writes: the marks put, and the save. A program ignores a member it does not know.",
+  "description": "What 'adpdf stamp IN -o OUT --json' writes: the marks put, or the one taken out, and the save. A program ignores a member it does not know.",
   "type": "object",
   "required": [
     "$schema",
-    "marks",
-    "marked",
     "pages",
     "mode",
     "version",
     "bytesWritten",
     "report",
     "diagnostics"
+  ],
+  "oneOf": [
+    {
+      "required": [
+        "marks",
+        "marked"
+      ]
+    },
+    {
+      "required": [
+        "removed"
+      ]
+    }
   ],
   "properties": {
     "$schema": {
@@ -54,6 +65,26 @@
       "description": "How many pages at least one mark was put on.",
       "type": "integer",
       "minimum": 0
+    },
+    "removed": {
+      "description": "With --remove, the mark taken out.",
+      "type": "object",
+      "required": [
+        "id",
+        "pages"
+      ],
+      "properties": {
+        "id": {
+          "description": "The name the mark was known by (PdfMark.Id).",
+          "type": "string",
+          "minLength": 1
+        },
+        "pages": {
+          "description": "How many pages had it.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
     },
     "pages": {
       "description": "How many pages the document has.",
