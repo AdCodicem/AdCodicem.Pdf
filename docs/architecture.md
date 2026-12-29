@@ -258,6 +258,11 @@ of section 3.2 is its only output:
   outline, the names, the form's fields and the structure are read once, each part taking what leads to its pages
   (`OutlineIndex`, `DestinationIndex`, `StructureIndex`), what the parts read of the catalog all together under
   `MaxSplitCatalogEntries`.
+- **`PdfImposer`** lays the pages of a document on the sheets of another ([ADR 74](adr/0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md)):
+  `SheetLayout` computes the sheets and where each page lies, which the plan shows; the write is `PageAssemblyWriter`'s, a
+  document of one part whose pages are sheets. `SheetWriter` draws each page as a form XObject (`PageForms`, which keeps a single
+  stream as the file encodes it, joins several, and adds what the content lacks to stand alone), and `PagePlacement` takes its links, and through
+  `DestinationMap` every destination, to where it lies. A page is written before the next is read.
 - **`PageAssemblyWriter`** reserves every number the catalog and the page tree need before a page is copied — the
   catalog, then a fresh `BalancedPageTree` of at most 32 kids a node, then the pages in order —: that reservation is the
   **page map**, source page to target page, so that a reference to a later page needs no second pass, and a reference to

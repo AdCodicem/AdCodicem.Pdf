@@ -770,6 +770,25 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfOperationCode ContentsJoined = Known(PdfOperationCodes.ContentsJoined);
 
+    /// <summary>
+    /// A page laid on a sheet (<see cref="IPdfImposer"/>) had annotations that are no links — form fields, comments, stamps —, or links
+    /// another page has too, that lie outside what the page shows, or whose place could not be read: the sheet does not hold them, nor what they show. One entry a page.
+    /// A link of more than ten thousand areas is held without them, its whole rectangle to click: one entry more a page, which counts such links.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImposedAnnotationsDropped = Known(PdfOperationCodes.ImposedAnnotationsDropped);
+
+    /// <summary>
+    /// The logical structure of a document whose pages were laid on sheets (<see cref="IPdfImposer"/>) was left out: the sheets are
+    /// untagged, and claim PDF/UA no more.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ImposedStructureDropped = Known(PdfOperationCodes.ImposedStructureDropped);
+
+    /// <summary>A booklet (<see cref="PdfBookletLayout"/>) was given blank pages after the last, for its pages to be a multiple of four.</summary>
+    [KnownValue]
+    public static readonly PdfOperationCode BookletPadded = Known(PdfOperationCodes.BookletPadded);
+
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>
     /// <returns>Success, or an invalid-format failure.</returns>

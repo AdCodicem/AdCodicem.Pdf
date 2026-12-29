@@ -239,7 +239,7 @@ internal static class PageAssemblyWriter
             {
                 if (part.Document is not null)
                 {
-                    Check(part.Document, part.Pages, "indexes");
+                    Check(part.Document, part.Pages, "indexes", imposed: settings?.Sheets is not null);
                 }
             }
 
@@ -366,8 +366,11 @@ internal static class PageAssemblyWriter
         }
     }
 
-    /// <summary>Refuses pages that name a page <paramref name="document"/> does not have, or one page twice.</summary>
-    internal static void Check(PdfDocument document, int[] pages, string parameter)
+    /// <summary>
+    /// Refuses pages that name a page <paramref name="document"/> does not have, or one page twice; <paramref name="imposed"/>, a page
+    /// object the tree lists twice is drawn twice.
+    /// </summary>
+    internal static void Check(PdfDocument document, int[] pages, string parameter, bool imposed = false)
     {
         var list = document.Pages.Listed();
         var seen = new HashSet<int>(SeededComparer.Instance);
@@ -386,7 +389,7 @@ internal static class PageAssemblyWriter
             }
 
             // A tree that lists one page object twice gives it two indexes: copied once each, the two would share content.
-            if (list[index].Id is { Number: > 0 } id && !objects.Add(id))
+            if (!imposed && list[index].Id is { Number: > 0 } id && !objects.Add(id))
             {
                 throw new ArgumentException(
                     string.Create(CultureInfo.InvariantCulture, $"Page {index} is a page object the tree lists twice, named already under another index: copied twice from one part, it would share its content with itself. Name the document in two parts instead."),
@@ -769,8 +772,9 @@ internal static class PageAssemblyWriter
                 crossReferenceStream: plan.Stream,
                 objectStreams: plan.ObjectStreams);
             catalogId = writer.Reserve();
-            tree = BalancedPageTree.Reserve(writer, total, places);
-            built = new CatalogOutput(writer, plan.ObjectStreams, tree, entries, settings, number) { Layout = layout, Interleaved = places.Length > 0, Diagnostics = diagnostics };
+            tree = BalancedPageTree.Reserve(writer, settings.Sheets?.Sheets.Count ?? total, places);
+            IOutputPages written = settings.Sheets is { } sheets ? new SheetPages(tree, sheets) : tree;
+            built = new CatalogOutput(writer, plan.ObjectStreams, written, entries, settings, number) { Layout = layout, Interleaved = places.Length > 0, Diagnostics = diagnostics };
             built.Catalog.Set(PdfName.Type, PdfName.Catalog);
             built.Catalog.Set(PdfName.Pages, PdfObjectCopier.Own(tree.Root));
             catalog = new CatalogAssembly(built, merges);
@@ -848,7 +852,7 @@ internal static class PageAssemblyWriter
 
                         if (id.Number > 0)
                         {
-                            _ = map.TryAdd(id, tree.Page(written + i));
+                            _ = map.TryAdd(id, built.Tree.Page(written + i));
                         }
                     }
 
@@ -880,6 +884,29 @@ internal static class PageAssemblyWriter
 
                     await copier.Settle(buffer, async, cancellationToken).ConfigureAwait(false);
 
+                    if (built.Settings.Sheets is { } sheets)
+                    {
+                        var laid = new SheetWriter(copier, document.Reader.Guard, entries, sheets);
+
+                        for (var s = 0; s < sheets.Sheets.Count; s++)
+                        {
+                            foreach (var cell in sheets.Sheets[s].Cells)
+                            {
+                                if (cell is PdfImposedPage placed)
+                                {
+                                    progress.Advance(written++);
+                                    laid.Lay(placed, document.Pages[placed.Page], buffer);
+                                    await copier.Settle(buffer, async, cancellationToken).ConfigureAwait(false);
+                                }
+                            }
+
+                            laid.Finish(sheets.Sheets[s].Size, tree.PageAt(s), tree.ParentOf(s), buffer);
+                            await copier.Settle(buffer, async, cancellationToken).ConfigureAwait(false);
+                        }
+
+                        pages = [];
+                    }
+
                     foreach (var source in pages)
                     {
                         progress.Advance(written);
@@ -907,7 +934,7 @@ internal static class PageAssemblyWriter
                         await copier.Settle(buffer, async, cancellationToken).ConfigureAwait(false);
                     }
 
-                    await signatures.Finish(document, p, several ? p : null, tree.Position(firstPage), built, buffer, attachments, async, cancellationToken).ConfigureAwait(false);
+                    await signatures.Finish(document, p, several ? p : null, built.Tree.Position(firstPage), built, buffer, attachments, async, cancellationToken).ConfigureAwait(false);
                     // The merges write a part's catalog — its structure most, an element a step — between flushes, so that a writer
                     // that is deferred holds no more than a piece of it.
                     foreach (var _ in catalog.Collect(part))

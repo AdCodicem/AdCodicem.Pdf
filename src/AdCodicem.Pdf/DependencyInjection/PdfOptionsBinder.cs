@@ -124,6 +124,18 @@ internal static class PdfOptionsBinder
     ];
 
     /// <summary>
+    /// The imposer's options configuration sets: the distances, the borders and whether pages turn. The layout, the sheet and the save
+    /// options describe the documents an application makes, which code sets.
+    /// </summary>
+    private static readonly OptionBinding<PdfImpositionOptions>[] ImposerBindings =
+    [
+        new(nameof(PdfImpositionOptions.Margin), static (options, section) => options with { Margin = Number(section) }),
+        new(nameof(PdfImpositionOptions.CellSpacing), static (options, section) => options with { CellSpacing = Number(section) }),
+        new(nameof(PdfImpositionOptions.Borders), static (options, section) => options with { Borders = Boolean(section) }),
+        new(nameof(PdfImpositionOptions.TurnPages), static (options, section) => options with { TurnPages = Boolean(section) }),
+    ];
+
+    /// <summary>
     /// The generator's options configuration sets. What the documents say of themselves and their identifier belong to the documents an
     /// application makes, which code sets.
     /// </summary>
@@ -189,6 +201,13 @@ internal static class PdfOptionsBinder
     /// <returns>The options with the section's values.</returns>
     /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
     public static PdfSplitOptions Bind(IConfiguration configuration, PdfSplitOptions options) => Bind(configuration, options, SplitterBindings);
+
+    /// <summary>Sets imposer options from a configuration section.</summary>
+    /// <param name="configuration">The section whose keys name the options.</param>
+    /// <param name="options">The options so far.</param>
+    /// <returns>The options with the section's values.</returns>
+    /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
+    public static PdfImpositionOptions Bind(IConfiguration configuration, PdfImpositionOptions options) => Bind(configuration, options, ImposerBindings);
 
     /// <summary>Sets generation options from a configuration section.</summary>
     /// <param name="configuration">The section whose keys name the options.</param>
@@ -256,6 +275,9 @@ internal static class PdfOptionsBinder
 
     private static long Int64(IConfigurationSection section) =>
         long.TryParse(Value(section), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : throw Refused(section, LongWholeNumber);
+
+    private static double Number(IConfigurationSection section) =>
+        double.TryParse(Value(section), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : throw Refused(section, "a number, with a period before its decimals");
 
     private static bool Boolean(IConfigurationSection section) =>
         bool.TryParse(Value(section), out var value) ? value : throw Refused(section, "true or false");

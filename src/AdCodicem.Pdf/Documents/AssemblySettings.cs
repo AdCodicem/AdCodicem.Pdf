@@ -125,6 +125,9 @@ internal sealed record AssemblySettings
     /// <summary>Gets what an unpacking asks beside its options; null for any other document made of parts.</summary>
     public UnpackSettings? Unpacking { get; init; }
 
+    /// <summary>Gets the sheets the pages are laid on, where the document written is an imposition of its one part; null for pages copied each as a page.</summary>
+    public ImposedPages? Sheets { get; init; }
+
     /// <summary>
     /// Gets what a signed part <paramref name="index"/> becomes: <see cref="SignedParts"/>, but for a portfolio's own pages,
     /// which are carried unsigned rather than with the portfolio attached whole, its members being in the volume already.

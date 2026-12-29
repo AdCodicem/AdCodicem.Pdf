@@ -45,6 +45,12 @@ internal static class PdfServiceRegistration
         services.TryAddSingleton<IPdfSplitter>(static provider => new PdfSplitter(provider.GetRequiredService<IOptions<PdfSplitOptions>>().Value));
     }
 
+    public static void AddImposer(IServiceCollection services)
+    {
+        AddFactory(services, PdfImpositionOptions.Default, static (validation, name, options) => validation.Validate(name, options));
+        services.TryAddSingleton<IPdfImposer>(static provider => new PdfImposer(provider.GetRequiredService<IOptions<PdfImpositionOptions>>().Value));
+    }
+
     public static void AddUnpacker(IServiceCollection services)
     {
         AddFactory(services, PdfUnpackOptions.Default, static (validation, name, options) => validation.Validate(name, options));

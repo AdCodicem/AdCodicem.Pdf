@@ -29,6 +29,7 @@ public sealed class OptionsCallbackTests
         new PdfRepairer(repairer => repairer.Rebuild()).Options.Should().Be(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
         new PdfAssembler(assembler => assembler.BaseOn(1)).Options.Should().Be(new PdfAssemblyOptions { BasePart = 1 });
         new PdfSplitter(splitter => splitter.SplitByLabels()).Options.Should().Be(new PdfSplitOptions { Strategy = PdfSplitStrategy.ByLabels() });
+        new PdfImposer(imposer => imposer.AsBooklet()).Options.Should().Be(new PdfImpositionOptions { Layout = PdfImpositionLayout.Booklet });
         new PdfGenerator(generator => generator.WritePdf20()).Options.Should().Be(new PdfGenerationOptions { Version = PdfOutputVersion.Pdf20 });
         new PdfFontRegistry(fonts => fonts.EmbedRestrictedFonts()).Options.Should().Be(new PdfFontRegistryOptions { EmbedRestrictedFonts = true });
         FluentActions.Invoking(() => new PdfAssembler(assembler => assembler.CarryXmp(new byte[] { 1 }))).Should().Throw<ArgumentException>();
@@ -47,6 +48,8 @@ public sealed class OptionsCallbackTests
         new PdfFontRegistry(null).Options.Should().BeSameAs(PdfFontRegistryOptions.Default);
         new PdfFontRegistry(new() { EmbedRestrictedFonts = true }).Options.EmbedRestrictedFonts.Should().BeTrue();
         new PdfSplitter(null).Options.Should().BeSameAs(PdfSplitOptions.Default);
+        new PdfImposer(null).Options.Should().BeSameAs(PdfImpositionOptions.Default);
+        new PdfImposer(new() { Margin = 3 }).Options.Margin.Should().Be(3);
         new PdfSplitter(new() { FileNames = "{title}" }).Options.FileNames.Should().Be("{title}");
         PdfAssemblyPart.FromFile("a.pdf", null).Options.Should().BeSameAs(PdfAssemblyPartOptions.Default);
         PdfAssemblyPart.FromStream(() => Stream.Null, null).Options.Should().BeSameAs(PdfAssemblyPartOptions.Default);
@@ -230,6 +233,7 @@ public sealed class OptionsCallbackTests
         Refuses(() => _ = new PdfRepairer((Action<PdfRepairOptionsBuilder>)null!), "configure");
         Refuses(() => _ = new PdfAssembler((Action<PdfAssemblyOptionsBuilder>)null!), "configure");
         Refuses(() => _ = new PdfSplitter((Action<PdfSplitOptionsBuilder>)null!), "configure");
+        Refuses(() => _ = new PdfImposer((Action<PdfImpositionOptionsBuilder>)null!), "configure");
         Refuses(() => _ = new PdfGenerator((Action<PdfGenerationOptionsBuilder>)null!), "configure");
         Refuses(() => _ = new PdfFontRegistry((Action<PdfFontRegistryOptionsBuilder>)null!), "configure");
         Refuses(() => PdfAssemblyPart.FromFile("a.pdf", noPart), "configure");

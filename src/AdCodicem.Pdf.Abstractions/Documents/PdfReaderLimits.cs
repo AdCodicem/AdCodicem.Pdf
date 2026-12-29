@@ -526,6 +526,11 @@ public sealed record PdfReaderLimits
     /// The write has a bound of its own, twice this one. A document of tens of thousands of pages may need it raised.
     /// </para>
     /// <para>
+    /// An imposition (<see cref="IPdfImposer"/>) weighs against it, besides, the content pages share, each time it is read again, and what any content decodes to past 64 times its
+    /// length: past it, the write throws
+    /// <see cref="Diagnostics.PdfLimitExceededException"/>, whether limits throw or not, rather than leave a page out.
+    /// </para>
+    /// <para>
     /// <c>adpdf fonts</c> weighs what it decodes of the embedded font programs against it: once it is spent, the programs left are not read.
     /// </para>
     /// </remarks>

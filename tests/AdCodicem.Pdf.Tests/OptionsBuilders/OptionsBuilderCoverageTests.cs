@@ -26,6 +26,11 @@ public class OptionsBuilderCoverageTests
         typeof(PdfPortfolioText),
         typeof(PdfPortfolioNumber),
         typeof(PdfPortfolioDate),
+
+        // What an imposition's plan says of a sheet, which no caller sets.
+        typeof(PdfImposedCell),
+        typeof(PdfImposedPage),
+        typeof(PdfBlankCell),
     ];
 
     public static TheoryData<Type> OptionsRecords() =>

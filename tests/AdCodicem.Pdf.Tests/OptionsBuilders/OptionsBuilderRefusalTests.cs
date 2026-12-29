@@ -30,6 +30,17 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentException>(() => PdfAssemblyPartOptions.CreateBuilder().KnownAs("a.pdf", " "), "Names");
         Refuses<ArgumentNullException>(() => PdfAssemblyOptions.CreateBuilder().LabelPages(null!), "labels");
         Refuses<ArgumentException>(() => PdfAssemblyOptions.CreateBuilder().CarryXmp(default), "packet");
+        Refuses<ArgumentOutOfRangeException>(() => PdfImpositionOptions.CreateBuilder().AsGrid(0, 1), "columns");
+        Refuses<ArgumentOutOfRangeException>(() => PdfImpositionOptions.CreateBuilder().AsGrid(1, 101), "rows");
+        Refuses<ArgumentOutOfRangeException>(() => PdfImpositionOptions.CreateBuilder().AsGridReadDown(101, 1), "columns");
+        Refuses<ArgumentOutOfRangeException>(() => PdfImpositionLayout.Grid(1, 1, (PdfGridOrder)2), "order");
+        Refuses<ArgumentNullException>(() => PdfImpositionOptions.CreateBuilder().OnSheets(null!), "size");
+        Refuses<ArgumentOutOfRangeException>(() => PdfImpositionOptions.CreateBuilder().KeepMargins(-0.1), "Margin");
+        Refuses<ArgumentOutOfRangeException>(() => PdfImpositionOptions.CreateBuilder().KeepMargins(double.NaN), "Margin");
+        Refuses<ArgumentOutOfRangeException>(() => PdfImpositionOptions.CreateBuilder().SpaceCells(14_401), "CellSpacing");
+        Refuses<ArgumentException>(() => PdfImpositionOptions.CreateBuilder().SaveWith(save => save.WriteIncrementally()), "SaveOptions");
+        Refuses<ArgumentNullException>(() => _ = new PdfImpositionOptions { Layout = null! }, "Layout");
+        Refuses<ArgumentNullException>(() => _ = new PdfImpositionOptions { Sheet = null! }, "Sheet");
         Refuses<ArgumentException>(() => PdfSplitOptions.CreateBuilder().SplitByRanges(ReadOnlySpan<string>.Empty), "selections");
         Refuses<ArgumentException>(() => PdfSplitOptions.CreateBuilder().SplitByRanges(ReadOnlySpan<PdfPageSelection>.Empty), "selections");
         Refuses<ArgumentNullException>(() => PdfSplitOptions.CreateBuilder().SplitByRanges("1", null!), "selections");

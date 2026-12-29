@@ -47,7 +47,8 @@ internal sealed class ViewerPreferencesMerge : CatalogMerge
 
                 foreach (var (key, entry) in preferences)
                 {
-                    if (given?.ContainsKey(key) == true)
+                    // Which edge the paper turns on was chosen for the pages, not for the sheets that hold them.
+                    if (given?.ContainsKey(key) == true || (settings.Sheets is not null && key == ViewerPreferencesEntries.DuplexKey))
                     {
                         continue;
                     }
@@ -155,7 +156,8 @@ internal sealed class ViewerPreferencesMerge : CatalogMerge
 
         foreach (var page in written)
         {
-            if (runs.Count > 0 && runs[^1].Last + 1 == page)
+            // Two pages an imposition lays on one sheet have the same place.
+            if (runs.Count > 0 && runs[^1].Last + 1 >= page)
             {
                 runs[^1] = (runs[^1].First, page);
             }
