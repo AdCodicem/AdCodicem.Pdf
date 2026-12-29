@@ -6,7 +6,10 @@ namespace AdCodicem.Pdf.Fonts;
 /// </summary>
 internal enum DocumentFontType
 {
-    /// <summary>A font whose <c>/Subtype</c> names no kind of font, or whose program is not one its kind draws with.</summary>
+    /// <summary>
+    /// A font whose <c>/Subtype</c> names no kind of font, or whose program is not one its kind draws with; a composite font not embedded
+    /// whose CIDFont the file does not have, or not of either kind.
+    /// </summary>
     Unknown,
 
     /// <summary>A Type 1 font, multiple master included, or one not embedded.</summary>

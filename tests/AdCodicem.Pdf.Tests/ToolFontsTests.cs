@@ -6,6 +6,7 @@ using AdCodicem.Pdf.Cli;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Tests.Fonts;
 
 namespace AdCodicem.Pdf.Tests;
@@ -75,8 +76,10 @@ public class ToolFontsTests
     [Theory]
     [InlineData("/Subtype /Type0 /DescendantFonts [<< /Subtype /CIDFontType0 >>]", "CID Type 0")]
     [InlineData("/Subtype /Type0 /DescendantFonts [<< /Subtype /CIDFontType2 >>]", "CID TrueType")]
-    [InlineData("/Subtype /Type0 /DescendantFonts []", "CID Type 0")]
-    [InlineData("/Subtype /Type0 /DescendantFonts [7]", "CID Type 0")]
+    [InlineData("/Subtype /Type0 /DescendantFonts []", "unknown")]
+    [InlineData("/Subtype /Type0 /DescendantFonts [7]", "unknown")]
+    [InlineData("/Subtype /Type0 /DescendantFonts [99 0 R]", "unknown")]
+    [InlineData("/Subtype /Type0 /DescendantFonts [<< /Subtype /TrueType >>]", "unknown")]
     [InlineData("/Subtype /TrueType /FontDescriptor << /FontFile2 99 0 R >>", "TrueType")]
     [InlineData("/Subtype /Type1 /FontDescriptor << /FontFile (not a stream) >>", "Type 1")]
     [InlineData("/Subtype /Type3 /FontDescriptor 10 0 R", "Type 3")]
@@ -211,6 +214,296 @@ public class ToolFontsTests
         fonts.Select(font => (font.Name, font.Object.Number)).Should().Equal(("First", 3), ("Second", 4));
     }
 
+    /// <remarks>The first is what a hand-made file of the iPRES 2017 set does: its page tree lists the page's resources as a page.</remarks>
+    [Theory]
+    [InlineData("the page's resources listed as a page", "<< /Kids [3 0 R 5 0 R] >>", "/Resources 5 0 R", "<< /Font << /A 9 0 R >> >>")]
+    [InlineData("a font dictionary listed as a page", "<< /Kids [3 0 R 5 0 R] >>", "/Resources << /Font 5 0 R >>", "<< /A 9 0 R >>")]
+    [InlineData("a dictionary of forms listed as a page", "<< /Kids [3 0 R 5 0 R] >>", "/Resources << /XObject 5 0 R >>", "<< /F 6 0 R >>")]
+    [InlineData("one dictionary for the fonts and the forms", "<< /Kids [3 0 R] >>", "/Resources << /Font 5 0 R /XObject 5 0 R >>", "<< /A 10 0 R /F 6 0 R >>")]
+    [InlineData("one dictionary for the forms and the patterns", "<< /Kids [3 0 R] >>", "/Resources << /XObject 5 0 R /Pattern 5 0 R >>", "<< /P 7 0 R /F 6 0 R >>")]
+    [InlineData("resources that are their own forms", "<< /Kids [3 0 R] >>", "/Resources 5 0 R", "<< /XObject 5 0 R /F 6 0 R >>")]
+    [InlineData("annotations that are resources", "<< /Kids [3 0 R] >>", "/Resources 5 0 R /Annots [5 0 R]", "<< /AP << /N 6 0 R >> >>")]
+    [InlineData("an annotation that is its appearance", "<< /Kids [3 0 R] >>", "/Annots [5 0 R]", "<< /AP 5 0 R /N 6 0 R >>")]
+    [InlineData("an appearance that is its states", "<< /Kids [3 0 R] >>", "/Annots [<< /AP 5 0 R >>]", "<< /N 5 0 R /On 6 0 R >>")]
+    [InlineData("annotations listed as a page", "<< /Kids [3 0 R 5 0 R] >>", "/Annots [5 0 R]", "<< /AP << /N 6 0 R >> >>")]
+    [InlineData("an annotation another page has for its annotations", "<< /Kids [3 0 R 4 0 R] >>", "/Annots [5 0 R]", "<< /AP << /N 6 0 R >> >>")]
+    [InlineData("a form another page has for its annotations", "<< /Kids [3 0 R 5 0 R] >>", "/Resources << /XObject << /F 6 0 R >> >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Annots 6 0 R >>")]
+    public void An_object_the_file_names_for_two_things_is_read_as_each(string what, string node, string entries, string shared)
+    {
+        var fonts = Listed(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, node)
+            .WithObject(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] {entries} >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Annots 5 0 R >>")
+            .WithObject(5, shared)
+            .Stream(6, "/Subtype /Form /BBox [0 0 9 9] /Resources << /Font << /B 9 0 R >> >>", "")
+            .Stream(7, "/PatternType 1 /BBox [0 0 9 9] /Resources << /Font << /B 9 0 R /C 10 0 R >> >>", "")
+            .WithObject(9, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
+            .WithObject(10, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"));
+
+        fonts.Select(font => font.Name).Should().Equal(shared.Contains("/P ", StringComparison.Ordinal) || shared.Contains("10 0 R", StringComparison.Ordinal) ? ["Courier", "Helvetica"] : ["Courier"], what);
+    }
+
+    /// <remarks>
+    /// Each object names the next in a Type 3 font it writes in place, as its resources or as their fonts; those of the last case are read as
+    /// each in turn, the last object naming the first again.
+    /// </remarks>
+    [Theory]
+    [InlineData("/Resources 10 0 R", "<< /Font << /T << /Subtype /Type3 /Resources {0} 0 R >> >> >>", "<< /Font << /F << /BaseFont /Last >> >> >>")]
+    [InlineData("/Resources << /Font 10 0 R >>", "<< /T << /Subtype /Type3 /Resources << /Font {0} 0 R >> >> >>", "<< /F << /BaseFont /Last >> >>")]
+    [InlineData("/Resources 10 0 R", "<< /Font << /T << /Subtype /Type3 /Resources {0} 0 R >> >> /T << /Subtype /Type3 /Resources << /Font {0} 0 R >> >> >>", "<< /Font 10 0 R /F << /BaseFont /Last >> >>")]
+    public void Type_3_fonts_written_in_the_resources_of_one_another_are_listed_however_many_they_are(string resources, string link, string last)
+    {
+        const int Many = 20_000;
+        var document = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] {resources} >>")
+            .WithObject(10 + Many, last);
+
+        for (var number = 10; number < 10 + Many; number++)
+        {
+            document.WithObject(number, link.Replace("{0}", (number + 1).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
+        }
+
+        var fonts = Listed(document);
+
+        fonts.Count(font => font.Type == DocumentFontType.Type3).Should().Be(last.Contains("10 0 R", StringComparison.Ordinal) ? 2 * Many : Many);
+        fonts.Count(font => font.Name == "Last").Should().Be(1);
+    }
+
+    /// <remarks>
+    /// Twenty pages come to the same object: were it read again for each, or what it names, a file of a few megabytes would have a page tree of
+    /// thousands walk thousands of entries each. A page between two of them has more entries read than the least cache holds, so that the object,
+    /// asked for again, would be read again where it starts.
+    /// </remarks>
+    [Theory]
+    [InlineData("resources", "/Resources 10 0 R", "<< /Font << /A 20 0 R >> >>")]
+    [InlineData("fonts", "/Resources << /Font 10 0 R >>", "<< /A 20 0 R >>")]
+    [InlineData("forms", "/Resources << /XObject 10 0 R >>", "<< /F 11 0 R >>")]
+    [InlineData("patterns", "/Resources << /Pattern 10 0 R >>", "<< /P 12 0 R >>")]
+    [InlineData("a form", "/Resources << /XObject << /F 10 0 R >> >>", null)]
+    [InlineData("annotations", "/Annots 10 0 R", "[<< /AP << /N 11 0 R >> >>]")]
+    [InlineData("an annotation", "/Annots [10 0 R]", "<< /AP << /N 11 0 R >> >>")]
+    [InlineData("an appearance", "/Annots [<< /AP 10 0 R >>]", "<< /N 11 0 R >>")]
+    [InlineData("states", "/Annots [<< /AP << /N 10 0 R >> >>]", "<< /On 11 0 R >>")]
+    [InlineData("an object under another generation", "/Resources << /Font << /A 20 0 R >> /XObject 10 1 R >>", "<< /F 11 0 R >>")]
+    [InlineData("a font under other generations", "/Resources << /Font << /A 20 0 R /B 10 # R >> >>", "<< >>")]
+    [InlineData("a chain", "/Resources << /Font << /A 20 0 R >> /XObject 10 0 R >>", "11 0 R")]
+    public void An_object_the_pages_share_is_read_once_for_all(string what, string entries, string? shared)
+    {
+        const int Between = 80;
+
+        // Once for the walk of the page tree, which may look at a page's resources, and once here.
+        Reads(20).Should().BeLessThanOrEqualTo(2, what);
+
+        int Reads(int pages)
+        {
+            var document = new TestPdfBuilder()
+                .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                .WithObject(2, $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(100, 2 * pages).Select(number => $"{number} 0 R"))}] >>")
+                .Stream(11, "/Subtype /Form /BBox [0 0 9 9] /Resources << /Font << /A 20 0 R >> >>", "")
+                .Stream(12, "/PatternType 1 /BBox [0 0 9 9] /Resources << /Font << /A 20 0 R >> >>", "")
+                .WithObject(20, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>");
+            _ = shared is null ? document.Stream(10, "/Subtype /Form /BBox [0 0 9 9] /Resources << /Font << /A 20 0 R >> >>", "") : document.WithObject(10, shared);
+
+            for (var page = 0; page < pages; page++)
+            {
+                var others = Enumerable.Range(1_000 + (page * Between), Between).ToList();
+                document.WithObject(100 + (2 * page), $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] {entries.Replace("#", $"{page + 1}", StringComparison.Ordinal)} >>")
+                    .WithObject(101 + (2 * page), $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Resources << /Font << {string.Concat(others.Select(number => $"/O{number} {number} 0 R "))}>> >> >>");
+                others.ForEach(number => document.WithObject(number, "0"));
+            }
+
+            var bytes = document.BuildClassic(rootNumber: 1);
+            var place = Encoding.Latin1.GetString(bytes).IndexOf("\n10 0 obj", StringComparison.Ordinal);
+            using var source = new OffsetCountingSource(bytes);
+            using var opened = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 0 }).Open(source, ownsSource: false);
+            source.Reads.Clear();
+
+            DocumentFonts.List(opened).Select(font => font.Name).Should().Equal(["Courier"], what);
+            source.Reads.Should().ContainKey(place, what);
+            return source.Reads[place];
+        }
+    }
+
+    /// <remarks>Each page leads to object 10 through one of its own: its fonts written in place would be as many times as many as the pages.</remarks>
+    [Theory]
+    [InlineData("/Resources {0} 0 R", "<< /Font << /A << /Subtype /Type1 /BaseFont /Courier >> /B << /Subtype /Type1 /BaseFont /Helvetica >> >> >>")]
+    [InlineData("/Resources << /Font {0} 0 R >>", "<< /A << /Subtype /Type1 /BaseFont /Courier >> /B << /Subtype /Type1 /BaseFont /Helvetica >> >>")]
+    public void Fonts_written_in_what_many_objects_lead_to_are_listed_once_where_they_are(string entries, string shared)
+    {
+        var document = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(100, 30).Select(number => $"{number} 0 R"))}] >>")
+            .WithObject(10, shared);
+
+        for (var page = 0; page < 30; page++)
+        {
+            document.WithObject(100 + page, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] {entries.Replace("{0}", (200 + page).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)} >>")
+                .WithObject(200 + page, page % 2 == 0 ? "10 0 R" : $"{199 + page} 0 R");
+        }
+
+        Listed(document).Select(font => (font.Name, font.Object.Number)).Should().Equal(("Courier", 10), ("Helvetica", 10));
+    }
+
+    /// <remarks>Each annotation leads to one dictionary of states through an object of its own: walked for each, it would be so 400 million times.</remarks>
+    [Fact]
+    public void Appearance_states_many_objects_lead_to_are_walked_once()
+    {
+        const int Many = 20_000;
+        var document = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] >>")
+            .WithObject(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Annots [{string.Concat(Enumerable.Range(100, Many).Select(number => $"<< /AP << /N {number} 0 R >> >>"))}] >>")
+            .WithObject(10, $"<< {string.Concat(Enumerable.Range(0, Many).Select(state => $"/S{state} 11 0 R "))}>>")
+            .Stream(11, "/Subtype /Form /BBox [0 0 9 9] /Resources << /Font << /A 12 0 R >> >>", "")
+            .WithObject(12, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>");
+
+        for (var number = 100; number < 100 + Many; number++)
+        {
+            document.WithObject(number, "10 0 R");
+        }
+
+        var bytes = document.BuildClassic(rootNumber: 1);
+        var before = ThreadCpuTime.Used;
+
+        using (var opened = new PdfReader().Open(bytes))
+        {
+            DocumentFonts.List(opened).Select(font => font.Name).Should().Equal("Courier");
+        }
+
+        (ThreadCpuTime.Used - before).Should().BeLessThan(TimeSpan.FromSeconds(2));
+    }
+
+    /// <remarks>
+    /// Objects 201 to 240 lead one to the next, the last to object 10: from the first nine, the chain is longer than the 32 objects a reference
+    /// is resolved through, and is cut at an object that leads to it still, which another page names.
+    /// </remarks>
+    [Theory]
+    [InlineData("/Resources {0} 0 R", "<< /Font << /A << /Subtype /Type1 /BaseFont /Courier >> /B << /Subtype /Type1 /BaseFont /Helvetica >> >> >>")]
+    [InlineData("/Resources << /Font {0} 0 R >>", "<< /A << /Subtype /Type1 /BaseFont /Courier >> /B << /Subtype /Type1 /BaseFont /Helvetica >> >>")]
+    public void Fonts_at_the_end_of_a_chain_are_listed_where_a_reference_resolves_to_them(string entries, string shared)
+    {
+        int[] cut = [.. Enumerable.Range(201, 9)];
+
+        Named(cut).Should().BeEmpty();
+        Named([210]).Should().Equal(("Courier", 10), ("Helvetica", 10));
+        Named([.. cut, .. Enumerable.Range(232, 9)]).Should().Equal(("Courier", 10), ("Helvetica", 10));
+        Named([.. Enumerable.Range(232, 9), .. cut]).Should().Equal(("Courier", 10), ("Helvetica", 10));
+
+        IEnumerable<(string? Name, int Holder)> Named(int[] numbers)
+        {
+            var document = new TestPdfBuilder()
+                .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                .WithObject(2, $"<< /Type /Pages /Kids [{string.Join(' ', numbers.Select((_, page) => $"{100 + page} 0 R"))}] >>")
+                .WithObject(10, shared);
+
+            for (var page = 0; page < numbers.Length; page++)
+            {
+                document.WithObject(100 + page, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] {entries.Replace("{0}", numbers[page].ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)} >>");
+            }
+
+            for (var number = 201; number <= 240; number++)
+            {
+                document.WithObject(number, number == 240 ? "10 0 R" : $"{number + 1} 0 R");
+            }
+
+            return Listed(document).Select(font => (font.Name, font.Object.Number));
+        }
+    }
+
+    /// <remarks>
+    /// Object 5 carries generation 2. The annotation is not where its row says, which has the reader rebuild its index between the page naming its
+    /// resources and their being read; an object stream, whose object 6 replaces the one before it, then has it let go of the generations it met.
+    /// </remarks>
+    [Fact]
+    public void Resources_of_another_generation_than_0_are_read_after_a_rebuild()
+    {
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Resources 5 2 R /Annots [7 0 R] >>"),
+            [5] = file.Object(5, "<< /Font << /A << /Subtype /Type1 /BaseFont /Courier >> /B 9 0 R >> >>", generation: 2),
+            [6] = file.Object(6, "41"),
+            [8] = file.Object(8, "<< /Type /ObjStm /N 1 /First 4 /Length 7 >>\nstream\n6 0 42 \nendstream"),
+            [9] = file.Object(9, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+        };
+        _ = file.Object(7, "<< /Type /Annot /Subtype /Square /Rect [0 0 1 1] >>");
+        rows[7] = 999_999;
+        file.Table(10, rows, "/Size 10 /Root 1 0 R");
+        using var document = new PdfReader().Open(file.Bytes);
+
+        DocumentFonts.List(document).Select(font => (font.Name, font.Object)).Should().Equal(("Helvetica", new PdfObjectId(9)), ("Courier", new PdfObjectId(5, 2)));
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.ObjectGenerationMismatch);
+    }
+
+    /// <remarks>
+    /// The pages are read from the last: whichever names object 5 under a generation it does not carry, itself or through object 11, leaves it to
+    /// the other. Object 10 leads to it.
+    /// </remarks>
+    [Theory]
+    [InlineData("/Resources {0}", "<< /Font << /A 9 0 R >> >>")]
+    [InlineData("/Resources << /Font {0} >>", "<< /A 9 0 R >>")]
+    [InlineData("/Resources << /XObject {0} >>", "<< /F 6 0 R >>")]
+    [InlineData("/Resources << /Pattern {0} >>", "<< /P 7 0 R >>")]
+    [InlineData("/Annots {0}", "[<< /AP << /N 6 0 R >> >>]")]
+    [InlineData("/Annots [{0}]", "<< /AP << /N 6 0 R >> >>")]
+    [InlineData("/Annots [<< /AP {0} >>]", "<< /N 6 0 R >>")]
+    [InlineData("/Annots [<< /AP << /N {0} >> >>]", "<< /On 6 0 R >>")]
+    public void An_object_is_read_whichever_reference_leads_to_it(string entries, string shared)
+    {
+        foreach (var (first, last) in new[] { ("5 1 R", "5 0 R"), ("5 0 R", "5 1 R"), ("11 0 R", "5 0 R"), ("5 0 R", "11 0 R"), ("10 0 R", "10 0 R"), ("11 0 R", "10 0 R") })
+        {
+            Listed(new TestPdfBuilder()
+                .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+                .WithObject(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] {entries.Replace("{0}", first, StringComparison.Ordinal)} >>")
+                .WithObject(4, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] {entries.Replace("{0}", last, StringComparison.Ordinal)} >>")
+                .WithObject(5, shared)
+                .Stream(6, "/Subtype /Form /BBox [0 0 9 9] /Resources << /Font << /A 9 0 R >> >>", "")
+                .Stream(7, "/PatternType 1 /BBox [0 0 9 9] /Resources << /Font << /A 9 0 R >> >>", "")
+                .WithObject(9, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
+                .WithObject(10, "5 0 R")
+                .WithObject(11, "5 1 R")).Select(font => font.Name).Should().Equal(["Courier"], $"{first} and {last}");
+        }
+    }
+
+    /// <remarks>Objects 5 and 6 write their font in place: read twice, they would give it twice.</remarks>
+    [Theory]
+    [InlineData("a form, and the appearance of an annotation", "/Resources << /XObject << /F 6 0 R >> >> /Annots [<< /AP << /N 6 0 R >> >>]")]
+    [InlineData("a form, and a state of the appearance", "/Resources << /XObject << /F 6 0 R >> >> /Annots [<< /AP << /N << /On 6 0 R >> >> >>]")]
+    [InlineData("an appearance, and a state of another", "/Annots [<< /AP << /N 6 0 R /D << /On 6 0 R >> >> >>]")]
+    [InlineData("a form and a pattern", "/Resources << /XObject << /F 6 0 R >> /Pattern << /P 6 0 R >> >>")]
+    [InlineData("a Type 3 font, and a page", "/Resources << /Font << /F 5 0 R >> >>", " 5 0 R")]
+    public void An_object_that_holds_resources_gives_its_fonts_once_whatever_names_it(string what, string entries, string kid = "")
+    {
+        var fonts = Listed(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, $"<< /Type /Pages /Kids [3 0 R{kid}] >>")
+            .WithObject(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] {entries} >>")
+            .WithObject(5, "<< /Type /Page /Subtype /Type3 /Parent 2 0 R /MediaBox [0 0 9 9] /Resources << /Font << /A << /Type /Font /Subtype /Type1 /BaseFont /Courier >> >> >> >>")
+            .Stream(6, "/Subtype /Form /PatternType 1 /BBox [0 0 9 9] /Resources << /Font << /A << /Type /Font /Subtype /Type1 /BaseFont /Courier >> >> >>", ""));
+
+        fonts.Count(font => font.Name == "Courier").Should().Be(1, what);
+    }
+
+    [Fact]
+    public void Fonts_of_one_key_in_what_is_resources_and_a_font_dictionary_are_told_apart()
+    {
+        var fonts = Listed(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 9 9] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources 5 0 R >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R /Resources << /Font 5 0 R >> >>")
+            .WithObject(5, "<< /A << /Subtype /Type1 /BaseFont /Third >> /B << /Subtype /Type1 /BaseFont /Fourth >> /Font << /A << /Subtype /Type1 /BaseFont /First >> /B << /Subtype /Type1 /BaseFont /Second >> >> >>"));
+
+        fonts.Select(font => (font.Key?.Value, font.Name)).Should().StartWith([("A", "First"), ("B", "Second"), ("A", "Third"), ("B", "Fourth")]);
+    }
+
     [Fact]
     public void Listing_stops_where_it_is_canceled()
     {
@@ -239,7 +532,7 @@ public class ToolFontsTests
 
         var output = ToolRun.Of("fonts", input).Output;
 
-        output.Should().StartWith("NAME" + new string(' ', 44) + "  TYPE              ENCODING" + new string(' ', 40) + "  EMB").And.Contain("\nLa\\u001bto ").And.Contain($"\n{name}  CID Type 0        {name}  no ");
+        output.Should().StartWith("NAME" + new string(' ', 44) + "  TYPE              ENCODING" + new string(' ', 40) + "  EMB").And.Contain("\nLa\\u001bto ").And.Contain($"\n{name}  unknown           {name}  no ");
     }
 
     [Fact]
@@ -338,7 +631,7 @@ public class ToolFontsTests
         var cut = new string('\u001b', 256) + "…";
         var escaped = string.Concat(Enumerable.Repeat("\\u001b", 256)) + "…";
 
-        ToolRun.Of("fonts", input).Output.Should().Contain($"\n{escaped}  CID Type 0        {escaped}  no  no  no   3 0 /{escaped}  -\n");
+        ToolRun.Of("fonts", input).Output.Should().Contain($"\n{escaped}  unknown           {escaped}  no  no  no   3 0 /{escaped}  -\n");
         using var json = JsonDocument.Parse(ToolRun.Of("fonts", input, "--json").Output);
         var font = json.RootElement.GetProperty("fonts")[0];
         font.GetProperty("name").GetString().Should().Be(cut);

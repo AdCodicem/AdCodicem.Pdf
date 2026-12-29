@@ -22,6 +22,7 @@ internal static class DocumentFonts
     private static readonly PdfName MMType1 = PdfName.Get("MMType1");
     private static readonly PdfName Type3 = PdfName.Get("Type3");
     private static readonly PdfName TrueType = PdfName.Get("TrueType");
+    private static readonly PdfName CidFontType0 = PdfName.Get("CIDFontType0");
     private static readonly PdfName CidFontType2 = PdfName.Get("CIDFontType2");
     private static readonly PdfName BaseFont = PdfName.Get("BaseFont");
     private static readonly PdfName FontName = PdfName.Get("FontName");
@@ -102,12 +103,16 @@ internal static class DocumentFonts
             FontProgramFormat.Cff => composite ? DocumentFontType.CidType0C : DocumentFontType.Type1C,
             FontProgramFormat.OpenTypeCff => composite ? DocumentFontType.CidType0COpenType : DocumentFontType.Type1COpenType,
             FontProgramFormat.TrueType => composite ? DocumentFontType.CidTrueType : DocumentFontType.TrueType,
-            _ when composite => described.GetName(PdfName.Subtype) == CidFontType2 ? DocumentFontType.CidTrueType : DocumentFontType.CidType0,
+            _ when composite => TypeOfDescendant(described.GetName(PdfName.Subtype)),
             _ when subtype == TrueType => DocumentFontType.TrueType,
             _ when subtype == Type1 || subtype == MMType1 => DocumentFontType.Type1,
             _ => DocumentFontType.Unknown,
         };
     }
+
+    /// <summary>Says what a composite font is by its CIDFont's subtype: unknown where the file has no CIDFont to say it, cut before it, say.</summary>
+    private static DocumentFontType TypeOfDescendant(PdfName? subtype) =>
+        subtype == CidFontType2 ? DocumentFontType.CidTrueType : subtype == CidFontType0 ? DocumentFontType.CidType0 : DocumentFontType.Unknown;
 
     /// <summary>
     /// Names the encoding a simple font's dictionary gives, in the words of <c>pdffonts</c>: a predefined one without its

@@ -248,6 +248,28 @@ public class FontRuleTests
             .Select(finding => finding.Location.Object!.Value.Number).Should().Equal(20, 21, 22, 23);
     }
 
+    [Theory]
+    [InlineData("5 0 R")]
+    [InlineData("1 0 R")]
+    public void Fonts_are_found_in_what_the_page_tree_lists_as_a_page_too(string kid)
+    {
+        // The page's resources, or the catalog, whose interactive form has resources of its own, are a kid of the page tree's root.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] /DR << /Font << /F 21 0 R >> >> >> >>"),
+            [2] = file.Object(2, $"<< /Type /Pages /Kids [3 0 R {kid}] /Count 2 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources 5 0 R >>"),
+            [5] = file.Object(5, "<< /Font << /F 20 0 R >> >>"),
+            [20] = file.Object(20, "<< /Type /Font /BaseFont /Helvetica >>"),
+            [21] = file.Object(21, "<< /Type /Font /BaseFont /Helvetica >>"),
+        };
+        file.Table(22, rows, "/Size 22 /Root 1 0 R");
+
+        Validate(file.Bytes).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.FontSubtypeInvalid)
+            .Select(finding => finding.Location.Object!.Value.Number).Should().Equal(20, 21);
+    }
+
     [Fact]
     public void A_font_written_in_a_page_s_own_resources_is_found_and_placed_at_its_page()
     {

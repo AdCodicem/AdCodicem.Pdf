@@ -223,7 +223,7 @@ MPONNK+Arial,Bold    TrueType          Builtin   yes yes no   141 0      TrueTyp
 | Column | What it says |
 |---|---|
 | `NAME` | The font's `/BaseFont`, or the `/FontName` of its descriptor for a font without one, as a Type 3 font; `[none]` where neither names it |
-| `TYPE` | What the font is, in the words of `pdffonts`: by the program it embeds where it embeds one, whatever its dictionary says; `CID` before the type of a composite font; `(OT)` after one in an OpenType font |
+| `TYPE` | What the font is, in the words of `pdffonts`: by the program it embeds where it embeds one, whatever its dictionary says; `CID` before the type of a composite font; `(OT)` after one in an OpenType font; `unknown` where neither its program nor its dictionary says a type there is, and for a composite font that embeds a Type 1 program, which none can |
 | `ENCODING` | The encoding the font's dictionary names: a predefined one, such as `WinAnsi` or `MacRoman`; `Custom`, with `/Differences`; `Builtin`, the font's own, where it names none, and where `pdffonts` writes the one it takes itself; for a composite font, its CMap's name |
 | `EMB` | Whether the file holds the glyphs. A font that is not embedded is drawn with a font of the reader's own |
 | `SUB` | Whether the name starts with a subset's tag |
