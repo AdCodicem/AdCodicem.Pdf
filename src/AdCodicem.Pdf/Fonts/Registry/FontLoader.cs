@@ -208,9 +208,12 @@ internal sealed class FontLoader(PdfFontRegistryOptions options, PdfLimitGuard g
         }
     }
 
+    /// <summary>Determines whether a font states that its license forbids embedding it, or its outlines.</summary>
+    internal static bool ForbidsEmbedding(PdfFontFace face) => face.Permissions is { Embedding: PdfFontEmbedding.Restricted } or { AllowsOutlines: false };
+
     private void Register(string name, RegisteredFont font, PdfDiagnostics reports)
     {
-        if (font.Face.Permissions is { Embedding: PdfFontEmbedding.Restricted } or { AllowsOutlines: false })
+        if (ForbidsEmbedding(font.Face))
         {
             if (!options.EmbedRestrictedFonts)
             {
