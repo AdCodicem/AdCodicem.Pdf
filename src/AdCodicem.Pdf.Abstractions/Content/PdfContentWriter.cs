@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.Runtime.CompilerServices;
 using AdCodicem.Pdf.Diagnostics;
@@ -47,7 +48,7 @@ public sealed class PdfContentWriter
     /// <summary>The room an operator with numbers and a name the writer gave is written in: six numbers, the most one takes, and its name.</summary>
     private const int OperationRoom = (6 * (ContentNumber.MaxLength + 1)) + 48;
 
-    /// <summary>The room asked at a time for what may be of any length: a string, an array.</summary>
+    /// <summary>How many bytes of the codes of two bytes are written at a time.</summary>
     private const int PieceRoom = 512;
 
     /// <summary>A literal string's bytes that are written escaped: a parenthesis, a backslash and a carriage return.</summary>
@@ -757,23 +758,23 @@ public sealed class PdfContentWriter
     public PdfContentWriter ShowText(ReadOnlySpan<ushort> codes)
     {
         RequireFont();
-        Text("<"u8);
+        Span<byte> bytes = stackalloc byte[PieceRoom];
+        Text("("u8);
 
         while (!codes.IsEmpty)
         {
-            var room = _output.GetSpan(PieceRoom);
-            var count = Math.Min(codes.Length, PieceRoom / 4);
+            var count = Math.Min(codes.Length, PieceRoom / 2);
 
             for (var i = 0; i < count; i++)
             {
-                _ = Utf8Formatter.TryFormat(codes[i], room[(4 * i)..], out _, new StandardFormat('X', 4));
+                BinaryPrimitives.WriteUInt16BigEndian(bytes[(2 * i)..], codes[i]);
             }
 
-            _output.Advance(4 * count);
+            Escaped(bytes[..(2 * count)]);
             codes = codes[count..];
         }
 
-        return Write("> Tj"u8);
+        return Write(") Tj"u8);
     }
 
     /// <summary>Shows text in the font in force, the position adjusted between its pieces (<c>TJ</c>): kerning, or a line justified.</summary>
@@ -1150,7 +1151,12 @@ public sealed class PdfContentWriter
     private void Literal(ReadOnlySpan<byte> bytes)
     {
         Text("("u8);
+        Escaped(bytes);
+        Text(")"u8);
+    }
 
+    private void Escaped(ReadOnlySpan<byte> bytes)
+    {
         while (bytes.IndexOfAny(LiteralEscaped) is >= 0 and var at)
         {
             Text(bytes[..at]);
@@ -1165,7 +1171,6 @@ public sealed class PdfContentWriter
         }
 
         Text(bytes);
-        Text(")"u8);
     }
 
     /// <summary>Refuses what a content stream cannot hold in an operand: a reference, or a stream.</summary>
