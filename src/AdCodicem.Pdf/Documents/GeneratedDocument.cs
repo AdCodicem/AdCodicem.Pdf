@@ -432,7 +432,10 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
             }
         }
 
-        var catalog = new PdfDictionary(3);
+        var (info, packet) = _options.Information is { } information
+            ? MetadataPlanner.New(information, _options.Version == PdfOutputVersion.Pdf20)
+            : default;
+        var catalog = new PdfDictionary(4);
         catalog.Set(PdfName.Type, PdfName.Catalog);
         catalog.Set(PdfName.Pages, Own(_tree.Finish()));
 
@@ -441,10 +444,17 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
             catalog.Set(PdfName.Lang, PdfString.FromText(language));
         }
 
+        if (packet is not null)
+        {
+            var metadata = _writer.Reserve();
+            _writer.WriteStream(metadata, packet.Dictionary, packet.Data.GetBytes().Span);
+            catalog.Set(PdfName.Metadata, Own(metadata));
+        }
+
         var trailer = new PdfDictionary(2);
         trailer.Set(PdfName.Root, Own(Write(catalog)));
 
-        if (_options.Information is { } information && MetadataPlanner.Info(information) is { Count: > 0 } info)
+        if (info is not null)
         {
             trailer.Set(PdfName.Info, Own(Write(info)));
         }

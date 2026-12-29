@@ -97,6 +97,12 @@ changed an entry in both forms, XMP leads, and says so. A property left out of a
 from `/Info`: a new packet is rarely meant to drop the title. An entry no edit touched is given to the form that lacks it. That keeps an `/Info` edit from breaking a PDF/A claim, whose parts 1 to 3 require
 the two forms to agree.
 
+## Metadata of a generated document
+
+A document `PdfGenerator` writes has what `PdfGenerationOptions.Information` says under the same rules: both forms in 1.7, in step; in
+2.0 the packet, and the two dates alone in `/Info`. Nothing is reported, since nothing is moved. Given no information, a document has
+neither form.
+
 ## In an incremental update
 
 An incremental update, which cannot change the header, raises the version through the catalog's `/Version`. Its metadata

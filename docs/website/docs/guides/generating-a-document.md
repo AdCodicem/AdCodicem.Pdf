@@ -179,6 +179,18 @@ foreach (var diagnostic in report.Diagnostics)
 To refuse such a text instead, build the generator with `RefuseMissingCharacters`: `DrawText` throws, names the characters, and
 leaves the page as it was.
 
+## Say what the document is
+
+`DescribedBy` takes the title, the author, the subject, the keywords and the application the document comes from:
+
+```csharp
+var generator = new PdfGenerator(options => options
+    .DescribedBy(information => information.Titled("Statement").WrittenBy("ACME")));
+```
+
+They are written as XMP metadata, and in PDF 1.7 in the document information dictionary as well:
+[PDF versions](../concepts/pdf-versions.md#metadata-of-a-generated-document) says why.
+
 ## Get the same file twice
 
 Two documents drawn by the same calls under the same options have the same bytes. No date is the clock's: give one with
