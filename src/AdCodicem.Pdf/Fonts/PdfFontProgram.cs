@@ -389,7 +389,7 @@ internal sealed class PdfFontProgram
                 CharstringFault.Subroutine => "calls a subroutine the font lacks, or too many within one another",
                 _ => "composes it of glyphs the font lacks, or that are composed themselves",
             };
-            Warn(PdfDiagnosticCode.FontProgramGlyphMalformed, string.Create(
+            WarnUnlessCut(PdfDiagnosticCode.FontProgramGlyphMalformed, string.Create(
                 CultureInfo.InvariantCulture, $"The charstring of glyph {glyph} of the font {problem}; it is not run further. No other such glyph is reported."));
         }
 
