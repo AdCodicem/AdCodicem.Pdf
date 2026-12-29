@@ -29,7 +29,7 @@
         ],
         "properties": {
           "name": {
-            "description": "The font's /BaseFont, a subset's tag included; absent for a font that has none, as most Type 3 fonts. Past 256 characters it is cut, as encoding and key are, an ellipsis in place of the rest.",
+            "description": "The font's /BaseFont, or the /FontName of its descriptor for a font without one, as a Type 3 font, a subset's tag included; absent where neither names it. Past 256 characters it is cut, as encoding and key are, an ellipsis in place of the rest.",
             "type": "string"
           },
           "type": {
