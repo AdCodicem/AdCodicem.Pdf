@@ -8,9 +8,10 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// The page tree is walked when the collection is first read, and again once the document has changed since: the list
 /// keeps a few bytes a page, and the page itself (<see cref="PdfPage"/>) is read when asked for, what it inherits taken
-/// from the nodes its path from the root went through.
+/// from the nodes its path from the root went through. The operations of <see cref="IPdfPageGeometry"/> change every page;
+/// <see cref="Only"/> gives the same ones for some.
 /// </remarks>
-public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
+public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>, IPdfPageGeometry
 {
     /// <summary>Gets the page at <paramref name="index"/>.</summary>
     /// <param name="index">The page's index.</param>
@@ -46,6 +47,22 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     PdfPageLabels Labels { get; }
+
+    /// <summary>
+    /// Gives the operations that change the boxes, the size and the coordinates of pages for the pages named alone:
+    /// <c>document.Pages.Only(2, 3..5).Crop(PdfCropArea.Margins(20))</c>.
+    /// </summary>
+    /// <remarks>
+    /// The pages are found when this is called, and it is those pages the operations change, wherever an edit moves them; once one
+    /// was removed, they are refused.
+    /// </remarks>
+    /// <param name="pages">The pages, one named twice counted once.</param>
+    /// <returns>The operations.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="pages"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An item names a page the document does not have.</exception>
+    /// <exception cref="ArgumentException">An item names a label no page shows, or a bookmark the outline lacks or that leads to no page.</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    IPdfPageGeometry Only(params PdfPageSelection pages);
 
     /// <summary>
     /// Turns page <paramref name="index"/> by <paramref name="turn"/> clockwise, writing the page's own <c>/Rotate</c>, so

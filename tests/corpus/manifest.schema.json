@@ -782,6 +782,7 @@
               "limit.portfolio",
               "limit.image-pieces",
               "limit.split-catalog",
+              "limit.geometry-copies",
               "limit.resource-search",
               "limit.font-length",
               "limit.charstring-operations",
@@ -1222,6 +1223,12 @@
           "type": "integer",
           "description": "How many entries of the document's catalog the parts of a split may read, all together.",
           "exclusiveMinimum": 100000000,
+          "maximum": 2147483647
+        },
+        "maxGeometryCopies": {
+          "type": "integer",
+          "description": "How many values a change of the pages' geometry may write again of what the document holds once.",
+          "exclusiveMinimum": 10000000,
           "maximum": 2147483647
         },
         "maxResourceSearchMemory": {

@@ -742,6 +742,7 @@ public class PropertyTests
                     && Refused(() => PdfReaderLimits.Default with { MaxPortfolioLength = value })
                     && Refused(() => PdfReaderLimits.Default with { MaxImagePieces = value })
                     && Refused(() => PdfReaderLimits.Default with { MaxSplitCatalogEntries = value })
+                    && Refused(() => PdfReaderLimits.Default with { MaxGeometryCopies = value })
                     && Refused(() => PdfReaderLimits.Default with { MaxResourceSearchMemory = value })
                     && Refused(() => PdfReaderLimits.Default with { MaxFontLength = value })
                     && Refused(() => PdfReaderLimits.Default with { MaxCharstringOperations = value });
@@ -769,6 +770,7 @@ public class PropertyTests
                 MaxPortfolioLength = value,
                 MaxImagePieces = value,
                 MaxSplitCatalogEntries = value,
+                MaxGeometryCopies = value,
                 MaxResourceSearchMemory = value,
                 MaxFontLength = value,
                 MaxCharstringOperations = value,
@@ -783,6 +785,7 @@ public class PropertyTests
                 && limits.MaxPortfolioLength == value
                 && limits.MaxImagePieces == value
                 && limits.MaxSplitCatalogEntries == value
+                && limits.MaxGeometryCopies == value
                 && limits.MaxResourceSearchMemory == value
                 && limits.MaxFontLength == length
                 && limits.MaxCharstringOperations == value

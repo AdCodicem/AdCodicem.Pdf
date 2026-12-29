@@ -220,6 +220,9 @@ public sealed record CorpusReaderLimits
     /// <summary>How many entries of the document's catalog the parts of a split may read, all together.</summary>
     public int? MaxSplitCatalogEntries { get; init; }
 
+    /// <summary>How many values a change of the pages' geometry may write again of what the document holds once.</summary>
+    public int? MaxGeometryCopies { get; init; }
+
     /// <summary>How many bytes of memory a copy of pages may hold to find the resources they use.</summary>
     public int? MaxResourceSearchMemory { get; init; }
 

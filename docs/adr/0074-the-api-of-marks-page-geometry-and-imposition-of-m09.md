@@ -80,6 +80,20 @@ ones, through `IPdfPageGeometry`, for the pages named: no parameter says "every 
 | `SetBoxes(b => …)` | Gives, removes or keeps each box |
 | `MoveOriginToZero()`, `FoldUserUnit()`, `FlattenRotation()` | Write the page without its offset, its user unit or its `/Rotate`, looking the same |
 
+Their values, settled when slices 10 and 11 were written:
+
+| Name | Holds |
+|---|---|
+| `PdfPageBoxChanges` | What `SetBoxes` takes: a `PdfBoxChange` each for `Media`, `Crop`, `Bleed`, `Trim` and `Art` |
+| `PdfBoxChange.Keep`, `Remove`, `Set(box)` | The three changes of a box; `PdfGivenBox.Box` is the box given |
+| `PdfCropRectangle.Box`; `PdfCropMargins.Left`, `Top`, `Right`, `Bottom` | What `PdfCropArea.Rectangle` and `Margins` were given |
+| `PdfPageFitOptions` | What `FitTo` takes: `Margin`, `Scale`, `HorizontalAlignment`, `VerticalAlignment` |
+| `PdfPageFitScale` | `ShrinkOrGrow`, `OnlyShrink`, `FillPage` |
+| `PdfHorizontalAlignment`, `PdfVerticalAlignment` | `Center`, `Left`, `Right`; `Middle`, `Top`, `Bottom` |
+| `PdfPageGeometryExtensions` | `FitTo` and `SetBoxes` with a lambda |
+| `PdfReaderLimits.MaxGeometryCopies`, `CapGeometryCopies` | How many values are written again because pages or annotations that move apart share them: 10,000,000 by default, past which the change is refused (`PdfDiagnosticCode.LimitGeometryCopies`) |
+| `PdfOperationCode.BoxClipped`, `AnnotationNotTransformed`, `AppearanceCopied` | What a change of geometry reports |
+
 **Imposition is a service**, since it makes another document: `IPdfImposer`, implemented by `PdfImposer`, whose
 `Analyze(document)` gives an `IPdfImpositionPlan`, its sheets readable before anything is written, and whose `Write` and
 `WriteAsync` write it.
@@ -129,7 +143,7 @@ The names of the builders:
 | Text of any mark | `StyledAs(style)` or `StyledAs(s => …)`; `Line(text, style)` for one line |
 | Stamper | `RefuseConformanceLoss` / `RemoveBrokenClaims`, `StampAfterSignatures` / `RefuseSignedDocuments`, `ReplaceMarks` / `RefuseReplacement` |
 | Page fit | `KeepMargins`, `ShrinkOrGrow` / `OnlyShrink` / `FillPage`, `AlignCenter` / `AlignLeft` / `AlignRight`, `AlignMiddle` / `AlignTop` / `AlignBottom` |
-| Page boxes | `KeepMedia` / `Media`; `KeepCrop` / `Crop` / `RemoveCrop`, and the same three for `Bleed`, `Trim` and `Art` |
+| Page box changes | `KeepMedia` / `Media`; `KeepCrop` / `Crop` / `RemoveCrop`, and the same three for `Bleed`, `Trim` and `Art` |
 | Imposition | `AsGrid` / `AsGridReadDown` / `AsBooklet`, `OnSheetsFromPages` / `OnSheets`, `KeepMargins`, `SpaceCells`, `WithoutBorders` / `DrawBorders`, `TurnPagesToFit` / `KeepPagesUpright` |
 
 Of verbs that exclude each other, the first is the default. The place is the exception: a stamp starts in the center, an

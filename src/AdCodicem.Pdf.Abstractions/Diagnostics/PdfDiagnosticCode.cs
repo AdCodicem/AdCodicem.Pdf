@@ -860,6 +860,14 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitSplitCatalog = Known(PdfDiagnosticCodes.LimitSplitCatalog);
 
     /// <summary>
+    /// A change of the pages' geometry would write again more values that the document holds once than
+    /// <see cref="Documents.PdfReaderLimits.MaxGeometryCopies"/>: the code of the <see cref="PdfLimitExceededException"/> it throws then,
+    /// whatever the reader's options say. Nothing has changed.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitGeometryCopies = Known(PdfDiagnosticCodes.LimitGeometryCopies);
+
+    /// <summary>
     /// Finding the resources the pages copied use took more memory than
     /// <see cref="Documents.PdfReaderLimits.MaxResourceSearchMemory"/> lets it: the pages left keep every resource they had
     /// (<see cref="Documents.PdfOperationCode.ResourcesKept"/>). Reported once a part, or once a split, and once more as a split by

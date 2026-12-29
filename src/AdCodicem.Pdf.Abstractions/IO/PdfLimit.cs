@@ -66,6 +66,9 @@ internal enum PdfLimit
     /// <summary>How many entries of the document's catalog the parts of a split may read, all together.</summary>
     SplitCatalog,
 
+    /// <summary>How many values the document holds once a change of the pages' geometry may write again.</summary>
+    GeometryCopies,
+
     /// <summary>How many bytes of memory a copy of pages may hold to find the resources they use.</summary>
     ResourceSearch,
 

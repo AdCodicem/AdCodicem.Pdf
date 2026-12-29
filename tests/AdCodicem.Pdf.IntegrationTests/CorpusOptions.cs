@@ -37,6 +37,7 @@ internal static class CorpusOptions
                 MaxPortfolioLength = raised.MaxPortfolioLength ?? limits.MaxPortfolioLength,
                 MaxImagePieces = raised.MaxImagePieces ?? limits.MaxImagePieces,
                 MaxSplitCatalogEntries = raised.MaxSplitCatalogEntries ?? limits.MaxSplitCatalogEntries,
+                MaxGeometryCopies = raised.MaxGeometryCopies ?? limits.MaxGeometryCopies,
                 MaxResourceSearchMemory = raised.MaxResourceSearchMemory ?? limits.MaxResourceSearchMemory,
                 MaxFontLength = raised.MaxFontLength ?? limits.MaxFontLength,
                 MaxCharstringOperations = raised.MaxCharstringOperations ?? limits.MaxCharstringOperations,

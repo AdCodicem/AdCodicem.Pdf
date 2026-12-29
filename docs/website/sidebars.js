@@ -36,6 +36,7 @@ const sidebars = {
         'guides/repairing-a-document',
         'guides/edit-pages',
         'guides/stamps-and-watermarks',
+        'guides/crop-and-fit-pages',
         'guides/outlines',
         'guides/attachments',
         'guides/assemble-documents',

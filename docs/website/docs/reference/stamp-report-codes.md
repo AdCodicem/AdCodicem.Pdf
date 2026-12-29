@@ -1,13 +1,13 @@
 ---
 title: Page content and geometry report codes
-description: The entries a save that puts marks on pages, or an operation that lays pages on sheets, reports, and the code of each.
+description: The entries a save that puts marks on pages, changes their geometry, or an operation that lays pages on sheets, reports, and the code of each.
 ---
 
 # Page content and geometry report codes
 
 An operation that draws a page, or draws marks on one, reports, in a [`PdfOperationReport`](api/AdCodicem.Pdf.Documents.PdfOperationReport.md), what it did
 to the page's content and what it left out. A save that writes the marks of an
-[`IPdfStamper`](api/AdCodicem.Pdf.Documents.IPdfStamper.md) gives it in `PdfSaveResult.Report`, after the entries of the page edits. Each [`PdfOperationEntry`](api/AdCodicem.Pdf.Documents.PdfOperationEntry.md) names the page
+[`IPdfStamper`](api/AdCodicem.Pdf.Documents.IPdfStamper.md) gives it in `PdfSaveResult.Report`, as does one that moves the content of pages whose [geometry changed](../guides/crop-and-fit-pages.md), after the entries of the page edits. Each [`PdfOperationEntry`](api/AdCodicem.Pdf.Documents.PdfOperationEntry.md) names the page
 by its index in the document read. The codes are named values of
 [`PdfOperationCode`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md), whose documentation says each one's meaning.
 
@@ -38,3 +38,16 @@ message names, and stamp it again.
 
 The sheets are a copy of the document's pages, so an imposition also reports the
 [codes of a copy of pages](assembly-report-codes.md#codes-a-copy-of-pages-reports); an entry that names a page names it, here too, by its index in the document read.
+
+## Codes of a change of the pages' geometry
+
+A change of geometry ([`IPdfPageGeometry`](api/AdCodicem.Pdf.Documents.IPdfPageGeometry.md)) reports what it did beyond what was asked. The
+entries come with those of the page edits, in the report of the save.
+
+| Code | Raised when |
+|---|---|
+| `geometry.box-clipped` | A box of the page passed its media box: it was cut to it, or taken away where nothing was left ([`BoxClipped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_BoxClipped)) |
+| `geometry.annotation-not-transformed` | Something on the page keeps coordinates or a size it had: a measure, the views of a 3D annotation, the text of a field a viewer draws again ([`AnnotationNotTransformed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AnnotationNotTransformed)) |
+| `geometry.appearance-copied` | An appearance annotations shared was copied, since they do not turn alike ([`AppearanceCopied`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AppearanceCopied)) |
+
+`geometry.annotation-not-transformed` asks for a look at the page. The others ask nothing of you.
