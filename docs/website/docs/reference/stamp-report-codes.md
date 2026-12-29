@@ -24,14 +24,23 @@ by its index in the document read. The codes are named values of
 | `stamp.content-balanced` | The page's content does not save and restore the graphics state as many times: what was missing was added around it ([`ContentBalanced`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ContentBalanced)) |
 | `stamp.content-closed` | The page's content leaves a text object or a marked-content sequence open: it was closed after it ([`ContentClosed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ContentClosed)) |
 | `stamp.content-unverified` | The page's content could not be read whole, so that what it leaves open is not known for certain ([`ContentUnverified`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ContentUnverified)) |
+| `stamp.drawing-not-tagged` | What a caller drew on a page of a tagged document is an artifact, which assistive technology passes over ([`StampDrawingNotTagged`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StampDrawingNotTagged)) |
 
-A page whose content leaves nothing open has none. [Content on existing pages](../concepts/content-on-existing-pages.md) says
+A page whose content leaves nothing open has none of the first three. [Content on existing pages](../concepts/content-on-existing-pages.md) says
 why the library looks.
 
 The first two say what was done, and ask nothing of you. The third asks for a look at a page marked: a viewer that stops at the
 damage may not show a mark over it. Where the marks matter, put them under the page's content, which every viewer draws first, or
 replace the damaged file. Where `result.Diagnostics` has a `limit.*` code as well, the file may be sound: raise the limit its
 message names, and stamp it again.
+
+## Codes of a page or an image a stamp draws
+
+A save whose marks draw pages of other documents, or images, also reports what bringing them left out, once for each page brought. Their `Part`
+is 1, for a document other than the one stamped, and the index, where there is one, is the page's in that document. They are the first three codes above, for a page whose
+content leaves something open or could not be read whole, `geometry.contents-joined` and `geometry.annotations-dropped` below, the
+[codes of a copy of pages](assembly-report-codes.md#codes-a-copy-of-pages-reports), and the [`image.*` codes](assembly-report-codes.md#codes-an-image-made-a-page-reports) of a page made of an image, but
+`image.scaled-down` and `image.page-size-limited`: an image drawn on a page is as large as its stamp says.
 
 ## Codes of an imposition
 

@@ -31,6 +31,9 @@ internal sealed class PageEditWriter : IDisposable
     private readonly PdfDocument _document;
     private readonly PdfWriter _writer;
     private readonly bool _grouped;
+
+    /// <summary>Whether the document has a logical structure, which knows nothing of what is drawn.</summary>
+    private readonly bool _tagged;
     private readonly PdfDiagnostics _diagnostics;
     private readonly IReadOnlyDictionary<int, PageEdit> _edits;
 
@@ -50,6 +53,8 @@ internal sealed class PageEditWriter : IDisposable
         _document = document;
         _writer = writer;
         _grouped = grouped;
+        _tagged = document.Catalog is { } catalog
+            && (catalog.GetDictionary(PdfName.StructTreeRoot) is not null || catalog.GetDictionary(PdfName.MarkInfo).GetBoolean(PdfName.Get("Marked"), false));
         _diagnostics = diagnostics;
         _edits = document.Changes!.PageEdits;
         _indexes = indexes;
@@ -166,6 +171,12 @@ internal sealed class PageEditWriter : IDisposable
         }
 
         Draw(marks, PdfMarkDepth.Over, page, scope);
+
+        if (_tagged && Array.Exists(marks, static mark => mark is PageEdit.PlacedDrawing))
+        {
+            Add(PdfOperationCode.StampDrawingNotTagged, (PdfPageIndex)index, $"What was drawn on page {index} of this tagged document is an artifact: assistive technology passes over it.");
+        }
+
         written.Add(Stream());
 
         var edited = new PdfDictionary(dictionary.Count + 2) { IsCut = dictionary.IsCut };
@@ -214,33 +225,40 @@ internal sealed class PageEditWriter : IDisposable
     }
 
     /// <summary>Gives the marks in the order they were put on the page.</summary>
-    private static PageEdit.PlacedMark[] InOrder(PageEdit.PlacedMarks last)
+    private static PageEdit.PlacedMarks[] InOrder(PageEdit.PlacedMarks last)
     {
-        var marks = new List<PageEdit.PlacedMark>();
+        var marks = new List<PageEdit.PlacedMarks>();
 
-        while (last is PageEdit.PlacedMark mark)
+        while (true)
         {
-            marks.Add(mark);
-            last = mark.Before;
+            switch (last)
+            {
+                case PageEdit.PlacedMark mark:
+                    marks.Add(mark);
+                    last = mark.Before;
+                    break;
+                case PageEdit.PlacedDrawing drawing:
+                    marks.Add(drawing);
+                    last = drawing.Before;
+                    break;
+                case PageEdit.NoMark:
+                    marks.Reverse();
+                    return [.. marks];
+            }
         }
-
-        marks.Reverse();
-        return [.. marks];
     }
 
-    private void Draw(PageEdit.PlacedMark[] marks, PdfMarkDepth depth, PdfPage page, PdfResourceScope scope)
+    private void Draw(PageEdit.PlacedMarks[] marks, PdfMarkDepth depth, PdfPage page, PdfResourceScope scope)
     {
-        foreach (var (_, mark, fonts) in marks)
+        foreach (var put in marks)
         {
-            if (mark.Depth != depth)
+            switch (put)
             {
-                continue;
-            }
-
-            switch (mark)
-            {
-                case PdfStamp stamp:
-                    _forms.LayoutOf(stamp, FontsOf(fonts)).Draw(page, _fields, new PdfContentWriter(_buffer, scope));
+                case PageEdit.PlacedMark { Mark: PdfStamp stamp } mark when stamp.Depth == depth:
+                    _forms.LayoutOf(stamp, mark.Forms, FontsOf(mark.Fonts)).Draw(page, _fields, new PdfContentWriter(_buffer, scope));
+                    break;
+                case PageEdit.PlacedDrawing drawing when drawing.Depth == depth:
+                    MarkCanvas.Draw(drawing, page, FontsOf(drawing.Fonts), _buffer, scope);
                     break;
             }
         }
@@ -333,20 +351,20 @@ internal sealed class PageEditWriter : IDisposable
 
         if (!found.IsWhole)
         {
-            Add(PdfOperationCode.ContentUnverified, $"The content of page {index} could not be read whole, ends inside a value, or leaves more open than content does: a viewer may draw the marks over it otherwise, or stop before them.");
+            Add(PdfOperationCode.ContentUnverified, index, $"The content of page {index} could not be read whole, ends inside a value, or leaves more open than content does: a viewer may draw the marks over it otherwise, or stop before them.");
         }
 
         if (balance.UnansweredRestores > 0 || balance.OpenSaves > 0)
         {
-            Add(PdfOperationCode.ContentBalanced, $"The content of page {index} restores {balance.UnansweredRestores} graphics states it did not save and leaves {balance.OpenSaves} saved: as many were saved before it and restored after it.");
+            Add(PdfOperationCode.ContentBalanced, index, $"The content of page {index} restores {balance.UnansweredRestores} graphics states it did not save and leaves {balance.OpenSaves} saved: as many were saved before it and restored after it.");
         }
 
         if (balance.EndsInText || balance.OpenMarkedContent > 0)
         {
-            Add(PdfOperationCode.ContentClosed, $"The content of page {index} ends {(balance.EndsInText ? "in a text object" : "out of a text object")}, with {balance.OpenMarkedContent} sequences of marked content open: they were ended after it.");
+            Add(PdfOperationCode.ContentClosed, index, $"The content of page {index} ends {(balance.EndsInText ? "in a text object" : "out of a text object")}, with {balance.OpenMarkedContent} sequences of marked content open: they were ended after it.");
         }
-
-        void Add(PdfOperationCode code, FormattableString message) =>
-            _entries.Add(new PdfOperationEntry(code, message.ToString(CultureInfo.InvariantCulture), index, null));
     }
+
+    private void Add(PdfOperationCode code, PdfPageIndex index, FormattableString message) =>
+        _entries.Add(new PdfOperationEntry(code, message.ToString(CultureInfo.InvariantCulture), index, null));
 }

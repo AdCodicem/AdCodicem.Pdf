@@ -43,6 +43,15 @@ internal sealed class PdfChangeSet
     /// <summary>Those of <see cref="_copied"/> that an edit of the outline added, an item each.</summary>
     private HashSet<int>? _items;
 
+    /// <summary>
+    /// The forms that pages of other documents were brought as (<see cref="PageOverlay"/>), which the marks of pages draw and no object
+    /// names until they are saved: never forgotten; null for none.
+    /// </summary>
+    private HashSet<int>? _forms;
+
+    /// <summary>Gets what the pages brought from other documents have in common; null for none, or once an edit changed an object of theirs.</summary>
+    public PageOverlay.Shared? Overlays { get; private set; }
+
     /// <summary>The numbers an edit gave a value and a later one took it from (<see cref="Emptied"/>); null for none.</summary>
     private HashSet<int>? _emptied;
 
@@ -155,7 +164,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, PageChanges = PageChanges, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), Required = Required, _pageEdits = _pageEdits is null ? null : new(_pageEdits, SeededComparer.Instance) };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, PageChanges = PageChanges, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), Required = Required, _pageEdits = _pageEdits is null ? null : new(_pageEdits, SeededComparer.Instance), _forms = _forms is null ? null : new(_forms, SeededComparer.Instance) };
 
         foreach (var (number, change) in _changes)
         {
@@ -202,6 +211,20 @@ internal sealed class PdfChangeSet
         FirstCopied = FirstCopied == 0 ? number : Math.Min(FirstCopied, number);
     }
 
+    /// <summary>Lets go of what the pages brought share (<see cref="Overlays"/>): the next is brought with copies of its own.</summary>
+    internal void ReleaseOverlays() => Overlays = null;
+
+    /// <summary>Records form <paramref name="form"/>, brought from a page of another document, and what the next page brought shares with it.</summary>
+    internal void Overlay(int? form, PageOverlay.Shared shared)
+    {
+        if (form is { } number)
+        {
+            _ = (_forms ??= new HashSet<int>(SeededComparer.Instance)).Add(number);
+        }
+
+        Overlays = shared;
+    }
+
     /// <summary>Records that an edit of the outline added object <paramref name="number"/>, recorded as copied already.</summary>
     internal void AddedItem(int number) => _ = (_items ??= new HashSet<int>(SeededComparer.Instance)).Add(number);
 
@@ -233,9 +256,10 @@ internal sealed class PdfChangeSet
 
         foreach (var (number, change) in _changes)
         {
-            if (change.Value is { } value && !copied.Contains(number))
+            if (change.Value is { } value && (!copied.Contains(number) || _forms?.Contains(number) == true))
             {
                 pending.Push(value);
+                _ = reached.Add(number);
             }
         }
 
@@ -290,6 +314,12 @@ internal sealed class PdfChangeSet
             Empty(change.Id.Number);
         }
 
+        if (Overlays is not null && _changes.ContainsKey(change.Id.Number) && _copied?.Contains(change.Id.Number) == true)
+        {
+            // It may be one a page was brought with, and is no longer what the page's document holds.
+            ReleaseOverlays();
+        }
+
         _ = _keptActions?.Remove(change.Id.Number);
         _changes[change.Id.Number] = change;
         HighestNumber = Math.Max(HighestNumber, change.Id.Number);
@@ -313,7 +343,7 @@ internal sealed class PdfChangeSet
     }
 
     /// <summary>Puts a mark on the pages whose objects <paramref name="pages"/> numbers, each once, after those put on them before.</summary>
-    internal void Mark(ReadOnlySpan<int> pages, PdfMark mark, PdfFontRegistry fonts)
+    internal void Mark(ReadOnlySpan<int> pages, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks> put)
     {
         Note(PageChanges.Marks);
         _pageEdits ??= new Dictionary<int, PageEdit>(SeededComparer.Instance);
@@ -328,7 +358,7 @@ internal sealed class PdfChangeSet
             if (after is null || !ReferenceEquals(held, before))
             {
                 var edit = held ?? PageEdit.None;
-                (before, after) = (held, edit with { Marks = new PageEdit.PlacedMark(edit.Marks, mark, fonts) });
+                (before, after) = (held, edit with { Marks = put(edit.Marks) });
             }
 
             _pageEdits[page] = after;

@@ -1,9 +1,11 @@
+using System.ComponentModel;
 using AdCodicem.Pdf.Diagnostics;
 
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// Puts marks on the pages of an existing document, around what they show already, which it leaves as it is (ADR 74): a stamp for now.
+/// Puts marks on the pages of an existing document, around what they show already, which it leaves as it is (ADR 74): a stamp, or what the
+/// caller draws.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -29,15 +31,73 @@ public interface IPdfStamper
     /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="stamp"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="document"/> is not one the library's reader opened, or the stamp's pages name a label or a bookmark the
-    /// document lacks.
+    /// document lacks, or it draws a page of <paramref name="document"/> itself, or of a document the library's reader did not open.
     /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">The stamp's pages name one the document does not have.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The stamp's pages name one the document does not have, or it draws one its document does not have.</exception>
     /// <exception cref="InvalidOperationException">
     /// A page is no object of its own, which a repair of the document's page tree makes it (<c>IPdfRepairer</c>); or the
+    /// document is a revision's view, or is being read or saved. Or the document of a page the stamp draws was marked, whether a save wrote the marks
+    /// or not, or is being read; or either was edited meanwhile, from a callback; or that page has layers, and the trailer of <paramref name="document"/> names no catalog to list them; or the page has a size no page has; or the factory of an image gave no stream, or one that does not read and seek.
+    /// </exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet; or that of a page the stamp draws is.</exception>
+    /// <exception cref="PdfImageException">An image the stamp draws is of no format the library takes, or its headers are damaged.</exception>
+    /// <exception cref="PdfLimitExceededException">A page or an image the stamp draws passes a guard, and would be drawn cut.</exception>
+    /// <exception cref="PdfWriteException">A value a page the stamp draws brings nests deeper than the document's <see cref="PdfReaderLimits.MaxNestingDepth"/>.</exception>
+    /// <exception cref="IOException">The file of an image cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The path of an image is a directory, or a file the caller may not read.</exception>
+    /// <exception cref="ObjectDisposedException">The document is closed, or that of a page the stamp draws.</exception>
+    /// <remarks>Where it throws, no page was marked.</remarks>
+    void Stamp(IPdfDocument document, PdfStamp stamp);
+
+    /// <summary>Draws on a page whatever the caller draws, over what it shows already or under it.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The save draws, not this call.</b> <paramref name="draw"/> is kept, and run by each save of the document, as it comes to the page,
+    /// once in each. So what it throws ends the save, and is thrown by it; a second save runs it again, and is as long; and what it
+    /// uses must still be open, and say the same, then. It draws on the canvas and nothing else: the document cannot be changed or saved from it.
+    /// </para>
+    /// <para>
+    /// Coordinates are in points on paper, from the bottom left corner of the visible page as its reader sees it: a page's <c>/Rotate</c>,
+    /// its <c>/UserUnit</c> and the corner its boxes start from are undone. The canvas starts with a graphics state of its own,
+    /// whatever the page set, and draws the forms and the images that are objects of the document. What is drawn past the visible page is not shown.
+    /// </para>
+    /// <para>
+    /// What is drawn is an artifact, which assistive technology passes over: on a tagged document, the save's report says so
+    /// (<see cref="PdfOperationCode.StampDrawingNotTagged"/>).
+    /// </para>
+    /// </remarks>
+    /// <param name="document">The document, opened by the library's own reader.</param>
+    /// <param name="page">The page drawn on.</param>
+    /// <param name="draw">Draws on it, and leaves no graphics state, text object or marked content open; an <c>async</c> lambda does not compile.</param>
+    /// <param name="depth">Whether it is drawn over what the page shows, the default, or under it.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="draw"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="document"/> is not one the library's reader opened.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The document has no such page, or <paramref name="depth"/> is no value of its type.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The page is no object of its own, which a repair of the document's page tree makes it (<c>IPdfRepairer</c>); or the
     /// document is a revision's view, or is being read or saved.
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
     /// <exception cref="ObjectDisposedException">The document is closed.</exception>
-    /// <remarks>Where it throws, no page was marked.</remarks>
-    void Stamp(IPdfDocument document, PdfStamp stamp);
+    /// <example>
+    /// <code>
+    /// stamper.Draw(document, (PdfPageIndex)0, canvas =&gt; canvas.DrawText("Received", 40, 40, PdfTextStyle.Default));
+    /// </code>
+    /// </example>
+    void Draw(IPdfDocument document, PdfPageIndex page, Action<IPdfCanvas> draw, PdfMarkDepth depth = PdfMarkDepth.Over);
+
+    /// <summary>Refuses, as the caller compiles, a drawing that awaits: the page is drawn when the call returns.</summary>
+    /// <remarks>
+    /// Without it an <c>async</c> lambda would be an <see cref="Action{T}"/>, whose drawing past its first <c>await</c> is lost. The compiler
+    /// chooses it too for a lambda that does nothing but throw, which a method says instead.
+    /// </remarks>
+    /// <param name="document">The document.</param>
+    /// <param name="page">The page.</param>
+    /// <param name="draw">The drawing.</param>
+    /// <param name="depth">Whether it is drawn over or under.</param>
+    /// <exception cref="NotSupportedException">Always, where a caller reaches it all the same.</exception>
+    [Obsolete("A page is drawn at once: await the data before the call, then draw.", error: true)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    void Draw(IPdfDocument document, PdfPageIndex page, Func<IPdfCanvas, Task> draw, PdfMarkDepth depth = PdfMarkDepth.Over) =>
+        throw new NotSupportedException("A page is drawn at once: await the data before the call, then draw.");
 }

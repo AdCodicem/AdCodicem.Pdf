@@ -9,21 +9,24 @@ namespace AdCodicem.Pdf.Documents;
 internal sealed class MarkFonts(PdfFontRegistry fonts, PdfWriter writer) : DrawingHost(PdfGenerationOptions.Default, fonts), IDisposable
 {
     private readonly PdfWriter _writer = writer;
+    private bool _failed;
 
     /// <summary>Gets the registry.</summary>
     public PdfFontRegistry Registry { get; } = fonts;
 
     /// <inheritdoc/>
-    /// <remarks>Nothing is drawn but by the save, which ends with its marks.</remarks>
+    /// <remarks>Nothing is drawn but by the save, which ends with its marks; a caller's drawing may go on past a failure it caught.</remarks>
     public override void ThrowIfOver()
     {
+        if (_failed)
+        {
+            throw new InvalidOperationException("A text was left half drawn, a font's file being no longer readable: the save cannot go on.");
+        }
     }
 
     /// <inheritdoc/>
     /// <remarks>What was left half drawn ends the save, which throws.</remarks>
-    public override void Fail()
-    {
-    }
+    public override void Fail() => _failed = true;
 
     /// <summary>Writes the fonts drawn with, and says what they lacked.</summary>
     /// <param name="grouped">Whether the objects that are no stream go in object streams.</param>

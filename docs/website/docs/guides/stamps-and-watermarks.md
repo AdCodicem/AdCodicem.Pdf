@@ -1,12 +1,12 @@
 ---
 title: Stamp pages
-description: Put a stamp or a watermark on the pages of an existing document, in a corner or across them, with a frame, a drawing or the page's number, and read what the save had to close around it.
+description: Put a stamp or a watermark on the pages of an existing document, in a corner or across them, with a frame, the page's number, a page of another document, an image or a drawing of your own, and read what the save had to close around it.
 ---
 
 # Stamp pages
 
 `IPdfStamper` puts marks on the pages of a document you opened, and the next save writes them. A stamp is what you stack in a
-box — lines of text, rules, drawings —, at one place of each page. [Content on existing pages](../concepts/content-on-existing-pages.md) explains what
+box — lines of text, rules, drawings, pages of other documents, images —, at one place of each page. [Content on existing pages](../concepts/content-on-existing-pages.md) explains what
 a mark changes in the file, and what it never touches.
 
 ## Stamp every page
@@ -113,6 +113,60 @@ background, as a scan does, hides it.
 stamper.Stamp(document, PdfStamp.CreateBuilder().Line("DRAFT").Under().Build());
 ```
 
+## Put a letterhead under a letter
+
+`Page` draws a page of another document, as text and lines, at its own size. Under the content, it is a letterhead:
+
+```csharp
+using var letterhead = new PdfReader().Open("letterhead.pdf");
+using var letter = new PdfReader().Open("letter.pdf");
+
+stamper.Stamp(letter, PdfStamp.CreateBuilder().Page(letterhead).Under().Build());
+letter.Save("letter-with-letterhead.pdf");
+```
+
+Keep `letterhead` open until the last save: each reads the page from it. Its links and other annotations stay behind,
+and the save's report counts them.
+
+A stamp larger than its page is scaled down to it: an A4 letterhead fits a US Letter page. Name another page than the first, and
+another size, in points on paper or as large as the page holds, scaled up as well:
+
+```csharp
+stamper.Stamp(letter, PdfStamp.CreateBuilder()
+    .Page(letterhead, (PdfPageIndex)1, PdfStampSize.FitPage)
+    .Under()
+    .Build());
+```
+
+## Stamp an image
+
+`Image` draws an image file, turned as the camera that took it says. At its own size, it follows the resolution its file states:
+
+```csharp
+stamper.Stamp(document, PdfStamp.CreateBuilder()
+    .Image(PdfImageSource.FromFile("logo.png"), PdfStampSize.Wide(90))
+    .Line("Received")
+    .Build());
+```
+
+The image is written once for all the pages and all the stamps that take it from the same `PdfImageSource`.
+
+## Draw something else
+
+`Draw` gives you a canvas on one page. Coordinates are in points on paper, from the bottom left corner of the page as it is
+shown, even where it is shown turned:
+
+```csharp
+stamper.Draw(document, (PdfPageIndex)0, canvas =>
+{
+    canvas.Content.Rectangle(36, 36, 150, 24).Stroke();
+    canvas.DrawText("Paid on 29 December", 42, 44, PdfTextStyle.Default);
+});
+```
+
+The save runs this code, not the call: once in each save, so what it throws ends the save, and what it reads
+must still be open then.
+
 ## Choose the text's style and font
 
 `StyledAs` gives the style of every line, and `Line` takes one of its own,
@@ -149,18 +203,21 @@ A page whose content is damaged may show a mark otherwise than asked, or not at 
 ```csharp
 var result = document.Save("contract-copy.pdf");
 
-foreach (var entry in result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.ContentUnverified))
+foreach (var entry in result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.ContentUnverified && entry.Part is null))
 {
     Console.WriteLine($"Look at page {entry.PageIndex}: {entry.Message}");
 }
 ```
 
+An entry whose `Part` is 1 is about a page or an image a stamp draws, and its index is in that document.
 [Stamp report codes](../reference/stamp-report-codes.md) lists the others. A character none of the fonts has is drawn as a box, and said
 in `result.Diagnostics` under `text.code-point-not-covered`: give the stamper a font that has it.
 
 ## When a document cannot be stamped
 
-- An encrypted document throws `PdfEncryptedException`.
+- An encrypted document throws `PdfEncryptedException`, whether it is the one stamped or one a stamp draws a page of.
+- A stamp cannot draw a page of the document it is put on, nor of one you put marks on, even once saved: save it, and open the
+  file saved.
 - A page tree that writes a page inside its node's array, or lists something that is no page, throws
   `InvalidOperationException`: [repair the document](repairing-a-document.md) first, or leave that page out of the
   stamp's pages.

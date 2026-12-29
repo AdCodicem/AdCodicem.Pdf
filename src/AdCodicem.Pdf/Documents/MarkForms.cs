@@ -18,9 +18,22 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
     /// <summary>By the stamp itself, not by what it holds, which each page would compare: a selection may name thousands of pages.</summary>
     private readonly Dictionary<MarkFonts, Dictionary<PdfStamp, StampLayout>> _stamps = [];
 
+    /// <summary>Those that draw other files, by what one stamping brought, which is one stamp's in one registry's fonts: a stamp put on again may have brought another.</summary>
+    private readonly Dictionary<PageEdit.BroughtForms, StampLayout> _brought = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>Gives a stamp's layout, the form that shows what it says on every page written the first time.</summary>
-    public StampLayout LayoutOf(PdfStamp stamp, MarkFonts fonts)
+    public StampLayout LayoutOf(PdfStamp stamp, PageEdit.BroughtForms brought, MarkFonts fonts)
     {
+        if (brought.Forms.Length > 0)
+        {
+            if (!_brought.TryGetValue(brought, out var drawn))
+            {
+                _brought.Add(brought, drawn = new StampLayout(stamp, brought.Forms, fonts, this));
+            }
+
+            return drawn;
+        }
+
         if (!_stamps.TryGetValue(fonts, out var layouts))
         {
             _stamps.Add(fonts, layouts = new(ReferenceEqualityComparer.Instance));
@@ -28,7 +41,7 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
 
         if (!layouts.TryGetValue(stamp, out var layout))
         {
-            layouts.Add(stamp, layout = new StampLayout(stamp, fonts, this));
+            layouts.Add(stamp, layout = new StampLayout(stamp, [], fonts, this));
         }
 
         return layout;
@@ -56,6 +69,9 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
         try
         {
             drawing.Draw(canvas);
+
+            // A failure the caller caught left a text half drawn.
+            fonts.ThrowIfOver();
         }
         finally
         {

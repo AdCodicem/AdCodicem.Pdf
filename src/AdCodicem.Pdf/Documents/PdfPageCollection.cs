@@ -160,9 +160,9 @@ public sealed class PdfPageCollection : IPdfPageCollection
         Settle();
     }
 
-    /// <summary>Puts <paramref name="mark"/> on the pages <paramref name="pages"/> names, drawn with <paramref name="fonts"/> when the document is saved.</summary>
-    /// <remarks>Everything that refuses it comes before the first page is marked.</remarks>
-    internal void Mark(PdfMark mark, PdfPageSelection pages, PdfFontRegistry fonts)
+    /// <summary>Puts what <paramref name="bring"/> gives on the pages <paramref name="pages"/> names, which gives what is put on a page after what was put on it before.</summary>
+    /// <remarks>Everything that refuses it comes before the first page is marked; <paramref name="bring"/> is called once the pages are known to take it.</remarks>
+    internal void Mark(PdfPageSelection pages, Func<ReadOnlyMemory<int>, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks>> bring)
     {
         _document.ThrowIfDisposed();
 
@@ -200,15 +200,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         // A page the tree lists twice is one object, marked once.
         Array.Sort(numbers);
-        var marked = numbers.AsSpan(0, Distinct(numbers));
-        _document.ThrowIfMarkedAs(mark.Id, marked);
-        _document.Mark(marked, mark, fonts);
-
-        if (mark.Opacity != PdfOpacity.Opaque)
-        {
-            _document.Require(14, "a mark that lets what is behind it show,");
-        }
-
+        var marked = numbers.AsMemory(0, Distinct(numbers));
+        _document.Mark(marked.Span, bring(marked));
         Settle();
 
         static int Distinct(Span<int> sorted)

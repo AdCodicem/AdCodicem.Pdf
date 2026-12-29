@@ -36,8 +36,11 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 internal sealed class OptionalContentMerge : CatalogMerge
 {
-    private static readonly PdfName OCProperties = PdfName.Get("OCProperties");
-    private static readonly PdfName OCGs = PdfName.Get("OCGs");
+    /// <summary>The key of the catalog that lists the layers.</summary>
+    internal static readonly PdfName OCProperties = PdfName.Get("OCProperties");
+
+    /// <summary>The key that lists the groups, each a layer.</summary>
+    internal static readonly PdfName OCGs = PdfName.Get("OCGs");
     private static readonly PdfName D = PdfName.Get("D");
     private static readonly PdfName On = PdfName.Get("ON");
     private static readonly PdfName Off = PdfName.Get("OFF");

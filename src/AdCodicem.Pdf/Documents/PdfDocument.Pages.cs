@@ -15,9 +15,9 @@ public sealed partial class PdfDocument
     internal void Report(PdfOperationEntry entry) => StartEdit().Report(entry);
 
     /// <summary>Records a mark put on the pages whose objects <paramref name="pages"/> numbers, each once.</summary>
-    internal void Mark(ReadOnlySpan<int> pages, PdfMark mark, PdfFontRegistry fonts)
+    internal void Mark(ReadOnlySpan<int> pages, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks> put)
     {
-        StartEdit().Mark(pages, mark, fonts);
+        StartEdit().Mark(pages, put);
         Changed();
     }
 
@@ -47,16 +47,33 @@ public sealed partial class PdfDocument
                 continue;
             }
 
-            for (var marks = edit.Marks; marks is PageEdit.PlacedMark placed; marks = placed.Before)
+            if (Has(edit.Marks, id))
             {
-                if (placed.Mark.Id == id)
-                {
-                    throw new InvalidOperationException(
-                        $"A page the mark goes on was given one known as \"{id.Value}\" already, and one would replace the other in the document saved: name one of the two (KnownAs).");
-                }
+                throw new InvalidOperationException(
+                    $"A page the mark goes on was given one known as \"{id.Value}\" already, and one would replace the other in the document saved: name one of the two (KnownAs).");
             }
 
             checkedLast = edit;
+        }
+
+        static bool Has(PageEdit.PlacedMarks marks, PdfMarkId id)
+        {
+            while (true)
+            {
+                switch (marks)
+                {
+                    case PageEdit.PlacedMark placed when placed.Mark.Id == id:
+                        return true;
+                    case PageEdit.PlacedMark placed:
+                        marks = placed.Before;
+                        break;
+                    case PageEdit.PlacedDrawing drawing:
+                        marks = drawing.Before;
+                        break;
+                    case PageEdit.NoMark:
+                        return false;
+                }
+            }
         }
     }
 

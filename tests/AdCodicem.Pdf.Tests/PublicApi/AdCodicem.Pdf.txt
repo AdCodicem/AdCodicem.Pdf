@@ -165,6 +165,9 @@ namespace AdCodicem.Pdf.Documents
         [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public PdfStamper(AdCodicem.Pdf.Fonts.IPdfFontRegistry? fonts = null, AdCodicem.Pdf.Documents.PdfStampOptions? options = null) { }
         public AdCodicem.Pdf.Documents.PdfStampOptions Options { get; }
+        public void Draw(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfPageIndex page, System.Action<AdCodicem.Pdf.Documents.IPdfCanvas> draw, AdCodicem.Pdf.Documents.PdfMarkDepth depth = 0) { }
+        [System.Obsolete("A page is drawn at once: await the data before the call, then draw.", true)]
+        public void Draw(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfPageIndex page, System.Func<AdCodicem.Pdf.Documents.IPdfCanvas, System.Threading.Tasks.Task> draw, AdCodicem.Pdf.Documents.PdfMarkDepth depth = 0) { }
         public void Stamp(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfStamp stamp) { }
     }
     public sealed class PdfUnpacker : AdCodicem.Pdf.Documents.IPdfUnpacker

@@ -4,7 +4,7 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>A drawing of the caller's own in a stamp: written once in the document, whatever the pages that show it.</summary>
 /// <remarks>
-/// It is drawn by each save, not when the stamp is put on a document, and once for each stamp that holds it. What it throws ends the save. A document saved
+/// It is drawn by each save, not when the stamp is put on a document, and once at most for each time a stamp that holds it was put on. What it throws ends the save. A document saved
 /// twice has the same bytes where it draws the same.
 /// </remarks>
 public sealed record PdfStampDrawing : PdfStampElement

@@ -101,7 +101,7 @@ public sealed partial class PdfDocument
         {
             if (inserted.Source.FilePath is { } read && NamesSameFile(read, target))
             {
-                throw new ArgumentException("The path names the file of a document whose pages were inserted into this one, which the save reads their content from: save to another file.", nameof(path));
+                throw new ArgumentException("The path names the file of a document whose pages were inserted into this one, or drawn on it, which the save reads their content from: save to another file.", nameof(path));
             }
         }
 

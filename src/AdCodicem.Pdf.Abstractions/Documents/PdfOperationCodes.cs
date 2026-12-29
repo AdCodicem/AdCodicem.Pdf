@@ -92,6 +92,7 @@ internal static class PdfOperationCodes
     internal const string ContentClosed = "stamp.content-closed";
     internal const string ContentUnverified = "stamp.content-unverified";
     internal const string StampFieldEmpty = "stamp.field-empty";
+    internal const string StampDrawingNotTagged = "stamp.drawing-not-tagged";
     internal const string ContentsJoined = "geometry.contents-joined";
     internal const string ImposedAnnotationsDropped = "geometry.annotations-dropped";
     internal const string ImposedStructureDropped = "geometry.structure-dropped";

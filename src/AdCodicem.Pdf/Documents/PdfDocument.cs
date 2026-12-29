@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -437,6 +438,9 @@ public sealed partial class PdfDocument : IPdfDocument
         Record(changes, new PdfChange(id, added ? PdfChangeKind.Added : PdfChangeKind.Changed, value));
     }
 
+    /// <summary>Records the last form brought from a page of another document, null for a page that draws nothing, and what those brought share.</summary>
+    internal void KeepOverlay(PdfFormReference? form, PageOverlay.Shared shared) => StartEdit().Overlay(form?.Reference.Id.Number, shared);
+
     /// <summary>Records that what an edit copied in needs <paramref name="version"/>, for <paramref name="cause"/>: the save raises to it.</summary>
     internal void Require(int version, string cause) => StartEdit().Require(version, cause);
 
@@ -545,7 +549,7 @@ public sealed partial class PdfDocument : IPdfDocument
             {
                 throw new ObjectDisposedException(
                     nameof(PdfDocument),
-                    "A document whose pages were inserted into this one was disposed: the save reads their content from it. Keep it open until this document is saved.");
+                    "A document whose pages were inserted into this one, or drawn on it, was disposed: the save reads their content from it. Keep it open until this document is saved.");
             }
         }
     }

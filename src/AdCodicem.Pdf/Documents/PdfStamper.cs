@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Fonts;
 
 namespace AdCodicem.Pdf.Documents;
@@ -54,6 +56,42 @@ public sealed class PdfStamper : IPdfStamper
     {
         var marked = PdfDocument.Of(document);
         ArgumentNullException.ThrowIfNull(stamp);
-        marked.Pages.Mark(stamp, stamp.Pages, _fonts.Value);
+        StampForms.Check(marked, stamp);
+        var fonts = _fonts.Value;
+        marked.Pages.Mark(stamp.Pages, pages =>
+        {
+            // Before anything is brought: a stamp refused leaves nothing in the document.
+            marked.ThrowIfMarkedAs(stamp.Id, pages.Span);
+            var forms = StampForms.Bring(marked, stamp);
+
+            if (stamp.Opacity != PdfOpacity.Opaque)
+            {
+                marked.Require(14, "a mark that lets what is behind it show,");
+            }
+
+            return before => new PageEdit.PlacedMark(before, stamp, forms, fonts);
+        });
     }
+
+    /// <inheritdoc/>
+    public void Draw(IPdfDocument document, PdfPageIndex page, Action<IPdfCanvas> draw, PdfMarkDepth depth = PdfMarkDepth.Over)
+    {
+        var marked = PdfDocument.Of(document);
+        ArgumentNullException.ThrowIfNull(draw);
+
+        if (!Enum.IsDefined(depth))
+        {
+            throw new ArgumentOutOfRangeException(nameof(depth), depth, "The value is not a depth.");
+        }
+
+        var fonts = _fonts.Value;
+        marked.Pages.Mark([page.Value], _ => before => new PageEdit.PlacedDrawing(before, draw, depth, fonts));
+    }
+
+    /// <inheritdoc/>
+    // Here as well as on the interface: a caller that holds the class would otherwise compile an async lambda as an Action.
+    [Obsolete("A page is drawn at once: await the data before the call, then draw.", error: true)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void Draw(IPdfDocument document, PdfPageIndex page, Func<IPdfCanvas, Task> draw, PdfMarkDepth depth = PdfMarkDepth.Over) =>
+        throw new NotSupportedException("A page is drawn at once: await the data before the call, then draw.");
 }

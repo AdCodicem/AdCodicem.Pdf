@@ -104,6 +104,7 @@ internal sealed class TiffContainer
     /// <param name="budget">What its pieces are counted against.</param>
     /// <param name="options">Whether the metadata a JPEG strip can hold is left out of its data, and whether that can be written otherwise.</param>
     /// <param name="check">Whether samples the save decodes are decoded once here, so that those the data lacks are reported.</param>
+    /// <param name="firstAlone">Whether the first frame that is a page ends the walk: the others are not looked at.</param>
     /// <param name="findings">Where what the pages take otherwise than the file says goes.</param>
     /// <param name="cost">Takes what reading the file costs, a file refused included.</param>
     /// <param name="cancellationToken">Cancels that decoding.</param>
@@ -112,7 +113,7 @@ internal sealed class TiffContainer
     /// <exception cref="PdfLimitExceededException">The frames take more pieces than the guard.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public static IReadOnlyList<ImageFrame> Read(
-        PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, PdfImagePageOptions options, bool check, List<ImageFinding> findings, ImageCost cost, CancellationToken cancellationToken)
+        PdfFileSource file, ImageCursor cursor, ImagePieceBudget budget, PdfImagePageOptions options, bool check, bool firstAlone, List<ImageFinding> findings, ImageCost cost, CancellationToken cancellationToken)
     {
         Span<byte> start = stackalloc byte[4];
         cursor.Position = 0;
@@ -125,12 +126,12 @@ internal sealed class TiffContainer
         }
 
         var container = new TiffContainer(file, cursor, budget, options, check, little, findings, cost, cancellationToken);
-        container.Walk();
+        container.Walk(firstAlone);
         return container._frames;
     }
 
-    /// <summary>Walks the chain of directories, each seen once, and makes a frame of each that is a page.</summary>
-    private void Walk()
+    /// <summary>Walks the chain of directories, each seen once, and makes a frame of each that is a page, or of the first alone.</summary>
+    private void Walk(bool firstAlone)
     {
         Span<byte> bytes = stackalloc byte[4];
         _cursor.Position = 4;
@@ -149,7 +150,7 @@ internal sealed class TiffContainer
         _first = next;
         string? cut = null;
 
-        while (next != 0)
+        while (next != 0 && !(firstAlone && _frames.Count > 0))
         {
             if (!seen.Add(unchecked((int)next)))
             {
@@ -223,7 +224,7 @@ internal sealed class TiffContainer
             skipped--;
         }
 
-        if (skipped > 0)
+        if (skipped > 0 && !firstAlone)
         {
             _findings.Add(ImageFinding.OfFile(
                 PdfOperationCode.ImageFramesSkipped,

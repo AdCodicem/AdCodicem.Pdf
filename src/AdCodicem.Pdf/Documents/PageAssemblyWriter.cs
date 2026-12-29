@@ -572,7 +572,7 @@ internal static class PageAssemblyWriter
     }
 
     /// <summary>Gives the pages of <paramref name="document"/>, and its page tree's nodes and catalog.</summary>
-    private static (HashSet<PdfObjectId> All, HashSet<PdfObjectId> Structural) Sets(PdfDocument document, PageList list)
+    internal static (HashSet<PdfObjectId> All, HashSet<PdfObjectId> Structural) Sets(PdfDocument document, PageList list)
     {
         var all = new HashSet<PdfObjectId>();
         var structural = new HashSet<PdfObjectId>();

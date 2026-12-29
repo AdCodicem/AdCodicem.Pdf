@@ -32,12 +32,16 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
     /// file opened again, whose findings are known.
     /// </param>
     /// <param name="cost">Takes what the opening costs; null where nothing counts it.</param>
+    /// <param name="isDrawn">
+    /// Whether the page is made to be drawn on another: of a file of several images the first alone is looked at, and the page is as large
+    /// as the image, however small or large that is.
+    /// </param>
     /// <returns>The document, to dispose of.</returns>
     /// <exception cref="PdfImageException">The file cannot become a page.</exception>
     /// <exception cref="PdfLimitExceededException">The image takes more pieces of its file than the guard lets it, or samples made anew pass what a stream may decode to.</exception>
     /// <exception cref="InvalidOperationException">The factory gave no stream, or one that does not read and seek.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
-    public static ImageDocument Open(PdfImageSource source, PdfImagePageOptions options, PdfReaderLimits limits, CancellationToken cancellationToken, bool check = true, ImageCost? cost = null)
+    public static ImageDocument Open(PdfImageSource source, PdfImagePageOptions options, PdfReaderLimits limits, CancellationToken cancellationToken, bool check = true, ImageCost? cost = null, bool isDrawn = false)
     {
         cost ??= new ImageCost();
         var file = OpenFile(source);
@@ -47,13 +51,13 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
         {
             var findings = new List<ImageFinding>();
             var budget = new ImagePieceBudget(new PdfLimitGuard(limits, throwOnLimit: true));
-            var frames = Read(file, options, budget, check, findings, cost, cancellationToken);
+            var frames = Read(file, options, budget, check, isDrawn, findings, cost, cancellationToken);
             var pages = new ImagePageGeometry[frames.Count];
             var version = LeastVersion;
 
             for (var i = 0; i < pages.Length; i++)
             {
-                pages[i] = ImagePageGeometry.Of(frames[i], i, options, findings);
+                pages[i] = ImagePageGeometry.Of(frames[i], i, options, findings, isDrawn);
 
                 // A page past the units one may have takes a user unit, which PDF 1.6 brought.
                 version = Math.Max(Math.Max(version, pages[i].UserUnit > 1 ? 16 : 0), Math.Max(frames[i].Version, frames[i].Profile?.Version ?? 0));
@@ -84,7 +88,7 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
     public static bool Matches(ReadOnlySpan<byte> start) =>
         TiffContainer.Matches(start) || PngContainer.Matches(start) || JpegContainer.Matches(start) || Jpeg2000Container.Matches(start);
 
-    private static IReadOnlyList<ImageFrame> Read(PdfFileSource file, PdfImagePageOptions options, ImagePieceBudget budget, bool check, List<ImageFinding> findings, ImageCost cost, CancellationToken cancellationToken)
+    private static IReadOnlyList<ImageFrame> Read(PdfFileSource file, PdfImagePageOptions options, ImagePieceBudget budget, bool check, bool firstAlone, List<ImageFinding> findings, ImageCost cost, CancellationToken cancellationToken)
     {
         using var cursor = new ImageCursor(file, cancellationToken);
         Span<byte> start = stackalloc byte[12];
@@ -99,7 +103,7 @@ internal sealed record ImageDocument(PdfDocument Document, IReadOnlyList<ImageFi
         if (TiffContainer.Matches(start))
         {
             // Its tags stay behind whatever becomes of the metadata: a page holds what its frame's strips do.
-            return TiffContainer.Read(file, cursor, budget, options, check, findings, cost, cancellationToken);
+            return TiffContainer.Read(file, cursor, budget, options, check, firstAlone, findings, cost, cancellationToken);
         }
 
         // Its chunks are no part of its data: what of them is lost is its container's to say.
