@@ -728,7 +728,7 @@ public sealed class StampUpdateTests
         own.Set(PdfName.Get("AdcX1"), PdfInteger.Create(1));
         mark.Set(PdfName.XObject, own);
         names.Set(PdfName.Get("AdcX1"), PdfInteger.Create(1));
-        var record = new PageMarks(null, had, false, PageTransform.None, [new PageMarks.Mark(First, PdfMarkDepth.Over, default, mark)]);
+        var record = new PageMarks(null, had, false, PageTransform.None, [new PageMarks.Mark(First, PdfMarkDepth.Over, default, mark, IsSeparator: false)]);
 
         var first = resources.Of(now, record);
         weighed.Should().Be(16 + (101 * 16), "the keys of the resources, and the entries of the category");

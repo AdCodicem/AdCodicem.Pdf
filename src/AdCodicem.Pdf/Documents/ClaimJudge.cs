@@ -77,7 +77,16 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
         switch (mark)
         {
             case PdfStamp stamp:
-                Judge(stamp);
+                Judge(stamp.Elements, stamp.Style, stamp.Frame);
+                break;
+            case PdfExhibitStamp exhibit:
+                Judge(exhibit.Lines, exhibit.Style, exhibit.Frame);
+
+                if (exhibit.PageNumbers is not null || exhibit.Separators is not null)
+                {
+                    Text(exhibit.Style, exhibit.PageNumbers is not null ? "the page number of the exhibit stamp" : "the separator page");
+                }
+
                 break;
             case PdfHeaderFooter lines:
                 Text(lines.Style, "the header or the footer");
@@ -88,9 +97,9 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
         }
     }
 
-    private void Judge(PdfStamp stamp)
+    private void Judge(IReadOnlyList<PdfStampElement> elements, PdfTextStyle style, PdfStampFrame around)
     {
-        switch (stamp.Frame)
+        switch (around)
         {
             case PdfNoFrame:
                 break;
@@ -105,12 +114,12 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
                 break;
         }
 
-        foreach (var element in stamp.Elements)
+        foreach (var element in elements)
         {
             switch (element)
             {
                 case PdfStampLine line:
-                    Text(line.Style ?? stamp.Style, "a line of the stamp");
+                    Text(line.Style ?? style, "a line of the stamp");
                     break;
                 case PdfStampRule rule:
                     Color(rule.Color, "a rule of the stamp");

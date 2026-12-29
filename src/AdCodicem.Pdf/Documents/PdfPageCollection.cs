@@ -215,7 +215,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         judge?.Judge(numbering);
         var (labeled, isReplaced) = numbering.PageLabels == PdfBatesPageLabels.Mirror ? LabelsNumbered(numbers) : (null, false);
         var labels = LabelWrite(labeled);
-        _document.Mark(numbers.Pages, before => new PageEdit.PlacedMark(before, numbering, PageEdit.BroughtForms.None, fonts, conformance, numbers));
+        _document.Mark(numbers.Pages, before => new PageEdit.PlacedMark(before, numbering, PageEdit.BroughtForms.None, fonts, conformance, numbers, PiecePages.None));
         _document.RequireOpacity(numbering);
         Write(labels);
 
@@ -260,12 +260,179 @@ public sealed class PdfPageCollection : IPdfPageCollection
     }
 
     /// <summary>
+    /// Puts <paramref name="exhibit"/> on the pages of <paramref name="pieces"/>, drawn with <paramref name="fonts"/> when the document is saved, and inserts their
+    /// separator pages where it has any and the file has none; what the file has of it on them goes, and what breaks a claim is dealt with, as <paramref name="options"/> say.
+    /// </summary>
+    /// <remarks>Everything that refuses it comes before the first change.</remarks>
+    internal PdfStampedPiece[] Stamp(PdfExhibitStamp exhibit, PdfPiece[] pieces, PdfFontRegistry fonts, PdfStampOptions options)
+    {
+        var selected = Array.ConvertAll(pieces, piece => Markable(piece.Pages, skipFirst: false, nameof(pieces)));
+
+        if (pieces.Length == 0)
+        {
+            return [];
+        }
+
+        var (stamped, inFile) = StampedInFile(exhibit.Id);
+        var owners = new Dictionary<int, int>(SeededComparer.Instance);
+        var counted = new (PdfPiece Piece, int Count)[pieces.Length];
+        var places = new List<(int Page, int Piece, int Place)>();
+        var starts = new int[pieces.Length];
+
+        for (var i = 0; i < pieces.Length; i++)
+        {
+            // A separator of an earlier stamping is no page of its piece.
+            var pages = Array.FindAll(selected[i], page => !inFile.Contains(page));
+
+            if (pages.Length == 0)
+            {
+                throw new ArgumentException($"Piece {pieces[i].Number} has no page in the document.", nameof(pieces));
+            }
+
+            (counted[i], starts[i]) = ((pieces[i], pages.Length), PageOf(pages[0]));
+
+            for (var at = 0; at < pages.Length; at++)
+            {
+                if (!owners.TryAdd(pages[at], i))
+                {
+                    throw new ArgumentException(
+                        $"Pieces {pieces[owners[pages[at]]].Number} and {pieces[i].Number} share page {PageOf(pages[at])}: a page is of one piece.", nameof(pieces));
+                }
+
+                if (at == 0 || exhibit.Extent == PdfExhibitExtent.EveryPage || exhibit.PageNumbers is not null)
+                {
+                    places.Add((pages[at], i, at + 1));
+                }
+            }
+        }
+
+        var separators = SeparatorsBefore(starts, inFile);
+
+        // Those the pieces were divided by, and are no more: one within a piece would say another's number there.
+        var lost = selected.SelectMany(static pages => pages).Where(page => inFile.Contains(page) && !separators.ContainsKey(page)).ToHashSet(SeededComparer.Instance);
+        int[] named = [.. owners.Keys, .. lost, .. exhibit.Separators is null ? Enumerable.Empty<int>() : separators.Keys];
+        _document.ThrowIfMarkedAs(exhibit.Id, named);
+        ThrowIfInFile(named, options.ReplacesMarks ? null : exhibit.Id);
+        var judge = _document.Claims.JudgeOf(options.Conformance);
+        judge?.Judge(exhibit);
+
+        if (exhibit.Separators is not null)
+        {
+            // In the document's order, whatever the pieces'.
+            var order = Enumerable.Range(0, pieces.Length).Except(separators.Values, SeededComparer.Instance).OrderBy(piece => starts[piece]).ToArray();
+            var inserted = order.Length > 0 ? InsertBlanks(Array.ConvertAll(order, piece => SeparatorBefore(starts[piece]))) : [];
+
+            for (var at = 0; at < order.Length; at++)
+            {
+                separators.Add(inserted[at], order[at]);
+            }
+
+            places.AddRange(separators.Select(static separator => (separator.Key, separator.Value, 0)));
+        }
+
+        var marked = new PiecePages(places, counted);
+
+        // Those of an earlier stamping this one says nothing in the place of.
+        var stale = owners.Keys.Where(stamped.Contains).Except(places.Select(static place => place.Page), SeededComparer.Instance).Concat(lost).ToDictionary(static page => page, static _ => true, SeededComparer.Instance);
+
+        if (stale.Count > 0)
+        {
+            _document.Unmark(stale, exhibit.Id);
+        }
+
+        _document.Mark(marked.Pages, before => new PageEdit.PlacedMark(before, exhibit, PageEdit.BroughtForms.None, fonts, options.Conformance, PageNumbers.None, marked));
+        _document.RequireOpacity(exhibit);
+
+        if (judge is not null)
+        {
+            _document.Claims.Settle(judge, draws: false);
+        }
+
+        Settle();
+        return Located(pieces, owners, separators);
+    }
+
+    /// <summary>Gives the pages the file has the mark known as <paramref name="id"/> on, by their objects' numbers: all of them, and those that are separators its call inserted.</summary>
+    private (HashSet<int> Marked, HashSet<int> Separators) StampedInFile(PdfMarkId id)
+    {
+        using var file = new MarksInFile(_document);
+        var marked = new HashSet<int>(SeededComparer.Instance);
+        var separators = new HashSet<int>(SeededComparer.Instance);
+
+        for (var index = 0; index < Count; index++)
+        {
+            if (this[(PdfPageIndex)index] is { Id: { Number: var number } } page && file.MarksOn(page).FirstOrDefault(mark => mark.Id == id) is { } mark)
+            {
+                _ = marked.Add(number);
+                _ = mark.IsSeparator && separators.Add(number);
+            }
+        }
+
+        return (marked, separators);
+    }
+
+    /// <summary>Gives those of <paramref name="separators"/> the page before one of <paramref name="starts"/>, the pieces' first, is: by the number of its object, whose piece it is before.</summary>
+    private Dictionary<int, int> SeparatorsBefore(int[] starts, HashSet<int> separators)
+    {
+        var list = List();
+        var before = new Dictionary<int, int>(SeededComparer.Instance);
+
+        for (var piece = 0; piece < starts.Length; piece++)
+        {
+            if (starts[piece] > 0 && list[starts[piece] - 1].Id.Number is var number && separators.Contains(number))
+            {
+                // A tree may list it twice.
+                _ = before.TryAdd(number, piece);
+            }
+        }
+
+        return before;
+    }
+
+    /// <summary>Gives where each of <paramref name="pieces"/> is, whose pages <paramref name="owners"/> gives by their objects' numbers, and <paramref name="separators"/> their separators.</summary>
+    private PdfStampedPiece[] Located(PdfPiece[] pieces, Dictionary<int, int> owners, Dictionary<int, int> separators)
+    {
+        var list = List();
+        var pages = Array.ConvertAll(pieces, static _ => new List<PdfPageIndex>());
+        var before = new PdfPageIndex?[pieces.Length];
+
+        for (var index = 0; index < list.Count; index++)
+        {
+            // Taken out once met: a page the tree lists twice is one page.
+            if (owners.Remove(list[index].Id.Number, out var piece))
+            {
+                pages[piece].Add((PdfPageIndex)index);
+            }
+            else if (separators.TryGetValue(list[index].Id.Number, out piece))
+            {
+                before[piece] = (PdfPageIndex)index;
+            }
+        }
+
+        return [.. pieces.Select((piece, i) => new PdfStampedPiece(piece, [.. pages[i]], before[i]))];
+    }
+
+    /// <summary>Gives the separator before page <paramref name="index"/>: what a reader sees of that page, blank, upright, in its unit.</summary>
+    private BlankPage SeparatorBefore(int index)
+    {
+        var page = this[(PdfPageIndex)index];
+        var seen = PageMatrix.ToDisplay(page.CropBox, page.Rotate, page.UserUnit).Apply(page.CropBox);
+        return new BlankPage(index, new PdfRectangle(0, 0, Side(seen.Width), Side(seen.Height)), page.UserUnit);
+
+        // Without what the arithmetic adds in the last digits.
+        double Side(double length) => Math.Round(length / page.UserUnit, 8);
+    }
+
+    /// <summary>
     /// Gives the pages <paramref name="pages"/> names, but the document's first with <paramref name="skipFirst"/>: the number of each one's object, in the order
     /// of the pages, a page the tree lists twice, or the selection names twice, once.
     /// </summary>
+    /// <param name="pages">The pages.</param>
+    /// <param name="skipFirst">Whether the document's first page is left out.</param>
+    /// <param name="name">The argument a refusal names.</param>
     /// <exception cref="PdfEncryptedException">The document is encrypted.</exception>
     /// <exception cref="InvalidOperationException">A page is no object of its own.</exception>
-    private int[] Markable(PdfPageSelection pages, bool skipFirst)
+    private int[] Markable(PdfPageSelection pages, bool skipFirst, string name = "document")
     {
         _document.ThrowIfDisposed();
 
@@ -276,7 +443,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         // Before the pages are read, as every edit of them: each marked is written back whole.
         _document.SettleIndex();
-        var indexes = pages.Resolve(_document, "The mark", "document", out _);
+        var indexes = pages.Resolve(_document, "The mark", name, out _);
         Array.Sort(indexes);
         var list = List();
         var numbers = new List<int>(indexes.Length);
@@ -465,7 +632,11 @@ public sealed class PdfPageCollection : IPdfPageCollection
             }
         }
 
-        public IEnumerable<PdfMarkId> On(PdfPage page)
+        /// <summary>Gives the names of the marks <paramref name="page"/> has.</summary>
+        public IEnumerable<PdfMarkId> On(PdfPage page) => MarksOn(page).Select(static mark => mark.Id).OfType<PdfMarkId>();
+
+        /// <summary>Gives the marks <paramref name="page"/> has that have a name.</summary>
+        public IEnumerable<PageMarks.Mark> MarksOn(PdfPage page)
         {
             if (_marks.Of(page.Dictionary.GetRaw(PdfName.Contents)) is not PageMarkReader.Ours { Marks.Marks: var marks })
             {
@@ -475,7 +646,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             var removed = page.Id is { } id && _document.Changes?.PageEdits.GetValueOrDefault(id.Number) is { } edit
                 ? edit.InOrder().OfType<PageEdit.RemovedMark>().Select(static done => done.Id).ToArray()
                 : [];
-            return marks.Select(static mark => mark.Id).OfType<PdfMarkId>().Where(known => !removed.Contains(known));
+            return marks.Where(mark => mark.Id is { } known && !removed.Contains(known));
         }
 
         public void Dispose()
@@ -638,49 +809,71 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// <inheritdoc/>
     public void InsertBlank(PdfPageIndex index, PdfRectangle size)
     {
-        var list = Editable();
-        ArgumentOutOfRangeException.ThrowIfGreaterThan((int)index, list.Count, nameof(index));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((int)index, Editable().Count, nameof(index));
+        _ = InsertBlanks([new BlankPage(index, size, UserUnit: 1)]);
+    }
 
+    /// <summary>Inserts <paramref name="blanks"/>, one at least, in the order of the pages they go before, no two before the same.</summary>
+    /// <returns>The number of each one's object.</returns>
+    /// <remarks>Everything that refuses it comes before the first change.</remarks>
+    private int[] InsertBlanks(BlankPage[] blanks)
+    {
+        var list = Editable();
         var editor = new PageTreeEditor(_document, list);
         var labels = LabelsToCarry(list.Count);
 
-        if (index < list.Count)
+        if (list.Count > 0)
         {
-            editor.Check(list[index]);
-        }
-        else if (list.Count > 0)
-        {
-            editor.Check(list[list.Count - 1]);
+            editor.Check(Array.ConvertAll(blanks, blank => list[Math.Min(blank.Index, list.Count - 1)]));
         }
 
-        var node = editor.Target(index);
+        var nodes = Array.ConvertAll(blanks, blank => editor.Target(blank.Index));
+
+        // The pages' numbers taken with those their labels need, all or none, before the first change (#935).
+        var labelPlan = labels is null ? null : PageLabelEditor.Prepare(_document, LabelsInserted(labels, blanks, list.Count));
+        var numbered = _document.NumberObjects(blanks.Length + (labelPlan?.NewObjects ?? 0));
+
+        // From the last, so that those before it are still where they were counted.
+        for (var at = blanks.Length - 1; at >= 0; at--)
+        {
+            _document.SetObject(numbered[at], BlankIn(list.NodeAt(nodes[at]), blanks[at]));
+            var reference = _document.ReferenceTo(numbered[at]);
+            editor.PutIn(blanks[at].Index, reference);
+            list.InsertSlot(blanks[at].Index, new PageList.Slot(reference.Id, -1, nodes[at]));
+        }
+
+        Write((labelPlan, numbered[blanks.Length..]));
+        Moved();
+        return [.. numbered[..blanks.Length].Select(static id => id.Number)];
+    }
+
+    /// <summary>Makes <paramref name="blank"/>, a page of <paramref name="node"/>.</summary>
+    private PdfDictionary BlankIn(PageList.Node node, BlankPage blank)
+    {
+        var size = blank.Size;
         var page = new PdfDictionary(4);
         page.Set(PdfName.Type, PdfName.Page);
-        page.Set(PdfName.Parent, _document.ReferenceTo(list.NodeAt(node).Id));
+        page.Set(PdfName.Parent, _document.ReferenceTo(node.Id));
         page.Set(PdfName.MediaBox, new PdfArray([Number(size.Left), Number(size.Bottom), Number(size.Right), Number(size.Top)]));
         page.Set(PdfName.Resources, new PdfDictionary(0));
-        var target = list.NodeAt(node);
+
+        if (blank.UserUnit != 1)
+        {
+            page.Set(PdfName.UserUnit, Number(blank.UserUnit));
+        }
 
         // What the node above would give the page instead of its own size and rotation.
-        if (target.CropBox >= 0)
+        if (node.CropBox >= 0)
         {
             page.Set(PdfName.CropBox, page.GetRaw(PdfName.MediaBox)!);
         }
 
-        if (target.Rotate >= 0)
+        if (node.Rotate >= 0)
         {
             page.Set(PdfName.Rotate, PdfInteger.Zero);
         }
 
-        // The page's number taken with those its labels need, all or none, before the first change (#935).
-        var labelPlan = labels is null ? null : PageLabelEditor.Prepare(_document, LabelsInserted(labels, index, list.Count + 1));
-        var numbered = _document.NumberObjects(1 + (labelPlan?.NewObjects ?? 0));
-        _document.SetObject(numbered[0], page);
-        var reference = _document.ReferenceTo(numbered[0]);
-        editor.PutIn(index, reference);
-        list.InsertSlot(index, new PageList.Slot(reference.Id, -1, node));
-        Write((labelPlan, numbered[1..]));
-        Moved();
+        return page;
     }
 
     /// <inheritdoc/>
@@ -827,19 +1020,25 @@ public sealed class PdfPageCollection : IPdfPageCollection
         return builder;
     }
 
-    /// <summary>The labels of the <paramref name="count"/> pages once a page is inserted at <paramref name="index"/>.</summary>
-    private static PageLabelBuilder LabelsInserted(PdfPageLabels labels, int index, int count)
+    /// <summary>The labels of the <paramref name="count"/> pages once <paramref name="blanks"/> are inserted among them.</summary>
+    private static PageLabelBuilder LabelsInserted(PdfPageLabels labels, BlankPage[] blanks, int count)
     {
-        // The page inserted continues the label of the page before it; first, it has none.
+        // A page inserted continues the label of the page before it; first, it has none.
         var builder = new PageLabelBuilder();
+        var next = 0;
 
-        for (var at = 0; labels.Ranges.Count > 0 && at < count; at++)
+        for (var at = 0; labels.Ranges.Count > 0 && at <= count; at++)
         {
-            builder.Add(
-                at < index ? labels.LabelAt(at)
-                : at > index ? labels.LabelAt(at - 1)
-                : index == 0 ? PageLabel.Empty
-                : labels.LabelAt(index - 1).After(1));
+            if (next < blanks.Length && blanks[next].Index == at)
+            {
+                builder.Add(at == 0 ? PageLabel.Empty : labels.LabelAt(at - 1).After(1));
+                next++;
+            }
+
+            if (at < count)
+            {
+                builder.Add(labels.LabelAt(at));
+            }
         }
 
         return builder;

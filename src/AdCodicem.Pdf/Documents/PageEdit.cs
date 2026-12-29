@@ -31,7 +31,9 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
     /// <param name="Fonts">The fonts it is drawn with.</param>
     /// <param name="Conformance">What is done where what a drawing in it draws breaks a claim of the document's.</param>
     /// <param name="Numbers">The numbers its call gave the pages; <see cref="PageNumbers.None"/> for a mark that numbers none.</param>
-    internal sealed record PlacedMark(PlacedMarks Before, PdfMark Mark, BroughtForms Forms, PdfFontRegistry Fonts, PdfConformancePolicy Conformance, PageNumbers Numbers) : PlacedMarks;
+    /// <param name="Pieces">The place its call gave the pages in the pieces of a case file; <see cref="PiecePages.None"/> for a mark that names no piece.</param>
+    internal sealed record PlacedMark(
+        PlacedMarks Before, PdfMark Mark, BroughtForms Forms, PdfFontRegistry Fonts, PdfConformancePolicy Conformance, PageNumbers Numbers, PiecePages Pieces) : PlacedMarks;
 
     /// <summary>What one stamping brought of other files: by itself, not by what it holds, it names that stamping.</summary>
     /// <param name="forms">The form each of the stamp's pages and images became, in their order.</param>

@@ -106,6 +106,19 @@ public sealed class PdfStamper : IPdfStamper
         Put(marked, headerFooter, headerFooter.Pages, static _ => PageEdit.BroughtForms.None, headerFooter.SkipFirstPage);
     }
 
+    /// <inheritdoc/>
+    public IReadOnlyList<PdfStampedPiece> Stamp(IPdfDocument document, PdfExhibitStamp exhibit, IReadOnlyList<PdfPiece> pieces)
+    {
+        var marked = PdfDocument.Of(document);
+        ArgumentNullException.ThrowIfNull(exhibit);
+        ArgumentNullException.ThrowIfNull(pieces);
+        var given = pieces.ToArray();
+
+        return Array.IndexOf(given, null) < 0
+            ? marked.Pages.Stamp(exhibit, given, _fonts.Value, Options)
+            : throw new ArgumentException("A piece is null.", nameof(pieces));
+    }
+
     /// <summary>Puts <paramref name="mark"/> on the pages <paramref name="pages"/> names, with what <paramref name="bring"/> brings of other files.</summary>
     private void Put(PdfDocument marked, PdfMark mark, PdfPageSelection pages, Func<ClaimJudge?, PageEdit.BroughtForms> bring, bool skipFirst = false)
     {
@@ -126,7 +139,7 @@ public sealed class PdfStamper : IPdfStamper
                 }
 
                 marked.RequireOpacity(mark);
-                return before => new PageEdit.PlacedMark(before, mark, forms, fonts, Options.Conformance, PageNumbers.None);
+                return before => new PageEdit.PlacedMark(before, mark, forms, fonts, Options.Conformance, PageNumbers.None, PiecePages.None);
             },
             Options.ReplacesMarks ? null : mark.Id,
             skipFirst);

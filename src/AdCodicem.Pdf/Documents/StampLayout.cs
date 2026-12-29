@@ -25,7 +25,7 @@ internal sealed class StampLayout : IMarkLayout
     /// <summary>How far the points that bend a curve into a quarter of a circle are, for a radius of 1.</summary>
     private const double Bend = 0.5522847498;
 
-    private readonly PdfStamp _stamp;
+    private readonly StampLook _stamp;
     private readonly MarkFonts _fonts;
     private readonly MarkForms _forms;
 
@@ -49,12 +49,12 @@ internal sealed class StampLayout : IMarkLayout
     private readonly PdfFormReference? _fixed;
 
     /// <summary>Lays <paramref name="stamp"/>, and writes what every page shows of it.</summary>
-    /// <param name="stamp">The stamp.</param>
+    /// <param name="stamp">What is drawn.</param>
     /// <param name="brought">The form each of its pages and images became, in their order.</param>
     /// <param name="fonts">The fonts it is drawn with.</param>
     /// <param name="forms">What writes its forms.</param>
     /// <param name="judge">What judges what its drawings draw by what the document claims; null where it claims nothing.</param>
-    public StampLayout(PdfStamp stamp, PageForm[] brought, MarkFonts fonts, MarkForms forms, ClaimJudge? judge)
+    public StampLayout(StampLook stamp, PageForm[] brought, MarkFonts fonts, MarkForms forms, ClaimJudge? judge)
     {
         (_stamp, _fonts, _forms) = (stamp, fonts, forms);
         var rows = new Row[stamp.Elements.Count];
@@ -95,7 +95,10 @@ internal sealed class StampLayout : IMarkLayout
     }
 
     /// <inheritdoc/>
-    public void Draw(PdfPage page, MarkFields fields, PdfContentWriter content)
+    public void Draw(PdfPage page, MarkFields fields, PdfContentWriter content) => Draw(page, fields, piece: null, content);
+
+    /// <summary>Draws it on <paramref name="page"/>, whose place in a piece <paramref name="piece"/> is; null for a stamp that names none.</summary>
+    public void Draw(PdfPage page, MarkFields fields, PiecePlace? piece, PdfContentWriter content)
     {
         var laid = _isFitted ? _laid.FittedTo(page, _stamp.Angle) : _laid;
         var texts = new string?[laid.Rows.Length];
@@ -104,7 +107,7 @@ internal sealed class StampLayout : IMarkLayout
         {
             if (laid.Rows[i] is { IsFilled: true, Element: PdfStampLine line })
             {
-                texts[i] = fields.Fill(line.Text, page.Index);
+                texts[i] = fields.Fill(line.Text, page.Index, piece);
                 laid = laid with { Width = Math.Max(laid.Width, _fonts.WidthOf(texts[i]!, StyleOf(line))) };
             }
         }

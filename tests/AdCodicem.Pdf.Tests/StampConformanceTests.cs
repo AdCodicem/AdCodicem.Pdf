@@ -703,14 +703,14 @@ public sealed class StampConformanceTests
 
         foreach (var version in (int[])[16, 17, 20])
         {
-            var properties = MarkArtifact.Of(stamp, isFitted: false, version);
+            var properties = MarkArtifact.Of(StampLook.Of(stamp), isFitted: false, version);
 
             properties.Get(PdfName.Type).Should().Be(PdfName.Get("Pagination"));
             (properties.Get(PdfName.Subtype) as PdfName)?.Value.Should().Be(version < 17 ? null : subtype);
             (properties.GetArray(PdfName.Get("Attached")) is { } edges ? string.Join(' ', edges.Select(edge => $"/{((PdfName)edge).Value}")) : null).Should().Be(attached);
         }
 
-        MarkArtifact.Of(stamp, isFitted: true, 17).Should().ContainSingle("a letterhead is as large as the page, and none of the subtypes");
+        MarkArtifact.Of(StampLook.Of(stamp), isFitted: true, 17).Should().ContainSingle("a letterhead is as large as the page, and none of the subtypes");
     }
 
     [Theory]
@@ -847,6 +847,79 @@ public sealed class StampConformanceTests
             properties.ContainsKey(PdfName.Subtype).Should().Be(subtype is not null);
             (properties.GetArray(PdfName.Get("Attached")) is { } edges ? string.Join(' ', edges.Select(edge => $"/{((PdfName)edge).Value}")) : null).Should().Be(attached);
         }
+    }
+
+    /// <summary>In the corner a header, and in the middle, as a separator's text is, no watermark.</summary>
+    [Fact]
+    public void An_exhibit_stamp_says_what_it_is_by_where_it_stands()
+    {
+        using var document = Open(ImposedDocument.Of(1));
+        _ = Refusing.Stamp(document, PdfExhibitStamp.French("Martin").ToBuilder().InsertSeparators().Build(), [new PdfPiece(PdfExhibitNumber.Create("1"))]);
+
+        using var saved = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
+
+        StampedPage.Of(saved, 0).Suffix.Should().Contain("/Artifact").And.NotContain("/Subtype").And.NotContain("/Attached");
+        StampedPage.Of(saved, 1).Suffix.Should().Contain("/Subtype /Header /Attached [/Top /Right]");
+    }
+
+    [Theory]
+    [InlineData(A1, 3, "plain", null)]
+    [InlineData(UA1, 0, "plain", null)]
+    [InlineData(A2, 0, "plain", "*a line of the stamp*gray*")]
+    [InlineData(A2, 3, "faded", null)]
+    [InlineData(A1, 3, "faded", "*the mark's opacity*")]
+    [InlineData(A2, 4, "red frame", "*the stamp's frame*")]
+    [InlineData(A2, 4, "red line", "*a line of the stamp*")]
+    [InlineData(A2, 4, "red number", "*the page number of the exhibit stamp*")]
+    [InlineData(A2, 4, "red separator", "*the separator page*")]
+    [InlineData(A2, 4, "red unused", null)]
+    public void An_exhibit_stamp_is_held_to_a_claim_with_its_numbers_and_its_separators(string claim, int components, string kind, string? message)
+    {
+        var red = PdfTextStyle.CreateBuilder().Colored(new PdfRgbColor(1, 0, 0)).Build();
+        var plain = PdfExhibitStamp.CreateBuilder().Line("Exhibit {piece}").Build();
+        var stamp = kind switch
+        {
+            "plain" => plain.ToBuilder().NumberPages("{piece-page}").InsertSeparators().Build(),
+            "faded" => plain with { Opacity = PdfOpacity.Create(0.5) },
+            "red frame" => plain with { Frame = new PdfLineFrame { Color = new PdfRgbColor(1, 0, 0) } },
+            "red line" => plain with { Style = red },
+            _ => plain with
+            {
+                Lines = [new PdfStampLine(plain.Lines[0].Text, plain.Style)],
+                Style = red,
+                PageNumbers = kind == "red number" ? PdfStampText.Create("{piece-page}") : null,
+                Separators = kind == "red separator" ? PdfStampText.Create("{piece}") : null,
+            },
+        };
+        PdfPiece[] pieces = [new(PdfExhibitNumber.Create("1"))];
+
+        using (var document = Open(Claiming(claim, components)))
+        {
+            var stamping = FluentActions.Invoking(() => Refusing.Stamp(document, stamp, pieces));
+
+            if (message is null)
+            {
+                _ = stamping.Should().NotThrow();
+                using var kept = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
+                kept.Claims.Read().Any.Should().BeTrue();
+                return;
+            }
+
+            _ = stamping.Should().Throw<PdfConformanceException>().WithMessage(message);
+            (document.Changes?.IsEmpty ?? true).Should().BeTrue();
+            document.Pages.Count.Should().Be(1);
+        }
+
+        using var removed = Open(Claiming(claim, components));
+        _ = Removing.Stamp(removed, stamp, pieces);
+        var (saved, result) = OverlaidDocument.Save(removed, PdfSaveMode.Incremental);
+
+        using (saved)
+        {
+            saved.Claims.Read().Any.Should().BeFalse();
+        }
+
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.StampConformanceClaimRemoved);
     }
 
     [Fact]
