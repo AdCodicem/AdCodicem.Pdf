@@ -762,11 +762,21 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// A page's content does not decode whole, so that whether it leaves a graphics state or a text object open is not known. Laid on a
     /// sheet, a single stream is used as the file encodes it; of several joined, what does not decode is left out. A page marked, or
     /// moved by a change of its geometry, has the entry as well where its content ends inside a string, another value or an inline image, leaves more open than any content
-    /// does, or is past a limit: most viewers stop at damaged content, so that a mark under the page is shown there, and one over it
-    /// may not be. The entry names the page.
+    /// does, or is past a limit: a mark over it may not be shown. A mark asked over content that is damaged is drawn under it instead (<see cref="MarkPlacedUnder"/>). The entry names the page.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ContentUnverified = Known(PdfOperationCodes.ContentUnverified);
+
+    /// <summary>
+    /// Marks asked over a page (<see cref="PdfMarkDepth.Over"/>), or what a caller draws over it (<see cref="IPdfStamper.Draw(IPdfDocument, PdfPageIndex, Action{IPdfCanvas}, PdfMarkDepth)"/>), were drawn under it: a stream of the page's content is damaged. Its
+    /// data holds what its filter does not decode, or its checksum disagrees with what it decodes to, whether the library could restore it
+    /// or not. Viewers stop at the damage, and would show none of what is drawn after it. Data that only ends early is no such damage: the
+    /// marks stay over it (<see cref="ContentUnverified"/>). Look at the page: what it covers whole, as a
+    /// scanned image does, hides them. A producer that writes wrong checksums over sound data has the entry as well, the checksum alone
+    /// telling nobody which it is. One entry a page, which names it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode MarkPlacedUnder = Known(PdfOperationCodes.MarkPlacedUnder);
 
     /// <summary>
     /// A mark's text has a field the document has nothing to fill with: <c>{title}</c> where it has no title, once for the document,

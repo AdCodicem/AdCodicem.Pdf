@@ -213,7 +213,7 @@ internal sealed class BlankPages(PdfDocument document, DocumentReads reads)
 
         var met = new PdfDiagnostics();
         var data = PdfFilterPipeline.Decode(
-            stream, met, stream.Data.LimitGuard.Apart(), endHidden: false, reachedBefore: false, discard: false, out var leftEncoded, out var cutByGuard, out var undecoded, out _);
+            stream, met, stream.Data.LimitGuard.Apart(), endHidden: false, reachedBefore: false, discard: false, out var leftEncoded, out var cutByGuard, out var undecoded, out _, out _);
         reads.CountContent((long)stream.Data.Length + data.Length);
 
         if (leftEncoded || cutByGuard || undecoded || met.Count > 0)

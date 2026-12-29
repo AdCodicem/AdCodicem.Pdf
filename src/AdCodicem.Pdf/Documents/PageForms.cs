@@ -337,6 +337,7 @@ internal sealed class PageForms(PdfObjectCopier copier, PdfLimitGuard guard, Lis
             out var leftEncoded,
             out var cutByGuard,
             out var undecoded,
+            out _,
             out var produced);
 
         // What is met for the first time is weighed past what real content decodes to: a file of a few kilobytes may decode for hours.

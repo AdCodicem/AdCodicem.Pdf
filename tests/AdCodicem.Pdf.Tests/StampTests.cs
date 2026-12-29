@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Content;
@@ -157,7 +158,6 @@ public sealed class StampTests
     }
 
     [Theory]
-    [InlineData("/Filter /FlateDecode", "not Flate at all")]
     [InlineData("/Filter /DCTDecode", "an image's data")]
     [InlineData("/Filter /Unknown", "data")]
     public void Content_that_cannot_be_decoded_is_wrapped_and_said_not_to_be_known(string entries, string data)
@@ -171,6 +171,101 @@ public sealed class StampTests
             var page = StampedPage.Of(saved);
             page.Prefix.Should().Be("q\n");
             StampedPage.OperatorsOf(page.Suffix).Should().Be($"Q {Mark}");
+            result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.ContentUnverified);
+        }
+    }
+
+    /// <summary>What is after the damage, a viewer shows none of: what is drawn before the content, it shows.</summary>
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void Marks_asked_over_damaged_content_are_drawn_under_it(PdfSaveMode mode)
+    {
+        const string Drawn = "q 0 0 10 10 re f";
+        var faulty = Page("/Contents [5 0 R 4 0 R]").Stream(4, "/Filter /ASCIIHexDecode", $"{Convert.ToHexString(Encoding.ASCII.GetBytes(Drawn))} !>").Stream(5, "", "q");
+        var wrong = Deflated("0 0 10 10 re f");
+        wrong[^1] ^= 1;
+        var disagreeing = Page("/Contents 4 0 R").Stream(4, "/Filter /FlateDecode", wrong);
+        var second = Page("/Contents [5 0 R 4 0 R 5 0 R]").Stream(4, "/Filter /FlateDecode", wrong).Stream(5, "/Filter /FlateDecode", Deflated("0 0 20 20 re f"));
+        var lost = Page("/Contents 4 0 R").Stream(4, "/Filter /FlateDecode", "q q not Flate at all");
+
+        foreach (var (file, open) in new[] { (faulty, 2), (disagreeing, 0), (second, 0), (lost, 0) })
+        {
+            using var document = Open(file);
+            Stamper.Stamp(document, Copy);
+            Stamper.Stamp(document, Under with { Style = PdfTextStyle.CreateBuilder().OfSize(20).Build() });
+            Stamper.Stamp(document, Copy with { Id = PdfMarkId.Create("second") });
+            var (saved, result) = Save(document, mode);
+
+            using (saved)
+            {
+                var page = StampedPage.Of(saved);
+                StampedPage.OperatorsOf(page.Prefix).Should().Be($"q {Mark} {Mark} {Mark}");
+                Regex.Matches(page.Prefix, @"(\S+) Tf").Select(size => size.Groups[1].Value).Should().Equal(["20", "12", "12"], "the one asked under is under the others");
+                StampedPage.OperatorsOf(page.Suffix).Should().Be(string.Join(' ', Enumerable.Repeat("Q", open + 1)));
+                result.Report.Entries.Where(entry => entry.Code != PdfOperationCode.ContentBalanced).Should().ContainSingle()
+                    .Which.Should().Match<PdfOperationEntry>(entry => entry.Code == PdfOperationCode.MarkPlacedUnder && entry.PageIndex == (PdfPageIndex)0);
+            }
+        }
+    }
+
+    [Fact]
+    public void What_a_caller_draws_over_damaged_content_is_drawn_under_it_in_its_turn()
+    {
+        foreach (var stamped in new[] { false, true })
+        {
+            using var document = Open(Page("/Contents 4 0 R").Stream(4, "/Filter /FlateDecode", "not Flate at all"));
+
+            if (stamped)
+            {
+                Stamper.Stamp(document, Copy);
+            }
+
+            Stamper.Draw(document, (PdfPageIndex)0, canvas => canvas.Content.Rectangle(0, 0, 1, 1).Fill());
+            Stamper.Draw(document, (PdfPageIndex)0, canvas => canvas.Content.Rectangle(0, 0, 2, 2).Stroke(), PdfMarkDepth.Under);
+            var (saved, result) = Save(document);
+
+            using (saved)
+            {
+                var page = StampedPage.Of(saved);
+                var drawn = StampedPage.OperatorsOf(page.Prefix).Split(' ').Where(name => name is "S" or "TJ" or "f");
+                drawn.Should().Equal(stamped ? ["S", "TJ", "f"] : ["S", "f"], "what is asked under comes first, then the others as they were asked");
+                StampedPage.OperatorsOf(page.Suffix).Should().Be("Q");
+                result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.MarkPlacedUnder);
+            }
+        }
+    }
+
+    [Fact]
+    public void Marks_stay_where_they_are_asked_where_the_data_only_ends_early()
+    {
+        // Without its checksum, the data is whole; cut before, it lacks its end, up to which viewers draw it, and go on.
+        foreach (var (contents, lost) in new[] { ("4 0 R", 4), ("[5 0 R 4 0 R]", 4), ("4 0 R", 7), ("[5 0 R 4 0 R]", 7), ("[4 0 R 5 0 R]", 7) })
+        {
+            using var document = Open(Page($"/Contents {contents}").Stream(4, "/Filter /FlateDecode", Deflated("0 0 10 10 re f")[..^lost]).Stream(5, "", "0 0 20 20 re f"));
+            Stamper.Stamp(document, Copy);
+            var (saved, result) = Save(document);
+
+            using (saved)
+            {
+                var page = StampedPage.Of(saved);
+                page.Prefix.Should().Be("q\n");
+                StampedPage.OperatorsOf(page.Suffix).Should().Be($"Q {Mark}");
+                result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.ContentUnverified);
+            }
+        }
+    }
+
+    /// <summary>The mark is where viewers show it already.</summary>
+    [Fact]
+    public void A_mark_under_damaged_content_is_said_to_be_under_nothing_else()
+    {
+        using var document = Open(Page("/Contents 4 0 R").Stream(4, "/Filter /FlateDecode", "not Flate at all"));
+        Stamper.Stamp(document, Under);
+        var (saved, result) = Save(document);
+
+        using (saved)
+        {
+            StampedPage.OperatorsOf(StampedPage.Of(saved).Prefix).Should().Be($"q {Mark}");
             result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.ContentUnverified);
         }
     }
@@ -438,7 +533,7 @@ public sealed class StampTests
     {
         var document = new PdfReader().Open(ThreePages());
         FluentActions.Invoking(() => Stamper.Stamp(null!, Copy)).Should().Throw<ArgumentNullException>();
-        FluentActions.Invoking(() => Stamper.Stamp(document, null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => Stamper.Stamp(document, (PdfStamp)null!)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => Stamper.Stamp(Substitute.For<IPdfDocument>(), Copy)).Should().Throw<ArgumentException>();
         FluentActions.Invoking(() => Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY {page}").OnPages(3).Build())).Should().Throw<ArgumentOutOfRangeException>();
         document.Changes?.PageEdits.Should().BeEmpty();
@@ -778,6 +873,18 @@ public sealed class StampTests
     }
 
     private static PdfObjectId IdOf(PdfObject value) => value.Should().BeOfType<PdfReference>().Subject.Id;
+
+    private static byte[] Deflated(string content)
+    {
+        using var output = new MemoryStream();
+
+        using (var flate = new ZLibStream(output, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            flate.Write(Encoding.Latin1.GetBytes(content));
+        }
+
+        return output.ToArray();
+    }
 
     private static TestPdfBuilder Page(string entries) => new TestPdfBuilder()
         .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
