@@ -109,6 +109,10 @@ public class CorpusFontTests(PythonRefereeContainer referee, RefereeOutput outpu
         }
     }
 
+    /// <remarks>
+    /// Where fontTools reads no outline of a font, one glyph of which is misplaced, FreeType measures them. It draws nothing of a font cut within
+    /// its outlines, of which the library reads those before the cut, nor of a contour of one point, which has a box here.
+    /// </remarks>
     [Theory]
     [InlineData("remote/pdfjs/outside-in-pdfa1a-broken-loca-issue17671.pdf", "font-program.glyph-malformed")]
     [InlineData("remote/pdfjs/arcmap-cff-fdselect-bug1146106.pdf", "font-program.table-truncated")]
@@ -122,6 +126,7 @@ public class CorpusFontTests(PythonRefereeContainer referee, RefereeOutput outpu
         var answers = await _fonts.ReadAsync([.. fonts.Select(font => (font.Bytes, 0))]);
 
         var diagnostics = new PdfDiagnostics();
+        var drawn = 0;
         foreach (var (font, answer) in fonts.Zip(answers))
         {
             using var source = PdfFileSource.FromMemory(font.Bytes);
@@ -134,7 +139,13 @@ public class CorpusFontTests(PythonRefereeContainer referee, RefereeOutput outpu
                 // FreeType gives no advance of a glyph it cannot load.
                 var read = FontComparison.Advances(program).Zip(answer.Advances).Where(pair => pair.Second is not null).ToList();
                 read.Select(pair => pair.First).Should().Equal(read.Select(pair => pair.Second), font.Name);
-                FontComparison.Boxes(program).Select(FontComparison.Text).Should().Equal(answer.Boxes.Select(FontComparison.Text), font.Name);
+
+                var stated = answer.Boxes.Length > 0;
+                (stated ? answer.Boxes.Length : program.GlyphCount).Should().Be(program.GlyphCount, font.Name);
+                var boxes = FontComparison.Boxes(program).Zip(stated ? answer.Boxes : answer.Drawn)
+                    .Where(pair => pair.Second is not null || (stated && pair.First is [var left, var bottom, var right, var top] && (left != right || bottom != top))).ToList();
+                boxes.Select(pair => FontComparison.Text(pair.First)).Should().Equal(boxes.Select(pair => FontComparison.Text(pair.Second)), font.Name);
+                drawn += boxes.Count;
             }
             catch (PdfFontFormatException)
             {
@@ -143,6 +154,7 @@ public class CorpusFontTests(PythonRefereeContainer referee, RefereeOutput outpu
         }
 
         fonts.Should().NotBeEmpty();
+        (drawn > 0 || code is null).Should().BeTrue($"FreeType draws glyphs of {file}");
         code.Should().Match(expected => expected == null || diagnostics.Any(entry => entry.Code.Value == expected));
     }
 

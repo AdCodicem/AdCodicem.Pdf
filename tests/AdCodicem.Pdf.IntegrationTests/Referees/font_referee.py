@@ -8,7 +8,9 @@ Of "read", the list is a file of one font a line, a face's index after a tab. Th
 
 - "advances": every glyph's advance as FreeType reads it, unscaled; "refused": why it opens no face, null where it does.
 - "boxes": the box of every glyph, four numbers, null for one without outline: as glyf states it, read by fontTools, or, of a CFF font, the
-  box around the points FreeType draws, those that bend its curves among them, unscaled; null as well for a glyph FreeType refuses.
+  box around the points FreeType draws, those that bend its curves among them, unscaled; null as well for a glyph FreeType refuses. Empty
+  where fontTools reads no glyf, one glyph of which is misplaced, say.
+- "drawn": the box of every glyph as FreeType measures it, null for one it draws nothing of: what "boxes" lacks of a damaged font.
 - "components": the glyphs each glyph of glyf is made of, as fontTools reads them; empty for a font without glyf.
 - "maps": the subtables of cmap in the order of its directory, as fontTools reads them: their platform, encoding, format and
   mapping, a flat list of codes and glyphs in the order of the codes; null, with "problem", where fontTools reads no cmap.
@@ -66,7 +68,7 @@ def freetype_answer(path, index):
     try:
         face = freetype.Face(path, index)
     except freetype.FT_Exception as error:
-        return {"advances": [], "boxes": [], "components": [], "refused": str(error), "unicode": None}
+        return {"advances": [], "boxes": [], "components": [], "drawn": [], "refused": str(error), "unicode": None}
 
     numbers = numbers_of(face, path)
     advances = []
@@ -75,21 +77,26 @@ def freetype_answer(path, index):
         error = freetype.FT_Get_Advance(face._FT_Face, glyph, freetype.FT_LOAD_NO_SCALE, freetype.byref(advance))
         advances.append(None if error else advance.value)
 
-    boxes = []
+    boxes, drawn = [], []
     for glyph in numbers:
         error = freetype.FT_Load_Glyph(face._FT_Face, glyph, freetype.FT_LOAD_NO_SCALE)
         outline = None if error else face.glyph.outline
         boxes.append(box_of(outline.points) if outline and outline.n_points else None)
+        drawn.append(measured(face._FT_Face.contents.glyph.contents.metrics) if boxes[-1] else None)
 
     unicode = None
     if face._FT_Face.contents.charmap and face.charmap.encoding == freetype.FT_ENCODING_UNICODE:
         unicode = [number for code, glyph in face.get_chars() if glyph for number in (code, glyph)]
-    return {"advances": advances, "boxes": boxes, "components": [], "refused": None, "unicode": unicode}
+    return {"advances": advances, "boxes": boxes, "components": [], "drawn": drawn, "refused": None, "unicode": unicode}
 
 
 def box_of(points):
     across, up = [x for x, _ in points], [y for _, y in points]
     return min(across), min(up), max(across), max(up)
+
+
+def measured(metrics):
+    return metrics.horiBearingX, metrics.horiBearingY - metrics.height, metrics.horiBearingX + metrics.width, metrics.horiBearingY
 
 
 def outlines_of(font):

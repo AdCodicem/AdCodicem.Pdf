@@ -11,7 +11,8 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// <remarks>
 /// <c>pdffonts</c> reads of an annotation the appearance it shows, where <c>adpdf</c> reads them all: the fonts that only
 /// another names, a check box's tick while it is not ticked, are listed below, by document, with those a Type 3 font reaches
-/// through another, which <c>pdffonts</c> does not follow. An encrypted document is left out, which the library decrypts from M16.
+/// through another, which <c>pdffonts</c> does not follow, one whose language pack it lacks, and those of pages it does not find
+/// in a file cut short. An encrypted document is left out, which the library decrypts from M16.
 /// </remarks>
 [Collection(RefereeCollection.Name)]
 public class ToolFontsRefereeTests(RefereeContainer referee)
@@ -19,13 +20,28 @@ public class ToolFontsRefereeTests(RefereeContainer referee)
     /// <summary>The fonts <c>pdffonts</c> does not list, by the document's name.</summary>
     private static readonly Dictionary<string, int[]> NotListed = new(StringComparer.Ordinal)
     {
+        ["distiller10-truncated-lost-catalog-pdfbox3949.pdf"] = [6364, 6376, 6387],
         ["distiller3-irs-ss4-1995-form.pdf"] = [35],
         ["handwritten-type3-recursion.pdf"] = [9, 11],
         ["indesign-acrobat-hmcts-n208-form.pdf"] = [61, 63, 65],
         ["livecycle-irs-1040-2022-xfa-ur3.pdf"] = [1567],
         ["omniform-usda-rd1924-5-hidden-widgets.pdf"] = [357],
         ["pdfmaker-acrobat-cerfa-12156-form.pdf"] = [546, 2615],
+        ["quartz-powerpoint-jpl-usc-ionosphere-poster.pdf"] = [46],
+        ["word365-acrobat-opm-of306-form.pdf"] = [133],
     };
+
+    /// <summary>The fonts whose name is a subset's tag and nothing after it, which <c>pdffonts</c> takes for no tag, by the document's name.</summary>
+    private static readonly Dictionary<string, int[]> TagAlone = new(StringComparer.Ordinal)
+    {
+        ["abledocs-pdfua1-tagged-textbook-scan.pdf"] = [253],
+    };
+
+    /// <summary>
+    /// The document with programs neither can read, of which <c>pdffonts</c> takes the type from the entry that names each, where
+    /// <c>adpdf</c> takes the font's.
+    /// </summary>
+    private const string Unread = "illustrator-distiller601-mac-nida-scholastic-heads-up.pdf";
 
     /// <summary>The document whose zeroed block leaves the library's reconstruction no font, where poppler's finds some.</summary>
     private const string Zeroed = "pdfmaker707-word-va-esig-developer-guide-zeroed-block.pdf";
@@ -39,27 +55,40 @@ public class ToolFontsRefereeTests(RefereeContainer referee)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
-        var (exitCode, stdout, _) = await referee.RunAsync("pdffonts", RefereeContainer.PathInContainer(file));
+        var (exitCode, stdout, stderr) = await referee.RunAsync("pdffonts", RefereeContainer.PathInContainer(file));
         Assert.SkipWhen(exitCode != 0, $"pdffonts cannot read {file}");
 
-        var ours = Ours(file);
         var theirs = Theirs(stdout);
         var name = Path.GetFileName(file);
+        var (ours, json) = Ours(file, name == Unread ? theirs : []);
+        var said = $"pdffonts says of {file}:\n{stdout}{stderr}\nand adpdf:\n{json}";
 
         if (name == Zeroed)
         {
             ours.Should().BeEmpty();
-            theirs.Should().NotBeEmpty();
+            theirs.Should().NotBeEmpty("{0}", said);
             return;
         }
 
         var others = NotListed.GetValueOrDefault(name, []);
-        ours.Where(font => !others.Contains(font.Number)).Should().BeEquivalentTo(theirs, $"pdffonts says of {file}:\n{stdout}");
+        var tagged = TagAlone.GetValueOrDefault(name, []);
+        var listed = ours.Where(font => !others.Contains(font.Number)).Select(font => tagged.Contains(font.Number) ? font with { Subset = !font.Subset } : font).ToList();
+        Less(listed, theirs).Select(font => $"adpdf alone: {font}").Concat(Less(theirs, listed).Select(font => $"pdffonts alone: {font}")).Should().BeEmpty("{0}", said);
         others.Except(ours.Select(font => font.Number)).Should().BeEmpty($"the fonts pdffonts leaves out of {file} are listed");
     }
 
-    /// <summary>What the tool lists; a font written in a resource dictionary, which <c>pdffonts</c> gives no object, under number 0.</summary>
-    private static List<Font> Ours(string file)
+    /// <summary>Gives the fonts <paramref name="others"/> does not have, each as many times as it lacks it.</summary>
+    private static List<Font> Less(List<Font> fonts, List<Font> others)
+    {
+        var left = others.ToList();
+        return fonts.FindAll(font => !left.Remove(font));
+    }
+
+    /// <summary>
+    /// What the tool lists; a font written in a resource dictionary, which <c>pdffonts</c> gives no object, under number 0, and one whose program it
+    /// cannot read of the type it has in <paramref name="typed"/>.
+    /// </summary>
+    private static (List<Font> Fonts, string Json) Ours(string file, List<Font> typed)
     {
         using var output = new MemoryStream();
         using var error = new MemoryStream();
@@ -71,12 +100,21 @@ public class ToolFontsRefereeTests(RefereeContainer referee)
         }
 
         using var json = JsonDocument.Parse(output.ToArray());
-        return [.. json.RootElement.GetProperty("fonts").EnumerateArray().Select(font => new Font(
-            font.TryGetProperty("key", out _) ? 0 : font.GetProperty("object").GetProperty("number").GetInt32(),
-            font.GetProperty("type").GetString()!,
-            font.GetProperty("embedded").GetBoolean(),
-            font.GetProperty("subset").GetBoolean(),
-            font.GetProperty("toUnicode").GetBoolean()))];
+        var fonts = new List<Font>();
+
+        foreach (var entry in json.RootElement.GetProperty("fonts").EnumerateArray())
+        {
+            var font = new Font(
+                entry.TryGetProperty("key", out _) ? 0 : entry.GetProperty("object").GetProperty("number").GetInt32(),
+                entry.GetProperty("type").GetString()!,
+                entry.GetProperty("embedded").GetBoolean(),
+                entry.GetProperty("subset").GetBoolean(),
+                entry.GetProperty("toUnicode").GetBoolean());
+            var isUnread = entry.TryGetProperty("program", out var program) && program.GetProperty("format").GetString() == "unknown";
+            fonts.Add(isUnread && typed.Find(other => other.Number == font.Number) is { } same ? font with { Type = same.Type } : font);
+        }
+
+        return (fonts, json.RootElement.GetRawText());
     }
 
     /// <summary>
