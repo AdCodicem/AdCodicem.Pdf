@@ -88,4 +88,8 @@ internal static class PdfOperationCodes
     internal const string LinkDestinationMissing = "link.destination-missing";
     internal const string LinkAmbiguous = "link.ambiguous";
     internal const string LinkUnresolved = "link.unresolved";
+    internal const string ContentBalanced = "stamp.content-balanced";
+    internal const string ContentClosed = "stamp.content-closed";
+    internal const string ContentUnverified = "stamp.content-unverified";
+    internal const string ContentsJoined = "geometry.contents-joined";
 }

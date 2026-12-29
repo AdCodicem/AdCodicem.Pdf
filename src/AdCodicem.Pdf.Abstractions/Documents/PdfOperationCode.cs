@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// The code of a <see cref="PdfOperationReport"/>'s entry: its operation's family — <c>assembly.</c>, <c>outline.</c>, <c>split.</c>,
-/// <c>link.</c>, or <c>image.</c> for an image made a page — and a kebab-case name, such as <c>assembly.link-removed</c>.
+/// <c>link.</c>, <c>stamp.</c>, <c>geometry.</c>, or <c>image.</c> for an image made a page — and a kebab-case name, such as <c>assembly.link-removed</c>.
 /// </summary>
 /// <remarks>
 /// The codes the library reports are the named values below, public and stable from the first stable release, and
@@ -741,6 +741,34 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode LinkUnresolved = Known(PdfOperationCodes.LinkUnresolved);
+
+    /// <summary>
+    /// A page's content restored more graphics states than it saved, or left some saved: what was missing was added around it, so that
+    /// it changes nothing of what is drawn with it. The entry names the page.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ContentBalanced = Known(PdfOperationCodes.ContentBalanced);
+
+    /// <summary>
+    /// A page's content ended inside a text object, or inside marked content: both were closed after it, the last opened first. The entry
+    /// names the page.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ContentClosed = Known(PdfOperationCodes.ContentClosed);
+
+    /// <summary>
+    /// A page's content does not decode whole, so that whether it leaves a graphics state or a text object open is not known. A single
+    /// stream is used as the file encodes it; of several joined, what does not decode is left out. The entry names the page.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ContentUnverified = Known(PdfOperationCodes.ContentUnverified);
+
+    /// <summary>
+    /// A page's content lay in several streams: they were decoded, joined and compressed once, as a form XObject has one stream. The
+    /// entry names the page.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ContentsJoined = Known(PdfOperationCodes.ContentsJoined);
 
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>

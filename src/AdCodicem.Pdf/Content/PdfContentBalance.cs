@@ -1,3 +1,4 @@
+using System.Buffers;
 using AdCodicem.Pdf.Diagnostics;
 
 namespace AdCodicem.Pdf.Content;
@@ -15,13 +16,21 @@ namespace AdCodicem.Pdf.Content;
 /// <param name="UnansweredMarkEnds">How many <c>EMC</c> answer no marked content of its own.</param>
 /// <param name="OpenMarkedContent">How many sequences of marked content nothing ends.</param>
 /// <param name="TransformsOutsideSaves">Whether a <c>cm</c> outside every <c>q</c> of its own transforms what comes after it.</param>
+/// <param name="OpenMarksInText">
+/// How many of the open sequences of marked content began inside the text object it ends in: they are closed before it, the others
+/// after it.
+/// </param>
 internal readonly record struct PdfContentBalance(
-    int UnansweredRestores, int OpenSaves, bool EndsInText, int UnansweredMarkEnds, int OpenMarkedContent, bool TransformsOutsideSaves)
+    int UnansweredRestores, int OpenSaves, bool EndsInText, int UnansweredMarkEnds, int OpenMarkedContent, bool TransformsOutsideSaves,
+    int OpenMarksInText = 0)
 {
+    /// <summary>Gets a value indicating whether it takes no state saved before it, and leaves nothing open: it may stand alone.</summary>
+    public bool StandsAlone => this is { UnansweredRestores: 0, OpenSaves: 0, EndsInText: false, OpenMarkedContent: 0 };
+
     /// <summary>Reads <paramref name="content"/>, decoded and joined, and says what it leaves open.</summary>
     public static PdfContentBalance Of(ReadOnlyMemory<byte> content, PdfDiagnostics diagnostics)
     {
-        var (restores, saves, ends, marks) = (0, 0, 0, 0);
+        var (restores, saves, ends, marks, inTextMarks) = (0, 0, 0, 0, 0);
         var (inText, transforms) = (false, false);
         using var reader = new PdfContentReader(content, diagnostics);
 
@@ -42,16 +51,20 @@ internal readonly record struct PdfContentBalance(
                     transforms |= saves == 0;
                     break;
                 case [(byte)'B', (byte)'T']:
+                    inTextMarks = inText ? inTextMarks : 0;
                     inText = true;
                     break;
                 case [(byte)'E', (byte)'T']:
                     inText = false;
+                    inTextMarks = 0;
                     break;
                 case [(byte)'B', (byte)'M' or (byte)'D', (byte)'C']:
                     marks++;
+                    inTextMarks += inText ? 1 : 0;
                     break;
                 case [(byte)'E', (byte)'M', (byte)'C'] when marks > 0:
                     marks--;
+                    inTextMarks = Math.Max(0, inTextMarks - 1);
                     break;
                 case [(byte)'E', (byte)'M', (byte)'C']:
                     ends++;
@@ -61,6 +74,29 @@ internal readonly record struct PdfContentBalance(
             }
         }
 
-        return new PdfContentBalance(restores, saves, inText, ends, marks, transforms);
+        return new PdfContentBalance(restores, saves, inText, ends, marks, transforms, inTextMarks);
+    }
+
+    /// <summary>Writes the states saved that <see cref="UnansweredRestores"/> take, before the content.</summary>
+    public void WriteOpening(IBufferWriter<byte> into) => Repeat(into, "q\n"u8, UnansweredRestores);
+
+    /// <summary>
+    /// Writes what closes what the content leaves open, after it: its text object and its marked content, the last opened first, then
+    /// the states it saved — none may be restored in a text object.
+    /// </summary>
+    public void WriteClosing(IBufferWriter<byte> into)
+    {
+        Repeat(into, "EMC\n"u8, OpenMarksInText);
+        Repeat(into, "ET\n"u8, EndsInText ? 1 : 0);
+        Repeat(into, "EMC\n"u8, OpenMarkedContent - OpenMarksInText);
+        Repeat(into, "Q\n"u8, OpenSaves);
+    }
+
+    private static void Repeat(IBufferWriter<byte> into, ReadOnlySpan<byte> line, int count)
+    {
+        for (; count > 0; count--)
+        {
+            into.Write(line);
+        }
     }
 }
