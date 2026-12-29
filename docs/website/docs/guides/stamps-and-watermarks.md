@@ -234,6 +234,23 @@ A signature's holder may have forbidden changes: the save then refuses, and name
 report names the signatures the marks come after. To leave signed documents unmarked, save with `RefuseSignedDocuments()`
 ([Save a signed document](save-a-document.md#save-a-signed-document)).
 
+## Stamp a PDF/A or PDF/UA document
+
+A document that claims PDF/A or PDF/UA keeps its claim: a mark that would break it throws `PdfConformanceException`, whose message says what breaks it,
+the clause of the standard, and what to change. Marks as they are by default hold to PDF/A where the document has an output intent, and to PDF/UA where
+it states its language. To put the mark all the same, have the stamper take the claim out of the document's metadata:
+
+```csharp
+var stamper = new PdfStamper(null, options => options.RemoveBrokenClaims());
+
+stamper.Stamp(document, PdfStamp.Watermark("COPY"));
+var result = document.Save("contract-copy.pdf");
+```
+
+`result.Report` then has `stamp.conformance-claim-removed`. A page of another document needs that document to claim as much, a letterhead included:
+export it to PDF/A as well. What `Draw` and `Drawing` draw is judged as the save draws it. [Marks and a claim to
+conform](../concepts/content-on-existing-pages.md#marks-and-a-claim-to-conform) says what is judged, and what is not.
+
 ## Read what the save met
 
 On a page whose content is damaged, a mark or a drawing asked over it is put under it, or may not be shown. The save says which pages to look at:
