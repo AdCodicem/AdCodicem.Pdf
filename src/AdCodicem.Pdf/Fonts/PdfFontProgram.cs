@@ -51,6 +51,7 @@ internal sealed class PdfFontProgram
     private readonly bool _isBold;
     private readonly bool _isItalic;
     private readonly (int Ascender, int Descender, int LineGap) _line;
+    private bool _isDirectoryCut;
     private bool _limitReported;
     private bool _checksumReported;
 
@@ -180,6 +181,21 @@ internal sealed class PdfFontProgram
     // An empty glyf is a font of blank glyphs where loca places them all; a font of bitmaps alone may have one too.
     public bool HasOutlines =>
         HasTable(FontTag.Cff) || (IndexOf(FontTag.Glyf) is var glyf and >= 0 && (_tables[glyf].Length > 0 || PlacesEveryGlyph()));
+
+    /// <summary>
+    /// Gets whether the guard left unread some of what every glyph is found, placed and measured by: the font's directory, <c>head</c>,
+    /// <c>hhea</c>, <c>maxp</c>, <c>hmtx</c>, or the <c>loca</c> of TrueType outlines; or all of its outlines, down to its first glyph's. Whatever
+    /// text is drawn with such a font is lost or misplaced. Or some of <c>OS/2</c>, which says whether the font may be embedded.
+    /// </summary>
+    public bool IsCutByGuard =>
+        _isDirectoryCut
+        || (HasOutlines && (IsCut(FontTag.Head, MaxHeaderLength) || IsCut(FontTag.Hhea, MaxHeaderLength) || IsCut(FontTag.Maxp, MaxHeaderLength)
+            || IsCut(FontTag.Hmtx, MaxMetricsLength) || IsCut(FontTag.Os2, MaxHeaderLength)
+            || (HasTable(FontTag.Glyf)
+                ? IsCut(FontTag.Loca, MaxLocationsLength) || IsCut(FontTag.Glyf, GlyfComponentReader.HeaderLength)
+
+                // Every glyph of a CFF font has a charstring, and what a font says of itself comes before them all.
+                : IsCut(FontTag.Cff, int.MaxValue) && (Cff is null || Cff.CharStrings[0].IsEmpty))));
 
     /// <summary>
     /// Gets what reading the font has cost so far, in bytes: those read of the source, one read twice counted twice, and, for what a few
@@ -715,6 +731,11 @@ internal sealed class PdfFontProgram
     // A CFF font alone names its glyphs, unless it is keyed by CIDs, which say nothing of what a glyph shows.
     private int? HeightOfName(CffFont cff, int name) => cff.IsKeyedByCid ? null : HeightOf(cff.GlyphOf(name));
 
+    /// <summary>Tells whether the guard, rather than the font's end, left unread some of the <paramref name="most"/> bytes read of a table.</summary>
+    private bool IsCut(uint tag, int most) =>
+        IndexOf(tag) is var index and >= 0 && _tables[index] is var record
+        && record.Offset < _source.Length && Math.Min(record.Offset + Math.Min(record.Length, most), _source.Length) > _length;
+
     private int IndexOf(uint tag)
     {
         for (var i = 0; i < _tables.Length; i++)
@@ -736,6 +757,7 @@ internal sealed class PdfFontProgram
 
         if (directory.Length < count * Record)
         {
+            _isDirectoryCut = _length < _source.Length;
             WarnUnlessCut(PdfDiagnosticCode.FontProgramTableTruncated, string.Create(
                 CultureInfo.InvariantCulture, $"The font lists {count} tables, and ends after {directory.Length / Record} of them."));
         }

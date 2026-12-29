@@ -162,9 +162,21 @@ internal sealed class FontLoader(PdfFontRegistryOptions options, PdfLimitGuard g
             {
                 program = PdfFontProgram.Open(font, guard, reports, face);
 
-                // A font may have outlines that do not read: nothing could be drawn with it.
-                if (program is { HasOutlines: true, GlyphCount: > 0 } && (program.Cff is not null || program.Glyphs is not null))
+                if (program.IsCutByGuard)
                 {
+                    // Nothing is wrong with the font: it is left out, as one whose license forbids embedding is, for another to draw the text.
+                    isDrawn = true;
+                    told = PdfDiagnosticCode.LimitFontLength;
+                    Diagnostics.ReachLimit(
+                        PdfDiagnosticCode.LimitFontLength,
+                        $"{place}: " + guard.Describe(
+                            PdfLimit.FontLength,
+                            $"What the font places and measures its glyphs by does not lie within the first {PdfLimitGuard.FormatLength(guard.Bound(PdfLimit.FontLength))} of its source; it is left out."),
+                        -1);
+                }
+                else if (program is { HasOutlines: true, GlyphCount: > 0 } && (program.Cff is not null || program.Glyphs is not null))
+                {
+                    // One whose outlines do not read is not registered: nothing could be drawn with it.
                     isDrawn = true;
 
                     // Read now for what is wrong with the advances to be reported now.
