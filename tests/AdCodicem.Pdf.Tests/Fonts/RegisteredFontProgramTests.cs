@@ -62,6 +62,24 @@ public sealed class RegisteredFontProgramTests : IDisposable
     }
 
     [Fact]
+    public void A_document_disposed_of_closes_its_font_files()
+    {
+        var registry = Registered();
+        var generator = new PdfGenerator(PdfGenerationOptions.Default, registry);
+        using var kept = generator.Begin(Stream.Null);
+        using var left = generator.Begin(Stream.Null);
+        kept.AddPage(PdfPageSize.A4).DrawGlyphs(RunOf(registry), 10, 10, Ten);
+        left.AddPage(PdfPageSize.A4).DrawGlyphs(RunOf(registry), 10, 10, Ten);
+
+        left.Dispose();
+        left.Dispose();
+        IsOpen().Should().BeTrue("a document disposed of twice gives its part back once");
+
+        kept.Dispose();
+        IsOpen().Should().BeFalse();
+    }
+
+    [Fact]
     public void Documents_that_are_never_finished_hold_one_file_between_them_until_they_are_collected()
     {
         var registry = Registered();

@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.IO.Compression;
+using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Content;
 
@@ -17,6 +18,7 @@ internal sealed class PageContentBuffer(bool compress) : IBufferWriter<byte>, ID
     private byte[] _chunk = new byte[ChunkLength];
     private int _pending;
     private ZLibStream? _deflate;
+    private bool _isDisposed;
 
     /// <inheritdoc/>
     public void Advance(int count)
@@ -55,14 +57,21 @@ internal sealed class PageContentBuffer(bool compress) : IBufferWriter<byte>, ID
     /// <inheritdoc/>
     public void Dispose()
     {
+        _isDisposed = true;
         _deflate?.Dispose();
         _deflate = null;
+
+        // A caller may keep the document, and the page it was drawing: what they grew to is not kept with them.
+        _data.SetLength(0);
+        _data.Capacity = 0;
         _data.Dispose();
+        (_chunk, _pending) = ([], 0);
     }
 
     private void MakeRoom(int sizeHint)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(sizeHint);
+        ObjectDisposedException.ThrowIf(_isDisposed, typeof(IPdfDocumentWriter));
         var size = Math.Max(sizeHint, 1);
 
         if (_chunk.Length - _pending >= size)

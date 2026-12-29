@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Diagnostics.CodeAnalysis;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Fonts;
@@ -13,7 +12,6 @@ using AdCodicem.Pdf.Unicode;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>A new document under way: a page's objects written as it finishes, the fonts, the page tree and the catalog last.</summary>
-[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "A document writer is finished, not disposed of: Finish and Fail dispose of what it holds, and the files of its fonts are shared with the other documents (SharedFontSource).")]
 internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, IPdfReferenceMap
 {
     private readonly PdfGenerationOptions _options;
@@ -33,7 +31,13 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
     private readonly HashSet<int> _given = new(SeededComparer.Instance);
 
     private GeneratedPage? _page;
-    private State _state;
+    private volatile State _state;
+
+    /// <summary>Whether the caller disposed of the document, on another thread than an asynchronous call's end perhaps.</summary>
+    private volatile bool _disposed;
+
+    /// <summary>Whether what the document holds is let go of.</summary>
+    private bool _released;
 
     /// <summary>Begins a document.</summary>
     /// <param name="output">Where it is written.</param>
@@ -98,6 +102,7 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
             _state = State.Giving;
             await _output.GiveAsync(cancellationToken).ConfigureAwait(false);
             _state = State.Open;
+            ThrowIfOver();
             return Begin(size);
         }
         catch
@@ -529,15 +534,32 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
 
     private static PdfReference Own(PdfObjectId id) => PdfObjectCopier.Own(id);
 
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        _disposed = true;
+
+        // The task of an asynchronous call still under way has its own hold on what it gives the stream.
+        Close(State.Failed);
+    }
+
     /// <summary>Has the document refuse every later call: something of it was left half written.</summary>
     public void Fail() => Close(State.Failed);
 
     private void Close(State state)
     {
         _state = state;
+
+        // Once: the end of an asynchronous call may come as the caller disposes of the document, on another thread.
+        if (Interlocked.Exchange(ref _released, true))
+        {
+            return;
+        }
+
         _page?.Close();
         _page = null;
         _writer.Dispose();
+        _output.Release();
         _content.Dispose();
 
         foreach (var face in _faces)
@@ -551,9 +573,12 @@ internal sealed class GeneratedDocument : IPdfDocumentWriter, IPdfObjectSource, 
     }
 
     /// <summary>Refuses a call the document takes no more.</summary>
+    /// <exception cref="ObjectDisposedException">The document is disposed of.</exception>
     /// <exception cref="InvalidOperationException">The document is finished or failed, or an asynchronous call is under way.</exception>
     public void ThrowIfOver()
     {
+        ObjectDisposedException.ThrowIf(_disposed, typeof(IPdfDocumentWriter));
+
         if (_state != State.Open)
         {
             throw new InvalidOperationException(_state switch

@@ -18,6 +18,9 @@ written ([#1272](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1272)):
 - `PdfTextFont` is a closed record, `PdfFamilyTextFont` or `PdfStandardTextFont`; `PdfTextPainting`, `PdfTextAlignment` and
   `PdfMissingCharacterPolicy` are enumerations; `PdfPageSize` names the usual sizes.
 
+Amended the same day by the maintainer, once the slices were in: `IPdfDocumentWriter` is disposable; the names, the codes and the
+fallback of a standard font that the slices added are accepted (*Added by the slices*, below).
+
 ## Context
 
 M08's milestone file was written before those four records. It drew a static `PdfDocumentBuilder.Create(output, options)`, a
@@ -91,6 +94,17 @@ The names the maintainer settled:
 | Text block | `AlignLeft` / `AlignCenter` / `AlignRight`, `SpaceLinesBy` |
 | Reader limits | `CapFontLength`, `CapCharstringOperations` |
 
+**Added by the slices**, and accepted on 2026-12-29:
+
+- **`IPdfDocumentWriter` is an `IDisposable`**: `Dispose` lets go of what a document left unfinished holds, writes nothing and does not
+  finish it. It is not an `IAsyncDisposable`, since letting go reads and writes nothing.
+- `IPdfFontRegistry.Options` and `.Diagnostics`; `PdfFontRun.IsMissing`, whether no face has the run's characters; the sources of a
+  font added, `PdfFontFile`, `PdfFontData` and `PdfFontFolder`.
+- The codes `text.fallback-used`, `text.style-synthesized` and `text.shaping-required`.
+- **A generator's registry is optional**: given none, it has the 14 standard fonts and Liberation Sans, which the library carries.
+- **A character a standard font lacks is drawn with a registered font**, Liberation Sans where none was, embedded and reported under
+  `text.fallback-used`.
+
 **`adpdf fonts FILE [--json]`** prints the columns of `pdffonts`, then what our parser made of each embedded program, and ends with
 how many fonts the file has and how many are not embedded.
 
@@ -107,7 +121,8 @@ how many fonts the file has and how many are not embedded.
 - **Drawing scopes as lambdas** in place of `Save` and `Restore`: an allocation wherever the lambda captures.
 - **A standard 14 font for its bare name**: the font that silently voids a PDF/A claim would be one name away.
 - **Refusing a missing character by default**: one emoji in a free text would fail a document.
-- **A public conformance target now**: M08 writes neither the metadata nor the output intent that a claim needs.
+- **A box for each character a standard font lacks**, unless a registry was given: a text would be lost for want of a setting.
+- **A public conformance target now**: M08 writes neither the identification a claim has in the metadata nor the output intent it needs.
 
 ## Consequences
 

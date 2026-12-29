@@ -16,8 +16,13 @@ namespace AdCodicem.Pdf.Documents;
 /// A document is not safe to share between threads, and refuses every call until the task of an asynchronous one completes. One never finished is no document: what the stream was given is to be discarded, as
 /// it is where a write to the stream failed or was canceled, after which every call is refused.
 /// </para>
+/// <para>
+/// Disposing of a document writes nothing and leaves the stream open: it lets go of the fonts and buffers of one left unfinished, as
+/// finishing does of the others', and does not finish it. Every later call throws <see cref="ObjectDisposedException"/>. It does not stop
+/// the task of an asynchronous call still under way: <see cref="FinishAsync"/>'s completes the document, and <see cref="AddPageAsync"/>'s fails so.
+/// </para>
 /// </remarks>
-public interface IPdfDocumentWriter
+public interface IPdfDocumentWriter : IDisposable
 {
     /// <summary>Adds a page, finishing the one before.</summary>
     /// <param name="size">The page's size.</param>
