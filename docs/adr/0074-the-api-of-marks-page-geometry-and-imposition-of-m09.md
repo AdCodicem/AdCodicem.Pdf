@@ -13,6 +13,9 @@ record adds to them, listed under *Added here*, once its text was read. To be im
 [ADR 70](0070-an-invalid-state-is-not-written.md) (an invalid state is not written) and
 [ADR 72](0072-the-text-font-and-generation-api-of-m08.md) (text, fonts, the canvas).
 
+Amended on 2026-12-29, by the maintainer, when the command-line verbs were written: the plan of `stamp` holds every kind of mark, not a
+volume's exhibits alone, and the options of the four verbs are those *The command line* lists.
+
 ## Context
 
 M09's milestone file was written before those records. It drew static operations, a plan applied by the caller, a stamper per
@@ -245,8 +248,21 @@ and no library looked at lets its caller choose it. It is registered before the 
 ([#54](https://github.com/AdCodicem/AdCodicem.Pdf/issues/54)).
 
 **`adpdf` gains four verbs**: `stamp`, `bates`, `normalize` and `impose`. An exhibit is an option of the first,
-`stamp FILE -o OUT --piece 2.1 --firm "Cabinet Martin"`; a volume takes a JSON plan, `--plan`, as `merge` does; `--remove ID`
-takes a mark out. A refusal by policy is exit code 4.
+`stamp FILE -o OUT --piece 2.1 --firm "Cabinet Martin"`; `--remove ID` takes a mark out. A refusal by policy is exit code 4.
+
+**The command line** (amended). An option that goes with another is a usage error without it, which names both.
+
+- **`stamp --plan` holds every kind of mark**: a list, `marks`, of stamps, headers and footers, and exhibits with their pieces, put in one save. The
+  plan is bounded, and refuses what its schema does not name, as `merge`'s does. The style, the frame and the distances of a mark are the plan's.
+- **`--header SLOT=TEXT` and `--footer SLOT=TEXT`** repeat, `SLOT` being `left`, `center` or `right`.
+- **A flag for each departure from a default**: `--remove-broken-claims`, `--refuse-replacement`.
+- **`bates` is all or nothing**: the files, and the map, take their names once all have succeeded. Where one cannot, those named before it are taken back,
+  and the files `--overwrite` had replaced put back.
+- **`normalize`** has `--scale only-shrink|fill`, `--move-origin` and `--fold-user-unit` beside `--fit`, `--margins`, `--crop`, `--boxes`, `--pages` and
+  `--flatten-rotation`. Lengths are in points. `--crop` takes `N` or `L,T,R,B`, as the reader sees the page, or `box=X0,Y0,X1,Y1` in its own units. In one
+  run, boxes come first, then the crop, the user unit, the rotation, the origin, the fit: what is given in the page's units precedes what changes them, and
+  the origin follows the rotation, so that the corner at the origin is the one a reader sees.
+- **`impose`** has `--margins N`, `--spacing N`, `--borders` and `--keep-upright` beside `--grid`, `--booklet`, `--sheet` and `--order across|down`.
 
 ## Added here
 

@@ -75,3 +75,5 @@ lies while its cell stands, or the reverse, is turned a quarter to fill it; `Kee
   `SaveWith(save => save.AllowInvalidatingSignatures())`.
 
 The [report codes](../reference/stamp-report-codes.md) say what each entry means.
+
+From a shell, [`adpdf impose`](command-line/normalize-pages.md) does the same.

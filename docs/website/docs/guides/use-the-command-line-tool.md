@@ -12,6 +12,9 @@ description: What adpdf, the command-line tool, does with a PDF today, a guide f
 | [Check a received file](command-line/check-a-received-file.md) | `info`, `validate` |
 | [Repair a file](command-line/repair-a-file.md) | `repair` |
 | [Edit pages](command-line/edit-pages.md) | `pages` |
+| [Stamp pages](command-line/stamp-pages.md) | `stamp` |
+| [Number a set of documents](command-line/number-a-set.md) | `bates` |
+| [Fit pages to a size](command-line/normalize-pages.md) | `normalize`, `impose` |
 | [Merge files](command-line/merge-files.md) | `merge` |
 | [Put the two sides of a scan together](command-line/collate-a-scan.md) | `collate` |
 | [Make a PDF of images](command-line/make-a-pdf-of-images.md) | `images` |
