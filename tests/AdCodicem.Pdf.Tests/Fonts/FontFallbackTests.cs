@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 using FsCheck;
 using FsCheck.Fluent;
@@ -293,6 +294,20 @@ public class FontFallbackTests
         registry.Measure("A", InFamily("Signs")).Should().Be(registry.Measure("\uF041", InFamily("Signs"))).And.BeApproximately(12 * 0.502, 1e-9);
         Runs(registry, "aA\uF0411", "Latin").Should().Equal(("a", "Latin"), ("A", "Last"), ("\uF041", "Signs"), ("1", "Latin"));
         registry.Resolve("ae\u0301", InFamily("Latin"))[1].IsMissing.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("A", "U+0041")]
+    [InlineData("A\uF041", "U+0041")]
+    public void A_letter_only_a_font_of_symbols_has_is_refused_as_missing(string text, string refused)
+    {
+        var symbols = FaceFile.Of("Signs", string.Empty).With("cmap", FontFile.Cmap((3, 0, FaceFile.Characters("\uF041"))));
+
+        GeneratedText.Generate(
+            document => FluentActions.Invoking(() => document.AddPage(PdfPageSize.A4).DrawText(text, 0, 0, InFamily("Latin"))).Should().Throw<ArgumentException>()
+                .WithMessage($"No font registered has a glyph for {refused}, and*"),
+            new PdfGenerationOptions { MissingCharacters = PdfMissingCharacterPolicy.Refuse },
+            new PdfFontRegistry(options => Add(options, ("Latin", "a")).AddFont(symbols.ToArray())));
     }
 
     [Fact]
