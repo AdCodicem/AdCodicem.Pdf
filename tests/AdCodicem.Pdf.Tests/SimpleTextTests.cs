@@ -498,6 +498,7 @@ public class SimpleTextTests
     [InlineData("x\u0301", "\u4E2D", "U+0301", "U+0301")]
     [InlineData("x\u0301", "\u0301", "U+0301", "U+0078, U+0301 together")]
     [InlineData("\u4E2D\u0301", "\u0301", "U+0301, U+4E2D", "U+4E2D")]
+    [InlineData("\u00A9\u200D\u00AE", "\u4E2D", "U+00A9, U+00AE", "U+00A9, U+00AE together")]
     public void What_the_font_has_of_a_missing_cluster_is_not_named(string text, string other, string expected, string refused)
     {
         var registry = new PdfFontRegistry(options => options.AddFont(FaceFile.Of("Other", other).ToArray()));
@@ -509,6 +510,17 @@ public class SimpleTextTests
                 .WithMessage($"Neither the font Helvetica nor one registered has a glyph for {refused}, and*"),
             new PdfGenerationOptions { MissingCharacters = PdfMissingCharacterPolicy.Refuse },
             registry);
+    }
+
+    [Fact]
+    public void Characters_the_font_lacks_are_refused_by_its_name_alone_where_there_is_no_registry()
+    {
+        var text = new StandardText();
+        text.Begin("a\u4E2D".AsMemory(), new StandardFontResource(StandardFontMetrics.Find("Helvetica")!), null, Helvetica);
+        text.AddLine();
+
+        FluentActions.Invoking(text.RefuseMissingCharacters).Should().Throw<ArgumentException>()
+            .WithMessage("The font Helvetica has no glyph for U+4E2D, and the options refuse a missing character.*");
     }
 
     [Fact]
