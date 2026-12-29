@@ -91,10 +91,10 @@ the next preview.
 |---|---|
 | HTML and CSS to PDF with a fully managed engine: no browser, no native PDF engine, no external process | 📅 Planned — M12 |
 | Paged media: margin boxes, running headers, page groups, cross-references, tables of contents, footnotes, columns | 📅 Planned — M12 |
-| Contract-grade typography: Unicode line breaking, bidirectional text, hyphenation, OpenType features, per-character font fallback | 📅 Planned — M08, M12 |
+| Contract-grade typography: Unicode line breaking, bidirectional text, hyphenation, OpenType features | 📅 Planned — M12 |
 | Batch generation of thousands of documents with compiled templates and shared caches | 📅 Planned — M12 |
 | Resources loaded deny-by-default: no request a template did not earn, no file outside its root | 📅 Planned — M12 |
-| Font subsetting and embedding, WOFF2, an embedded OFL font set | 📅 Planned — M08 |
+| Font subsetting and embedding, per-character font fallback, WOFF2, an embedded OFL font set | ✅ Available |
 | Vector barcodes and payment codes: QR, Data Matrix, GS1-128, PDF417, EAN, SEPA QR, Swiss QR-bill | 📅 Planned — M10 |
 | Fillable forms generated from HTML inputs | 📅 Planned — M17 |
 | Word documents (DOCX) to PDF through the HTML engine | 📅 Planned — M31 |

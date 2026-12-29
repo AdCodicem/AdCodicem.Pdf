@@ -8,13 +8,16 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: M08 — Fonts, text and content streams (`docs/milestones/M08.md`), opened on 2026-12-28. The maintainer
-  settled its public API that day (ADR 72): generation in sequence through `IPdfGenerator`, a font registry that is a service,
-  five font value objects, the reader of content streams internal, and the Liberation set shipped as the release's own files
-  compressed with Brotli, in place of WOFF2 (ADR 73). Its slices are issues [#1240] to [#1251] and
-  [#1272], the adversarial review [#1252] last, beside the debts filed under it, [#34], which slice 10 closes, and [#810], and the
-  `help wanted` that moved to it with M07's closing. Parallel sessions write them, as M07's.
-  - **In** (2026-12-29): a document generated page by page, with text drawn in the fonts an application registers, embedded as
+- **Current milestone**: M09 — Content on existing documents (`docs/milestones/M09.md`), next by the roadmap's order, not
+  started: its slices open as issues when it starts, with the questions its public API asks, beside what is filed under it, the
+  `help wanted` [#66], [#70] and [#88] that moved to it with M08's closing among them.
+- **Last milestone closed**: **M08 — Fonts, text and content streams** (`docs/milestones/M08.md`), on 2026-12-29: its exit criteria
+  ticked, the remote rows on `Remote corpus` run 280, green on the closing group's branch at `0ea1ba0d`, with all 251 remote documents,
+  and every issue filed under the [M08 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/9) closed. It opened on
+  2026-12-28. The maintainer settled its public API that day (ADR 72): generation in sequence through `IPdfGenerator`, a font
+  registry that is a service, five font value objects, the reader of content streams internal, and the Liberation set shipped as
+  the release's own files compressed with Brotli, in place of WOFF2 (ADR 73).
+  - **What it adds**: a document generated page by page, with text drawn in the fonts an application registers, embedded as
     subsets ([#1247], with [#1277]), or in the standard 14, which are named and not embedded ([#1243]), text in what several
     pages repeat and the document's language ([#1272]); `adpdf fonts` ([#1250]). Inside the library: the tables, metrics and character maps of TrueType and OpenType fonts ([#1240]), their outlines, `glyf` and CFF
     ([#1241]), their subsets ([#1244], [#1245]), content streams written, read as operators and checked for balance ([#1242]),
@@ -25,8 +28,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     fonts, in the package `AdCodicem.Pdf.Fonts`, and one of them in the core, which a registry given no font holds ([#1249], ADR 73, which closes [#34]). Embedding ([#1246], with [#1267]): a run of glyphs already shaped is drawn with its font
     embedded, as a subset where the license allows one, and its text extracts exactly.
     Memory is held to budgets over 1,000 pages, and what is embedded to what is drawn ([#1251]).
-  - **Left**: what the adversarial review ([#1252], `docs/reviews/M08.md`, 2026-12-29) filed under the milestone, [#1296] to [#1303] —
-    one major, the accents some fonts draw beside their letter ([#1296]) —, and the closing.
+  - **The review** ([#1252], `docs/reviews/M08.md`), by a fresh session: 29 findings kept, 21 fixed with it, 8 filed under M08
+    ([#1296] to [#1303]), paid in one group with what the remote corpus found ([#1294]). Left under M23 by them: [#1304], [#1306].
   - **Measured**: a font opens in 0.67 µs; a character is mapped and measured in 15 ns; a glyph's box takes 60 ns (`glyf`) and
     446 ns (CFF); an operator takes 24.5 ns to write and 64.7 ns to read. Each but the opening allocates nothing. A Latin web font
     is decoded in 192 µs (WOFF 1.0) and 668 µs (WOFF 2.0). A page of about 5,300 characters is generated in some 250 µs, and 100
@@ -35,7 +38,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     1,536 KB) with one embedded: the font's program, 411 KB, and some 500 KB kept of the text of the densest page for the next. Either
     grows by 20 KB from 10 pages to 1,000 (budget 40 KB).
     A subset is written in some 29 µs (`glyf`) and 72 µs (CFF), short runs both.
-- **Last milestone closed**: **M07 — Case-file completion** (`docs/milestones/M07.md`), on 2026-12-24: its exit criteria ticked,
+- **Closed before it**: **M07 — Case-file completion** (`docs/milestones/M07.md`), on 2026-12-24: its exit criteria ticked,
   the remote rows on `Remote corpus` run 272, green on the closing branch at `bd1dd72c`, with all 251 remote documents, and
   every issue filed under the [M07 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/8) closed. It opened on
   2026-12-23. The maintainer settled its public API that day (ADR 68), then its options' builders (ADR 69) and that an invalid
@@ -140,7 +143,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   artifact after its attempt, so its deployment no longer fails and ends the retries early ([#1103], in [#1104]).
   `preview.yml` deploys the site after a run that publishes only once its publish job has succeeded, so a macOS leg
   without a runner no longer labels the site with a version nuget.org lacks ([#1105], in [#1106]).
-- **Closed before it**: **M06 — Pages and case-file assembly** (`docs/milestones/M06.md`), on 2026-12-18: its exit
+- **Closed before M07**: **M06 — Pages and case-file assembly** (`docs/milestones/M06.md`), on 2026-12-18: its exit
   criteria ticked, the remote rows on `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree `main`
   holds at `525aeef` once it merged, with all 242 remote documents, and every issue filed under the
   [M06 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/7) closed, 74 of 74. It opened on 2026-12-12: its
@@ -923,7 +926,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   BenchmarkDotNet 0.16.0-preview.2, the first that knows .NET 11; against `main`, the lexer and the rebuild's scan are as
   fast or faster, a comment now searched a vector at a time ([#491]).
 - **Closed before M02**: **M01 — Object model and tolerant reading**, on 2026-09-14.
-- **Tests**: for M07's closing, `Remote corpus` run 272, green on the closing branch at `bd1dd72c`, with all 251 remote documents: 35,164 acceptance tests, 35,143 passed and 21 skipped, 173 timing tests, and 10,395 referee checks, 10,197 passed and 198 skipped; `Fuzzing` run 108, on the same commit, passed its 187 targets at 20,000 iterations and its 28 properties. For M06's closing, `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree of `main` at `525aeef`, with all 242 remote documents: 31,101 acceptance tests, 31,080 passed and 21 skipped, 143 timing tests, and 10,121 referee checks, 9,923 passed and 198 skipped. For M05's closing, `Remote corpus` run 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents. For M04's closing, on `main` at `0d3a2ee`, `Remote corpus` run 241 with all 242 remote documents: 23,050
+- **Tests**: for M08's closing, `Remote corpus` run 280, green on the closing group's branch at `0ea1ba0d`, with all 251 remote documents: 37,931 acceptance tests, 37,910 passed and 21 skipped, 182 timing tests, and 10,955 referee checks, 10,733 passed and 222 skipped; `Fuzzing` run 113, on the same commit, passed its 198 targets at 20,000 iterations and its 31 properties. For M07's closing, `Remote corpus` run 272, green on the closing branch at `bd1dd72c`, with all 251 remote documents: 35,164 acceptance tests, 35,143 passed and 21 skipped, 173 timing tests, and 10,395 referee checks, 10,197 passed and 198 skipped; `Fuzzing` run 108, on the same commit, passed its 187 targets at 20,000 iterations and its 28 properties. For M06's closing, `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree of `main` at `525aeef`, with all 242 remote documents: 31,101 acceptance tests, 31,080 passed and 21 skipped, 143 timing tests, and 10,121 referee checks, 9,923 passed and 198 skipped. For M05's closing, `Remote corpus` run 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents. For M04's closing, on `main` at `0d3a2ee`, `Remote corpus` run 241 with all 242 remote documents: 23,050
   acceptance tests, 23,041 passed and 9 skipped — the guard's theory on the six encrypted signed files, refused for
   their encryption, the laziness test on the two [#47] documents and the private manifest the runner lacks —, and
   8,651 referee checks, 8,485 passed and 166 skipped where the referee cannot judge the original. For M03's closing,
@@ -1184,7 +1187,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   hand-made one; round 2, two lenses over the fixes, no blocker or major, 3 minors; round 3, one lens, no blocker or
   major, a minor the final pass fixed; the maintainer chose after rounds 1 and 2 to fix their minors in a further
   round; the rest filed as [#381] ([#382]).
-- **CI**: for M07's closing, green on `main` at `8cea3d9f`, [#1222] merged, macOS Arm64 included, and on the closing group's pull request. Before it, for M06's closing, green on `main` at `525aeef`, [#1063] merged, whose tree `Remote corpus` run 258 passed on the branch; run 259 there was cut by the referee step's bound ([#1064]). Before it, for M05's closing, green on `main` at `f90d8b5`, [#876] merged, where `Remote corpus` run 249 is green too. Before it, green on `main` at `0d3a2ee`, [#781] merged (CI run 2171), where `Remote corpus` run 241 is green too.
+- **CI**: for M08's closing, green on the closing group's pull request, [#1309]. Before it, for M07's closing, green on `main` at `8cea3d9f`, [#1222] merged, macOS Arm64 included, and on the closing group's pull request. Before it, for M06's closing, green on `main` at `525aeef`, [#1063] merged, whose tree `Remote corpus` run 258 passed on the branch; run 259 there was cut by the referee step's bound ([#1064]). Before it, for M05's closing, green on `main` at `f90d8b5`, [#876] merged, where `Remote corpus` run 249 is green too. Before it, green on `main` at `0d3a2ee`, [#781] merged (CI run 2171), where `Remote corpus` run 241 is green too.
   Before it, green on `main` at `a2bd2b4`, [#778] merged (CI run 2169), where `Remote corpus` run 240 is green too. Before it, green
   on `main` at `b4213f4`, [#692] merged (CI run 1986), where `Remote corpus` run 229 is green too. Before it, red on `main` at `950be49`, [#690] merged (CI run 1976): `Build and unit tests` ran past its 30 minutes
   twice, which [#692] paid; `Remote corpus` run 228 was green there. Before it, green on `main` at `c9c8628`, [#684]
@@ -1271,10 +1274,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   under attribution-only licenses (`docs/corpus-sources.md`). Beside them, a **remote
   corpus** of 251 documents we may use but not redistribute, nine of them JPEG files, fetched at a pinned SHA-256 and size (ADR 32),
   88 of them out of their authors' archive (ADR 33), 5 out of web.archive.org, and tested every night by `Remote
-  corpus`, last green in run 272, for M07's closing. Since
+  corpus`, last green in run 280, for M08's closing. Since
   [#204] and [#291], 104 of them — the iPRES archive and two Government of Canada forms among them — come from the
   project's own copy in [AdCodicem/AdCodicem.Pdf.Corpus](https://github.com/AdCodicem/AdCodicem.Pdf.Corpus)
-  (ADR 51), and the job keeps what it fetched in an encrypted Actions cache. All 687 are described in `tests/corpus/manifest.json`.
+  (ADR 51), and the job keeps what it fetched in an encrypted Actions cache. All 690 are described in `tests/corpus/manifest.json`.
 - **Published**: [`AdCodicem.Pdf`](https://www.nuget.org/packages/AdCodicem.Pdf) `0.1.1-preview.10` to
   `0.1.1-preview.57`, one per push to `main` until [#227], through trusted publishing, 1,141 downloads on 2026-10-02.
   The `AdCodicem.*` prefix is reserved: nuget.org marks the package as verified. With [#227] merged, previews come
@@ -1580,8 +1583,12 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M08 — fonts, text and content streams (`docs/milestones/M08.md`): its slices are written but the last, the adversarial review ([#1252]),
-by a session that worked on none of them. Then what it finds, a green `Remote corpus` run, and the closing.
+M09 — content on existing documents (`docs/milestones/M09.md`): open its slices as issues, beside what is already filed under
+it, and put the questions of its public API to the maintainer.
+
+M08 — fonts, text and content streams (`docs/milestones/M08.md`), closed on 2026-12-29: its slices [#1240] to [#1251] and [#1272];
+the debts filed under it, [#34] and [#810], and those found on the way; the adversarial review [#1252] (`docs/reviews/M08.md`) and
+the eight issues it filed; the `fonts` feature available.
 
 M07 — case-file completion (`docs/milestones/M07.md`), closed on 2026-12-24: its slices [#1110] to [#1122]; the debts filed
 under it and found on the way; the adversarial review [#1123] (`docs/reviews/M07.md`) and the twelve issues that followed it.
@@ -2880,3 +2887,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1277]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1277
 [#1296]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1296
 [#1303]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1303
+[#1294]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1294
+[#1304]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1304
+[#1306]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1306
+[#1309]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1309
+[#1228]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1228
