@@ -316,6 +316,20 @@ public class CffFontTests
     }
 
     [Fact]
+    public void A_subroutine_the_guard_cuts_off_is_not_told_as_one_the_font_lacks()
+    {
+        var font = new CffFile { Glyphs = [Code("endchar"), Code("0 hmoveto -107 callsubr endchar")], Local = [[Code("1 1 rlineto return")]] }.ToArray();
+        var (whole, said) = Open(font);
+        whole.RunCharstring(1).Fault.Should().Be(CharstringFault.None);
+        said.Should().BeEmpty();
+
+        var (program, diagnostics) = OpenWithin(font.Length - 12, font);
+
+        program.RunCharstring(1).Fault.Should().Be(CharstringFault.Subroutine);
+        diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitFontLength);
+    }
+
+    [Fact]
     public void Every_beginning_of_a_font_is_read_as_far_as_it_goes_or_is_none()
     {
         var file = new CffFile

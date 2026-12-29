@@ -192,10 +192,10 @@ internal sealed class GlyfTable
     private long LocationAt(int index) =>
         _locationSize == 4 ? _locations.Span.UInt32At(4L * index) : 2L * _locations.Span.UInt16At(2L * index);
 
-    /// <summary>Reports the first glyph whose data does not hold together.</summary>
+    /// <summary>Reports the first glyph whose data does not hold together, but of a font the guard cut: what it left unread may be why.</summary>
     public void ReportMalformed(int glyph, string problem)
     {
-        if (!_malformedReported)
+        if (!_isCut && !_malformedReported)
         {
             _malformedReported = true;
             _diagnostics.RecordWarning(PdfDiagnosticCode.FontProgramGlyphMalformed, string.Create(

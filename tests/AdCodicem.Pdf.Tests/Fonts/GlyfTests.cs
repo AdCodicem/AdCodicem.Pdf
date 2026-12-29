@@ -101,6 +101,31 @@ public class GlyfTests
         diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitFontLength);
     }
 
+    [Theory]
+    [InlineData("made of a glyph the font lacks")]
+    [InlineData("ends before its parts do")]
+    [InlineData("ends within its header")]
+    public void A_glyph_of_a_font_the_guard_cuts_is_not_told_as_malformed(string problem)
+    {
+        var glyph = problem switch
+        {
+            "made of a glyph the font lacks" => Made(0, 9),
+            "ends before its parts do" => Made(0, 0)[..^4],
+            _ => Words(-1, 2),
+        };
+
+        // A table past the outlines stands for what the guard leaves unread.
+        var font = Font(true, Simple(1, 2, 3, 4), glyph).With("zzzz", new byte[100]).ToArray();
+        var (whole, said) = Open(font);
+        new GlyfComponents(whole.Glyphs!).Add(1);
+        said.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.FontProgramGlyphMalformed);
+
+        var (program, diagnostics) = OpenWithin(font.Length - 1, font);
+        new GlyfComponents(program.Glyphs!).Add(1);
+
+        diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitFontLength);
+    }
+
     [Fact]
     public void A_glyph_cut_within_its_header_is_empty_and_told_once()
     {
