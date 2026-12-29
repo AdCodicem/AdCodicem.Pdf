@@ -17,8 +17,10 @@ by its index in the document read. The codes are named values of
 |---|---|
 | `stamp.field-empty` | A mark's text has a field the document has nothing for: `{title}`, once for the document, or `{label}`, on each page concerned. Nothing is written in its place ([`StampFieldEmpty`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StampFieldEmpty)) |
 | `stamp.conformance-claim-removed` | A mark broke the document's PDF/A or PDF/UA claim, which was taken out of its metadata, as the stamper was asked to ([`StampConformanceClaimRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StampConformanceClaimRemoved)) |
+| `stamp.bates-widened` | A Bates number has more digits than its numbering writes; the entry names the first page concerned ([`BatesWidened`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_BatesWidened)) |
+| `stamp.page-labels-replaced` | Bates numbers mirrored in the page labels replaced labels the document had ([`PageLabelsReplaced`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PageLabelsReplaced)) |
 
-The second comes once for each claim, and says what broke it: the document saved no longer says that it conforms.
+`stamp.conformance-claim-removed` comes once for each claim, and says what broke it: the document saved no longer says that it conforms.
 
 ## Codes of a page's content
 
