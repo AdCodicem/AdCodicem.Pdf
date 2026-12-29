@@ -174,7 +174,7 @@ internal sealed class FontLoader(PdfFontRegistryOptions options, PdfLimitGuard g
                             $"What the font places and measures its glyphs by does not lie within the first {PdfLimitGuard.FormatLength(guard.Bound(PdfLimit.FontLength))} of its source; it is left out."),
                         -1);
                 }
-                else if (program is { HasOutlines: true, GlyphCount: > 0 } && (program.Cff is not null || program.Glyphs is not null))
+                else if (program is { HasOutlines: true, GlyphCount: > 0, Outlines: not null })
                 {
                     // One whose outlines do not read is not registered: nothing could be drawn with it.
                     isDrawn = true;

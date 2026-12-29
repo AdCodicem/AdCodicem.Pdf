@@ -50,7 +50,7 @@ settled before its slices, which run in parallel sessions, begin.
 - `Measure(text, style)` is the registry's, so that a caller can lay out before it opens a document.
 - It is registered as the other services are, `ConfigureFonts` and `ConfigureGenerator`.
 
-**What names or measures a font is a value object**, in place of a string, an integer or an enumeration:
+**What names or measures a font, or names a language, is a value object**, in place of a string, an integer or an enumeration:
 
 | Type | Over | Rule | Named values |
 |---|---|---|---|
@@ -59,18 +59,30 @@ settled before its slices, which run in parallel sessions, begin.
 | `PdfFontWidth` | `double` | A percentage above 0 | The nine of CSS, `UltraCondensed` to `UltraExpanded` |
 | `PdfStandardFont` | `string` | One of the 14 | The 14, `Helvetica` to `ZapfDingbats` |
 | `PdfScript` | `string` | An ISO 15924 code, four letters | The scripts Unicode's `Script` property names |
+| `PdfLanguage` | `string` | A BCP 47 tag, of its form; compared without case | None |
 
-A family is written `(PdfFontFamily)"Inter"`: no member takes a string for it. Sizes and coordinates stay `double`.
+A family is written `(PdfFontFamily)"Inter"`, and a language `(PdfLanguage)"fr-FR"` (decided on 2026-12-29): no member takes a string for
+them. Sizes and coordinates stay `double`.
+
+**A line of a face is one value** (decided on 2026-12-29): `PdfFontFace.Underline` and `Strikeout` are a `PdfFontLine?`, a `Position` and a
+`Thickness`, null where the face states none.
 
 **Text and color.**
 
 - `PdfTextStyle` is an immutable record with its builder. `PdfColor` is a closed record: `PdfGrayColor`, `PdfRgbColor` and
   `PdfCmykColor`. `PdfRgbColor`, a structure that bookmarks use, becomes one of its cases.
+- **A style's font says the face it asks for**: `PdfFamilyTextFont` has the weight, the width, the slope and whether they are
+  synthesized, beside its families, and `PdfStandardTextFont` its font alone, whose name says them. `IPdfFontRegistry.Resolve` takes a
+  `PdfFamilyTextFont`. (Decided on 2026-12-29: they were the style's, and said nothing of a standard font.)
 - A page draws a line, `DrawText(text, x, y, style)`; a block, `DrawText(text, rectangle, style, b => …)`, wrapped at spaces and
-  aligned, which gives a `PdfTextFit`, the height used and the text left over; and glyphs already shaped, `DrawGlyphs`. Neither
+  aligned, which gives a `PdfTextFit`, the height used and the text left over; and glyphs already shaped, `DrawGlyphs`, given in a
+  `PdfGlyphRun` as one list, `[.. glyphs]` (decided on 2026-12-29: no `params`, a run being what a shaper gives). Neither
   hyphenation nor justification: M12's. Coordinates are points from the bottom left corner, as everywhere in the library.
 - `PdfContentWriter` says PDF's operators in words, chained, without an allocation per operator: `Save`, `Transform`,
   `Rectangle`, `Stroke`, `Fill`, `Clip`, `DrawForm`, `Restore`. A call out of place throws `InvalidOperationException`.
+- **A form, an image and a font are named by a type of their own** (decided on 2026-12-29): `AddForm` gives a `PdfFormReference`, which
+  `DrawForm` takes, `DrawImage` a `PdfImageReference` and `SetFont` a `PdfFontReference`, each written `new PdfFormReference(reference)`
+  around the `PdfReference` of an object the caller has. Color spaces, patterns, shadings and property lists stay `PdfReference`.
 - **The reader of content streams and the balance analysis stay internal**: M09 and M15, which need them, are in the core.
 
 **Fonts and conformance.**
@@ -93,6 +105,12 @@ The names the maintainer settled:
 | Text style | `InFamily`, `UseStandardFont`, `OfSize`, `Regular` / `Bold` / `OfWeight`, `Upright` / `Italic` / `Oblique`, `OfWidth`, `Colored`, `SpaceCharactersBy`, `SpaceWordsBy`, `ScaleHorizontallyTo`, `Filled` / `Outlined` / `Invisible`, `SynthesizeStyles` / `RefuseSynthesis`, `InLanguage` |
 | Text block | `AlignLeft` / `AlignCenter` / `AlignRight`, `SpaceLinesBy` |
 | Reader limits | `CapFontLength`, `CapCharstringOperations` |
+
+**On a standard font, the verbs take the font of its family that is as asked** (decided on 2026-12-29): `UseStandardFont(Helvetica)`
+then `Bold()` is Helvetica-Bold, then `Italic()` or `Oblique()` Helvetica-BoldOblique; `Regular()` and `Upright()` go back, and
+`OfWeight` takes regular and bold. What none of the 14 is throws `InvalidOperationException`: another weight or width, a bold or a leaning
+font of symbols, a word on synthesis. `UseStandardFont` names the whole font, so it replaces what was said before it. `InFamily` keeps the
+weight, the width, the slope and the synthesis of a font of families, and starts from the defaults after a standard one.
 
 **Added by the slices**, and accepted on 2026-12-29:
 

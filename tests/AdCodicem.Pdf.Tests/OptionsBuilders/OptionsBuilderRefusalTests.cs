@@ -62,15 +62,12 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().SpaceCharactersBy(double.PositiveInfinity), "CharacterSpacing");
         Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().SpaceWordsBy(double.NaN), "WordSpacing");
         Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().ScaleHorizontallyTo(-1), "HorizontalScale");
-        Refuses<ArgumentOutOfRangeException>(() => _ = new PdfTextStyle { Slope = (PdfFontSlope)9 }, "Slope");
+        Refuses<ArgumentOutOfRangeException>(() => _ = new PdfFamilyTextFont(PdfFontFamily.Serif) { Slope = (PdfFontSlope)9 }, "Slope");
         Refuses<ArgumentOutOfRangeException>(() => _ = new PdfTextStyle { Painting = (PdfTextPainting)9 }, "Painting");
         Refuses<ArgumentNullException>(() => _ = new PdfTextStyle { Font = null! }, "Font");
         Refuses<ArgumentNullException>(() => _ = new PdfTextStyle { Color = null! }, "value");
-        Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InLanguage(string.Empty), "Language");
-        Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InLanguage("fr_FR"), "Language");
-        Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InLanguage("fr-"), "Language");
-        Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InLanguage("abcdefghi"), "Language");
-        Refuses<ArgumentException>(() => PdfGenerationOptions.CreateBuilder().InLanguage("fr_FR"), "Language");
+        Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InLanguage(default(PdfLanguage)), "Language");
+        Refuses<ArgumentException>(() => PdfGenerationOptions.CreateBuilder().InLanguage(default(PdfLanguage)), "Language");
         Refuses<ArgumentOutOfRangeException>(() => PdfTextBlockOptions.CreateBuilder().SpaceLinesBy(0), "LineSpacing");
         Refuses<ArgumentOutOfRangeException>(() => _ = new PdfTextBlockOptions { Alignment = (PdfTextAlignment)9 }, "Alignment");
         Refuses<ArgumentOutOfRangeException>(() => _ = new PdfGenerationOptions { Version = (PdfOutputVersion)99 }, "Version");

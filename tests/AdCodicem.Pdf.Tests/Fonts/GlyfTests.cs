@@ -17,7 +17,7 @@ public class GlyfTests
         var (program, diagnostics) = Open(Font(hasLongOffsets, Simple(1, 2, 3, 4), [], Simple(-5, -6, 7, 8), Words(0, 0, 0, 0, 0)).ToArray());
 
         Enumerable.Range(-1, 6).Select(program.BoxOf).Should().Equal(null, new PdfRectangle(1, 2, 3, 4), null, new PdfRectangle(-5, -6, 7, 8), null, null);
-        program.Glyphs!.DataOf(2).ToArray().Should().Equal(Simple(-5, -6, 7, 8));
+        program.Glyphs.DataOf(2).ToArray().Should().Equal(Simple(-5, -6, 7, 8));
         (program.Glyphs.DataOf(-1).Length, program.Glyphs.DataOf(4).Length).Should().Be((0, 0));
         diagnostics.Should().BeEmpty();
     }
@@ -30,7 +30,7 @@ public class GlyfTests
         // Glyph 1 ends before it starts, and glyph 3 past the table: FreeType reads both to the table's end.
         var (program, diagnostics) = Open(font.With("loca", Longs(0, 12, 0, 12, 1000)).ToArray());
 
-        Enumerable.Range(0, 4).Select(glyph => program.Glyphs!.DataOf(glyph).Length).Should().Equal(12, 36, 12, 36);
+        Enumerable.Range(0, 4).Select(glyph => program.Glyphs.DataOf(glyph).Length).Should().Equal(12, 36, 12, 36);
         diagnostics.Should().ContainSingle().Which.Should().Match<PdfDiagnostic>(entry =>
             entry.Code == PdfDiagnosticCode.FontProgramGlyphMalformed && entry.Message.Contains("places 2 glyphs backward or past the end of its glyf table, glyph 1 the first"));
     }
@@ -47,7 +47,7 @@ public class GlyfTests
 
         var (program, diagnostics) = Open(font.With("loca", Longs(0, 12, 24, start, end)).ToArray());
 
-        program.Glyphs!.DataOf(3).Length.Should().Be(length);
+        program.Glyphs.DataOf(3).Length.Should().Be(length);
         (program.BoxOf(2) is null).Should().Be(start > 48, "a glyph that is not the last is empty where it ends past the table");
         diagnostics.Where(entry => entry.Message.Contains($"places {misplaced} glyphs")).Should().HaveCount(misplaced > 0 ? 1 : 0);
         diagnostics.Count.Should().Be(misplaced > 0 ? 1 : 0);
@@ -60,7 +60,7 @@ public class GlyfTests
 
         var (program, _) = Open(font.With("loca", Longs(0, 12, 0)).ToArray());
 
-        program.Glyphs!.DataOf(1).Length.Should().Be(65_536);
+        program.Glyphs.DataOf(1).Length.Should().Be(65_536);
     }
 
     [Theory]
@@ -117,11 +117,11 @@ public class GlyfTests
         // A table past the outlines stands for what the guard leaves unread.
         var font = Font(true, Simple(1, 2, 3, 4), glyph).With("zzzz", new byte[100]).ToArray();
         var (whole, said) = Open(font);
-        new GlyfComponents(whole.Glyphs!).Add(1);
+        new GlyfComponents(whole.Glyphs).Add(1);
         said.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.FontProgramGlyphMalformed);
 
         var (program, diagnostics) = OpenWithin(font.Length - 1, font);
-        new GlyfComponents(program.Glyphs!).Add(1);
+        new GlyfComponents(program.Glyphs).Add(1);
 
         diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitFontLength);
     }
@@ -294,7 +294,7 @@ public class GlyfTests
         var (program, diagnostics) = Open(font.With("glyf", table).With("loca", [.. font["loca"], .. Longs(table.Length)]).ToArray());
 
         Subset(program, 0).Should().Equal(0);
-        program.Glyphs!.DataOf(2).Length.Should().Be(0);
+        program.Glyphs.DataOf(2).Length.Should().Be(0);
         diagnostics.Should().ContainSingle().Which.Message.Should().Contain("is made of glyph 2, which the font lacks");
     }
 
@@ -305,7 +305,7 @@ public class GlyfTests
     {
         var (program, diagnostics) = Open(Font(true, Simple(1, 2, 3, 4)[..length], Simple(1, 2, 3, 4)).ToArray());
 
-        program.Glyphs!.DataOf(0).IsEmpty.Should().Be(isEmpty);
+        program.Glyphs.DataOf(0).IsEmpty.Should().Be(isEmpty);
         diagnostics.Count.Should().Be(isEmpty ? 1 : 0);
     }
 
@@ -314,7 +314,7 @@ public class GlyfTests
     {
         var (program, diagnostics) = Open(Sound().Without("glyf").Without("loca").ToArray());
 
-        (program.BoxOf(1), program.Glyphs, program.Cff).Should().Be((null, null, null));
+        (program.BoxOf(1), program.Outlines is null).Should().Be((null, true));
         diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.FontProgramUnsupported);
     }
 
@@ -384,7 +384,7 @@ public class GlyfTests
 
     private static List<int> Subset(PdfFontProgram program, params int[] glyphs)
     {
-        var components = new GlyfComponents(program.Glyphs!);
+        var components = new GlyfComponents(program.Glyphs);
 
         foreach (var glyph in glyphs)
         {

@@ -32,7 +32,7 @@ public class SimpleTextTests
             .Should().Equal("q", "0 G", "1 w", "/F1 30 Tf", "1 Tr", "BT", "0 0 Td", "(a) Tj", "ET", "Q");
         GeneratedText.Content(page => page.DrawText("a", 0, 0, Helvetica with { Painting = PdfTextPainting.Invisible, Color = new PdfGrayColor(0.5) }))
             .Should().Equal("q", "/F1 10 Tf", "3 Tr", "BT", "0 0 Td", "(a) Tj", "ET", "Q");
-        GeneratedText.Content(page => page.DrawText("a", 0, 0, Helvetica with { Language = "fr" }))
+        GeneratedText.Content(page => page.DrawText("a", 0, 0, Helvetica with { Language = (PdfLanguage)"fr" }))
             .Should().Equal("q", "/Span <</Lang (fr)>> BDC", "/F1 10 Tf", "BT", "0 0 Td", "(a) Tj", "ET", "EMC", "Q");
     }
 
@@ -392,7 +392,7 @@ public class SimpleTextTests
     [Fact]
     public void A_text_whose_end_comes_back_but_whose_middle_reaches_too_far_is_refused_whole()
     {
-        var style = Helvetica with { CharacterSpacing = 2e38, WordSpacing = -3.4e38, Language = "en" };
+        var style = Helvetica with { CharacterSpacing = 2e38, WordSpacing = -3.4e38, Language = (PdfLanguage)"en" };
 
         GeneratedText.Content(page => FluentActions.Invoking(() => page.DrawText("aa\u4E2D     ", 10, 10, style)).Should().Throw<ArgumentException>()).Should().BeEmpty();
     }

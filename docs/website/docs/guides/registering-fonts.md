@@ -97,19 +97,20 @@ three scripts: give `Hiragana` and `Katakana` the same font as `Han`, or its sen
 
 ## See what is chosen
 
-`Resolve` gives the faces that draw a text, and `Measure` its width in points, before anything is drawn:
+`Resolve` gives the faces that draw a text in a font named by its families, and `Measure` the width in points of a text in a style, before
+anything is drawn:
 
 ```csharp
 using AdCodicem.Pdf.Content;
 
-var style = PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)"Inter").OfSize(11).Build();
+var inter = PdfTextFont.OfFamily((PdfFontFamily)"Inter") with { Weight = PdfFontWeight.Bold };
 
-foreach (var run in fonts.Resolve(text, style))
+foreach (var run in fonts.Resolve(text, inter))
 {
     Console.WriteLine($"{run.Face.Family} {run.Face.StyleName}: {text[run.Range]}{(run.IsMissing ? " (no font has it)" : "")}");
 }
 
-var width = fonts.Measure(text, style);
+var width = fonts.Measure(text, new PdfTextStyle { Font = inter, Size = 11 });
 ```
 
 Give the registry to a `PdfGenerator` to draw with its fonts: [Generate a document](generating-a-document.md#draw-with-your-own-fonts).

@@ -65,17 +65,11 @@ public sealed class PdfFontFace
     /// <summary>Gets the height of a flat small letter with no ascender, measured on x where the face does not state it; null where it has none.</summary>
     public int? XHeight { get; internal init; }
 
-    /// <summary>Gets where the top of an underline goes: negative, as a rule.</summary>
-    public int UnderlinePosition { get; internal init; }
+    /// <summary>Gets the line under the text; null where the face states none, or one without a thickness.</summary>
+    public PdfFontLine? Underline { get; internal init; }
 
-    /// <summary>Gets how thick an underline is; 0 where the face does not state it.</summary>
-    public int UnderlineThickness { get; internal init; }
-
-    /// <summary>Gets where the top of a line struck through the text goes.</summary>
-    public int StrikeoutPosition { get; internal init; }
-
-    /// <summary>Gets how thick a line struck through the text is; 0 where the face does not state it.</summary>
-    public int StrikeoutThickness { get; internal init; }
+    /// <summary>Gets the line struck through the text; null where the face states none, or one without a thickness.</summary>
+    public PdfFontLine? Strikeout { get; internal init; }
 
     /// <summary>Gets the angle the face leans at, in degrees counterclockwise from the vertical: negative for one that leans to the right.</summary>
     public double ItalicAngle { get; internal init; }
@@ -113,10 +107,8 @@ public sealed class PdfFontFace
             LineGap = LineGap,
             CapHeight = CapHeight,
             XHeight = XHeight,
-            UnderlinePosition = UnderlinePosition,
-            UnderlineThickness = UnderlineThickness,
-            StrikeoutPosition = StrikeoutPosition,
-            StrikeoutThickness = StrikeoutThickness,
+            Underline = Underline,
+            Strikeout = Strikeout,
             ItalicAngle = ItalicAngle,
             IsMonospaced = IsMonospaced,
             BoundingBox = BoundingBox,

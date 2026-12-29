@@ -109,8 +109,8 @@ public interface IPdfCanvas
     /// <param name="x">Where the first glyph is.</param>
     /// <param name="y">The height of their baseline.</param>
     /// <param name="style">
-    /// How they look: the size, the color, the painting, the spacing, the horizontal scale and the language. The run holds its face: the font,
-    /// the weight, the width and the slope of the style are not looked at.
+    /// How they look: the size, the color, the painting, the spacing, the horizontal scale and the language. The run holds its face: the
+    /// style's font is not looked at.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="run"/> or <paramref name="style"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="x"/> or <paramref name="y"/> is no finite number a reader holds.</exception>

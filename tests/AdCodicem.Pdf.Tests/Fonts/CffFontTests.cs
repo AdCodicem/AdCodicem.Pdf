@@ -106,7 +106,7 @@ public class CffFontTests
         var (program, diagnostics) = Open(file.ToArray());
 
         Enumerable.Range(0, 5).Select(program.AdvanceOf).Should().Equal(500, 1107, 1000, 1000, 0);
-        (program.Cff!.IsKeyedByCid, program.Cff.CharacterOf(3), program.Cff.GlyphOfCode(65)).Should().Be((true, 3, 0));
+        (program.Cff.IsKeyedByCid, program.Cff.CharacterOf(3), program.Cff.GlyphOfCode(65)).Should().Be((true, 3, 0));
         diagnostics.Should().BeEmpty();
     }
 
@@ -155,9 +155,9 @@ public class CffFontTests
 
         (face.PostScriptName, face.Family, face.UnitsPerEm, face.GlyphCount, face.ItalicAngle, face.Slope, face.IsMonospaced).Should()
             .Be(("Hand-Made", null, 2048, 4, -12.5, PdfFontSlope.Italic, true));
-        (face.UnderlinePosition, face.UnderlineThickness, face.BoundingBox).Should().Be((-100, 40, new PdfRectangle(-10, -20, 30, 40)));
+        (face.Underline, face.Strikeout, face.BoundingBox).Should().Be((new PdfFontLine(-100, 40), null, new PdfRectangle(-10, -20, 30, 40)));
         face.Coverage.Count.Should().Be(0);
-        (program.Version, program.GlyphOf('A'), program.Glyphs).Should().Be((FontTag.Cff, 0, null));
+        (program.Version, program.GlyphOf('A'), program.Outlines is CffFont).Should().Be((FontTag.Cff, 0, true));
         Enumerable.Range(-1, 6).Select(program.AdvanceOf).Should().Equal(0, 500, 607, 600, -1, 0);
         diagnostics.Should().BeEmpty();
     }
@@ -213,7 +213,7 @@ public class CffFontTests
         // Counted for each of the 256, it would pass what a font's DICTs may hold together, and be reported.
         var (program, diagnostics) = Open(Shared(256, length: 100_000, step: 0));
 
-        program.Cff!.FontDicts.Should().HaveCount(256).And.OnlyContain(dict => dict.Private.Length == 100_000);
+        program.Cff.FontDicts.Should().HaveCount(256).And.OnlyContain(dict => dict.Private.Length == 100_000);
         diagnostics.Should().BeEmpty();
     }
 
@@ -222,7 +222,7 @@ public class CffFontTests
     {
         var (program, diagnostics) = Open(Shared(256, length: 100_000, step: 1));
 
-        program.Cff!.FontDicts.Count(dict => dict.Private.Length > 0).Should().Be(1);
+        program.Cff.FontDicts.Count(dict => dict.Private.Length > 0).Should().Be(1);
         diagnostics.Should().ContainSingle().Which.Message.Should().Contain("Font DICTs or Private DICTs overlap");
     }
 
@@ -298,7 +298,7 @@ public class CffFontTests
         var font = FontFile.Sound().Without("glyf").Without("loca").With("CFF ", cff);
         var (program, diagnostics) = Open((isStated ? font : font.Without("maxp")).ToArray(0x4F54544F));
 
-        _ = program.Cff;
+        _ = program.Outlines;
 
         program.GlyphCount.Should().Be(isStated ? FontFile.GlyphCount : 3);
         diagnostics.Count(entry => entry.Message.Contains("counts 100 glyphs, and its CFF outlines hold 3")).Should().Be(isStated ? 1 : 0);
@@ -423,7 +423,7 @@ public class CffFontTests
         cff ??= new CffFile { Top = Entry(0x0C06, 1) }.ToArray();
         var (program, diagnostics) = Open(Sound().Without("glyf").Without("loca").With("CFF ", cff).ToArray(version: 0x4F54544F));
 
-        (program.Cff, program.BoxOf(1), program.BoxOf(0)).Should().Be((null, null, null));
+        (program.Outlines is null, program.BoxOf(1), program.BoxOf(0)).Should().Be((true, null, null));
         diagnostics.Should().ContainSingle().Which.Should().Match<PdfDiagnostic>(entry => entry.Code.Value == code && entry.Message.Contains(message));
     }
 

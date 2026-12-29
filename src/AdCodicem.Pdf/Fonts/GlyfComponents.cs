@@ -13,6 +13,9 @@ namespace AdCodicem.Pdf.Fonts;
 /// <param name="table">The table.</param>
 internal sealed class GlyfComponents(GlyfTable table)
 {
+    /// <summary>Gets the outlines the glyphs are of.</summary>
+    public GlyfTable Table => table;
+
     private readonly List<int> _found = [];
     private readonly WalkState[] _states = new WalkState[table.GlyphCount];
     private readonly bool[] _isFound = new bool[table.GlyphCount];

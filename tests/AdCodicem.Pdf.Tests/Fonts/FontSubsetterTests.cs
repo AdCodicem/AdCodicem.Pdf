@@ -75,7 +75,8 @@ public class FontSubsetterTests
         result.Blanks.Should().Be(blanks);
         result.Glyphs.Should().HaveCount(used + 1);
         subset.GlyphCount.Should().Be(used + 1 + blanks);
-        Enumerable.Range(used + 1, blanks).Should().OnlyContain(glyph => subset.Glyphs!.LengthOf(glyph) == 0 && subset.AdvanceOf(glyph) == 500);
+        var outlines = subset.Glyphs;
+        Enumerable.Range(used + 1, blanks).Should().OnlyContain(glyph => outlines.LengthOf(glyph) == 0 && subset.AdvanceOf(glyph) == 500);
     }
 
     [Fact]
@@ -174,7 +175,7 @@ public class FontSubsetterTests
         var result = subsetter.Finish();
 
         result.Glyphs.Should().Equal(0, 3, 1, 2);
-        Open(result.Program.ToArray()).Program.Glyphs!.DataOf(2).ToArray().Should()
+        Open(result.Program.ToArray()).Program.Glyphs.DataOf(2).ToArray().Should()
             .Equal([.. Words(-1, 1, 2, 3, 4, 0x0228, 3, 0x0505, 0x4000, 0x1103, 1, 7, 8, 3), 9, 9, 9, 0]);
     }
 
@@ -195,7 +196,7 @@ public class FontSubsetterTests
 
         var (subset, diagnostics) = Open(subsetter.Finish().Program.ToArray());
 
-        Convert.ToHexString(subset.Glyphs!.DataOf(2).Span).Should().Be(written);
+        Convert.ToHexString(subset.Glyphs.DataOf(2).Span).Should().Be(written);
         _ = new GlyfComponents(subset.Glyphs);
         diagnostics.Should().BeEmpty();
     }
@@ -225,7 +226,7 @@ public class FontSubsetterTests
 
         var subset = Open(subsetter.Finish().Program.ToArray()).Program;
 
-        subset.Glyphs!.DataOf(1).ToArray().Should().Equal(glyph);
+        subset.Glyphs.DataOf(1).ToArray().Should().Equal(glyph);
         subset.Glyphs.DataOf(2).ToArray().Should().Equal(isReferred ? Words(-1, 1, 2, 3, 4, 0x0202, 1, 0) : glyph);
         subset.BoxOf(2).Should().Be(new PdfRectangle(1, 2, 3, 4));
         (subset.LoadTable(FontTag.Maxp).Span.UInt16At(28), subset.LoadTable(FontTag.Maxp).Span.UInt16At(30)).Should().Be(isReferred ? (1, 1) : (0, 0));
@@ -245,7 +246,7 @@ public class FontSubsetterTests
 
         var (subset, diagnostics) = Open(subsetter.Finish().Program.ToArray());
 
-        Enumerable.Range(1, 2_000).Count(number => subset.Glyphs!.LengthOf(number) == 4096).Should().Be(1 + 256);
+        Enumerable.Range(1, 2_000).Count(number => subset.Glyphs.LengthOf(number) == 4096).Should().Be(1 + 256);
         Enumerable.Range(1, 2_000).Select(subset.BoxOf).Should().OnlyContain(box => box == new PdfRectangle(1, 2, 3, 4));
         var counts = subset.LoadTable(FontTag.Maxp).Span;
         (counts.UInt16At(10), counts.UInt16At(12)).Should().Be((60, 3), "a glyph made of another has its points and its contours");
@@ -279,7 +280,7 @@ public class FontSubsetterTests
         var (subset, diagnostics) = Open(subsetter.Finish().Program.ToArray());
 
         subset.LoadTable(FontTag.Head).Span.UInt16At(50).Should().Be(format);
-        subset.Glyphs!.DataOf(1).Length.Should().Be(length);
+        subset.Glyphs.DataOf(1).Length.Should().Be(length);
         diagnostics.Should().BeEmpty();
     }
 
@@ -425,7 +426,7 @@ public class FontSubsetterTests
 
         var subset = Open(subsetter.Finish().Program.ToArray()).Program;
 
-        subset.Glyphs!.DataOf(1).ToArray().Should().Equal(Words(-1, 0, 0, 1, 1, 0, 2, 0));
+        subset.Glyphs.DataOf(1).ToArray().Should().Equal(Words(-1, 0, 0, 1, 1, 0, 2, 0));
     }
 
     [Fact]
@@ -452,7 +453,7 @@ public class FontSubsetterTests
 
         var subset = Open(subsetter.Finish().Program.ToArray()).Program;
 
-        Enumerable.Range(0, 4).Select(subset.Glyphs!.LengthOf).Should().Equal(glyph.Length, glyph.Length, glyph.Length, 0);
+        Enumerable.Range(0, 4).Select(subset.Glyphs.LengthOf).Should().Equal(glyph.Length, glyph.Length, glyph.Length, 0);
         diagnostics.Should().NotContain(entry => entry.Message.Contains(GlyfTable.SharedData));
     }
 
@@ -500,7 +501,7 @@ public class FontSubsetterTests
     private static List<int> Parts(PdfFontProgram program, int glyph)
     {
         var parts = new List<int>();
-        var reader = new GlyfComponentReader(program.Glyphs!.DataOf(glyph).Span);
+        var reader = new GlyfComponentReader(program.Glyphs.DataOf(glyph).Span);
 
         while (reader.Next(out var part))
         {

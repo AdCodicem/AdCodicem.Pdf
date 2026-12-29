@@ -110,7 +110,7 @@ public class PdfGeneratorTests
         // Long enough, compressed, for more than the writer holds before it gives any.
         static void DrawFirst(IPdfPageWriter page) => page.DrawText(new string(new Random(1).GetItems<char>("abcdefghijklmnopqrstuvwxyz0123456789", 100_000)), 10, 10, GeneratedText.Helvetica);
 
-        static PdfReference AddForm(IPdfDocumentWriter document)
+        static PdfFormReference AddForm(IPdfDocumentWriter document)
         {
             var form = new PdfFormWriter(new PdfRectangle(0, 0, 10, 10));
             form.Content.Rectangle(0, 0, 5, 5).Fill();
@@ -239,7 +239,7 @@ public class PdfGeneratorTests
     [Fact]
     public void An_object_of_another_document_is_refused_even_where_this_one_has_its_number()
     {
-        PdfReference? other = null;
+        PdfFormReference? other = null;
         GeneratedText.Generate(document =>
         {
             other = document.AddForm(new PdfFormWriter(PdfRectangle.A4));
@@ -248,7 +248,7 @@ public class PdfGeneratorTests
 
         GeneratedText.Generate(document =>
         {
-            document.AddForm(new PdfFormWriter(PdfRectangle.A4)).Id.Should().Be(other!.Id);
+            document.AddForm(new PdfFormWriter(PdfRectangle.A4)).Reference.Id.Should().Be(other!.Reference.Id);
             var form = new PdfFormWriter(PdfRectangle.A4);
             form.Content.DrawForm(other);
             FluentActions.Invoking(() => document.AddForm(form)).Should().Throw<ArgumentException>();
@@ -378,7 +378,7 @@ public class PdfGeneratorTests
             var inner = new PdfFormWriter(new PdfRectangle(0, 0, 10, 10));
             inner.Content.Rectangle(0, 0, 10, 10).Fill();
             var first = document.AddForm(inner);
-            first.Resolve().Should().Be(PdfNull.Instance, "a document under way keeps nothing it wrote");
+            first.Reference.Resolve().Should().Be(PdfNull.Instance, "a document under way keeps nothing it wrote");
             var outer = new PdfFormWriter(new PdfRectangle(0, 0, 20, 20));
             outer.Content.DrawForm(first);
             document.AddPage(PdfPageSize.A4).Content.DrawForm(first);
@@ -420,7 +420,7 @@ public class PdfGeneratorTests
     {
         var never = new PdfGenerator().Begin(Stream.Null);
         var given = never.AddForm(new PdfFormWriter(new PdfRectangle(0, 0, 10, 10)));
-        never.AddPage(PdfPageSize.A4).Content.DrawForm(new PdfReference(new PdfObjectId(given.Id.Number + 1, 0), given.Source));
+        never.AddPage(PdfPageSize.A4).Content.DrawForm(new PdfFormReference(new PdfReference(new PdfObjectId(given.Reference.Id.Number + 1, 0), given.Reference.Source)));
 
         FluentActions.Invoking(() => never.Finish(cancellationToken: Token)).Should().Throw<ArgumentException>().WithMessage("*which this document did not give*");
     }
@@ -619,7 +619,7 @@ public class PdfGeneratorTests
     [InlineData(null)]
     public void A_document_says_the_language_the_options_give(string? language)
     {
-        using var read = new PdfReader().Open(GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4), new PdfGenerationOptions { Language = language }).File);
+        using var read = new PdfReader().Open(GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4), new PdfGenerationOptions { Language = language is null ? null : (PdfLanguage)language }).File);
 
         read.Catalog!.ContainsKey(PdfName.Lang).Should().Be(language is not null);
         var said = read.Catalog!.Get(PdfName.Lang) is PdfString tag ? tag.ToText() : null;
@@ -634,8 +634,8 @@ public class PdfGeneratorTests
     {
         // A page may leave for a document in another language, whose catalog is no longer this one's.
         var (file, _) = GeneratedText.Generate(
-            document => document.AddPage(PdfPageSize.A4).DrawText("a", 0, 0, GeneratedText.Helvetica with { Language = language }),
-            new PdfGenerationOptions { Compress = false, Language = "fr-FR" });
+            document => document.AddPage(PdfPageSize.A4).DrawText("a", 0, 0, GeneratedText.Helvetica with { Language = language is null ? null : (PdfLanguage)language }),
+            new PdfGenerationOptions { Compress = false, Language = (PdfLanguage)"fr-FR" });
 
         GeneratedText.Content(file).Any(line => line.Contains("/Lang", StringComparison.Ordinal)).Should().Be(said);
         GeneratedText.Content(file).Contains("EMC").Should().Be(said);

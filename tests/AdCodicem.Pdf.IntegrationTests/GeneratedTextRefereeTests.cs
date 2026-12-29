@@ -143,7 +143,7 @@ public partial class GeneratedTextRefereeTests(RefereeContainer referee, Referee
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var path = output.PathOf("generated-form.pdf");
-        await File.WriteAllBytesAsync(path, GenerateForm(new PdfGenerationOptions { Language = "fr-FR" }), TestContext.Current.CancellationToken);
+        await File.WriteAllBytesAsync(path, GenerateForm(new PdfGenerationOptions { Language = (PdfLanguage)"fr-FR" }), TestContext.Current.CancellationToken);
 
         var (check, stdout, stderr) = await referee.RunAsync("qpdf", "--check", referee.Map(path));
         (check, stderr).Should().Be((0, string.Empty), stdout);
@@ -188,7 +188,7 @@ public partial class GeneratedTextRefereeTests(RefereeContainer referee, Referee
         foreach (var font in fonts)
         {
             var page = document.AddPage(PdfPageSize.A4);
-            var style = PdfTextStyle.CreateBuilder().UseStandardFont(font).OfSize(12).InLanguage("fr").Build();
+            var style = PdfTextStyle.CreateBuilder().UseStandardFont(font).OfSize(12).InLanguage((PdfLanguage)"fr").Build();
 
             for (var i = 0; i < Latin.Length - 1; i++)
             {

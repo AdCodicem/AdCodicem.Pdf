@@ -508,11 +508,11 @@ public sealed class PdfContentWriter
     /// <returns>This writer.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="form"/> is null.</exception>
     /// <exception cref="InvalidOperationException">A path or a text object is open, or the content is finished.</exception>
-    public PdfContentWriter DrawForm(PdfReference form)
+    public PdfContentWriter DrawForm(PdfFormReference form)
     {
         ArgumentNullException.ThrowIfNull(form);
         Require(ContentPlaces.Page);
-        return Write(_resources.XObject(form), "Do"u8);
+        return Write(_resources.XObject(form.Reference), "Do"u8);
     }
 
     /// <summary>
@@ -523,11 +523,11 @@ public sealed class PdfContentWriter
     /// <returns>This writer.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is null.</exception>
     /// <exception cref="InvalidOperationException">A path or a text object is open, or the content is finished.</exception>
-    public PdfContentWriter DrawImage(PdfReference image)
+    public PdfContentWriter DrawImage(PdfImageReference image)
     {
         ArgumentNullException.ThrowIfNull(image);
         Require(ContentPlaces.Page);
-        return Write(_resources.XObject(image), "Do"u8);
+        return Write(_resources.XObject(image.Reference), "Do"u8);
     }
 
     /// <summary>
@@ -614,12 +614,12 @@ public sealed class PdfContentWriter
     /// <exception cref="ArgumentNullException"><paramref name="font"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is no finite number.</exception>
     /// <exception cref="InvalidOperationException">A path is open, or the content is finished.</exception>
-    public PdfContentWriter SetFont(PdfReference font, double size)
+    public PdfContentWriter SetFont(PdfFontReference font, double size)
     {
         ArgumentNullException.ThrowIfNull(font);
         Require(ContentPlaces.Page | ContentPlaces.Text);
         CheckNumber(size, nameof(size));
-        Write(_resources.Font(font), size, "Tf"u8);
+        Write(_resources.Font(font.Reference), size, "Tf"u8);
         _settings |= ContentSettings.Font;
 
         return this;

@@ -15,6 +15,7 @@ namespace AdCodicem.Pdf.Tests.Fonts;
 /// <summary>A text drawn with the fonts registered: its lines, its faces, what stands for a character none has, and what the document says of it.</summary>
 public class FaceTextTests
 {
+    private static readonly PdfFamilyTextFont LatinFont = PdfTextFont.OfFamily((PdfFontFamily)"Latin");
     private static readonly PdfTextStyle Latin = Style("Latin");
 
     private static readonly Lazy<PdfFontRegistry> Noto = new(() => new PdfFontRegistry(options => options
@@ -160,7 +161,7 @@ public class FaceTextTests
     public void A_letter_no_face_has_whole_is_drawn_with_its_accents_apart(string text, string characters, int glyphs)
     {
         var registry = RegistryOf(("Latin", characters));
-        registry.Resolve(text, Latin).Should().ContainSingle().Which.IsMissing.Should().BeFalse();
+        registry.Resolve(text, LatinFont).Should().ContainSingle().Which.IsMissing.Should().BeFalse();
 
         var (shown, report) = Draw(registry, page => page.DrawText(text, 0, 700, Latin));
 
@@ -175,9 +176,9 @@ public class FaceTextTests
     {
         var registry = RegistryOf(("Latin", "e\u0302\u0301"), ("Vietnamese", "ế"));
 
-        registry.Resolve("ế", Latin).Should().ContainSingle().Which.Face.Family.Should().Be((PdfFontFamily)"Vietnamese");
-        RegistryOf(("Other", "e\u0302\u0301"), ("Latin", "e\u0302\u0301")).Resolve("ế", Latin)[0].Face.Family.Should().Be((PdfFontFamily)"Latin");
-        RegistryOf(("Latin", "e\u0302")).Resolve("ế", Latin)[0].IsMissing.Should().BeTrue();
+        registry.Resolve("ế", LatinFont).Should().ContainSingle().Which.Face.Family.Should().Be((PdfFontFamily)"Vietnamese");
+        RegistryOf(("Other", "e\u0302\u0301"), ("Latin", "e\u0302\u0301")).Resolve("ế", LatinFont)[0].Face.Family.Should().Be((PdfFontFamily)"Latin");
+        RegistryOf(("Latin", "e\u0302")).Resolve("ế", LatinFont)[0].IsMissing.Should().BeTrue();
     }
 
     [Theory]
@@ -468,6 +469,17 @@ public class FaceTextTests
     }
 
     [Fact]
+    public void A_bold_text_in_a_standard_font_is_drawn_with_the_bold_font_and_what_it_lacks_with_a_bold_one()
+    {
+        var (file, report) = GeneratedText.Generate(
+            document => document.AddPage(PdfPageSize.A4).DrawText("aв", 72, 700, style => style.UseStandardFont(PdfStandardFont.Helvetica).Bold()),
+            fonts: RegistryOf(("Other", "в")));
+
+        System.Text.Encoding.Latin1.GetString(file).Should().Contain("/Helvetica-Bold").And.NotContain("/Helvetica ").And.NotContain("/Helvetica/");
+        report.Diagnostics.Select(said => said.Diagnostic.Code).Should().Contain(PdfDiagnosticCode.TextStyleSynthesized);
+    }
+
+    [Fact]
     public void A_text_in_a_standard_font_refused_says_that_no_registered_font_has_it_either()
     {
         var options = new PdfGenerationOptions { MissingCharacters = PdfMissingCharacterPolicy.Refuse };
@@ -495,7 +507,7 @@ public class FaceTextTests
     public void An_outlined_text_a_bold_is_imitated_for_has_a_line_twice_as_wide()
     {
         var (file, _) = GeneratedText.Generate(
-            document => document.AddPage(PdfPageSize.A4).DrawText("a", 0, 0, Latin with { Weight = PdfFontWeight.Bold, Painting = PdfTextPainting.Outlined, Size = 10 }),
+            document => document.AddPage(PdfPageSize.A4).DrawText("a", 0, 0, Latin with { Font = LatinFont with { Weight = PdfFontWeight.Bold }, Painting = PdfTextPainting.Outlined, Size = 10 }),
             fonts: RegistryOf(("Latin", "a")));
 
         GeneratedText.Content(file).Where(line => line.EndsWith(" w", StringComparison.Ordinal)).Should().Equal("0.3333 w", "0.6667 w");
@@ -506,7 +518,7 @@ public class FaceTextTests
     {
         var options = new PdfGenerationOptions { Compress = false, Target = ConformanceTarget.PdfA2u };
 
-        var (file, _) = GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4).DrawText("aЖb", 0, 0, Latin with { Weight = PdfFontWeight.Bold }), options, RegistryOf(("Latin", "ab")));
+        var (file, _) = GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4).DrawText("aЖb", 0, 0, Latin with { Font = LatinFont with { Weight = PdfFontWeight.Bold } }), options, RegistryOf(("Latin", "ab")));
 
         ShownText.Of(file).Select(part => part.Mode).Should().Equal(2, 2, 2);
     }
@@ -560,7 +572,7 @@ public class FaceTextTests
         // The first font has the sign, and the second the sign and the letter.
         var registry = RegistryOf(("Signs", "→"), ("Letters", "→א"));
 
-        var runs = registry.Resolve(new string('→', between + 1) + "א", Latin);
+        var runs = registry.Resolve(new string('→', between + 1) + "א", LatinFont);
 
         runs[0].Face.Should().BeSameAs(registry.Faces[other]);
         runs[0].Range.End.Value.Should().BeGreaterThan(between);
@@ -879,7 +891,7 @@ public class FaceTextTests
             .AddFont(FaceFile.Of("Latin", "a").ToArray())
             .AddFont(FaceFile.Collection(broken, FaceFile.Of("Sound", "в"))));
 
-        registry.Resolve("в", Latin)[0].Face.Family.Should().Be((PdfFontFamily)"Sound");
+        registry.Resolve("в", LatinFont)[0].Face.Family.Should().Be((PdfFontFamily)"Sound");
         var empty = FaceFile.Of("Empty", "в").With("maxp", FontFile.Words(0, 0x5000, 0));
         FluentActions.Invoking(() => new PdfFontRegistry(options => options.AddFont(empty.ToArray()))).Should().Throw<PdfFontFormatException>();
     }
@@ -952,7 +964,7 @@ public class FaceTextTests
             .AddFont(FaceFile.Of("Latin", "a").ToArray())
             .UseForScript(PdfScript.Latin, (PdfFontFamily)"Chosen"));
 
-        registry.Resolve("ế", Latin)[0].Face.Family.Should().Be((PdfFontFamily)"Chosen");
+        registry.Resolve("ế", LatinFont)[0].Face.Family.Should().Be((PdfFontFamily)"Chosen");
     }
 
     [Fact]
@@ -1027,7 +1039,7 @@ public class FaceTextTests
             var (file, report) = GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4).DrawText(text, 72, 700, Style("Noto Sans")), fonts: Noto.Value);
             var visible = text.Any(character => !UnicodeText.IsIgnorable(character));
             var shown = visible ? ShownText.Of(file) : [];
-            var missing = Noto.Value.Resolve(text, Style("Noto Sans")).Any(run => run.IsMissing);
+            var missing = Noto.Value.Resolve(text, PdfTextFont.OfFamily((PdfFontFamily)"Noto Sans")).Any(run => run.IsMissing);
 
             // What shows nothing before the first glyph has none to go with.
             var expected = visible ? text.TrimStart('\u00AD', '\u200D').Replace('\uD800', '\uFFFD') : "";

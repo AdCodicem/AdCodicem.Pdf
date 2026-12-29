@@ -28,7 +28,7 @@ public class FreeTypeRefereeTests(PythonRefereeContainer referee, RefereeOutput 
             answer.Problem.Should().BeNull(name);
             FontComparison.Advances(program).Should().Equal(answer.Advances, name);
             FontComparison.Boxes(program).Select(FontComparison.Text).Should().Equal(answer.Boxes.Select(FontComparison.Text), name);
-            (program.Glyphs is null ? [] : FontComparison.Components(program)).Select(FontComparison.Text).Should().Equal(answer.Components.Select(FontComparison.Text), name);
+            FontComparison.Components(program).Select(FontComparison.Text).Should().Equal(answer.Components.Select(FontComparison.Text), name);
             FontComparison.Mappings(program, answer.Maps!.Length).Should().BeEquivalentTo(answer.Maps, options => options.WithStrictOrdering(), name);
 
             var face = program.ReadFace();

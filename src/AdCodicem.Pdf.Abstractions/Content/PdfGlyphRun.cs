@@ -20,7 +20,7 @@ public sealed class PdfGlyphRun
     /// <exception cref="ArgumentException">
     /// The face lacks a glyph, a cluster starts outside the text, or the clusters go both ways.
     /// </exception>
-    public PdfGlyphRun(PdfFontFace face, string text, params ReadOnlySpan<PdfGlyph> glyphs)
+    public PdfGlyphRun(PdfFontFace face, string text, ReadOnlySpan<PdfGlyph> glyphs)
     {
         ArgumentNullException.ThrowIfNull(face);
         ArgumentNullException.ThrowIfNull(text);

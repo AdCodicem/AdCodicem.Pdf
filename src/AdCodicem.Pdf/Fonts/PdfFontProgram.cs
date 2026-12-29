@@ -64,8 +64,7 @@ internal sealed class PdfFontProgram
     private bool _isSymbolic;
     private bool _isMapped;
 
-    private GlyfTable? _glyphs;
-    private CffFont? _cff;
+    private FontOutlines? _outlines;
     private CharstringInterpreter? _charstrings;
     private bool _areOutlinesLoaded;
     private bool _charstringReported;
@@ -102,9 +101,14 @@ internal sealed class PdfFontProgram
             // PDF embeds a CFF font as it is, without the tables an OpenType font has around it.
             Version = FontTag.Cff;
             _tables = [new FontTableRecord(FontTag.Cff, 0, 0, (uint)Math.Min(source.Length, uint.MaxValue))];
-            var cff = Cff ?? throw (_length < source.Length
-                ? guard.Refusal(PdfLimit.FontLength, $"No glyph of the font lies within the first {PdfLimitGuard.FormatLength(guard.Bound(PdfLimit.FontLength))} of its source.")
-                : new PdfFontFormatException("The source starts as a CFF font does, and holds none whose glyphs can be read."));
+
+            if (Outlines is not CffFont cff)
+            {
+                throw _length < source.Length
+                    ? guard.Refusal(PdfLimit.FontLength, $"No glyph of the font lies within the first {PdfLimitGuard.FormatLength(guard.Bound(PdfLimit.FontLength))} of its source.")
+                    : new PdfFontFormatException("The source starts as a CFF font does, and holds none whose glyphs can be read.");
+            }
+
             (UnitsPerEm, GlyphCount, BoundingBox) = (cff.UnitsPerEm, cff.GlyphCount, cff.BoundingBox);
             return;
         }
@@ -157,23 +161,13 @@ internal sealed class PdfFontProgram
     /// <summary>Gets the box the font states around all its glyphs, in units of the face.</summary>
     public PdfRectangle BoundingBox { get; }
 
-    /// <summary>Gets the font's TrueType outlines, read on first use; null for a font without a <c>glyf</c> table.</summary>
-    public GlyfTable? Glyphs
+    /// <summary>Gets the font's outlines, read on first use; null for a font without any, or whose cannot be read.</summary>
+    public FontOutlines? Outlines
     {
         get
         {
             LoadOutlines();
-            return _glyphs;
-        }
-    }
-
-    /// <summary>Gets the font's CFF outlines, read on first use; null for a font without any, or whose cannot be read.</summary>
-    public CffFont? Cff
-    {
-        get
-        {
-            LoadOutlines();
-            return _cff;
+            return _outlines;
         }
     }
 
@@ -195,7 +189,7 @@ internal sealed class PdfFontProgram
                 ? IsCut(FontTag.Loca, MaxLocationsLength) || IsCut(FontTag.Glyf, GlyfComponentReader.HeaderLength)
 
                 // Every glyph of a CFF font has a charstring, and what a font says of itself comes before them all.
-                : IsCut(FontTag.Cff, int.MaxValue) && (Cff is null || Cff.CharStrings[0].IsEmpty))));
+                : IsCut(FontTag.Cff, int.MaxValue) && (Outlines is not CffFont cff || cff.CharStrings[0].IsEmpty))));
 
     /// <summary>
     /// Gets what reading the font has cost so far, in bytes: those read of the source, one read twice counted twice, and, for what a few
@@ -257,7 +251,7 @@ internal sealed class PdfFontProgram
     /// </summary>
     public int AdvanceOf(int glyph)
     {
-        if (Version == FontTag.Cff)
+        if (Version == FontTag.Cff && Outlines is CffFont cff)
         {
             if ((uint)glyph >= (uint)GlyphCount)
             {
@@ -266,7 +260,7 @@ internal sealed class PdfFontProgram
 
             // A text shows a glyph many times over: its charstring runs once.
             _charstringAdvances ??= new int?[GlyphCount];
-            return _charstringAdvances[glyph] ??= (int)Math.Clamp(Math.Round(RunCharstring(glyph).Width), int.MinValue, int.MaxValue);
+            return _charstringAdvances[glyph] ??= (int)Math.Clamp(Math.Round(RunCharstring(cff, glyph).Width), int.MinValue, int.MaxValue);
         }
 
         var metrics = (_metrics ??= LoadMetrics()).Span;
@@ -346,28 +340,29 @@ internal sealed class PdfFontProgram
             return null;
         }
 
-        if (Cff is not null)
+        if (Outlines is CffFont cff)
         {
-            return RunCharstring(glyph).Box;
+            return RunCharstring(cff, glyph).Box;
         }
 
-        var data = Glyphs is { } glyphs ? glyphs.HeaderOf(glyph).Span : default;
+        var data = Outlines is GlyfTable glyphs ? glyphs.HeaderOf(glyph).Span : default;
 
         // Data without a contour is as good as none: some fonts give a space some.
         return data.Int16At(0) == 0 ? null : new PdfRectangle(data.Int16At(2), data.Int16At(4), data.Int16At(6), data.Int16At(8));
     }
 
     /// <summary>
-    /// Runs the charstring of <paramref name="glyph"/>, one of a font whose <see cref="Cff"/> is not null, under
+    /// Runs the charstring of <paramref name="glyph"/>, under
     /// <see cref="PdfReaderLimits.MaxCharstringOperations"/>, and reports the first that has a fault.
     /// </summary>
+    /// <param name="font">The font's <see cref="Outlines"/>.</param>
     /// <param name="glyph">One of the font's glyphs.</param>
     /// <param name="use">Where the subroutines it calls are marked; null to mark none.</param>
     /// <param name="path">Where what it draws is written again; null to write nothing.</param>
-    public CharstringResult RunCharstring(int glyph, CffSubroutineUse? use = null, CharstringWriter? path = null)
+    public CharstringResult RunCharstring(CffFont font, int glyph, CffSubroutineUse? use = null, CharstringWriter? path = null)
     {
         var bound = _guard.Bound(PdfLimit.CharstringOperations);
-        var result = (_charstrings ??= new CharstringInterpreter(Cff!, bound)).Run(glyph, use, path);
+        var result = (_charstrings ??= new CharstringInterpreter(font, bound)).Run(glyph, use, path);
 
         // An operator reads as many operands as a charstring's stack holds, at most.
         Cost += CharstringInterpreter.MaxOperands * (long)_charstrings.Operations;
@@ -403,7 +398,7 @@ internal sealed class PdfFontProgram
     /// Gets how many bytes the glyphs of one subset may run in all: the font's length, and a kilobyte for each operator
     /// <see cref="PdfReaderLimits.MaxCharstringOperations"/> lets one glyph execute, 64 MB by default.
     /// </summary>
-    public long SubsetWork => Cff!.Length + (1024L * _guard.Bound(PdfLimit.CharstringOperations));
+    public long SubsetWorkOf(CffFont font) => font.Length + (1024L * _guard.Bound(PdfLimit.CharstringOperations));
 
     /// <summary>
     /// Gets how many bytes a subset may write besides those it copies once: <see cref="PdfReaderLimits.MaxFontLength"/>, and a gigabyte at most:
@@ -425,7 +420,7 @@ internal sealed class PdfFontProgram
         }
     }
 
-    /// <summary>Reports that the glyphs of a subset run more than <see cref="SubsetWork"/>, and that one composed of two others is lost with it.</summary>
+    /// <summary>Reports that the glyphs of a subset run more than <see cref="SubsetWorkOf"/>, and that one composed of two others is lost with it.</summary>
     public void ReachSubsetWork()
     {
         if (_guard.ThrowsOnLimit || !_subsetWorkReported)
@@ -454,9 +449,9 @@ internal sealed class PdfFontProgram
     /// <summary>Reads what the face states of itself, its names, its style and its coverage: a value that holds nothing of the program.</summary>
     public PdfFontFace ReadFace()
     {
-        if (Version == FontTag.Cff)
+        if (Version == FontTag.Cff && Outlines is CffFont cff)
         {
-            return ReadCffFace(Cff!);
+            return ReadCffFace(cff);
         }
 
         var os2 = LoadTable(FontTag.Os2, MaxHeaderLength).Span;
@@ -498,16 +493,17 @@ internal sealed class PdfFontProgram
             LineGap = line.LineGap,
             XHeight = hasHeights && os2.Int16At(86) > 0 ? os2.Int16At(86) : HeightOf('x'),
             CapHeight = hasHeights && os2.Int16At(88) > 0 ? os2.Int16At(88) : HeightOf('H'),
-            UnderlinePosition = post.Int16At(8),
-            UnderlineThickness = post.Int16At(10),
-            StrikeoutPosition = os2.Int16At(28),
-            StrikeoutThickness = os2.Int16At(26),
+            Underline = LineOf(post.Int16At(8), post.Int16At(10)),
+            Strikeout = LineOf(os2.Int16At(28), os2.Int16At(26)),
             ItalicAngle = (int)post.UInt32At(4) / 65536.0,
             IsMonospaced = post.UInt32At(12) != 0,
             BoundingBox = BoundingBox,
             IsSymbolic = IsSymbolic,
         };
     }
+
+    /// <summary>Gives a line of the text: none where the font gives it no thickness, as one without the table that states it does.</summary>
+    private static PdfFontLine? LineOf(int position, int thickness) => thickness > 0 ? new PdfFontLine(position, thickness) : null;
 
     /// <summary>Reads what a CFF font alone states: it has no style nor lines, and names its glyphs rather than its characters.</summary>
     private PdfFontFace ReadCffFace(CffFont cff) =>
@@ -519,8 +515,7 @@ internal sealed class PdfFontProgram
             GlyphCount = GlyphCount,
 
             // CFF places the middle of an underline, and post its top.
-            UnderlinePosition = cff.UnderlinePosition + (cff.UnderlineThickness / 2),
-            UnderlineThickness = cff.UnderlineThickness,
+            Underline = LineOf(cff.UnderlinePosition + (cff.UnderlineThickness / 2), cff.UnderlineThickness),
             ItalicAngle = cff.ItalicAngle,
             IsMonospaced = cff.IsMonospaced,
             BoundingBox = BoundingBox,
@@ -808,7 +803,7 @@ internal sealed class PdfFontProgram
     private int CountGlyphs()
     {
         // glyf's outlines are read once the glyphs are counted, and CFF's count themselves.
-        if (!HasTable(FontTag.Glyf) && Cff is { } cff)
+        if (!HasTable(FontTag.Glyf) && Outlines is CffFont cff)
         {
             return cff.GlyphCount;
         }
@@ -837,7 +832,7 @@ internal sealed class PdfFontProgram
         {
             var locations = LoadTable(FontTag.Loca, MaxLocationsLength, least: HasLongOffsets ? 8 : 4);
             _areOutlinesLoaded = true;
-            _glyphs = new GlyfTable(Read, _tables[glyf], _length, isCut: _length < _source.Length, locations, HasLongOffsets, GlyphCount, _diagnostics);
+            _outlines = new GlyfTable(Read, _tables[glyf], _length, isCut: _length < _source.Length, locations, HasLongOffsets, GlyphCount, _diagnostics);
             return;
         }
 
@@ -854,14 +849,17 @@ internal sealed class PdfFontProgram
         if (cff is null)
         {
             WarnUnlessCut(PdfDiagnosticCode.FontProgramTableTruncated, "The font's CFF outlines hold no charstring that can be read; every glyph is taken as empty.");
+            return;
         }
-        else if (cff.CharstringType != 2)
+
+        if (cff.CharstringType != 2)
         {
             Warn(PdfDiagnosticCode.FontProgramUnsupported, string.Create(
                 CultureInfo.InvariantCulture, $"The font's CFF outlines are charstrings of type {cff.CharstringType}, which the library does not read."));
             return;
         }
-        else if (cff.Problem is not null)
+
+        if (cff.Problem is not null)
         {
             WarnUnlessCut(PdfDiagnosticCode.FontProgramTableTruncated, $"The font's CFF outlines are damaged: {cff.Problem}.");
         }
@@ -871,7 +869,7 @@ internal sealed class PdfFontProgram
                 CultureInfo.InvariantCulture, $"The font's maxp table counts {GlyphCount} glyphs, and its CFF outlines hold {cff.GlyphCount}; those both have are drawn."));
         }
 
-        _cff = cff;
+        _outlines = cff;
     }
 
     private ReadOnlyMemory<byte> LoadMetrics()

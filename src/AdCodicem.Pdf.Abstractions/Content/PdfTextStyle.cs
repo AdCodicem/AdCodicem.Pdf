@@ -10,7 +10,10 @@ public sealed record PdfTextStyle
     /// <summary>Gets the style of a text given none: sans-serif, regular, 12 points, black.</summary>
     public static PdfTextStyle Default { get; } = new();
 
-    /// <summary>Gets what the text is drawn with; the generic family <see cref="PdfFontFamily.SansSerif"/> by default.</summary>
+    /// <summary>
+    /// Gets what the text is drawn with; a <see cref="PdfFamilyTextFont"/> of the generic family <see cref="PdfFontFamily.SansSerif"/>, regular
+    /// and upright, by default.
+    /// </summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
     public PdfTextFont Font
     {
@@ -21,47 +24,6 @@ public sealed record PdfTextStyle
             field = value;
         }
     } = PdfTextFont.OfFamily(PdfFontFamily.SansSerif);
-
-    /// <summary>
-    /// Gets how heavy the face taken in the font's families is; <see cref="PdfFontWeight.Regular"/> by default. A standard font has the
-    /// weight its name says, whatever this is.
-    /// </summary>
-    /// <exception cref="ArgumentException">The value is the default one, which is no weight.</exception>
-    public PdfFontWeight Weight
-    {
-        get;
-        init => field = value.Value != 0 ? value : throw new ArgumentException("The value is the default one, which is no weight.", nameof(Weight));
-    } = PdfFontWeight.Regular;
-
-    /// <summary>
-    /// Gets how wide the face taken in the font's families is; <see cref="PdfFontWidth.Normal"/> by default. A standard font has the width
-    /// it has, whatever this is.
-    /// </summary>
-    /// <exception cref="ArgumentException">The value is the default one, which is no width.</exception>
-    public PdfFontWidth Width
-    {
-        get;
-        init => field = value.Value != 0 ? value : throw new ArgumentException("The value is the default one, which is no width.", nameof(Width));
-    } = PdfFontWidth.Normal;
-
-    /// <summary>
-    /// Gets whether the face taken in the font's families leans; <see cref="PdfFontSlope.Upright"/> by default. A standard font leans where
-    /// its name says it does, whatever this is.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfFontSlope"/>'s.</exception>
-    public PdfFontSlope Slope
-    {
-        get;
-        init => field = Enum.IsDefined(value)
-            ? value
-            : throw new ArgumentOutOfRangeException(nameof(Slope), value, "The value is not a slope.");
-    }
-
-    /// <summary>
-    /// Gets a value indicating whether a weight or a slope the font's families have no face for is imitated, by thickening the regular
-    /// letters or slanting the upright ones; true by default. When false, the nearest face is taken as it is.
-    /// </summary>
-    public bool SynthesizeStyles { get; init; } = true;
 
     /// <summary>Gets the size of the letters, in points; 12 by default.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not above 0, or no reader holds it.</exception>
@@ -126,16 +88,14 @@ public sealed record PdfTextStyle
     } = 100;
 
     /// <summary>
-    /// Gets the language of the text, as an IETF BCP 47 tag such as <c>fr-FR</c>, which a screen reader says it in; null, not said, by
+    /// Gets the language of the text, which a screen reader says it in; null, not said, by
     /// default.
     /// </summary>
-    /// <exception cref="ArgumentException">The value is not made of letters and digits in groups of one to eight, separated by hyphens.</exception>
-    public string? Language
+    /// <exception cref="ArgumentException">The value is the default one, which is no language.</exception>
+    public PdfLanguage? Language
     {
         get;
-        init => field = value is null || LanguageTag.IsTag(value)
-            ? value
-            : throw new ArgumentException("A language is a BCP 47 tag, such as en or fr-FR.", nameof(Language));
+        init => field = value is not { Value.Length: 0 } ? value : throw new ArgumentException("The value is the default one, which is no language.", nameof(Language));
     }
 
     /// <summary>Gives a builder that starts from <see cref="Default"/>.</summary>

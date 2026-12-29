@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 
@@ -12,7 +13,7 @@ public class GeneratedLanguagePikepdfRefereeTests(PythonRefereeContainer referee
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var path = output.PathOf("generated-language.pdf");
-        await File.WriteAllBytesAsync(path, GeneratedTextRefereeTests.GenerateForm(new PdfGenerationOptions { Language = "fr-FR" }), TestContext.Current.CancellationToken);
+        await File.WriteAllBytesAsync(path, GeneratedTextRefereeTests.GenerateForm(new PdfGenerationOptions { Language = (PdfLanguage)"fr-FR" }), TestContext.Current.CancellationToken);
         using var ours = new PdfReader().Open(path, cancellationToken: TestContext.Current.CancellationToken);
         var root = ours.Trailer[PdfName.Root].Should().BeOfType<PdfReference>().Subject.Id;
 

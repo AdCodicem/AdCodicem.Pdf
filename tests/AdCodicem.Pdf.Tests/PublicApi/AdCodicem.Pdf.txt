@@ -162,7 +162,7 @@ namespace AdCodicem.Pdf.Fonts
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontFace> Faces { get; }
         public AdCodicem.Pdf.Fonts.PdfFontRegistryOptions Options { get; }
         public double Measure(string text, AdCodicem.Pdf.Content.PdfTextStyle style) { }
-        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontRun> Resolve(string text, AdCodicem.Pdf.Content.PdfTextStyle style) { }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontRun> Resolve(string text, AdCodicem.Pdf.Content.PdfFamilyTextFont font) { }
     }
 }
 namespace AdCodicem.Pdf.Objects

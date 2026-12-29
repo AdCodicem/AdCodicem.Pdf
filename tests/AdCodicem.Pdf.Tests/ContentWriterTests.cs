@@ -20,6 +20,11 @@ public class ContentWriterTests
 {
     private static readonly PdfReference Five = new(new PdfObjectId(5, 0));
     private static readonly PdfReference Six = new(new PdfObjectId(6, 0));
+    private static readonly PdfFormReference FiveForm = new(Five);
+    private static readonly PdfImageReference FiveImage = new(Five);
+    private static readonly PdfFontReference FiveFont = new(Five);
+    private static readonly PdfImageReference SixImage = new(Six);
+    private static readonly PdfFontReference SixFont = new(Six);
     private static readonly PdfName Span = PdfName.Get("Span");
 
     public static TheoryData<string, Action<PdfContentWriter>> Verbs => new()
@@ -56,25 +61,25 @@ public class ContentWriterTests
         { "/CS1 CS\n0.5 1 SCN\n", writer => writer.SetStrokeColorSpace(Five).SetStrokeComponents(0.5, 1) },
         { "/Pattern cs\n/P1 scn\n/Pattern CS\n/P2 SCN\n", writer => writer.SetFillPattern(Five).SetStrokePattern(Six) },
         { "/Sh1 sh\n", writer => writer.DrawShading(Five) },
-        { "/X1 Do\n/X2 Do\n/X1 Do\n", writer => writer.DrawForm(Five).DrawImage(Six).DrawForm(Five) },
+        { "/X1 Do\n/X2 Do\n/X1 Do\n", writer => writer.DrawForm(FiveForm).DrawImage(SixImage).DrawForm(FiveForm) },
         { "BI\n/W 2\n/F /AHx\n/L 3\nID 41>\nEI\n", writer => writer.DrawInlineImage(Entries("<< /W 2 /F /AHx >>"), "41>"u8) },
         { "BT\nET\n", writer => writer.BeginText().EndText() },
-        { "/F1 12 Tf\n", writer => writer.SetFont(Five, 12) },
+        { "/F1 12 Tf\n", writer => writer.SetFont(FiveFont, 12) },
         {
             "1 Tc\n2 Tw\n90 Tz\n14 TL\n3 Tr\n-2 Ts\n",
             writer => writer.SetCharacterSpacing(1).SetWordSpacing(2).SetHorizontalScaling(90).SetLeading(14).SetTextRenderingMode(PdfTextRenderingMode.Invisible).SetTextRise(-2)
         },
         { "BT\n1 2 Td\n1 0 0 1 3 4 Tm\nT*\nET\n", writer => writer.BeginText().MoveText(1, 2).SetTextMatrix(1, 0, 0, 1, 3, 4).NextLine().EndText() },
-        { "/F1 1 Tf\nBT\n(a\\(b\\)\\\\\\r\n) Tj\nET\n", writer => writer.SetFont(Five, 1).BeginText().ShowText("a(b)\\\r\n"u8).EndText() },
-        { "/F1 1 Tf\nBT\n(\0\u0001\u00AB\u00CD) Tj\nET\n", writer => writer.SetFont(Five, 1).BeginText().ShowText(new ushort[] { 1, 0xABCD }).EndText() },
-        { "/F1 1 Tf\nBT\n(\\(\\)\\\\\\r\n\0) Tj\nET\n", writer => writer.SetFont(Five, 1).BeginText().ShowText(new ushort[] { 0x2829, 0x5C0D, 0x0A00 }).EndText() },
+        { "/F1 1 Tf\nBT\n(a\\(b\\)\\\\\\r\n) Tj\nET\n", writer => writer.SetFont(FiveFont, 1).BeginText().ShowText("a(b)\\\r\n"u8).EndText() },
+        { "/F1 1 Tf\nBT\n(\0\u0001\u00AB\u00CD) Tj\nET\n", writer => writer.SetFont(FiveFont, 1).BeginText().ShowText(new ushort[] { 1, 0xABCD }).EndText() },
+        { "/F1 1 Tf\nBT\n(\\(\\)\\\\\\r\n\0) Tj\nET\n", writer => writer.SetFont(FiveFont, 1).BeginText().ShowText(new ushort[] { 0x2829, 0x5C0D, 0x0A00 }).EndText() },
         {
             $"/F1 1 Tf\nBT\n({string.Concat(Enumerable.Repeat("\u0001\\(", 700))}) Tj\nET\n",
-            writer => writer.SetFont(Five, 1).BeginText().ShowText([.. Enumerable.Repeat((ushort)0x0128, 700)]).EndText()
+            writer => writer.SetFont(FiveFont, 1).BeginText().ShowText([.. Enumerable.Repeat((ushort)0x0128, 700)]).EndText()
         },
         {
             "/F1 1 Tf\nBT\n[ 40(A) -120.5(V)] TJ\nET\n",
-            writer => writer.SetFont(Five, 1).BeginText().ShowText(new PdfTextPiece(default, 40), new PdfTextPiece("A"u8.ToArray(), -120.5), new PdfTextPiece("V"u8.ToArray())).EndText()
+            writer => writer.SetFont(FiveFont, 1).BeginText().ShowText(new PdfTextPiece(default, 40), new PdfTextPiece("A"u8.ToArray(), -120.5), new PdfTextPiece("V"u8.ToArray())).EndText()
         },
         { "/Span BMC\nEMC\n/A#20b MP\n", writer => writer.BeginMarkedContent(Span).EndMarkedContent().MarkPoint(PdfName.Get("A b")) },
         { "/Span <</MCID 3>> BDC\nEMC\n/Span <</MCID 3>> DP\n", writer => writer.BeginMarkedContent(Span, Entries("<< /MCID 3 >>")).EndMarkedContent().MarkPoint(Span, Entries("<< /MCID 3 >>")) },
@@ -92,13 +97,13 @@ public class ContentWriterTests
         Action<PdfContentWriter> page = writer => { };
         Action<PdfContentWriter> path = writer => writer.MoveTo(0, 0);
         Action<PdfContentWriter> clipping = writer => writer.MoveTo(0, 0).Clip();
-        Action<PdfContentWriter> text = writer => writer.SetFont(Five, 1).BeginText();
+        Action<PdfContentWriter> text = writer => writer.SetFont(FiveFont, 1).BeginText();
         Action<PdfContentWriter> finished = writer => writer.Finish();
 
         // Outside any object alone.
         Action<PdfContentWriter>[] onPage =
         [
-            writer => writer.Save(), writer => writer.Restore(), writer => writer.Transform(1, 0, 0, 1, 0, 0), writer => writer.DrawForm(Five), writer => writer.DrawImage(Five),
+            writer => writer.Save(), writer => writer.Restore(), writer => writer.Transform(1, 0, 0, 1, 0, 0), writer => writer.DrawForm(FiveForm), writer => writer.DrawImage(FiveImage),
             writer => writer.DrawShading(Five), writer => writer.DrawInlineImage(new PdfDictionary(), default), writer => writer.BeginText(), writer => writer.Finish(),
         ];
 
@@ -117,7 +122,7 @@ public class ContentWriterTests
             writer => writer.SetDash([]), writer => writer.SetRenderingIntent(PdfRenderingIntent.Perceptual), writer => writer.UseGraphicsState(new PdfGraphicsState()),
             writer => writer.SetFillColor(PdfColor.Black), writer => writer.SetStrokeColor(PdfColor.Black), writer => writer.SetFillColorSpace(Five),
             writer => writer.SetStrokeColorSpace(Five), writer => writer.SetFillComponents(1), writer => writer.SetStrokeComponents(1), writer => writer.SetFillPattern(Five),
-            writer => writer.SetStrokePattern(Five), writer => writer.SetFont(Five, 1), writer => writer.SetCharacterSpacing(1), writer => writer.SetWordSpacing(1),
+            writer => writer.SetStrokePattern(Five), writer => writer.SetFont(FiveFont, 1), writer => writer.SetCharacterSpacing(1), writer => writer.SetWordSpacing(1),
             writer => writer.SetHorizontalScaling(1), writer => writer.SetLeading(1), writer => writer.SetTextRenderingMode(PdfTextRenderingMode.Fill), writer => writer.SetTextRise(1),
             writer => writer.BeginMarkedContent(Span), writer => writer.BeginMarkedContent(Span, new PdfDictionary()), writer => writer.BeginMarkedContent(Span, Five),
             writer => writer.EndMarkedContent(), writer => writer.MarkPoint(Span), writer => writer.MarkPoint(Span, new PdfDictionary()), writer => writer.MarkPoint(Span, Five),
@@ -192,7 +197,7 @@ public class ContentWriterTests
         { "EndText is called with marked content open that the text object began*", writer => writer.BeginText().BeginMarkedContent(Span), writer => writer.EndText() },
         { "ShowText is called with no font set*", writer => writer.BeginText(), writer => writer.ShowText("a"u8) },
         { "ShowText is called with no font set*", writer => writer.BeginText(), writer => writer.ShowText(new ushort[] { 1 }) },
-        { "ShowText is called with no font set*", writer => writer.Save().SetFont(Five, 1).Restore().BeginText(), writer => writer.ShowText(new PdfTextPiece("a"u8.ToArray())) },
+        { "ShowText is called with no font set*", writer => writer.Save().SetFont(FiveFont, 1).Restore().BeginText(), writer => writer.ShowText(new PdfTextPiece("a"u8.ToArray())) },
     };
 
     /// <summary>What takes back the color space components are given in, or never set one.</summary>
@@ -224,7 +229,7 @@ public class ContentWriterTests
         { typeof(ArgumentException), writer => writer.SetDash([0, 0]) },
         { typeof(ArgumentException), writer => writer.SetDash([0.00004, 0.00003]) },
         { typeof(ArgumentOutOfRangeException), writer => writer.SetRenderingIntent((PdfRenderingIntent)4) },
-        { typeof(ArgumentOutOfRangeException), writer => writer.SetFont(Five, double.NaN) },
+        { typeof(ArgumentOutOfRangeException), writer => writer.SetFont(FiveFont, double.NaN) },
         { typeof(ArgumentOutOfRangeException), writer => writer.SetTextRenderingMode((PdfTextRenderingMode)8) },
         { typeof(ArgumentException), writer => writer.DrawInlineImage(Entries("<< /L 3 >>"), default) },
         { typeof(ArgumentException), writer => writer.DrawInlineImage(Entries("<< /Length 3 >>"), default) },
@@ -344,7 +349,7 @@ public class ContentWriterTests
     {
         Write(writer =>
         {
-            writer.SetFont(Five, 1);
+            writer.SetFont(FiveFont, 1);
 
             for (var i = 0; i < 100; i++)
             {
@@ -364,14 +369,14 @@ public class ContentWriterTests
     public void A_piece_with_no_finite_adjustment_is_refused_and_writes_nothing()
     {
         AssertRefusesWith<ArgumentOutOfRangeException>(
-            writer => writer.SetFont(Five, 1).BeginText(), writer => writer.ShowText(new PdfTextPiece("a"u8.ToArray()), new PdfTextPiece(default, double.NaN)));
+            writer => writer.SetFont(FiveFont, 1).BeginText(), writer => writer.ShowText(new PdfTextPiece("a"u8.ToArray()), new PdfTextPiece(default, double.NaN)));
     }
 
     [Fact]
     public void A_font_set_before_a_save_or_after_one_still_open_shows_text()
     {
-        Write(writer => writer.SetFont(Five, 1).Save().SetFont(Six, 2).Restore().BeginText().ShowText("a"u8).EndText()).Should().EndWith("(a) Tj\nET\n");
-        Write(writer => writer.Save().SetFont(Five, 1).Save().Restore().BeginText().ShowText("a"u8).EndText().Restore()).Should().Contain("(a) Tj");
+        Write(writer => writer.SetFont(FiveFont, 1).Save().SetFont(SixFont, 2).Restore().BeginText().ShowText("a"u8).EndText()).Should().EndWith("(a) Tj\nET\n");
+        Write(writer => writer.Save().SetFont(FiveFont, 1).Save().Restore().BeginText().ShowText("a"u8).EndText().Restore()).Should().Contain("(a) Tj");
     }
 
     [Fact]
@@ -433,7 +438,7 @@ public class ContentWriterTests
         var codes = Enumerable.Range(0, 1000).Select(code => (ushort)code).ToArray();
         var bytes = Enumerable.Range(0, 5000).Select(value => (byte)value).ToArray();
 
-        var content = Encoding.Latin1.GetBytes(Write(writer => writer.SetFont(Five, 1).ShowText(codes).ShowText(bytes), inText: true));
+        var content = Encoding.Latin1.GetBytes(Write(writer => writer.SetFont(FiveFont, 1).ShowText(codes).ShowText(bytes), inText: true));
         using var reader = new PdfContentReader(content, new PdfDiagnostics());
 
         for (var i = 0; i < 3; i++)
@@ -453,7 +458,7 @@ public class ContentWriterTests
         var writer = new PdfContentWriter(output);
         var state = new PdfGraphicsState { FillOpacity = (PdfOpacity)0.25 };
 
-        writer.SetFont(Five, 1).SetFont(Six, 1).SetFont(new PdfReference(Five.Id), 2).DrawForm(Five).UseGraphicsState(state).UseGraphicsState(state with { })
+        writer.SetFont(FiveFont, 1).SetFont(SixFont, 1).SetFont(new PdfFontReference(new PdfReference(Five.Id)), 2).DrawForm(FiveForm).UseGraphicsState(state).UseGraphicsState(state with { })
             .SetFillColorSpace(Five).SetFillPattern(Five).DrawShading(Five).BeginMarkedContent(Span, Five).EndMarkedContent();
         var resources = writer.Finish();
 
@@ -468,9 +473,21 @@ public class ContentWriterTests
     {
         var (one, other) = (new Source(), new Source());
 
-        var content = Write(writer => writer.DrawForm(new PdfReference(Five.Id, one)).DrawForm(new PdfReference(Five.Id, other)));
+        var content = Write(writer => writer.DrawForm(new PdfFormReference(new PdfReference(Five.Id, one))).DrawForm(new PdfFormReference(new PdfReference(Five.Id, other))));
 
         content.Should().Be("/X1 Do\n/X2 Do\n");
+    }
+
+    [Fact]
+    public void A_form_an_image_and_a_font_are_the_reference_they_were_said_of()
+    {
+        new PdfFormReference(Five).Reference.Should().BeSameAs(Five);
+        new PdfImageReference(Five).Reference.Should().BeSameAs(Five);
+        new PdfFontReference(Five).Reference.Should().BeSameAs(Five);
+        new object[] { FiveForm, FiveImage, FiveFont }.Should().OnlyContain(reference => reference.ToString() == "5 0 R");
+        FluentActions.Invoking(() => new PdfFormReference(null!)).Should().Throw<ArgumentNullException>().WithParameterName("reference");
+        FluentActions.Invoking(() => new PdfImageReference(null!)).Should().Throw<ArgumentNullException>().WithParameterName("reference");
+        FluentActions.Invoking(() => new PdfFontReference(null!)).Should().Throw<ArgumentNullException>().WithParameterName("reference");
     }
 
     [Fact]
@@ -534,8 +551,8 @@ public class ContentWriterTests
 
         void Page() => writer.Save().Transform(1, 0, 0, 1, 72.1234, 700.5).SetLineWidth(0.75).SetDash([3, 1.5], 1).UseGraphicsState(state)
             .MoveTo(0.1, 0.2).LineTo(1 / 3d, 100).CurveTo(1, 2, 3, 4, 5, 6).ClosePath().Rectangle(1, 2, 3, 4).Clip().FillAndStroke()
-            .SetFillColor(color).SetStrokeColor(PdfColor.Black).SetFillColorSpace(Five).SetFillComponents(0.1, 0.2).DrawForm(Five).DrawImage(Six)
-            .BeginMarkedContent(Span, properties).BeginText().SetFont(Five, 11.5).SetTextMatrix(1, 0, 0, 1, 10, 20).ShowText("A (simple) line"u8).ShowText(codes)
+            .SetFillColor(color).SetStrokeColor(PdfColor.Black).SetFillColorSpace(Five).SetFillComponents(0.1, 0.2).DrawForm(FiveForm).DrawImage(SixImage)
+            .BeginMarkedContent(Span, properties).BeginText().SetFont(FiveFont, 11.5).SetTextMatrix(1, 0, 0, 1, 10, 20).ShowText("A (simple) line"u8).ShowText(codes)
             .ShowText(pieces).NextLine().EndText().EndMarkedContent().MarkPoint(Span).Restore();
     }
 

@@ -8,6 +8,7 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class FontRegistryBenchmarks
 {
+    private static readonly PdfFamilyTextFont Font = PdfTextFont.OfFamily((PdfFontFamily)"STIX");
     private static readonly PdfTextStyle Style = PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)"STIX").OfSize(10).Build();
 
     private PdfFontRegistryOptions _options = PdfFontRegistryOptions.Default;
@@ -38,7 +39,7 @@ public class FontRegistryBenchmarks
 
     /// <summary>Chooses the faces of the text.</summary>
     [Benchmark]
-    public int Resolve() => _fonts.Resolve(_text, Style).Count;
+    public int Resolve() => _fonts.Resolve(_text, Font).Count;
 
     /// <summary>Measures it.</summary>
     [Benchmark]

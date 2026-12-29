@@ -47,13 +47,13 @@ internal static class CffSubsetWriter
     private static readonly byte[] _end = [14];
 
     /// <summary>Writes the font.</summary>
-    /// <param name="program">The source, whose <see cref="PdfFontProgram.Cff"/> is not null.</param>
+    /// <param name="program">The source.</param>
+    /// <param name="font">Its outlines.</param>
     /// <param name="sources">The glyph of the source each glyph is.</param>
-    public static byte[] Write(PdfFontProgram program, List<int> sources)
+    public static byte[] Write(PdfFontProgram program, CffFont font, List<int> sources)
     {
-        var font = program.Cff!;
-        var use = new CffSubroutineUse(font, program.SubsetWork);
-        var allowance = new Allowance(program);
+        var use = new CffSubroutineUse(font, program.SubsetWorkOf(font));
+        var allowance = new Allowance(program, font);
         var written = new Charstring?[program.GlyphCount];
 
         foreach (var glyph in sources)
@@ -139,7 +139,7 @@ internal static class CffSubsetWriter
     /// <summary>Gives what a glyph kept is written as, and counts it as copied: <c>endchar</c> alone where there is no room for it.</summary>
     private static Charstring CharstringOf(PdfFontProgram program, CffFont font, int glyph, CffSubroutineUse use, Allowance allowance)
     {
-        var result = program.RunCharstring(glyph, use);
+        var result = program.RunCharstring(font, glyph, use);
         var isComposed = result.Base > 0;
 
         // One that was not run to its end for its length is valid: it is kept as it is, and every subroutine with it, those it calls not being known.
@@ -159,7 +159,7 @@ internal static class CffSubsetWriter
         // Without a fault it is a composed one. Once one had no room, none is run for nothing.
         if (result.Fault == CharstringFault.None && !allowance.IsFull)
         {
-            _ = program.RunCharstring(glyph, path: writer);
+            _ = program.RunCharstring(font, glyph, path: writer);
         }
         else if (result.Fault == CharstringFault.Unfinished)
         {
@@ -383,10 +383,10 @@ internal static class CffSubsetWriter
     /// What is written besides is under the guard on a font's length: the glyphs composed of two others, written whole, and the long ones
     /// repeated that cannot be subroutines, every one of the font's being called or theirs nested as deep as may be.
     /// </remarks>
-    private sealed class Allowance(PdfFontProgram program)
+    private sealed class Allowance(PdfFontProgram program, CffFont font)
     {
         private const int Margin = 1 << 20;
-        private long _left = program.Cff!.Length + Margin;
+        private long _left = font.Length + Margin;
 
         /// <summary>Gets how many bytes may still be written besides the copies.</summary>
         public long Room { get; private set; } = program.SubsetRoom;

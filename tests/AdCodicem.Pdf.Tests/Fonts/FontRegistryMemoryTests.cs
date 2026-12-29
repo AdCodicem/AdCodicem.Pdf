@@ -33,8 +33,8 @@ public class FontRegistryMemoryTests
 
         // As many as are remembered, and ten times as many: the same is held.
         var (few, more) = (Missing(9_000), Missing(90_000));
-        var some = Allocations.Least(() => registry.Resolve(few, PdfTextStyle.Default), out var runs);
-        var many = Allocations.Least(() => registry.Resolve(more, PdfTextStyle.Default), out _);
+        var some = Allocations.Least(() => registry.Resolve(few, PdfTextFont.OfFamily(PdfFontFamily.SansSerif)), out var runs);
+        var many = Allocations.Least(() => registry.Resolve(more, PdfTextFont.OfFamily(PdfFontFamily.SansSerif)), out _);
 
         runs.Should().ContainSingle().Which.IsMissing.Should().BeTrue();
         many.Should().BeCloseTo(some, 10_000);

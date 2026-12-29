@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
@@ -34,7 +35,7 @@ internal sealed class PdfFontResource
     public string Name { get; }
 
     /// <summary>Gets or sets what names the font in the document's content; null until something is drawn with it.</summary>
-    public PdfReference? Reference { get; set; }
+    public PdfFontReference? Reference { get; set; }
 
     /// <summary>Gives the code that shows <paramref name="glyph"/> standing for <paramref name="text"/>, <see cref="UnicodeMap.MaxLength"/> characters at most.</summary>
     /// <returns>Whether the font says that the code stands for the text; false where it has no room to, and the page has to.</returns>

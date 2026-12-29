@@ -30,6 +30,10 @@ They make small files, and cost three things:
 That is why no text is drawn with one unless its style asks for it, with `UseStandardFont`. They suit a stamp, a cover sheet, a
 document read once and thrown away.
 
+A standard font has its weight and its slope in its name. `UseStandardFont` therefore names the whole font, whatever was said before it,
+and `Bold()`, `Italic()` and their like, said after it, take the font of its family that is so: Helvetica, then bold, is
+Helvetica-Bold. What none of the 14 is, a semi-bold, a condensed face or a bold Symbol, is refused.
+
 ## Fonts chosen by family
 
 A style that asks for no standard font names families, the preferred one first, with a weight, a width and a slope, as a style sheet
