@@ -129,7 +129,7 @@ public class SplitBySizeTests
         // The search takes some 1,470,000 bytes: more than the bound, and less than twice that.
         var reader = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = limit } });
         using var document = (PdfDocument)reader.Open(Corpus.PathOf("vendor/lu-legilux/fop22-legilux-memorial-seal-renewed-timestamps.pdf"));
-        var options = new PdfSaveOptions { AllowInvalidatingSignatures = true };
+        var options = new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures };
         var reads = new DocumentReads { PruneUntil = measured ? PruneExtent.Whole : null };
 
         var written = PageAssemblyWriter.Write(

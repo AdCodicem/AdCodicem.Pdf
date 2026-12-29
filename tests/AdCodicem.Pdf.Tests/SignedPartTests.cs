@@ -186,7 +186,7 @@ public partial class SignedPartTests
         using var document = Certified();
 
         var output = new MemoryStream();
-        var result = document.Pages.Extract(output, [(PdfPageIndex)0], new PdfSaveOptions { AllowInvalidatingSignatures = true });
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0], new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         using var extracted = new PdfReader().Open(output.ToArray());
 
         SignatureDictionaries(extracted).Should().Be(0);
@@ -214,7 +214,7 @@ public partial class SignedPartTests
                 [new(certified, [0])], output, null, default, Settings(PdfSignedPartPolicy.Refuse, PdfCertifiedPartPolicy.Insist)))
             .Should().Throw<PdfSignatureInvalidationException>().Which;
 
-        refusal.Message.Should().Be("The pages of the document are signed — the signature field 4 0 R holds a signature —, and a copy of them carries no signature: the policy for signed parts, PdfSignedPartPolicy.Refuse, refuses it.");
+        refusal.Message.Should().Be("The pages of the document are signed — the signature field 4 0 R holds a signature —, and a copy of them carries no signature: the policy for signed parts, PdfSignedPartPolicy.Refuse, or PdfSignaturePolicy.RefuseSignedDocuments of the save options, refuses it.");
         refusal.FieldName.Should().Be("Signature1");
         refusal.Permission.Should().BeNull();
         insisted.Permission.Should().BeNull("insisted on, a certification is a signature like another");

@@ -478,7 +478,7 @@ public class PdfSplitterTests
         PdfSplitOptions[] insisting =
         [
             new() { CertifiedParts = PdfCertifiedPartPolicy.Insist },
-            new() { SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = true } },
+            new() { SaveOptions = new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures } },
         ];
 
         FluentActions.Invoking(() => new PdfSplitter().Analyze(document)).Should().Throw<PdfSignatureInvalidationException>();

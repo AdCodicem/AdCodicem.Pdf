@@ -59,7 +59,7 @@ public class CorpusPageLabelTests
         foreach (var mode in (PdfSaveMode[])[PdfSaveMode.Incremental, PdfSaveMode.FullRewrite])
         {
             using var output = new MemoryStream();
-            _ = document.Save(output, new PdfSaveOptions { Mode = mode, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
+            _ = document.Save(output, new PdfSaveOptions { Mode = mode, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: TestContext.Current.CancellationToken);
             using var saved = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
 
             PageLabelTests.Labels(saved.Pages.Labels, saved.Pages.Count).Should().Equal(expected, $"{entry.Name}: the labels saved by {mode}");

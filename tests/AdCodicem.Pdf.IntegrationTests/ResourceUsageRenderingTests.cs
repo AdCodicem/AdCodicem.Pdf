@@ -67,7 +67,7 @@ public class ResourceUsageRenderingTests(RefereeContainer referee, RefereeOutput
     {
         var path = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"rendering-{(prune ? "pruned" : "whole")}-{string.Join('-', pages)}-{file.Replace('/', '_')}"));
         using var stream = File.Create(path);
-        _ = document.Pages.Extract(stream, [.. pages.Select(page => (PdfPageIndex)page)], new PdfSaveOptions { PruneResources = prune, AllowInvalidatingSignatures = true });
+        _ = document.Pages.Extract(stream, [.. pages.Select(page => (PdfPageIndex)page)], new PdfSaveOptions { PruneResources = prune, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         return path;
     }
 }

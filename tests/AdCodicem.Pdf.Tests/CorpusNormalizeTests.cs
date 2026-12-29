@@ -83,7 +83,7 @@ public class CorpusNormalizeTests
 
         document.Pages.FlattenRotation();
         using var output = new MemoryStream();
-        _ = document.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true }, cancellationToken: cancellation);
+        _ = document.Save(output, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: cancellation);
         using var saved = new PdfReader(options).Open(output.ToArray(), cancellationToken: cancellation);
 
         saved.Pages.Should().OnlyContain(page => page.Rotate == PdfPageRotation.None);
@@ -138,7 +138,7 @@ public class CorpusNormalizeTests
         }
 
         using var output = new MemoryStream();
-        _ = document.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true });
+        _ = document.Save(output, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         return output.ToArray();
     }
 
@@ -196,7 +196,7 @@ public class CorpusNormalizeTests
         var placements = document.Pages.Select(Placement).ToArray();
         document.Pages.FitTo(PdfPageSize.A4);
         using var output = new MemoryStream();
-        _ = document.Save(output, new PdfSaveOptions { Mode = mode, AllowInvalidatingSignatures = true }, cancellationToken: cancellation);
+        _ = document.Save(output, new PdfSaveOptions { Mode = mode, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: cancellation);
         using var saved = new PdfReader(options).Open(output.ToArray(), cancellationToken: cancellation);
         var after = Read(saved);
         var differences = new List<string>();

@@ -76,7 +76,6 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     private static readonly PdfName T = PdfName.Get("T");
     private static readonly PdfName Sig = PdfName.Get("Sig");
     private static readonly PdfName Btn = PdfName.Get("Btn");
-    private static readonly PdfName NeedsRendering = PdfName.Get("NeedsRendering");
     private static readonly PdfName AA = PdfName.Get("AA");
     private static readonly PdfName FT = PdfName.Get("FT");
     private static readonly PdfName Ff = PdfName.Get("Ff");
@@ -192,7 +191,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         analyzed.Form = part.Reopened ? null : form;
         analyzed.HasForm = true;
         analyzed.NeedsAppearances = form.GetRaw(NeedAppearances).AsBoolean() == true;
-        analyzed.Dynamic = part.Catalog.GetRaw(NeedsRendering).AsBoolean() == true;
+        analyzed.Dynamic = SignedDocumentRules.IsDynamicForm(part.Catalog);
 
         if (part.InPlace)
         {

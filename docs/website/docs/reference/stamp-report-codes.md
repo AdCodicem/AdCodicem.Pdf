@@ -57,3 +57,19 @@ entries come with those of the page edits, in the report of the save.
 | `geometry.appearance-copied` | An appearance annotations shared was copied, since they do not turn alike ([`AppearanceCopied`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AppearanceCopied)) |
 
 `geometry.annotation-not-transformed` asks for a look at the page. The others ask nothing of you.
+
+## Codes of a signed document, an extended form or an XFA form
+
+Any change of a document can meet these, marks, geometry, pages moved, turned or removed, or another edit. The save reports each
+once, and its message says what of the pages changed.
+
+| Code | Raised when |
+|---|---|
+| `signature.changed-after` | The change was written after signatures that allow it; the message names them by the objects that hold them ([`ChangedAfterSignature`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ChangedAfterSignature)) |
+| `usage-rights.broken` | The document grants usage rights, which Adobe Reader withdraws from a file that changed ([`UsageRightsBroken`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_UsageRightsBroken)) |
+| `xfa.placeholder-changed` | The pages changed are the placeholder of a dynamic XFA form, which its viewers replace ([`XfaPlaceholderChanged`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_XfaPlaceholderChanged)) |
+
+The first asks nothing of you: every signature it names still holds, and a validator shows the change as made after signing. Where that is
+not acceptable, refuse signed documents ([Save a document](../guides/save-a-document.md#save-a-signed-document)). After the
+second, whoever fills the form in Adobe Reader may no longer save it: change the form before its author extends it. After the third, check
+the document in the viewer its readers use.

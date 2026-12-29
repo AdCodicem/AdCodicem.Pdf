@@ -64,7 +64,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         var options = new PdfSaveOptions
         {
             Mode = arguments.Has(Incremental.Name) ? PdfSaveMode.Incremental : PdfSaveMode.FullRewrite,
-            AllowInvalidatingSignatures = allowInvalidating,
+            Signatures = allowInvalidating ? PdfSignaturePolicy.AllowInvalidatingSignatures : PdfSignaturePolicy.ProtectSignatures,
         };
 
         var from = action == PageAction.Insert ? arguments.Value(From.Name)! : null;

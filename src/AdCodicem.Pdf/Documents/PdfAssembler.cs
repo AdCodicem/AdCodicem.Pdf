@@ -146,7 +146,7 @@ public sealed class PdfAssembler : IPdfAssembler
         public Analysis(PdfAssembler assembler, OperationMonitor monitor, bool several, string parameter)
         {
             (_assembler, _monitor, _several, _parameter) = (assembler, monitor, several, parameter);
-            _signing = AssemblySettings.Default with { SignedParts = assembler.Options.SignedParts, CertifiedParts = assembler.CertifiedParts };
+            _signing = AssemblySettings.Default with { SignedParts = assembler.SignedParts, CertifiedParts = assembler.CertifiedParts };
             _monitor.Start(PdfProgressStage.Analyzing, -1);
         }
 
@@ -638,14 +638,18 @@ public sealed class PdfAssembler : IPdfAssembler
             Metadata = _metadata is null ? null : (_metadata, Options.Metadata),
             BasePart = Options.BasePart,
             Deduplicate = Options.Deduplicate,
-            SignedParts = Options.SignedParts,
+            SignedParts = SignedParts,
             CertifiedParts = CertifiedParts,
         };
     }
 
     /// <summary>Gets the policy for certified parts: <see cref="PdfCertifiedPartPolicy.Insist"/> where the save may invalidate signatures.</summary>
     private PdfCertifiedPartPolicy CertifiedParts =>
-        Options.SaveOptions.AllowInvalidatingSignatures ? PdfCertifiedPartPolicy.Insist : Options.CertifiedParts;
+        AssemblySettings.CertifiedPart(Options.SaveOptions, Options.CertifiedParts);
+
+    /// <summary>Gets the policy for signed parts: <see cref="PdfSignedPartPolicy.Refuse"/> where the save refuses signed documents.</summary>
+    private PdfSignedPartPolicy SignedParts =>
+        AssemblySettings.SignedPart(Options.SaveOptions, Options.SignedParts);
 
     /// <summary>What a caller whose part names a page twice can do.</summary>
     private const string PartAdvice = "Give the document as two parts instead";

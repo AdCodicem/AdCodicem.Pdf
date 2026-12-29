@@ -39,7 +39,7 @@ public class WriteGuardRefereeTests(PythonRefereeContainer referee, RefereeOutpu
 
             FluentActions.Invoking(() => document.Save(new MemoryStream(), update, cancellationToken: token))
                 .Should().Throw<PdfSignatureInvalidationException>().Which.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
-            document.Save(written, update with { AllowInvalidatingSignatures = true }, cancellationToken: token).Diagnostics
+            document.Save(written, update with { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: token).Diagnostics
                 .Should().Contain(report => report.Code == PdfDiagnosticCode.WriteSignatureInvalidated);
         }
 
@@ -64,7 +64,7 @@ public class WriteGuardRefereeTests(PythonRefereeContainer referee, RefereeOutpu
 
             FluentActions.Invoking(() => document.Save(new MemoryStream(), update, cancellationToken: token))
                 .Should().Throw<PdfSignatureInvalidationException>().Which.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
-            document.Save(written, update with { AllowInvalidatingSignatures = true }, cancellationToken: token).Diagnostics
+            document.Save(written, update with { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: token).Diagnostics
                 .Should().Contain(report => report.Code == PdfDiagnosticCode.WriteSignatureInvalidated);
         }
 

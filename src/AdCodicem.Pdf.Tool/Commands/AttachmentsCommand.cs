@@ -361,7 +361,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         var options = new PdfSaveOptions
         {
             Mode = arguments.Has(Incremental.Name) ? PdfSaveMode.Incremental : PdfSaveMode.FullRewrite,
-            AllowInvalidatingSignatures = arguments.Has(AllowInvalidating.Name),
+            Signatures = arguments.Has(AllowInvalidating.Name) ? PdfSignaturePolicy.AllowInvalidatingSignatures : PdfSignaturePolicy.ProtectSignatures,
         };
         using var file = OutputFile.For(output, arguments, console, input);
         EditResult result;

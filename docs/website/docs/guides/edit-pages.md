@@ -170,7 +170,7 @@ document.Save("edited.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental 
 ```
 
 A page edit is a change no certification allows: the save of a certified document throws
-`PdfSignatureInvalidationException`, unless `AllowInvalidatingSignatures` is set, and the certification is then reported
+`PdfSignatureInvalidationException`, unless `Signatures` is `PdfSignaturePolicy.AllowInvalidatingSignatures`, and the certification is then reported
 void. [Save a document](save-a-document.md) says more of signed documents.
 
 ## Extract pages into a new document
@@ -206,11 +206,11 @@ var result = document.Pages.Extract(output, [(PdfPageIndex)4], save => save.Keep
 ```
 
 Pages extracted from a signed document are new bytes, which no signature covers: each signature field is carried without
-its signature, and named in the report. A certified document's pages are not extracted unless `AllowInvalidatingSignatures`
-is set, which carries them the same way and reports the certification void:
+its signature, and named in the report. A certified document's pages are not extracted unless `Signatures` is
+`PdfSignaturePolicy.AllowInvalidatingSignatures`, which carries them the same way and reports the certification void:
 
 ```csharp
-var result = document.Pages.Extract(output, [(PdfPageIndex)0], new PdfSaveOptions { AllowInvalidatingSignatures = true });
+var result = document.Pages.Extract(output, [(PdfPageIndex)0], save => save.AllowInvalidatingSignatures());
 ```
 
 [Assembly report codes](../reference/assembly-report-codes.md) lists what each entry of the report means.

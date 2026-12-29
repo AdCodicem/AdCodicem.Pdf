@@ -30,7 +30,7 @@ public sealed class SignatureGuardTests
 
     private static readonly PdfName SecurityStore = PdfName.Get("DSS");
     private static readonly PdfSaveOptions Update = new() { Mode = PdfSaveMode.Incremental };
-    private static readonly PdfSaveOptions Insisting = new() { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true };
+    private static readonly PdfSaveOptions Insisting = new() { Mode = PdfSaveMode.Incremental, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures };
 
     // One load at a time: a stream whose /Length is indirect has its length's load cut, reported once a reader, at the first
     // object it cut. Every update reads the document's own objects first (GetNamedNumbers), so stream 10, length 11, spends the
@@ -63,7 +63,7 @@ public sealed class SignatureGuardTests
         var result = document.Save(output, Insisting);
 
         result.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCode.WriteSignatureInvalidated)
-            .Which.Message.Should().Contain("DocMDP permission of the signature dictionary 5 0 R").And.Contain("as PdfSaveOptions.AllowInvalidatingSignatures allowed");
+            .Which.Message.Should().Contain("DocMDP permission of the signature dictionary 5 0 R").And.Contain("as PdfSignaturePolicy.AllowInvalidatingSignatures allowed");
         using var written = new PdfReader().Open(output.ToArray());
         var signature = written.GetSignatures().Should().ContainSingle().Which;
         written.ClassifyChanges(signature).Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, "what the guard refused, the classification of the file written forbids");
@@ -567,7 +567,7 @@ public sealed class SignatureGuardTests
             .Which.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
 
         using var output = new MemoryStream();
-        _ = document.Save(output, update with { AllowInvalidatingSignatures = true });
+        _ = document.Save(output, update with { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         using var written = new PdfReader().Open(output.ToArray());
         written.ClassifyChanges(written.GetSignatures()[0]).Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, "the guard judges what the classification of the file written judges");
     }

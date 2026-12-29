@@ -2203,6 +2203,8 @@ namespace AdCodicem.Pdf.Documents
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode CertificationVoided;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ChangedAfterSignature;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ConformanceClaimRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ContentBalanced;
@@ -2361,9 +2363,13 @@ namespace AdCodicem.Pdf.Documents
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode UriBaseResolved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode UsageRightsBroken;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode UsageRightsRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode WidgetRemoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode XfaPlaceholderChanged;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode XfaRemoved;
         public string Value { get; }
@@ -3417,13 +3423,13 @@ namespace AdCodicem.Pdf.Documents
     public sealed record PdfSaveOptions : System.IEquatable<AdCodicem.Pdf.Documents.PdfSaveOptions>
     {
         public PdfSaveOptions() { }
-        public bool AllowInvalidatingSignatures { get; init; }
         public AdCodicem.Pdf.Documents.PdfCrossReferenceFormat CrossReference { get; init; }
         public AdCodicem.Pdf.Documents.PdfDocumentId? DocumentId { get; init; }
         public long? IncrementalMemoryLimit { get; init; }
         public AdCodicem.Pdf.Documents.PdfSaveMode Mode { get; init; }
         public AdCodicem.Pdf.Documents.PdfObjectStreamMode ObjectStreams { get; init; }
         public bool PruneResources { get; init; }
+        public AdCodicem.Pdf.Documents.PdfSignaturePolicy Signatures { get; init; }
         public string? TemporaryDirectory { get; init; }
         public AdCodicem.Pdf.Documents.PdfOutputVersion? Version { get; init; }
         public static AdCodicem.Pdf.Documents.PdfSaveOptions Default { get; }
@@ -3443,6 +3449,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder PackObjects() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder ProtectSignatures() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder PruneResources() { }
+        public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder RefuseSignedDocuments() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder RewriteFully() { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder SetDocumentId(AdCodicem.Pdf.Documents.PdfDocumentId documentId) { }
         public AdCodicem.Pdf.Documents.PdfSaveOptionsBuilder SpillBesideTarget() { }
@@ -3529,6 +3536,12 @@ namespace AdCodicem.Pdf.Documents
         public bool LockDisagrees { get; }
         public AdCodicem.Pdf.Documents.PdfFieldLock? ReferenceLock { get; }
         public AdCodicem.Pdf.Objects.PdfDictionary? UsageRights { get; }
+    }
+    public enum PdfSignaturePolicy
+    {
+        ProtectSignatures = 0,
+        AllowInvalidatingSignatures = 1,
+        RefuseSignedDocuments = 2,
     }
     public enum PdfSignedMemberPolicy
     {

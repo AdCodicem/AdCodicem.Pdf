@@ -72,7 +72,7 @@ public class SignedPartRefereeTests(PythonRefereeContainer referee, RefereeOutpu
             var copy = output.PathOf($"copied-{Path.GetFileName(source)}");
             await using var stream = File.Create(copy);
             // The first is certified: an extraction copies it where the caller allows the certification voided.
-            var options = new PdfSaveOptions { AllowInvalidatingSignatures = true };
+            var options = new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures };
             PdfPageIndex[] pages = [.. Enumerable.Range(0, document.Pages.Count).Select(page => (PdfPageIndex)page)];
             _ = document.Pages.Extract(stream, pages, options, cancellationToken: TestContext.Current.CancellationToken);
             copies.Add(copy);

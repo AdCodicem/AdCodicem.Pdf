@@ -53,7 +53,7 @@ public sealed class CorpusVersionTests
         foreach (var choice in (PdfOutputVersion?[])[null, PdfOutputVersion.Pdf17, PdfOutputVersion.Pdf20])
         {
             var output = new MemoryStream();
-            var result = original.Save(output, new PdfSaveOptions { Version = choice, AllowInvalidatingSignatures = true });
+            var result = original.Save(output, new PdfSaveOptions { Version = choice, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
 
             // A cross-reference stream or object streams, which Auto writes after a stream, need 1.5 (slice 4).
             var needed = Math.Max(Needed(original), result.CrossReference.NeedsPdf15 ? 15 : 0);
@@ -85,7 +85,7 @@ public sealed class CorpusVersionTests
         using var original = new PdfReader(CorpusReadingTests.OptionsFor(Corpus.Get(file))).Open(Corpus.PathOf(file));
         var output = new MemoryStream();
 
-        var result = original.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true });
+        var result = original.Save(output, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
 
         result.Version.Should().Be(PdfVersion.Create(version));
         result.Diagnostics.Where(diagnostic => diagnostic.Code.Value.StartsWith("write.version-", StringComparison.Ordinal)).Select(diagnostic => diagnostic.Code.Value)
@@ -104,7 +104,7 @@ public sealed class CorpusVersionTests
         using var original = new PdfReader(options).Open(Corpus.PathOf(file));
         var output = new MemoryStream();
 
-        var result = original.Save(output, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, AllowInvalidatingSignatures = true });
+        var result = original.Save(output, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
 
         result.Version.Should().Be(PdfVersion.Pdf20);
         using var rewritten = new PdfReader(options).Open(output.ToArray());
@@ -118,7 +118,7 @@ public sealed class CorpusVersionTests
             .Should().Be(claim is >= 1 and <= 3, $"{entry.Name} claims PDF/A part {claim}");
 
         var again = new MemoryStream();
-        _ = rewritten.Save(again, new PdfSaveOptions { AllowInvalidatingSignatures = true });
+        _ = rewritten.Save(again, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         again.ToArray().Should().Equal(output.ToArray(), $"{entry.Name} written in 2.0 is a fixed point");
     }
 

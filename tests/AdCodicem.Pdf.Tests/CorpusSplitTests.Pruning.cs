@@ -26,8 +26,8 @@ public partial class CorpusSplitTests
         for (var i = 0; i < document.Pages.Count; i++)
         {
             var (kept, left) = (new MemoryStream(), new MemoryStream());
-            _ = document.Pages.Extract(kept, [(PdfPageIndex)i], new PdfSaveOptions { AllowInvalidatingSignatures = true, PruneResources = false });
-            var report = document.Pages.Extract(left, [(PdfPageIndex)i], new PdfSaveOptions { AllowInvalidatingSignatures = true }).Report;
+            _ = document.Pages.Extract(kept, [(PdfPageIndex)i], new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures, PruneResources = false });
+            var report = document.Pages.Extract(left, [(PdfPageIndex)i], new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }).Report;
             whole += kept.Length;
             pruned += left.Length;
             report.Contains(PdfOperationCode.ResourcesKept).Should().BeFalse($"page {i}'s content decodes whole");

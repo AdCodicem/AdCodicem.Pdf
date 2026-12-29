@@ -873,8 +873,8 @@ public sealed class PdfSplitter : IPdfSplitter
     {
         PageLabels = Options.PageLabels,
         Structure = Options.Structure,
-        SignedParts = Options.SignedParts,
-        CertifiedParts = Options.SaveOptions.AllowInvalidatingSignatures ? PdfCertifiedPartPolicy.Insist : Options.CertifiedParts,
+        SignedParts = AssemblySettings.SignedPart(Options.SaveOptions, Options.SignedParts),
+        CertifiedParts = AssemblySettings.CertifiedPart(Options.SaveOptions, Options.CertifiedParts),
         DocumentAttachments = attachments,
     };
 

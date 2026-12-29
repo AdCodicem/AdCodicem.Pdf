@@ -80,9 +80,9 @@
         ],
         "properties": {
           "code": {
-            "description": "A code of PdfOperationCodes: assembly. and a kebab-case name.",
+            "description": "A code of PdfOperationCode: a family, such as assembly or signature, a period and a kebab-case name.",
             "type": "string",
-            "pattern": "^assembly\\.[a-z0-9]+(-[a-z0-9]+)*$"
+            "pattern": "^[a-z]+(-[a-z]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$"
           },
           "pageIndex": {
             "description": "The page the entry concerns, counted from 0 in the document before the edit.",

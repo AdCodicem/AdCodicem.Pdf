@@ -226,7 +226,7 @@ public class CorpusToolTests
         document.Pages.Insert(
             (PdfPageIndex)10, source, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)0)] }, new PdfPageInsertOptions { CertifiedParts = PdfCertifiedPartPolicy.Refuse });
         var written = new MemoryStream();
-        var result = document.Save(written, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, AllowInvalidatingSignatures = false }, cancellationToken: TestContext.Current.CancellationToken);
+        var result = document.Save(written, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, Signatures = PdfSignaturePolicy.ProtectSignatures }, cancellationToken: TestContext.Current.CancellationToken);
 
         run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
         File.ReadAllBytes(output).Should().Equal(written.ToArray(), "adpdf pages insert writes what the page collection writes");
@@ -312,7 +312,7 @@ public class CorpusToolTests
 
         var run = ToolRun.Of(["merge", "-o", output, .. paths, "--json"]);
 
-        var assembler = new PdfAssembler(new PdfAssemblyOptions { SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = false } });
+        var assembler = new PdfAssembler(new PdfAssemblyOptions { SaveOptions = new PdfSaveOptions { Signatures = PdfSignaturePolicy.ProtectSignatures } });
         var written = new MemoryStream();
         var report = assembler.Write(assembler.Analyze([.. paths.Select(path => PdfAssemblyPart.FromFile(path))], cancellationToken: TestContext.Current.CancellationToken), written);
 

@@ -63,7 +63,7 @@ public class PdfAssemblerTests
 
         FluentActions.Invoking(() => _assembler.Analyze([certified])).Should().Throw<PdfSignatureInvalidationException>("the plan refuses it, before a byte is written");
 
-        var insisting = new PdfAssembler(new PdfAssemblyOptions { SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = true } });
+        var insisting = new PdfAssembler(new PdfAssemblyOptions { SaveOptions = new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures } });
         var report = insisting.Write(insisting.Analyze([certified]), output);
 
         report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.CertificationVoided);
@@ -964,7 +964,7 @@ public class PdfAssemblerTests
         settings.PageLayout.Should().Be(PdfPageLayout.OneColumn);
         settings.ViewerPreferences.Should().Be(new PdfViewerPreferences { DisplayDocTitle = true });
 
-        var allowed = new PdfAssembler(new PdfAssemblyOptions { SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = true } });
+        var allowed = new PdfAssembler(new PdfAssemblyOptions { SaveOptions = new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures } });
         allowed.Settings(plan).CertifiedParts.Should().Be(PdfCertifiedPartPolicy.Insist, "a save that may invalidate signatures copies a certified part");
         _assembler.Settings(plan).CertifiedParts.Should().Be(PdfCertifiedPartPolicy.Refuse);
     }

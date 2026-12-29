@@ -2097,6 +2097,19 @@ public sealed class UnpackerTests
     }
 
     [Fact]
+    public void The_policy_of_the_save_does_not_decide_for_a_signed_member()
+    {
+        var signed = Signed(certified: false);
+        using var document = Open(new PortfolioFile().Stored("one.pdf", One).Stored("signed.pdf", signed));
+
+        var (volume, _, plan) = Unpack(document, options => options.AssembleWith(assembly => assembly.SaveWith(save => save.RefuseSignedDocuments())));
+        plan.Dispose();
+        using var written = volume;
+
+        Bytes(written, "signed.pdf").Should().Equal(signed);
+    }
+
+    [Fact]
     public void The_signatures_of_a_portfolio_s_own_pages_attach_no_original_and_are_refused_only_where_the_pages_are_kept()
     {
         using var document = new PdfReader().Open(Signed(certified: false, portfolio: new PortfolioFile().Stored("one.pdf", One)));

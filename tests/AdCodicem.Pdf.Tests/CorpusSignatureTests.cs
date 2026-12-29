@@ -424,7 +424,7 @@ public sealed class CorpusSignatureTests
         }
 
         using var output = new MemoryStream();
-        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true }, cancellationToken: token);
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: token);
         using var written = new PdfReader(options).Open(output.ToArray(), cancellationToken: token);
         var read = document.GetSignatures();
         var listed = written.GetSignatures();
@@ -495,7 +495,7 @@ public sealed class CorpusSignatureTests
             refusal.FieldName.Should().Be("USGPOSignature");
             refusal.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
 
-            var insisted = document.Save(new MemoryStream(), update with { AllowInvalidatingSignatures = true }, cancellationToken: token);
+            var insisted = document.Save(new MemoryStream(), update with { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: token);
             insisted.Diagnostics.Should().ContainSingle(report => report.Code == Diagnostics.PdfDiagnosticCode.WriteSignatureInvalidated);
         }
 

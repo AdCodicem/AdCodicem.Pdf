@@ -53,8 +53,8 @@ public sealed class PdfImposer : IPdfImposer
     /// <exception cref="ObjectDisposedException"><paramref name="document"/> was disposed.</exception>
     /// <exception cref="PdfEncryptedException"><paramref name="document"/> is encrypted.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// The document is certified, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set in
-    /// <see cref="PdfImpositionOptions.SaveOptions"/>.
+    /// The document is certified, and <see cref="PdfSaveOptions.Signatures"/> of <see cref="PdfImpositionOptions.SaveOptions"/> is not
+    /// <see cref="PdfSignaturePolicy.AllowInvalidatingSignatures"/>; or it is signed, and that is <see cref="PdfSignaturePolicy.RefuseSignedDocuments"/>.
     /// </exception>
     /// <exception cref="PdfLimitExceededException">A read reached one of the reader's limits, which throw; or one cut a read of the document's signatures.</exception>
     /// <exception cref="IOException">The document could not be read.</exception>

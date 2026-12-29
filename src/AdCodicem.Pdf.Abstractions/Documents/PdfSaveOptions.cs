@@ -108,12 +108,23 @@ public sealed record PdfSaveOptions
     public PdfDocumentId? DocumentId { get; init; }
 
     /// <summary>
-    /// Gets a value indicating whether a save that would invalidate the document's signatures goes on, each loss reported as
-    /// <see cref="Diagnostics.PdfDiagnosticCode.WriteSignatureInvalidated"/>, rather than throwing
-    /// <see cref="Diagnostics.PdfSignatureInvalidationException"/>: a full rewrite of a signed document, or an incremental
-    /// update whose changes a signature's DocMDP permission or field lock forbids. Defaults to false.
+    /// Gets what the save does with a document that holds signatures. Defaults to <see cref="PdfSignaturePolicy.ProtectSignatures"/>: what
+    /// would break one is refused, what they allow is written after them and reported.
     /// </summary>
-    public bool AllowInvalidatingSignatures { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfSignaturePolicy"/>'s.</exception>
+    public PdfSignaturePolicy Signatures
+    {
+        get;
+        init
+        {
+            if (!Enum.IsDefined(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(Signatures), value, "The value is not a signature policy.");
+            }
+
+            field = value;
+        }
+    }
 
     /// <summary>
     /// Gets a value indicating whether pages copied into a new document leave behind the resources — fonts, images, color

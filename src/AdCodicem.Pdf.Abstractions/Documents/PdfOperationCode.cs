@@ -6,7 +6,8 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// The code of a <see cref="PdfOperationReport"/>'s entry: its operation's family — <c>assembly.</c>, <c>outline.</c>, <c>split.</c>,
-/// <c>link.</c>, <c>stamp.</c>, <c>geometry.</c>, or <c>image.</c> for an image made a page — and a kebab-case name, such as <c>assembly.link-removed</c>.
+/// <c>link.</c>, <c>stamp.</c>, <c>geometry.</c>, or <c>image.</c> for an image made a page —, or what any change of a document meets —
+/// <c>signature.</c>, <c>usage-rights.</c>, <c>xfa.</c> —, and a kebab-case name, such as <c>assembly.link-removed</c>.
 /// </summary>
 /// <remarks>
 /// The codes the library reports are the named values below, public and stable from the first stable release, and
@@ -821,6 +822,32 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode AppearanceCopied = Known(PdfOperationCodes.AppearanceCopied);
+
+    /// <summary>
+    /// A save wrote changes after the document's signatures, which allow them: each signature still covers the bytes it signed, none covers
+    /// what changed since, and a validator shows it as a change made after signing. One entry for each save, whose message says what changed
+    /// and names the signatures. A signature the save broke is not among them:
+    /// <see cref="Diagnostics.PdfDiagnosticCode.WriteSignatureInvalidated"/> reports it. <see cref="PdfSignaturePolicy.RefuseSignedDocuments"/>
+    /// refuses such a save.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ChangedAfterSignature = Known(PdfOperationCodes.ChangedAfterSignature);
+
+    /// <summary>
+    /// A save changed a document that grants usage rights (<c>/Perms</c> <c>/UR3</c> or <c>/UR</c>), those a form had from its author for
+    /// Adobe Reader: the reader checks them against the document it was given, and withdraws what they granted, filling in or saving the form,
+    /// with a message to its user. The rights are left in the file. One entry for each save. Where the save broke the signature that grants
+    /// them, <see cref="Diagnostics.PdfDiagnosticCode.WriteSignatureInvalidated"/> reports it in its place.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode UsageRightsBroken = Known(PdfOperationCodes.UsageRightsBroken);
+
+    /// <summary>
+    /// A save changed the pages of a dynamic XFA form (the catalog's <c>/NeedsRendering</c>), its marks, their geometry or their order: they
+    /// are the placeholder a viewer of such forms replaces with pages of its own, which show nothing of the change. One entry for each save.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode XfaPlaceholderChanged = Known(PdfOperationCodes.XfaPlaceholderChanged);
 
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>

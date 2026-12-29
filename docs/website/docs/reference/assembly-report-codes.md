@@ -98,7 +98,8 @@ No signature survives into a document written from copied pages, which is new by
 signed or certified part becomes follows [`PdfSignedPartPolicy`](api/AdCodicem.Pdf.Documents.PdfSignedPartPolicy.md) and
 [`PdfCertifiedPartPolicy`](api/AdCodicem.Pdf.Documents.PdfCertifiedPartPolicy.md); an extraction carries signed pages
 unsigned, and copies a certified document's only when
-[`PdfSaveOptions.AllowInvalidatingSignatures`](api/AdCodicem.Pdf.Documents.PdfSaveOptions.md) is set.
+[`PdfSaveOptions.Signatures`](api/AdCodicem.Pdf.Documents.PdfSaveOptions.md) is `AllowInvalidatingSignatures`; under
+`RefuseSignedDocuments`, no document whose signature fields are signed is copied.
 
 | Code | Raised when |
 |---|---|

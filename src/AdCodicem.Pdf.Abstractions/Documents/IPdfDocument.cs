@@ -306,7 +306,7 @@ public interface IPdfDocument : IDisposable
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
     /// The document is signed and the save is a full rewrite, or an incremental update whose changes a signature's DocMDP
-    /// permission or field lock forbids, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// permission or field lock forbids, and <see cref="PdfSaveOptions.Signatures"/> does not allow it, or refuses any change of a signed document.
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// A full rewrite of a document that has no catalog, as <see cref="Catalog"/> says; an update whose version must be
@@ -379,7 +379,7 @@ public interface IPdfDocument : IDisposable
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
     /// The document is signed and the save is a full rewrite, or an incremental update whose changes a signature's DocMDP
-    /// permission or field lock forbids, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// permission or field lock forbids, and <see cref="PdfSaveOptions.Signatures"/> does not allow it, or refuses any change of a signed document.
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// As <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
@@ -439,7 +439,7 @@ public interface IPdfDocument : IDisposable
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
     /// The document is signed and the save is a full rewrite, or an incremental update whose changes a signature's DocMDP
-    /// permission or field lock forbids, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// permission or field lock forbids, and <see cref="PdfSaveOptions.Signatures"/> does not allow it, or refuses any change of a signed document.
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// A full rewrite of a document that has no catalog, as <see cref="Catalog"/> says; an update whose version must be
@@ -516,7 +516,7 @@ public interface IPdfDocument : IDisposable
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
     /// The document is signed and the save is a full rewrite, or an incremental update whose changes a signature's DocMDP
-    /// permission or field lock forbids, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// permission or field lock forbids, and <see cref="PdfSaveOptions.Signatures"/> does not allow it, or refuses any change of a signed document.
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// A full rewrite of a document that has no catalog, as <see cref="Catalog"/> says; an update whose version must be

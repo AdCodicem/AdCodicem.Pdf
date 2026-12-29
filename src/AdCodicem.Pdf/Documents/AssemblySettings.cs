@@ -136,13 +136,23 @@ internal sealed record AssemblySettings
         SignedParts == PdfSignedPartPolicy.AttachOriginal && Unpacking?.Covers.Contains(index) == true ? PdfSignedPartPolicy.CarryUnsigned : SignedParts;
 
     /// <summary>
-    /// Gives the settings of a copy of pages under <paramref name="options"/>: the defaults, a certified part copied when
-    /// <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is set, as a page edit saved on it would be, and the resources
+    /// Gives the settings of a copy of pages under <paramref name="options"/>: the defaults, a certified part copied under
+    /// <see cref="PdfSignaturePolicy.AllowInvalidatingSignatures"/>, as a page edit saved on it would be, a signed one refused under
+    /// <see cref="PdfSignaturePolicy.RefuseSignedDocuments"/>, and the resources
     /// the pages do not use left out unless <see cref="PdfSaveOptions.PruneResources"/> is not.
     /// </summary>
     public static AssemblySettings For(PdfSaveOptions? options) => Default with
     {
-        CertifiedParts = options is { AllowInvalidatingSignatures: true } ? PdfCertifiedPartPolicy.Insist : PdfCertifiedPartPolicy.Refuse,
+        CertifiedParts = CertifiedPart(options, PdfCertifiedPartPolicy.Refuse),
+        SignedParts = SignedPart(options, PdfSignedPartPolicy.CarryUnsigned),
         Pruning = options is { PruneResources: false } ? ResourcePruning.None : ResourcePruning.Every,
     };
+
+    /// <summary>Gives the policy for certified parts of a save under <paramref name="options"/>: <paramref name="chosen"/>, unless the save may break signatures.</summary>
+    public static PdfCertifiedPartPolicy CertifiedPart(PdfSaveOptions? options, PdfCertifiedPartPolicy chosen) =>
+        options is { Signatures: PdfSignaturePolicy.AllowInvalidatingSignatures } ? PdfCertifiedPartPolicy.Insist : chosen;
+
+    /// <summary>Gives the policy for signed parts of a save under <paramref name="options"/>: <paramref name="chosen"/>, unless the save refuses signed documents.</summary>
+    public static PdfSignedPartPolicy SignedPart(PdfSaveOptions? options, PdfSignedPartPolicy chosen) =>
+        options is { Signatures: PdfSignaturePolicy.RefuseSignedDocuments } ? PdfSignedPartPolicy.Refuse : chosen;
 }

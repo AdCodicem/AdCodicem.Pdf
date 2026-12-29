@@ -57,7 +57,7 @@ internal static class StampedOutput
             .SetFillColor(new PdfRgbColor(1, 0, 1)).Rectangle(0, 0, 20, 20).Fill()).Build());
 
         var path = output.PathOf($"stamp-placed-{file.Replace('/', '_')}");
-        return (path, UnverifiedOf(document.Save(path, new PdfSaveOptions { AllowInvalidatingSignatures = true })));
+        return (path, UnverifiedOf(document.Save(path, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures })));
     }
 
     /// <summary>Stamps every page of <paramref name="file"/> and saves it under a name that starts with <paramref name="prefix"/>.</summary>
@@ -80,7 +80,7 @@ internal static class StampedOutput
         }
 
         var path = output.PathOf($"{prefix}-{file.Replace('/', '_')}");
-        var result = document.Save(path, new PdfSaveOptions { Mode = mode, AllowInvalidatingSignatures = true });
+        var result = document.Save(path, new PdfSaveOptions { Mode = mode, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         return (path, UnverifiedOf(result));
     }
 

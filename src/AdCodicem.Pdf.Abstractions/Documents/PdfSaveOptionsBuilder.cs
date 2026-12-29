@@ -121,19 +121,27 @@ public sealed class PdfSaveOptionsBuilder
         return this;
     }
 
-    /// <summary>Sets <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> to true.</summary>
-    /// <returns>This builder, to chain another call.</returns>
-    public PdfSaveOptionsBuilder AllowInvalidatingSignatures()
-    {
-        _options = _options with { AllowInvalidatingSignatures = true };
-        return this;
-    }
-
-    /// <summary>Sets <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> to false.</summary>
+    /// <summary>Sets <see cref="PdfSaveOptions.Signatures"/> to <see cref="PdfSignaturePolicy.ProtectSignatures"/>.</summary>
     /// <returns>This builder, to chain another call.</returns>
     public PdfSaveOptionsBuilder ProtectSignatures()
     {
-        _options = _options with { AllowInvalidatingSignatures = false };
+        _options = _options with { Signatures = PdfSignaturePolicy.ProtectSignatures };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfSaveOptions.Signatures"/> to <see cref="PdfSignaturePolicy.AllowInvalidatingSignatures"/>.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfSaveOptionsBuilder AllowInvalidatingSignatures()
+    {
+        _options = _options with { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfSaveOptions.Signatures"/> to <see cref="PdfSignaturePolicy.RefuseSignedDocuments"/>.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfSaveOptionsBuilder RefuseSignedDocuments()
+    {
+        _options = _options with { Signatures = PdfSignaturePolicy.RefuseSignedDocuments };
         return this;
     }
 

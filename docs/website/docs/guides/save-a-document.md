@@ -184,13 +184,22 @@ revision. Save a signed document so:
 document.Save("annotated.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
 ```
 
+A signature may forbid the change, as a certification does marks on a page: the save then throws `PdfSignatureInvalidationException`, which
+names the field and the permission. Where it allows the change, the save's report says so, under
+[`signature.changed-after`](../reference/stamp-report-codes.md#codes-of-a-signed-document-an-extended-form-or-an-xfa-form).
+
+To leave signed documents alone, refuse any change of them:
+
+```csharp
+document.Save("marked.pdf", save => save.WriteIncrementally().RefuseSignedDocuments());
+```
 
 A full rewrite breaks every signature the document holds, so `Save` refuses a signed document with
 `PdfSignatureInvalidationException`, and writes nothing. When a copy whose signatures no longer hold is what you want,
 say so, and read which signatures were broken:
 
 ```csharp
-var options = new PdfSaveOptions { AllowInvalidatingSignatures = true };
+var options = new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures };
 var result = document.Save("unsigned-copy.pdf", options);
 
 foreach (var broken in result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated))

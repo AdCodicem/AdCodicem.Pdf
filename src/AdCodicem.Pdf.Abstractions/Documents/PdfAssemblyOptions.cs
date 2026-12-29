@@ -35,7 +35,11 @@ public sealed record PdfAssemblyOptions
         init => field = NewDocumentSave.Checked(value, nameof(SaveOptions));
     } = PdfSaveOptions.Default;
 
-    /// <summary>Gets what becomes of a part that holds signatures; <see cref="PdfSignedPartPolicy.CarryUnsigned"/> by default.</summary>
+    /// <summary>
+    /// Gets what becomes of a part that holds signatures; <see cref="PdfSignedPartPolicy.CarryUnsigned"/> by default. A
+    /// <see cref="SaveOptions"/> with <see cref="PdfSignaturePolicy.RefuseSignedDocuments"/> refuses it, as
+    /// <see cref="PdfSignedPartPolicy.Refuse"/> does.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfSignedPartPolicy"/>'s.</exception>
     public PdfSignedPartPolicy SignedParts
     {
@@ -45,7 +49,7 @@ public sealed record PdfAssemblyOptions
 
     /// <summary>
     /// Gets what becomes of a certified part; <see cref="PdfCertifiedPartPolicy.Refuse"/> by default. A
-    /// <see cref="SaveOptions"/> with <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> set copies a certified part as
+    /// <see cref="SaveOptions"/> with <see cref="PdfSignaturePolicy.AllowInvalidatingSignatures"/> copies a certified part as
     /// <see cref="PdfCertifiedPartPolicy.Insist"/> does, as a page edit saved on it would be.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfCertifiedPartPolicy"/>'s.</exception>

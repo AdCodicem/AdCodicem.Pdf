@@ -180,7 +180,7 @@ public sealed partial class CorpusRoundTripTests
             output.Length.Should().Be(0, $"nothing of {entry.Name} is written before the refusal");
         }
 
-        var result = original.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = signatures > 0 });
+        var result = original.Save(output, new PdfSaveOptions { Signatures = signatures > 0 ? PdfSignaturePolicy.AllowInvalidatingSignatures : PdfSignaturePolicy.ProtectSignatures });
         var reported = result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated).Select(diagnostic => diagnostic.Message).ToList();
 
         reported.Should().HaveCount(signatures, $"each signature of {entry.Name} is reported once").And.OnlyHaveUniqueItems();
@@ -247,7 +247,7 @@ public sealed partial class CorpusRoundTripTests
     {
         var output = new MemoryStream();
         var signed = IsSigned(entry);
-        var result = original.Save(output, options with { AllowInvalidatingSignatures = signed });
+        var result = original.Save(output, options with { Signatures = signed ? PdfSignaturePolicy.AllowInvalidatingSignatures : PdfSignaturePolicy.ProtectSignatures });
 
         result.Mode.Should().Be(PdfSaveMode.FullRewrite);
         result.BytesWritten.Should().Be(output.Length);
@@ -283,7 +283,7 @@ public sealed partial class CorpusRoundTripTests
             : Invalidating with { CrossReference = PdfCrossReferenceFormat.Stream, ObjectStreams = PdfObjectStreamMode.Generate };
     }
 
-    private static PdfSaveOptions Invalidating { get; } = new() { AllowInvalidatingSignatures = true };
+    private static PdfSaveOptions Invalidating { get; } = new() { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures };
 
     /// <summary>The manifest features of a document holding a signature over a byte range; a placeholder is not one.</summary>
     private static readonly string[] SignedFeatures =

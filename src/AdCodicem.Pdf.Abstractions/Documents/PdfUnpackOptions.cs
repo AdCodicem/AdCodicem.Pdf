@@ -30,7 +30,7 @@ public sealed record PdfUnpackOptions
     /// Gets what becomes of a signed or certified member; <see cref="PdfSignedMemberPolicy.AttachOriginal"/> by default. It
     /// decides for members in place of <see cref="AssemblyOptions"/>' <see cref="PdfAssemblyOptions.SignedParts"/> and
     /// <see cref="PdfAssemblyOptions.CertifiedParts"/>, which an unpacking does not read, nor
-    /// <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> of their save options. The portfolio's own pages, where they are
+    /// <see cref="PdfSaveOptions.Signatures"/> of their save options. The portfolio's own pages, where they are
     /// kept, are carried unsigned, or refused alike.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfSignedMemberPolicy"/>'s.</exception>

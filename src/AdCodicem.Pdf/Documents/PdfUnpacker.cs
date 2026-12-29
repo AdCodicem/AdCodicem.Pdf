@@ -35,12 +35,12 @@ public sealed class PdfUnpacker : IPdfUnpacker
         var assembly = Options.AssemblyOptions;
         var refuses = Options.SignedMembers == PdfSignedMemberPolicy.Refuse;
 
-        // The members' policy stands in for the parts' two, and for the save's, which would let a certified part through.
+        // The members' policy stands in for the parts' two, and for the save's, which would let a certified part through, or refuse a signed one.
         _assembler = new PdfAssembler(assembly with
         {
             SignedParts = refuses ? PdfSignedPartPolicy.Refuse : PdfSignedPartPolicy.AttachOriginal,
             CertifiedParts = refuses ? PdfCertifiedPartPolicy.Refuse : PdfCertifiedPartPolicy.Insist,
-            SaveOptions = assembly.SaveOptions with { AllowInvalidatingSignatures = false },
+            SaveOptions = assembly.SaveOptions with { Signatures = PdfSignaturePolicy.ProtectSignatures },
         });
     }
 

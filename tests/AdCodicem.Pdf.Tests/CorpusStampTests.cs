@@ -14,6 +14,9 @@ public sealed class CorpusStampTests
 
     private static readonly PdfStamp Mark = PdfStamp.CreateBuilder().Line(Said).Build();
     private static readonly PdfStamper Stamper = new();
+    private static readonly PdfSaveOptions Update = new() { Mode = PdfSaveMode.Incremental };
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public static TheoryData<string> Documents => [.. Corpus.PathsWhere(document => !document.Expect.Encrypted)];
 
@@ -32,7 +35,7 @@ public sealed class CorpusStampTests
         using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(input);
         var pages = Stamp(document, entry);
         var output = new MemoryStream();
-        var result = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true });
+        var result = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         var bytes = output.ToArray();
         bytes.AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue($"{entry.Name} is a byte-identical prefix of its update");
 
@@ -87,7 +90,7 @@ public sealed class CorpusStampTests
         }
 
         var output = new MemoryStream();
-        var result = original.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true });
+        var result = original.Save(output, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         using var stamped = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output.ToArray());
         stamped.WasRepaired.Should().BeFalse();
         PdfGraphComparer.Compare(
@@ -107,7 +110,7 @@ public sealed class CorpusStampTests
         using var original = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
         var marked = Stamp(original, entry).ToHashSet();
         var output = new MemoryStream();
-        _ = original.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true });
+        _ = original.Save(output, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         using var stamped = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output.ToArray());
 
         for (var i = 0; i < original.Pages.Count; i++)
@@ -194,7 +197,7 @@ public sealed class CorpusStampTests
         using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
         _ = Stamp(document, entry);
         var output = new MemoryStream();
-        var result = document.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true });
+        var result = document.Save(output, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         string.Join(' ', result.Report.Entries.Select(reported => reported.Code.Value).Distinct()).Should().Be(code);
         using var stamped = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output.ToArray());
 
@@ -219,6 +222,82 @@ public sealed class CorpusStampTests
         using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
         FluentActions.Invoking(() => Stamper.Stamp(document, Mark)).Should().Throw<PdfEncryptedException>();
     }
+
+    public static TheoryData<string> CertifiedDocuments => Signed(static kinds => kinds.Contains("certification"));
+
+    public static TheoryData<string> ApprovedDocuments => Signed(static kinds => !kinds.Contains("certification") && kinds.Any(kind => kind != "usage-rights"));
+
+    [Theory]
+    [MemberData(nameof(CertifiedDocuments))]
+    public void Certified_documents_are_refused_unless_the_caller_insists(string file)
+    {
+        var entry = Corpus.Get(file);
+        var input = Corpus.Read(file);
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(input);
+        Stamper.Stamp(document, Mark);
+        var certification = document.GetSignatures(cancellationToken: Token).First(signature => signature.Kind == PdfSignatureKind.Certification);
+        using var output = new MemoryStream();
+
+        var refusal = FluentActions.Invoking(() => document.Save(output, Update)).Should().Throw<PdfSignatureInvalidationException>(entry.Name).Which;
+        refusal.FieldName.Should().Be(certification.FieldName);
+        refusal.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
+        output.Length.Should().Be(0);
+
+        var result = document.Save(output, Update with { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
+        output.ToArray().AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue($"{entry.Name} is a byte-identical prefix of its update");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteSignatureInvalidated).Should().BeTrue(entry.Name);
+        using var stamped = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output.ToArray());
+        var after = stamped.GetSignatures(cancellationToken: Token).First(signature => signature.Kind == PdfSignatureKind.Certification);
+        after.ByteRange.Should().Equal(certification.ByteRange);
+        stamped.ClassifyChanges(after, cancellationToken: Token).Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, entry.Name);
+    }
+
+    [Theory]
+    [MemberData(nameof(ApprovedDocuments))]
+    public void Signed_documents_are_stamped_after_their_signatures(string file)
+    {
+        var entry = Corpus.Get(file);
+        var input = Corpus.Read(file);
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(input);
+        var before = document.GetSignatures(cancellationToken: Token);
+        var signed = before.Where(signature => signature.ByteRange.Count >= 4).ToList();
+        Stamper.Stamp(document, Mark);
+        using var output = new MemoryStream();
+
+        if (signed.Count > 0)
+        {
+            FluentActions.Invoking(() => document.Save(output, PdfSaveOptions.Default)).Should().Throw<PdfSignatureInvalidationException>(entry.Name);
+            FluentActions.Invoking(() => document.Save(output, Update with { Signatures = PdfSignaturePolicy.RefuseSignedDocuments }))
+                .Should().Throw<PdfSignatureInvalidationException>(entry.Name);
+            output.Length.Should().Be(0);
+        }
+
+        var result = document.Save(output, Update);
+        output.ToArray().AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue($"{entry.Name} is a byte-identical prefix of its update");
+        result.Report.Entries.Count(report => report.Code == PdfOperationCode.ChangedAfterSignature).Should().Be(signed.Count > 0 ? 1 : 0, entry.Name);
+        using var stamped = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output.ToArray());
+        stamped.GetSignatures(cancellationToken: Token).Select(signature => string.Join(' ', signature.ByteRange))
+            .Should().Equal(before.Select(signature => string.Join(' ', signature.ByteRange)), $"no signature of {entry.Name} covers another byte");
+    }
+
+    [Theory]
+    [InlineData("vendor/uk-ogl/indesign-acrobat-hmcts-n208-form.pdf")]
+    [InlineData("vendor/us-federal/livecycle-irs-1040-2022-xfa-ur3.pdf")]
+    [InlineData("vendor/fr-licence-ouverte/livecycle-es9-cerfa-14880-xfa-form.pdf")]
+    public void Usage_rights_and_dynamic_forms_are_reported(string file)
+    {
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(Corpus.Get(file))).Open(Corpus.Read(file));
+        document.Save(new MemoryStream(), Update).Report.Entries.Should().BeEmpty("an update that changes nothing withdraws nothing");
+        Stamper.Stamp(document, Mark);
+
+        var codes = document.Save(new MemoryStream(), Update).Report.Entries.Select(report => report.Code).ToList();
+
+        codes.Should().ContainSingle(code => code == PdfOperationCode.UsageRightsBroken);
+        codes.Should().NotContain([PdfOperationCode.ChangedAfterSignature, PdfOperationCode.XfaPlaceholderChanged], "the rights are the only signature, and the form static");
+    }
+
+    private static TheoryData<string> Signed(Func<string[], bool> kinds) =>
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Signatures is { Length: > 0 } signatures && kinds([.. signatures.Select(signature => signature.Kind)]))];
 
     /// <summary>Marks every page of the document that is an object of its own, and gives them.</summary>
     private static List<PdfObjectId> Stamp(PdfDocument document, CorpusDocument entry)

@@ -133,13 +133,13 @@ public sealed class SaveTests
         var output = new MemoryStream();
 
         FluentActions.Invoking(() => document.Save(output)).Should().Throw<PdfSignatureInvalidationException>()
-            .WithMessage("The document holds a signature, the signature field 4 0 R, which a full rewrite invalidates by rewriting the bytes it covers: save it with PdfSaveMode.Incremental, which keeps them, or set PdfSaveOptions.AllowInvalidatingSignatures*");
+            .WithMessage("The document holds a signature, the signature field 4 0 R, which a full rewrite invalidates by rewriting the bytes it covers: save it with PdfSaveMode.Incremental, which keeps them, or set PdfSignaturePolicy.AllowInvalidatingSignatures*");
         output.Length.Should().Be(0, "nothing is written before the refusal");
 
-        var result = document.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true });
+        var result = document.Save(output, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
         var loss = result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated).Subject;
         loss.Severity.Should().Be(PdfDiagnosticSeverity.ConformanceLoss);
-        loss.Message.Should().Be("The full rewrite invalidated the signature field 4 0 R, as PdfSaveOptions.AllowInvalidatingSignatures allowed.");
+        loss.Message.Should().Be("The full rewrite invalidated the signature field 4 0 R, as PdfSignaturePolicy.AllowInvalidatingSignatures allowed.");
     }
 
     [Fact]
@@ -172,7 +172,7 @@ public sealed class SaveTests
         SignatureFinder.Find(document.Catalog).Should().Equal("a signature field written direct", "the signature field 4 0 R", "/Perms /UR3");
         FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfSignatureInvalidationException>()
             .WithMessage("The document holds 3 signatures, the first a signature field written direct,*");
-        document.Save(new MemoryStream(), new PdfSaveOptions { AllowInvalidatingSignatures = true }).Diagnostics
+        document.Save(new MemoryStream(), new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }).Diagnostics
             .Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated).Should().HaveCount(3);
     }
 
@@ -1303,10 +1303,11 @@ public sealed class SaveTests
     public void Save_options_take_only_a_defined_mode()
     {
         PdfSaveOptions.Default.Mode.Should().Be(PdfSaveMode.FullRewrite);
-        PdfSaveOptions.Default.AllowInvalidatingSignatures.Should().BeFalse();
+        PdfSaveOptions.Default.Signatures.Should().Be(PdfSignaturePolicy.ProtectSignatures);
         PdfSaveOptions.Default.DocumentId.Should().BeNull();
         new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite }.Mode.Should().Be(PdfSaveMode.FullRewrite);
         FluentActions.Invoking(() => new PdfSaveOptions { Mode = (PdfSaveMode)7 }).Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("Mode");
+        FluentActions.Invoking(() => new PdfSaveOptions { Signatures = (PdfSignaturePolicy)3 }).Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("Signatures");
     }
 
     [Fact]

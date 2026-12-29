@@ -59,7 +59,8 @@ public sealed record PdfImpositionOptions
     /// Gets the options the sheets are written under — their version, their cross-reference format, their object streams —;
     /// <see cref="PdfSaveOptions.Default"/> by default. The sheets are a new document: their <see cref="PdfSaveOptions.Mode"/> is
     /// <see cref="PdfSaveMode.FullRewrite"/>. A certified document is refused unless
-    /// <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is set.
+    /// their <see cref="PdfSaveOptions.Signatures"/> is <see cref="PdfSignaturePolicy.AllowInvalidatingSignatures"/>, and one whose fields are signed under
+    /// <see cref="PdfSignaturePolicy.RefuseSignedDocuments"/>.
     /// </summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
     /// <exception cref="ArgumentException">

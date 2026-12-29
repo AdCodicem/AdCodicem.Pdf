@@ -5,12 +5,13 @@ namespace AdCodicem.Pdf.Diagnostics;
 /// <summary>
 /// Thrown when a save would invalidate the document's signatures and the caller did not say it may: a full rewrite of a
 /// signed document, which renumbers and rewrites every byte its signatures cover; or an incremental update that makes a
-/// change a certification's DocMDP permission or a field lock forbids.
+/// change a certification's DocMDP permission or a field lock forbids. Thrown as well for any change of a signed document where the caller
+/// asked it to be refused (<see cref="PdfSignaturePolicy.RefuseSignedDocuments"/>), and for a copy of signed or certified pages its policy refuses.
 /// </summary>
 /// <remarks>
 /// An incremental update (<see cref="PdfSaveMode.Incremental"/>) appends the changes after the signed bytes; it is refused
 /// only for a change one of the document's signatures forbids, classified as <see cref="IPdfDocument.ClassifyChanges"/>
-/// classifies a later revision. <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> lets either save go on, and the
+/// classifies a later revision. <see cref="PdfSignaturePolicy.AllowInvalidatingSignatures"/> lets either save go on, and the
 /// save then reports each loss as <see cref="PdfDiagnosticCode.WriteSignatureInvalidated"/>.
 /// </remarks>
 public sealed class PdfSignatureInvalidationException : PdfException

@@ -483,7 +483,7 @@ public sealed class CrossReferenceOutputTests
             .BuildWithXRefStream(1, compressedObjects: [2, 3]);
         using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
-        _ = document.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true });
+        _ = document.Save(output, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
 
         using var written = new PdfReader().Open(output.ToArray());
         var field = (PdfReference)((PdfArray)((PdfDictionary)written.Catalog!.Get(PdfName.Get("AcroForm"))!)[PdfName.Get("Fields")]!)[0];
