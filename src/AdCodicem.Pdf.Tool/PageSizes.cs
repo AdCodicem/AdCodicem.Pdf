@@ -37,4 +37,25 @@ internal static class PageSizes
             ? new PdfRectangle(0, 0, width, height)
             : throw new ToolUsageException($"Invalid size '{value.Printable()}': {others}a4, letter, or WIDTHxHEIGHT in points, each up to {MaxSide}.");
     }
+
+    /// <summary>Reads <paramref name="value"/>, as <see cref="Parse"/> does, as the size the library knows by that name.</summary>
+    /// <exception cref="ToolUsageException">The value is no size, or no page's.</exception>
+    public static PdfPageSize SizeOf(string value)
+    {
+        if (string.Equals(value, "a4", StringComparison.OrdinalIgnoreCase))
+        {
+            return PdfPageSize.A4;
+        }
+
+        var sides = Parse(value);
+
+        try
+        {
+            return new PdfPageSize(sides.Width, sides.Height);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new ToolUsageException($"Invalid size '{value.Printable()}': a page's side is at least 3 points.");
+        }
+    }
 }

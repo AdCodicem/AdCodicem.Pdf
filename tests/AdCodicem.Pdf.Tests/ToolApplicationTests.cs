@@ -77,6 +77,8 @@ public class ToolApplicationTests
     [InlineData("validate", "Usage: adpdf validate FILE [options]\n")]
     [InlineData("merge", "Usage: adpdf merge -o OUT [--plan PLAN] IN[:PAGES]... [options]\n")]
     [InlineData("collate", "Usage: adpdf collate -o OUT IN[:PAGES]... [options]\n")]
+    [InlineData("normalize", "Usage: adpdf normalize IN -o OUT [options]\n")]
+    [InlineData("impose", "Usage: adpdf impose IN -o OUT --grid GRID|--booklet [options]\n")]
     [InlineData("images", "Usage: adpdf images -o OUT IMAGE... [options]\n")]
     [InlineData("outline", "Usage: adpdf outline FILE export [-o OUT] | import JSON -o OUT [options]\n")]
     [InlineData("split", "Usage: adpdf split FILE --by STRATEGY -o OUT [options]\n")]

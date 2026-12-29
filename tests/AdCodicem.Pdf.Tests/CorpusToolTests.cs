@@ -19,6 +19,8 @@ public class CorpusToolTests
     private static readonly Lazy<JsonSchema> RepairSchema = new(() => LoadSchema("adpdf-repair-1.json"));
     private static readonly Lazy<JsonSchema> PagesSchema = new(() => LoadSchema("adpdf-pages-1.json"));
     private static readonly Lazy<JsonSchema> CollateSchema = new(() => LoadSchema("adpdf-collate-1.json"));
+    private static readonly Lazy<JsonSchema> NormalizeSchema = new(() => LoadSchema("adpdf-normalize-1.json"));
+    private static readonly Lazy<JsonSchema> ImposeSchema = new(() => LoadSchema("adpdf-impose-1.json"));
     private static readonly Lazy<JsonSchema> FontsSchema = new(() => LoadSchema("adpdf-fonts-1.json"));
     private static readonly Lazy<JsonSchema> ImagesSchema = new(() => LoadSchema("adpdf-images-1.json"));
     private static readonly Lazy<JsonSchema> OutlineSchema = new(() => LoadSchema("adpdf-outline-1.json"));
@@ -352,6 +354,80 @@ public class CorpusToolTests
         Reported(json, report);
     }
 
+    [Theory]
+    [MemberData(nameof(WritableDocuments))]
+    public void Normalize_writes_what_the_api_writes_of_every_document(string file)
+    {
+        // Every change at once, in the order the tool makes them: the same bytes and the same report, or the same refusal.
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "normalized.pdf");
+        var token = TestContext.Current.CancellationToken;
+
+        var run = ToolRun.Of("normalize", Corpus.PathOf(file), "-o", output, "--boxes", "trim=remove;art=remove", "--crop", "1,2,3,4", "--flatten-rotation", "--fit", "a4", "--margins", "10", "--allow-invalidating-signatures", "--json");
+
+        using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: token);
+        var written = new MemoryStream();
+        PdfSaveResult result;
+
+        try
+        {
+            document.Pages.SetBoxes(boxes => boxes.RemoveTrim().RemoveArt());
+            document.Pages.Crop(PdfCropArea.Margins(1, 2, 3, 4));
+            document.Pages.FlattenRotation();
+            document.Pages.FitTo(PdfPageSize.A4, fit => fit.KeepMargins(10));
+            result = document.Save(written, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: token);
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or PdfException)
+        {
+            run.ExitCode.Should().Be(exception is ArgumentException ? ToolExitCode.Usage : ToolExitCode.Unreadable, $"{file}: {exception.Message}");
+            File.Exists(output).Should().BeFalse(file);
+            return;
+        }
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {run.Error}");
+        File.ReadAllBytes(output).AsSpan().SequenceEqual(written.ToArray()).Should().BeTrue($"{file}: the tool writes what the page collection writes");
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(NormalizeSchema.Value, json, file);
+        using var expected = JsonDocument.Parse(result.Report.ToJson());
+        ToolRun.Compact(json.RootElement.GetProperty("report")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("entries")), file);
+    }
+
+    [Theory]
+    [MemberData(nameof(WritableDocuments))]
+    public void Impose_writes_what_the_api_writes_of_every_document(string file)
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "imposed.pdf");
+        var token = TestContext.Current.CancellationToken;
+
+        var run = ToolRun.Of("impose", Corpus.PathOf(file), "-o", output, "--grid", "2x3", "--order", "down", "--sheet", "a4", "--allow-invalidating-signatures", "--json");
+
+        using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: token);
+        var imposer = new PdfImposer(options => options.AsGridReadDown(2, 3).OnSheets(PdfPageSize.A4).SaveWith(save => save.AllowInvalidatingSignatures()));
+        var written = new MemoryStream();
+        IPdfImpositionPlan plan;
+        PdfOperationReport report;
+
+        try
+        {
+            plan = imposer.Analyze(document, cancellationToken: token);
+            report = imposer.Write(plan, written, cancellationToken: token);
+        }
+        catch (Exception exception) when (exception is ArgumentException or PdfException)
+        {
+            run.ExitCode.Should().Be(ToolExitCode.Unreadable, $"{file}: {exception.Message}");
+            File.Exists(output).Should().BeFalse(file);
+            return;
+        }
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {run.Error}");
+        File.ReadAllBytes(output).AsSpan().SequenceEqual(written.ToArray()).Should().BeTrue($"{file}: the tool writes what the imposer writes");
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(ImposeSchema.Value, json, file);
+        json.RootElement.GetProperty("sheets").GetArrayLength().Should().Be(plan.Sheets.Count, file);
+        Reported(json, report);
+    }
+
     [Fact]
     public void Images_matches_the_api()
     {
@@ -580,6 +656,8 @@ public class CorpusToolTests
     [InlineData("adpdf-collate-1.json", CollateCommand.SchemaUri)]
     [InlineData("adpdf-fonts-1.json", FontsCommand.SchemaUri)]
     [InlineData("adpdf-images-1.json", ImagesCommand.SchemaUri)]
+    [InlineData("adpdf-impose-1.json", ImposeCommand.SchemaUri)]
+    [InlineData("adpdf-normalize-1.json", NormalizeCommand.SchemaUri)]
     [InlineData("adpdf-outline-1.json", OutlineCommand.SchemaUri)]
     [InlineData("adpdf-split-1.json", SplitCommand.SchemaUri)]
     [InlineData("adpdf-unpack-1.json", UnpackCommand.SchemaUri)]
@@ -608,7 +686,8 @@ public class CorpusToolTests
 
     private static void Reported(JsonDocument json, PdfOperationReport report)
     {
-        using var expected = JsonDocument.Parse(report.ToJson());
+        // The tool leaves out the library's policy that let a certification be voided: its user gave an option.
+        using var expected = JsonDocument.Parse(report.ToJson().Replace(", as PdfCertifiedPartPolicy.Insist allowed", string.Empty, StringComparison.Ordinal));
         ToolRun.Compact(json.RootElement.GetProperty("report")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("entries")), "the JSON lists the service's report");
         ToolRun.Compact(json.RootElement.GetProperty("diagnostics")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("diagnostics")), "the JSON lists the service's diagnostics");
         json.RootElement.GetProperty("suppressedDiagnostics").GetInt32().Should().Be(report.SuppressedCount);
