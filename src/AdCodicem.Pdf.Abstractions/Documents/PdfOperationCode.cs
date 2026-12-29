@@ -802,6 +802,21 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode StampConformanceClaimRemoved = Known(PdfOperationCodes.StampConformanceClaimRemoved);
 
     /// <summary>
+    /// A Bates number has more digits than its numbering writes (<see cref="PdfBatesNumbering.Digits"/>), and so have those after it: they
+    /// are written with the digits they need, and no longer sort as text with those before. One entry a call, which names the first page concerned
+    /// as it stood then; a numbering can refuse it instead (<see cref="PdfBatesOverflow.Refuse"/>).
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode BatesWidened = Known(PdfOperationCodes.BatesWidened);
+
+    /// <summary>
+    /// The document had page labels when it was numbered, its own or those an edit gave it, an earlier numbering's included, and a numbering
+    /// mirrored in them replaced those of the pages it numbered (<see cref="PdfBatesPageLabels.Mirror"/>). One entry a call.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode PageLabelsReplaced = Known(PdfOperationCodes.PageLabelsReplaced);
+
+    /// <summary>
     /// A page's content lay in several streams: they were decoded, joined and compressed once, as a form XObject has one stream. The
     /// entry names the page.
     /// </summary>

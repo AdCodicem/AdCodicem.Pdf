@@ -746,6 +746,85 @@ public sealed class StampConformanceTests
         document.Claims.Read().Any.Should().Be(message is null);
     }
 
+    /// <summary>
+    /// Bates numbers, mirrored in the page labels, are refused with nothing changed, or put and the claim taken out: the labels and the claim may
+    /// both be the catalog's, which holds its metadata itself or loses one that does not parse.
+    /// </summary>
+    [Theory]
+    [InlineData(A1, 3, "faded", "*the mark's opacity*6.4*")]
+    [InlineData(A2, 4, "red", "*the Bates number is in the device's RGB*6.2.4.3*")]
+    [InlineData(A2, 3, "standard", "*the Bates number is in Helvetica*")]
+    [InlineData(UA1, 0, "standard", "*the Bates number is in Helvetica*7.21.4.1*")]
+    [InlineData(A2, 3, "plain", null)]
+    public void Bates_numbers_are_held_to_a_claim_as_a_stamp_is(string claim, int components, string kind, string? message)
+    {
+        var numbering = PdfBatesNumbering.CreateBuilder().Prefixed("ABC").MirrorInPageLabels().Build() with
+        {
+            Opacity = PdfOpacity.Create(kind == "faded" ? 0.5 : 1),
+            Style = kind switch
+            {
+                "red" => PdfTextStyle.CreateBuilder().Colored(new PdfRgbColor(1, 0, 0)).Build(),
+                "standard" => PdfTextStyle.CreateBuilder().UseStandardFont(PdfStandardFont.Helvetica).Build(),
+                _ => PdfTextStyle.Default,
+            },
+        };
+
+        foreach (var (mode, parses, direct) in from mode in Enum.GetValues<PdfSaveMode>() from held in new[] { (true, false), (true, true), (false, false) } select (mode, held.Item1, held.Item2))
+        {
+            using var document = Open(Claiming(claim, components, parses: parses));
+
+            if (direct)
+            {
+                var catalog = document.Catalog!.Clone();
+                catalog.Set(PdfName.Metadata, document.Catalog!.Get(PdfName.Metadata)!);
+                document.SetObject(new PdfObjectId(1, 0), catalog);
+            }
+
+            var refusing = FluentActions.Invoking(() => Refusing.Number(document, numbering, PdfBatesNumber.First));
+
+            if (message is null)
+            {
+                refusing.Should().NotThrow();
+            }
+            else
+            {
+                refusing.Should().Throw<PdfConformanceException>().WithMessage(message);
+                document.Pages.Labels.GetLabel(First).Should().Be("1");
+                (document.Changes?.PageEdits.Count ?? 0).Should().Be(0);
+                document.PendingReport.Entries.Should().BeEmpty();
+                _ = Removing.Number(document, numbering, PdfBatesNumber.First);
+            }
+
+            var (saved, result) = OverlaidDocument.Save(document, mode);
+
+            using (saved)
+            {
+                saved.Claims.Read().Any.Should().Be(message is null);
+                saved.Pages.Labels.GetLabel(First).Should().Be("ABC000001");
+                result.Report.Entries.Count(entry => entry.Code == PdfOperationCode.StampConformanceClaimRemoved).Should().Be(message is null ? 0 : 1);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(PdfMarkAnchor.TopLeft, "Header", "/Top /Left")]
+    [InlineData(PdfMarkAnchor.MiddleLeft, null, "/Left")]
+    [InlineData(PdfMarkAnchor.Center, null, null)]
+    [InlineData(PdfMarkAnchor.BottomRight, "Footer", "/Bottom /Right")]
+    public void A_bates_number_says_that_it_is_one_from_pdf_2_on(PdfMarkAnchor anchor, string? before, string? attached)
+    {
+        var numbering = PdfBatesNumbering.CreateBuilder().Build() with { Place = PdfMarkPlace.Center with { Anchor = anchor } };
+
+        foreach (var (version, subtype) in new[] { (16, null), (17, before), (20, "Bates") })
+        {
+            var properties = MarkArtifact.Of(numbering, version);
+
+            (properties.Get(PdfName.Subtype) as PdfName)?.Value.Should().Be(subtype);
+            properties.ContainsKey(PdfName.Subtype).Should().Be(subtype is not null);
+            (properties.GetArray(PdfName.Get("Attached")) is { } edges ? string.Join(' ', edges.Select(edge => $"/{((PdfName)edge).Value}")) : null).Should().Be(attached);
+        }
+    }
+
     [Fact]
     public void A_header_and_a_footer_each_say_what_they_are()
     {

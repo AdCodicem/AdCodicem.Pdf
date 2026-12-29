@@ -117,13 +117,17 @@ public sealed class PdfStamper : IPdfStamper
                     marked.Claims.Settle(judge, draws: PageEdit.Draws(mark));
                 }
 
-                if (mark.Opacity != PdfOpacity.Opaque)
-                {
-                    marked.Require(14, "a mark that lets what is behind it show,");
-                }
-
-                return before => new PageEdit.PlacedMark(before, mark, forms, fonts, Options.Conformance);
+                marked.RequireOpacity(mark);
+                return before => new PageEdit.PlacedMark(before, mark, forms, fonts, Options.Conformance, PageNumbers.None);
             },
             skipFirst);
+    }
+
+    /// <inheritdoc/>
+    public PdfBatesRange Number(IPdfDocument document, PdfBatesNumbering numbering, PdfBatesNumber first)
+    {
+        var marked = PdfDocument.Of(document);
+        ArgumentNullException.ThrowIfNull(numbering);
+        return marked.Pages.Number(numbering, first, _fonts.Value, Options.Conformance);
     }
 }

@@ -5,7 +5,7 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// Puts marks on the pages of an existing document, around what they show already, which it leaves as it is (ADR 74): stamps, headers and
-/// footers, or what the caller draws.
+/// footers, Bates numbers, or what the caller draws.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -136,4 +136,42 @@ public interface IPdfStamper
     [EditorBrowsable(EditorBrowsableState.Never)]
     void Draw(IPdfDocument document, PdfPageIndex page, Func<IPdfCanvas, Task> draw, PdfMarkDepth depth = PdfMarkDepth.Over) =>
         throw new NotSupportedException("A page is drawn at once: await the data before the call, then draw.");
+
+    /// <summary>
+    /// Puts a Bates number on each of the pages a numbering names, one after the other from <paramref name="first"/>, in the document's order.
+    /// A set of documents is numbered one call each, the <see cref="PdfBatesRange.Next"/> of one the first of the following.
+    /// </summary>
+    /// <param name="document">The document, opened by the library's own reader.</param>
+    /// <param name="numbering">How the numbers are written, where they stand and which pages have one.</param>
+    /// <param name="first">The first page's number; <see cref="PdfBatesNumber.First"/> to start a set.</param>
+    /// <returns>The numbers given, and the one that follows them.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="numbering"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="document"/> is not one the library's reader opened, or the pages name a label or a bookmark the
+    /// document lacks; or <paramref name="first"/> is its type's default, which is no number.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The pages name one the document does not have.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A page is no object of its own, which a repair of the document's page tree makes it (<c>IPdfRepairer</c>); or it was given a mark
+    /// under the same identifier (<see cref="PdfMark.Id"/>) already; or the numbers are mirrored in the page labels
+    /// (<see cref="PdfBatesPageLabels.Mirror"/>), and the document has no catalog of its own to hold them, or no number left for a new object; or the
+    /// document is a revision's view, or is being read or saved.
+    /// </exception>
+    /// <exception cref="OverflowException">
+    /// A number needs more digits than the numbering writes, which it refuses (<see cref="PdfBatesOverflow.Refuse"/>); or no number is left
+    /// after the last page's, <see cref="PdfBatesNumber"/> going no further than 9,223,372,036,854,775,807.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The labels need a new object, and <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> stopped the search for the numbers the
+    /// file names, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says.
+    /// </exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
+    /// <exception cref="PdfConformanceException">The numbers break the PDF/A or PDF/UA claim of the document, and <see cref="PdfStampOptions.Conformance"/> refuses it.</exception>
+    /// <exception cref="ObjectDisposedException">The document is closed.</exception>
+    /// <remarks>
+    /// Where it throws, no page was marked and no label changed. A number is its page's from the call on: it follows the page where it is
+    /// moved, and a page removed leaves its number unused. A page inserted after the call has none, though a blank
+    /// page's label, which goes on from the page before it, may read as one where the numbers are mirrored: insert pages first. A page the document's tree lists twice is one page, and has one number.
+    /// </remarks>
+    PdfBatesRange Number(IPdfDocument document, PdfBatesNumbering numbering, PdfBatesNumber first);
 }

@@ -168,6 +168,7 @@ namespace AdCodicem.Pdf.Documents
         public void Draw(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfPageIndex page, System.Action<AdCodicem.Pdf.Documents.IPdfCanvas> draw, AdCodicem.Pdf.Documents.PdfMarkDepth depth = 0) { }
         [System.Obsolete("A page is drawn at once: await the data before the call, then draw.", true)]
         public void Draw(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfPageIndex page, System.Func<AdCodicem.Pdf.Documents.IPdfCanvas, System.Threading.Tasks.Task> draw, AdCodicem.Pdf.Documents.PdfMarkDepth depth = 0) { }
+        public AdCodicem.Pdf.Documents.PdfBatesRange Number(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfBatesNumbering numbering, AdCodicem.Pdf.Documents.PdfBatesNumber first) { }
         public void Stamp(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfHeaderFooter headerFooter) { }
         public void Stamp(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfStamp stamp) { }
     }

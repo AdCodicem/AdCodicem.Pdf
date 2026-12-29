@@ -25,23 +25,23 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
     public int Version { get; } = version;
 
     /// <summary>Gives a mark's layout, what it shows alike on every page written the first time.</summary>
-    /// <param name="mark">The mark.</param>
-    /// <param name="brought">What the pages of other documents and the images it draws became.</param>
+    /// <param name="placed">The mark, with what its call brought.</param>
     /// <param name="fonts">The fonts it is drawn with.</param>
     /// <param name="judge">What judges what its drawings draw by what the document claims; null where it claims nothing.</param>
-    public IMarkLayout LayoutOf(PdfMark mark, PageEdit.BroughtForms brought, MarkFonts fonts, ClaimJudge? judge)
+    public IMarkLayout LayoutOf(PageEdit.PlacedMark placed, MarkFonts fonts, ClaimJudge? judge)
     {
         if (!_layouts.TryGetValue(fonts, out var layouts))
         {
             _layouts.Add(fonts, layouts = new Layouts());
         }
 
-        return mark switch
+        return placed.Mark switch
         {
-            PdfStamp stamp when brought.Forms.Length > 0 =>
-                _brought.TryGetValue(brought, out var laid) ? laid : _brought[brought] = new StampLayout(stamp, brought.Forms, fonts, this, judge),
+            PdfStamp stamp when placed.Forms.Forms.Length > 0 =>
+                _brought.TryGetValue(placed.Forms, out var laid) ? laid : _brought[placed.Forms] = new StampLayout(stamp, placed.Forms.Forms, fonts, this, judge),
             PdfStamp stamp => layouts.Stamps.TryGetValue(stamp, out var laid) ? laid : layouts.Stamps[stamp] = new StampLayout(stamp, [], fonts, this, judge),
             PdfHeaderFooter lines => layouts.HeaderFooters.TryGetValue(lines, out var laid) ? laid : layouts.HeaderFooters[lines] = new HeaderFooterLayout(lines, fonts, this),
+            PdfBatesNumbering numbering => new BatesLayout(numbering, placed.Numbers, fonts, this),
         };
     }
 

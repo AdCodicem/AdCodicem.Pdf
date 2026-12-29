@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/bates-map-1.json",
+  "title": "AdCodicem.Pdf map of Bates numbers, version 1",
+  "description": "What PdfBatesMap.WriteJson writes and PdfBatesMap.FromJson reads: the documents of a set, in its order, and the Bates numbers each was given. A member this schema does not name is passed over by a read. Numbers are written without a fraction or an exponent. A later version of the format is a new schema, under a new name.",
+  "type": "object",
+  "required": ["version", "documents"],
+  "properties": {
+    "$schema": {
+      "description": "Where this schema is; written, and not read.",
+      "type": "string"
+    },
+    "version": { "const": 1 },
+    "documents": {
+      "type": "array",
+      "items": {
+        "description": "A document. A number reads as prefix, then the number with zeros before it up to digits, then suffix.",
+        "type": "object",
+        "required": ["name", "first", "last", "count", "next", "prefix", "digits", "suffix"],
+        "properties": {
+          "name": { "description": "What the document is known by, its file name most often. Not blank, as .NET counts white space.", "type": "string", "pattern": "\\S" },
+          "first": { "description": "The number of its first page numbered, or the one it would have had where none was.", "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+          "last": { "description": "The number of its last page numbered, first + count - 1; null exactly where count is 0.", "type": ["integer", "null"], "minimum": 1, "maximum": 9223372036854775806 },
+          "count": { "description": "How many of its pages were numbered.", "type": "integer", "minimum": 0, "maximum": 2147483647 },
+          "next": { "description": "Where the next document of the set starts, first + count.", "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+          "prefix": { "description": "The text before each number; empty for none. No control character.", "type": "string" },
+          "digits": { "description": "How many digits a number is written with at least.", "type": "integer", "minimum": 1, "maximum": 19 },
+          "suffix": { "description": "The text after each number; empty for none. No control character.", "type": "string" }
+        }
+      }
+    }
+  }
+}

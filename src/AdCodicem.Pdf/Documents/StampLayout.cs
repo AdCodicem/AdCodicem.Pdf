@@ -115,7 +115,7 @@ internal sealed class StampLayout : IMarkLayout
         var whole = isFaded && _isSizedByPage ? Write(laid, canvas => DrawOn(canvas.On, canvas.Drawn, laid, texts)) : null;
         _forms.Begin(content, _artifact, _stamp.Opacity);
 
-        MatrixOn(page, laid.Width + (2 * _border), laid.Height + (2 * _border)).ApplyTo(content);
+        MatrixOn(page, _stamp.Place, _stamp.Angle, laid.Width + (2 * _border), laid.Height + (2 * _border)).ApplyTo(content);
 
         if (whole is not null)
         {
@@ -130,10 +130,12 @@ internal sealed class StampLayout : IMarkLayout
         _ = content.Finish();
     }
 
-    /// <summary>Gives what takes the stamp, <paramref name="width"/> by <paramref name="height"/> around the origin, to its place on <paramref name="page"/>.</summary>
-    private PageMatrix MatrixOn(PdfPage page, double width, double height)
+    /// <summary>
+    /// Gives what takes a mark, <paramref name="width"/> by <paramref name="height"/> around the origin, turned by <paramref name="angle"/>, to
+    /// its <paramref name="place"/> on <paramref name="page"/>.
+    /// </summary>
+    internal static PageMatrix MatrixOn(PdfPage page, PdfMarkPlace place, PdfMarkAngle angle, double width, double height)
     {
-        var place = _stamp.Place;
         var box = place.Area switch
         {
             PdfMarkArea.TrimBox => page.TrimBox,
@@ -141,10 +143,10 @@ internal sealed class StampLayout : IMarkLayout
             _ => page.CropBox,
         };
         var area = PageMatrix.ToDisplay(box, page.Rotate, page.UserUnit).Apply(box);
-        var (sine, cosine) = double.SinCosPi(_stamp.Angle.Value / 180);
+        var (sine, cosine) = double.SinCosPi(angle.Value / 180);
 
         // The upright box that holds the stamp turned, brought within the room its place leaves it where it is larger.
-        var (across, up) = Turned(width, height, _stamp.Angle);
+        var (across, up) = Turned(width, height, angle);
         var isAtSide = place.Anchor is not (PdfMarkAnchor.TopCenter or PdfMarkAnchor.Center or PdfMarkAnchor.BottomCenter);
         var isAtEdge = place.Anchor is not (PdfMarkAnchor.MiddleLeft or PdfMarkAnchor.Center or PdfMarkAnchor.MiddleRight);
         var scale = Math.Min(1, Math.Min(Room(area.Width, place.HorizontalOffset, isAtSide) / across, Room(area.Height, place.VerticalOffset, isAtEdge) / up));
