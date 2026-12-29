@@ -24,6 +24,9 @@ public static class TestFonts
     /// <summary>The Latin subset as WOFF 2.0.</summary>
     public const string NotoSansLatinWoff2 = "NotoSans-Latin.woff2";
 
+    /// <summary>The Latin subset as a WOFF 2.0 web font whose metrics are transformed as well as its outlines.</summary>
+    public const string NotoSansLatinMetricsWoff2 = "NotoSans-Latin-Metrics.woff2";
+
     /// <summary>The collection as WOFF 2.0.</summary>
     public const string NotoSansCollectionWoff2 = "NotoSans-Collection.woff2";
 

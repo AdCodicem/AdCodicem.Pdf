@@ -171,6 +171,8 @@ public class PdfGeneratorTests
         document.AddForm(Heavy());
         output.Length.Should().Be(0);
         document.AddPage(PdfPageSize.A4);
+
+        // The form is larger than the buffer in front of the stream, where lighter objects wait.
         var before = output.Length;
         before.Should().BePositive();
         document.AddForm(Heavy());

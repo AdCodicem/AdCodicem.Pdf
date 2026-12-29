@@ -27,7 +27,7 @@ public class ToolFontsRefereeTests(RefereeContainer referee)
         ["pdfmaker-acrobat-cerfa-12156-form.pdf"] = [546, 2615],
     };
 
-    /// <summary>The document whose zeroed block leaves each reader the fonts its own reconstruction finds.</summary>
+    /// <summary>The document whose zeroed block leaves the library's reconstruction no font, where poppler's finds some.</summary>
     private const string Zeroed = "pdfmaker707-word-va-esig-developer-guide-zeroed-block.pdf";
 
     public static TheoryData<string> AllDocuments =>
@@ -48,7 +48,8 @@ public class ToolFontsRefereeTests(RefereeContainer referee)
 
         if (name == Zeroed)
         {
-            ours.Should().BeSubsetOf(theirs, $"pdffonts says of {file}:\n{stdout}");
+            ours.Should().BeEmpty();
+            theirs.Should().NotBeEmpty();
             return;
         }
 

@@ -19,6 +19,7 @@ public sealed class FuzzingFontTests
     [InlineData(TestFonts.NotoSansCollection)]
     [InlineData(TestFonts.NotoSansCjk)]
     [InlineData(TestFonts.NotoSansCjk, true)]
+    [InlineData(TestFonts.Stix)]
     public void A_mutated_font_reads_as_a_face_or_is_refused(string file, bool isCffAlone = false)
     {
         var original = isCffAlone ? FontPrograms.Open(TestFonts.Read(file)).Program.LoadTable(FontTag.Cff).ToArray() : TestFonts.Read(file);

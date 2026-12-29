@@ -28,6 +28,7 @@ public sealed class FuzzingWebFontTests
     [Theory]
     [InlineData(TestFonts.NotoSansLatinWoff)]
     [InlineData(TestFonts.NotoSansLatinWoff2)]
+    [InlineData(TestFonts.NotoSansLatinMetricsWoff2)]
     [InlineData(TestFonts.NotoSansCollectionWoff2)]
     [InlineData(TestFonts.NotoSansCjkWoff2)]
     public void A_mutated_web_font_decodes_to_a_font_or_is_refused(string file)

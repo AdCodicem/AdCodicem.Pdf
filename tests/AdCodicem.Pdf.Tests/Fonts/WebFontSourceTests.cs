@@ -11,6 +11,7 @@ public class WebFontSourceTests
     [Theory]
     [InlineData(TestFonts.NotoSansLatinWoff, TestFonts.NotoSansLatin)]
     [InlineData(TestFonts.NotoSansLatinWoff2, TestFonts.NotoSansLatin)]
+    [InlineData(TestFonts.NotoSansLatinMetricsWoff2, TestFonts.NotoSansLatin)]
     [InlineData(TestFonts.NotoSansCollectionWoff2, TestFonts.NotoSansCollection)]
     [InlineData(TestFonts.NotoSansCjkWoff2, TestFonts.NotoSansCjk)]
     public void A_web_font_reads_as_the_font_it_was_made_from(string file, string original)
