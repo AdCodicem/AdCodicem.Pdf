@@ -21,6 +21,8 @@
   <ItemGroup Label="Test">
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
+    <!-- Checks what every value object owes, from its generated schema (ADR 65). It moves with the generator and its contracts. -->
+    <PackageVersion Include="AdCodicem.ValueObjects.Testing" Version="1.0.0" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
     <PackageVersion Include="Testcontainers" Version="4.17.0" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />

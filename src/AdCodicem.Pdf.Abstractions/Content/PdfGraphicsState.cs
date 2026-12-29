@@ -12,13 +12,11 @@ namespace AdCodicem.Pdf.Content;
 /// </remarks>
 public sealed record PdfGraphicsState
 {
-    /// <summary>Gets the opacity of what is filled, text and images included, from 0, invisible, to 1, opaque.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not from 0 to 1.</exception>
-    public double? FillOpacity { get; init => field = Checked(value, 0, 1, nameof(FillOpacity)); }
+    /// <summary>Gets the opacity of what is filled, text and images included.</summary>
+    public PdfOpacity? FillOpacity { get; init; }
 
-    /// <summary>Gets the opacity of what is stroked, from 0, invisible, to 1, opaque.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not from 0 to 1.</exception>
-    public double? StrokeOpacity { get; init => field = Checked(value, 0, 1, nameof(StrokeOpacity)); }
+    /// <summary>Gets the opacity of what is stroked.</summary>
+    public PdfOpacity? StrokeOpacity { get; init; }
 
     /// <summary>Gets how what is painted mixes with what is behind it.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is no blend mode.</exception>
