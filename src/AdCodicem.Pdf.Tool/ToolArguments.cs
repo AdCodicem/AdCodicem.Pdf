@@ -123,6 +123,25 @@ internal sealed class ToolArguments
     /// <summary>The value given to the option named <paramref name="name"/>, or null if it was not given.</summary>
     public string? Value(string name) => _options.TryGetValue(name, out var values) && values.Count > 0 ? values[0] : null;
 
+    /// <summary>
+    /// What <paramref name="make"/> gives of the value of <paramref name="option"/>, or of <paramref name="fallback"/> where it was not given:
+    /// a type of the library, whose own rule the value is held to.
+    /// </summary>
+    /// <exception cref="ToolUsageException">The value breaks the rule.</exception>
+    public T Made<T>(ToolOption option, string fallback, Func<string, T> make)
+    {
+        var value = Value(option.Name) ?? fallback;
+
+        try
+        {
+            return make(value);
+        }
+        catch (Exception exception) when (exception is ArgumentException or FormatException)
+        {
+            throw new ToolUsageException($"Invalid value '{value.Printable()}' of {option.Name}: {exception.WithoutParameter()}");
+        }
+    }
+
     /// <summary>The values given to the option named <paramref name="name"/>, in their order; none if it was not given.</summary>
     public IReadOnlyList<string> Values(string name) => _options.TryGetValue(name, out var values) ? values : [];
 

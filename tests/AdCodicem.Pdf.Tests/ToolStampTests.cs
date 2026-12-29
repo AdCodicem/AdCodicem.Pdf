@@ -99,7 +99,7 @@ public class ToolStampTests
     }
 
     [Theory]
-    [InlineData("No mark is given: --text, --image, --pdf, --header, --footer or --plan.")]
+    [InlineData("No mark is given: --text, --image, --pdf, --header, --footer or --plan; or --remove to take one out.")]
     [InlineData("Options '--text' and '--image' give a mark each: put several with --plan.", "--image", "a", "--text", "b")]
     [InlineData("Options '--text' and '--header' give a mark each: put several with --plan.", "--header", "left=a", "--text", "b", "--footer", "left=c")]
     [InlineData("Options '--footer' and '--plan' give a mark each: put several with --plan.", "--footer", "left=a", "--plan", "b")]
@@ -239,6 +239,103 @@ public class ToolStampTests
 
         run.ExitCode.Should().Be(ToolExitCode.Unreadable);
         run.Error.Should().StartWith($"adpdf: {input}: ");
+    }
+
+    [Theory]
+    [InlineData(PdfSaveMode.FullRewrite)]
+    [InlineData(PdfSaveMode.Incremental)]
+    public void A_mark_is_taken_out_of_every_page_that_has_it(PdfSaveMode mode)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var incremental = mode == PdfSaveMode.Incremental ? (string[])["--incremental"] : [];
+        ToolRun.Of("stamp", input, "-o", output, "--text", "a", "--pages", "2-3").ExitCode.Should().Be(ToolExitCode.Success);
+        ToolRun.Of("stamp", output, "-o", output, "--footer", "left=b").ExitCode.Should().Be(ToolExitCode.Success);
+        var expected = Written(output, stamper => document => stamper.Remove(document, (PdfMarkId)"stamp"), mode);
+
+        var run = ToolRun.Of(["stamp", output, "-o", output, "--remove", "stamp", .. incremental]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        run.Output.Should().StartWith($"Took 'stamp' out of 2 of 3 pages into {output}: {(mode == PdfSaveMode.Incremental ? "incremental update" : "full rewrite")}, ");
+        File.ReadAllBytes(output).Should().Equal(expected);
+        using var document = new PdfReader().Open(output);
+        new PdfStamper().Find(document).Select(static mark => mark.Id).Should().Equal(PdfMarkId.HeaderFooter);
+    }
+
+    [Fact]
+    public void The_JSON_of_a_mark_taken_out_names_it()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        ToolRun.Of("stamp", input, "-o", output, "--text", "a").ExitCode.Should().Be(ToolExitCode.Success);
+
+        var run = ToolRun.Of("stamp", output, "-o", output, "--remove", "stamp", "--json");
+
+        using var json = JsonDocument.Parse(run.Output);
+        CorpusToolTests.StampSchema.Value.Evaluate(json.RootElement).IsValid.Should().BeTrue();
+        ToolRun.Compact(json.RootElement.GetProperty("removed")).Should().Be("""{"id":"stamp","pages":3}""");
+        json.RootElement.TryGetProperty("marks", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_mark_no_page_has_is_refused_with_those_there_are()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var marked = Path.Combine(directory.Path, "marked.pdf");
+        ToolRun.Of("stamp", input, "-o", marked, "--text", "a").ExitCode.Should().Be(ToolExitCode.Success);
+        ToolRun.Of("stamp", marked, "-o", marked, "--header", "left=b").ExitCode.Should().Be(ToolExitCode.Success);
+
+        var bare = ToolRun.Of("stamp", input, "-o", output, "--remove", "stamp");
+        var other = ToolRun.Of("stamp", marked, "-o", output, "--remove", "received");
+        var invalid = ToolRun.Of("stamp", marked, "-o", output, "--remove", "\u0001");
+
+        bare.ExitCode.Should().Be(ToolExitCode.Usage);
+        bare.Error.Should().StartWith($"adpdf: {input}: no page has a mark this tool or this library put.\n");
+        other.ExitCode.Should().Be(ToolExitCode.Usage);
+        other.Error.Should().StartWith($"adpdf: {marked}: no page has a mark known as 'received'; the document has: ").And.Contain("header-footer").And.Contain("stamp");
+        invalid.ExitCode.Should().Be(ToolExitCode.Usage);
+        invalid.Error.Should().StartWith("adpdf: Invalid value '\\u0001' of --remove: ");
+        File.Exists(output).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("--text", "a")]
+    [InlineData("--plan", "a")]
+    [InlineData("--pages", "1")]
+    [InlineData("--id", "a")]
+    [InlineData("--under")]
+    [InlineData("--remove-broken-claims")]
+    [InlineData("--refuse-replacement")]
+    public void An_option_of_a_mark_put_does_not_go_with_a_removal(params string[] option)
+    {
+        var run = ToolRun.Of(["stamp", "in.pdf", "-o", "out.pdf", "--remove", "stamp", .. option]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith($"adpdf: Option '{option[0]}' does not go with --remove, which puts no mark.");
+    }
+
+    [Fact]
+    public void A_mark_of_the_same_name_is_replaced_unless_that_is_refused()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        ToolRun.Of("stamp", input, "-o", output, "--text", "a").ExitCode.Should().Be(ToolExitCode.Success);
+        var before = File.ReadAllBytes(output);
+
+        var refused = ToolRun.Of("stamp", output, "-o", output, "--text", "b", "--refuse-replacement");
+        var kept = File.ReadAllBytes(output);
+        var named = ToolRun.Of("stamp", output, "-o", output, "--text", "b", "--refuse-replacement", "--id", "other");
+        var replaced = ToolRun.Of("stamp", output, "-o", output, "--text", "c");
+
+        refused.ExitCode.Should().Be(ToolExitCode.Refused);
+        refused.Error.Should().StartWith($"adpdf: refused: {output}: Page ")
+            .And.EndWith(" has a mark known as \"stamp\" already, which the options do not let another take the place of. Leave out --refuse-replacement to replace it.\n");
+        kept.Should().Equal(before);
+        named.ExitCode.Should().Be(ToolExitCode.Success, named.Error);
+        replaced.ExitCode.Should().Be(ToolExitCode.Success, replaced.Error);
+        using var document = new PdfReader().Open(output);
+        new PdfStamper().Find(document).Select(static mark => mark.Id.Value).Should().BeEquivalentTo("stamp", "other");
     }
 
     /// <summary>A document of three pages of 200 points a side.</summary>
