@@ -9,7 +9,7 @@ namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
 /// M08's third slice on the corpus: the content pikepdf's parser refuses — inline images whose keys contradict each other, values
-/// given by reference — is read whole, what is wrong with it reported; and operands split across two streams are joined.
+/// given by reference — is read whole, what is wrong with it reported; and streams that share a graphics state, saved in one and restored in another, are joined.
 /// </summary>
 /// <remarks>What pikepdf reads, the integration suite holds the library to (<c>CorpusContentTests</c> there).</remarks>
 public class CorpusContentTests
@@ -47,15 +47,10 @@ public class CorpusContentTests
 
             if (contents is PdfArray pieces)
             {
-                // Read one by one, the streams leave operands no operator follows, or an operator without its own.
+                // Read one by one, the streams leave saved the graphics states that another restores.
                 var apart = new PdfDiagnostics();
-
-                foreach (var piece in pieces)
-                {
-                    _ = PdfContentBalance.Of(PdfContentSequence.Join(piece, document.Reader.Guard, document.Reader, apart), apart);
-                }
-
-                split |= apart.Any(diagnostic => diagnostic.Code == PdfDiagnosticCode.SyntaxTruncatedObject);
+                var saved = pieces.Sum(piece => PdfContentBalance.Of(PdfContentSequence.Join(piece, document.Reader.Guard, document.Reader, apart), apart).OpenSaves);
+                split |= saved > PdfContentBalance.Of(content, apart).OpenSaves;
             }
         }
 
