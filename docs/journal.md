@@ -7,6 +7,27 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-29 — M08 closed: what its review and the remote corpus found
+
+- **The first run of the remote corpus that held M08's tests failed on 11 cases** ([#1294], [#1295]). Most were what the files do, now held by
+  the tests with its reason. Two were ours: a resource dictionary the page tree also lists as a page lost its fonts in `adpdf fonts` and in the font
+  rules, and a font not embedded whose CIDFont is lost was said to be `CID Type 0`. The review of the fix found two defects older than it:
+  resources nested some thousands deep ended the process, and 498 KB whose pages each led to one dictionary took 12 s and 1 GB.
+- **The eight issues of the review**, by two parallel sessions and this one, in one group ([#1309], ADR 71): an accent with a width goes over
+  its letter ([#1296]); a generated document writes its XMP ([#1297]); a font the length guard cuts leaves its place to another ([#1298]) and is
+  not called damaged ([#1299]); a restricted font embedded is said in the document's report ([#1300]); what a font lacks is named, and
+  nothing else ([#1301]); a font file cut in place fails the document ([#1302]); two-byte codes are written as literal strings ([#1303]).
+- **Decided by the maintainer**: `IPdfDocumentWriter` is an `IDisposable`, whose `Dispose` writes nothing and does not finish the document; the names
+  and the codes the slices added; a standard font falls back on a registered one. ADR 72 is amended.
+- **An exception kept, for the scripts of India and its neighbors**: some vowels Unicode holds for nonspacing are drawn after the letter by the
+  fonts, and would hide it if put over it. They keep their place and width.
+- **A mutant called equivalent was not** ([#1295]): the second agent that checks them built the file that tells it apart. A test holds it now.
+- **`Remote corpus` runs on three machines** ([#1064]): run 279 was cut at the job's 80 minutes on a slow one, two minutes before its end and without
+  a failing test. In three parts, run 280 took 44 minutes. The bounds, the maintainer's, stay.
+- **`help wanted` moved out of M08**: [#66], [#70] and [#88] to M09, [#69] and [#81] to M11, [#63] and [#89] to M15, [#65] to M21, [#72] to M22.
+- **Left under M23**: [#1304], objects past the cache read again for each entry that names them; [#1306], a font cut in part whose blank letters no
+  report names.
+
 ## 2026-12-29 — The review of M08
 
 - **29 findings kept of 30** ([#1252], `docs/reviews/M08.md`), from a session that worked on none of the milestone: no blocker, one major. A
@@ -7329,3 +7350,15 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1301]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1301
 [#1302]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1302
 [#1303]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1303
+[#63]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/63
+[#69]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/69
+[#70]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/70
+[#72]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/72
+[#81]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/81
+[#88]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/88
+[#89]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/89
+[#1294]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1294
+[#1304]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1304
+[#1306]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1306
+[#1295]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1295
+[#1309]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1309
