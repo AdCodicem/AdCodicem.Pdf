@@ -80,6 +80,7 @@ A settled decision is not reopened without new evidence — that is what writing
 | [71](0071-ready-pull-requests-may-land-as-one-rebased.md) | Ready pull requests may land as one, rebased, a commit each | — |
 | [72](0072-the-text-font-and-generation-api-of-m08.md) | The text, font and generation API of M08: `IPdfGenerator`, `IPdfFontRegistry`, writers, font value objects | — |
 | [73](0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md) | The Liberation fonts in a package of their own, and one of them in the core | — |
+| [74](0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md) | The API of marks, page geometry and imposition of M09: `IPdfStamper`, `PdfMark`, `IPdfPageGeometry`, `IPdfImposer` | — |
 
 ## Decisions too small for a record of their own
 
