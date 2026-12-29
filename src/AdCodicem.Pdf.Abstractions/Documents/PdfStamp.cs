@@ -5,8 +5,8 @@ using AdCodicem.ValueObjects;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// A stamp: lines of text, rules and drawings stacked in a box, framed or not, at one place of each page it is put on.
-/// Immutable, compared by what it holds, and built by <see cref="CreateBuilder"/>.
+/// A stamp: lines of text, rules, drawings, pages of other documents and images stacked in a box, framed or not, at one place of each
+/// page it is put on. Immutable, compared by what it holds, and built by <see cref="CreateBuilder"/>.
 /// </summary>
 /// <remarks>
 /// It stands and reads upright as the page's reader sees it, whatever the page's rotation, unit and origin; its sizes are in points

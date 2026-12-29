@@ -106,7 +106,8 @@ Their values, settled when slices 10 and 11 were written:
 
 **Imposition is a service**, since it makes another document: `IPdfImposer`, implemented by `PdfImposer`, whose
 `Analyze(document)` gives an `IPdfImpositionPlan`, its sheets readable before anything is written, and whose `Write` and
-`WriteAsync` write it.
+`WriteAsync` write it. Each sheet of the plan is a `PdfImposedSheet`, a size and its `PdfImposedCell`s; `PdfGridOrder` is the order a grid
+is filled in, `Across` or `Down`.
 
 **One thing among several is a closed type** (ADR 70):
 
@@ -114,11 +115,13 @@ Their values, settled when slices 10 and 11 were written:
 |---|---|
 | `PdfMark` | `PdfStamp`, `PdfHeaderFooter`, `PdfExhibitStamp`, `PdfBatesNumbering` |
 | `PdfStampElement` | `PdfStampLine`, `PdfStampRule`, `PdfStampImage`, `PdfStampPage`, `PdfStampDrawing` |
+| `PdfStampSize` | `PdfTrueStampSize`, `PdfWideStampSize`, `PdfHighStampSize`, `PdfFittedStampSize` |
 | `PdfStampFrame` | `PdfNoFrame`, `PdfLineFrame` |
 | `PdfCropArea` | `PdfCropRectangle`, `PdfCropMargins` |
 | `PdfBoxChange` | `PdfKeptBox`, `PdfRemovedBox`, `PdfGivenBox` |
 | `PdfImpositionLayout` | `PdfGridLayout`, `PdfBookletLayout` |
 | `PdfImpositionSheet` | `PdfFixedSheet`, `PdfSheetFromPages` |
+| `PdfImposedCell` | `PdfImposedPage`, `PdfBlankCell` |
 
 **A value with a rule is a value object** (ADR 65):
 
@@ -171,8 +174,9 @@ What placing the marks added, names and defaults settled by the maintainer on 20
 | `PdfNoFrame`, `PdfLineFrame` | The two frames; the second has `Corners`, `Lines`, `Color`, `Fill`, `Padding` | No frame |
 | `PdfFrameCorners`, `PdfFrameLines` | `Squared`, `Rounded`; `One`, `Two` | `Squared`, `One` |
 | `PdfMarkBuilder<>`, `PdfPlacedMarkBuilder<>` | What the builder of every mark has, and of every mark with a place | |
+| `PdfTrueStampSize`, `PdfFittedStampSize`, `PdfWideStampSize`, `PdfHighStampSize` | The four sizes of a page or an image; the third has `Width`, the fourth `Height` | `PdfTrueStampSize` |
 
-A stamp larger than the room its place leaves is scaled down to it. `Watermark` is one line of 144 points, gray at 0.5, turned by 45
+A stamp larger than the room its place leaves is scaled down to it, whatever the size asked for the pages and images in it. `Watermark` is one line of 144 points, gray at 0.5, turned by 45
 degrees, at an opacity of 0.3, in the center.
 
 **Our marks are recognized by a key under the prefix `ADCP`**, fixed by the library: the prefix names who defines the key's format,
@@ -204,6 +208,20 @@ What writing the record down brought, beyond the answers given:
 9. **Two verbs renamed**: `WithoutBorders` in place of `LeaveBorders`, which also reads as keeping them; `AsGridReadDown` in
    place of `ReadDown`, which a booklet would have had to refuse.
 10. **No blend mode on a mark**: `Drawing` and `Draw` have it, through the canvas.
+
+Decided on 2026-12-29 by the maintainer, as slice 6 opened:
+
+11. **`PdfStampPage` takes a document the caller opened**, `PdfStampPage(document, index, size)`, as `Pages.Insert` does, which stays
+    open until the last save. It takes no path and no stream: a stamp would then own files.
+12. **`PdfStampSize` is the size of a page or an image in a stamp**, a closed record: `TrueSize`, the default, `Wide(points)`,
+    `High(points)` and `FitPage`, the largest that fits the visible page, which an A4 letterhead under a US Letter page needs.
+    Proportions are always kept.
+13. **`Draw` runs its lambda in each save**, `Draw(document, page, draw, depth)`, since only the save knows which resource names the
+    page leaves free: what it throws ends the save, a second save runs it again, and what it uses is still open then. Running it in
+    the call would mean recording the canvas.
+14. **The report codes of slices 6 and 12 keep their names**: `stamp.drawing-not-tagged`, `geometry.booklet-padded`,
+    `geometry.contents-joined`, `geometry.annotations-dropped` and `geometry.structure-dropped`. A page a stamp brings reports
+    under the same `geometry.*` codes as one an imposition does.
 
 ## Rejected alternatives
 

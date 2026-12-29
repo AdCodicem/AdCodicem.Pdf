@@ -28,8 +28,9 @@ internal readonly record struct ImagePageGeometry(double Width, double Height, d
     /// <param name="index">The frame's index, for what is reported.</param>
     /// <param name="options">The page's size, the image's orientation and its resolution where the file states none.</param>
     /// <param name="findings">Where what the page takes otherwise than the file says goes.</param>
+    /// <param name="isDrawn">Whether the page is made to be drawn on another, and is as small or as large as the image: no viewer opens it.</param>
     /// <returns>The geometry.</returns>
-    public static ImagePageGeometry Of(ImageFrame frame, int index, PdfImagePageOptions options, List<ImageFinding> findings)
+    public static ImagePageGeometry Of(ImageFrame frame, int index, PdfImagePageOptions options, List<ImageFinding> findings, bool isDrawn = false)
     {
         var size = options.PageSize;
         var resolution = Resolution(frame, options, out var assumed);
@@ -73,6 +74,11 @@ internal readonly record struct ImagePageGeometry(double Width, double Height, d
                 string.Create(CultureInfo.InvariantCulture, $"The page was scaled down to an A4 sheet: {width * scale:0.##} by {height * scale:0.##} points, where the image's true size is {width:0.##} by {height:0.##}.")));
             (width, height) = (width * scale, height * scale);
             page = (width, height);
+        }
+
+        if (isDrawn)
+        {
+            return new ImagePageGeometry(page.Width, page.Height, width, height, 1, orientation);
         }
 
         var unit = (int)Math.Max(1, Math.Ceiling(Math.Max(page.Width, page.Height) / Most));

@@ -22,8 +22,27 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
     internal sealed record NoMark : PlacedMarks;
 
     /// <summary>A mark put on a page, after those put on it before.</summary>
-    /// <param name="Before">Those put on it before.</param>
+    /// <param name="Before">What was put on it before.</param>
     /// <param name="Mark">The mark.</param>
+    /// <param name="Forms">What the pages of other documents and the images it draws became in the document, in their order.</param>
     /// <param name="Fonts">The fonts it is drawn with.</param>
-    internal sealed record PlacedMark(PlacedMarks Before, PdfMark Mark, PdfFontRegistry Fonts) : PlacedMarks;
+    internal sealed record PlacedMark(PlacedMarks Before, PdfMark Mark, BroughtForms Forms, PdfFontRegistry Fonts) : PlacedMarks;
+
+    /// <summary>What one stamping brought of other files: by itself, not by what it holds, it names that stamping.</summary>
+    /// <param name="forms">The form each of the stamp's pages and images became, in their order.</param>
+    internal sealed class BroughtForms(PageForm[] forms)
+    {
+        /// <summary>Gets what a stamp that draws no other file brings.</summary>
+        public static BroughtForms None { get; } = new([]);
+
+        /// <summary>Gets the form each of the stamp's pages and images became, in their order.</summary>
+        public PageForm[] Forms { get; } = forms;
+    }
+
+    /// <summary>What the caller draws on a page, run by each save, after what was put on it before.</summary>
+    /// <param name="Before">What was put on it before.</param>
+    /// <param name="Draw">What draws.</param>
+    /// <param name="Depth">Whether it draws over the page's content or under it.</param>
+    /// <param name="Fonts">The fonts it may draw with.</param>
+    internal sealed record PlacedDrawing(PlacedMarks Before, Action<IPdfCanvas> Draw, PdfMarkDepth Depth, PdfFontRegistry Fonts) : PlacedMarks;
 }

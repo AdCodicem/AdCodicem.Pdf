@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.ValueObjects;
+using NSubstitute;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -17,6 +18,11 @@ public sealed class PdfStampBuilderTests() : OptionsBuilderTests<PdfStamp, PdfSt
     new("Framed", builder => builder.Framed(frame => frame.Rounded()), stamp => stamp with { Frame = PdfLineFrame.Default with { Corners = PdfFrameCorners.Rounded } }),
     new("Turned", builder => builder.Turned(45), stamp => stamp with { Angle = PdfMarkAngle.Create(45) }),
     new("Turned", builder => builder.Turned(0), stamp => stamp with { Angle = PdfMarkAngle.None }),
+    new("Page", builder => builder.Page(Letterhead), stamp => With(stamp, new PdfStampPage(Letterhead))),
+    new("Page", builder => builder.Page(Letterhead, (PdfPageIndex)2), stamp => With(stamp, new PdfStampPage(Letterhead, (PdfPageIndex)2))),
+    new("Page", builder => builder.Page(Letterhead, (PdfPageIndex)2, PdfStampSize.FitPage), stamp => With(stamp, new PdfStampPage(Letterhead, (PdfPageIndex)2, PdfStampSize.FitPage))),
+    new("Image", builder => builder.Image(Logo), stamp => With(stamp, new PdfStampImage(Logo))),
+    new("Image", builder => builder.Image(Logo, PdfStampSize.Wide(90)), stamp => With(stamp, new PdfStampImage(Logo, PdfStampSize.Wide(90)))),
     new("OnEveryPage", builder => builder.OnEveryPage(), stamp => stamp with { Pages = PdfPageSelection.EveryPage }),
     new("OnPages", builder => builder.OnPages(0..3, 5), stamp => stamp with { Pages = PdfPageSelection.Create(0..3, 5) }),
     new("KnownAs", builder => builder.KnownAs("copy"), stamp => stamp with { Id = PdfMarkId.Create("copy") }),
@@ -36,6 +42,8 @@ public sealed class PdfStampBuilderTests() : OptionsBuilderTests<PdfStamp, PdfSt
     new("FromTrimBox", builder => builder.FromTrimBox(), stamp => stamp with { Place = stamp.Place with { Area = PdfMarkArea.TrimBox } }),
     new("FromMediaBox", builder => builder.FromMediaBox(), stamp => stamp with { Place = stamp.Place with { Area = PdfMarkArea.MediaBox } }))
 {
+    private static readonly IPdfDocument Letterhead = Substitute.For<IPdfDocument>();
+    private static readonly PdfImageSource Logo = PdfImageSource.FromFile("logo.png");
     private static readonly PdfTextStyle Large = PdfTextStyle.CreateBuilder().OfSize(30).Build();
     private static readonly PdfColor Red = new PdfRgbColor(1, 0, 0);
     private static readonly Action<IPdfCanvas> Draw = _ => { };

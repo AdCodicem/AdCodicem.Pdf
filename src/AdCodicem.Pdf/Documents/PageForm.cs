@@ -7,4 +7,22 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="Width">The width of the page as its reader sees it, in points.</param>
 /// <param name="Height">Its height.</param>
 /// <param name="Matrix">What takes the page's default user space to the form as drawn: where its annotations and destinations lie.</param>
-internal readonly record struct PageForm(PdfFormReference? Target, double Width, double Height, ContentMatrix Matrix);
+internal readonly record struct PageForm(PdfFormReference? Target, double Width, double Height, ContentMatrix Matrix)
+{
+    /// <summary>How wide or high what a stamp draws may be, in points: past it, a file's box is larger than any page asks.</summary>
+    private const double Largest = 1e12;
+
+    /// <summary>Gives what the page is scaled by to be of <paramref name="size"/> in an area of <paramref name="width"/> by <paramref name="height"/> points.</summary>
+    /// <returns>The scale; 0 where it is too small to be written, or what it gives is larger than any page asks: nothing is to be drawn.</returns>
+    public double ScaleAt(PdfStampSize size, double width, double height)
+    {
+        var scale = size switch
+        {
+            PdfTrueStampSize => 1,
+            PdfWideStampSize wide => wide.Width / Width,
+            PdfHighStampSize high => high.Height / Height,
+            PdfFittedStampSize => Math.Min(width / Width, height / Height),
+        };
+        return scale >= 1e-9 && Width * scale <= Largest && Height * scale <= Largest ? scale : 0;
+    }
+}

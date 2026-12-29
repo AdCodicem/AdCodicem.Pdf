@@ -16,6 +16,12 @@ public sealed class SignaturePolicyTests
     private static readonly Dictionary<string, (Action<PdfDocument> Change, string Said)> Changes = new(StringComparer.Ordinal)
     {
         ["marks"] = (Mark, "The document changed (marks on its pages) "),
+        ["an image"] = (
+            document => new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().Image(PdfImageSource.FromStream(static () => new MemoryStream(ImageFiles.Jpeg(10, 10, 1)))).Build()),
+            "The document changed (marks on its pages) "),
+        ["a drawing"] = (
+            document => new PdfStamper().Draw(document, (PdfPageIndex)0, static canvas => canvas.Content.Rectangle(0, 0, 1, 1).Fill()),
+            "The document changed (marks on its pages) "),
         ["geometry"] = (document => document.Pages.Crop(PdfCropArea.Margins(10)), "The document changed (the geometry of its pages) "),
         ["turned"] = (document => document.Pages.Rotate((PdfPageIndex)0, PdfPageRotation.Clockwise90), "The document changed (its pages moved, turned, added or removed) "),
         ["information"] = (document => document.SetInfo(new PdfDictionary()), "The document changed "),

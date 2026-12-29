@@ -80,6 +80,48 @@ public sealed class PdfStampBuilder : PdfPlacedMarkBuilder<PdfStampBuilder>
     /// <exception cref="ArgumentNullException"><paramref name="draw"/> is null.</exception>
     public PdfStampBuilder Drawing(double width, double height, Action<IPdfCanvas> draw) => Add(new PdfStampDrawing(width, height, draw));
 
+    /// <summary>Adds the first page of another document under what the stamp holds, at its own size.</summary>
+    /// <param name="document">The document, which stays open until the last save of the one stamped.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
+    public PdfStampBuilder Page(IPdfDocument document) => Page(document, default);
+
+    /// <summary>Adds a page of another document under what the stamp holds, at its own size.</summary>
+    /// <param name="document">The document, which stays open until the last save of the one stamped.</param>
+    /// <param name="index">The page.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
+    public PdfStampBuilder Page(IPdfDocument document, PdfPageIndex index) => Page(document, index, PdfStampSize.TrueSize);
+
+    /// <summary>Adds a page of another document under what the stamp holds.</summary>
+    /// <param name="document">The document, which stays open until the last save of the one stamped.</param>
+    /// <param name="index">The page.</param>
+    /// <param name="size">The size it is drawn at.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="size"/> is null.</exception>
+    public PdfStampBuilder Page(IPdfDocument document, PdfPageIndex index, PdfStampSize size)
+    {
+        ArgumentNullException.ThrowIfNull(size);
+        return Add(new PdfStampPage(document, index, size));
+    }
+
+    /// <summary>Adds an image under what the stamp holds, at its own size.</summary>
+    /// <param name="source">The image file.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is its type's default, which names no file.</exception>
+    public PdfStampBuilder Image(PdfImageSource source) => Image(source, PdfStampSize.TrueSize);
+
+    /// <summary>Adds an image under what the stamp holds.</summary>
+    /// <param name="source">The image file.</param>
+    /// <param name="size">The size it is drawn at.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is its type's default, which names no file, or <paramref name="size"/> is null.</exception>
+    public PdfStampBuilder Image(PdfImageSource source, PdfStampSize size)
+    {
+        ArgumentNullException.ThrowIfNull(size);
+        return Add(new PdfStampImage(source, size));
+    }
+
     /// <summary>Sets <see cref="PdfStamp.Style"/>, for the lines given no style of their own, added before or after.</summary>
     /// <param name="style">How they look.</param>
     /// <returns>This builder, to chain another call.</returns>
@@ -170,7 +212,7 @@ public sealed class PdfStampBuilder : PdfPlacedMarkBuilder<PdfStampBuilder>
     /// <exception cref="InvalidOperationException">The stamp has nothing on it, or rules alone.</exception>
     public PdfStamp Build() => _elements.Exists(static element => element is not PdfStampRule)
         ? new PdfStamp(_elements) { Id = Id, Depth = Depth, Opacity = Opacity, Style = _style, Frame = _frame, Place = Place, Angle = _angle, Pages = _pages }
-        : throw new InvalidOperationException("The stamp has nothing on it: give it a line of text or a drawing at least (Line, Drawing).");
+        : throw new InvalidOperationException("The stamp has nothing on it: give it a line of text, a drawing, a page or an image at least (Line, Drawing, Page, Image).");
 
     private static PdfStampText TextOf(string text)
     {
