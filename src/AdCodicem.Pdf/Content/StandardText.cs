@@ -32,6 +32,22 @@ internal sealed class StandardText : SimpleText
     /// <inheritdoc/>
     protected override string Refusal => _fonts is null ? $"The font {Font.Metrics.Name} has no glyph for" : $"Neither the font {Font.Metrics.Name} nor one registered has a glyph for";
 
+    /// <summary>Determines whether an encoding has a code for a character.</summary>
+    internal static bool Has(SimpleEncoding encoding, int codePoint) => codePoint <= char.MaxValue && encoding.TryEncode((char)codePoint, out _);
+
+    /// <inheritdoc/>
+    protected override bool TryAddMissing(MissingCharacters missing, ReadOnlySpan<char> characters) =>
+        missing.TryAddLacking(characters, this, static (text, codePoint) => Has(text.Font.Metrics.Encoding, codePoint) || text._fonts?.Covers(codePoint) == true);
+
+    /// <summary>Counts, of characters seen as one, those the font lacks; all of them where it has each, but not together.</summary>
+    private void AddLacking(MissingCharacters missing, ReadOnlySpan<char> characters)
+    {
+        if (!missing.TryAddLacking(characters, Font.Metrics.Encoding, Has))
+        {
+            missing.Add(characters);
+        }
+    }
+
     /// <summary>Gets the font the text is drawn with.</summary>
     private StandardFontResource Font => _font!;
 
@@ -90,7 +106,7 @@ internal sealed class StandardText : SimpleText
                 }
 
                 var characters = Text.Span.Slice(at, piece.Length);
-                Font.Missing.Add(characters);
+                AddLacking(Font.Missing, characters);
                 DrawBox(content, characters, x, y);
             }
             else if (piece.Kind == PieceKind.Fallback)

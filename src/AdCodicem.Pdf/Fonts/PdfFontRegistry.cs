@@ -168,6 +168,20 @@ public sealed class PdfFontRegistry : IPdfFontRegistry, IFontProgramSource
     /// <summary>Gives what chooses the faces of the texts of a style.</summary>
     internal FontResolver ResolverOf(PdfFamilyTextFont families, PdfTextStyle style) => new(_fonts, families, style);
 
+    /// <summary>Determines whether a face registered has a character; the letters of a font of symbols are signs, and not those characters.</summary>
+    internal bool Covers(int codePoint)
+    {
+        foreach (var font in _fonts.Fonts)
+        {
+            if (font.Face.Coverage.Covers(codePoint) && (!font.Face.IsSymbolic || codePoint > byte.MaxValue))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Gives the measures of a face, read where they are not held.</summary>
     /// <exception cref="IOException">The font file can no longer be read.</exception>
     /// <exception cref="PdfFontFormatException">The font file no longer holds the font.</exception>

@@ -3,6 +3,7 @@ using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Fonts.Standard;
+using AdCodicem.Pdf.Tests.Fonts;
 using AdCodicem.Pdf.Unicode;
 using FsCheck;
 using FsCheck.Fluent;
@@ -491,6 +492,24 @@ public class SimpleTextTests
     public void Every_code_point_of_a_missing_cluster_is_named() =>
         GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4).DrawText("\u4E2D\u0301", 0, 0, Helvetica)).Report.Diagnostics
             .Should().ContainSingle().Which.Diagnostic.Message.Should().Contain("U+4E2D").And.Contain("U+0301");
+
+    [Theory]
+    [InlineData("1\uFE0F\u20E3", "\u4E2D", "U+20E3", "U+20E3")]
+    [InlineData("x\u0301", "\u4E2D", "U+0301", "U+0301")]
+    [InlineData("x\u0301", "\u0301", "U+0301", "U+0078, U+0301 together")]
+    [InlineData("\u4E2D\u0301", "\u0301", "U+0301, U+4E2D", "U+4E2D")]
+    public void What_the_font_has_of_a_missing_cluster_is_not_named(string text, string other, string expected, string refused)
+    {
+        var registry = new PdfFontRegistry(options => options.AddFont(FaceFile.Of("Other", other).ToArray()));
+
+        GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4).DrawText(text, 0, 0, Helvetica), fonts: registry).Report.Diagnostics
+            .Should().ContainSingle().Which.Diagnostic.Message.Should().StartWith($"The font Helvetica has no glyph for {expected}: ");
+        GeneratedText.Generate(
+            document => FluentActions.Invoking(() => document.AddPage(PdfPageSize.A4).DrawText(text, 0, 0, Helvetica)).Should().Throw<ArgumentException>()
+                .WithMessage($"Neither the font Helvetica nor one registered has a glyph for {refused}, and*"),
+            new PdfGenerationOptions { MissingCharacters = PdfMissingCharacterPolicy.Refuse },
+            registry);
+    }
 
     [Fact]
     public void A_character_map_has_a_hundred_characters_a_block_at_most()
