@@ -205,7 +205,7 @@ internal abstract class SimpleText
     }
 
     /// <summary>Has the document ready for what draws the lines, so that a font which cannot be drawn with is refused before anything is written.</summary>
-    public abstract void Prepare(GeneratedDocument document);
+    public abstract void Prepare(DrawingHost document);
 
     /// <summary>Draws the lines, in a graphics state of their own the caller saved: what they set stays in it.</summary>
     /// <param name="content">The page's content.</param>
@@ -216,7 +216,7 @@ internal abstract class SimpleText
     /// <param name="width">The width they are aligned in.</param>
     /// <param name="alignment">How they are.</param>
     /// <param name="shared">Whether the caller writes this content too, and may have set what a text does not say; or it starts with what another set.</param>
-    public void Draw(PdfContentWriter content, GeneratedDocument document, double x, double y, double step, double width, PdfTextAlignment alignment, bool shared)
+    public void Draw(PdfContentWriter content, DrawingHost document, double x, double y, double step, double width, PdfTextAlignment alignment, bool shared)
     {
         if (Style.Language is { } language)
         {
@@ -274,10 +274,10 @@ internal abstract class SimpleText
     protected abstract bool IsWritable();
 
     /// <summary>Sets what the lines are drawn with.</summary>
-    protected abstract void Set(PdfContentWriter content, GeneratedDocument document, bool shared);
+    protected abstract void Set(PdfContentWriter content, DrawingHost document, bool shared);
 
     /// <summary>Draws a line from where it starts.</summary>
-    protected abstract void Draw(PdfContentWriter content, GeneratedDocument document, Line line, double x, double y);
+    protected abstract void Draw(PdfContentWriter content, DrawingHost document, Line line, double x, double y);
 
     /// <summary>Gives how far <paramref name="piece"/> moves the position, in points (ISO 32000-1, 9.4.4).</summary>
     protected double Advance(Piece piece) => piece.Kind == PieceKind.Nothing

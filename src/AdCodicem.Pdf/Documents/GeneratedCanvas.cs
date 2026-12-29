@@ -7,9 +7,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="document">The document, whose fonts and layout serve every canvas: a text is laid and drawn in one call.</param>
 /// <param name="name">What the canvas is, for its refusals.</param>
 /// <param name="inherits">Whether the content starts with what was set where it is shown, as a form's does, and a page's not.</param>
-internal abstract class GeneratedCanvas(GeneratedDocument document, string name, bool inherits = false) : IPdfCanvas
+internal abstract class GeneratedCanvas(DrawingHost document, string name, bool inherits = false) : IPdfCanvas
 {
-    private readonly GeneratedDocument _document = document;
+    private readonly DrawingHost _document = document;
     private readonly string _name = name;
     private readonly bool _inherits = inherits;
     private bool _finished;

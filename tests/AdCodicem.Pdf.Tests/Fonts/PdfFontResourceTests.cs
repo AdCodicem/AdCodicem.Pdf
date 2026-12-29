@@ -218,7 +218,7 @@ public class PdfFontResourceTests
         using var output = new MemoryStream();
         using var writer = new PdfWriter(output, "1.7");
         var (font, catalog) = (writer.Reserve(), writer.Reserve());
-        resource.Write(writer, font, compressed: false, listsGlyphs);
+        resource.Write(writer, font, compressed: false, grouped: false, listsGlyphs);
         var root = new PdfDictionary(2);
         root.Set(PdfName.Type, PdfName.Catalog);
         root.Set(PdfName.Font, PdfObjectCopier.Own(font));

@@ -73,9 +73,10 @@ internal sealed class PdfFontResource
     /// <summary>Writes the font, its descendant, its descriptor, its characters and its program.</summary>
     /// <param name="writer">What writes the document.</param>
     /// <param name="id">The number reserved for the font.</param>
-    /// <param name="compressed">Whether streams are compressed, and the other objects in object streams.</param>
+    /// <param name="compressed">Whether streams are compressed.</param>
+    /// <param name="grouped">Whether the other objects go in object streams.</param>
     /// <param name="listsGlyphs">Whether the descriptor lists the glyphs of the program, which PDF/A-1 asks for and PDF 2.0 deprecates.</param>
-    public void Write(PdfWriter writer, PdfObjectId id, bool compressed, bool listsGlyphs)
+    public void Write(PdfWriter writer, PdfObjectId id, bool compressed, bool grouped, bool listsGlyphs)
     {
         var subset = _subsetter.Finish();
 
@@ -122,7 +123,7 @@ internal sealed class PdfFontResource
         }
 
         void Write(PdfObjectId number, PdfDictionary dictionary) =>
-            writer.WriteObject(number, dictionary, BalancedPageTree.OwnNumbers.Instance, compressed);
+            writer.WriteObject(number, dictionary, BalancedPageTree.OwnNumbers.Instance, grouped);
 
         void WriteStream(PdfObjectId number, PdfDictionary dictionary, ReadOnlySpan<byte> data)
         {
