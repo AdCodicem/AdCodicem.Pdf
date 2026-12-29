@@ -48,7 +48,7 @@ need: a fully managed engine whose memory use follows the complexity of a page, 
 | Opens damaged files — rebuilds a broken index, relocates misplaced objects — and reports every repair as a structured diagnostic | ✅ Available |
 | Structural validation with stable, public rule identifiers, a severity, a location and a remedy for each finding | ✅ Available |
 | Merge that keeps bookmarks, links, forms, layers, named destinations, attachments and page labels | ✅ Available |
-| Exhibit stamps ("Pièce n° 12") and Bates numbering, tagged as artifacts so accessible files stay so | 📅 Planned — M09 |
+| Exhibit stamps ("Pièce n° 12") and Bates numbering, tagged as artifacts so accessible files stay so | ✅ Available |
 | HTML and CSS to PDF with a fully managed engine: no browser, no native PDF engine, no external process | 📅 Planned — M12 |
 | Tagged, accessible PDF: PDF/UA-1 | 📅 Planned — M13 |
 | PDF/A-3 and Factur-X / ZUGFeRD: profile-aware embedding, EN 16931 and French rules, a typed invoice model | 📅 Planned — M14 |

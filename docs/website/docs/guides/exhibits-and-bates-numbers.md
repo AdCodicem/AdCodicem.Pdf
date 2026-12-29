@@ -1,14 +1,91 @@
 ---
-title: Number a set of documents
-description: Give every page of a set of documents a Bates number of its own, mirror it in the page labels, number again or remove, and keep the map of which document has which numbers.
+title: Number exhibits and sets of documents
+description: Stamp the pieces of a case file with their numbers and their pages, put a separator page before each, give every page of a set of documents a Bates number of its own, and number again or remove.
 ---
 
-# Number a set of documents
+# Number exhibits and sets of documents
+
+An exhibit stamp names a piece of a case file, and the page within it. A Bates number names one page of a whole production.
+
+## Stamp the pieces of a case file
+
+A document that is one piece:
+
+```csharp
+using AdCodicem.Pdf.Documents;
+
+var stamper = new PdfStamper();
+using var document = new PdfReader().Open("contract.pdf");
+
+stamper.Stamp(document, PdfExhibitStamp.French("Cabinet Martin"), [new PdfPiece(PdfExhibitNumber.Create("2.1"))]);
+document.Save("contract-stamped.pdf");
+```
+
+The first page bears the firm, "Pièce n° 2.1" and "p. 1/12" in a frame at its top right, and each other page its "p. 2/12" at the same place.
+`French("Cabinet Martin", new DateOnly(2026, 12, 29))` adds the date.
+
+That wording is a preset, never a default. Write yours line by line:
+
+```csharp
+var exhibit = PdfExhibitStamp.CreateBuilder()
+    .Line("Exhibit {piece}")
+    .NumberPages("{piece-page} of {piece-pages}")
+    .Framed(frame => frame.Rounded())
+    .Build();
+```
+
+`OnEveryPage()` puts the whole stamp on each page of the piece. The verbs of a [stamp](stamps-and-watermarks.md) place, style and fade it.
+
+You give the numbers: the library reads and orders them, `2.10` after `2.9` and `12 bis` after `12`, and invents none.
+
+## Stamp a volume, with a separator before each piece
+
+Where several pieces are in one document, say which pages each has. Pages are numbered from 1 in each piece:
+
+```csharp
+var exhibit = PdfExhibitStamp.French("Cabinet Martin").ToBuilder().InsertSeparators("Pièce n° {piece}").Build();
+
+var stamped = stamper.Stamp(volume, exhibit,
+[
+    new PdfPiece(PdfExhibitNumber.Create("1"), [0..15]) { Title = "Contrat du 3 mars 2026" },
+    new PdfPiece(PdfExhibitNumber.Create("2"), [15..19]) { Title = "Mise en demeure" },
+]);
+
+foreach (var piece in stamped)
+{
+    Console.WriteLine($"{piece.Piece.Number}: page {piece.Pages[0].Value + 1}");
+}
+```
+
+A separator is a page as large as the piece's first, with your text and the piece's title in its middle. It bears no stamp and is not counted in the
+piece's pages. It moves the pages after it, so `Stamp` gives back where each piece now is. Bookmarks and links still open the pages they
+did.
+
+Two pieces that share a page are refused, and so is a piece without one, before anything is changed.
+
+A document that claims PDF/A or PDF/UA keeps its claim, separators included, or [refuses the stamp](stamps-and-watermarks.md#stamp-a-pdfa-or-pdfua-document). A separator is
+an artifact whole: a screen reader says nothing of it.
+
+## Stamp the pieces again, or remove the stamps
+
+Stamp the file again when a number, a title or the wording changes. Each page has the new stamp in place of the old one, and each separator says
+the new number: none is inserted twice. A new piece is given its own separator. Name the pages of a piece as they now are, with its separator or
+without: it is not counted.
+
+Where a piece now starts at another page, a separator left inside a piece becomes a blank page: remove it. Keep `InsertSeparators` in the new stamp, or the
+separators go on saying the old numbers.
+
+```csharp
+int pages = stamper.Remove(document, PdfExhibitStamp.French("Cabinet Martin").Id);
+```
+
+Removing clears what the separators say, and leaves their pages: they are the document's. Remove them too where you want none, at
+the places `PdfStampedPiece.Separator` gave, or a later stamping inserts others beside them.
+
+## Number one document after the other
 
 A Bates number names one page of a whole production: `ABC000001`, then on, across every document, none twice and none missing.
 `IPdfStamper.Number` numbers a document and says where the next one starts.
-
-## Number one document after the other
 
 ```csharp
 using AdCodicem.Pdf.Documents;
