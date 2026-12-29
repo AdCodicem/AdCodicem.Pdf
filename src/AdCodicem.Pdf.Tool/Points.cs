@@ -9,6 +9,9 @@ internal static class Points
     /// <summary>Reads a distance: a number that is not negative, or null for what is none.</summary>
     public static double? Distance(ReadOnlySpan<char> text) => Number(text, NumberStyles.AllowDecimalPoint);
 
+    /// <summary>Reads a number that may be negative, or gives null for what is none.</summary>
+    public static double? Signed(ReadOnlySpan<char> text) => Number(text, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign);
+
     /// <summary>Reads four numbers, <paramref name="signed"/> where they may be negative, or gives null for anything else.</summary>
     public static (double First, double Second, double Third, double Fourth)? Four(string text, bool signed)
     {

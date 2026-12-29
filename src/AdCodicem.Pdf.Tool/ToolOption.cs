@@ -26,6 +26,9 @@ internal sealed record ToolOption(string Name, string Description, string? Value
     /// </summary>
     public bool TakesEmpty { get; init; }
 
+    /// <summary>Whether the option may be given more than once, each time with another value.</summary>
+    public bool Repeats { get; init; }
+
     /// <summary>Whether the option takes a value.</summary>
     public bool TakesValue => ValueName is not null;
 

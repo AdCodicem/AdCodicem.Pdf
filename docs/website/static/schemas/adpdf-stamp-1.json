@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-stamp-1.json",
+  "title": "adpdf stamp --json, version 1",
+  "description": "What 'adpdf stamp IN -o OUT --json' writes: the marks put, and the save. A program ignores a member it does not know.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "marks",
+    "marked",
+    "pages",
+    "mode",
+    "version",
+    "bytesWritten",
+    "report",
+    "diagnostics"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-stamp-1.json"
+    },
+    "marks": {
+      "description": "The marks, in the order they were put.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "pages"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "stamp",
+              "headerFooter"
+            ]
+          },
+          "id": {
+            "description": "The name the mark is known by in the file (PdfMark.Id).",
+            "type": "string",
+            "minLength": 1
+          },
+          "pages": {
+            "description": "How many pages the mark was put on.",
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "marked": {
+      "description": "How many pages at least one mark was put on.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "pages": {
+      "description": "How many pages the document has.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "mode": {
+      "description": "PdfSaveResult.Mode.",
+      "enum": [
+        "fullRewrite",
+        "incremental"
+      ]
+    },
+    "version": {
+      "description": "PdfSaveResult.Version: the version the file written declares.",
+      "type": "string",
+      "pattern": "^[12]\\.[0-9]$"
+    },
+    "bytesWritten": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "report": {
+      "description": "PdfSaveResult.Report's entries, in their order: what the changes clipped, copied or left.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "description": "A code of PdfOperationCode: a family, such as assembly or signature, a period and a kebab-case name.",
+            "type": "string",
+            "pattern": "^[a-z]+(-[a-z]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "pageIndex": {
+            "description": "The page the entry concerns, counted from 0.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "object": {
+            "$ref": "#/$defs/objectId"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "$ref": "#/$defs/diagnostics"
+    }
+  },
+  "$defs": {
+    "objectId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "generation"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "information",
+              "repair",
+              "warning",
+              "conformanceLoss"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "description": "The byte offset in the file the diagnostic concerns.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

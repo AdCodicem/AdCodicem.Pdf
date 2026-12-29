@@ -63,6 +63,7 @@ public class ToolLimitTests
     [InlineData("collate")]
     [InlineData("normalize")]
     [InlineData("impose")]
+    [InlineData("stamp")]
     [InlineData("images")]
     [InlineData("outline")]
     [InlineData("split")]

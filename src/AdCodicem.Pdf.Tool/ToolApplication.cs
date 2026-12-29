@@ -11,6 +11,9 @@ namespace AdCodicem.Pdf.Cli;
 /// </summary>
 internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
 {
+    /// <summary>What the library says puts a mark that breaks a claim: a stamper's option, which the tool's user does not have.</summary>
+    private const string LibraryRemedy = "have the stamper take the claim out (RemoveBrokenClaims)";
+
     private static readonly string Unlimited = $"it may without {ToolOption.NoLimits.Name}";
 
     /// <summary>The application with every verb this version has.</summary>
@@ -18,7 +21,7 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
     {
         var opener = new DocumentOpener();
         static PdfAssembler Assembler(PdfAssemblyOptions options) => new(options);
-        return new ToolApplication([new InfoCommand(opener), new ValidateCommand(opener), new RepairCommand(opener), new PagesCommand(opener), new NormalizeCommand(opener), new ImposeCommand(opener, options => new PdfImposer(options)), new MergeCommand(opener, Assembler), new CollateCommand(opener, Assembler), new SplitCommand(opener, options => new PdfSplitter(options)), new ImagesCommand(Assembler), new OutlineCommand(opener), new UnpackCommand(opener, options => new PdfUnpacker(options)), new AttachmentsCommand(opener), new FontsCommand(opener)]);
+        return new ToolApplication([new InfoCommand(opener), new ValidateCommand(opener), new RepairCommand(opener), new PagesCommand(opener), new NormalizeCommand(opener), new ImposeCommand(opener, options => new PdfImposer(options)), new StampCommand(opener, options => new PdfStamper(options: options)), new MergeCommand(opener, Assembler), new CollateCommand(opener, Assembler), new SplitCommand(opener, options => new PdfSplitter(options)), new ImagesCommand(Assembler), new OutlineCommand(opener), new UnpackCommand(opener, options => new PdfUnpacker(options)), new AttachmentsCommand(opener), new FontsCommand(opener)]);
     }
 
     /// <summary>The tool's version, as the package carries it.</summary>
@@ -99,7 +102,7 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
         catch (PdfConformanceException exception)
         {
             // The message quotes the file's metadata, whose control characters a terminal must not obey.
-            console.Error.WriteLine($"adpdf: refused: {exception.Message.Printable()}");
+            console.Error.WriteLine($"adpdf: refused: {exception.Message.Replace(LibraryRemedy, "pass --remove-broken-claims", StringComparison.Ordinal).Printable()}");
             return ToolExitCode.Refused;
         }
         catch (ToolRefusedException exception)

@@ -172,6 +172,51 @@ internal readonly partial struct PlanReader(string path, string schema)
         return date;
     }
 
+    /// <summary>Reads an array of one item at least, each named by its place in it.</summary>
+    public List<T> Items<T>(JsonElement value, string where, Func<JsonElement, string, T> read)
+    {
+        Expect(value, JsonValueKind.Array, where);
+        var items = new List<T>(value.GetArrayLength());
+
+        foreach (var element in value.EnumerateArray())
+        {
+            items.Add(read(element, $"{where}[{items.Count.ToString(CultureInfo.InvariantCulture)}]"));
+        }
+
+        return items.Count > 0 ? items : throw Invalid(where, "is empty: give one at least.");
+    }
+
+    /// <summary>Reads the <c>kind</c> of an object that is one thing among several, wherever it stands among its members.</summary>
+    public T Kind<T>(JsonElement value, string where, (string Name, T Value)[] kinds)
+    {
+        Expect(value, JsonValueKind.Object, where);
+        return value.TryGetProperty("kind", out var kind)
+            ? Choice(kind, $"{where}.kind", kinds)
+            : throw Invalid(where, $"names no kind: give its kind, one of {string.Join(", ", Array.ConvertAll(kinds, static kind => kind.Name))}.");
+    }
+
+    /// <summary>Reads the path of a file, found from <paramref name="folder"/> where it is relative.</summary>
+    public string File(JsonElement value, string where, string? folder)
+    {
+        var file = String(value, where);
+        return file.Length == 0 ? throw Invalid(where, "is empty: it names a file.")
+            : folder is null ? file
+            : Path.Combine(folder, file);
+    }
+
+    /// <summary>Gives what <paramref name="make"/> makes of <paramref name="value"/>, the library's refusal naming the member.</summary>
+    public T Made<TValue, T>(string where, TValue value, Func<TValue, T> make)
+    {
+        try
+        {
+            return make(value);
+        }
+        catch (Exception exception) when (exception is ArgumentException or FormatException)
+        {
+            throw Rejected(where, exception.WithoutParameter());
+        }
+    }
+
     public ToolUsageException Invalid(string where, string problem) => new($"{path}: {where} {problem}");
 
     public ToolUsageException Rejected(string where, string message) => new($"{path}: {where}: {message}");
