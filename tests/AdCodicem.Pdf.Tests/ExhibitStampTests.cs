@@ -506,6 +506,73 @@ public sealed class ExhibitStampTests
         Texts(saved).First().Should().Be("1: 3 pages");
     }
 
+    /// <summary>A kid that is no object of the file bears no mark, and stops no stamp on another.</summary>
+    [Fact]
+    public void A_page_the_file_does_not_hold_elsewhere_in_the_tree_stops_nothing()
+    {
+        using var document = Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [10 0 R << /Type /Page /Parent 2 0 R >> 99 0 R] /Count 3 /MediaBox [0 0 400 300] >>")
+            .WithObject(10, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(1));
+
+        Stamper.Stamp(document, Plain, [Piece("1", 0)]).Should().ContainSingle().Which.Pages.Should().Equal((PdfPageIndex)0);
+    }
+
+    /// <summary>A separator within a piece whose other page has no mark: clearing it would replace what the file has.</summary>
+    [Fact]
+    public void A_stamper_that_replaces_nothing_clears_no_separator()
+    {
+        using var document = Open(File(1));
+        _ = Stamper.Stamp(document, Separated, [Piece("1")]);
+        using var again = Saved(document);
+        again.Pages.InsertBlank((PdfPageIndex)0, PdfRectangle.Letter);
+
+        FluentActions.Invoking(() => new PdfStamper(options => options.RefuseReplacement()).Stamp(again, Numbered, [Piece("2", 0..2)])).Should().Throw<InvalidOperationException>().WithMessage("Page 1 has a mark*");
+        Stamper.Stamp(again, Numbered, [Piece("2", 0..2)]).Should().ContainSingle().Which.Pages.Should().Equal((PdfPageIndex)0);
+
+        using var last = Saved(again);
+        Texts(last).Select(text => text ?? "").Should().Equal("Exhibit 2|1/1", "", "Exhibit 1|1/1");
+    }
+
+    /// <summary>A mark drawn over the exhibit's still is once the exhibit's is replaced.</summary>
+    [Fact]
+    public void An_exhibit_stamp_put_again_keeps_its_place_among_the_marks()
+    {
+        using var document = Open(File(1));
+        _ = Stamper.Stamp(document, Plain, [Piece("1")]);
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").KnownAs("copy").Build());
+        using var again = Saved(document);
+        _ = Stamper.Stamp(again, Plain, [Piece("2")]);
+
+        using var last = Saved(again);
+        MarksOf(last, 0).Select(mark => mark.Id).Should().Equal(Plain.Id, (PdfMarkId)"copy");
+    }
+
+    [Fact]
+    public void A_page_the_stamp_says_nothing_on_is_not_changed()
+    {
+        using var document = Open(File(3));
+        _ = Stamper.Stamp(document, Plain, [Piece("1")]);
+
+        document.Changes!.PageEdits.Keys.Should().Equal(10);
+    }
+
+    /// <summary>A separator whose object comes before its piece's, as where the piece's page was added after it.</summary>
+    [Fact]
+    public void A_separator_before_a_later_page_is_known_again()
+    {
+        using var document = Open(File(1));
+        _ = Stamper.Stamp(document, Separated, [Piece("1")]);
+        using var again = Saved(document);
+        again.Pages.InsertBlank((PdfPageIndex)1, PdfRectangle.Letter);
+        _ = Stamper.Stamp(again, Separated, [Piece("2", 1)]);
+
+        again.Pages[(PdfPageIndex)0].Id!.Value.Number.Should().BeLessThan(again.Pages[(PdfPageIndex)1].Id!.Value.Number);
+        using var last = Saved(again);
+        MarksOf(last, 0).Should().ContainSingle().Which.IsSeparator.Should().BeTrue();
+    }
+
     [Fact]
     public void A_piece_of_separators_alone_has_no_page()
     {
@@ -583,6 +650,10 @@ public sealed class ExhibitStampTests
         var page = StampedPage.Of(saved, index);
         return [.. ShownText.Of(page.Suffix.Contains("/Artifact", StringComparison.Ordinal) ? page.Suffix : page.Prefix, page.Resources).OrderByDescending(line => line.Y)];
     }
+
+    private static PageMarks.Mark[] MarksOf(PdfDocument saved, int index) =>
+        new PageMarkReader(saved.Reader, _ => { }).Of(saved.Pages[(PdfPageIndex)index].Dictionary.GetRaw(PdfName.Contents))
+            .Should().BeOfType<PageMarkReader.Ours>().Which.Marks.Marks;
 
     private static PdfDocument Open(byte[] file) => new PdfReader().Open(file);
 
