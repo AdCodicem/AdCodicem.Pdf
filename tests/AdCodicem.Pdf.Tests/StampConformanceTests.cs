@@ -1082,6 +1082,25 @@ public sealed class StampConformanceTests
 
     private static string PacketOf(PdfDocument document) => Encoding.UTF8.GetString(((PdfStream)document.Catalog!.Get(PdfName.Metadata)!).Decode().Span);
 
+    [Fact]
+    public void What_judges_the_marks_of_a_document_that_claims_nothing_finds_nothing_broken()
+    {
+        using var claiming = Open(Claiming(A2, 3));
+        using var plain = Open(Claiming("", 0));
+        var judge = plain.Claims.JudgeOf(PdfConformancePolicy.RefuseConformanceLoss);
+
+        judge.Should().BeSameAs(ClaimJudge.None);
+        FluentActions.Invoking(() =>
+        {
+            judge.Judge(PdfStamp.Watermark("DRAFT"));
+            judge.Page(claiming);
+            ((IContentJudge)judge).InlineImage(new PdfDictionary(0));
+            judge.Unforeseen();
+        }).Should().NotThrow();
+        judge.HasBroken.Should().BeFalse();
+        judge.Removes.Should().BeFalse();
+    }
+
     /// <summary>A document of one page that claims <paramref name="claim"/>, whose output intent has as many components as said, none for 0.</summary>
     private static byte[] Claiming(string claim, int components, string language = "/Lang (en)", bool parses = true, string? intents = null, string comment = "")
     {

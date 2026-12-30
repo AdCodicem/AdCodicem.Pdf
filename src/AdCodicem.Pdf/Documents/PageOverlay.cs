@@ -163,7 +163,7 @@ internal static class PageOverlay
     /// <param name="source">The image's file.</param>
     /// <param name="sized">Whether the caller gives the size it is drawn at: one it was assumed to have is not reported.</param>
     /// <param name="opened">Receives what holds the image's file open, from which the saves read its data; nothing where it is refused.</param>
-    /// <param name="judge">What judges it by what the document claims, before anything of it is brought; null where it claims nothing.</param>
+    /// <param name="judge">What judges it by what the document claims, before anything of it is brought.</param>
     /// <param name="carried">Receives what comes with it.</param>
     /// <returns>The form.</returns>
     /// <exception cref="PdfConformanceException">It breaks a claim, and the policy refuses it.</exception>
@@ -172,13 +172,13 @@ internal static class PageOverlay
     /// <exception cref="PdfEncryptedException">The document is encrypted.</exception>
     /// <exception cref="PdfLimitExceededException">The image passes a guard of the document's.</exception>
     /// <exception cref="InvalidOperationException">The factory gave no stream, or one that does not read and seek; or <see cref="Bring(PdfDocument, PdfDocument, int, List{PageEdit.Carried}?)"/> throws it.</exception>
-    public static PageForm BringImage(PdfDocument document, PdfImageSource source, bool sized, List<PdfDocument> opened, ClaimJudge? judge, List<PageEdit.Carried>? carried = null)
+    public static PageForm BringImage(PdfDocument document, PdfImageSource source, bool sized, List<PdfDocument> opened, ClaimJudge judge, List<PageEdit.Carried>? carried = null)
     {
         document.ThrowIfBusy(Operation);
 
         if (document.Changes?.Overlays?.ImageOf(source) is { } known)
         {
-            judge?.Image(known.Document);
+            judge.Image(known.Document);
 
             // The same bytes, as a source gives each time: what was said of them is not said again.
             Report(document, known, sized, carried);
@@ -190,7 +190,7 @@ internal static class PageOverlay
 
         try
         {
-            judge?.Image(image.Document);
+            judge.Image(image.Document);
             form = Bring(document, image.Document, 0, OfImage, carried);
         }
         catch

@@ -82,11 +82,7 @@ public sealed class PdfStamper : IPdfStamper
         var fonts = _fonts.Value;
         marked.Pages.Mark([page.Value], _ =>
         {
-            if (marked.Claims.JudgeOf(Options.Conformance) is { } judge)
-            {
-                marked.Claims.Settle(judge, draws: true);
-            }
-
+            marked.Claims.Settle(marked.Claims.JudgeOf(Options.Conformance), draws: true);
             return before => new PageEdit.PlacedDrawing(before, draw, depth, fonts, Options.Conformance);
         });
     }
@@ -120,7 +116,7 @@ public sealed class PdfStamper : IPdfStamper
     }
 
     /// <summary>Puts <paramref name="mark"/> on the pages <paramref name="pages"/> names, with what <paramref name="bring"/> brings of other files.</summary>
-    private void Put(PdfDocument marked, PdfMark mark, PdfPageSelection pages, Func<ClaimJudge?, PageEdit.BroughtForms> bring, bool skipFirst = false)
+    private void Put(PdfDocument marked, PdfMark mark, PdfPageSelection pages, Func<ClaimJudge, PageEdit.BroughtForms> bring, bool skipFirst = false)
     {
         var fonts = _fonts.Value;
         marked.Pages.Mark(
@@ -130,14 +126,9 @@ public sealed class PdfStamper : IPdfStamper
                 // Before anything is brought: a mark refused leaves nothing in the document.
                 marked.ThrowIfMarkedAs(mark.Id, named.Span);
                 var judge = marked.Claims.JudgeOf(Options.Conformance);
-                judge?.Judge(mark);
+                judge.Judge(mark);
                 var forms = bring(judge);
-
-                if (judge is not null)
-                {
-                    marked.Claims.Settle(judge, draws: PageEdit.Draws(mark));
-                }
-
+                marked.Claims.Settle(judge, draws: judge.Removes && PageEdit.Draws(mark));
                 return before => new PageEdit.PlacedMark(before, mark, forms, fonts, Options.Conformance, PageNumbers.None, PiecePages.None);
             },
             mark.Id,
