@@ -20340,6 +20340,10 @@
           "High Quality.joboptions"
         ],
         "refereeCheckSucceeds": false,
+        "unsupported": "#1354: the destroyed object stream takes elements of the structure tree with it, and MuPDF 1.28.2 frees memory twice when it mends that tree, on page 18 of a plain rewrite as of a stamped one; MuPDF 1.28.7 finds every stamp in its place",
+        "unsupportedTests": [
+          "Stamps_stand_upright_in_the_corners_of_the_page_as_it_is_shown"
+        ],
         "revisions": 2,
         "revisionsDisagreement": {
           "revisions": 1,
