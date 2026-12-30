@@ -58,12 +58,12 @@ internal sealed class PageEditWriter : IDisposable
     private PdfObject? _recorded;
     private bool _areSame;
 
-    /// <summary>What judges what the callers draw by what the document claims, for each policy; null where it claims nothing.</summary>
-    private readonly ClaimJudge? _refusing;
-    private readonly ClaimJudge? _removing;
-
-    /// <summary>What judges under a policy that takes claims out where the save cannot: it refuses.</summary>
-    private readonly ClaimJudge? _held;
+    /// <summary>
+    /// What judges what the callers draw by what the document claims, for each policy. The one that takes a claim out refuses where the save
+    /// could not, the metadata having changed since the drawing was put on the page.
+    /// </summary>
+    private readonly ClaimJudge _refusing = ClaimJudge.None;
+    private readonly ClaimJudge _removing = ClaimJudge.None;
 
     /// <summary>What reports the annotations that show again.</summary>
     private readonly RevealedAnnotations _revealed;
@@ -97,12 +97,8 @@ internal sealed class PageEditWriter : IDisposable
         {
             _refusing = new ClaimJudge(found, PdfConformancePolicy.RefuseConformanceLoss);
 
-            if (Draws(PdfConformancePolicy.RemoveBrokenClaims) && document.Claims.Late() is { } late)
-            {
-                (_removing, Late) = (new ClaimJudge(found, PdfConformancePolicy.RemoveBrokenClaims), late);
-            }
-
-            _held = new ClaimJudge(found, PdfConformancePolicy.RemoveBrokenClaims, isHeld: true);
+            Late = Draws(PdfConformancePolicy.RemoveBrokenClaims) ? document.Claims.Late() : null;
+            _removing = new ClaimJudge(found, PdfConformancePolicy.RemoveBrokenClaims, isHeld: Late is null);
         }
 
         _marks = new PageMarkReader(document.Reader, _resources.Weigh);
@@ -119,7 +115,7 @@ internal sealed class PageEditWriter : IDisposable
     public PdfObjectId? Late { get; }
 
     /// <summary>Gets whether what the pages drew has the metadata written without a claim.</summary>
-    public bool ChangesLate => _removing?.HasBroken == true;
+    public bool ChangesLate => _removing.HasBroken;
 
     /// <summary>Whether object <paramref name="number"/> is written once the pages are (<see cref="Late"/>).</summary>
     public bool IsLate(int number) => Late is { } late && late.Number == number;
@@ -173,8 +169,8 @@ internal sealed class PageEditWriter : IDisposable
         if (IsLate(number) && ChangesLate)
         {
             // The save asked for it to be parsed as it began, and wrote the pages since. The metadata it plans is the library's own.
-            var kept = _document.Claims.Without((PdfStream)value, _removing!) ?? throw new InvalidOperationException("The metadata no longer reads as it did when the save began.");
-            _entries.AddRange(_removing!.Entries(left: false));
+            var kept = _document.Claims.Without((PdfStream)value, _removing) ?? throw new InvalidOperationException("The metadata no longer reads as it did when the save began.");
+            _entries.AddRange(_removing.Entries(left: false));
             return kept;
         }
 
@@ -519,11 +515,8 @@ internal sealed class PageEditWriter : IDisposable
         return mark.Resources;
     }
 
-    /// <summary>
-    /// Gives what judges what is drawn under <paramref name="policy"/>. One that would remove a claim refuses where the save could not, the
-    /// metadata having changed since the drawing was put on the page.
-    /// </summary>
-    private ClaimJudge? JudgeOf(PdfConformancePolicy policy) => policy == PdfConformancePolicy.RemoveBrokenClaims ? _removing ?? _held : _refusing;
+    /// <summary>Gives what judges what is drawn under <paramref name="policy"/>.</summary>
+    private ClaimJudge JudgeOf(PdfConformancePolicy policy) => policy == PdfConformancePolicy.RemoveBrokenClaims ? _removing : _refusing;
 
     /// <summary>Gives whether a caller draws on a page under <paramref name="policy"/>.</summary>
     private bool Draws(PdfConformancePolicy policy)

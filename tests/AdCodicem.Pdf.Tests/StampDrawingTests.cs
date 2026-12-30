@@ -214,9 +214,9 @@ public sealed class StampDrawingTests
         fonts.ThrowIfOver();
 
         FluentActions.Invoking(() => MarkCanvas.Draw(
-                new PageEdit.PlacedDrawing(new PageEdit.NoMark(), _ => fonts.Fail(), PdfMarkDepth.Over, new PdfFontRegistry(), PdfConformancePolicy.RefuseConformanceLoss), document.Pages[First], fonts, new System.Buffers.ArrayBufferWriter<byte>(), new PdfResourceScope(), judge: null))
+                new PageEdit.PlacedDrawing(new PageEdit.NoMark(), _ => fonts.Fail(), PdfMarkDepth.Over, new PdfFontRegistry(), PdfConformancePolicy.RefuseConformanceLoss), document.Pages[First], fonts, new System.Buffers.ArrayBufferWriter<byte>(), new PdfResourceScope(), ClaimJudge.None))
             .Should().Throw<InvalidOperationException>().WithMessage("*half drawn*");
-        FluentActions.Invoking(() => new MarkForms(writer, BalancedPageTree.OwnNumbers.Instance, grouped: false, version: 17).FormOf(new PdfStampDrawing(9, 9, _ => fonts.Fail()), fonts, judge: null))
+        FluentActions.Invoking(() => new MarkForms(writer, BalancedPageTree.OwnNumbers.Instance, grouped: false, version: 17).FormOf(new PdfStampDrawing(9, 9, _ => fonts.Fail()), fonts, ClaimJudge.None))
             .Should().Throw<InvalidOperationException>().WithMessage("*half drawn*");
     }
 

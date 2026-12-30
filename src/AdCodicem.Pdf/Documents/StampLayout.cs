@@ -53,8 +53,8 @@ internal sealed class StampLayout : IMarkLayout
     /// <param name="brought">The form each of its pages and images became, in their order.</param>
     /// <param name="fonts">The fonts it is drawn with.</param>
     /// <param name="forms">What writes its forms.</param>
-    /// <param name="judge">What judges what its drawings draw by what the document claims; null where it claims nothing.</param>
-    public StampLayout(StampLook stamp, PageForm[] brought, MarkFonts fonts, MarkForms forms, ClaimJudge? judge)
+    /// <param name="judge">What judges what its drawings draw by what the document claims.</param>
+    public StampLayout(StampLook stamp, PageForm[] brought, MarkFonts fonts, MarkForms forms, ClaimJudge judge)
     {
         (_stamp, _fonts, _forms) = (stamp, fonts, forms);
         var rows = new Row[stamp.Elements.Count];
@@ -95,10 +95,10 @@ internal sealed class StampLayout : IMarkLayout
     }
 
     /// <inheritdoc/>
-    public void Draw(PdfPage page, MarkFields fields, PdfContentWriter content) => Draw(page, fields, piece: null, content);
+    public void Draw(PdfPage page, MarkFields fields, PdfContentWriter content) => Draw(page, fields, PiecePlace.None, content);
 
-    /// <summary>Draws it on <paramref name="page"/>, whose place in a piece <paramref name="piece"/> is; null for a stamp that names none.</summary>
-    public void Draw(PdfPage page, MarkFields fields, PiecePlace? piece, PdfContentWriter content)
+    /// <summary>Draws it on <paramref name="page"/>, whose place in a piece <paramref name="piece"/> is.</summary>
+    public void Draw(PdfPage page, MarkFields fields, PiecePlace piece, PdfContentWriter content)
     {
         var laid = _isFitted ? _laid.FittedTo(page, _stamp.Angle) : _laid;
         var texts = new string?[laid.Rows.Length];
@@ -126,7 +126,7 @@ internal sealed class StampLayout : IMarkLayout
         }
         else
         {
-            DrawOn(new MarkCanvas(_fonts, content, inherits: false), content, laid, texts);
+            DrawOn(new MarkCanvas(_fonts, content, inherits: false, ClaimJudge.None), content, laid, texts);
         }
 
         _ = content.Restore().EndMarkedContent();
@@ -188,7 +188,7 @@ internal sealed class StampLayout : IMarkLayout
         return room > 0 ? room : length;
     }
 
-    private Row Lay(PdfStampElement element, PageForm[] brought, ref int next, ClaimJudge? judge) => element switch
+    private Row Lay(PdfStampElement element, PageForm[] brought, ref int next, ClaimJudge judge) => element switch
     {
         PdfStampLine line => LayLine(line),
         PdfStampRule rule => new Row(rule, 0, rule.Thickness + (2 * RuleSpacing)),
@@ -225,7 +225,7 @@ internal sealed class StampLayout : IMarkLayout
             _ = form.AsTransparencyGroup();
         }
 
-        draw((new MarkCanvas(_fonts, form.Content, inherits: true), form.Content));
+        draw((new MarkCanvas(_fonts, form.Content, inherits: true, ClaimJudge.None), form.Content));
         return _forms.Write(form);
     }
 

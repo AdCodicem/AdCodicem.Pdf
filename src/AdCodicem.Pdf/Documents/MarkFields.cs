@@ -30,7 +30,7 @@ internal sealed class MarkFields(PdfDocument document, List<PdfOperationEntry> e
 
     /// <summary>Gives <paramref name="text"/> as page <paramref name="index"/> says it, whose place in a piece <paramref name="piece"/> is.</summary>
     /// <exception cref="Diagnostics.PdfLimitExceededException">What the texts of the pages repeat passed the limit.</exception>
-    public string Fill(PdfStampText text, PdfPageIndex index, PiecePlace? piece = null)
+    public string Fill(PdfStampText text, PdfPageIndex index, PiecePlace piece)
     {
         var filled = new StringBuilder();
 
@@ -48,7 +48,7 @@ internal sealed class MarkFields(PdfDocument document, List<PdfOperationEntry> e
         return filled.ToString();
     }
 
-    private string ValueOf(StampTextField field, PdfPageIndex index, PiecePlace? piece)
+    private string ValueOf(StampTextField field, PdfPageIndex index, PiecePlace piece)
     {
         switch (field)
         {
@@ -70,11 +70,11 @@ internal sealed class MarkFields(PdfDocument document, List<PdfOperationEntry> e
                 return label;
             case StampTextField.Title:
                 return _title ??= ReadTitle();
-            case StampTextField.Piece when piece is { } place:
+            case StampTextField.Piece when piece is PiecePlace.OfPiece place:
                 return place.Piece.Number.Value;
             case StampTextField.PiecePage when piece is PiecePlace.Page own:
                 return own.Place.ToString(CultureInfo.InvariantCulture);
-            case StampTextField.PiecePages when piece is { } place:
+            case StampTextField.PiecePages when piece is PiecePlace.OfPiece place:
                 return place.Count.ToString(CultureInfo.InvariantCulture);
             default:
                 throw new System.Diagnostics.UnreachableException("A mark that has no piece to name refuses its fields when it is built, and a separator the place of a page.");

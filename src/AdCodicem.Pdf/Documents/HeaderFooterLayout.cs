@@ -34,7 +34,7 @@ internal sealed class HeaderFooterLayout : IMarkLayout
 
         foreach (var slot in slots)
         {
-            var text = slot.Said ?? fields.Fill(slot.Text, page.Index);
+            var text = slot.Said ?? fields.Fill(slot.Text, page.Index, PiecePlace.None);
 
             if (!string.IsNullOrWhiteSpace(text))
             {
@@ -63,7 +63,7 @@ internal sealed class HeaderFooterLayout : IMarkLayout
         var y = isHeader ? area.Height - middle : middle;
 
         _forms.Begin(content, MarkArtifact.Of(isHeader, _forms.Version), _mark.Opacity);
-        var canvas = new MarkCanvas(_fonts, content, inherits: false);
+        var canvas = new MarkCanvas(_fonts, content, inherits: false, ClaimJudge.None);
 
         foreach (var (at, text, width) in said)
         {

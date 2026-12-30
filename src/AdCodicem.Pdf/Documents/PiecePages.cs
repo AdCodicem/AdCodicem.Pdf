@@ -37,7 +37,7 @@ internal sealed class PiecePages
     public bool IsSeparator(int page) => Array.BinarySearch(_pages, page) is >= 0 and var at && _places[at].Place == 0;
 
     /// <summary>Gives the place of the page whose object <paramref name="page"/> numbers, one of <see cref="Pages"/>.</summary>
-    public PiecePlace PlaceOf(int page)
+    public PiecePlace.OfPiece PlaceOf(int page)
     {
         var (piece, place) = _places[Array.BinarySearch(_pages, page)];
         var (named, count) = _pieces[piece];
