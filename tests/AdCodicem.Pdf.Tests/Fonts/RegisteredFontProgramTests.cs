@@ -83,29 +83,46 @@ public sealed class RegisteredFontProgramTests : IDisposable
     public void Documents_that_are_never_finished_hold_one_file_between_them_until_they_are_collected()
     {
         var registry = Registered();
-        Abandon(registry);
-        IsOpen().Should().BeTrue();
-        File.WriteAllBytes(Font + "x", File.ReadAllBytes(Font));
-        File.Move(Font + "x", Font, overwrite: true);
-
-        // The file opened first serves them all: the one in its place was never opened.
-        Abandon(registry);
-        IsOpen().Should().BeFalse();
+        Share(registry);
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
 
         Draw(registry, RunOf(registry));
-        Abandon(registry);
+        var last = Abandon(registry);
         IsOpen().Should().BeTrue("the file is opened again");
+        GC.KeepAlive(last);
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        static void Abandon(PdfFontRegistry registry)
+        GeneratedDocument Abandon(PdfFontRegistry registry)
         {
-            for (var i = 0; i < 100; i++)
+            GeneratedDocument document;
+            var left = 100;
+
+            do
             {
-                new GeneratedDocument(Stream.Null, PdfGenerationOptions.Default, registry).AddPage(PdfPageSize.A4).DrawGlyphs(RunOf(registry), 10, 10, Ten);
+                document = new GeneratedDocument(Stream.Null, PdfGenerationOptions.Default, registry);
+                document.AddPage(PdfPageSize.A4).DrawGlyphs(RunOf(registry), 10, 10, Ten);
             }
+            while (--left > 0);
+
+            return document;
+        }
+
+        // A method of its own, whose locals the collection finds nowhere once it returned.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        void Share(PdfFontRegistry registry)
+        {
+            // A collection the other tests set off would close the file they share, and have the next open the one in its place.
+            var held = Abandon(registry);
+            IsOpen().Should().BeTrue();
+            File.WriteAllBytes(Font + "x", File.ReadAllBytes(Font));
+            File.Move(Font + "x", Font, overwrite: true);
+
+            // The file opened first serves them all: the one in its place was never opened.
+            Abandon(registry);
+            IsOpen().Should().BeFalse();
+            GC.KeepAlive(held);
         }
     }
 
