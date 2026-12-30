@@ -368,6 +368,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
 
         using (var document = opener.Open(input, allowEncrypted: false, arguments.Has(ToolOption.NoLimits.Name)))
         {
+            DocumentOpener.Settle(document);
             var before = ListOf(document);
             var page = arguments.Value(Page.Name) is { } number ? PageOf(number, document.Pages.Count) : (PdfPageIndex?)null;
             var edited = action == AttachmentAction.Add

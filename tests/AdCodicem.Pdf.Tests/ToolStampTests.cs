@@ -523,6 +523,50 @@ public class ToolStampTests
         new PdfStamper().Find(document).Select(static mark => mark.Id.Value).Should().BeEquivalentTo("stamp", "other");
     }
 
+    /// <summary>No document without a page is written in its place, and no exception ends the run.</summary>
+    [Theory]
+    [InlineData("stamp", "--text", "a")]
+    [InlineData("stamp", "--footer", "left=a")]
+    [InlineData("stamp", "--firm", "a", "--piece", "1")]
+    [InlineData("bates", "--prefix", "A", "--digits", "6")]
+    [InlineData("normalize", "--fit", "a4")]
+    public void A_document_whose_pages_are_lost_as_they_are_read_is_refused(string verb, params string[] options)
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, ImposedDocument.LostOnceRebuilt());
+        var output = Path.Combine(directory.Path, "out");
+
+        var run = ToolRun.Of([verb, input, "-o", output, .. options]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable, run.Error);
+        run.Error.Should().Be($"adpdf: {input}: the document has no page; adpdf info says what is wrong with it.\n");
+        Directory.GetFiles(directory.Path, "*", SearchOption.AllDirectories).Should().Equal(input);
+    }
+
+    /// <summary>A page asked for by its number is looked for among those left, and no exception ends the run.</summary>
+    [Theory]
+    [InlineData("LOST: Invalid pages '2': The selection names page 2", "stamp", "FILE", "--pdf", "LOST:2")]
+    [InlineData("Invalid pages '2': The selection names page 2", "pages", "LOST", "remove", "2")]
+    [InlineData("Invalid pages '2': The selection names page 2", "pages", "LOST", "select", "2")]
+    [InlineData("LOST: Invalid pages '2': The selection names page 2", "pages", "FILE", "insert", "2", "--from", "LOST", "--to", "1")]
+    [InlineData("Invalid page '2': a page number from 1 to 1.", "attachments", "LOST", "add", "FILE", "--page", "2")]
+    public void A_page_lost_as_it_is_read_is_named_in_no_document(string error, string verb, params string[] arguments)
+    {
+        using var directory = new TempDirectory();
+        var lost = ToolRun.WriteFile(directory, ImposedDocument.FirstLostOnceRebuilt());
+        var file = Path.Combine(directory.Path, "file.pdf");
+        File.WriteAllBytes(file, ThreePages());
+        var output = Path.Combine(directory.Path, "out");
+
+        var run = ToolRun.Of([verb, .. arguments.Select(Named), "-o", output]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage, run.Error);
+        run.Error.Should().StartWith($"adpdf: {Named(error)}");
+        File.Exists(output).Should().BeFalse();
+
+        string Named(string text) => text.Replace("LOST", lost, StringComparison.Ordinal).Replace("FILE", file, StringComparison.Ordinal);
+    }
+
     /// <summary>A document of three pages of 200 points a side.</summary>
     internal static byte[] ThreePages() => new TestPdfBuilder()
         .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
