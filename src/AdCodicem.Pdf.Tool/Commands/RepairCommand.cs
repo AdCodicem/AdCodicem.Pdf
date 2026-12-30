@@ -1,5 +1,6 @@
 using System.Text.Json;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Repair;
 using AdCodicem.Pdf.Validation;
 
@@ -53,7 +54,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         {
             var repairer = new PdfRepairer(options);
             var plan = repairer.Analyze(document, cancellationToken: cancellationToken);
-            report = Apply(repairer, plan, input, file, cancellationToken);
+            report = Apply(repairer, plan, document, input, file, cancellationToken);
         }
 
         file.Commit();
@@ -88,13 +89,17 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         return false;
     }
 
-    private static PdfRepairReport Apply(PdfRepairer repairer, PdfRepairPlan plan, string input, OutputFile file, CancellationToken cancellationToken)
+    private static PdfRepairReport Apply(PdfRepairer repairer, PdfRepairPlan plan, IPdfDocument document, string input, OutputFile file, CancellationToken cancellationToken)
     {
         try
         {
             return file.Write(
                 path => repairer.Apply(plan, path, cancellationToken: cancellationToken),
                 stream => repairer.Apply(plan, stream, cancellationToken: cancellationToken));
+        }
+        catch (PdfSignatureInvalidationException exception) when (repairer.Options.Mode == PdfRepairMode.Rebuild)
+        {
+            throw SignatureRefusals.OfRebuild(exception, document);
         }
         catch (PdfEncryptedException exception)
         {

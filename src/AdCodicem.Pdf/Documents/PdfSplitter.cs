@@ -131,7 +131,7 @@ public sealed class PdfSplitter : IPdfSplitter
 
             try
             {
-                (signatures, version) = PageAssemblyWriter.Inspect(source, pages, reads, p, found.Count > 1, settings, monitor, form, needed);
+                (signatures, version) = PageAssemblyWriter.Inspect(source, pages, reads, PagesTaken.OfTheDocument, settings, monitor, form, needed);
                 Collect(source, links, p, found[p], monitor);
             }
             finally

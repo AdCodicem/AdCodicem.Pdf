@@ -481,7 +481,7 @@ public class PdfSplitterTests
             new() { SaveOptions = new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures } },
         ];
 
-        FluentActions.Invoking(() => new PdfSplitter().Analyze(document)).Should().Throw<PdfSignatureInvalidationException>();
+        FluentActions.Invoking(() => new PdfSplitter().Analyze(document)).Should().Throw<PdfSignatureInvalidationException>().WithMessage("The pages of the document are certified*");
 
         foreach (var options in insisting)
         {

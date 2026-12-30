@@ -322,7 +322,7 @@ internal sealed class UnpackAnalysis : IDisposable
 
     /// <summary>Finds the signatures of a portfolio's document, refused where <paramref name="settings"/> refuse them.</summary>
     private PartSignatures Signatures(PdfDocument document, AssemblySettings settings) =>
-        PageAssemblyWriter.Inspect(document, [.. Enumerable.Range(0, document.Pages.Count)], new PartSignatures.Reads(), 0, several: false, settings, _monitor).Signatures;
+        PageAssemblyWriter.Inspect(document, [.. Enumerable.Range(0, document.Pages.Count)], new PartSignatures.Reads(), PagesTaken.OfTheDocument, settings, _monitor).Signatures;
 
     /// <summary>Makes a portfolio's own pages a part, one its tree lists again kept once; false for one that has none, and for a nested one whose pages cannot be, which is reported.</summary>
     private bool Cover(Frame frame)

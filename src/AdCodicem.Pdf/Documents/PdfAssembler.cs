@@ -202,7 +202,7 @@ public sealed class PdfAssembler : IPdfAssembler
             // parts has its form searched once, and what the search of its pages reads shared by its parts; the plan
             // keeps the signatures found, not what was read.
             var (form, reads) = !owned && _searches.TryGetValue(document, out var search) ? search : (null, new PartSignatures.Reads());
-            var (signatures, version) = PageAssemblyWriter.Inspect(document, pages, reads, p, _several, _signing, _monitor, form);
+            var (signatures, version) = PageAssemblyWriter.Inspect(document, pages, reads, PagesTaken.OfPart(p, _several), _signing, _monitor, form);
 
             if (!owned)
             {

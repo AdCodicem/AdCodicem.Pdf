@@ -350,7 +350,7 @@ public class ToolCommandTests
 
         refused.ExitCode.Should().Be(ToolExitCode.Refused);
         refused.Output.Should().BeEmpty();
-        refused.Error.Should().StartWith("adpdf: refused: ").And.EndWith("Pass --allow-invalidating-signatures to write it anyway.\n");
+        refused.Error.Should().StartWith("adpdf: refused: ").And.EndWith("Pass --mode conservative to keep what is signed, or --allow-invalidating-signatures to write it anyway.\n");
         File.Exists(output).Should().BeFalse();
 
         ToolRun.Of("repair", Signed, "-o", output, "--mode", "rebuild", "--allow-invalidating-signatures").ExitCode.Should().Be(ToolExitCode.Success);
