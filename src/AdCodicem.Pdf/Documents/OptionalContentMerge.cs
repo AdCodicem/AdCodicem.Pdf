@@ -18,7 +18,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <b>The default configuration.</b> In <c>/D</c>, <c>/ON</c>, <c>/OFF</c> and <c>/Locked</c> are unioned; a part whose
 /// configuration starts its groups off (<c>/BaseState /OFF</c>) gives <c>/OFF</c> every group it lists but does not turn
 /// on, since the output's starts them on. <c>/Order</c> keeps each part's tree: under the part's title where it has one and
-/// the output has several parts, its items at the top level otherwise. <c>/RBGroups</c> are concatenated; <c>/AS</c> is
+/// the output has several parts, its items at the top level otherwise; where none orders a layer, it is empty
+/// where that of the first part with layers is, since a viewer may list every layer where there is none. <c>/RBGroups</c> are concatenated; <c>/AS</c> is
 /// merged by event and category, the groups of one usage application unioned, but for those that are objects or name one, which stay as they are; <c>/Intent</c> is the union of the parts'.
 /// <c>/Name</c>, <c>/Creator</c> and <c>/ListMode</c> are the base's.
 /// </para>
@@ -88,6 +89,7 @@ internal sealed class OptionalContentMerge : CatalogMerge
     private bool _baseLayered;
     private bool _sharedName;
     private bool _unordered;
+    private bool _emptyOrder;
     private int _grouped;
     private int _groupedPart;
 
@@ -131,6 +133,7 @@ internal sealed class OptionalContentMerge : CatalogMerge
         if (properties.GetDictionary(D) is { } configuration)
         {
             _unordered |= grouped && configuration.GetArray(Order) is not { Count: > 0 };
+            _emptyOrder |= grouped && _grouped == 1 && configuration.GetArray(Order) is { Count: 0 };
 
             if (part.Source.IsBase && configuration.GetText(Name) is { } name)
             {
@@ -224,7 +227,12 @@ internal sealed class OptionalContentMerge : CatalogMerge
         Set(configuration, On, _on.ToArray());
         Set(configuration, Off, _off.ToArray());
         Set(configuration, Locked, _locked.ToArray());
-        Set(configuration, Order, _order);
+
+        if (_order.Count > 0 || _emptyOrder)
+        {
+            configuration.Set(Order, _order);
+        }
+
         Set(configuration, RBGroups, _radioButtons);
 
         if (_usage.Count > 0)

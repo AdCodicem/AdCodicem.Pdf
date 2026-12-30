@@ -117,6 +117,27 @@ public sealed class LayerRemovalTests
         own.Catalog.GetDictionary(Properties).GetDictionary(PdfName.Get("D")).GetArray(PdfName.Get("OFF"))!.Should().HaveCount(2);
     }
 
+    /// <summary>An invoice PDFMaker wrote keeps its layer out of a viewer's list with an empty order: a letterhead's layers, ordered or not, come and leave without a change to that.</summary>
+    [Theory]
+    [InlineData("vendor/opf-format-corpus/pdfmaker707-word-law-library-iraq-legal-history.pdf", 0)]
+    [InlineData("vendor/pdf-association/handwritten-utf16le-strings.pdf", 2)]
+    public void The_empty_order_of_an_invoice_stays(string letterhead, int ordered)
+    {
+        using var document = Open(File.ReadAllBytes(Corpus.PathOf("vendor/uk-ogl/pdfmaker21-ozev-sample-invoice.pdf")));
+        using var source = Open(File.ReadAllBytes(Corpus.PathOf(letterhead)));
+        Stamper.Stamp(document, Drawing(source, First));
+        using var stamped = Reopened(document, PdfSaveMode.Incremental);
+        Orders(stamped).Should().Be(ordered);
+
+        Stamper.Remove(stamped, First);
+
+        using var plain = Reopened(stamped, PdfSaveMode.Incremental);
+        plain.Catalog.GetDictionary(Properties).GetArray(PdfName.Get("OCGs"))!.Should().ContainSingle();
+        Orders(plain).Should().Be(0);
+
+        static int? Orders(PdfDocument read) => read.Catalog.GetDictionary(Properties).GetDictionary(PdfName.Get("D")).GetArray(PdfName.Get("Order"))?.Count;
+    }
+
     /// <summary>Radio button groups and usage applications that are objects come with a letterhead, and leave with it; the document's own stay the objects they are.</summary>
     [Fact]
     public void Radio_button_groups_and_usage_that_are_objects_come_and_leave_with_a_letterhead()
