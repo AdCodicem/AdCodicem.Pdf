@@ -4,51 +4,83 @@ using BenchmarkDotNet.Attributes;
 
 namespace AdCodicem.Pdf.Benchmarks;
 
-/// <summary>What a barcode costs to encode, and to draw on a page.</summary>
-/// <remarks>Encoding allocates the code alone. Drawing is measured with the document it lies in, an empty one being the first of the drawings.</remarks>
-// Each symbology's slice adds its own codes.
+/// <summary>What encoding a code and drawing it cost: the code's own objects to encode it, and nothing for a bar to draw it.</summary>
+// Each symbology's slice adds its own here.
 [MemoryDiagnoser]
 public class BarcodeBenchmarks
 {
+    private static readonly LinearBarcodeStyle Bars = LinearBarcodeStyle.CreateBuilder().HideText().Build();
+
     private readonly string _number = "ABC-000123";
+    private readonly string _article = "4006381333931";
+    private readonly string _digits = new('7', 250);
     private readonly string _address = "https://example.com/i/2026-118";
-    private readonly string _largest = new('e', 2953);
+    private readonly string _bytes = new('e', 2953);
+    private readonly Code128 _short = Code128.Create("ABC-000123");
+    private readonly Code128 _long = Code128.Create(new string('7', 250));
+    private readonly Ean13 _product = Ean13.Create("4006381333931");
+    private readonly QrCode _link = QrCode.Create("https://example.com/i/2026-118");
+    private readonly QrCode _largest = QrCode.Create(new string('e', 2953), options => options.CorrectLow());
     private readonly PdfGenerator _generator = new();
-    private QrCode _link = null!;
-    private QrCode _large = null!;
 
-    /// <summary>Encodes what is drawn.</summary>
-    [GlobalSetup]
-    public void Setup() => (_link, _large) = (EncodeQrCode(), EncodeLargestQrCode());
-
-    /// <summary>Encodes a Bates number.</summary>
+    /// <summary>Encodes a Bates number, which changes sets once.</summary>
     [Benchmark]
     public Code128 EncodeCode128() => Code128.Create(_number);
 
-    /// <summary>Encodes a link: version 3.</summary>
+    /// <summary>Encodes the longest text a Code 128 holds.</summary>
+    [Benchmark]
+    public Code128 EncodeLongestCode128() => Code128.Create(_digits);
+
+    /// <summary>Encodes an EAN-13 whose check digit is given.</summary>
+    [Benchmark]
+    public Ean13 EncodeEan13() => Ean13.Create(_article);
+
+    /// <summary>Encodes a link in a QR Code: version 3.</summary>
     [Benchmark]
     public QrCode EncodeQrCode() => QrCode.Create(_address);
 
-    /// <summary>Encodes as many bytes as a code holds: version 40.</summary>
+    /// <summary>Encodes as many bytes as a QR Code holds: version 40.</summary>
     [Benchmark]
-    public QrCode EncodeLargestQrCode() => QrCode.Create(_largest, options => options.CorrectLow());
+    public QrCode EncodeLargestQrCode() => QrCode.Create(_bytes, options => options.CorrectLow());
 
-    /// <summary>Writes a page with nothing on it.</summary>
+    /// <summary>Begins a document of a page and finishes it: what those below have beside their codes.</summary>
+    [Benchmark(Baseline = true)]
+    public long EmptyPage() => Draw(static (_, _) => { });
+
+    /// <summary>Draws a hundred codes of 34 bars on a page.</summary>
     [Benchmark]
-    public void DrawNothing() => Draw(_ => { });
+    public long DrawHundredShort() => Draw((page, place) => page.DrawBarcode(_short, 10, place * 8, 200, 7, Bars));
 
-    /// <summary>Writes a page with a link.</summary>
+    /// <summary>Draws a hundred codes of 385 bars on a page.</summary>
     [Benchmark]
-    public void DrawQrCode() => Draw(page => page.DrawBarcode(_link, 40, 40, 80));
+    public long DrawHundredLong() => Draw((page, place) => page.DrawBarcode(_long, 10, place * 8, 500, 7, Bars));
 
-    /// <summary>Writes a page with the largest code.</summary>
+    /// <summary>Draws a hundred EAN-13 on a page, their bars alone.</summary>
     [Benchmark]
-    public void DrawLargestQrCode() => Draw(page => page.DrawBarcode(_large, 40, 40, 400));
+    public long DrawHundredEan13() => Draw((page, place) => page.DrawBarcode(_product, 10, place * 8, 106, 60, Bars));
 
-    private void Draw(Action<IPdfPageWriter> draw)
+    /// <summary>Draws a hundred EAN-13 on a page, their digits under their bars: the text and its font beside the bars.</summary>
+    [Benchmark]
+    public long DrawHundredEan13WithDigits() => Draw((page, place) => page.DrawBarcode(_product, 10, place * 8, 106, 60));
+
+    /// <summary>Draws a hundred QR Codes of a link on a page.</summary>
+    [Benchmark]
+    public long DrawHundredQrCode() => Draw((page, place) => page.DrawBarcode(_link, 10, place * 7, 80));
+
+    /// <summary>Draws the largest QR Code a hundred times on a page.</summary>
+    [Benchmark]
+    public long DrawHundredLargestQrCode() => Draw((page, place) => page.DrawBarcode(_largest, 10, place * 4, 400));
+
+    private long Draw(Action<IPdfPageWriter, int> draw)
     {
         using var document = _generator.Begin(Stream.Null);
-        draw(document.AddPage(PdfPageSize.A4));
-        document.Finish();
+        var page = document.AddPage(PdfPageSize.A4);
+
+        for (var place = 0; place < 100; place++)
+        {
+            draw(page, place);
+        }
+
+        return document.Finish().Entries.Count;
     }
 }

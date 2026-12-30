@@ -48,8 +48,19 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
         switch (payload.Symbology)
         {
             case "code128":
-                var linear = Code128.Create(payload.Content!);
-                document.AddPage(new PdfPageSize(linear.WidthAt(Module) + 20, 80)).DrawBarcode(linear, 10.1, 10.1, linear.WidthAt(Module), 60);
+                DrawLinear(document, Code128.Create(payload.Content!));
+                break;
+            case "ean13":
+                DrawLinear(document, Ean13.Create(payload.Content!));
+                break;
+            case "ean8":
+                DrawLinear(document, Ean8.Create(payload.Content!));
+                break;
+            case "upca":
+                DrawLinear(document, UpcA.Create(payload.Content!));
+                break;
+            case "upce":
+                DrawLinear(document, UpcE.Create(payload.Content!));
                 break;
             case "pdf417":
                 DrawMatrix(document, payload, StackedRows(payload));
@@ -60,6 +71,12 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
             default:
                 throw new InvalidOperationException($"No code is made of {payload.Symbology}.");
         }
+    }
+
+    private static void DrawLinear(IPdfDocumentWriter document, LinearBarcode code)
+    {
+        var width = code.WidthAt(Module);
+        document.AddPage(new PdfPageSize(width + 20, 80)).DrawBarcode(code, 10.1, 10.1, width, 60);
     }
 
     private static void DrawMatrix(IPdfDocumentWriter document, BarcodePayload payload, MatrixBarcode code)
@@ -101,8 +118,8 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
             yield return $"{place}: zxing-cpp reads {string.Join(", ", reading.Zxing)}, not {expected}";
         }
 
-        // zbar reads no PDF417.
-        if (payload.Symbology != "pdf417" && reading.Zbar != expected.Bytes)
+        // zbar reads no PDF417, and a UPC-E of number system 0 alone.
+        if (reading.Zbar != (payload.Symbology == "pdf417" || payload.Id == "upce-system-1" ? null : expected.Bytes))
         {
             yield return $"{place}: zbar reads {reading.Zbar ?? "nothing"}";
         }
@@ -112,22 +129,25 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
     private static BarcodeFound Expected(BarcodePayload payload)
     {
         var bytes = Convert.ToHexStringLower(payload.Bytes);
-
-        if (payload.Symbology == "code128")
+        return payload.Symbology switch
         {
-            return new("Code 128", "]C0", bytes, string.Empty, string.Empty, string.Empty);
-        }
+            "code128" => Linear("Code 128", "]C0"),
+            // The bars of a UPC-A are those of the EAN-13 with a 0 before it.
+            "ean13" or "upca" => Linear("EAN-13", "]E0"),
+            "ean8" => Linear("EAN-8", "]E4"),
+            "upce" => Linear("UPC-E", "]E0"),
+            "pdf417" => Stacked(StackedRows(payload)),
+            _ => Square(Qr(payload)),
+        };
 
-        if (payload.Symbology == "pdf417")
-        {
-            // It says how many of the codewords correct, in whole percents.
-            var stacked = StackedRows(payload);
-            var percent = 100 * (2 << stacked.CorrectionLevel) / (stacked.Rows * stacked.Columns);
-            return new("PDF417", "]L2", bytes, string.Create(CultureInfo.InvariantCulture, $"{percent}%"), string.Empty, string.Empty);
-        }
+        BarcodeFound Linear(string symbology, string identifier) => new(symbology, identifier, bytes, string.Empty, string.Empty, string.Empty);
+
+        // It says how many of the codewords correct, in whole percents.
+        BarcodeFound Stacked(Pdf417 code) => new(
+            "PDF417", "]L2", bytes, string.Create(CultureInfo.InvariantCulture, $"{100 * (2 << code.CorrectionLevel) / (code.Rows * code.Columns)}%"), string.Empty, string.Empty);
 
         // Its Python package gives ]Q1 for a code with an ECI too, where ISO/IEC 18004 has ]Q2: QrCodeTests reads the ECI.
-        var code = Qr(payload);
-        return new("QR Code", "]Q1", bytes, code.Correction.ToString()[..1], code.Version.ToString(), code.Mask.ToString(CultureInfo.InvariantCulture));
+        BarcodeFound Square(QrCode code) => new(
+            "QR Code", "]Q1", bytes, code.Correction.ToString()[..1], code.Version.ToString(), code.Mask.ToString(CultureInfo.InvariantCulture));
     }
 }
