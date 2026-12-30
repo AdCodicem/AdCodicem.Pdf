@@ -63,7 +63,7 @@ public static class BarcodeCanvasExtensions
     /// <exception cref="ArgumentNullException"><paramref name="canvas"/> or <paramref name="code"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="x"/> or <paramref name="y"/> is no finite number a reader holds; or <paramref name="width"/> leaves under 0.001 point to
-    /// a module; or <paramref name="height"/> is under 0.001 point.
+    /// a module, or is not one the standard of an EAN or a UPC allows; or <paramref name="height"/> is under 0.001 point.
     /// </exception>
     /// <exception cref="ArgumentException">The text under the bars holds a character no font given has, and the canvas refuses it.</exception>
     /// <exception cref="IOException">The file of a registered font can no longer be read.</exception>
@@ -77,8 +77,10 @@ public static class BarcodeCanvasExtensions
         Measures.Coordinate(y, nameof(y));
         Measures.Coordinate(x + width, nameof(width));
         Measures.Coordinate(y + height, nameof(height));
-        LinearPainter.Draw(
-            canvas, code, x, y, Measures.Module(width, code.WidthInModules, nameof(width)), Measures.Size(height, nameof(height)), style ?? LinearBarcodeStyle.Default);
+        var module = code.Layout is null
+            ? Measures.Module(width, code.WidthInModules, nameof(width))
+            : Measures.RetailModule(width, code.WidthInModules, nameof(width));
+        LinearPainter.Draw(canvas, code, x, y, module, Measures.Size(height, nameof(height)), style ?? LinearBarcodeStyle.Default);
     }
 
     /// <summary>Draws a linear code as <see cref="DrawBarcode(IPdfCanvas, LinearBarcode, double, double, double, double, LinearBarcodeStyle?)"/> does.</summary>

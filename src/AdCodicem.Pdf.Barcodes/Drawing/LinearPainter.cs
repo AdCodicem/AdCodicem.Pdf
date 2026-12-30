@@ -19,6 +19,9 @@ internal static class LinearPainter
     /// <summary>What the text takes of the height, as a part of its size: up to the top of its capitals, and a gap under the bars.</summary>
     private const double TextRoom = 1.1;
 
+    /// <summary>How far the guards of a retail code go down between its digits, as a part of the text's size: five modules at its full size.</summary>
+    private const double GuardDrop = 0.5;
+
     /// <summary>Draws a code whose measures were checked.</summary>
     /// <param name="canvas">What it is drawn on.</param>
     /// <param name="code">The code.</param>
@@ -30,10 +33,11 @@ internal static class LinearPainter
     public static void Draw(IPdfCanvas canvas, LinearBarcode code, double x, double y, double module, double height, LinearBarcodeStyle style)
     {
         // Measured before anything is drawn: a font that can no longer be read leaves the canvas as it was.
-        var label = style.Text switch
+        ReadOnlySpan<Label> labels = style.Text switch
         {
-            BarcodeNoText => default(Label?),
-            BarcodeShownText shown => Fit(canvas.Fonts, Printed(code.Text), shown.Font, module, code.Pattern.Width * module, height, style.Color),
+            BarcodeNoText => [],
+            BarcodeShownText shown when code.Layout is { } layout => Fit(canvas.Fonts, code.Text, layout, shown.Font, module, height, style.Color),
+            BarcodeShownText shown => [Fit(canvas.Fonts, Printed(code.Text), code.LeftQuietZone, code.Pattern.Width, shown.Font, module, height, style.Color)],
         };
 
         if (style.Background.OnCanvas is { } background)
@@ -41,22 +45,32 @@ internal static class LinearPainter
             canvas.Content.Save().SetFillColor(background).Rectangle(x, y, code.WidthInModules * module, height).Fill().Restore();
         }
 
-        var foot = 0.0;
+        var size = 0.0;
 
-        if (label is { } printed)
+        foreach (var label in labels)
         {
-            foot = printed.Style.Size * TextRoom;
-            var middle = (code.LeftQuietZone + (code.Pattern.Width / 2.0)) * module;
-            canvas.DrawText(printed.Text, x + middle - (printed.Width / 2), y + (printed.Style.Size * Baseline), printed.Style);
+            size = double.Max(size, label.Style.Size);
+        }
+
+        foreach (var label in labels)
+        {
+            canvas.DrawText(label.Text, x + label.Left, y + (size * Baseline), label.Style);
         }
 
         // Modules across, points upward: no bar is wider than another of as many modules.
         canvas.Content.Save().Transform(module, 0, 0, 1, x, y).SetFillColor(style.Color);
-        Bars(canvas.Content, code, foot, height - foot, style.Narrowing);
+        Bars(canvas.Content, code, size * TextRoom, size * GuardDrop, height, style.Narrowing);
         canvas.Content.Fill().Restore();
     }
 
-    private static void Bars(PdfContentWriter content, LinearBarcode code, double foot, double height, double narrowing)
+    /// <summary>Adds the bars to the path.</summary>
+    /// <param name="content">Where they are added.</param>
+    /// <param name="code">The code.</param>
+    /// <param name="foot">Where they start.</param>
+    /// <param name="drop">How far under it the guards of a retail code do.</param>
+    /// <param name="top">Where they end.</param>
+    /// <param name="narrowing">What each loses, in modules.</param>
+    private static void Bars(PdfContentWriter content, LinearBarcode code, double foot, double drop, double top, double narrowing)
     {
         var place = code.LeftQuietZone;
         var elements = code.Pattern.Elements;
@@ -65,19 +79,49 @@ internal static class LinearPainter
         {
             if (index % 2 == 0)
             {
-                content.Rectangle(place + (narrowing / 2), foot, elements[index] - narrowing, height);
+                var start = code.Layout is { } layout && layout.IsGuard(index, elements.Length) ? foot - drop : foot;
+                content.Rectangle(place + (narrowing / 2), start, elements[index] - narrowing, top - start);
             }
 
             place += elements[index];
         }
     }
 
-    /// <summary>Gives a text the size it is drawn at, smaller where it would be wider than the bars.</summary>
-    private static Label Fit(IPdfFontRegistry fonts, string text, PdfTextFont font, double module, double room, double height, PdfColor color)
+    /// <summary>Gives a text the size it is drawn at, smaller where it would be wider than the bars, in their middle.</summary>
+    private static Label Fit(IPdfFontRegistry fonts, string text, int left, int modules, PdfTextFont font, double module, double height, PdfColor color)
     {
         var style = new PdfTextStyle { Font = font, Color = color, Size = double.Min(module * TextModules, height * TextShare) };
+        var room = modules * module;
         var width = fonts.Measure(text, style);
-        return width > room ? new(text, style with { Size = style.Size * room / width }, room) : new(text, style, width);
+        (style, width) = width > room ? (style with { Size = style.Size * room / width }, room) : (style, width);
+        return new(text, style, (left * module) + ((room - width) / 2));
+    }
+
+    /// <summary>Gives the digits of a retail code their places, and one size, which the group with the least room for its digits sets.</summary>
+    internal static Label[] Fit(IPdfFontRegistry fonts, string digits, DigitLayout layout, PdfTextFont font, double module, double height, PdfColor color)
+    {
+        var style = new PdfTextStyle { Font = font, Color = color, Size = double.Min(module * TextModules, height * TextShare) };
+        var shrink = 1.0;
+
+        foreach (var group in layout.Groups)
+        {
+            shrink = double.Min(shrink, Room(group) / Width(group));
+        }
+
+        var labels = new Label[layout.Groups.Length];
+
+        for (var index = 0; index < labels.Length; index++)
+        {
+            var group = layout.Groups[index];
+            var left = (group.Left * module) + ((Room(group) - (Width(group) * shrink)) * group.Side);
+            labels[index] = new(digits[group.Digits], style with { Size = style.Size * shrink * group.Scale }, left);
+        }
+
+        return labels;
+
+        double Room(DigitGroup group) => (group.Right - group.Left) * module;
+
+        double Width(DigitGroup group) => fonts.Measure(digits[group.Digits], style) * group.Scale;
     }
 
     /// <summary>Gives a text as it is printed, a control character as a space.</summary>
@@ -93,5 +137,8 @@ internal static class LinearPainter
             : text;
 
     /// <summary>What is printed under the bars.</summary>
-    private readonly record struct Label(string Text, PdfTextStyle Style, double Width);
+    /// <param name="Text">The characters.</param>
+    /// <param name="Style">How they are drawn.</param>
+    /// <param name="Left">Where they start, in points from the left edge of the quiet zone.</param>
+    internal readonly record struct Label(string Text, PdfTextStyle Style, double Left);
 }

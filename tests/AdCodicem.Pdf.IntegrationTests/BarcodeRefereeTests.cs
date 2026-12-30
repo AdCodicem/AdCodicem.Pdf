@@ -49,6 +49,10 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
         LinearBarcode code = payload.Symbology switch
         {
             "code128" => Code128.Create(payload.Text),
+            "ean13" => Ean13.Create(payload.Text),
+            "ean8" => Ean8.Create(payload.Text),
+            "upca" => UpcA.Create(payload.Text),
+            "upce" => UpcE.Create(payload.Text),
             _ => throw new InvalidOperationException($"No code is made of {payload.Symbology}."),
         };
         var width = code.WidthAt(Module);
@@ -58,14 +62,16 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
     private static IEnumerable<string> Faults(BarcodePayload payload, BarcodeReading reading)
     {
         var place = string.Create(CultureInfo.InvariantCulture, $"{payload.Id}, {reading.Rasterizer} at {reading.Resolution} dpi");
-        var bytes = Convert.ToHexStringLower(Encoding.UTF8.GetBytes(payload.Text));
+        var bytes = Convert.ToHexStringLower(Encoding.UTF8.GetBytes(payload.Reading ?? payload.Text));
+        var identifier = payload.Symbology switch { "code128" => "]C0", "ean8" => "]E4", _ => "]E0" };
 
-        if (reading.Zxing is not [{ Identifier: "]C0" } found] || found.Bytes != bytes)
+        if (reading.Zxing is not [var found] || found.Identifier != identifier || found.Bytes != bytes)
         {
             yield return $"{place}: zxing-cpp reads {string.Join(", ", reading.Zxing)}";
         }
 
-        if (reading.Zbar != bytes)
+        // zbar reads a UPC-E of number system 0 alone.
+        if (reading.Zbar != (payload.Id == "upce-system-1" ? null : bytes))
         {
             yield return $"{place}: zbar reads {reading.Zbar ?? "nothing"}";
         }

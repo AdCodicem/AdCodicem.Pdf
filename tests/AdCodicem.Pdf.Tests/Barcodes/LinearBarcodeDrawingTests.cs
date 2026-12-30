@@ -99,8 +99,13 @@ public class LinearBarcodeDrawingTests
             CultureInfo.CurrentCulture = before;
         }
 
-        static byte[] Draw() => GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4)
-            .DrawBarcode(Code128.Create("ABC-000123"), 40.5, 60.25, 133.3, 40.7, style => style.OnBackground(PdfColor.White).NarrowBars(0.15))).File;
+        static byte[] Draw() => GeneratedText.Generate(document =>
+        {
+            var page = document.AddPage(PdfPageSize.A4);
+            page.DrawBarcode(Code128.Create("ABC-000123"), 40.5, 60.25, 133.3, 40.7, style => style.OnBackground(PdfColor.White).NarrowBars(0.15));
+            page.DrawBarcode(Ean13.Create("4006381333931"), 40.5, 160.25, 106.3, 60.7);
+            page.DrawBarcode(UpcA.Create("036000291452"), 40.5, 260.25, 106.3, 60.7);
+        }).File;
     }
 
     [Fact]

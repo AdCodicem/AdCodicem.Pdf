@@ -9,6 +9,12 @@ internal static class Measures
     /// </summary>
     public const double Smallest = 0.001;
 
+    /// <summary>The module of a retail code at its nominal size, 0.33 mm, in points.</summary>
+    private const double RetailNominal = 0.33 / 25.4 * 72;
+
+    /// <summary>What a width may miss its bounds by, as a part of the nominal size: what rounding it to a hundredth of a point does.</summary>
+    private const double RetailTolerance = 0.005;
+
     /// <summary>Gives a coordinate, refusing one no reader holds: the numbers of a PDF file go as far as a single's (ISO 32000-1, Annex C).</summary>
     public static double Coordinate(double value, string name) =>
         double.Abs(value) <= float.MaxValue ? value : throw new ArgumentOutOfRangeException(name, value, "The value is no finite number a reader holds.");
@@ -25,6 +31,13 @@ internal static class Measures
             ? module
             : throw new ArgumentOutOfRangeException(
                 name, width, FormattableString.Invariant($"A code of {modules} modules is {modules * Smallest} points wide or more, and its width a number a reader holds."));
+
+    /// <summary>Gives the size of a module of a retail code of a width, refusing one its standard does not allow.</summary>
+    public static double RetailModule(double width, int modules, string name) =>
+        width / modules is >= RetailNominal * (0.8 - RetailTolerance) and <= RetailNominal * (2 + RetailTolerance) and var module
+            ? module
+            : throw new ArgumentOutOfRangeException(name, width, FormattableString.Invariant(
+                $"This code is from {modules * RetailNominal * 0.8:0.##} to {modules * RetailNominal * 2:0.##} points wide, 80 % to 200 % of its nominal size."));
 
     /// <summary>Gives the part of a module bars are narrowed by, refusing more than half of one.</summary>
     public static double Narrowing(double value, string name) =>

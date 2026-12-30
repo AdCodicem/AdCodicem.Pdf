@@ -62,8 +62,24 @@ namespace AdCodicem.Pdf.Barcodes
         public const int MaximumSymbolCharacters = 128;
         public static AdCodicem.Pdf.Barcodes.Code128 Create(string text) { }
     }
+    public sealed record Ean13 : AdCodicem.Pdf.Barcodes.LinearBarcode, System.IEquatable<AdCodicem.Pdf.Barcodes.Ean13>
+    {
+        public static AdCodicem.Pdf.Barcodes.Ean13 Complete(string digits) { }
+        public static AdCodicem.Pdf.Barcodes.Ean13 Create(string digits) { }
+        public static bool TryCreate(string digits, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out AdCodicem.Pdf.Barcodes.Ean13? code) { }
+    }
+    public sealed record Ean8 : AdCodicem.Pdf.Barcodes.LinearBarcode, System.IEquatable<AdCodicem.Pdf.Barcodes.Ean8>
+    {
+        public static AdCodicem.Pdf.Barcodes.Ean8 Complete(string digits) { }
+        public static AdCodicem.Pdf.Barcodes.Ean8 Create(string digits) { }
+        public static bool TryCreate(string digits, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out AdCodicem.Pdf.Barcodes.Ean8? code) { }
+    }
     [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
-            typeof(AdCodicem.Pdf.Barcodes.Code128)})]
+            typeof(AdCodicem.Pdf.Barcodes.Code128),
+            typeof(AdCodicem.Pdf.Barcodes.Ean13),
+            typeof(AdCodicem.Pdf.Barcodes.Ean8),
+            typeof(AdCodicem.Pdf.Barcodes.UpcA),
+            typeof(AdCodicem.Pdf.Barcodes.UpcE)})]
     public abstract record LinearBarcode : AdCodicem.Pdf.Barcodes.Barcode, System.IEquatable<AdCodicem.Pdf.Barcodes.LinearBarcode>
     {
         public string Text { get; }
@@ -114,6 +130,18 @@ namespace AdCodicem.Pdf.Barcodes
         public AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder NarrowBars(double fraction) { }
         public AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder OnBackground(AdCodicem.Pdf.Documents.PdfColor color) { }
         public AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder WithoutBackground() { }
+    }
+    public sealed record UpcA : AdCodicem.Pdf.Barcodes.LinearBarcode, System.IEquatable<AdCodicem.Pdf.Barcodes.UpcA>
+    {
+        public static AdCodicem.Pdf.Barcodes.UpcA Complete(string digits) { }
+        public static AdCodicem.Pdf.Barcodes.UpcA Create(string digits) { }
+        public static bool TryCreate(string digits, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out AdCodicem.Pdf.Barcodes.UpcA? code) { }
+    }
+    public sealed record UpcE : AdCodicem.Pdf.Barcodes.LinearBarcode, System.IEquatable<AdCodicem.Pdf.Barcodes.UpcE>
+    {
+        public static AdCodicem.Pdf.Barcodes.UpcE Complete(string digits) { }
+        public static AdCodicem.Pdf.Barcodes.UpcE Create(string digits) { }
+        public static bool TryCreate(string digits, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out AdCodicem.Pdf.Barcodes.UpcE? code) { }
     }
 }
 // The public methods, and the constructors of unions, the compiler generates, which the lines above leave out:
@@ -177,6 +205,20 @@ namespace AdCodicem.Pdf.Barcodes
 // AdCodicem.Pdf.Barcodes.Code128.ToString() : System.String
 // AdCodicem.Pdf.Barcodes.Code128.op_Equality(AdCodicem.Pdf.Barcodes.Code128 left, AdCodicem.Pdf.Barcodes.Code128 right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.Code128.op_Inequality(AdCodicem.Pdf.Barcodes.Code128 left, AdCodicem.Pdf.Barcodes.Code128 right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Ean13.Equals(AdCodicem.Pdf.Barcodes.Ean13 other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Ean13.Equals(AdCodicem.Pdf.Barcodes.LinearBarcode other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Ean13.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Ean13.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.Ean13.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.Ean13.op_Equality(AdCodicem.Pdf.Barcodes.Ean13 left, AdCodicem.Pdf.Barcodes.Ean13 right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Ean13.op_Inequality(AdCodicem.Pdf.Barcodes.Ean13 left, AdCodicem.Pdf.Barcodes.Ean13 right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Ean8.Equals(AdCodicem.Pdf.Barcodes.Ean8 other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Ean8.Equals(AdCodicem.Pdf.Barcodes.LinearBarcode other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Ean8.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Ean8.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.Ean8.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.Ean8.op_Equality(AdCodicem.Pdf.Barcodes.Ean8 left, AdCodicem.Pdf.Barcodes.Ean8 right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Ean8.op_Inequality(AdCodicem.Pdf.Barcodes.Ean8 left, AdCodicem.Pdf.Barcodes.Ean8 right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.LinearBarcode.Equals(AdCodicem.Pdf.Barcodes.Barcode other) : System.Boolean
 // AdCodicem.Pdf.Barcodes.LinearBarcode.Equals(AdCodicem.Pdf.Barcodes.LinearBarcode other) : System.Boolean
 // AdCodicem.Pdf.Barcodes.LinearBarcode.Equals(System.Object obj) : System.Boolean
@@ -203,3 +245,17 @@ namespace AdCodicem.Pdf.Barcodes
 // AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle.ToString() : System.String
 // AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle.op_Equality(AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle left, AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle.op_Inequality(AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle left, AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.UpcA.Equals(AdCodicem.Pdf.Barcodes.LinearBarcode other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.UpcA.Equals(AdCodicem.Pdf.Barcodes.UpcA other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.UpcA.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.UpcA.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.UpcA.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.UpcA.op_Equality(AdCodicem.Pdf.Barcodes.UpcA left, AdCodicem.Pdf.Barcodes.UpcA right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.UpcA.op_Inequality(AdCodicem.Pdf.Barcodes.UpcA left, AdCodicem.Pdf.Barcodes.UpcA right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.UpcE.Equals(AdCodicem.Pdf.Barcodes.LinearBarcode other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.UpcE.Equals(AdCodicem.Pdf.Barcodes.UpcE other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.UpcE.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.UpcE.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.UpcE.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.UpcE.op_Equality(AdCodicem.Pdf.Barcodes.UpcE left, AdCodicem.Pdf.Barcodes.UpcE right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.UpcE.op_Inequality(AdCodicem.Pdf.Barcodes.UpcE left, AdCodicem.Pdf.Barcodes.UpcE right) : System.Boolean

@@ -7,7 +7,7 @@
     <IsTrimmable>true</IsTrimmable>
     <PackageId>AdCodicem.Pdf.Barcodes</PackageId>
     <Description>Barcodes drawn as vectors on the pages, the forms and the stamps of AdCodicem.Pdf: the same content gives the same bytes, with no image and no native library. Depends on AdCodicem.Pdf.Abstractions alone. Previews carry no compatibility guarantee.</Description>
-    <PackageTags>pdf;barcode;code128;vector;aot;trimming</PackageTags>
+    <PackageTags>pdf;barcode;code128;ean13;upc;vector;aot;trimming</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
