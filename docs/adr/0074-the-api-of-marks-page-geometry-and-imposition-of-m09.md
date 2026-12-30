@@ -143,7 +143,7 @@ is filled in, `Across` or `Down`.
 
 | Type | Over | Rule | Named values |
 |---|---|---|---|
-| `PdfMarkId` | `string` | Not blank, no control character | `Stamp`, `HeaderFooter`, `Exhibit`, `Bates` |
+| `PdfMarkId` | `string` | Not blank, no control character, no surrogate alone | `Stamp`, `HeaderFooter`, `Exhibit`, `Bates` |
 | `PdfBatesNumber` | `long` | 1 or more | `First` |
 | `PdfOpacity` | `double` | 0 to 1 | `Opaque` |
 | `PdfMarkAngle` | `double` | Degrees, counterclockwise, brought into 0 to 360 | `None` |
@@ -167,7 +167,7 @@ The names of the builders:
 | Stamp, header and footer, Bates | `OnEveryPage` / `OnPages` |
 | Stamp | `Line`, `Rule`, `Image`, `Page`, `Drawing`, `Unframed` / `Framed(f => …)`, `Turned`, and `PdfStamp.Watermark(text)` |
 | Frame | `Squared` / `Rounded`, `SingleLined` / `DoubleLined`, `Colored`, `Unfilled` / `Filled`, `Padded` |
-| Header and footer | `Header(h => …)`, `Footer(f => …)`, each with `Left`, `Center`, `Right`; `KeepMargins`, `IncludeFirstPage` / `SkipFirstPage` |
+| Header and footer | `Header(h => …)`, `Footer(f => …)`, each with `Left` / `WithoutLeft`, `Center` / `WithoutCenter`, `Right` / `WithoutRight`; `KeepMargins`, `IncludeFirstPage` / `SkipFirstPage` |
 | Exhibit | `Line`, `LeavePagesUnnumbered` / `NumberPages`, `OnFirstPage` / `OnEveryPage` of the piece, `WithoutSeparators` / `InsertSeparators`, `Unframed` / `Framed(f => …)`, and `PdfExhibitStamp.French(firm)` or `French(firm, date)` |
 | Bates | `Prefixed`, `Suffixed`, `PaddedTo`, `KeepPageLabels` / `MirrorInPageLabels`, `WidenOnOverflow` / `RefuseOverflow` |
 | Text of any mark | `StyledAs(style)` or `StyledAs(s => …)`; `Line(text, style)` for one line |
@@ -206,7 +206,7 @@ What exhibit stamps added, settled by the maintainer on 2026-12-29:
 | `PdfExhibitStamp` | `Lines`, `Style`, `Frame`, `Place`, `Extent`; `PageNumbers`, the text `NumberPages` takes, and `Separators`, the text `InsertSeparators` takes, null for none | 24 points from the top right, no page number, no separator |
 | `PdfExhibitExtent` | `FirstPage`, `EveryPage` | `FirstPage` |
 | `PdfPiece` | `Number`, `Pages`, a selection, `Title`, null for none | Every page, no title |
-| `PdfStampedPiece` | `Piece`, `Pages`, where they now are, `Separator`, null for none | |
+| `PdfStampedPiece` | `Piece`, `Pages`, where they now are, `Separator`, null for none; a public constructor, for what stands in for `IPdfStamper` in a test | |
 
 The page number is the stamp's last line where the stamp is, and that line alone, at the same place, on the piece's other pages.
 `InsertSeparators()` says the number alone, and the piece's title is under it where it has one. A separator bears no stamp, and `{piece-pages}` does not count

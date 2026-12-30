@@ -8,10 +8,21 @@ namespace AdCodicem.Pdf.Tests;
 public sealed class PdfMarkIdContract : ValueObjectContract<PdfMarkId, string>
 {
     /// <inheritdoc/>
-    protected override IEnumerable<string> AcceptedValues => ["stamp", " Draft ", "Pièce n° 2", "é", "}"];
+    protected override IEnumerable<string> AcceptedValues => ["stamp", " Draft ", "Pièce n° 2", "é", "}", "\ud83d\ude00"];
 
     /// <inheritdoc/>
     protected override IEnumerable<string> RejectedValues => ["", "  ", "a\nb", "a\0", "a\u0085b"];
+
+    /// <summary>The kit writes what it rejects in JSON, which has no lone surrogate to give back; nor has an attribute's text.</summary>
+    [Fact]
+    public void A_lone_surrogate_is_in_no_identifier()
+    {
+        foreach (var value in (string[])["\ud800", "a\udc00", "\ude00\ud83d"])
+        {
+            PdfMarkId.TryCreate(value, out _, out var validation).Should().BeFalse();
+            validation.ErrorMessage.Should().Be("A mark's identifier holds no lone surrogate, which UTF-16 does not encode.");
+        }
+    }
 }
 
 /// <summary>What a Bates number owes as a value object.</summary>

@@ -1916,6 +1916,9 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfHeaderFooterSlotsBuilder Center(string text) { }
         public AdCodicem.Pdf.Documents.PdfHeaderFooterSlotsBuilder Left(string text) { }
         public AdCodicem.Pdf.Documents.PdfHeaderFooterSlotsBuilder Right(string text) { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterSlotsBuilder WithoutCenter() { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterSlotsBuilder WithoutLeft() { }
+        public AdCodicem.Pdf.Documents.PdfHeaderFooterSlotsBuilder WithoutRight() { }
     }
     public sealed record PdfHighStampSize : AdCodicem.Pdf.Documents.PdfStampSize, System.IEquatable<AdCodicem.Pdf.Documents.PdfHighStampSize>
     {
@@ -4052,6 +4055,7 @@ namespace AdCodicem.Pdf.Documents
     }
     public sealed record PdfStampedPiece : System.IEquatable<AdCodicem.Pdf.Documents.PdfStampedPiece>
     {
+        public PdfStampedPiece(AdCodicem.Pdf.Documents.PdfPiece piece, System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfPageIndex> pages, AdCodicem.Pdf.Documents.PdfPageIndex? separator = default) { }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfPageIndex> Pages { get; }
         public AdCodicem.Pdf.Documents.PdfPiece Piece { get; }
         public AdCodicem.Pdf.Documents.PdfPageIndex? Separator { get; }
