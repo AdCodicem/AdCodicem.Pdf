@@ -57,10 +57,178 @@ namespace AdCodicem.Pdf.Barcodes
     {
         protected BarcodeText() { }
     }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A Business Identifier Code (ISO 9362), of 8 or 11 characters.", ExplicitConversionFromValue=true, MaxLength=11, MinLength=8, Unicode=false)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Barcodes.Bic.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Barcodes.Bic.ValueJsonConverter))]
+    public readonly struct Bic : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectNormalizer<string>, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Barcodes.Bic, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Barcodes.Bic>, System.IEquatable<AdCodicem.Pdf.Barcodes.Bic>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Barcodes.Bic>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Barcodes.Bic>
+    {
+        public string Value { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Barcodes.Bic other) { }
+        public bool Equals(AdCodicem.Pdf.Barcodes.Bic other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.Bic Create(string value) { }
+        public static AdCodicem.Pdf.Barcodes.Bic CreateUnchecked(string value) { }
+        public static string Normalize(string value) { }
+        public static string NormalizeValue(string value) { }
+        public static AdCodicem.Pdf.Barcodes.Bic Parse(string s) { }
+        public static AdCodicem.Pdf.Barcodes.Bic Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.Bic Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Barcodes.Bic result) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Barcodes.Bic result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Barcodes.Bic result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Barcodes.Bic result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.Bic result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.Bic result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.Bic result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in string value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in string value) { }
+        public static AdCodicem.Pdf.Barcodes.Bic op_Explicit(string value) { }
+        public static bool operator !=(AdCodicem.Pdf.Barcodes.Bic left, AdCodicem.Pdf.Barcodes.Bic right) { }
+        public static bool operator <(AdCodicem.Pdf.Barcodes.Bic left, AdCodicem.Pdf.Barcodes.Bic right) { }
+        public static bool operator <=(AdCodicem.Pdf.Barcodes.Bic left, AdCodicem.Pdf.Barcodes.Bic right) { }
+        public static bool operator ==(AdCodicem.Pdf.Barcodes.Bic left, AdCodicem.Pdf.Barcodes.Bic right) { }
+        public static bool operator >(AdCodicem.Pdf.Barcodes.Bic left, AdCodicem.Pdf.Barcodes.Bic right) { }
+        public static bool operator >=(AdCodicem.Pdf.Barcodes.Bic left, AdCodicem.Pdf.Barcodes.Bic right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Barcodes.Bic>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Barcodes.Bic Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Barcodes.Bic ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.Bic value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.Bic value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
+    }
     public sealed record Code128 : AdCodicem.Pdf.Barcodes.LinearBarcode, System.IEquatable<AdCodicem.Pdf.Barcodes.Code128>
     {
         public const int MaximumSymbolCharacters = 128;
         public static AdCodicem.Pdf.Barcodes.Code128 Create(string text) { }
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A country, by its two letters of ISO 3166-1.", ExplicitConversionFromValue=true, MaxLength=2, MinLength=2, Unicode=false)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Barcodes.CountryCode.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Barcodes.CountryCode.ValueJsonConverter))]
+    public readonly struct CountryCode : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectNormalizer<string>, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Barcodes.CountryCode, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Barcodes.CountryCode>, System.IEquatable<AdCodicem.Pdf.Barcodes.CountryCode>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Barcodes.CountryCode>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Barcodes.CountryCode>
+    {
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Barcodes.CountryCode Liechtenstein;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Barcodes.CountryCode Switzerland;
+        public string Value { get; }
+        public static System.Collections.Immutable.ImmutableArray<AdCodicem.Pdf.Barcodes.CountryCode> KnownValues { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Barcodes.CountryCode other) { }
+        public bool Equals(AdCodicem.Pdf.Barcodes.CountryCode other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.CountryCode Create(string value) { }
+        public static AdCodicem.Pdf.Barcodes.CountryCode CreateUnchecked(string value) { }
+        public static string Normalize(string value) { }
+        public static string NormalizeValue(string value) { }
+        public static AdCodicem.Pdf.Barcodes.CountryCode Parse(string s) { }
+        public static AdCodicem.Pdf.Barcodes.CountryCode Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.CountryCode Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Barcodes.CountryCode result) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Barcodes.CountryCode result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Barcodes.CountryCode result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Barcodes.CountryCode result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.CountryCode result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.CountryCode result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.CountryCode result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in string value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in string value) { }
+        public static AdCodicem.Pdf.Barcodes.CountryCode op_Explicit(string value) { }
+        public static bool operator !=(AdCodicem.Pdf.Barcodes.CountryCode left, AdCodicem.Pdf.Barcodes.CountryCode right) { }
+        public static bool operator <(AdCodicem.Pdf.Barcodes.CountryCode left, AdCodicem.Pdf.Barcodes.CountryCode right) { }
+        public static bool operator <=(AdCodicem.Pdf.Barcodes.CountryCode left, AdCodicem.Pdf.Barcodes.CountryCode right) { }
+        public static bool operator ==(AdCodicem.Pdf.Barcodes.CountryCode left, AdCodicem.Pdf.Barcodes.CountryCode right) { }
+        public static bool operator >(AdCodicem.Pdf.Barcodes.CountryCode left, AdCodicem.Pdf.Barcodes.CountryCode right) { }
+        public static bool operator >=(AdCodicem.Pdf.Barcodes.CountryCode left, AdCodicem.Pdf.Barcodes.CountryCode right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Barcodes.CountryCode>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Barcodes.CountryCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Barcodes.CountryCode ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.CountryCode value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.CountryCode value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A creditor reference (ISO 11649), without spaces.", ExplicitConversionFromValue=true, MaxLength=25, MinLength=5, Unicode=false)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Barcodes.CreditorReference.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Barcodes.CreditorReference.ValueJsonConverter))]
+    public readonly struct CreditorReference : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectNormalizer<string>, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Barcodes.CreditorReference, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Barcodes.CreditorReference>, System.IEquatable<AdCodicem.Pdf.Barcodes.CreditorReference>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Barcodes.CreditorReference>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Barcodes.CreditorReference>
+    {
+        public string Value { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Barcodes.CreditorReference other) { }
+        public bool Equals(AdCodicem.Pdf.Barcodes.CreditorReference other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.CreditorReference Complete(string number) { }
+        public static AdCodicem.Pdf.Barcodes.CreditorReference Create(string value) { }
+        public static AdCodicem.Pdf.Barcodes.CreditorReference CreateUnchecked(string value) { }
+        public static string Normalize(string value) { }
+        public static string NormalizeValue(string value) { }
+        public static AdCodicem.Pdf.Barcodes.CreditorReference Parse(string s) { }
+        public static AdCodicem.Pdf.Barcodes.CreditorReference Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.CreditorReference Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Barcodes.CreditorReference result) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Barcodes.CreditorReference result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Barcodes.CreditorReference result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Barcodes.CreditorReference result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.CreditorReference result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.CreditorReference result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.CreditorReference result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in string value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in string value) { }
+        public static AdCodicem.Pdf.Barcodes.CreditorReference op_Explicit(string value) { }
+        public static bool operator !=(AdCodicem.Pdf.Barcodes.CreditorReference left, AdCodicem.Pdf.Barcodes.CreditorReference right) { }
+        public static bool operator <(AdCodicem.Pdf.Barcodes.CreditorReference left, AdCodicem.Pdf.Barcodes.CreditorReference right) { }
+        public static bool operator <=(AdCodicem.Pdf.Barcodes.CreditorReference left, AdCodicem.Pdf.Barcodes.CreditorReference right) { }
+        public static bool operator ==(AdCodicem.Pdf.Barcodes.CreditorReference left, AdCodicem.Pdf.Barcodes.CreditorReference right) { }
+        public static bool operator >(AdCodicem.Pdf.Barcodes.CreditorReference left, AdCodicem.Pdf.Barcodes.CreditorReference right) { }
+        public static bool operator >=(AdCodicem.Pdf.Barcodes.CreditorReference left, AdCodicem.Pdf.Barcodes.CreditorReference right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Barcodes.CreditorReference>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Barcodes.CreditorReference Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Barcodes.CreditorReference ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.CreditorReference value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.CreditorReference value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
     }
     public sealed record Ean13 : AdCodicem.Pdf.Barcodes.LinearBarcode, System.IEquatable<AdCodicem.Pdf.Barcodes.Ean13>
     {
@@ -73,6 +241,60 @@ namespace AdCodicem.Pdf.Barcodes
         public static AdCodicem.Pdf.Barcodes.Ean8 Complete(string digits) { }
         public static AdCodicem.Pdf.Barcodes.Ean8 Create(string digits) { }
         public static bool TryCreate(string digits, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out AdCodicem.Pdf.Barcodes.Ean8? code) { }
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="An International Bank Account Number (ISO 13616), without spaces.", ExplicitConversionFromValue=true, MaxLength=33, MinLength=15, Unicode=false)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Barcodes.Iban.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Barcodes.Iban.ValueJsonConverter))]
+    public readonly struct Iban : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectNormalizer<string>, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Barcodes.Iban, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Barcodes.Iban>, System.IEquatable<AdCodicem.Pdf.Barcodes.Iban>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Barcodes.Iban>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Barcodes.Iban>
+    {
+        public string Value { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Barcodes.Iban other) { }
+        public bool Equals(AdCodicem.Pdf.Barcodes.Iban other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.Iban Create(string value) { }
+        public static AdCodicem.Pdf.Barcodes.Iban CreateUnchecked(string value) { }
+        public static string Normalize(string value) { }
+        public static string NormalizeValue(string value) { }
+        public static AdCodicem.Pdf.Barcodes.Iban Parse(string s) { }
+        public static AdCodicem.Pdf.Barcodes.Iban Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.Iban Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Barcodes.Iban result) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Barcodes.Iban result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Barcodes.Iban result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Barcodes.Iban result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.Iban result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.Iban result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.Iban result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in string value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in string value) { }
+        public static AdCodicem.Pdf.Barcodes.Iban op_Explicit(string value) { }
+        public static bool operator !=(AdCodicem.Pdf.Barcodes.Iban left, AdCodicem.Pdf.Barcodes.Iban right) { }
+        public static bool operator <(AdCodicem.Pdf.Barcodes.Iban left, AdCodicem.Pdf.Barcodes.Iban right) { }
+        public static bool operator <=(AdCodicem.Pdf.Barcodes.Iban left, AdCodicem.Pdf.Barcodes.Iban right) { }
+        public static bool operator ==(AdCodicem.Pdf.Barcodes.Iban left, AdCodicem.Pdf.Barcodes.Iban right) { }
+        public static bool operator >(AdCodicem.Pdf.Barcodes.Iban left, AdCodicem.Pdf.Barcodes.Iban right) { }
+        public static bool operator >=(AdCodicem.Pdf.Barcodes.Iban left, AdCodicem.Pdf.Barcodes.Iban right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Barcodes.Iban>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Barcodes.Iban Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Barcodes.Iban ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.Iban value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.Iban value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
     }
     [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
             typeof(AdCodicem.Pdf.Barcodes.Code128),
@@ -132,6 +354,60 @@ namespace AdCodicem.Pdf.Barcodes
         public AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder NarrowBars(double fraction) { }
         public AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder OnBackground(AdCodicem.Pdf.Documents.PdfColor color) { }
         public AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder WithoutBackground() { }
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="The purpose of a payment, a code of ISO 20022\'s external list such as GDDS.", ExplicitConversionFromValue=true, MaxLength=4, Unicode=false)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Barcodes.PaymentPurpose.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Barcodes.PaymentPurpose.ValueJsonConverter))]
+    public readonly struct PaymentPurpose : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectNormalizer<string>, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Barcodes.PaymentPurpose, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Barcodes.PaymentPurpose>, System.IEquatable<AdCodicem.Pdf.Barcodes.PaymentPurpose>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Barcodes.PaymentPurpose>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Barcodes.PaymentPurpose>
+    {
+        public string Value { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Barcodes.PaymentPurpose other) { }
+        public bool Equals(AdCodicem.Pdf.Barcodes.PaymentPurpose other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.PaymentPurpose Create(string value) { }
+        public static AdCodicem.Pdf.Barcodes.PaymentPurpose CreateUnchecked(string value) { }
+        public static string Normalize(string value) { }
+        public static string NormalizeValue(string value) { }
+        public static AdCodicem.Pdf.Barcodes.PaymentPurpose Parse(string s) { }
+        public static AdCodicem.Pdf.Barcodes.PaymentPurpose Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.PaymentPurpose Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Barcodes.PaymentPurpose result) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Barcodes.PaymentPurpose result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Barcodes.PaymentPurpose result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Barcodes.PaymentPurpose result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.PaymentPurpose result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.PaymentPurpose result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.PaymentPurpose result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in string value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in string value) { }
+        public static AdCodicem.Pdf.Barcodes.PaymentPurpose op_Explicit(string value) { }
+        public static bool operator !=(AdCodicem.Pdf.Barcodes.PaymentPurpose left, AdCodicem.Pdf.Barcodes.PaymentPurpose right) { }
+        public static bool operator <(AdCodicem.Pdf.Barcodes.PaymentPurpose left, AdCodicem.Pdf.Barcodes.PaymentPurpose right) { }
+        public static bool operator <=(AdCodicem.Pdf.Barcodes.PaymentPurpose left, AdCodicem.Pdf.Barcodes.PaymentPurpose right) { }
+        public static bool operator ==(AdCodicem.Pdf.Barcodes.PaymentPurpose left, AdCodicem.Pdf.Barcodes.PaymentPurpose right) { }
+        public static bool operator >(AdCodicem.Pdf.Barcodes.PaymentPurpose left, AdCodicem.Pdf.Barcodes.PaymentPurpose right) { }
+        public static bool operator >=(AdCodicem.Pdf.Barcodes.PaymentPurpose left, AdCodicem.Pdf.Barcodes.PaymentPurpose right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Barcodes.PaymentPurpose>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Barcodes.PaymentPurpose Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Barcodes.PaymentPurpose ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.PaymentPurpose value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.PaymentPurpose value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
     }
     public sealed record Pdf417 : AdCodicem.Pdf.Barcodes.MatrixBarcode, System.IEquatable<AdCodicem.Pdf.Barcodes.Pdf417>
     {
@@ -406,6 +682,50 @@ namespace AdCodicem.Pdf.Barcodes
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
     }
+    public sealed record SepaReferenceRemittance : AdCodicem.Pdf.Barcodes.SepaRemittance, System.IEquatable<AdCodicem.Pdf.Barcodes.SepaReferenceRemittance>
+    {
+        public AdCodicem.Pdf.Barcodes.CreditorReference Reference { get; }
+    }
+    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
+            typeof(AdCodicem.Pdf.Barcodes.SepaReferenceRemittance),
+            typeof(AdCodicem.Pdf.Barcodes.SepaTextRemittance)})]
+    public abstract record SepaRemittance : System.IEquatable<AdCodicem.Pdf.Barcodes.SepaRemittance>
+    {
+        protected SepaRemittance() { }
+    }
+    public sealed record SepaTextRemittance : AdCodicem.Pdf.Barcodes.SepaRemittance, System.IEquatable<AdCodicem.Pdf.Barcodes.SepaTextRemittance>
+    {
+        public string Text { get; }
+    }
+    public sealed record SepaTransfer : System.IEquatable<AdCodicem.Pdf.Barcodes.SepaTransfer>
+    {
+        public decimal? Amount { get; }
+        public AdCodicem.Pdf.Barcodes.Bic? Bic { get; }
+        public AdCodicem.Pdf.Barcodes.Iban Iban { get; }
+        public string Name { get; }
+        public string? Note { get; }
+        public AdCodicem.Pdf.Barcodes.PaymentPurpose? Purpose { get; }
+        public AdCodicem.Pdf.Barcodes.SepaRemittance? Remittance { get; }
+        public AdCodicem.Pdf.Barcodes.SepaTransferBuilder ToBuilder() { }
+        public AdCodicem.Pdf.Barcodes.QrCode ToQrCode() { }
+        public static AdCodicem.Pdf.Barcodes.SepaTransferBuilder CreateBuilder() { }
+    }
+    public sealed class SepaTransferBuilder
+    {
+        public AdCodicem.Pdf.Barcodes.SepaTransferBuilder Amount(decimal euros) { }
+        public AdCodicem.Pdf.Barcodes.SepaTransfer Build() { }
+        public AdCodicem.Pdf.Barcodes.SepaTransferBuilder For(AdCodicem.Pdf.Barcodes.PaymentPurpose purpose) { }
+        public AdCodicem.Pdf.Barcodes.SepaTransferBuilder LeaveAmountBlank() { }
+        public AdCodicem.Pdf.Barcodes.SepaTransferBuilder Message(string text) { }
+        public AdCodicem.Pdf.Barcodes.SepaTransferBuilder Note(string text) { }
+        public AdCodicem.Pdf.Barcodes.SepaTransferBuilder Reference(AdCodicem.Pdf.Barcodes.CreditorReference reference) { }
+        public AdCodicem.Pdf.Barcodes.SepaTransferBuilder ThroughBank(AdCodicem.Pdf.Barcodes.Bic bic) { }
+        public AdCodicem.Pdf.Barcodes.SepaTransferBuilder To(string name, AdCodicem.Pdf.Barcodes.Iban iban) { }
+        public AdCodicem.Pdf.Barcodes.SepaTransferBuilder WithoutBank() { }
+        public AdCodicem.Pdf.Barcodes.SepaTransferBuilder WithoutNote() { }
+        public AdCodicem.Pdf.Barcodes.SepaTransferBuilder WithoutPurpose() { }
+        public AdCodicem.Pdf.Barcodes.SepaTransferBuilder WithoutRemittance() { }
+    }
     public sealed record UpcA : AdCodicem.Pdf.Barcodes.LinearBarcode, System.IEquatable<AdCodicem.Pdf.Barcodes.UpcA>
     {
         public static AdCodicem.Pdf.Barcodes.UpcA Complete(string digits) { }
@@ -587,6 +907,32 @@ namespace AdCodicem.Pdf.Barcodes
 // AdCodicem.Pdf.Barcodes.QrCodeOptions.ToString() : System.String
 // AdCodicem.Pdf.Barcodes.QrCodeOptions.op_Equality(AdCodicem.Pdf.Barcodes.QrCodeOptions left, AdCodicem.Pdf.Barcodes.QrCodeOptions right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.QrCodeOptions.op_Inequality(AdCodicem.Pdf.Barcodes.QrCodeOptions left, AdCodicem.Pdf.Barcodes.QrCodeOptions right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaReferenceRemittance.Equals(AdCodicem.Pdf.Barcodes.SepaReferenceRemittance other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaReferenceRemittance.Equals(AdCodicem.Pdf.Barcodes.SepaRemittance other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaReferenceRemittance.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaReferenceRemittance.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.SepaReferenceRemittance.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.SepaReferenceRemittance.op_Equality(AdCodicem.Pdf.Barcodes.SepaReferenceRemittance left, AdCodicem.Pdf.Barcodes.SepaReferenceRemittance right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaReferenceRemittance.op_Inequality(AdCodicem.Pdf.Barcodes.SepaReferenceRemittance left, AdCodicem.Pdf.Barcodes.SepaReferenceRemittance right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaRemittance.Equals(AdCodicem.Pdf.Barcodes.SepaRemittance other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaRemittance.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaRemittance.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.SepaRemittance.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.SepaRemittance.op_Equality(AdCodicem.Pdf.Barcodes.SepaRemittance left, AdCodicem.Pdf.Barcodes.SepaRemittance right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaRemittance.op_Inequality(AdCodicem.Pdf.Barcodes.SepaRemittance left, AdCodicem.Pdf.Barcodes.SepaRemittance right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaTextRemittance.Equals(AdCodicem.Pdf.Barcodes.SepaRemittance other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaTextRemittance.Equals(AdCodicem.Pdf.Barcodes.SepaTextRemittance other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaTextRemittance.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaTextRemittance.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.SepaTextRemittance.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.SepaTextRemittance.op_Equality(AdCodicem.Pdf.Barcodes.SepaTextRemittance left, AdCodicem.Pdf.Barcodes.SepaTextRemittance right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaTextRemittance.op_Inequality(AdCodicem.Pdf.Barcodes.SepaTextRemittance left, AdCodicem.Pdf.Barcodes.SepaTextRemittance right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaTransfer.Equals(AdCodicem.Pdf.Barcodes.SepaTransfer other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaTransfer.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaTransfer.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.SepaTransfer.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.SepaTransfer.op_Equality(AdCodicem.Pdf.Barcodes.SepaTransfer left, AdCodicem.Pdf.Barcodes.SepaTransfer right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SepaTransfer.op_Inequality(AdCodicem.Pdf.Barcodes.SepaTransfer left, AdCodicem.Pdf.Barcodes.SepaTransfer right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.UpcA.Equals(AdCodicem.Pdf.Barcodes.LinearBarcode other) : System.Boolean
 // AdCodicem.Pdf.Barcodes.UpcA.Equals(AdCodicem.Pdf.Barcodes.UpcA other) : System.Boolean
 // AdCodicem.Pdf.Barcodes.UpcA.Equals(System.Object obj) : System.Boolean
