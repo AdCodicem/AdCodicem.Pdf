@@ -1,4 +1,5 @@
 using System.Text;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -94,12 +95,138 @@ public class PageRevealTests
     public void A_page_that_stays_in_its_place_shows_the_part_above_it()
     {
         // Nothing moves: the page is given room alone.
-        using var document = Open("/MediaBox [0 0 600 800] /CropBox [0 0 600 600]");
-        var change = PageGeometry.Fitted(
-            document.Pages[(PdfPageIndex)0], new PdfPageSize(600, 700), PdfPageFitOptions.Default with { Scale = PdfPageFitScale.OnlyShrink, VerticalAlignment = PdfVerticalAlignment.Bottom });
+        using var document = Open("/MediaBox [0 0 600 800] /CropBox [0 0 600 600] /Annots [4 0 R]", "<< /Rect [100 630 200 680] >>");
+        document.Pages.FitTo(new PdfPageSize(600, 700), fit => fit.OnlyShrink().AlignBottom());
 
-        change.Matrix.Should().Be(PageMatrix.Identity);
-        change.Reveal!.Shows(Annotation("/Rect [100 630 200 680]")).Should().BeTrue();
+        Revealed(document).Should().ContainSingle();
+        PdfPage.Box(((PdfDictionary)document.GetObject(new PdfObjectId(4))!).GetRaw(PdfName.Get("Rect"))).Should().Be(new PdfRectangle(100, 630, 200, 680));
+    }
+
+    [Fact]
+    public void Each_annotation_told_is_named_with_its_page()
+    {
+        using var document = Open(
+            $"{Cropped} /Contents 6 0 R /Annots 5 0 R", "<< /Rect [100 630 200 680] >>", "[4 0 R << /Rect [300 630 400 680] >> 4 0 R null 7]", "<< /Length 3 >>\nstream\nq Q\nendstream");
+        document.Pages.FitTo(Square);
+
+        var entries = Revealed(document);
+        entries.Select(entry => entry.ObjectId).Should().Equal(new PdfObjectId(4), null);
+        entries.Should().OnlyContain(entry => entry.PageIndex == (PdfPageIndex)0 && entry.Part == null);
+        entries[0].Message.Should().Be("An annotation the page's crop box left out shows, now that the page is fitted to a size: only the page's own content stays hidden.");
+        PdfOperationCode.AnnotationRevealed.Value.Should().Be("geometry.annotation-revealed");
+    }
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("fit", 1)]
+    [InlineData("fit fit", 1, "the second shows no more")]
+    [InlineData("fit small", 1)]
+    [InlineData("fit origin", 1)]
+    [InlineData("fit wide", 1, "it still shows on a larger page")]
+    [InlineData("fit hide", 0, "a crop hides it again")]
+    [InlineData("fit hide fit", 1, "and it shows again")]
+    [InlineData("open", 0, "whoever takes the crop box away asked for it")]
+    [InlineData("open fit", 0, "it was shown before the page was fitted")]
+    [InlineData("open hide fit", 1, "the crop was made here")]
+    [InlineData("hide", 0)]
+    public void An_annotation_is_told_by_what_the_page_shows_when_it_is_saved(string changes, int entries, string because = "")
+    {
+        using var document = Open($"{Cropped} /Annots [4 0 R]", "<< /Rect [100 630 200 680] >>");
+
+        foreach (var change in changes.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            switch (change)
+            {
+                case "fit":
+                    document.Pages.FitTo(Square);
+                    break;
+                case "small":
+                    document.Pages.FitTo(new PdfPageSize(300, 300));
+                    break;
+                case "wide":
+                    document.Pages.FitTo(new PdfPageSize(900, 600));
+                    break;
+                case "origin":
+                    document.Pages.MoveOriginToZero();
+                    break;
+                case "open":
+                    document.Pages.SetBoxes(boxes => boxes.RemoveCrop());
+                    break;
+                default:
+                    document.Pages.Crop(PdfCropArea.Margins(0, 100, 0, 100));
+
+                    if (changes.StartsWith("open", StringComparison.Ordinal))
+                    {
+                        document.Pages.Crop(PdfCropArea.Margins(0, 100, 0, 100));
+                    }
+
+                    break;
+            }
+        }
+
+        Revealed(document).Should().HaveCount(entries, because);
+    }
+
+    [Fact]
+    public void A_change_refused_half_way_tells_nothing()
+    {
+        // The two pages, of two sizes, share points: written twice, they pass the limit.
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxGeometryCopies = 1 } }).Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+            .WithObject(3, $"<< /Type /Page /Parent 2 0 R {Cropped} /Annots [<< /Rect [100 630 200 680] /QuadPoints 5 0 R >>] >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [<< /Rect [10 10 20 20] /QuadPoints 5 0 R >>] >>")
+            .WithObject(5, "[1 2 3 4 5 6 7 8]")
+            .BuildClassic(1));
+
+        document.Invoking(refusing => refusing.Pages.FitTo(Square)).Should().Throw<PdfLimitExceededException>();
+        Revealed(document).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_page_saved_fitted_tells_nothing_the_next_time()
+    {
+        using var document = Open($"{Cropped} /Annots [4 0 R]", "<< /Rect [100 630 200 680] >>");
+        document.Pages.FitTo(Square);
+        using var output = new MemoryStream();
+        document.Save(output);
+
+        using var saved = new PdfReader().Open(output.ToArray());
+        saved.Pages.FitTo(new PdfPageSize(300, 300));
+        Revealed(saved).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(5, 1)]
+    public void Past_a_number_of_annotations_one_entry_counts_the_others(int past, int counts)
+    {
+        var annotations = string.Concat(Enumerable.Repeat("<< /Rect 4 0 R >>", RevealedAnnotations.Most + past));
+        using var document = Open($"{Cropped} /Annots [{annotations}]", "[100 630 200 680]");
+        document.Pages.FitTo(Square);
+
+        var entries = Revealed(document);
+        entries.Should().HaveCount(RevealedAnnotations.Most + counts);
+        entries.Where(entry => entry.PageIndex is null).Select(entry => entry.Message).Should().Equal(
+            Enumerable.Repeat($"{past} more annotation{(past == 1 ? "" : "s")} that crop boxes left out show, now that the pages are fitted to a size.", counts));
+    }
+
+    [Fact]
+    public void Annotations_the_pages_share_are_looked_at_once()
+    {
+        using var document = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, $"<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 {Cropped} >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Annots 6 0 R >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R /Annots 6 0 R >>")
+            .WithObject(5, "<< /Type /Page /Parent 2 0 R /Annots [7 0 R] >>")
+            .WithObject(6, "[7 0 R << /Rect [100 630 200 680] >>]")
+            .WithObject(7, "<< /Rect [100 630 200 680] >>")
+            .BuildClassic(1));
+        document.Pages.FitTo(Square);
+
+        Revealed(document).Should().HaveCount(2).And.OnlyContain(entry => entry.PageIndex == (PdfPageIndex)0);
     }
 
     [Fact]
@@ -118,16 +245,33 @@ public class PageRevealTests
 
     private static bool Shows(string page, string annotation, PdfPageSize size)
     {
-        using var document = Open(page);
-        return PageGeometry.Fitted(document.Pages[(PdfPageIndex)0], size, PdfPageFitOptions.Default).Reveal?.Shows(Annotation(annotation)) ?? false;
+        using var document = Open($"{page} /Annots [4 0 R]", $"<< {annotation} >>");
+        document.Pages.FitTo(size);
+        return Revealed(document).Length == 1;
+    }
+
+    private static PdfOperationEntry[] Revealed(PdfDocument document)
+    {
+        using var output = new MemoryStream();
+        return [.. document.Save(output).Report.Entries.Where(entry => entry.Code == PdfOperationCode.AnnotationRevealed)];
     }
 
     private static PdfDictionary Annotation(string entries) =>
         (PdfDictionary)new PdfObjectParser(Encoding.ASCII.GetBytes($"<< {entries} >>")).ParseObject();
 
-    private static PdfDocument Open(string page) => new PdfReader().Open(new TestPdfBuilder()
-        .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
-        .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-        .WithObject(3, $"<< /Type /Page /Parent 2 0 R {page} >>")
-        .BuildClassic(1));
+    /// <summary>Opens a document of one page, object 3, and of the objects after it.</summary>
+    private static PdfDocument Open(string page, params string[] bodies)
+    {
+        var file = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, $"<< /Type /Page /Parent 2 0 R {page} >>");
+
+        for (var at = 0; at < bodies.Length; at++)
+        {
+            file = file.WithObject(4 + at, bodies[at]);
+        }
+
+        return new PdfReader().Open(file.BuildClassic(1));
+    }
 }

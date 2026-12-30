@@ -3,12 +3,12 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// What a change of a page's geometry shows that the page did not: the content there is clipped, and an annotation, which is no content, is
-/// not. Everything is in the coordinates the page had before the change.
+/// What a page fitted to a size shows that it did not: the content there is clipped, and an annotation, which is no content, is not.
+/// Everything is in the coordinates of the page as it is now.
 /// </summary>
-/// <param name="Before">What the page showed.</param>
-/// <param name="After">What it shows once changed.</param>
-/// <param name="Rotate">How the page is turned, before the change and after it.</param>
+/// <param name="Before">What the page showed before.</param>
+/// <param name="After">What it shows.</param>
+/// <param name="Rotate">How the page is turned.</param>
 internal sealed record PageReveal(PdfRectangle Before, PdfRectangle After, PdfPageRotation Rotate)
 {
     // The flags of an annotation (ISO 32000-1, 12.5.3).
@@ -22,8 +22,8 @@ internal sealed record PageReveal(PdfRectangle Before, PdfRectangle After, PdfPa
     private static readonly PdfName Rect = PdfName.Get("Rect");
 
     /// <summary>
-    /// Whether <paramref name="annotation"/>, as it is before it moves, lay wholly outside what the page showed and is, in part at least, in
-    /// what it shows: not one that is neither shown nor printed, nor a comment's window, which a viewer places as it likes.
+    /// Whether <paramref name="annotation"/>, moved with its page, lay wholly outside what the page showed and is, in part at least, in what
+    /// it shows: not one that is neither shown nor printed, nor a comment's window, which a viewer places as it likes.
     /// </summary>
     public bool Shows(PdfDictionary annotation)
     {

@@ -65,6 +65,9 @@ internal sealed class PageEditWriter : IDisposable
     /// <summary>What judges under a policy that takes claims out where the save cannot: it refuses.</summary>
     private readonly ClaimJudge? _held;
 
+    /// <summary>What reports the annotations that show again.</summary>
+    private readonly RevealedAnnotations _revealed;
+
     /// <summary>How the fonts of the marks are embedded, for what the document claims.</summary>
     private readonly PdfGenerationOptions _embedding;
 
@@ -84,6 +87,7 @@ internal sealed class PageEditWriter : IDisposable
         _resources = new PageResources(writer, document.Reader, map, grouped);
         _forms = new MarkForms(writer, map, grouped, version);
         _fields = new MarkFields(document, _entries, _resources);
+        _revealed = new RevealedAnnotations(_entries);
 
         // A page whose geometry alone changed has nothing to judge.
         var found = Array.Exists(pages, page => _edits[page.Number].Marks is not PageEdit.NoMark) ? document.Claims.Read() : DocumentClaims.Found.None;
@@ -216,6 +220,12 @@ internal sealed class PageEditWriter : IDisposable
         // Weighed with the resources, past whose limit the save stops: pages are gone through though their content is no longer read.
         var loaded = _document.Reader.ReloadingCost - before;
 
+        if (edit.Seen is { } seen)
+        {
+            // By what the page shows as it is written: a crop after the page was fitted hides again what that showed.
+            _revealed.Look(dictionary, (PdfPageIndex)index, new PageReveal(edit.Transform.Matrix.Apply(seen), page.CropBox, page.Rotate));
+        }
+
         if (marks.Count == 0 && pieces.Count == 0)
         {
             // A page that draws nothing, whose geometry changed: its boxes are written, and there is no content to move.
@@ -295,6 +305,8 @@ internal sealed class PageEditWriter : IDisposable
     /// <summary>Writes what the pages share, once the last is written.</summary>
     public void Finish()
     {
+        _revealed.Finish();
+
         foreach (var fonts in _fonts)
         {
             fonts.Write(_grouped, _diagnostics);
