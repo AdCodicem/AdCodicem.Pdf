@@ -91,7 +91,8 @@ namespace AdCodicem.Pdf.Barcodes
         public AdCodicem.Pdf.Barcodes.LinearBarcodeStyleBuilder TextInFont(AdCodicem.Pdf.Content.PdfTextFont font) { }
         public AdCodicem.Pdf.Barcodes.LinearBarcodeStyleBuilder WithoutBackground() { }
     }
-    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[0])]
+    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
+            typeof(AdCodicem.Pdf.Barcodes.Pdf417)})]
     public abstract record MatrixBarcode : AdCodicem.Pdf.Barcodes.Barcode, System.IEquatable<AdCodicem.Pdf.Barcodes.MatrixBarcode>
     {
         public double HeightForWidth(double width) { }
@@ -114,6 +115,184 @@ namespace AdCodicem.Pdf.Barcodes
         public AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder NarrowBars(double fraction) { }
         public AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder OnBackground(AdCodicem.Pdf.Documents.PdfColor color) { }
         public AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder WithoutBackground() { }
+    }
+    public sealed record Pdf417 : AdCodicem.Pdf.Barcodes.MatrixBarcode, System.IEquatable<AdCodicem.Pdf.Barcodes.Pdf417>
+    {
+        public AdCodicem.Pdf.Barcodes.Pdf417ColumnCount Columns { get; }
+        public AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel CorrectionLevel { get; }
+        public bool IsCompact { get; }
+        public int Rows { get; }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Barcodes.Pdf417 Create(System.ReadOnlySpan<byte> content, AdCodicem.Pdf.Barcodes.Pdf417Options? options = null) { }
+        public static AdCodicem.Pdf.Barcodes.Pdf417 Create(System.ReadOnlySpan<byte> content, System.Action<AdCodicem.Pdf.Barcodes.Pdf417OptionsBuilder> options) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Barcodes.Pdf417 Create(string text, AdCodicem.Pdf.Barcodes.Pdf417Options? options = null) { }
+        public static AdCodicem.Pdf.Barcodes.Pdf417 Create(string text, System.Action<AdCodicem.Pdf.Barcodes.Pdf417OptionsBuilder> options) { }
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<int>(Description="How many columns of codewords a PDF417 has, from 1 to 30.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Barcodes.Pdf417ColumnCount.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Barcodes.Pdf417ColumnCount.ValueJsonConverter))]
+    public readonly struct Pdf417ColumnCount : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectMaximum<int>, AdCodicem.ValueObjects.IValueObjectMinimum<int>, AdCodicem.ValueObjects.IValueObject<int>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Barcodes.Pdf417ColumnCount, int>, System.IComparable, System.IComparable<AdCodicem.Pdf.Barcodes.Pdf417ColumnCount>, System.IEquatable<AdCodicem.Pdf.Barcodes.Pdf417ColumnCount>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Barcodes.Pdf417ColumnCount>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Barcodes.Pdf417ColumnCount>
+    {
+        public int Value { get; }
+        public static int Maximum { get; }
+        public static int Minimum { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Barcodes.Pdf417ColumnCount other) { }
+        public bool Equals(AdCodicem.Pdf.Barcodes.Pdf417ColumnCount other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.Pdf417ColumnCount Create(int value) { }
+        public static AdCodicem.Pdf.Barcodes.Pdf417ColumnCount CreateUnchecked(int value) { }
+        public static int Normalize(int value) { }
+        public static AdCodicem.Pdf.Barcodes.Pdf417ColumnCount Parse(string s) { }
+        public static AdCodicem.Pdf.Barcodes.Pdf417ColumnCount Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.Pdf417ColumnCount Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(int value, out AdCodicem.Pdf.Barcodes.Pdf417ColumnCount result) { }
+        public static bool TryCreate(int value, out AdCodicem.Pdf.Barcodes.Pdf417ColumnCount result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Barcodes.Pdf417ColumnCount result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Barcodes.Pdf417ColumnCount result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.Pdf417ColumnCount result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.Pdf417ColumnCount result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.Pdf417ColumnCount result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in int value) { }
+        public static AdCodicem.Pdf.Barcodes.Pdf417ColumnCount op_Explicit(int value) { }
+        public static int op_Implicit(AdCodicem.Pdf.Barcodes.Pdf417ColumnCount valueObject) { }
+        public static bool operator !=(AdCodicem.Pdf.Barcodes.Pdf417ColumnCount left, AdCodicem.Pdf.Barcodes.Pdf417ColumnCount right) { }
+        public static bool operator <(AdCodicem.Pdf.Barcodes.Pdf417ColumnCount left, AdCodicem.Pdf.Barcodes.Pdf417ColumnCount right) { }
+        public static bool operator <=(AdCodicem.Pdf.Barcodes.Pdf417ColumnCount left, AdCodicem.Pdf.Barcodes.Pdf417ColumnCount right) { }
+        public static bool operator ==(AdCodicem.Pdf.Barcodes.Pdf417ColumnCount left, AdCodicem.Pdf.Barcodes.Pdf417ColumnCount right) { }
+        public static bool operator >(AdCodicem.Pdf.Barcodes.Pdf417ColumnCount left, AdCodicem.Pdf.Barcodes.Pdf417ColumnCount right) { }
+        public static bool operator >=(AdCodicem.Pdf.Barcodes.Pdf417ColumnCount left, AdCodicem.Pdf.Barcodes.Pdf417ColumnCount right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Barcodes.Pdf417ColumnCount>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Barcodes.Pdf417ColumnCount Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Barcodes.Pdf417ColumnCount ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.Pdf417ColumnCount value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.Pdf417ColumnCount value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
+    }
+    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
+            typeof(AdCodicem.Pdf.Barcodes.Pdf417ColumnsAsNeeded),
+            typeof(AdCodicem.Pdf.Barcodes.Pdf417FixedColumns)})]
+    public abstract record Pdf417Columns : System.IEquatable<AdCodicem.Pdf.Barcodes.Pdf417Columns>
+    {
+        protected Pdf417Columns() { }
+    }
+    public sealed record Pdf417ColumnsAsNeeded : AdCodicem.Pdf.Barcodes.Pdf417Columns, System.IEquatable<AdCodicem.Pdf.Barcodes.Pdf417ColumnsAsNeeded>
+    {
+        public Pdf417ColumnsAsNeeded() { }
+    }
+    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
+            typeof(AdCodicem.Pdf.Barcodes.Pdf417CorrectionAsNeeded),
+            typeof(AdCodicem.Pdf.Barcodes.Pdf417CorrectionAtLevel)})]
+    public abstract record Pdf417Correction : System.IEquatable<AdCodicem.Pdf.Barcodes.Pdf417Correction>
+    {
+        protected Pdf417Correction() { }
+    }
+    public sealed record Pdf417CorrectionAsNeeded : AdCodicem.Pdf.Barcodes.Pdf417Correction, System.IEquatable<AdCodicem.Pdf.Barcodes.Pdf417CorrectionAsNeeded>
+    {
+        public Pdf417CorrectionAsNeeded() { }
+    }
+    public sealed record Pdf417CorrectionAtLevel : AdCodicem.Pdf.Barcodes.Pdf417Correction, System.IEquatable<AdCodicem.Pdf.Barcodes.Pdf417CorrectionAtLevel>
+    {
+        public Pdf417CorrectionAtLevel(AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel Level) { }
+        public AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel Level { get; init; }
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<int>(AllowDefault=true, Description="A PDF417\'s level of correction, from 0 to 8.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel.ValueJsonConverter))]
+    public readonly struct Pdf417CorrectionLevel : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectMaximum<int>, AdCodicem.ValueObjects.IValueObjectMinimum<int>, AdCodicem.ValueObjects.IValueObject<int>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel, int>, System.IComparable, System.IComparable<AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel>, System.IEquatable<AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel>
+    {
+        public int Value { get; }
+        public static int Maximum { get; }
+        public static int Minimum { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel other) { }
+        public bool Equals(AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel Create(int value) { }
+        public static AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel CreateUnchecked(int value) { }
+        public static int Normalize(int value) { }
+        public static AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel Parse(string s) { }
+        public static AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(int value, out AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel result) { }
+        public static bool TryCreate(int value, out AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in int value) { }
+        public static AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel op_Explicit(int value) { }
+        public static int op_Implicit(AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel valueObject) { }
+        public static bool operator !=(AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel left, AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel right) { }
+        public static bool operator <(AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel left, AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel right) { }
+        public static bool operator <=(AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel left, AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel right) { }
+        public static bool operator ==(AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel left, AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel right) { }
+        public static bool operator >(AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel left, AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel right) { }
+        public static bool operator >=(AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel left, AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
+    }
+    public sealed record Pdf417FixedColumns : AdCodicem.Pdf.Barcodes.Pdf417Columns, System.IEquatable<AdCodicem.Pdf.Barcodes.Pdf417FixedColumns>
+    {
+        public Pdf417FixedColumns(AdCodicem.Pdf.Barcodes.Pdf417ColumnCount count) { }
+        public AdCodicem.Pdf.Barcodes.Pdf417ColumnCount Count { get; }
+    }
+    public sealed record Pdf417Options : System.IEquatable<AdCodicem.Pdf.Barcodes.Pdf417Options>
+    {
+        public Pdf417Options() { }
+        public AdCodicem.Pdf.Barcodes.Pdf417Columns Columns { get; init; }
+        public AdCodicem.Pdf.Barcodes.Pdf417Correction Correction { get; init; }
+        public bool DeclareEncoding { get; init; }
+        public bool IsCompact { get; init; }
+        public static AdCodicem.Pdf.Barcodes.Pdf417Options Default { get; }
+        public AdCodicem.Pdf.Barcodes.Pdf417OptionsBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Barcodes.Pdf417OptionsBuilder CreateBuilder() { }
+    }
+    public sealed class Pdf417OptionsBuilder
+    {
+        public AdCodicem.Pdf.Barcodes.Pdf417Options Build() { }
+        public AdCodicem.Pdf.Barcodes.Pdf417OptionsBuilder ColumnsAsNeeded() { }
+        public AdCodicem.Pdf.Barcodes.Pdf417OptionsBuilder Compact() { }
+        public AdCodicem.Pdf.Barcodes.Pdf417OptionsBuilder CorrectAsNeeded() { }
+        public AdCodicem.Pdf.Barcodes.Pdf417OptionsBuilder CorrectAtLevel(int level) { }
+        public AdCodicem.Pdf.Barcodes.Pdf417OptionsBuilder DeclareEncoding() { }
+        public AdCodicem.Pdf.Barcodes.Pdf417OptionsBuilder Full() { }
+        public AdCodicem.Pdf.Barcodes.Pdf417OptionsBuilder InColumns(int columns) { }
+        public AdCodicem.Pdf.Barcodes.Pdf417OptionsBuilder LeaveEncodingUndeclared() { }
     }
 }
 // The public methods, and the constructors of unions, the compiler generates, which the lines above leave out:
@@ -203,3 +382,57 @@ namespace AdCodicem.Pdf.Barcodes
 // AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle.ToString() : System.String
 // AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle.op_Equality(AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle left, AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle.op_Inequality(AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle left, AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417.Equals(AdCodicem.Pdf.Barcodes.MatrixBarcode other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417.Equals(AdCodicem.Pdf.Barcodes.Pdf417 other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.Pdf417.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.Pdf417.op_Equality(AdCodicem.Pdf.Barcodes.Pdf417 left, AdCodicem.Pdf.Barcodes.Pdf417 right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417.op_Inequality(AdCodicem.Pdf.Barcodes.Pdf417 left, AdCodicem.Pdf.Barcodes.Pdf417 right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417Columns.Equals(AdCodicem.Pdf.Barcodes.Pdf417Columns other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417Columns.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417Columns.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.Pdf417Columns.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.Pdf417Columns.op_Equality(AdCodicem.Pdf.Barcodes.Pdf417Columns left, AdCodicem.Pdf.Barcodes.Pdf417Columns right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417Columns.op_Inequality(AdCodicem.Pdf.Barcodes.Pdf417Columns left, AdCodicem.Pdf.Barcodes.Pdf417Columns right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417ColumnsAsNeeded.Equals(AdCodicem.Pdf.Barcodes.Pdf417Columns other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417ColumnsAsNeeded.Equals(AdCodicem.Pdf.Barcodes.Pdf417ColumnsAsNeeded other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417ColumnsAsNeeded.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417ColumnsAsNeeded.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.Pdf417ColumnsAsNeeded.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.Pdf417ColumnsAsNeeded.op_Equality(AdCodicem.Pdf.Barcodes.Pdf417ColumnsAsNeeded left, AdCodicem.Pdf.Barcodes.Pdf417ColumnsAsNeeded right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417ColumnsAsNeeded.op_Inequality(AdCodicem.Pdf.Barcodes.Pdf417ColumnsAsNeeded left, AdCodicem.Pdf.Barcodes.Pdf417ColumnsAsNeeded right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417Correction.Equals(AdCodicem.Pdf.Barcodes.Pdf417Correction other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417Correction.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417Correction.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.Pdf417Correction.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.Pdf417Correction.op_Equality(AdCodicem.Pdf.Barcodes.Pdf417Correction left, AdCodicem.Pdf.Barcodes.Pdf417Correction right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417Correction.op_Inequality(AdCodicem.Pdf.Barcodes.Pdf417Correction left, AdCodicem.Pdf.Barcodes.Pdf417Correction right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417CorrectionAsNeeded.Equals(AdCodicem.Pdf.Barcodes.Pdf417Correction other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417CorrectionAsNeeded.Equals(AdCodicem.Pdf.Barcodes.Pdf417CorrectionAsNeeded other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417CorrectionAsNeeded.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417CorrectionAsNeeded.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.Pdf417CorrectionAsNeeded.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.Pdf417CorrectionAsNeeded.op_Equality(AdCodicem.Pdf.Barcodes.Pdf417CorrectionAsNeeded left, AdCodicem.Pdf.Barcodes.Pdf417CorrectionAsNeeded right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417CorrectionAsNeeded.op_Inequality(AdCodicem.Pdf.Barcodes.Pdf417CorrectionAsNeeded left, AdCodicem.Pdf.Barcodes.Pdf417CorrectionAsNeeded right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417CorrectionAtLevel.Deconstruct(out AdCodicem.Pdf.Barcodes.Pdf417CorrectionLevel Level) : System.Void
+// AdCodicem.Pdf.Barcodes.Pdf417CorrectionAtLevel.Equals(AdCodicem.Pdf.Barcodes.Pdf417Correction other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417CorrectionAtLevel.Equals(AdCodicem.Pdf.Barcodes.Pdf417CorrectionAtLevel other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417CorrectionAtLevel.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417CorrectionAtLevel.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.Pdf417CorrectionAtLevel.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.Pdf417CorrectionAtLevel.op_Equality(AdCodicem.Pdf.Barcodes.Pdf417CorrectionAtLevel left, AdCodicem.Pdf.Barcodes.Pdf417CorrectionAtLevel right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417CorrectionAtLevel.op_Inequality(AdCodicem.Pdf.Barcodes.Pdf417CorrectionAtLevel left, AdCodicem.Pdf.Barcodes.Pdf417CorrectionAtLevel right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417FixedColumns.Equals(AdCodicem.Pdf.Barcodes.Pdf417Columns other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417FixedColumns.Equals(AdCodicem.Pdf.Barcodes.Pdf417FixedColumns other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417FixedColumns.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417FixedColumns.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.Pdf417FixedColumns.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.Pdf417FixedColumns.op_Equality(AdCodicem.Pdf.Barcodes.Pdf417FixedColumns left, AdCodicem.Pdf.Barcodes.Pdf417FixedColumns right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417FixedColumns.op_Inequality(AdCodicem.Pdf.Barcodes.Pdf417FixedColumns left, AdCodicem.Pdf.Barcodes.Pdf417FixedColumns right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417Options.Equals(AdCodicem.Pdf.Barcodes.Pdf417Options other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417Options.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417Options.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.Pdf417Options.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.Pdf417Options.op_Equality(AdCodicem.Pdf.Barcodes.Pdf417Options left, AdCodicem.Pdf.Barcodes.Pdf417Options right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Pdf417Options.op_Inequality(AdCodicem.Pdf.Barcodes.Pdf417Options left, AdCodicem.Pdf.Barcodes.Pdf417Options right) : System.Boolean

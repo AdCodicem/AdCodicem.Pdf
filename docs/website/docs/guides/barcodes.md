@@ -70,3 +70,21 @@ foreach (var size in sizes)
     document.AddPage(size).Content.Save().Transform(1, 0, 0, 1, 72, 40).DrawForm(form).Restore();
 }
 ```
+
+## Draw a two-dimensional code
+
+A PDF417 holds far more than a linear code: a whole record, in any language, or bytes. It is drawn at a width, and its height follows:
+
+```csharp
+var pdf417 = Pdf417.Create("INV-2026-118;2027-01-31;1234.50;EUR");
+page.DrawBarcode(pdf417, 72, 600, pdf417.WidthAt(1.2));
+```
+
+`HeightForWidth` gives the height it takes, and `Columns` how many columns were chosen. Where the room is narrow, ask for fewer: the code is higher. Where it may be scratched or stained,
+ask for more correction: the code is larger.
+
+```csharp
+var pdf417 = Pdf417.Create("INV-2026-118;2027-01-31;1234.50;EUR", options => options.InColumns(1).CorrectAtLevel(4));
+```
+
+`Compact` leaves the end of each row out. Keep it for codes that stay clean: the readers lose what they check a row by.

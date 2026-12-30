@@ -7,12 +7,17 @@
     <IsTrimmable>true</IsTrimmable>
     <PackageId>AdCodicem.Pdf.Barcodes</PackageId>
     <Description>Barcodes drawn as vectors on the pages, the forms and the stamps of AdCodicem.Pdf: the same content gives the same bytes, with no image and no native library. Depends on AdCodicem.Pdf.Abstractions alone. Previews carry no compatibility guarantee.</Description>
-    <PackageTags>pdf;barcode;code128;vector;aot;trimming</PackageTags>
+    <PackageTags>pdf;barcode;code128;pdf417;vector;aot;trimming</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../AdCodicem.Pdf.Abstractions/AdCodicem.Pdf.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ADR 65: the generator writes the value objects as the package builds, and ships in none; the contracts its code calls come with the abstractions. -->
+    <PackageReference Include="AdCodicem.ValueObjects" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
