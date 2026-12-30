@@ -127,7 +127,7 @@ Amounts, names and messages stay primitives: their bounds are those of the payme
 
 ```text
 adpdf barcode qr --data TEXT -o FILE [--correct high] [--gs1] [--width N] [--height N]
-adpdf qrbill BILL.json --language fr -o FILE [--append-to FILE | --page a4|slip]
+adpdf qrbill BILL.json --language fr -o FILE [--append-to FILE | --page a4|slip] [--perforated]
 adpdf qrbill BILL.json --check
 adpdf stamp FILE -o OUT --barcode "qr?data=…&width=80"
 adpdf bates FILE… -o DIR --prefix ABC --barcode code128
@@ -174,8 +174,12 @@ What writing the record down brought, beyond the answers given:
     is read as strictly as a bill is built.
 19. **A label may split its GS1 data over several codes.** `Gs1Data.ParseLabel(texts)` gives one `Gs1Data` for each and checks over all of them the data GS1 wants
     together; `Parse` checks one code on its own. The most common logistic label has its content in one GS1-128 and its SSCC in another.
-20. **The names of GS1**: `Gs1Data.Text`, with its parentheses, as printed; `Gs1Data.ElementString`, as a scanner gives it; `Gs1Fault.Position` and `.Message`;
-    `Gs1DataException.Fault`.
+20. **The names of GS1**: `Gs1Data.Text`, with its parentheses, as printed; `Gs1Data.ElementString`, as a scanner gives it; `Gs1Fault.Position`, `.Message`
+    and `.TextIndex`, which text of a label; `Gs1DataException.Fault`; `Code128.MaximumGs1Characters`, 48.
+21. **`adpdf qrbill` reads a plain JSON**, its values as the bill prints them: the amount a number, the reference one string whose first character tells its kind, a member left
+    out left blank, no currency meaning francs, and null refused. A bill with a fault has every one listed, with its member and its section, and is never drawn. `--append-to` always adds
+    an A4 page after the last: no page received has room that is known to be free. `--perforated` leaves the lines out. The tool carries the Liberation faces, so that a slip needs no
+    font installed.
 
 ## Rejected alternatives
 

@@ -9,21 +9,28 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 
 ## 2026-12-30 — M10: the codes, the payments and the marks
 
-- **Four parallel sessions**, their work landed as groups, a commit each ([#1411], [#1413], then the group this entry is in): the package and Code 128, QR Code,
-  PDF417, EAN and UPC, the SEPA code, the Swiss QR-bill, codes on received pages.
-- **Decided by the maintainer as the slices were written**, recorded in ADR 75, points 10 to 20: what a missing background meant has a name; the versions
+- **Four parallel sessions**, their work landed as groups, a commit each ([#1411], [#1413], [#1414], then the group of Data Matrix, GS1 data and `adpdf qrbill`): the
+  package and Code 128, QR Code, PDF417, EAN and UPC, the SEPA code, the Swiss QR-bill, codes on received pages, Data Matrix, GS1 data, the tool's first verb.
+- **Decided by the maintainer as the slices were written**, recorded in ADR 75, points 10 to 21: what a missing background meant has a name; the versions
   of a QR code, and the columns and the levels of a PDF417, are value objects; `Complete` alone computes a check digit, since a number typed with a digit left out would give
   another article's; SIX's guidelines win over our milestone file; `Gs1Data.ParseLabel` checks a label's codes together.
 - **A second implementation for each encoder** was what found faults, ours and theirs: 2,720 QR codes compared with segno, whose padding is wrong in 1.6.6;
   216 SEPA texts equal to segno's; over 1,000 Swiss texts read by SwissQRBill. ISO/IEC 15438 says that a PDF417 holds 1,033 bytes at level 5, and its
   own rules give 1,034. Annex A of the Swiss guidelines prints a creditor reference with wrong check digits, which is refused.
 - **Penalty rule 3 of the QR Code** has four readings in use. The one kept is the only one that gives the standard's own example its mask.
+- **The largest Data Matrix, 144 by 144, has two orders in use.** Ours is the standard's, whose correction restarts at the first block; BWIPP and Zint start at the
+  ninth. zxing-cpp reads both, dmtxread the standard's alone; no scanner was tried, and the documentation says so.
+- **GS1's own files make the table of its identifiers**, at a pinned commit, and its own engine reads back what a scanner would send. The digital signature needs a serial
+  part beside it by a rule of the engine and of the General Specifications which the dictionary has not. A date's century is always 2000, so that no answer depends on a clock.
 - **The referee reads everything twice**: zxing-cpp and zbar, on poppler and MuPDF, at 300 and 150 dpi. zbar reads no PDF417, and no UPC-E of number system 1.
   A PDF417 wants modules of 1.2 points to be read at 150 dpi.
 - **On received pages**, a QR Code of its digest reads back upright from the first page of each of the 189 documents that can be marked and rendered, and a Code 128 from every
   page of the Bates set. Two documents have a form field in the top right corner, which viewers show over any stamp.
-- **Measured** (short jobs): a link encodes as a QR Code in 86 µs and 328 bytes, the largest one in 0.9 ms; a line as a PDF417 in 21 µs; an EAN-13 in 0.25 µs. Of
-  1,000 pages, a stamp's shared code adds 0.2 byte a page, a code each 123 bytes, and saves take 100 and 149 ms, against 12 ms for the save alone.
+- **Measured** (short jobs): a link encodes as a QR Code in 86 µs and 328 bytes, the largest one in 0.9 ms; a line as a PDF417 in 21 µs; an EAN-13 in 0.25 µs; a link as a Data Matrix in 13 µs; GS1 data is
+  read in 2 µs, and its GS1-128 made in 1.3 µs. Of 1,000 pages, a stamp's shared code adds 0.2 byte a page, a code each 123 bytes, and saves take 100 and 149 ms, against 12 ms for the save alone.
+- **The tool carries what it draws with**: the barcodes, GS1's table with its license, and the twelve Liberation faces. The linux-x64 executable went from 18.7 to 21.1 MB before
+  the table and Data Matrix.
+- **SIX's portal judges a code, not a slip**: it takes an image of the code or its text. The layout is held by our tests and by what SwissQRBill draws.
 - **Left as it is**: an account of a country outside SEPA is not refused in a SEPA transfer.
 
 ## 2026-12-30 — What the review of M09 filed, and M10 opened
@@ -7512,3 +7519,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1394]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1394
 [#1411]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1411
 [#1413]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1413
+[#1414]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1414
