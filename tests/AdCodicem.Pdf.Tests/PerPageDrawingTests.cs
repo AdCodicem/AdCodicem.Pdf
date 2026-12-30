@@ -157,7 +157,11 @@ public sealed class PerPageDrawingTests
             () => PdfStamp.CreateBuilder().Drawing(1, 1, async canvas => await Task.Yield()),
             () => PdfStamp.CreateBuilder().Drawing(1, 1, async (canvas, page) => await Task.Yield()),
             () => PdfExhibitStamp.CreateBuilder().Drawing(1, 1, async (canvas, page) => await Task.Yield()),
-            () => PdfBatesNumbering.CreateBuilder().Drawing(1, 1, async (canvas, page) => await Task.Yield())])
+            () => PdfBatesNumbering.CreateBuilder().Drawing(1, 1, async (canvas, page) => await Task.Yield()),
+            () => _ = new PdfStampDrawing(1, 1, async canvas => await Task.Yield()),
+            () => _ = new PdfStampPerPageDrawing(1, 1, async (canvas, page) => await Task.Yield()),
+            () => _ = new PdfExhibitDrawing(1, 1, async (canvas, page) => await Task.Yield()),
+            () => _ = new PdfBatesDrawing(1, 1, async (canvas, page) => await Task.Yield())])
         {
             draw.Should().Throw<NotSupportedException>().WithMessage("*await the data before*");
         }
@@ -166,6 +170,13 @@ public sealed class PerPageDrawingTests
         {
             builder.GetMethods().Where(method => method.Name == "Drawing" && method.GetParameters()[2].ParameterType.Name.StartsWith("Func", StringComparison.Ordinal))
                 .Should().NotBeEmpty().And.OnlyContain(method => method.GetCustomAttribute<ObsoleteAttribute>()!.IsError);
+        }
+
+        foreach (var drawing in (Type[])[typeof(PdfStampDrawing), typeof(PdfStampPerPageDrawing), typeof(PdfExhibitDrawing), typeof(PdfBatesDrawing)])
+        {
+            drawing.GetConstructors().Should().ContainSingle(constructor => constructor.GetParameters().Length == 3
+                && constructor.GetParameters()[2].ParameterType.Name.StartsWith("Func", StringComparison.Ordinal))
+                .Which.GetCustomAttribute<ObsoleteAttribute>()!.IsError.Should().BeTrue();
         }
     }
 
@@ -468,9 +479,9 @@ public sealed class PerPageDrawingTests
             FluentActions.Invoking(() => new PdfBatesDrawing(size, 1, (_, _) => { })).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("width");
         }
 
-        FluentActions.Invoking(() => new PdfStampPerPageDrawing(1, 1, null!)).Should().Throw<ArgumentNullException>().WithParameterName("draw");
-        FluentActions.Invoking(() => new PdfExhibitDrawing(1, 1, null!)).Should().Throw<ArgumentNullException>().WithParameterName("draw");
-        FluentActions.Invoking(() => new PdfBatesDrawing(1, 1, null!)).Should().Throw<ArgumentNullException>().WithParameterName("draw");
+        FluentActions.Invoking(() => new PdfStampPerPageDrawing(1, 1, (Action<IPdfCanvas, PdfMarkPage>)null!)).Should().Throw<ArgumentNullException>().WithParameterName("draw");
+        FluentActions.Invoking(() => new PdfExhibitDrawing(1, 1, (Action<IPdfCanvas, PdfExhibitPage>)null!)).Should().Throw<ArgumentNullException>().WithParameterName("draw");
+        FluentActions.Invoking(() => new PdfBatesDrawing(1, 1, (Action<IPdfCanvas, PdfBatesPage>)null!)).Should().Throw<ArgumentNullException>().WithParameterName("draw");
     }
 
     /// <summary>Puts a mark of one drawing, given the number of its page, on every page.</summary>

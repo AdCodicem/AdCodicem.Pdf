@@ -121,7 +121,7 @@ public sealed class PdfStampBuilderTests() : OptionsBuilderTests<PdfStamp, PdfSt
         FluentActions.Invoking(() => new PdfStampDrawing(1, -1, Draw)).Should().Throw<ArgumentOutOfRangeException>();
         FluentActions.Invoking(() => new PdfStampDrawing(double.NaN, 1, Draw)).Should().Throw<ArgumentOutOfRangeException>();
         FluentActions.Invoking(() => new PdfStampDrawing(1, double.NaN, Draw)).Should().Throw<ArgumentOutOfRangeException>();
-        FluentActions.Invoking(() => new PdfStampDrawing(1, 1, null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => new PdfStampDrawing(1, 1, (Action<IPdfCanvas>)null!)).Should().Throw<ArgumentNullException>();
     }
 
     [Theory]

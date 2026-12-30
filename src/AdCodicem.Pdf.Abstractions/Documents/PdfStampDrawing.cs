@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using AdCodicem.Pdf.Content;
 
 namespace AdCodicem.Pdf.Documents;
@@ -21,6 +22,16 @@ public sealed record PdfStampDrawing : PdfStampElement
         ArgumentNullException.ThrowIfNull(draw);
         (Width, Height, Draw) = (width, height, draw);
     }
+
+    /// <summary>Refuses, as the caller compiles, a drawing that awaits, as <c>Drawing</c> of the builders does.</summary>
+    /// <param name="width">How wide it is, in points.</param>
+    /// <param name="height">How high it is, in points.</param>
+    /// <param name="draw">The drawing.</param>
+    /// <exception cref="NotSupportedException">Always, where a caller reaches it all the same.</exception>
+    [Obsolete("A drawing is drawn at once: await the data before the save, then draw.", error: true)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public PdfStampDrawing(double width, double height, Func<IPdfCanvas, Task> draw) =>
+        throw new NotSupportedException("A drawing is drawn at once: await the data before the save, then draw.");
 
     /// <summary>Gets how wide it is, in points.</summary>
     public double Width { get; }
