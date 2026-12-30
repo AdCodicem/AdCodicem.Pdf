@@ -9,12 +9,32 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 ## At a glance
 
 - **Current milestone**: **M09 — Content on existing documents** (`docs/milestones/M09.md`), opened on 2026-12-29. The
-  maintainer settled its public API that day (ADR 74): marks put in a document's change set by `IPdfStamper` and written by its
-  save, a set numbered one document at a time, page geometry on `document.Pages` and `Pages.Only(…)`, imposition as a service,
-  five value objects and seven closed types. Its slices are the issues labeled `slice` under the
-  [M09 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/10); they run in parallel sessions. No code yet.
-- **Beside it**: a dedicated session reviews what M08 built for unions and closed types ADR 70 asks for and that were not made
-  (the maintainer's request, 2026-12-29).
+  maintainer settled its public API that day (ADR 74). Its fourteen slices of code, [#1313] to [#1326], are merged, written in
+  parallel sessions; the fifteenth, the adversarial review ([#1327]), opens once the debts filed under the
+  [M09 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/10) are closed.
+  - **What it adds**: `IPdfStamper` puts stamps and watermarks ([#1316]), headers and footers ([#1319]), pages of other documents,
+    images and drawings ([#1320]), the stamps of a case file's exhibits, with their separator pages ([#1321]), and Bates numbers,
+    a set numbered one document at a time ([#1322]). A mark waits in the change set and either save writes it, in a prefix and a
+    suffix around the page's own content, which is never written again ([#1313]); it is an artifact, is held to what the document claims
+    to conform to ([#1317]), and is found again, replaced or removed ([#1323]). `document.Pages` and `Pages.Only(…)` change boxes, crop,
+    fit to a size, straighten and normalize ([#1324], [#1325]), `IPdfImposer` lays pages on sheets and booklets ([#1314]), and a save
+    says what it does with a signed document whatever changed ([#1318]). Six values with a rule are types ([#1315]). `adpdf` has
+    `stamp`, `bates`, `normalize` and `impose` ([#1326]).
+  - **Beside its slices**: what M08 left as nullable values, strings and bare references is said by types ([#1329], the maintainer's
+    request); an update of a file whose index was rebuilt writes again each stream whose `/Length` is wrong, which left pages blank in
+    MuPDF ([#1363]).
+  - **Left**: the debts of the marks ([#1374]), those of the layers ([#1361], [#1375]) and of the geometry ([#1334], [#1335]), the review,
+    and the closing.
+  - **Measured** (short jobs, the corpus's 1,000-page journal, a full rewrite then an update): the save alone takes 8.8 and 5.7 ms;
+    a watermark 75 and 76 ms, 45 MB allocated; a footer 82 and 80 ms, 45 MB; Bates numbers 79 and 79 ms, 44 MB; both 89 and
+    98 ms, 53 MB; fitting to A4 73 and 75 ms, 40 MB. A letterhead under every page takes 65 ms and 36 MB, a page of its own on each
+    155 ms and 104 MB, and the sheets of four pages 62 ms and 46 MB. What a save retains grows by 0.15 MB at most from the first tenth of
+    the pages to the last (`StampMemoryTests`).
+    An update that writes 200 MB of streams again, 4,000 of them with a wrong length, takes some 510 ms against 105 to 123, holds 76 MB
+    against 68, and doubles the output.
+  - **Between engines**: rendered at 150 dpi, a pixel differs when a channel is more than 24 away with no match within one pixel; at most
+    1 % of the pixels may, and no region of them over 144 pixels. The pages straightened differ by 0.000 %. veraPDF upholds the
+    claims of documents to conform after each of 111 marks and under 22 letterheads.
 - **Last milestone closed**: **M08 — Fonts, text and content streams** (`docs/milestones/M08.md`), on 2026-12-29: its exit criteria
   ticked, the remote rows on `Remote corpus` run 280, green on the closing group's branch at `0ea1ba0d`, with all 251 remote documents,
   and every issue filed under the [M08 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/9) closed. It opened on
@@ -1272,8 +1292,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   passed whole at their first attempt, run 108 from the cache alone: 9,346 acceptance tests and 3,760 referee checks. On
   [#344]'s branch, run 109, on `9a21ac7`, whose library code the branch ends with, passed
   whole at its first attempt, from the cache alone: 11,155 acceptance tests and 3,760 referee checks.
-- **Corpus**: 439 committed documents, 30.6 MB, 209 of them PDF and 230 images (PNG, TIFF, JPEG, JPEG 2000) — 67 generated
-  here, 56 derived from others (damaged copies beside their originals, signed variants, a form's fillings, a base URI
+- **Corpus**: 442 committed documents, 30.8 MB, 212 of them PDF and 230 images (PNG, TIFF, JPEG, JPEG 2000) — 69 generated
+  here, 57 derived from others (damaged copies beside their originals, signed variants, a form's fillings, a base URI
   added), 316 contributed: PngSuite's images, three from Word and PDF24 on Windows, the rest third-party files
   under attribution-only licenses (`docs/corpus-sources.md`). Beside them, a **remote
   corpus** of 251 documents we may use but not redistribute, nine of them JPEG files, fetched at a pinned SHA-256 and size (ADR 32),
@@ -1281,7 +1301,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   corpus`, last green in run 280, for M08's closing. Since
   [#204] and [#291], 104 of them — the iPRES archive and two Government of Canada forms among them — come from the
   project's own copy in [AdCodicem/AdCodicem.Pdf.Corpus](https://github.com/AdCodicem/AdCodicem.Pdf.Corpus)
-  (ADR 51), and the job keeps what it fetched in an encrypted Actions cache. All 690 are described in `tests/corpus/manifest.json`.
+  (ADR 51), and the job keeps what it fetched in an encrypted Actions cache. All 693 are described in `tests/corpus/manifest.json`.
 - **Published**: [`AdCodicem.Pdf`](https://www.nuget.org/packages/AdCodicem.Pdf) `0.1.1-preview.10` to
   `0.1.1-preview.57`, one per push to `main` until [#227], through trusted publishing, 1,141 downloads on 2026-10-02.
   The `AdCodicem.*` prefix is reserved: nuget.org marks the package as verified. With [#227] merged, previews come
@@ -1587,8 +1607,8 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M09 — content on existing documents (`docs/milestones/M09.md`): open its slices as issues, beside what is already filed under
-it, and put the questions of its public API to the maintainer.
+M09 — content on existing documents (`docs/milestones/M09.md`): pay the debts filed under it, then its adversarial review ([#1327]), by a
+session that worked on none of it; what the review finds, a green `Remote corpus` run, and the closing.
 
 M08 — fonts, text and content streams (`docs/milestones/M08.md`), closed on 2026-12-29: its slices [#1240] to [#1251] and [#1272];
 the debts filed under it, [#34] and [#810], and those found on the way; the adversarial review [#1252] (`docs/reviews/M08.md`) and
@@ -2896,3 +2916,25 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1306]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1306
 [#1309]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1309
 [#1228]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1228
+[#1313]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1313
+[#1314]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1314
+[#1315]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1315
+[#1316]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1316
+[#1317]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1317
+[#1318]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1318
+[#1319]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1319
+[#1320]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1320
+[#1321]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1321
+[#1322]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1322
+[#1323]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1323
+[#1324]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1324
+[#1325]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1325
+[#1326]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1326
+[#1327]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1327
+[#1329]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1329
+[#1334]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1334
+[#1335]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1335
+[#1361]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1361
+[#1363]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1363
+[#1374]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1374
+[#1375]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1375

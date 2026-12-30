@@ -20,7 +20,7 @@ tests/
   AdCodicem.Pdf.IntegrationTests/   integration tests — what independent tools say about it, in containers, and one
                                     corpus sweep of the validator's independence from read order (ADR 50)
   AdCodicem.Pdf.TestSupport/        shared fixtures, the corpus manifest reader
-  corpus/                           439 committed documents from many producers, five copies damaged on purpose
+  corpus/                           442 committed documents from many producers, five copies damaged on purpose
                                     among them, and 242 remote ones fetched by a script, never committed
 benchmarks/                 BenchmarkDotNet; run on demand, never on every push
 tools/
