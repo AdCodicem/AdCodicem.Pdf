@@ -81,6 +81,7 @@ A settled decision is not reopened without new evidence — that is what writing
 | [72](0072-the-text-font-and-generation-api-of-m08.md) | The text, font and generation API of M08: `IPdfGenerator`, `IPdfFontRegistry`, writers, font value objects | — |
 | [73](0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md) | The Liberation fonts in a package of their own, and one of them in the core | — |
 | [74](0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md) | The API of marks, page geometry and imposition of M09: `IPdfStamper`, `PdfMark`, `IPdfPageGeometry`, `IPdfImposer` | — |
+| [75](0075-the-barcode-and-payment-code-api-of-m10.md) | The barcode and payment code API of M10: codes as checked values, `DrawBarcode`, a drawing that knows its page, `SepaTransfer`, `SwissQrBill` | — |
 
 ## Decisions too small for a record of their own
 

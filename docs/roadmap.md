@@ -33,8 +33,8 @@ pull requests use is at the end of this file. What the library deliberately does
 | M06 | Pages and case-file assembly | L | M03, M04 | done |
 | M07 | Case-file completion | M | M06 | done |
 | M08 | Fonts, text and content streams | L | M03 | done |
-| M09 | Content on existing documents | L | M06, M07, M08 | in progress |
-| M10 | Barcodes | M | M08, M09 | to do |
+| M09 | Content on existing documents | L | M06, M07, M08 | done |
+| M10 | Barcodes | M | M08, M09 | in progress |
 | M11 | Annotations and optional content | M | M09 | to do |
 | M12 | HTML → PDF engine | XL | M06, M07, M08, M09, M10, M11 | to do |
 | M13 | Tagged structure and accessibility | M | M12 | to do |
@@ -314,15 +314,15 @@ command-line tool gains `stamp`, `bates`, `normalize`.
 
 **Goal**: the codes invoices, labels and cover sheets carry, as vectors, with no dependency.
 **Deliverables**: the `AdCodicem.Pdf.Barcodes` satellite — managed, AOT-compatible, deterministic encoders
-for QR, Data Matrix, Code 128 and GS1-128, PDF417, EAN and UPC, painted as form XObjects; payload builders for
-the EPC SEPA credit-transfer QR and the Swiss QR-bill payment part and receipt; a hook for M09's stamps, and
-one for the HTML engine (M12.5); alternative text carrying the payload once tagging exists (M13).
+for QR, Data Matrix, Code 128, PDF417, EAN and UPC, with GS1 data in the three that take it, drawn on any canvas; the
+SEPA credit-transfer QR and the Swiss QR-bill payment part and receipt; in the core, a drawing that knows its page, for M09's marks; a
+specification for the HTML engine (M12.5). A code's alternative text comes with tagging (M13).
 
 **Acceptance**
 - Every code generated from a reference set of payloads is read back to the same payload by an independent
   decoder (ZXing, in a container) from the rasterized page.
 - A Swiss QR-bill passes SwissQRBill's validator in CI, and the variant set passes SIX's validation portal,
-  submitted by hand once per guideline version and recorded in `status.md`; an EPC QR is read with the exact
+  submitted by hand once and recorded in `status.md`; a SEPA code is read with the exact
   payload by two independent decoders (zxing-cpp and zbar) at 150 and 300 dpi, equal byte for byte to the
   payload segno builds for the same data.
 - Generating the same code twice produces identical bytes.
