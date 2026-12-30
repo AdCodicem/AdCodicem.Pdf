@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using AdCodicem.Pdf.Barcodes;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.TestSupport.Barcodes;
@@ -46,26 +45,48 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
     private static void Draw(IPdfDocumentWriter document, BarcodePayload payload)
     {
         // The other symbologies join here with their slices.
-        LinearBarcode code = payload.Symbology switch
+        switch (payload.Symbology)
         {
-            "code128" => Code128.Create(payload.Text),
-            _ => throw new InvalidOperationException($"No code is made of {payload.Symbology}."),
-        };
-        var width = code.WidthAt(Module);
-        document.AddPage(new PdfPageSize(width + 20, 80)).DrawBarcode(code, 10.1, 10.1, width, 60);
+            case "code128":
+                LinearBarcode linear = Code128.Create(payload.Text!);
+                var across = linear.WidthAt(Module);
+                document.AddPage(new PdfPageSize(across + 20, 80)).DrawBarcode(linear, 10.1, 10.1, across, 60);
+                break;
+            case "pdf417":
+                var options = new Pdf417Options
+                {
+                    Correction = payload.Level is { } level ? new Pdf417CorrectionAtLevel((Pdf417CorrectionLevel)level) : new Pdf417CorrectionAsNeeded(),
+                    Columns = payload.Columns is { } columns ? new Pdf417FixedColumns((Pdf417ColumnCount)columns) : new Pdf417ColumnsAsNeeded(),
+                    IsCompact = payload.Compact,
+                    DeclareEncoding = payload.DeclareEncoding,
+                };
+                var matrix = payload.Text is { } text ? Pdf417.Create(text, options) : Pdf417.Create(payload.Bytes, options);
+                var width = matrix.WidthAt(Module);
+                document.AddPage(new PdfPageSize(width + 20, matrix.HeightForWidth(width) + 20)).DrawBarcode(matrix, 10.1, 10.1, width);
+                break;
+            default:
+                throw new InvalidOperationException($"No code is made of {payload.Symbology}.");
+        }
     }
 
     private static IEnumerable<string> Faults(BarcodePayload payload, BarcodeReading reading)
     {
         var place = string.Create(CultureInfo.InvariantCulture, $"{payload.Id}, {reading.Rasterizer} at {reading.Resolution} dpi");
-        var bytes = Convert.ToHexStringLower(Encoding.UTF8.GetBytes(payload.Text));
+        var bytes = Convert.ToHexStringLower(payload.Bytes);
 
-        if (reading.Zxing is not [{ Identifier: "]C0" } found] || found.Bytes != bytes)
+        var identifier = payload.Symbology switch
+        {
+            "code128" => "]C0",
+            _ => "]L2",
+        };
+
+        if (reading.Zxing is not [var found] || found.Identifier != identifier || found.Bytes != bytes)
         {
             yield return $"{place}: zxing-cpp reads {string.Join(", ", reading.Zxing)}";
         }
 
-        if (reading.Zbar != bytes)
+        // zbar reads no PDF417.
+        if (payload.Symbology != "pdf417" && reading.Zbar != bytes)
         {
             yield return $"{place}: zbar reads {reading.Zbar ?? "nothing"}";
         }

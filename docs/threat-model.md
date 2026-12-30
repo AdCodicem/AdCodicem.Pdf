@@ -1168,12 +1168,13 @@ its style are the application's own.
 
 - **A content is refused or encoded when the code is made**, before a page is touched: `Code128.Create` refuses a character outside ASCII and a
   text longer than `Code128.MaximumSymbolCharacters` holds, before it allocates for its length (`Code128Encoder`).
-- **Encoding costs the content's length**: one pass over it for its symbol, whatever sets it needs, with no search that grows faster.
+  `Pdf417.Create` refuses a content longer than `Pdf417Compaction.MaximumLength` before it encodes or rents for it, and half a surrogate pair.
+- **Encoding costs the content's length**: one pass over it for its symbol, whatever sets or compactions it needs, with no search that grows faster.
 - **What is drawn is numbers.** A content reaches the page as rectangles, and as a text through `DrawText`, which holds its own defenses (*Text
   drawn on a page*). A control character is printed as a space.
 - **A measure no reader holds is refused before anything is drawn** (`Measures`).
 
-`Code128Tests` and `LinearBarcodeDrawingTests` hold these, the first over any string by a property.
+`Code128Tests`, `Pdf417Tests` and `LinearBarcodeDrawingTests` hold these, the first two over any content by a property.
 
 ## Font programs
 

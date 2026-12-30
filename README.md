@@ -117,7 +117,7 @@ planned, in the order `docs/roadmap.md` gives.
 | `AdCodicem.Pdf` | Object model, lazy reader, validation, streaming writer, revisions, pages, assembly, fonts, logical structure, security, extraction, redaction | Published as previews |
 | `AdCodicem.Pdf.Tool` | The command-line tool, `adpdf`: `info`, `validate`, `repair`, `pages`, `stamp`, `bates`, `normalize`, `impose`, `merge`, `collate`, `images`, `outline`, `split`, `unpack`, `attachments` and `fonts` | Published as previews since M06 |
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono | Published as previews, from M08 |
-| `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes: Code 128 so far | Published as previews, from M10 |
+| `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes: Code 128 and PDF417 so far | Published as previews, from M10 |
 | `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF | Planned, M12 |
 | `AdCodicem.Pdf.AspNetCore` | Dependency-injection and `IResult` integration | Planned, M12 |
 | `AdCodicem.Pdf.FacturX` | Factur-X and ZUGFeRD | Planned, M14 |
