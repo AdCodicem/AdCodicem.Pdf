@@ -7,6 +7,25 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-30 — M10: the codes, the payments and the marks
+
+- **Four parallel sessions**, their work landed as groups, a commit each ([#1411], [#1413], then the group this entry is in): the package and Code 128, QR Code,
+  PDF417, EAN and UPC, the SEPA code, the Swiss QR-bill, codes on received pages.
+- **Decided by the maintainer as the slices were written**, recorded in ADR 75, points 10 to 20: what a missing background meant has a name; the versions
+  of a QR code, and the columns and the levels of a PDF417, are value objects; `Complete` alone computes a check digit, since a number typed with a digit left out would give
+  another article's; SIX's guidelines win over our milestone file; `Gs1Data.ParseLabel` checks a label's codes together.
+- **A second implementation for each encoder** was what found faults, ours and theirs: 2,720 QR codes compared with segno, whose padding is wrong in 1.6.6;
+  216 SEPA texts equal to segno's; over 1,000 Swiss texts read by SwissQRBill. ISO/IEC 15438 says that a PDF417 holds 1,033 bytes at level 5, and its
+  own rules give 1,034. Annex A of the Swiss guidelines prints a creditor reference with wrong check digits, which is refused.
+- **Penalty rule 3 of the QR Code** has four readings in use. The one kept is the only one that gives the standard's own example its mask.
+- **The referee reads everything twice**: zxing-cpp and zbar, on poppler and MuPDF, at 300 and 150 dpi. zbar reads no PDF417, and no UPC-E of number system 1.
+  A PDF417 wants modules of 1.2 points to be read at 150 dpi.
+- **On received pages**, a QR Code of its digest reads back upright from the first page of each of the 189 documents that can be marked and rendered, and a Code 128 from every
+  page of the Bates set. Two documents have a form field in the top right corner, which viewers show over any stamp.
+- **Measured** (short jobs): a link encodes as a QR Code in 86 µs and 328 bytes, the largest one in 0.9 ms; a line as a PDF417 in 21 µs; an EAN-13 in 0.25 µs. Of
+  1,000 pages, a stamp's shared code adds 0.2 byte a page, a code each 123 bytes, and saves take 100 and 149 ms, against 12 ms for the save alone.
+- **Left as it is**: an account of a country outside SEPA is not refused in a SEPA transfer.
+
 ## 2026-12-30 — What the review of M09 filed, and M10 opened
 
 - **The nine issues, and one found on the way**, paid by three sessions and landed as one group: geometry ([#1383], [#1385]), pages ([#1384], [#1386],
@@ -7491,3 +7510,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1391]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1391
 [#1327]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1327
 [#1394]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1394
+[#1411]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1411
+[#1413]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1413

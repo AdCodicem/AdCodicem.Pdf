@@ -13,6 +13,9 @@ M10 opened; what this record adds to them is listed under *Added here*. To be im
 [ADR 73](0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md) (the fonts). Adds to
 [ADR 74](0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md), M09's marks, a drawing that knows its page.
 
+Amended the same day, by the maintainer, as the slices were written: points 10 to 20 of *Added here*, and the rows of the tables they
+complete.
+
 ## Context
 
 M10's milestone file was written before those records. It drew static encoders that returned a symbol, a painter that turned the
@@ -46,7 +49,7 @@ page.DrawBarcode(product, x: 140, y: 60, width: 106, height: 73);
 |---|---|
 | `QrCodeOptions` | `CorrectLow` / `CorrectMedium`* / `CorrectQuartile` / `CorrectHigh`, `AtLeastVersion(n)`, `DeclareEncoding`* / `LeaveEncodingUndeclared` |
 | `DataMatrixOptions` | `AsSquare`* / `AsRectangle`, `DeclareEncoding`* / `LeaveEncodingUndeclared` |
-| `Pdf417Options` | `CorrectAsNeeded`* / `CorrectAtLevel(n)`, `InColumns(n)`, `Full`* / `Compact` |
+| `Pdf417Options` | `CorrectAsNeeded`* / `CorrectAtLevel(n)`, `ColumnsAsNeeded`* / `InColumns(n)`, `Full`* / `Compact`, `DeclareEncoding`* / `LeaveEncodingUndeclared` |
 
 - A matrix code takes a text, bytes or `Gs1Data`; `Code128`, a text or `Gs1Data`. **Linear codes have no options**: their standards fix
   everything.
@@ -59,7 +62,7 @@ page.DrawBarcode(product, x: 140, y: 60, width: 106, height: 73);
 | `MatrixBarcodeStyle`, `LinearBarcodeStyle` | Default |
 |---|---|
 | `Colored(color)` | Black |
-| `WithoutBackground` / `OnBackground(color)` | None; white in a mark, where a code would otherwise lie on the page's content |
+| `BackgroundAsNeeded` / `WithoutBackground` / `OnBackground(color)` | As needed: white in a mark, where a code would otherwise lie on the page's content; none elsewhere |
 | `NarrowBars(fraction)`, of a module, for the ink a printer spreads | 0 |
 | `ShowText` / `HideText`, `TextInFont(font)`, linear codes alone | Shown, in the embedded sans |
 
@@ -79,7 +82,8 @@ PdfBatesNumbering.CreateBuilder()
 | `PdfExhibitStamp` | The same, `PdfExhibitDrawing`, under the lines | `PdfExhibitPage`: these, and `Piece`, `PiecePage`, `PiecePages` |
 | `PdfBatesNumbering` | The same, `PdfBatesDrawing`, above the number | `PdfBatesPage`: these, and `Bates`, the text the page shows |
 
-`Barcode(code, …)` and `Barcode(page => code, …)` are extensions of the three builders, written with `Drawing`. A code that cannot say what its
+`Barcode(code, …)` and `Barcode(page => code, …)` are extensions of the three builders, written with `Drawing`. A matrix code made from its page is
+given a width and a height, and drawn as large as fits, centered: its proportions are not known before it is made. A code that cannot say what its
 page gives it throws in the save, as any drawing does.
 
 **Six value objects**, in the package that uses them:
@@ -88,16 +92,16 @@ page gives it throws in the save, as any drawing does.
 |---|---|
 | `Iban` | The length its country has, and its check digits; spaces are no part of it |
 | `Bic` | 8 or 11 characters, as ISO 9362 has them |
-| `CreditorReference` | ISO 11649: `RF`, its check digits, 25 characters at most |
-| `SwissQrReference` | 27 digits, not all zeros, the last one their check digit |
+| `CreditorReference` | ISO 11649: `RF`, its check digits, 25 characters at most; `Complete` makes one from the number it carries |
+| `SwissQrReference` | 27 digits, not all zeros, the last one their check digit; `Complete` makes one from the first 26 |
 | `PaymentPurpose` | 1 to 4 letters or digits |
 | `CountryCode` | Two letters; `Switzerland` and `Liechtenstein` named |
 
 Amounts, names and messages stay primitives: their bounds are those of the payment that has them.
 
 **The SEPA credit transfer** is `SepaTransfer`, whose `ToQrCode()` gives the code: `To(name, iban)`, `ThroughBank(bic)`, `Amount(euros)`,
-`Reference(rf)` or `Message(text)`, `For(purpose)`, `Note(text)`. Version 002 of EPC069-12 alone. The BIC is asked for where the account is outside the
-European Economic Area.
+`Reference(rf)` or `Message(text)`, `For(purpose)`, `Note(text)`. `WithoutBank`, `LeaveAmountBlank`, `WithoutRemittance`, `WithoutPurpose` and
+`WithoutNote` undo them. Version 002 of EPC069-12 alone. The BIC is asked for where the account is outside the European Economic Area.
 
 **The Swiss QR-bill** is `SwissQrBill`, drawn by `canvas.DrawSwissQrBill(bill, SwissQrLanguage.French)`.
 
@@ -107,7 +111,7 @@ European Economic Area.
 | `OwedBy(party)` / `LeaveDebtorBlank`* | A blank one is a box to fill in by hand |
 | `InFrancs`* / `InEuros`, `Amount(m)` / `LeaveAmountBlank`* | |
 | `Reference(…)` / `WithoutReference`* | A `SwissQrReference` or a `CreditorReference` |
-| `Message`, `BillingInformation`, `AlternativeScheme` | |
+| `Message`, `BillingInformation`, `AlternativeScheme` | `WithoutMessage`*, `WithoutBillingInformation`*, `WithoutAlternativeSchemes`* |
 
 - **Every fault is given at once.** Its rules tie fields together, and whoever fills a form in corrects them together. `Build` throws
   `SwissQrBillException`, which has them all; `Check` gives a union, `SwissQrBillCheck(SwissQrBill, SwissQrBillFaults)`. A `SwissQrBillFault` has the field, the
@@ -151,6 +155,27 @@ What writing the record down brought, beyond the answers given:
    generated pages show. A cache keyed by the code would do the same a third way.
 8. **`TryCreate` on the four EAN and UPC codes**, whose number a person may type.
 9. **The package depends on `AdCodicem.Pdf.Abstractions` alone**, as `AdCodicem.Pdf.Fonts` does: all it draws with is there.
+10. **What a missing background meant has a name.** `BarcodeBackground` is a closed record, `BarcodeBackgroundAsNeeded`, `BarcodeNoBackground` or
+    `BarcodeColorBackground`, and `BarcodeText` another, `BarcodeNoText` or `BarcodeShownText`. So are the choices of a PDF417: `Pdf417Correction`, `Pdf417Columns`.
+11. **Three more value objects**, `QrCodeVersion` (1 to 40), `Pdf417ColumnCount` (1 to 30) and `Pdf417CorrectionLevel` (0 to 8). The verbs take the plain number.
+12. **A code says what its encoder chose, and does not give its content back**: `Version`, `Correction` and `Mask` for a QR code; `Rows`, `Columns`,
+    `CorrectionLevel` and `IsCompact` for a PDF417; `Rows` and `Columns` for a Data Matrix, whose shape is the enumeration `DataMatrixShape`. A linear code has
+    `Text`, what is printed under its bars. `Code128.MaximumSymbolCharacters`, 128, is a bound of ours.
+13. **No check digit is computed in silence.** `Create` and `TryCreate` take the whole number of an EAN or a UPC; `Complete` computes its last digit, in a call of
+    its own. A number typed with a digit left out would otherwise be another article's. There is no `TryComplete`.
+14. **The size of an EAN or a UPC may miss its bounds**, 80 % and 200 %, by half a percent of the nominal size, so that a rounded width passes.
+15. **A mark has one drawing**, `WithoutDrawing` takes it away, and `PdfMarkPage`, `PdfExhibitPage` and `PdfBatesPage` have public constructors, for the tests of who
+    writes a drawing. A drawing that awaits is refused as the caller compiles.
+16. **What a SEPA transfer says is a closed record**, `SepaRemittance`: a reference (`SepaReferenceRemittance`) or a text (`SepaTextRemittance`).
+17. **The names of the Swiss bill**: `SwissQrCurrency`; the union `SwissQrBillReference(SwissQrReference, CreditorReference)`; `SwissQrBillFaults.Items`,
+    `SwissQrBillFault.Field`, `.Message` and `.Section`, and the enumeration `SwissQrBillField`. The text of the code stays internal.
+18. **Where the guidelines and the milestone file differ, the guidelines win**: an amount of 0.00 is accepted with the message they give for a notice
+    that is not to be paid; an alternative scheme too long for its line ends with an ellipsis; a street is left out of a receipt that lacks the room; and a code
+    is read as strictly as a bill is built.
+19. **A label may split its GS1 data over several codes.** `Gs1Data.ParseLabel(texts)` gives one `Gs1Data` for each and checks over all of them the data GS1 wants
+    together; `Parse` checks one code on its own. The most common logistic label has its content in one GS1-128 and its SSCC in another.
+20. **The names of GS1**: `Gs1Data.Text`, with its parentheses, as printed; `Gs1Data.ElementString`, as a scanner gives it; `Gs1Fault.Position` and `.Message`;
+    `Gs1DataException.Fault`.
 
 ## Rejected alternatives
 
@@ -160,6 +185,8 @@ What writing the record down brought, beyond the answers given:
 - **The bold face in the package, or a dependency on `AdCodicem.Pdf.Fonts`**: 170 KB under another license, or 2 MB, for whoever wants a QR code.
 - **Version 001 of the SEPA code**: it asks for a BIC everywhere and says nothing more.
 - **A fault at a time**: one round trip to the user for each.
+- **The smaller of the two shapes, for a Data Matrix**: the shape on the paper would change with the content.
+- **A square as wide as it is high for a code made from its page**: a PDF417 would leave most of it empty.
 
 ## Consequences
 

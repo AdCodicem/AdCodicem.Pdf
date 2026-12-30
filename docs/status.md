@@ -9,7 +9,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 ## At a glance
 
 - **Current milestone**: **M10 — Barcodes** (`docs/milestones/M10.md`), opened on 2026-12-30. The maintainer settled its public API
-  that day (ADR 75). Its slices are the issues of the [M10 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/11); none is merged yet.
+  that day (ADR 75). Its slices are the issues of the [M10 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/11).
+  - **What is there**: the package `AdCodicem.Pdf.Barcodes`, with its API baseline and one pack script for both releases ([#42]); Code 128, EAN-13, EAN-8,
+    UPC-A and UPC-E ([#1398]), QR Code ([#1400]) and PDF417 ([#1402]), drawn as vectors on any canvas; in the core, the drawing that knows its page ([#1399]);
+    the QR code of a SEPA transfer ([#1404]); the Swiss QR-bill's data ([#1405]) and its slip ([#1406]); codes on stamps, exhibit stamps and
+    Bates numbers ([#1407]).
+  - **What is left**: Data Matrix ([#1401]), GS1 data ([#1403]), the specification `barcode:` reads and the tool's verbs ([#1408]), then the adversarial review
+    ([#1409]).
+  - **By the maintainer's hand**: the variants of the Swiss slip through SIX's validation portal, whose result is recorded here.
 - **Last milestone closed**: **M09 — Content on existing documents** (`docs/milestones/M09.md`), on 2026-12-30: its exit criteria ticked, the remote
   rows on `Remote corpus` run 289, green on the closing group's branch at `cdf2011a`, with all 251 remote documents, and every issue filed under
   the [M09 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/10) closed. It opened on 2026-12-29. The
@@ -1612,8 +1619,8 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M10 — barcodes (`docs/milestones/M10.md`): the package with its API baseline ([#42]) and its linear codes, and, beside it, the core's
-drawing that knows its page; then QR Code, Data Matrix and PDF417, side by side.
+M10 — barcodes (`docs/milestones/M10.md`): Data Matrix ([#1401]) and GS1 data ([#1403]), side by side; then the specification and the tool's verbs ([#1408]),
+and the adversarial review ([#1409]).
 
 M09 — content on existing documents (`docs/milestones/M09.md`), closed on 2026-12-30: its slices [#1313] to [#1326], the debts found on the
 way, the adversarial review [#1327] (`docs/reviews/M09.md`) and the ten issues that followed it.
@@ -2952,3 +2959,15 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1392]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1392
 [#1394]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1394
 [#1396]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1396
+[#1398]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1398
+[#1399]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1399
+[#1400]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1400
+[#1401]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1401
+[#1402]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1402
+[#1403]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1403
+[#1404]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1404
+[#1405]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1405
+[#1406]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1406
+[#1407]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1407
+[#1408]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1408
+[#1409]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1409
