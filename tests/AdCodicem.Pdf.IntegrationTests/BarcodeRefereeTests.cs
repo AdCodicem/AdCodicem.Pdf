@@ -1,11 +1,12 @@
 using System.Globalization;
+using System.Text;
 using AdCodicem.Pdf.Barcodes;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.TestSupport.Barcodes;
 
 namespace AdCodicem.Pdf.IntegrationTests;
 
-/// <summary>The codes we draw, rendered by two rasterizers at two resolutions and read by two decoders, none of them ours.</summary>
+/// <summary>The codes we draw, rendered by two rasterizers at two resolutions and read by the decoders there are for them, none of them ours.</summary>
 [Collection(BarcodeRefereeCollection.Name)]
 public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutput output)
 {
@@ -68,6 +69,9 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
             case "qr":
                 DrawMatrix(document, payload, Qr(payload));
                 break;
+            case "datamatrix":
+                DrawMatrix(document, payload, Matrix(payload));
+                break;
             default:
                 throw new InvalidOperationException($"No code is made of {payload.Symbology}.");
         }
@@ -108,6 +112,12 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
         return payload.Content is { } text ? QrCode.Create(text, options) : QrCode.Create(payload.Bytes, options);
     }
 
+    private static DataMatrix Matrix(BarcodePayload payload)
+    {
+        var options = new DataMatrixOptions { Shape = payload.Rectangle ? DataMatrixShape.Rectangle : DataMatrixShape.Square, DeclareEncoding = payload.DeclareEncoding };
+        return payload.Content is { } text ? DataMatrix.Create(text, options) : DataMatrix.Create(payload.Bytes, options);
+    }
+
     private static IEnumerable<string> Faults(BarcodePayload payload, BarcodeReading reading)
     {
         var place = string.Create(CultureInfo.InvariantCulture, $"{payload.Id}, {reading.Rasterizer} at {reading.Resolution} dpi");
@@ -118,10 +128,19 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
             yield return $"{place}: zxing-cpp reads {string.Join(", ", reading.Zxing)}, not {expected}";
         }
 
-        // zbar reads no PDF417, and a UPC-E of number system 0 alone.
-        if (reading.Zbar != (payload.Symbology == "pdf417" || payload.Id == "upce-system-1" ? null : expected.Bytes))
+        // dmtxread knows Data Matrix alone, and no ECI: it gives the number of UTF-8's, 26, for a character.
+        var matrix = payload.Symbology == "datamatrix";
+        var designator = payload is { DeclareEncoding: true, Content: { } text } && !Ascii.IsValid(text) ? "1a" : string.Empty;
+
+        // zbar reads no PDF417 and no Data Matrix, and a UPC-E of number system 0 alone.
+        if (reading.Zbar != (matrix || payload.Symbology == "pdf417" || payload.Id == "upce-system-1" ? null : expected.Bytes))
         {
             yield return $"{place}: zbar reads {reading.Zbar ?? "nothing"}";
+        }
+
+        if (reading.Dmtx != (matrix ? designator + expected.Bytes : null))
+        {
+            yield return $"{place}: dmtxread reads {reading.Dmtx ?? "nothing"}";
         }
     }
 
@@ -137,6 +156,7 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
             "ean8" => Linear("EAN-8", "]E4"),
             "upce" => Linear("UPC-E", "]E0"),
             "pdf417" => Stacked(StackedRows(payload)),
+            "datamatrix" => Sized(Matrix(payload)),
             _ => Square(Qr(payload)),
         };
 
@@ -145,6 +165,8 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
         // It says how many of the codewords correct, in whole percents.
         BarcodeFound Stacked(Pdf417 code) => new(
             "PDF417", "]L2", bytes, string.Create(CultureInfo.InvariantCulture, $"{100 * (2 << code.CorrectionLevel) / (code.Rows * code.Columns)}%"), string.Empty, string.Empty);
+
+        BarcodeFound Sized(DataMatrix code) => new("Data Matrix", "]d1", bytes, string.Empty, string.Create(CultureInfo.InvariantCulture, $"{code.Rows}x{code.Columns}"), string.Empty);
 
         // Its Python package gives ]Q1 for a code with an ECI too, where ISO/IEC 18004 has ]Q2: QrCodeTests reads the ECI.
         BarcodeFound Square(QrCode code) => new(

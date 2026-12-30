@@ -16,6 +16,7 @@ public class BarcodeBenchmarks
     private readonly string _digits = new('7', 250);
     private readonly string _address = "https://example.com/i/2026-118";
     private readonly string _bytes = new('e', 2953);
+    private readonly string _mixed = string.Concat(Enumerable.Repeat("abc 12", 389));
     private readonly Code128 _short = Code128.Create("ABC-000123");
     private readonly Code128 _long = Code128.Create(new string('7', 250));
     private readonly Ean13 _product = Ean13.Create("4006381333931");
@@ -47,6 +48,14 @@ public class BarcodeBenchmarks
     /// <summary>Encodes as many bytes as a QR Code holds: version 40.</summary>
     [Benchmark]
     public QrCode EncodeLargestQrCode() => QrCode.Create(_bytes, options => options.CorrectLow());
+
+    /// <summary>Encodes a link as a Data Matrix: 22 by 22.</summary>
+    [Benchmark]
+    public DataMatrix EncodeDataMatrix() => DataMatrix.Create(_address);
+
+    /// <summary>Encodes a text in as much room as a Data Matrix has: 144 by 144.</summary>
+    [Benchmark]
+    public DataMatrix EncodeLargestDataMatrix() => DataMatrix.Create(_mixed);
 
     /// <summary>Begins a document of a page and finishes it: what those below have beside their codes.</summary>
     [Benchmark(Baseline = true)]

@@ -1,4 +1,4 @@
-"""Two barcode decoders as referees, what a scanner reads on each page of a document, and an encoder of payment codes.
+"""Three barcode decoders as referees, what a scanner reads on each page of a document, and an encoder of payment codes.
 
 Run inside the barcode referee container (BarcodeRefereeContainer.cs); the answer is one JSON document on standard output, read by
 BarcodeReferee.cs. Nothing here is the library's code.
@@ -7,7 +7,8 @@ BarcodeReferee.cs. Nothing here is the library's code.
                        edges, and read by zxing-cpp and by zbar: for each rendering its rasterizer, its resolution, its page from 1,
                        each code zxing-cpp found, its symbology, its AIM identifier, its bytes in hexadecimal, and the level of
                        correction, the version and the mask it says it has, empty for a symbology without, and whether
-                       it stands upright; and the bytes of all zbar found, null for no code
+                       it stands upright; and the bytes of all zbar found, null for no code; and,
+                       where zxing-cpp found a Data Matrix, the bytes of the one libdmtx's dmtxread found, null for none
     first DPI,DPI... PDF...    the first page of each document, as read does but by zxing-cpp alone: for each document, its renderings
     dark PDF X Y W H   the first page as poppler renders it at 508 dpi, 20 pixels to the millimeter, cut to the rectangle, in millimeters from
                        its top left corner: a line of 1 and 0 for each row, 1 for a pixel under half white
@@ -67,6 +68,14 @@ def zbar(path):
     return run.stdout.hex() if run.returncode == 0 else None
 
 
+def dmtx(path):
+    # Exit code 1 is no code found, once the time is up: it looks no farther than the first.
+    run = subprocess.run(["dmtxread", "--stop-after=1", "--milliseconds=20000", path], stdout=subprocess.PIPE, check=False)
+    if run.returncode not in (0, 1):
+        raise RuntimeError(f"dmtxread gave {run.returncode} for {path}")
+    return run.stdout.hex() if run.returncode == 0 else None
+
+
 def read(pdf, resolutions):
     answers = []
     with tempfile.TemporaryDirectory() as root, ThreadPoolExecutor(os.cpu_count()) as pool:
@@ -77,8 +86,11 @@ def read(pdf, resolutions):
                 render(pdf, dpi, folder)
                 pages = sorted((int(file.rsplit("-", 1)[1].split(".")[0]), f"{folder}/{file}") for file in os.listdir(folder))
                 paths = [path for _, path in pages]
-                for (page, _), one, other in zip(pages, pool.map(zxing, paths), pool.map(zbar, paths)):
-                    answers.append({"rasterizer": name, "resolution": int(dpi), "page": page, "zxing": one, "zbar": other})
+                ones = list(pool.map(zxing, paths))
+                matrices = [any(code["symbology"] == "Data Matrix" for code in one) for one in ones]
+                thirds = pool.map(lambda path, matrix: dmtx(path) if matrix else None, paths, matrices)
+                for (page, _), one, other, third in zip(pages, ones, pool.map(zbar, paths), thirds):
+                    answers.append({"rasterizer": name, "resolution": int(dpi), "page": page, "zxing": one, "zbar": other, "dmtx": third})
     return answers
 
 

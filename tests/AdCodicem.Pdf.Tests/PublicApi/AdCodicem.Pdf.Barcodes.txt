@@ -275,6 +275,39 @@ namespace AdCodicem.Pdf.Barcodes
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
     }
+    public sealed record DataMatrix : AdCodicem.Pdf.Barcodes.MatrixBarcode, System.IEquatable<AdCodicem.Pdf.Barcodes.DataMatrix>
+    {
+        public int Columns { get; }
+        public int Rows { get; }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Barcodes.DataMatrix Create(System.ReadOnlySpan<byte> content, AdCodicem.Pdf.Barcodes.DataMatrixOptions? options = null) { }
+        public static AdCodicem.Pdf.Barcodes.DataMatrix Create(System.ReadOnlySpan<byte> content, System.Action<AdCodicem.Pdf.Barcodes.DataMatrixOptionsBuilder> options) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Barcodes.DataMatrix Create(string text, AdCodicem.Pdf.Barcodes.DataMatrixOptions? options = null) { }
+        public static AdCodicem.Pdf.Barcodes.DataMatrix Create(string text, System.Action<AdCodicem.Pdf.Barcodes.DataMatrixOptionsBuilder> options) { }
+    }
+    public sealed record DataMatrixOptions : System.IEquatable<AdCodicem.Pdf.Barcodes.DataMatrixOptions>
+    {
+        public DataMatrixOptions() { }
+        public bool DeclareEncoding { get; init; }
+        public AdCodicem.Pdf.Barcodes.DataMatrixShape Shape { get; init; }
+        public static AdCodicem.Pdf.Barcodes.DataMatrixOptions Default { get; }
+        public AdCodicem.Pdf.Barcodes.DataMatrixOptionsBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Barcodes.DataMatrixOptionsBuilder CreateBuilder() { }
+    }
+    public sealed class DataMatrixOptionsBuilder
+    {
+        public AdCodicem.Pdf.Barcodes.DataMatrixOptionsBuilder AsRectangle() { }
+        public AdCodicem.Pdf.Barcodes.DataMatrixOptionsBuilder AsSquare() { }
+        public AdCodicem.Pdf.Barcodes.DataMatrixOptions Build() { }
+        public AdCodicem.Pdf.Barcodes.DataMatrixOptionsBuilder DeclareEncoding() { }
+        public AdCodicem.Pdf.Barcodes.DataMatrixOptionsBuilder LeaveEncodingUndeclared() { }
+    }
+    public enum DataMatrixShape
+    {
+        Square = 0,
+        Rectangle = 1,
+    }
     public sealed record Ean13 : AdCodicem.Pdf.Barcodes.LinearBarcode, System.IEquatable<AdCodicem.Pdf.Barcodes.Ean13>
     {
         public static AdCodicem.Pdf.Barcodes.Ean13 Complete(string digits) { }
@@ -375,6 +408,7 @@ namespace AdCodicem.Pdf.Barcodes
         public AdCodicem.Pdf.Barcodes.LinearBarcodeStyleBuilder WithoutBackground() { }
     }
     [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
+            typeof(AdCodicem.Pdf.Barcodes.DataMatrix),
             typeof(AdCodicem.Pdf.Barcodes.Pdf417),
             typeof(AdCodicem.Pdf.Barcodes.QrCode)})]
     public abstract record MatrixBarcode : AdCodicem.Pdf.Barcodes.Barcode, System.IEquatable<AdCodicem.Pdf.Barcodes.MatrixBarcode>
@@ -1035,6 +1069,19 @@ namespace AdCodicem.Pdf.Barcodes
 // AdCodicem.Pdf.Barcodes.Code128.ToString() : System.String
 // AdCodicem.Pdf.Barcodes.Code128.op_Equality(AdCodicem.Pdf.Barcodes.Code128 left, AdCodicem.Pdf.Barcodes.Code128 right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.Code128.op_Inequality(AdCodicem.Pdf.Barcodes.Code128 left, AdCodicem.Pdf.Barcodes.Code128 right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.DataMatrix.Equals(AdCodicem.Pdf.Barcodes.DataMatrix other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.DataMatrix.Equals(AdCodicem.Pdf.Barcodes.MatrixBarcode other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.DataMatrix.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.DataMatrix.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.DataMatrix.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.DataMatrix.op_Equality(AdCodicem.Pdf.Barcodes.DataMatrix left, AdCodicem.Pdf.Barcodes.DataMatrix right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.DataMatrix.op_Inequality(AdCodicem.Pdf.Barcodes.DataMatrix left, AdCodicem.Pdf.Barcodes.DataMatrix right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.DataMatrixOptions.Equals(AdCodicem.Pdf.Barcodes.DataMatrixOptions other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.DataMatrixOptions.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.DataMatrixOptions.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.DataMatrixOptions.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.DataMatrixOptions.op_Equality(AdCodicem.Pdf.Barcodes.DataMatrixOptions left, AdCodicem.Pdf.Barcodes.DataMatrixOptions right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.DataMatrixOptions.op_Inequality(AdCodicem.Pdf.Barcodes.DataMatrixOptions left, AdCodicem.Pdf.Barcodes.DataMatrixOptions right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.Ean13.Equals(AdCodicem.Pdf.Barcodes.Ean13 other) : System.Boolean
 // AdCodicem.Pdf.Barcodes.Ean13.Equals(AdCodicem.Pdf.Barcodes.LinearBarcode other) : System.Boolean
 // AdCodicem.Pdf.Barcodes.Ean13.Equals(System.Object obj) : System.Boolean

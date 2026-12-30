@@ -3,7 +3,7 @@ using DotNet.Testcontainers.Configurations;
 
 namespace AdCodicem.Pdf.IntegrationTests;
 
-/// <summary>The container holding the barcode decoders, zxing-cpp and zbar, and what renders the pages they read: poppler and MuPDF.</summary>
+/// <summary>The container holding the barcode decoders, zxing-cpp, zbar and libdmtx's dmtxread, and what renders the pages they read: poppler and MuPDF.</summary>
 /// <remarks>
 /// zxing-cpp is published for glibc alone, which Alpine, the other referees' image, has not: this one is Debian's stable release, with Python. The
 /// tools are installed at start-up from Debian's packages, and the Python packages at the exact versions
@@ -25,7 +25,7 @@ public sealed class BarcodeRefereeContainer(RefereeOutput output) : RefereeConta
 
     /// <inheritdoc />
     protected override string[] VersionCommand =>
-        ["/bin/sh", "-c", "pip list --format=freeze --disable-pip-version-check | grep -v '^pip='; echo zbar $(zbarimg --version); pdftoppm -v 2>&1 | head -1; mutool -v 2>&1"];
+        ["/bin/sh", "-c", "pip list --format=freeze --disable-pip-version-check | grep -v '^pip='; echo zbar $(zbarimg --version); dmtxread --version; pdftoppm -v 2>&1 | head -1; mutool -v 2>&1"];
 
     /// <summary>Runs the referee script and returns its exit code and both output streams.</summary>
     /// <param name="arguments">Its arguments, paths already mapped into the container.</param>
@@ -40,7 +40,7 @@ public sealed class BarcodeRefereeContainer(RefereeOutput output) : RefereeConta
         .WithEntrypoint("/bin/sh", "-c")
         .WithCommand(
             "apt-get update >/dev/null 2>&1 && " +
-            "apt-get install -y --no-install-recommends poppler-utils mupdf-tools zbar-tools >/dev/null 2>&1 && " +
+            "apt-get install -y --no-install-recommends poppler-utils mupdf-tools zbar-tools dmtx-utils >/dev/null 2>&1 && " +
             $"pip install --quiet --root-user-action=ignore --no-cache-dir --no-deps --only-binary=:all: -r {ScriptsMount}/requirements.txt && " +
             "touch /ready && sleep infinity")
         .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted(["test", "-f", "/ready"], wait => wait.WithTimeout(StartTimeout)));

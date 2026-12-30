@@ -1168,14 +1168,15 @@ M10 opened it. The caller may give a code what a user typed, a reference or a Ba
 its style are the application's own.
 
 - **A content is refused or encoded when the code is made**, before a page is touched: `Code128.Create` refuses a character outside ASCII and a
-  text longer than `Code128.MaximumSymbolCharacters` holds, before it allocates for its length (`Code128Encoder`). `Pdf417.Create` and `QrCode.Create`
-  refuse a lone surrogate, and a content longer than the digits their largest symbol holds, before they rent for its length — 2,710 for a PDF417
-  (`Pdf417Compaction.MaximumLength`), 7,089 at most for a QR Code, by its level —, then one that takes more than the symbol has (`Pdf417Encoder`,
-  `QrCodeEncoder`). These capacities are the standards', or a documented maximum: no option lifts them.
+  text longer than `Code128.MaximumSymbolCharacters` holds, before it allocates for its length (`Code128Encoder`). `Pdf417.Create`, `QrCode.Create` and
+  `DataMatrix.Create` refuse a lone surrogate, and a content longer than the digits their largest symbol holds, before they rent for its length — 2,710 for a PDF417
+  (`Pdf417Compaction.MaximumLength`), 7,089 at most for a QR Code, by its level, 3,116 or 98 for
+  a Data Matrix, by its shape —, then one that takes more than the symbol has (`Pdf417Encoder`,
+  `QrCodeEncoder`, `DataMatrixEncoder`). These capacities are the standards', or a documented maximum: no option lifts them.
 - **Encoding costs the content's length**: one pass over it, whatever sets or compactions it needs, and one for each of the three ranges of versions of a
-  QR Code, with no search that grows faster. The rest of a QR Code's cost is its size's, 177 modules a side at most, about a millisecond.
+  QR Code or two for a Data Matrix, with no search that grows faster. The rest of a matrix code's cost is its size's, 177 modules a side at most, about a millisecond.
 - **Rented buffers are read where they were written alone**: what an earlier content left in one never reaches a code (`BitWriter`, `QrCodeGrid`,
-  `Pdf417Compaction`).
+  `Pdf417Compaction`, `DataMatrixGrid`, `DataMatrixEncodation`).
 - **A number a person typed is checked**, its length, its digits and its check digit, by `TryCreate` without an exception; one without its check digit is refused (`RetailNumber`).
 - **What is drawn is numbers.** A content reaches the page as rectangles, and as a text through `DrawText`, which holds its own defenses (*Text
   drawn on a page*). A control character is printed as a space.
@@ -1183,8 +1184,8 @@ its style are the application's own.
 - **A code made from a received page** — its label, a string of the file — is made while the save writes the page (`MarkedBarcode`): one the code cannot hold ends the save
   as any drawing's exception does (*Marks on received pages*), and the document is as it was.
 
-`Code128Tests`, `RetailBarcodeTests`, `Pdf417Tests`, `QrCodeTests`, `LinearBarcodeDrawingTests`, `MatrixBarcodeDrawingTests` and `BarcodeMarkTests` hold these, the first
-four over any content by a property.
+`Code128Tests`, `RetailBarcodeTests`, `Pdf417Tests`, `QrCodeTests`, `DataMatrixTests`, `LinearBarcodeDrawingTests`, `MatrixBarcodeDrawingTests` and `BarcodeMarkTests` hold
+these, the first five over any content by a property.
 
 A payment tells a banking application where money goes, so that what is read back is as strict as what is written:
 

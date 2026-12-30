@@ -10,6 +10,7 @@ The codes of `AdCodicem.Pdf.Barcodes`. [Draw barcodes](../guides/barcodes.md) sa
 | Code | Type | Holds | Quiet zone, each side | Size |
 |---|---|---|---|---|
 | QR Code, ISO/IEC 18004 model 2 | `QrCode` | Any text, or bytes: 2,953 bytes at most | 4 modules | Any width; the height follows |
+| Data Matrix, ISO/IEC 16022 ECC 200 | `DataMatrix` | Any text, or bytes: 1,556 bytes at most | 1 module | Any width; the height follows |
 | PDF417, ISO/IEC 15438 | `Pdf417` | Any text or bytes: 1,850 letters, 2,710 digits or 1,108 bytes at most | 2 modules, above and below too | Any width; the height follows |
 | QR code of a SEPA credit transfer, EPC069-12 version 3.0 | `SepaTransfer.ToQrCode` | A payment, 331 bytes at most: [draw payment codes](../guides/payment-codes.md) | 4 modules | Any width; the height follows |
 | Slip of a Swiss QR-bill, SIX's guidelines version 2.4 | `SwissQrBill`, `DrawSwissQrBill` | A bill, 997 bytes at most: [draw payment codes](../guides/payment-codes.md) | 5 mm, in the slip | 210 by 105 mm; its code 46 mm |
@@ -69,6 +70,25 @@ digits, or a little more than one byte. A row is 3 modules high and `17 × colum
 The code made says what was chosen: `Rows`, `Columns` and `CorrectionLevel`.
 
 A text that is not all ASCII is written in UTF-8. Bytes are written as they are, and declare nothing.
+
+## Data Matrix
+
+| Shape | Verb | Sizes, in modules | Digits | Capitals and digits | Bytes |
+|---|---|---|---|---|---|
+| Square, the default | `AsSquare` | 10 × 10 to 144 × 144, 24 of them | 3,116 | 2,335 | 1,556 |
+| Rectangle | `AsRectangle` | 8 × 18, 8 × 32, 12 × 26, 12 × 36, 16 × 36, 16 × 48 | 98 | 72 | 47 |
+
+The last three columns are the most a code holds. *Capitals and digits* are `0` to `9`, `A` to `Z` and the space; small letters take as little room as capitals, and a
+content that mixes kinds is written in the encodations that give the smallest code. A text outside ASCII is written in UTF-8, and holds two bytes less where it declares it.
+
+| Property of `DataMatrixOptions` | Verbs | Default |
+|---|---|---|
+| `Shape` | `AsSquare`, `AsRectangle` | Square |
+| `DeclareEncoding` | `DeclareEncoding`, `LeaveEncodingUndeclared` | Declared |
+
+The smallest size of the shape that holds the content is chosen; `DataMatrix.Rows` and `Columns` say which. The size sets the correction, which has no level.
+Some scanners do not read [the largest size](api/AdCodicem.Pdf.Barcodes.DataMatrix.md), 144 × 144.
+The rectangular extension (DMRE), structured append and the older versions, ECC 000 to 140, are not written.
 
 ## Code 128
 
