@@ -107,7 +107,8 @@ built and equal by value.
   number it gave, each one `RemoveObject` removed as a free entry whose generation is one above the later of the one
   named and the one the file gives the object in use, 65,535 at most, in a free list object 0 heads. Nothing is renumbered; a reference built with no source, which reads as null, is left out of the dictionary that
   holds it and written `null` elsewhere, `write.dangling-reference`. A stream an object holds directly becomes an object
-  of its own, numbered above every number the file names, as `AddObject` numbers one. No object stream is written.
+  of its own, numbered above every number the file names, as `AddObject` numbers one. No
+  object is gathered into an object stream.
 - A cross-reference section of the kind the file's newest is: a classic table after a table or a hybrid file — without
   `/XRefStm` —, a stream after a stream. Its trailer repeats the previous one's entries, but for `/Prev`, `/XRefStm` and a
   stream's own — a stream an invalid file holds directly in its trailer written as an object of its own, as a full
@@ -118,7 +119,14 @@ built and equal by value.
   in the file's own frame: from its header, where bytes come before it.
 - A file whose index the reader rebuilt — a damaged one — has no section the revision could name: its section lists every
   object the index holds, where the reader found it, and names no `/Prev`, so that the file written opens without the
-  repair the input needed. A rebuilt index that places an object before the header is refused, `PdfWriteException`.
+  repair the input needed. A viewer that found a stream's data by repairing the file then goes by its `/Length` again: each
+  stream whose `/Length` the reader corrected, but a cross-reference stream, which the new section replaces — `stream.length-invalid`, `stream.truncated` — is therefore written again in
+  the revision, under its own number and generation, with the length its data has and its data as the file encodes it. They
+  count in `ObjectsWritten`, and the revision grows by their data, all of the file's where every length is wrong: saving a large damaged file to a
+  stream, name a `TemporaryDirectory`, or that growth is held in memory. A stream
+  whose `/Length` one of the reader's limits hid, whose data passes 2 GB, or whose `/Length` runs past
+  another object before any `endstream` or `endobj`, is left where it is. A rebuilt index that places an object before the
+  header is refused, `PdfWriteException`, unless the revision writes that object again.
 - Nothing the file holds moves, so its signatures still cover the bytes they signed, and each then covers its own
   revision, not the whole file. The revision the update builds is judged first, the
   file it leaves classified as [`ClassifyChanges`](api/AdCodicem.Pdf.Documents.PdfDocument.md) classifies it: a permission
@@ -132,7 +140,7 @@ built and equal by value.
   (the change set's, where the caller changed it), `write.version-raised`; a trailer naming no catalog object to carry
   it refuses the update, `PdfWriteException`.
 - The revision is built whole before a byte is written: a refusal leaves the output as it was. One past what an array
-  holds, about 2 GB of stream data the caller set, is refused, `PdfWriteException`: save in full, which writes forward. It is then given to the
+  holds, about 2 GB of stream data, is refused, `PdfWriteException`: save in full, which writes forward. It is then given to the
   output after the file's bytes, copied a megabyte at a time.
 
 ## What it drops, and reports

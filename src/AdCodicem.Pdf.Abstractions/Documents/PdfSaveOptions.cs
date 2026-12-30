@@ -242,4 +242,11 @@ public sealed record PdfSaveOptions
     /// alone reads it, takes it back as the reader it is.
     /// </summary>
     internal object? RewriteIndexBase { get; init; }
+
+    /// <summary>
+    /// Whether an incremental update leaves as the file has them the streams whose <c>/Length</c> the reader corrected, where
+    /// it lists every object of a rebuilt index: a repair corrects the lengths its plan says, and no other, and reports each it
+    /// left alone. Not public: a repair sets it.
+    /// </summary>
+    internal bool LeaveStreamLengths { get; init; }
 }

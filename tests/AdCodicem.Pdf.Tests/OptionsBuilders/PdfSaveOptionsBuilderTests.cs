@@ -29,7 +29,7 @@ public sealed class PdfSaveOptionsBuilderTests() : OptionsBuilderTests<PdfSaveOp
     [Fact]
     public void What_a_repair_sets_in_the_options_goes_through_the_builder()
     {
-        var options = new PdfSaveOptions { RewriteIndex = true, RewriteIndexPrevious = 12, RewriteIndexBase = new object() };
+        var options = new PdfSaveOptions { RewriteIndex = true, RewriteIndexPrevious = 12, RewriteIndexBase = new object(), LeaveStreamLengths = true };
 
         AssertSame(options.ToBuilder().WritePdf20().Build(), options with { Version = PdfOutputVersion.Pdf20 }, "WritePdf20");
     }

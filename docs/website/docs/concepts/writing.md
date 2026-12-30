@@ -35,7 +35,8 @@ broken signature is reported
 An incremental update leaves the file as it is and appends the edits after it: the objects the change set holds, under
 their own numbers, a free entry for each removed one, and a cross-reference section of the newest section's kind whose
 `/Prev` leads back to the file's — or, after an index the reader had to rebuild, a section that lists every object and
-needs no `/Prev`. The original bytes come first, untouched, which is what keeps a signature valid: each
+needs no `/Prev`, along with the streams whose length the file declares wrong
+([what an update writes](../reference/saving.md#what-an-incremental-update-writes)). The original bytes come first, untouched, which is what keeps a signature valid: each
 still covers the bytes it signed, and a viewer shows the edits as a later revision. An update with no edit writes the
 file back byte for byte, unless the version asked is later than the file's.
 
