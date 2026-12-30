@@ -187,9 +187,10 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   Node (MIT), at the exact version `Referees/pdfjs/package.json` pins and as its lock names every file, installed by
   `npm ci` without scripts and without its optional canvas binding; zxing-cpp (Apache-2.0), segno (BSD-3-Clause), numpy and pillow, at the
   exact versions `Referees/barcodes/requirements.txt` pins, and zbar (LGPL-2.1), poppler and MuPDF from Debian's packages, in the
-  `python` image, pinned by digest. Renovate updates the requirements file and the
-  package's pin and lock, and the image's tag and digest through a regex manager that `RenovateTests` holds to each
-  place they are written.
+  `python` image, pinned by digest; SwissQRBill (MIT), at the exact version `SwissQrBillRefereeContainer` names, from Maven
+  Central, under a JDK (GPL-2.0 with the Classpath Exception) in the `eclipse-temurin` image, pinned by digest. Renovate updates the
+  requirements file and the package's pin and lock, and each image's tag and digest through a regex manager that `RenovateTests` holds
+  to each place they are written.
 - **The corpus build** (`tests/corpus/build/build_corpus.py`), run by a maintainer or by `remote-corpus.yml`'s
   `referee-verdicts` job in `alpine:3.21`, is never linked, packed or distributed: its producers and referees —
   ReportLab (BSD-3-Clause), pikepdf, Pillow and pyHanko with the packages they share with the integration referees,
@@ -197,7 +198,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   `tests/corpus/build/requirements.txt` pins, every one of them, as built wheels from PyPI; qpdf from Alpine's packages
   or the maintainer's system. A maintainer's run alone also uses WeasyPrint, cssselect2, pydyf, tinycss2 and webencodings (BSD-3-Clause),
   tinyhtml5, Brotli and fontTools (MIT), zopfli (Apache-2.0) and Pyphen (GPL-2.0-or-later, LGPL-2.1-or-later or MPL-1.1), as
-  `requirements-weasyprint.txt` beside it pins them, with Pango (LGPL-2.0-or-later) from the system.
+  `requirements-weasyprint.txt` beside it pins them, with Pango (LGPL-2.0-or-later) from the system. qrbill (MIT)
+  and what it needs (MIT, BSD-3-Clause, and LGPL-2.0-or-later for python-stdnum) are pinned the same way in `requirements-qrbill.txt`.
 - **`adpdf`'s Native AOT executables**, in the tool's platform packages and attached to each release, compile in the
   .NET runtime and libraries (MIT), with the third-party software they include, whose notices each such package carries
   under `licenses/dotnet/`, beside `NOTICE`, and each release attaches beside the executables. They link the system's C

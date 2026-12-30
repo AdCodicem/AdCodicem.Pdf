@@ -416,6 +416,12 @@ WeasyPrint's packages are pinned in `build/requirements-weasyprint.txt`, apart f
 paper's edges, a vector logo, an address block and a footer, with nothing between them, for other pages to be laid over. Chromium paints no
 background under it, and embeds a subset of Noto Sans alone.
 
+**The slips of Swiss QR-bills of M10**, which `build_corpus.py --qr-bills` rebuilds alone: `documents/invoice/chromium-swiss-qr-bills.pdf`, five
+A4 pages the `qrbill` package draws and Chromium prints: a QR reference with the billing information and two alternative procedures, the same
+with neither amount nor debtor, a creditor reference in euros, a gift without reference, amount or debtor, and the largest amount. qrbill has
+German, French, Italian and English, not Romansh, and does not print the billing information its code holds. Its packages are pinned in
+`build/requirements-qrbill.txt`, apart from what the referees need. The names, addresses and accounts are those SIX's guidelines print.
+
 ## Use-case categories
 
 The corpus is organized by what the document *is*, not by which feature it exercises, so that coverage
@@ -467,6 +473,7 @@ set, as in CI, a referee that cannot start fails it.
 | `RefereeContainer` | qpdf; poppler's `pdfinfo`, `pdftotext`, `pdffonts`, `pdftoppm` and `pdfsig` (NSS, an empty database, `-nocert`); MuPDF's `mutool` | Alpine 3.21's packages, a stable branch | `PopplerReferee`, `PdfsigReferee`, `MutoolReferee`, and `RunAsync` for qpdf |
 | `PythonRefereeContainer` | pikepdf, pyHanko, Pillow, PyMuPDF, which reads and draws pages and compares the drawings with NumPy; pypdfium2, which draws pages with PDFium; poppler, which renders the pages Pillow compares | `Referees/requirements.txt`: every package at an exact version, built wheels only, over Alpine 3.21's Python | `PikepdfReferee`, `PyHankoReferee`, `PillowReferee` |
 | `BarcodeRefereeContainer` | zxing-cpp and zbar, which read the codes of a page; segno, which makes SEPA codes; poppler's `pdftoppm` and MuPDF's `mutool`, which render it | The `python` image, by tag and digest, zxing-cpp being built for glibc alone; `Referees/barcodes/requirements.txt` at exact versions, built wheels only; Debian's packages, a stable branch | `BarcodeReferee` |
+| `SwissQrBillRefereeContainer` | SwissQRBill, which reads and checks the text of a Swiss QR code | A JDK's image, `eclipse-temurin`, by tag and digest; the library at an exact version from Maven Central | `SwissQrBillReferee` |
 | `VeraPdfContainer` | veraPDF | The consortium's `verapdf/cli` image, by tag and digest | `VeraPdfReferee` |
 | `PdfJsRefereeContainer` | pdf.js (`pdfjs-dist` under Node) | `Referees/pdfjs/package.json` at an exact version and its lock, `npm ci` without scripts or the optional canvas binding, over Alpine 3.21's Node | `PdfJsReferee` |
 

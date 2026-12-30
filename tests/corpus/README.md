@@ -32,7 +32,8 @@ and a suite that shifts underneath you is worse than no suite. Regenerate delibe
 and say in the commit message why the corpus changed.
 
 ```bash
-pip install -r tests/corpus/build/requirements.txt -r tests/corpus/build/requirements-weasyprint.txt
+pip install -r tests/corpus/build/requirements.txt -r tests/corpus/build/requirements-weasyprint.txt \
+  -r tests/corpus/build/requirements-qrbill.txt
 apt-get install -y --no-install-recommends qpdf libtiff-tools   # a referee, and the writer of the TIFF files
 apt-get install -y --no-install-recommends libpangoft2-1.0-0    # what WeasyPrint sets text with
 python3 tests/corpus/build/build_corpus.py
