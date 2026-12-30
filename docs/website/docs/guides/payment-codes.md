@@ -84,6 +84,8 @@ var message = builder.Check() switch
 
 Each fault names the field, and the section of the guidelines it breaks. An empty town or a letter the guidelines do not permit is a fault, never a silent repair.
 
+From a shell, [`adpdf qrbill`](command-line/draw-a-qr-bill.md) checks a bill given as JSON, and draws it.
+
 The same check reads a bill you received, from the text its code holds: `SwissQrBill.CheckPayload(text)`.
 
 ## Print it at its size

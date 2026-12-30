@@ -19,7 +19,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
 
     // A default repair, an update, derives a tree listed twice again but leaves a catalog that names no tree, and numbers
     // nothing again; a rebuild does both.
-    private const string RepairFirst = "Run adpdf repair first, with --mode rebuild where the default repair is not enough.";
+    internal const string RepairFirst = "Run adpdf repair first, with --mode rebuild where the default repair is not enough.";
 
     private static readonly ToolOption Output = new("--output", "The file to write; it may be the input.", "OUT", "-o");
     private static readonly ToolOption Degrees = new("--degrees", "rotate: a multiple of 90, clockwise, negative counterclockwise; 90 by default.", "N");

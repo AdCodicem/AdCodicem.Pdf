@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-qrbill-bill-1.json",
+  "title": "adpdf qrbill BILL.json, version 1",
+  "description": "What 'adpdf qrbill BILL.json' reads: a Swiss QR-bill, its values as they are printed on it, spaces allowed in the account and the reference. A member left out is left blank. This schema says what the file must be to be read at all; what the guidelines of the QR-bill ask of its values, 'adpdf qrbill BILL.json --check' says, every fault at once.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-qrbill-bill-1.json"
+    },
+    "account": {
+      "description": "The account to pay to: an IBAN or a QR-IBAN of Switzerland or Liechtenstein.",
+      "type": "string",
+      "examples": [
+        "CH44 3199 9123 0008 8901 2"
+      ]
+    },
+    "creditor": {
+      "description": "Who is paid.",
+      "$ref": "#/$defs/party"
+    },
+    "debtor": {
+      "description": "Who pays. Left out, the slip has a blank field for it.",
+      "$ref": "#/$defs/party"
+    },
+    "amount": {
+      "description": "The amount, a number of 28 characters at most, without an exponent, in its currency's units. Left out, the slip has a blank field for it.",
+      "type": "number",
+      "examples": [
+        1949.75
+      ]
+    },
+    "currency": {
+      "description": "CHF, the default, or EUR.",
+      "type": "string",
+      "default": "CHF",
+      "examples": [
+        "CHF",
+        "EUR"
+      ]
+    },
+    "reference": {
+      "description": "The reference: a QR reference of 27 digits, which a QR-IBAN needs, or a creditor reference, which starts with RF.",
+      "type": "string",
+      "examples": [
+        "21 00000 00003 13947 14300 09017",
+        "RF18 5390 0754 7034"
+      ]
+    },
+    "message": {
+      "description": "The message to the payee, printed on the slip.",
+      "type": "string"
+    },
+    "billingInformation": {
+      "description": "The bill's data for the payer's software, such as Swico's.",
+      "type": "string"
+    },
+    "alternativeSchemes": {
+      "description": "The parameters of the alternative procedures.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "party": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "street": {
+          "description": "The street, without its number, or a post office box.",
+          "type": "string"
+        },
+        "buildingNumber": {
+          "type": "string"
+        },
+        "postalCode": {
+          "description": "The postal code, without the country's code before it.",
+          "type": "string"
+        },
+        "town": {
+          "type": "string"
+        },
+        "country": {
+          "description": "The country's two letters, ISO 3166-1.",
+          "type": "string",
+          "examples": [
+            "CH"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -82,6 +82,7 @@ public class ToolApplicationTests
     [InlineData("normalize", "Usage: adpdf normalize IN -o OUT [options]\n")]
     [InlineData("impose", "Usage: adpdf impose IN -o OUT --grid GRID|--booklet [options]\n")]
     [InlineData("images", "Usage: adpdf images -o OUT IMAGE... [options]\n")]
+    [InlineData("qrbill", "Usage: adpdf qrbill BILL.json --language LANGUAGE -o OUT | qrbill BILL.json --check [options]\n")]
     [InlineData("outline", "Usage: adpdf outline FILE export [-o OUT] | import JSON -o OUT [options]\n")]
     [InlineData("split", "Usage: adpdf split FILE --by STRATEGY -o OUT [options]\n")]
     [InlineData("unpack", "Usage: adpdf unpack FILE -o OUT [options]\n")]

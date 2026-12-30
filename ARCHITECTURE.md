@@ -13,7 +13,7 @@ src/
   AdCodicem.Pdf/            the core's implementation: reader, writer, pages, validation rules, repair, the services
                             and their registration. Depends on the abstractions, at its own version.
   AdCodicem.Pdf.Tool/       adpdf, the command-line tool: a .NET tool, Native AOT per platform and framework-dependent
-                            elsewhere, over the core alone, with its own argument parser
+                            elsewhere, over the core, the barcodes and the fonts, with its own argument parser
   AdCodicem.Pdf.Fonts/      the Liberation fonts, compressed, and what registers them. Depends on the abstractions.
   AdCodicem.Pdf.Barcodes/   barcodes: their encoders, and what draws them on a canvas. Depends on the abstractions.
 tests/
@@ -69,7 +69,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 
 | Actor | What it does | With what rights |
 |---|---|---|
-| A person or a script that runs `adpdf` | Runs a verb over files it names — `info`, `validate`, `repair`, `pages`, `merge`, `collate`, `images`, `outline`, `split`, `unpack`, `attachments` — and reads the exit code, the text or the JSON | Its own: the tool reads the files it is given, writes only the output it is told to — a file, or for `attachments extract` and `split` the files in a directory, or an archive of them —, but for the members `unpack` decodes to files of the temporary folder, removed as it ends, and opens no socket |
+| A person or a script that runs `adpdf` | Runs a verb over files it names — `info`, `validate`, `repair`, `pages`, `merge`, `collate`, `images`, `stamp`, `bates`, `normalize`, `impose`, `qrbill`, `outline`, `split`, `unpack`, `attachments`, `fonts` — and reads the exit code, the text or the JSON | Its own: the tool reads the files it is given, writes only the output it is told to — a file, or for `attachments extract` and `split` the files in a directory, or an archive of them —, but for the members `unpack` decodes to files of the temporary folder, removed as it ends, and opens no socket |
 | An application that references a package | Calls the public API: opens, validates and reads documents, in its own process | Its own: the library starts no process, opens no socket and reads no file it was not given |
 | The maintainer, [@AdCodicem](https://github.com/AdCodicem) | Reviews and merges pull requests, approves stable releases, owns the settings | Repository admin; the `nuget-stable` reviewer ([GOVERNANCE.md](GOVERNANCE.md)) |
 | A contributor | Opens issues, discussions and pull requests, signed off (DCO) | Read access; a fork's pull request runs CI with a read-only token and no secret |
@@ -162,7 +162,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   them — are never packed: only the projects under `src/` are restored where packages are built. The restore is not
   locked yet ([#43](https://github.com/AdCodicem/AdCodicem.Pdf/issues/43)).
 - **Licenses.** The packages are MIT, but for the Liberation fonts, under the SIL Open Font License 1.1, whose text `NOTICE` gives:
-  the twelve faces of `AdCodicem.Pdf.Fonts` and the one of `AdCodicem.Pdf` ([ADR 73](docs/adr/0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md)). MIT too is the one dependency they ship, `AdCodicem.ValueObjects.Abstractions`, with
+  the twelve faces of `AdCodicem.Pdf.Fonts`, which `AdCodicem.Pdf.Tool` and its executables carry too, and the one of `AdCodicem.Pdf` ([ADR 73](docs/adr/0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md)). MIT too is the one dependency they ship, `AdCodicem.ValueObjects.Abstractions`, with
   the generator that builds them and the contract kit the tests hold them to, `AdCodicem.ValueObjects.Testing`. The dependencies that are never packed carry their own licenses, as their
   packages declare them: xUnit v3, AwesomeAssertions and PdfPig Apache-2.0; NSubstitute and FsCheck BSD-3-Clause;
   Testcontainers, BenchmarkDotNet,
