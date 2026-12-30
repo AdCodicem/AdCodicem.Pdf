@@ -8,7 +8,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <summary>
 /// Moves what holds a coordinate of a page whose geometry changed, along with the page: its annotations, the destinations that name it
 /// — of links, actions, outline items, the open action and named destinations —, its articles' beads and the bounding boxes of the logical
-/// structure, and the patterns its content draws with. What holds coordinates the library does not move is reported (<see cref="PdfOperationCode.AnnotationNotTransformed"/>).
+/// structure, the patterns its content draws with and the bounding boxes of its property lists. What holds coordinates the library does not move is reported (<see cref="PdfOperationCode.AnnotationNotTransformed"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -53,6 +53,7 @@ internal sealed class PageCoordinateMover
     private static readonly PdfName P = PdfName.Get("P");
     private static readonly PdfName Pattern = PdfName.Get("Pattern");
     private static readonly PdfName Pg = PdfName.Get("Pg");
+    private static readonly PdfName Properties = PdfName.Get("Properties");
     private static readonly PdfName R = PdfName.Get("R");
     private static readonly PdfName Rect = PdfName.Get("Rect");
     private static readonly PdfName RectDifferences = PdfName.Get("RD");
@@ -77,9 +78,6 @@ internal sealed class PageCoordinateMover
     /// <summary>The flag of an annotation that stays upright whatever its page's rotation (ISO 32000-1, 12.5.3).</summary>
     private const long NoRotate = 1 << 4;
 
-    /// <summary>How many elements down from one that names no page its page is looked for: a figure's content is a few below it.</summary>
-    private const int MaxPageSearch = 32;
-
     private readonly PdfDocument _document;
     private readonly PageList _list;
     private readonly Dictionary<PdfObjectId, PageMove> _moves;
@@ -87,6 +85,9 @@ internal sealed class PageCoordinateMover
     private readonly ChainEnds _ends = new();
     private readonly HashSet<PdfObjectId> _entered = [];
     private readonly Stack<(PdfObjectId Id, Kind Kind, PageMove? Page)> _pending = new();
+
+    /// <summary>The page of each element that names none itself.</summary>
+    private readonly ElementPages _pages;
 
     /// <summary>What annotations and pages share, as each move writes it.</summary>
     private readonly SharedMoves _shared;
@@ -114,6 +115,7 @@ internal sealed class PageCoordinateMover
     {
         _document = document;
         _shared = new SharedMoves(document);
+        _pages = new ElementPages(_ends);
         _list = list;
         _moves = moves;
     }
@@ -196,6 +198,7 @@ internal sealed class PageCoordinateMover
             }
 
             _current = item.Id;
+            _pages.Begin();
             var moved = Moved(value, item.Kind, item.Page);
 
             if (!ReferenceEquals(moved, value))
@@ -320,7 +323,7 @@ internal sealed class PageCoordinateMover
 
     private PdfArray Destination(PdfArray destination, bool structure)
     {
-        if (destination.Count < 2 || MoveOf(structure ? PageOf(destination[0].AsDictionary()) : destination[0]) is not { Matrix: var matrix } ||
+        if (destination.Count < 2 || MoveOf(structure ? _pages.Of(destination[0]) : destination[0]) is not { Matrix: var matrix } ||
             _operands.Read(destination[1]) is not PdfName fit)
         {
             return destination;
@@ -410,8 +413,9 @@ internal sealed class PageCoordinateMover
     }
 
     /// <summary>
-    /// Gives the page resources of its own whose patterns move with it: a pattern is placed in the page's own space, whatever transformation
-    /// its content sets (ISO 32000-1, 8.7.2). One that a form names is placed in the form's, and follows it.
+    /// Gives the page resources of its own whose patterns move with it, and the bounding boxes of its property lists: both are placed in the
+    /// page's own space, whatever transformation its content sets (ISO 32000-1, 8.7.2 and 14.8.2.2). A pattern that a form names is placed in
+    /// the form's, and follows it.
     /// </summary>
     private PdfObject? Resources(PdfDictionary page, PageMove move)
     {
@@ -421,18 +425,41 @@ internal sealed class PageCoordinateMover
 
         PdfObject? Moved(PdfObject raw)
         {
-            if (raw.AsDictionary() is not { } resources || _shared.Move(resources.GetRaw(Pattern), Shape.Patterns, move.Matrix, Patterns) is not { } patterns)
+            if (raw.AsDictionary() is not { } resources)
             {
                 return null;
             }
 
-            _shared.Count(resources.Count);
-            return new Edit(resources).Set(Pattern, patterns).Result;
+            var patterns = _shared.Move(resources.GetRaw(Pattern), Shape.Patterns, move.Matrix, Patterns);
+            var lists = _shared.Move(resources.GetRaw(Properties), Shape.PropertyLists, move.Matrix, PropertyLists);
+
+            if (patterns is null && lists is null)
+            {
+                return null;
+            }
+
+            _shared.Count(resources);
+            return new Edit(resources).Set(Pattern, patterns).Set(Properties, lists).Result;
         }
 
         PdfDictionary? Patterns(PdfObject raw) => raw.AsDictionary() is { Count: > 0 } patterns
             ? EachShared(patterns, Shape.Pattern, move.Matrix, pattern => Followed(pattern, move.Matrix))
             : null;
+
+        PdfDictionary? PropertyLists(PdfObject raw) =>
+            raw.AsDictionary() is { } lists && EachShared(lists, Shape.PropertyList, move.Matrix, PropertyList) is var moved && !ReferenceEquals(moved, lists) ? moved : null;
+
+        // A layer is known by its object, which a copy would not be.
+        PdfDictionary? PropertyList(PdfObject raw)
+        {
+            if (raw.Resolve() is not PdfDictionary list || list.GetName(PdfName.Type) is { Value: "OCG" or "OCMD" } || Box(list.GetRaw(BBox), move.Matrix) is not { } box)
+            {
+                return null;
+            }
+
+            _shared.Count(list);
+            return new Edit(list).Set(BBox, box).Result;
+        }
     }
 
     /// <summary>Gives a pattern, or an appearance, whose matrix is followed by <paramref name="matrix"/>; null for what is neither.</summary>
@@ -449,7 +476,7 @@ internal sealed class PageCoordinateMover
             ? new PageMatrix(a, b, c, d, e, f)
             : PageMatrix.Identity;
         var followed = written.Then(matrix);
-        _shared.Count(original.Count);
+        _shared.Count(original, (value as PdfStream)?.Data.Length ?? 0);
         var dictionary = original.Clone();
 
         // Not rounded as a coordinate is: a scale multiplies them. Plus zero, for a turn writes no -0.
@@ -461,7 +488,7 @@ internal sealed class PageCoordinateMover
     /// <summary>Gives a dictionary whose values that move are written moved, each once for all that share it.</summary>
     private PdfDictionary EachShared(PdfDictionary values, Shape shape, PageMatrix matrix, Func<PdfObject, PdfObject?> move)
     {
-        _shared.Count(values.Count);
+        _shared.Count(values);
         var edit = new Edit(values);
 
         foreach (var (key, value) in values)
@@ -590,7 +617,7 @@ internal sealed class PageCoordinateMover
                 return null;
             }
 
-            _shared.Count(appearances.Count);
+            _shared.Count(appearances);
             var edit = new Edit(appearances);
 
             foreach (var (key, appearance) in appearances)
@@ -621,7 +648,7 @@ internal sealed class PageCoordinateMover
 
         PdfDictionary Turned(PdfDictionary characteristics)
         {
-            _shared.Count(characteristics.Count);
+            _shared.Count(characteristics);
             var turned = characteristics.Clone();
             turned.Set(R, PdfInteger.Create((((characteristics.GetInteger(R, 0) % 360) + 720) - (90 * quarters)) % 360));
             return turned;
@@ -668,28 +695,11 @@ internal sealed class PageCoordinateMover
 
         if (element.GetRaw(A) is not null)
         {
-            var page = PageOf(element);
+            var page = _pages.Of(element);
             edit = edit.Follow(this, A, Kind.Attributes, page is null ? inherited : MoveOf(page));
         }
 
         return edit.Follow(this, K, Kind.Element, element.GetRaw(Pg) is { } own ? MoveOf(own) : inherited).Result;
-    }
-
-    /// <summary>Gives the page an element's content lies on: its own <c>/Pg</c>, or that of the first of what it holds that names one.</summary>
-    private static PdfReference? PageOf(PdfDictionary? element)
-    {
-        for (var depth = 0; element is not null && depth < MaxPageSearch; depth++)
-        {
-            if (element.GetRaw(Pg) is PdfReference page)
-            {
-                return page;
-            }
-
-            var kids = element.GetRaw(K)?.Resolve();
-            element = (kids is PdfArray { Count: > 0 } array ? array[0] : kids).AsDictionary();
-        }
-
-        return null;
     }
 
     private PdfDictionary Attributes(PdfDictionary attributes, PageMove? page) =>
@@ -744,7 +754,7 @@ internal sealed class PageCoordinateMover
             return null;
         }
 
-        _shared.Count(paths.Count);
+        _shared.Count(paths);
         var copy = paths.Clone();
 
         for (var at = 0; at < paths.Count; at++)
@@ -794,7 +804,7 @@ internal sealed class PageCoordinateMover
             return null;
         }
 
-        _shared.Count(array.Count);
+        _shared.Count(array);
         var copy = array.Clone();
 
         for (var at = 0; at < array.Count; at++)
@@ -821,7 +831,7 @@ internal sealed class PageCoordinateMover
             return null;
         }
 
-        _shared.Count(style.Count);
+        _shared.Count(style);
         return new Edit(style).Set(W, Lengths(style.GetRaw(W) ?? PdfInteger.Create(1), scale)).Set(D, Dashes(style.GetRaw(D), scale)).Result;
     });
 

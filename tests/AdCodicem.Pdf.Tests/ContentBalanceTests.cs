@@ -50,7 +50,7 @@ public class ContentBalanceTests
     [Fact]
     public void Parts_read_alone_leave_open_together_what_the_whole_does()
     {
-        string[] operators = ["q", "Q", "1 0 0 1 0 0 cm", "BT", "ET", "/P BMC", "EMC"];
+        string[] operators = ["q", "Q", "1 0 0 1 0 0 cm", "BT", "ET", "/P BMC", "EMC", "/P << /BBox [1 2 3 4] >> BDC", "/P << /MCID 0 >> DP"];
         var random = new Random(1338);
 
         for (var round = 0; round < 50_000; round++)
@@ -76,6 +76,31 @@ public class ContentBalanceTests
         PdfContentBalance.Of("BI /F /Fl ID a EI"u8.ToArray(), new PdfDiagnostics()).Then(PdfContentBalance.Of("q"u8.ToArray(), new PdfDiagnostics())).IsGuessed.Should().BeTrue();
         PdfContentBalance.Of("BI /W 1 /H 1 /BPC 8 /CS /G ID a EI"u8.ToArray(), new PdfDiagnostics()).IsGuessed.Should().BeFalse();
     }
+
+    [Theory]
+    [InlineData("/Artifact << /Type /Pagination /BBox [1 2 3 4] >> BDC EMC", true)]
+    [InlineData("/Artifact << /BBox [1.5 -2 .3 4] >> DP", true)]
+    [InlineData("/Artifact << /#42B#6Fx [1 2 3 4] >> BDC", true)]
+    [InlineData("/Artifact << /#42#42#6f#78 [1 2 3 4] >> BDC", true)]
+    [InlineData("/Artifact << /BBox /None /BBox [1 2 3 4] >> BDC", true)]
+    [InlineData("/Artifact << /A /BBox /BBox [1 2 3 4] >> BDC", true)]
+    [InlineData("/Artifact << /A << /B [1] >> /BBox [1 2 3 4] >> BDC", true)]
+    [InlineData("/Artifact << /BBox [1 2 3 4] >> BDC /P << /MCID 0 >> BDC", true, "one is enough")]
+    [InlineData("/P << /MCID 0 >> BDC /Artifact << /BBox [1 2 3 4] >> BDC", true)]
+    [InlineData("/Artifact /BBox BDC", false)]
+    [InlineData("/Artifact << /BBox 5 >> BDC", false)]
+    [InlineData("/Artifact << /BBox [1 2 3] >> BDC", false)]
+    [InlineData("/Artifact << /BBox [1 2 3 4 5] >> BDC", false)]
+    [InlineData("/Artifact << /BBox [1 2 3 /A] >> BDC", false)]
+    [InlineData("/Artifact << /A << /BBox [1 2 3 4] >> >> BDC", false, "it is another dictionary's")]
+    [InlineData("/Artifact << /A [/BBox [1 2 3 4]] >> BDC", false)]
+    [InlineData("/Artifact << /A (/BBox [1 2 3 4]) >> BDC", false)]
+    [InlineData("/Artifact << /BBoxes [1 2 3 4] /B#23Box [1 2 3 4] /ABBoxABBoxABBox [1 2 3 4] >> BDC", false)]
+    [InlineData("<< /BBox [1 2 3 4] >> /Artifact BDC", false, "the property list comes last")]
+    [InlineData("/Artifact << /BBox [1 2 3 4] >> XX /Artifact << /BBox [1 2 3 4] >> BMC", false, "neither takes a property list")]
+    [InlineData("BDC DP /Artifact << /BBox [1 2", false)]
+    public void A_bounding_box_a_property_list_gives_in_place_is_told(string content, bool expected, string because = "") =>
+        PdfContentBalance.Of(Encoding.Latin1.GetBytes(content), new PdfDiagnostics()).HoldsBox.Should().Be(expected, because);
 
     [Fact]
     public void What_reading_the_content_meets_is_reported()

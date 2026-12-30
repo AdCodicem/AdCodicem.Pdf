@@ -268,13 +268,14 @@ public class PageCoordinateTests
 
     [Theory]
     [InlineData("/Annots [<< /QuadPoints 5 0 R >>]", "[1 2 3 4]", 4)]
-    [InlineData("/Annots [<< /InkList 5 0 R >>]", "[[1 2] [3 4]]", 6)]
-    [InlineData("/Annots [<< /Border 5 0 R >>]", "[1 2 3 [4 5]]", 6)]
-    [InlineData("/Annots [<< /BS 5 0 R >>]", "<< /W 1 /D [3 1] >>", 4)]
+    [InlineData("/Annots [<< /InkList 5 0 R >>]", "[[1 2] [3 4]]", 24)]
+    [InlineData("/Annots [<< /Border 5 0 R >>]", "[1 2 3 [4 5]]", 15)]
+    [InlineData("/Annots [<< /BS 5 0 R >>]", "<< /W 1 /D [3 1] >>", 13)]
     [InlineData("/Annots [<< /MK 5 0 R >>]", "<< /R 0 /CA (x) >>", 2)]
-    [InlineData("/Annots [<< /AP 5 0 R >>]", "<< /N << /On 6 0 R /Off 6 0 R >> /D 6 0 R >>", 8)]
-    [InlineData("/Resources 5 0 R", "<< /Font 9 /Pattern << /P << /PatternType 2 >> /Q << /PatternType 2 >> >> >>", 6)]
-    public void Each_value_pages_that_move_apart_share_counts_once_it_is_written_again(string page, string shared, int values)
+    [InlineData("/Annots [<< /AP 5 0 R >>]", "<< /N << /On 6 0 R /Off 6 0 R >> /D 6 0 R >>", 28)]
+    [InlineData("/Resources 5 0 R", "<< /Font 9 /Properties << /P << /Type /Pagination /BBox [1 2 3 4] >> /Q 7 >> >>", 70)]
+    [InlineData("/Resources 5 0 R", "<< /Font 9 /Pattern << /P << /PatternType 2 >> /Q << /PatternType 2 >> >> >>", 47)]
+    public void Each_value_pages_that_move_apart_share_counts_each_time_it_is_copied(string page, string shared, int values)
     {
         using var document = Two(values);
         var move = () => MoveApart(document);
@@ -310,7 +311,7 @@ public class PageCoordinateTests
         using var document = Limited(int.MaxValue, Catalog(), Node, "<< /Type /Page /Parent 2 0 R >>");
         var moves = new SharedMoves(document);
         var shared = new PdfObjectId(3);
-        _ = moves.Move(shared, PdfNull.Instance, SharedMoves.Shape.Points, Larger, _ => null);
+        _ = moves.Move(shared, PdfNull.Instance, SharedMoves.Shape.Points, Larger, points => points);
 
         var again = () => moves.Move(shared, PdfNull.Instance, SharedMoves.Shape.Points, Turned, _ =>
         {
@@ -405,7 +406,11 @@ public class PageCoordinateTests
     [InlineData("/Resources << /Font 9 >>")]
     [InlineData("/Resources << /Pattern 3 >>")]
     [InlineData("/Resources << /Pattern << >> >>")]
-    public void A_page_without_patterns_keeps_its_resources(string entries)
+    [InlineData("/Resources << /Properties 3 >>")]
+    [InlineData("/Resources << /Properties << >> >>")]
+    [InlineData("/Resources << /Properties << /A << /MCID 0 >> /B 5 /C << /BBox [1 2 3] >> >> >>")]
+    [InlineData("/Resources << /Properties << /A << /Type /OCG /BBox [1 2 3 4] >> /B << /Type /OCMD /BBox [1 2 3 4] >> >> >>")]
+    public void A_page_with_nothing_to_move_in_its_resources_keeps_them(string entries)
     {
         using var document = Open(Catalog(), Node, $"<< /Type /Page /Parent 2 0 R {entries} >>");
 
@@ -453,6 +458,159 @@ public class PageCoordinateTests
         document.Pages.FitTo(PdfPageSize.A4);
 
         document.Pages[PdfPageIndex.Create(0)].MediaBox.Should().Be(new PdfRectangle(0, 0, PdfPageSize.A4.Width, PdfPageSize.A4.Height));
+    }
+
+    // ---- The property lists of a page ----
+
+    [Theory]
+    [InlineData("/Resources << /Font 9 /Properties << /P 4 0 R /L 7 0 R /Bad 3 >> >>", "")]
+    [InlineData("/Resources 5 0 R", "")]
+    [InlineData("/Resources << /Font 9 /Properties 8 0 R >>", "")]
+    [InlineData("", "/Resources << /Font 9 /Properties << /P 4 0 R /L 7 0 R /Bad 3 >> >>")]
+    [InlineData("", "/Resources 5 0 R")]
+    public void The_box_a_property_list_gives_moves_with_the_page(string page, string node)
+    {
+        using var document = Open(
+            Catalog(),
+            $"<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 /MediaBox [0 0 100 100] {node} >>",
+            $"<< /Type /Page /Parent 2 0 R {page} >>",
+            "<< /Type /Pagination /Subtype /Header /BBox [1 2 3 4] >>",
+            "<< /Font 9 /Properties << /P 4 0 R /L 7 0 R /Bad 3 >> >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /OCG /Name (Layer) >>",
+            "<< /P 4 0 R /L 7 0 R /Bad 3 >>");
+
+        Move(document, Larger);
+
+        var resources = Of(document, 3).GetDictionary(PdfName.Resources)!;
+        var lists = resources.GetDictionary(PdfName.Get("Properties"))!;
+        Text(lists.GetDictionary(PdfName.Get("P"))!).Should().Be("<< /Type /Pagination /Subtype /Header /BBox [12 4 16 8] >>");
+        lists.GetRaw(PdfName.Get("L")).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(7, "a layer is known by its object");
+        lists.GetInteger(PdfName.Get("Bad")).Should().Be(3);
+        resources.GetInteger(PdfName.Get("Font")).Should().Be(9, "the rest stays");
+
+        for (var number = 4; number <= 8; number++)
+        {
+            document.Changes!.TryGet(number, out _).Should().BeFalse("another page may name object {0}", number);
+        }
+    }
+
+    [Fact]
+    public void Patterns_and_property_lists_of_one_page_move_together()
+    {
+        using var document = Open(
+            Catalog(), Node, "<< /Type /Page /Parent 2 0 R /Resources << /Pattern << /P << /PatternType 2 >> >> /Properties << /A << /BBox [1 2 3 4] >> >> >> >>");
+
+        Move(document, Larger);
+
+        Text(document, 3).Should().Contain("/Matrix [2 0 0 2 10 0]").And.Contain("/BBox [12 4 16 8]");
+    }
+
+    [Fact]
+    public void A_property_list_pages_share_is_written_once_for_those_that_move_alike()
+    {
+        using var document = Open(
+            Catalog(),
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 100 100] >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /Properties << /A 5 0 R >> >> >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /Properties << /B 5 0 R >> >> >>",
+            "<< /BBox [0 0 10 10] >>");
+
+        document.Pages.FitTo(new PdfPageSize(200, 200));
+
+        var first = List(3, "A");
+        first.Id.Number.Should().NotBe(5);
+        List(4, "B").Id.Should().Be(first.Id);
+        Text(first.Resolve()).Should().Be("<< /BBox [0 0 20 20] >>");
+
+        PdfReference List(int page, string name) =>
+            (PdfReference)Of(document, page).GetDictionary(PdfName.Resources).GetDictionary(PdfName.Get("Properties")).GetRaw(PdfName.Get(name))!;
+    }
+
+    [Fact]
+    public void What_does_not_move_is_looked_at_once_whatever_number_of_pages_move_apart()
+    {
+        // More layers than the reader keeps, each long: read again for each page, they would take minutes.
+        const int Layers = 9_000;
+        const int Pages = 60;
+        const int First = 4 + Pages;
+        var bodies = new List<string>
+        {
+            Catalog(),
+            $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(4, Pages).Select(page => $"{page} 0 R"))}] /Count {Pages} /Resources << /Properties 3 0 R >> >>",
+            $"<< {string.Join(' ', Enumerable.Range(First, Layers).Select(layer => $"/L{layer} {layer} 0 R"))} >>",
+        };
+        bodies.AddRange(Enumerable.Range(1, Pages).Select(page => $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {100 + page} 100] >>"));
+        bodies.AddRange(Enumerable.Repeat($"<< /Type /OCG /Name (Layer) /Usage [{string.Concat(Enumerable.Repeat("0 ", 1_000))}] >>", Layers));
+
+        // What does not move is not written again, and so not counted.
+        using var document = Limited(1, [.. bodies]);
+        var started = ThreadCpuTime.Used;
+
+        document.Pages.FitTo(PdfPageSize.A4);
+
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(8));
+        document.Changes!.Count.Should().Be(Pages, "the pages alone are written");
+    }
+
+    [Fact]
+    public void Long_text_written_again_counts_for_several_values()
+    {
+        using var document = Two(20);
+        var move = () => document.Pages.FitTo(PdfPageSize.A4);
+        move.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxGeometryCopies));
+
+        using var allowed = Two(100);
+        allowed.Pages.FitTo(PdfPageSize.A4);
+        allowed.Changes.Should().NotBeNull();
+
+        static PdfDocument Two(int limit) => Limited(limit,
+            Catalog(),
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /Properties << /A 5 0 R >> >> >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Properties << /A 5 0 R >> >> >>",
+            $"<< /BBox [1 2 3 4] /Contents ({new string('x', 10_000)}) >>");
+    }
+
+    [Theory]
+    [InlineData("/Properties << /A 5 0 R >>", "<< /BBox [1 2 3 4] /X [[] [] <<>>] >>", 2 + 4 + 3 + (5 * 7) + 4)]
+    [InlineData("/Pattern << /A 5 0 R >>", "<< /PatternType 2 /X [[] [] <<>>] >>", 2 + 3 + (4 * 7))]
+    public void What_is_written_in_a_shared_value_counts_with_it(string resources, string shared, int values)
+    {
+        // Its two entries, what the containers in it hold, seven more for each of those, and the numbers of the box written moved.
+        using var document = Two(values);
+        document.Pages.FitTo(PdfPageSize.A4);
+        document.Changes.Should().NotBeNull();
+
+        using var refused = Two(values - 1);
+        var past = () => refused.Pages.FitTo(PdfPageSize.A4);
+        past.Should().Throw<PdfLimitExceededException>();
+
+        PdfDocument Two(int limit) => Limited(limit,
+            Catalog(),
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << {resources} >> >>",
+            $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << {resources} >> >>",
+            shared);
+    }
+
+    [Fact]
+    public void The_data_of_a_pattern_written_again_counts_for_several_values()
+    {
+        using var document = Two(20);
+        var move = () => document.Pages.FitTo(PdfPageSize.A4);
+        move.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxGeometryCopies));
+
+        using var allowed = Two(100);
+        allowed.Pages.FitTo(PdfPageSize.A4);
+        allowed.Changes.Should().NotBeNull();
+
+        static PdfDocument Two(int limit) => Limited(limit,
+            Catalog(),
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /Pattern << /A 5 0 R >> >> >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Pattern << /A 5 0 R >> >> >>",
+            $"<< /PatternType 1 /Length 10000 >>\nstream\n{new string(' ', 10_000)}\nendstream");
     }
 
     // ---- Destinations ----
@@ -562,6 +720,10 @@ public class PageCoordinateTests
     [InlineData("/K << /Type /MCR /Pg 3 0 R /MCID 0 >> /A << /O /Layout /BBox [1 2 3 4] >>", "/BBox [12 4 16 8]")]
     [InlineData("/K [<< /S /Span /K [<< /Type /OBJR /Pg 3 0 R >>] >>] /A << /O /Layout /BBox [1 2 3 4] >>", "/BBox [12 4 16 8]")]
     [InlineData("/K 0 /A << /O /Layout /BBox [1 2 3 4] >>", "/BBox [12 4 16 8]")]
+    [InlineData("/K [0 << /Type /MCR /Pg 4 0 R /MCID 0 >>] /A << /O /Layout /BBox [1 2 3 4] >>", "/BBox [1 2 3 4]")]
+    [InlineData("/K [<< /S /Span /K [1 2] >> << /S /Span >> << /S /Span /Pg 4 0 R >> << /S /Span /Pg 3 0 R >>] /A << /O /Layout /BBox [1 2 3 4] >>", "/BBox [1 2 3 4]")]
+    [InlineData("/K [8 0 R 9 0 R 10 0 R] /A << /O /Layout /BBox [1 2 3 4] >>", "/BBox [1 2 3 4]")]
+    [InlineData("/K 11 0 R /A << /O /Layout /BBox [1 2 3 4] >>", "/BBox [1 2 3 4]")]
     public void An_elements_bounding_box_moves_with_the_page_its_content_lies_on(string element, string expected)
     {
         using var document = Open(
@@ -571,11 +733,75 @@ public class PageCoordinateTests
             "<< /Type /Page /Parent 2 0 R >>",
             "<< /Type /StructTreeRoot /K 6 0 R >>",
             "<< /S /Sect /Pg 3 0 R /K [7 0 R] >>",
-            $"<< /S /Figure {element} >>");
+            $"<< /S /Figure {element} >>",
+            "<< /S /Span /K [0 8 0 R] >>",
+            "<< /S /Span /K 8 0 R >>",
+            "<< /S /Span /Pg 4 0 R >>",
+            "[8 0 R 9 0 R 10 0 R]");
 
         Move(document, Larger);
 
         Text(document, 7).Should().Contain(expected);
+    }
+
+    [Fact]
+    public void What_elements_share_or_nest_is_gone_through_once_for_the_page_of_them_all()
+    {
+        // Each element holds the next, then a list all share that leads to no page: the last alone names one.
+        const int Many = 20_000;
+        const int First = 6;
+        var bodies = new List<string>
+        {
+            Catalog("/StructTreeRoot 4 0 R"),
+            Node,
+            "<< /Type /Page /Parent 2 0 R >>",
+            $"<< /Type /StructTreeRoot /K {First} 0 R >>",
+            $"[{string.Concat(Enumerable.Repeat("0 ", Many))}]",
+        };
+        bodies.AddRange(Enumerable.Range(First, Many).Select(number => $"<< /S /Sect /K [5 0 R {number + 1} 0 R] /A << /O /Layout /BBox [1 2 3 4] >> >>"));
+        bodies.Add("<< /S /Span /Pg 3 0 R >>");
+        using var document = Open([.. bodies]);
+        var started = ThreadCpuTime.Used;
+
+        Move(document, Larger);
+
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(3), "neither the list nor what is below is gone through once an element");
+        Text(document, First).Should().Contain("/BBox [12 4 16 8]");
+        Text(document, First + 1).Should().Contain("/BBox [12 4 16 8]", "what the search for the first went through is known for the next");
+        Text(document, First + Many - 1).Should().Contain("/BBox [12 4 16 8]");
+    }
+
+    [Fact]
+    public void Each_of_the_elements_written_in_one_another_moves_with_the_page_of_the_innermost()
+    {
+        const string Box = "/A << /O /Layout /BBox [1 2 3 4] >>";
+        using var document = Open(
+            Catalog("/StructTreeRoot 4 0 R"),
+            Node,
+            "<< /Type /Page /Parent 2 0 R >>",
+            $"<< /K << {Box} /K [<< {Box} /K << {Box} /K [0 << /Pg 3 0 R >>] >> >>] >> >>");
+
+        Move(document, Larger);
+
+        Text(document, 4).Should().NotContain("[1 2 3 4]");
+    }
+
+    [Fact]
+    public void A_list_deep_in_elements_written_in_one_another_is_gone_through_once()
+    {
+        const int Levels = 100;
+        using var document = Open(
+            Catalog("/StructTreeRoot 4 0 R"),
+            Node,
+            "<< /Type /Page /Parent 2 0 R >>",
+            $"<< /K {string.Concat(Enumerable.Repeat("<< /A << /O /Layout >> /K ", Levels))}[{string.Concat(Enumerable.Repeat("0 ", 4_000_000))}]{string.Concat(Enumerable.Repeat(" >>", Levels))} >>");
+        _ = document.GetObject(new PdfObjectId(4));
+        var started = ThreadCpuTime.Used;
+
+        Move(document, Larger);
+
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(3), "the list is not gone through once a level");
+        document.Changes.Should().BeNull();
     }
 
     // ---- Hostile documents ----

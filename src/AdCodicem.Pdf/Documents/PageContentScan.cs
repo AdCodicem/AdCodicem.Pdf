@@ -66,7 +66,7 @@ internal sealed class PageContentScan(PdfFileReader reader, PdfDiagnostics diagn
     private Found _found;
 
     /// <summary>What a page's content was found to hold.</summary>
-    /// <param name="Balance">What it leaves open; nothing where that is not known.</param>
+    /// <param name="Balance">What it leaves open, nothing where that is not known; whether it gives a box is told all the same, as far as it was read.</param>
     /// <param name="IsWhole">Whether it was read whole, so that <paramref name="Balance"/> is what every viewer makes of it.</param>
     /// <param name="IsDamaged">Whether its data is damaged at some point, restored by the library or not, where viewers stop: they do not show what is drawn after it.</param>
     /// <param name="Taken">The names it holds that the library could give (<see cref="PdfResourceScope.Taken"/>).</param>
@@ -122,7 +122,7 @@ internal sealed class PageContentScan(PdfFileReader reader, PdfDiagnostics diagn
 
     /// <summary>
     /// Gives what <paramref name="pieces"/> hold together, where one was read before, from what each does alone: the same, as long as each before the last ends
-    /// between two tokens, out of a text object. Null where it is not known so: they are to be read together, as if none had been here.
+    /// after an operator, out of a text object. Null where it is not known so: they are to be read together, as if none had been here.
     /// </summary>
     /// <param name="pieces">The page's content streams.</param>
     /// <param name="diagnostics">Receives the limits reached.</param>
@@ -238,7 +238,7 @@ internal sealed class PageContentScan(PdfFileReader reader, PdfDiagnostics diagn
 
         if (extent == PdfContentExtent.Cut || OpenIn(balance) > MostOpen)
         {
-            (balance, whole) = (default, false);
+            (balance, whole) = (OfUnknown(balance), false);
         }
 
         return new Found(balance, whole, extent == PdfContentExtent.Damaged, taken);
@@ -279,11 +279,13 @@ internal sealed class PageContentScan(PdfFileReader reader, PdfDiagnostics diagn
         if (OpenIn(found.Balance) is var open and > Few)
         {
             Weigh(open * AnswerCost);
-            return _spent ? Unknown with { Taken = found.Taken } : found;
+            return _spent ? Unknown with { Balance = OfUnknown(found.Balance), Taken = found.Taken } : found;
         }
 
         return found;
     }
+
+    private static PdfContentBalance OfUnknown(PdfContentBalance balance) => default(PdfContentBalance) with { HoldsBox = balance.HoldsBox };
 
     private static long OpenIn(PdfContentBalance balance) => (long)balance.UnansweredRestores + balance.OpenSaves + balance.OpenMarkedContent;
 
@@ -344,6 +346,6 @@ internal sealed class PageContentScan(PdfFileReader reader, PdfDiagnostics diagn
     private sealed record Piece(PdfContentBalance Balance, PdfContentExtent Extent, int Length, long[] Taken)
     {
         /// <summary>Gets whether what follows it is read as it would be alone.</summary>
-        public bool Joins => Balance is { EndsInToken: false, EndsInText: false, IsGuessed: false };
+        public bool Joins => Balance is { EndsInToken: false, EndsInOperands: false, EndsInText: false, IsGuessed: false };
     }
 }
