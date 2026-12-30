@@ -839,6 +839,87 @@ public sealed class LayerRemovalTests
         document.Catalog!.ContainsKey(Properties).Should().BeFalse();
     }
 
+    /// <summary>The layers still used are looked for on the pages left, where the callback of an image removed some since the mark was asked for.</summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void Layers_are_looked_for_on_the_pages_a_callback_left(int removed)
+    {
+        using var plain = Open(ImposedDocument.Of(4));
+        using var letterhead = Open(Layered(Letterhead));
+        Stamper.Stamp(plain, PdfStamp.CreateBuilder().Page(letterhead).OnPages(3).KnownAs(First.Value).Build());
+        using var document = Reopened(plain);
+        var image = PdfImageSource.FromStream(() =>
+        {
+            document.Pages.RemoveAt([.. Enumerable.Range(0, removed).Select(static page => (PdfPageIndex)page)]);
+            return new MemoryStream(ImageFiles.Jpeg(4, 4, 3));
+        });
+
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Image(image).OnPages(3).KnownAs(First.Value).Build());
+
+        document.Pages.Count.Should().Be(4 - removed);
+        document.Catalog!.ContainsKey(Properties).Should().BeFalse();
+    }
+
+    /// <summary>The pages before the one marked are looked through as those after it, the first included.</summary>
+    [Fact]
+    public void A_layer_the_first_page_alone_still_uses_stays()
+    {
+        using var plain = Open(ImposedDocument.Of(3));
+        using var letterhead = Open(Layered(Letterhead));
+        Stamper.Stamp(plain, PdfStamp.CreateBuilder().Page(letterhead).OnPages(0, 2).KnownAs(First.Value).Build());
+        using var document = Reopened(plain);
+
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").OnPages(2).KnownAs(First.Value).Build());
+
+        Named(document).Should().Be("Shown, Hidden");
+    }
+
+    /// <summary>The page before the one marked is looked through before the second after it: the look ends there, and what the others hold is not gone through.</summary>
+    [Fact]
+    public void The_look_for_layers_ends_at_the_nearest_page_that_uses_them()
+    {
+        using var plain = Open(ImposedDocument.Of(["", "", $"/Annots [{string.Concat(Enumerable.Repeat("<<>> ", 1000))}]"]));
+        using var letterhead = Open(Layered(Letterhead));
+        Stamper.Stamp(plain, PdfStamp.CreateBuilder().Page(letterhead).OnPages(0, 1).KnownAs(First.Value).Build());
+        using var document = new PdfReader(PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 10_000 } }).Open(Bytes(plain, PdfSaveMode.FullRewrite));
+
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").OnPages(1).KnownAs(First.Value).Build());
+
+        Named(document).Should().Be("Shown, Hidden");
+    }
+
+    /// <summary>The resources pages inherit are gone through once for the pages under a node, on each side of the page the look starts from.</summary>
+    [Fact]
+    public void The_resources_of_a_node_are_looked_through_once()
+    {
+        var resources = $"/Resources << /ExtGState << {string.Concat(Enumerable.Range(0, 200).Select(static i => $"/G{i} << >> "))}>> >>";
+        var file = ImposedDocument.Of([.. Enumerable.Repeat("", 60)], more: more =>
+        {
+            _ = more.WithObject(2, "<< /Type /Pages /Count 60 /MediaBox [0 0 200 300] /Kids [5 0 R 6 0 R] >>");
+
+            foreach (var node in (int[])[0, 1])
+            {
+                var kids = Enumerable.Range(30 * node, 30).Select(ImposedDocument.PageNumber).ToArray();
+                _ = more.WithObject(5 + node, $"<< /Type /Pages /Parent 2 0 R /Count 30 /Kids [{string.Join(' ', kids.Select(static kid => $"{kid} 0 R"))}] {resources} >>");
+
+                foreach (var kid in kids)
+                {
+                    _ = more.WithObject(kid, $"<< /Type /Page /Parent {5 + node} 0 R /Contents {kid + 1} 0 R >>");
+                }
+            }
+        });
+        using var plain = Open(file);
+        using var letterhead = Open(Layered(Letterhead));
+        Stamper.Stamp(plain, PdfStamp.CreateBuilder().Page(letterhead).OnPages(30).KnownAs(First.Value).Build());
+
+        // The entries of the two nodes weigh some 12,000, and 200,000 if gone through for every page.
+        using var document = new PdfReader(PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 60_000 } }).Open(Bytes(plain, PdfSaveMode.Incremental));
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").OnPages(30).KnownAs(First.Value).Build());
+
+        document.Catalog!.ContainsKey(Properties).Should().BeFalse();
+    }
+
     private static byte[] Shaped(string shape, int count)
     {
         string Times(string text) => string.Concat(Enumerable.Repeat(text, count));
