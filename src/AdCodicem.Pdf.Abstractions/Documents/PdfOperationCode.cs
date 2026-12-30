@@ -835,7 +835,6 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <summary>
     /// A page laid on a sheet (<see cref="IPdfImposer"/>) had annotations that are no links — form fields, comments, stamps —, or links
     /// another page has too, that lie outside what the page shows, or whose place could not be read: the sheet does not hold them, nor what they show. One entry a page.
-    /// A link of more than ten thousand areas is held without them, its whole rectangle to click: one entry more a page, which counts such links.
     /// A page of another document drawn over or under a document's pages leaves every annotation behind, its links included: the entry
     /// names the page in the document it comes from, and part 1.
     /// </summary>
