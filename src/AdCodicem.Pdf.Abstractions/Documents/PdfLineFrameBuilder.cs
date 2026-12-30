@@ -54,6 +54,7 @@ public sealed class PdfLineFrameBuilder
     /// <exception cref="ArgumentNullException"><paramref name="color"/> is null.</exception>
     public PdfLineFrameBuilder Colored(PdfColor color)
     {
+        ArgumentNullException.ThrowIfNull(color);
         _frame = _frame with { Color = color };
         return this;
     }

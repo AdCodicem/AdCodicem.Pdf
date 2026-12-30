@@ -169,7 +169,7 @@ public class PageGeometryTests
     {
         using var document = Pages("/MediaBox [0 0 100 200]", "/MediaBox [0 0 1e30 1e30]".Replace("1e30", "1" + new string('0', 30), StringComparison.Ordinal));
 
-        Refusal<InvalidOperationException>(() => document.Pages.FitTo(Target)).Message.Should().Contain("Page 1");
+        Refusal<InvalidOperationException>(() => document.Pages.FitTo(Target)).Message.Should().Contain("The page at index 1");
         document.Changes.Should().BeNull("nothing changed");
     }
 
@@ -235,8 +235,8 @@ public class PageGeometryTests
     {
         using var document = Pages("/MediaBox [0 0 100 200]", "/MediaBox [0 0 20 20]");
 
-        Refusal<ArgumentException>(() => document.Pages.Crop(PdfCropArea.Margins(10))).Message.Should().Contain("page 1");
-        Refusal<ArgumentException>(() => document.Pages.Crop(PdfCropArea.Rectangle(new PdfRectangle(30, 30, 40, 40)))).Message.Should().Contain("page 1");
+        Refusal<ArgumentException>(() => document.Pages.Crop(PdfCropArea.Margins(10))).Message.Should().Contain("the page at index 1");
+        Refusal<ArgumentException>(() => document.Pages.Crop(PdfCropArea.Rectangle(new PdfRectangle(30, 30, 40, 40)))).Message.Should().Contain("the page at index 1");
         document.Changes.Should().BeNull("nothing changed");
     }
 
@@ -358,7 +358,7 @@ public class PageGeometryTests
     {
         using var document = Pages("/MediaBox [0 0 100 200] /UserUnit 2", "/MediaBox [0 0 10000 10000] /UserUnit 2");
 
-        Refusal<InvalidOperationException>(() => document.Pages.FoldUserUnit()).Message.Should().Contain("Page 1").And.Contain("Pages.Only");
+        Refusal<InvalidOperationException>(() => document.Pages.FoldUserUnit()).Message.Should().Contain("The page at index 1").And.Contain("Pages.Only");
         document.Changes.Should().BeNull("nothing changed");
     }
 
@@ -401,7 +401,7 @@ public class PageGeometryTests
         using var document = Page(entries.Replace("HUGE", "9" + new string('0', 307), StringComparison.Ordinal));
         Action[] changes = [() => document.Pages.FitTo(PdfPageSize.A4), () => document.Pages.Crop(PdfCropArea.Margins(1))];
 
-        changes.Should().AllSatisfy(change => change.Should().Throw<InvalidOperationException>().WithMessage("Page 0, of *is too large*"));
+        changes.Should().AllSatisfy(change => change.Should().Throw<InvalidOperationException>().WithMessage("The page at index 0, of *is too large*"));
         document.Changes.Should().BeNull();
     }
 
@@ -415,7 +415,7 @@ public class PageGeometryTests
         using var document = Page($"/MediaBox {box} /UserUnit 1{new string('0', 37)}");
         var crop = () => document.Pages.Crop(PdfCropArea.Margins(0));
 
-        crop.Should().Throw<InvalidOperationException>().WithMessage("Page 0, of *is too large*");
+        crop.Should().Throw<InvalidOperationException>().WithMessage("The page at index 0, of *is too large*");
     }
 
     [Theory]
@@ -426,7 +426,7 @@ public class PageGeometryTests
         using var document = Page($"/MediaBox {box.Replace("HUGE", "9" + new string('0', 307), StringComparison.Ordinal)}");
         var move = document.Pages.MoveOriginToZero;
 
-        move.Should().Throw<InvalidOperationException>().WithMessage("Page 0, of *is too large*");
+        move.Should().Throw<InvalidOperationException>().WithMessage("The page at index 0, of *is too large*");
         document.Changes.Should().BeNull();
     }
 
@@ -441,7 +441,7 @@ public class PageGeometryTests
 
         using var refused = Page(past);
         var fold = refused.Pages.FoldUserUnit;
-        fold.Should().Throw<InvalidOperationException>().WithMessage("Page 0, of *is too large or too small*");
+        fold.Should().Throw<InvalidOperationException>().WithMessage("The page at index 0, of *is too large or too small*");
     }
 
     [Fact]
@@ -449,7 +449,7 @@ public class PageGeometryTests
     {
         using var document = Page($"/MediaBox [0 0 0.{new string('0', 322)}5 10] /UserUnit 0.001");
 
-        FluentActions.Invoking(document.Pages.FoldUserUnit).Should().Throw<InvalidOperationException>().WithMessage("Page 0, of *too small*");
+        FluentActions.Invoking(document.Pages.FoldUserUnit).Should().Throw<InvalidOperationException>().WithMessage("The page at index 0, of *too small*");
     }
 
     [Fact]
@@ -472,7 +472,7 @@ public class PageGeometryTests
 
         var fit = () => document.Pages.FitTo(new PdfPageSize(100, 100));
 
-        fit.Should().Throw<InvalidOperationException>().WithMessage("Page 0, of *is too large or too small*");
+        fit.Should().Throw<InvalidOperationException>().WithMessage("The page at index 0, of *is too large or too small*");
         document.Pages[PdfPageIndex.Create(0)].MediaBox.Should().Be(before);
     }
 
@@ -493,7 +493,7 @@ public class PageGeometryTests
         var fit = () => document.Pages.FitTo(PdfPageSize.A4);
 
         document.Pages.Count.Should().Be(2, because);
-        fit.Should().Throw<InvalidOperationException>().WithMessage("Page 1 is no page object*repair*");
+        fit.Should().Throw<InvalidOperationException>().WithMessage("The page at index 1 is no page object*repair*");
         document.Changes?.Count.Should().Be(0);
         document.Pages.Only(PdfPageIndex.Create(0)).FitTo(PdfPageSize.A4);
         document.Pages[PdfPageIndex.Create(0)].MediaBox.Width.Should().Be(PdfPageSize.A4.Width);
@@ -581,7 +581,7 @@ public class PageGeometryTests
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [<< /Type /Page /MediaBox [0 0 100 100] >>] /Count 1 >>");
 
-        Refusal<InvalidOperationException>(() => document.Pages.Crop(PdfCropArea.Margins(10))).Message.Should().Contain("Page 0");
+        Refusal<InvalidOperationException>(() => document.Pages.Crop(PdfCropArea.Margins(10))).Message.Should().Contain("The page at index 0");
     }
 
     [Fact]

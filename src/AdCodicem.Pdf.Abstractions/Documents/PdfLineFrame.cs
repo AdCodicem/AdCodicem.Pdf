@@ -31,7 +31,7 @@ public sealed record PdfLineFrame : PdfStampFrame
         get;
         init
         {
-            ArgumentNullException.ThrowIfNull(value);
+            ArgumentNullException.ThrowIfNull(value, nameof(Color));
             field = value;
         }
     } = PdfColor.Black;

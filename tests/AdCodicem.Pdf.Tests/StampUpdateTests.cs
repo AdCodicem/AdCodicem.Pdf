@@ -148,7 +148,7 @@ public sealed class StampUpdateTests
         using var marked = Reopened(document);
         var strict = new PdfStamper(options => options.RefuseReplacement());
 
-        FluentActions.Invoking(() => strict.Stamp(marked, Line(First, "TWO"))).Should().Throw<InvalidOperationException>().WithMessage("Page 0 has a mark known as \"first\" already*");
+        FluentActions.Invoking(() => strict.Stamp(marked, Line(First, "TWO"))).Should().Throw<InvalidOperationException>().WithMessage("The page at index 0 has a mark known as \"first\" already*");
         strict.Stamp(marked, Line(Second, "TWO"));
         Stamper.Remove(marked, First).Should().Be(1);
         strict.Stamp(marked, Line(First, "THREE"));

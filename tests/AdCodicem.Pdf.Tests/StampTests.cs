@@ -171,7 +171,30 @@ public sealed class StampTests
             var page = StampedPage.Of(saved);
             page.Prefix.Should().Be("q\n");
             StampedPage.OperatorsOf(page.Suffix).Should().Be($"Q {Mark}");
-            result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.ContentUnverified);
+            var entry = result.Report.Entries.Should().ContainSingle().Which;
+            entry.Code.Should().Be(PdfOperationCode.ContentUnverified);
+            entry.Message.Should().StartWith("The content of the page at index 0 could not").And.EndWith(": a viewer may draw the marks over it otherwise, or stop before them.");
+        }
+    }
+
+    /// <summary>A mark under it, or a change of its geometry, is before the content: no mark over it is spoken of.</summary>
+    [Fact]
+    public void Content_not_known_under_which_all_is_drawn_is_said_without_a_mark_over_it()
+    {
+        foreach (var change in (Action<PdfDocument>[])
+        [
+            document => Stamper.Stamp(document, Copy with { Depth = PdfMarkDepth.Under }),
+            document => document.Pages.FitTo(PdfPageSize.A5),
+        ])
+        {
+            using var document = Open(Page("/Contents 4 0 R").Stream(4, "/Filter /Unknown", "data"));
+            change(document);
+            var (saved, result) = Save(document);
+            saved.Dispose();
+
+            var entry = result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ContentUnverified).Which;
+            entry.Message.Should().StartWith("The content of the page at index 0 could not").And
+                .EndWith(": whether it leaves a graphics state or a text object open is not known, and nothing is drawn after it.");
         }
     }
 
@@ -230,7 +253,9 @@ public sealed class StampTests
                 var drawn = StampedPage.OperatorsOf(page.Prefix).Split(' ').Where(name => name is "S" or "TJ" or "f");
                 drawn.Should().Equal(stamped ? ["S", "TJ", "f"] : ["S", "f"], "what is asked under comes first, then the others as they were asked");
                 StampedPage.OperatorsOf(page.Suffix).Should().Be("Q");
-                result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.MarkPlacedUnder);
+                var entry = result.Report.Entries.Should().ContainSingle().Which;
+                entry.Code.Should().Be(PdfOperationCode.MarkPlacedUnder);
+                entry.Message.Should().StartWith("The content of the page at index 0 is damaged");
             }
         }
     }
@@ -499,7 +524,7 @@ public sealed class StampTests
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R << /Type /Page /MediaBox [0 0 9 9] >>] /Count 2 /MediaBox [0 0 200 200] >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R >>"));
-        FluentActions.Invoking(() => Stamper.Stamp(document, Copy)).Should().Throw<InvalidOperationException>().WithMessage("Page 1 is no page object*repair*");
+        FluentActions.Invoking(() => Stamper.Stamp(document, Copy)).Should().Throw<InvalidOperationException>().WithMessage("The page at index 1 is no page object*repair*");
         document.Changes?.PageEdits.Should().BeEmpty();
     }
 

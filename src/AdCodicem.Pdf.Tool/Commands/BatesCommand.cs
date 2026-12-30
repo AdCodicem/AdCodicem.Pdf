@@ -188,9 +188,9 @@ internal sealed class BatesCommand(IDocumentOpener opener, Func<PdfStampOptions,
         {
             throw new ToolRefusedException($"{input}: {MarkRefusals.OfClaim(exception)}", exception);
         }
-        catch (PdfSignatureInvalidationException exception)
+        catch (ToolRefusedException exception)
         {
-            throw new ToolRefusedException($"{input}: {exception.Message} Pass {AllowInvalidating.Name} to write it anyway.", exception);
+            throw new ToolRefusedException($"{input}: {exception.Message}", exception) { Remedy = exception.Remedy };
         }
         catch (PdfException exception)
         {

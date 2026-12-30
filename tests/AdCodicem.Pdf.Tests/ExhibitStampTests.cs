@@ -257,8 +257,8 @@ public sealed class ExhibitStampTests
     {
         using var document = Open(File(4));
         FluentActions.Invoking(() => Stamper.Stamp(document, Separated, [Piece("1", 0..2), Piece("2.1", 3), Piece("2", 1..3)])).Should()
-            .Throw<ArgumentException>().WithMessage("Pieces 1 and 2 share page 1*").WithParameterName("pieces");
-        FluentActions.Invoking(() => Stamper.Stamp(document, Separated, [Piece("1"), Piece("2")])).Should().Throw<ArgumentException>().WithMessage("Pieces 1 and 2 share page 0*");
+            .Throw<ArgumentException>().WithMessage("Pieces 1 and 2 share the page at index 1*").WithParameterName("pieces");
+        FluentActions.Invoking(() => Stamper.Stamp(document, Separated, [Piece("1"), Piece("2")])).Should().Throw<ArgumentException>().WithMessage("Pieces 1 and 2 share the page at index 0*");
         ShouldBeUntouched(document, 4);
     }
 
@@ -533,7 +533,7 @@ public sealed class ExhibitStampTests
         again.Pages.InsertBlank((PdfPageIndex)1, PdfRectangle.Letter);
         var keeping = new PdfStamper(options => options.RefuseReplacement());
 
-        FluentActions.Invoking(() => keeping.Stamp(again, Separated, [Piece("2", 1)])).Should().Throw<InvalidOperationException>().WithMessage("Page 0 has a mark*");
+        FluentActions.Invoking(() => keeping.Stamp(again, Separated, [Piece("2", 1)])).Should().Throw<InvalidOperationException>().WithMessage("The page at index 0 has a mark*");
         keeping.Stamp(again, Numbered, [Piece("2", 1)]).Should().ContainSingle().Which.Separator.Should().Be((PdfPageIndex)0);
 
         using var last = Saved(again);
@@ -587,7 +587,7 @@ public sealed class ExhibitStampTests
         using var again = Saved(document);
         again.Pages.InsertBlank((PdfPageIndex)0, PdfRectangle.Letter);
 
-        FluentActions.Invoking(() => new PdfStamper(options => options.RefuseReplacement()).Stamp(again, Numbered, [Piece("2", 0..2)])).Should().Throw<InvalidOperationException>().WithMessage("Page 1 has a mark*");
+        FluentActions.Invoking(() => new PdfStamper(options => options.RefuseReplacement()).Stamp(again, Numbered, [Piece("2", 0..2)])).Should().Throw<InvalidOperationException>().WithMessage("The page at index 1 has a mark*");
         Stamper.Stamp(again, Numbered, [Piece("2", 0..2)]).Should().ContainSingle().Which.Pages.Should().Equal((PdfPageIndex)0);
 
         using var last = Saved(again);
