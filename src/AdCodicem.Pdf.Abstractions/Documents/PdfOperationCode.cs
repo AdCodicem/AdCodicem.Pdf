@@ -874,6 +874,19 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode AnnotationNotTransformed = Known(PdfOperationCodes.AnnotationNotTransformed);
 
     /// <summary>
+    /// An annotation that lay wholly outside a page's crop box shows, in part at least, now that the page is fitted to a size
+    /// (<see cref="IPdfPageGeometry.FitTo"/>): the page's own content stays hidden there, and an annotation is no content. It is left as it is.
+    /// The entry names the page, and the annotation where it is an object of its own.
+    /// </summary>
+    /// <remarks>
+    /// The save says it, by what the page then shows: an annotation that a later crop hides again has no entry. Nor has one no reader sees,
+    /// hidden or neither shown nor printed (<c>/F</c>), nor a comment's window. Each has its entry, up to 10,000 in a save, after which one
+    /// more, which names no page, counts the others.
+    /// </remarks>
+    [KnownValue]
+    public static readonly PdfOperationCode AnnotationRevealed = Known(PdfOperationCodes.AnnotationRevealed);
+
+    /// <summary>
     /// An appearance that annotations shared was copied, for some turned with their page and others did not, or turned otherwise
     /// (<see cref="IPdfPageGeometry.FlattenRotation"/>). The entry names the first page turned that shows it, and the appearance.
     /// </summary>

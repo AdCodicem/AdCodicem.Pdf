@@ -582,11 +582,14 @@ internal sealed class PdfChangeSet
     /// <summary>Gets whether pages were brought for marks, whose forms <see cref="Written"/> may leave out.</summary>
     internal bool HasForms => _forms is not null;
 
-    /// <summary>Records where the content of the page whose object <paramref name="page"/> numbers goes, in place of what was recorded before.</summary>
-    internal void Transform(int page, PageTransform transform)
+    /// <summary>
+    /// Records where the content of the page whose object <paramref name="page"/> numbers goes, and what of it was <paramref name="seen"/>
+    /// (<see cref="PageEdit.Seen"/>), in place of what was recorded before.
+    /// </summary>
+    internal void Transform(int page, PageTransform transform, PdfRectangle? seen)
     {
         _pageEdits ??= new Dictionary<int, PageEdit>(SeededComparer.Instance);
-        _pageEdits[page] = _pageEdits.GetValueOrDefault(page, PageEdit.None) with { Transform = transform };
+        _pageEdits[page] = _pageEdits.GetValueOrDefault(page, PageEdit.None) with { Transform = transform, Seen = seen };
     }
 
     /// <summary>Notes that a page was moved, removed or added (<see cref="PagesMoved"/>).</summary>

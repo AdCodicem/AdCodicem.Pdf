@@ -31,7 +31,7 @@ document.Save("exhibits-a4.pdf");
 | Cover the size, cutting what passes it | `FillPage()` |
 | Place the page elsewhere than at the center | `AlignLeft()`, `AlignRight()`, `AlignTop()`, `AlignBottom()` |
 
-What a crop box hid stays hidden. The page keeps its rotation, and has no user unit any more.
+What a crop box hid of the page's content stays hidden; [an annotation there shows again](#read-what-did-not-follow). The page keeps its rotation, and has no user unit any more.
 
 ## Crop pages
 
@@ -105,7 +105,10 @@ foreach (var entry in result.Report.Entries)
 ```
 
 A page whose content moved, and that leaves something open or is damaged, has an entry too, under the
-[stamp report codes](../reference/stamp-report-codes.md). A page's thumbnail stays as it is, and is not reported. A comment or a stamp placed where the page was cropped can show once the
-page is larger: only the page's own content stays hidden there.
+[stamp report codes](../reference/stamp-report-codes.md). A page's thumbnail stays as it is, and is not reported.
+
+A comment, a stamp or a link that lay where the page was cropped can show once the page is fitted to a size: only the page's own
+content stays hidden there. The annotation is left as it is, and each one has an entry, `geometry.annotation-revealed`, with
+its page: look at that page before you send the file, for it may show a comment its author had cropped away.
 
 From a shell, [`adpdf normalize`](command-line/normalize-pages.md) does the same.

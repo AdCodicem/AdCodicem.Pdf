@@ -16,6 +16,12 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
     /// <summary>Gets the edit that adds nothing.</summary>
     public static PageEdit None { get; } = new(new NoMark(), PageTransform.None);
 
+    /// <summary>
+    /// Gets the part of the page that every change of its geometry that shows more found shown, in the coordinates of its content: what lies wholly
+    /// outside it was hidden by one crop box at least. Null where none shows more.
+    /// </summary>
+    public PdfRectangle? Seen { get; init; }
+
     /// <summary>Gives whether <paramref name="mark"/> holds a drawing of the caller's, which the save alone knows.</summary>
     public static bool Draws(PdfMark mark) => mark is PdfStamp stamp && stamp.Elements.Any(static element => element is PdfStampDrawing);
 

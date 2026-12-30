@@ -87,7 +87,7 @@ internal sealed class PageGeometry : IPdfPageGeometry
     // ---- What becomes of a page ----
 
     /// <summary>Gives what becomes of <paramref name="page"/> fitted to <paramref name="size"/>.</summary>
-    internal static PageGeometryChange Fitted(PdfPage page, PdfPageSize size, PdfPageFitOptions fit)
+    private static PageGeometryChange Fitted(PdfPage page, PdfPageSize size, PdfPageFitOptions fit)
     {
         var visible = page.CropBox;
         var display = Display(page);
@@ -138,7 +138,7 @@ internal sealed class PageGeometry : IPdfPageGeometry
             DropsUserUnit = page.Dictionary.ContainsKey(PdfName.UserUnit),
             Matrix = matrix,
             Clip = isWhole ? null : matrix.Inverse().Apply(drawn),
-            Reveal = isWhole ? null : new PageReveal(visible, matrix.Inverse().Apply(media), page.Rotate),
+            Seen = isWhole ? null : visible,
             Clipped = string.Join(", ", clipped),
         };
     }
@@ -304,7 +304,7 @@ internal sealed class PageGeometry : IPdfPageGeometry
         var pages = _document.Pages;
         var list = pages.Listed();
         var changes = new Dictionary<PdfObjectId, (int Index, PageGeometryChange Change)>();
-        var transforms = new Dictionary<int, PageTransform>(SeededComparer.Instance);
+        var transforms = new Dictionary<int, (PageTransform Transform, PdfRectangle? Seen)>(SeededComparer.Instance);
         var catalog = (_document.Trailer.GetRaw(PdfName.Root) as PdfReference)?.Id.Number;
 
         foreach (var index in Indexes(list))
@@ -326,10 +326,10 @@ internal sealed class PageGeometry : IPdfPageGeometry
                 if (change.Draws)
                 {
                     // One with the changes before it: whatever their number, one matrix goes before the content.
-                    var before = _document.Changes?.PageEdits.GetValueOrDefault(id.Number)?.Transform ?? PageTransform.None;
-                    var transform = before.Then(change.Matrix, change.Clip);
+                    var before = _document.Changes?.PageEdits.GetValueOrDefault(id.Number) ?? PageEdit.None;
+                    var transform = before.Transform.Then(change.Matrix, change.Clip);
                     Check(page, transform.Matrix);
-                    transforms.Add(id.Number, transform);
+                    transforms.Add(id.Number, (transform, before.Transform.Within(before.Seen, change.Seen)));
                 }
             }
         }
@@ -361,9 +361,9 @@ internal sealed class PageGeometry : IPdfPageGeometry
 
             _document.Changes!.Note(PageChanges.Geometry);
 
-            foreach (var (page, transform) in transforms)
+            foreach (var (page, (transform, seen)) in transforms)
             {
-                _document.Transform(page, transform);
+                _document.Transform(page, transform, seen);
             }
 
             if (moves.Count > 0)
