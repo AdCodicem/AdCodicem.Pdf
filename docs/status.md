@@ -10,8 +10,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 - **Current milestone**: **M09 — Content on existing documents** (`docs/milestones/M09.md`), opened on 2026-12-29. The
   maintainer settled its public API that day (ADR 74). Its fourteen slices of code, [#1313] to [#1326], are merged, written in
-  parallel sessions; the fifteenth, the adversarial review ([#1327]), opens once the debts filed under the
-  [M09 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/10) are closed.
+  parallel sessions, and the debts filed under the [M09 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/10) are paid;
+  the fifteenth, the adversarial review ([#1327]), is what is left of it.
   - **What it adds**: `IPdfStamper` puts stamps and watermarks ([#1316]), headers and footers ([#1319]), pages of other documents,
     images and drawings ([#1320]), the stamps of a case file's exhibits, with their separator pages ([#1321]), and Bates numbers,
     a set numbered one document at a time ([#1322]). A mark waits in the change set and either save writes it, in a prefix and a
@@ -23,8 +23,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   - **Beside its slices**: what M08 left as nullable values, strings and bare references is said by types ([#1329], the maintainer's
     request); an update of a file whose index was rebuilt writes again each stream whose `/Length` is wrong, which left pages blank in
     MuPDF ([#1363]).
-  - **Left**: the debts of the marks ([#1374]), those of the layers ([#1361], [#1375]) and of the geometry ([#1334], [#1335]), the review,
-    and the closing.
+  - **Its debts, paid**: those of the marks ([#1374]), of the layers ([#1361], [#1375]) and of the geometry ([#1334], [#1335], [#1377]).
+  - **Left**: the review, what it finds, and the closing.
   - **Measured** (short jobs, the corpus's 1,000-page journal, a full rewrite then an update): the save alone takes 8.8 and 5.7 ms;
     a watermark 75 and 76 ms, 45 MB allocated; a footer 82 and 80 ms, 45 MB; Bates numbers 79 and 79 ms, 44 MB; both 89 and
     98 ms, 53 MB; fitting to A4 73 and 75 ms, 40 MB. A letterhead under every page takes 65 ms and 36 MB, a page of its own on each
@@ -1607,8 +1607,8 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M09 — content on existing documents (`docs/milestones/M09.md`): pay the debts filed under it, then its adversarial review ([#1327]), by a
-session that worked on none of it; what the review finds, a green `Remote corpus` run, and the closing.
+M09 — content on existing documents (`docs/milestones/M09.md`): its adversarial review ([#1327]), the only issue left under it, by a
+session that worked on none of it; then what the review finds, a green `Remote corpus` run, and the closing.
 
 M08 — fonts, text and content streams (`docs/milestones/M08.md`), closed on 2026-12-29: its slices [#1240] to [#1251] and [#1272];
 the debts filed under it, [#34] and [#810], and those found on the way; the adversarial review [#1252] (`docs/reviews/M08.md`) and
@@ -2938,3 +2938,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1363]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1363
 [#1374]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1374
 [#1375]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1375
+[#1377]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1377
