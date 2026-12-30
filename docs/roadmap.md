@@ -292,8 +292,8 @@ PDF/A document — confirmed by an ADR with the measured sizes and the license c
 fact, N-up and imposition, resource dictionary merging without name collisions; the **exhibit stamp** (firm,
 "Pièce n° 2.1", date; hierarchical numbering, per-piece page numbering, separator pages); **Bates
 numbering** across a set, with a document-to-range map and idempotent update or removal of our own stamps;
-every stamp written as an `/Artifact` of type `/Pagination` — subtype `Header`, `Footer` or `Watermark` in 1.7
-output, `PageNum` and `Bates` added in 2.0 — so that a tagged or PDF/UA input stays so; page normalization —
+every stamp written as an `/Artifact` of type `/Pagination` — subtype `Header`, `Footer` or `Watermark`,
+and `Bates` for a Bates number in 2.0 output — so that a tagged or PDF/UA input stays so; page normalization —
 fit to A4, set the page boxes, crop, flatten `/Rotate` with annotations and links transformed alike. The
 command-line tool gains `stamp`, `bates`, `normalize`.
 

@@ -16,6 +16,9 @@ record adds to them, listed under *Added here*, once its text was read. To be im
 Amended on 2026-12-29, by the maintainer, when the command-line verbs were written: the plan of `stamp` holds every kind of mark, not a
 volume's exhibits alone, and the options of the four verbs are those *The command line* lists.
 
+Amended the same day, by the maintainer, as the slices opened: points 11 to 14 of *Added here*, and the tables of names the slices completed. Amended on
+2026-12-30, by the maintainer: point 15 (#1334), then points 16 and 17, after the milestone's review (`docs/reviews/M09.md`).
+
 ## Context
 
 M09's milestone file was written before those records. It drew static operations, a plan applied by the caller, a stamper per
@@ -304,6 +307,13 @@ Decided on 2026-12-30 by the maintainer ([#1334](https://github.com/AdCodicem/Ad
 
 15. **An annotation that a page fitted to a size shows again is reported**, `PdfOperationCode.AnnotationRevealed`,
     `geometry.annotation-revealed`, one entry an annotation, and left as it is: no option, and no removal.
+
+Decided on 2026-12-30 by the maintainer, after the milestone's review (`docs/reviews/M09.md`):
+
+16. **A page number is a `Header` or a `Footer` artifact in PDF 2.0 too**, never `PageNum`: a slot can hold other words with it. A Bates
+    number is `Bates` there.
+17. **A link follows its page when the rotation is flattened**, whatever its flags, as viewers show it; other annotations with the
+    NoRotate flag keep their appearance upright ([#1383](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1383)).
 
 ## Rejected alternatives
 
