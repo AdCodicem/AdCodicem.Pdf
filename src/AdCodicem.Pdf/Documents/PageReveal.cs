@@ -14,7 +14,6 @@ internal sealed record PageReveal(PdfRectangle Before, PdfRectangle After, PdfPa
     // The flags of an annotation (ISO 32000-1, 12.5.3).
     private const long Hidden = 1 << 1;
     private const long Print = 1 << 2;
-    private const long NoRotate = 1 << 4;
     private const long NoView = 1 << 5;
 
     private static readonly PdfName F = PdfName.Get("F");
@@ -35,7 +34,7 @@ internal sealed record PageReveal(PdfRectangle Before, PdfRectangle After, PdfPa
             return false;
         }
 
-        var area = (flags & NoRotate) != 0 ? Upright(box) : box;
+        var area = UprightAnnotation.Is(annotation) ? Upright(box) : box;
         return !Overlap(Before, area) && Overlap(After, area);
     }
 

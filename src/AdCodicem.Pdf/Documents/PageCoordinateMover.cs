@@ -75,9 +75,6 @@ internal sealed class PageCoordinateMover
     /// <summary>The keys of an annotation that hold lengths: a leader line's three, and a caption's offset along its line and from it.</summary>
     private static readonly PdfName[] LengthKeys = [PdfName.Get("LL"), PdfName.Get("LLE"), PdfName.Get("LLO"), PdfName.Get("CO")];
 
-    /// <summary>The flag of an annotation that stays upright whatever its page's rotation (ISO 32000-1, 12.5.3).</summary>
-    private const long NoRotate = 1 << 4;
-
     private readonly PdfDocument _document;
     private readonly PageList _list;
     private readonly Dictionary<PdfObjectId, PageMove> _moves;
@@ -516,7 +513,7 @@ internal sealed class PageCoordinateMover
         var matrix = move.Matrix;
         var quarters = matrix.Quarters;
 
-        if (quarters != 0 && (annotation.GetInteger(F, 0) & NoRotate) != 0 && Corners(annotation.GetRaw(Rect)) is { } upright)
+        if (quarters != 0 && UprightAnnotation.Is(annotation) && Corners(annotation.GetRaw(Rect)) is { } upright)
         {
             // A viewer keeps it upright, hung from its upper left corner: only that corner moves, and the rest keeps its distance to it.
             var (x, y) = matrix.Apply(upright.Left, upright.Top);
