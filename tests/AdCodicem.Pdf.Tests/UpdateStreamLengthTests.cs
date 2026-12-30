@@ -335,6 +335,89 @@ public sealed class UpdateStreamLengthTests
         third.ToArray().Should().Equal(first);
     }
 
+    [Fact]
+    public void A_save_canceled_as_it_corrects_the_lengths_reads_no_further_stream()
+    {
+        // Three hundred streams, more than the cache keeps, each past the window of the one before: canceled as the fourth
+        // is read again, the save stops before it reads the fifth.
+        var data = new string('q', 9_000);
+        var builder = Objects(StreamBody("/Length 3", data));
+
+        for (var number = 10; number < 310; number++)
+        {
+            _ = builder.WithObject(number, StreamBody("/Length 3", data));
+        }
+
+        var input = builder.BuildClassic(1, includeXRef: false);
+        using var cancellation = new CancellationTokenSource();
+        using var source = new CancelingSource(input, cancellation, 0);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
+        _ = document.AddObject(new PdfDictionary());
+        source.CancelAtByte = Encoding.Latin1.GetString(input).IndexOf("\n12 0 obj", StringComparison.Ordinal) + 1;
+
+        FluentActions.Invoking(() => document.Save(new MemoryStream(), Incremental, cancellationToken: cancellation.Token))
+            .Should().Throw<OperationCanceledException>();
+
+        cancellation.IsCancellationRequested.Should().BeTrue();
+        source.BytesSinceCancel.Should().BeLessThan(5 * data.Length, "the token is checked before each stream read again");
+    }
+
+    [Fact]
+    public void A_length_noted_of_a_definition_the_index_no_longer_serves_has_no_stream_written_again()
+    {
+        // The update's section, stream 5, names its /Length through object 8, whose row falls in white space longer than the
+        // guard on an object: opening stops there, and reading the section for the history rebuilds the index, which serves the
+        // sound stream 5 written after it, before the section's own wrong length is noted under the same number.
+        var first = Encoding.Latin1.GetString(Objects(StreamBody($"/Length {Data.Length}")).BuildClassic(1));
+        var previous = first.LastIndexOf("\nxref", StringComparison.Ordinal) + 1;
+        var added = $"{new string(' ', 4_000)}\n8 0 obj\n3\nendobj\n";
+        var section = first.Length + added.Length;
+        var rows = $"01{section:X8}0000 01{first.Length + 1_000:X8}0000";
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1_024 } };
+        var input = Encoding.Latin1.GetBytes(
+            first + added +
+            $"5 0 obj\n<< /Type /XRef /Size 9 /Root 1 0 R /Prev {previous} /W [1 4 2] /Index [5 1 8 1] /Filter /ASCIIHexDecode /Length 8 0 R >>\nstream\n{rows}>\nendstream\nendobj\n" +
+            $"5 0 obj\n{StreamBody("/Length 3", "q Q")}\nendobj\nstartxref\n{section}\n%%EOF\n");
+        using var document = new PdfReader(options).Open(input);
+        document.WasRepaired.Should().BeFalse();
+        document.GetRevisions().Revisions.Should().HaveCount(2);
+        document.WasRepaired.Should().BeTrue("the history read the section's /Length");
+        _ = document.AddObject(new PdfDictionary());
+        var output = new MemoryStream();
+
+        var result = document.Save(output, Incremental);
+
+        result.ObjectsWritten.Should().Be(2, "the object added and the section");
+        Tail(output.ToArray(), input).Should().NotContain("5 0 obj");
+    }
+
+    [Fact]
+    public void The_streams_whose_length_is_right_are_not_read_again()
+    {
+        // Three hundred sound streams, more than the cache keeps, and one whose length is wrong: once the numbers are scanned, the
+        // save reads that one, and the file once, to copy it.
+        var data = new string('q', 9_000);
+        var builder = Objects(StreamBody("/Length 3"));
+
+        for (var number = 10; number < 310; number++)
+        {
+            _ = builder.WithObject(number, StreamBody($"/Length {data.Length}", data));
+        }
+
+        var input = builder.BuildClassic(1, includeXRef: false);
+        using var started = new CancellationTokenSource();
+        using var source = new CancelingSource(input, started, 0);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
+        _ = document.AddObject(new PdfDictionary());
+
+        // The source counts the bytes read from the save's first read on; the save has no token.
+        source.CancelAtRead = source.Reads + 1;
+
+        document.Save(new MemoryStream(), Incremental).ObjectsWritten.Should().Be(2);
+
+        source.BytesSinceCancel.Should().BeInRange(input.Length / 2, input.Length * 3L / 2);
+    }
+
     public static TheoryData<string> RebuiltDocuments =>
         [.. Corpus.PathsWhere(document => document.Expect is { Encrypted: false, IndexRebuilt: true, CatalogRecoverable: true })];
 
