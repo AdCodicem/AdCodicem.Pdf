@@ -238,6 +238,83 @@ public class CatalogMergeTests
         }
     }
 
+    /// <summary>Radio button groups and usage applications that are objects, or name one, are kept as the part wrote them, each once.</summary>
+    [Fact]
+    public void Radio_button_groups_and_usage_that_are_objects_are_merged()
+    {
+        const string Entries = "/Event /View /OCProperties << /OCGs [4 0 R 5 0 R] /D << /RBGroups [6 0 R 6 0 R 7 0 R] /AS [8 0 R 8 0 R 1 0 R << /Event /Print /Category [/Print] /OCGs 6 0 R >>"
+            + " << /Event /Print /Category 9 0 R /OCGs [4 0 R] >> << /Event /Print /Category [10 0 R] /OCGs [4 0 R] >> << /Event 10 0 R /OCGs [4 0 R] >> 7 0 R"
+            + " << /Event /Print /OCGs [5 0 R] >> << /Event /Print /OCGs [4 0 R] >>] >> >>";
+        string[] objects =
+        [
+            "<< /Type /OCG /Name (A) >>", "<< /Type /OCG /Name (B) >>", "[4 0 R 5 0 R]", "/Bad", "<< /Event /View /Category [/Zoom] /OCGs [5 0 R] >>", "[/Print /Zoom]", "/Export",
+        ];
+        using var first = Document(Entries, objects);
+        using var second = Document(Entries, objects);
+
+        var (_, merged) = Merge(first, second);
+
+        using (merged)
+        {
+            var properties = merged.Catalog!.GetDictionary(OCProperties)!;
+            var groups = Ids(properties.GetArray(OCGs));
+            var configuration = properties.GetDictionary(D)!;
+            configuration.GetArray(PdfName.Get("RBGroups"))!.Select(group => Ids((PdfArray)group.Resolve())).Should().BeEquivalentTo(
+                [groups[..2], groups[2..]], options => options.WithStrictOrdering());
+
+            var usage = configuration.GetArray(PdfName.Get("AS"))!.Select(application => (PdfDictionary)application.Resolve()).ToArray();
+            usage.Select(application => application.GetName(PdfName.Get("Event"))!.Value).Should().Equal(
+                "View", "Print", "Print", "Print", "Export", "Print", "View", "Print", "Print", "Print", "Export");
+            usage.Select(application => string.Join(' ', Ids(application.GetArray(OCGs)).Select(group => groups.IndexOf(group)))).Should().Equal(
+                "1", "0 1", "0", "0", "0", "1 0 3 2", "3", "2 3", "2", "2", "2");
+            usage[2].GetArray(PdfName.Get("Category"))!.Should().HaveCount(2);
+        }
+    }
+
+    /// <summary>Each element of a list is a check of cancellation, one that is left out too.</summary>
+    [Theory]
+    [InlineData("RBGroups")]
+    [InlineData("AS")]
+    public void Each_element_of_a_list_of_layers_checks_cancellation(string key)
+    {
+        (Checks(1000) - Checks(0)).Should().BeGreaterThanOrEqualTo(1000);
+
+        long Checks(int elements)
+        {
+            using var document = Layered($"/D << /{key} [{string.Concat(Enumerable.Repeat("7 ", elements))}] >>");
+            var (_, merged) = Merge(document);
+            merged.Dispose();
+            return document.Reader.LastOperationChecks;
+        }
+    }
+
+    /// <summary>What many usage applications share is written once: the document merged is no heavier than its parts.</summary>
+    [Fact]
+    public void A_list_many_usage_applications_share_is_written_once()
+    {
+        const int Applications = 1000;
+        const int Layers = 2000;
+        var applications = string.Concat(Enumerable.Range(0, Applications).Select(i => $"<< /Event /E{i} /Category 5 0 R /OCGs 6 0 R >> "));
+        using var document = Document(
+            $"/OCProperties << /OCGs 6 0 R /D << /AS [{applications}] /RBGroups [{string.Concat(Enumerable.Repeat("6 0 R ", 50_000))}] >> >>",
+            [
+                "<< /Type /OCG /Name (A) >>",
+                $"[{string.Concat(Enumerable.Range(0, 2000).Select(i => $"/C{i} "))}]",
+                $"[{string.Concat(Enumerable.Range(7, Layers).Select(number => $"{number} 0 R "))}]",
+                .. Enumerable.Repeat("<< /Type /OCG /Name (A) >>", Layers),
+            ]);
+
+        var (result, merged) = Merge(document);
+
+        using (merged)
+        {
+            result.BytesWritten.Should().BeLessThan(1_000_000);
+            var configuration = merged.Catalog!.GetDictionary(OCProperties)!.GetDictionary(D)!;
+            configuration.GetArray(PdfName.Get("AS"))!.Should().HaveCount(Applications);
+            configuration.GetArray(PdfName.Get("RBGroups"))!.Should().ContainSingle();
+        }
+    }
+
     [Fact]
     public void A_part_without_a_default_configuration_still_gives_the_output_one()
     {
