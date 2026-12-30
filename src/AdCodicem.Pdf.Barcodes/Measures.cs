@@ -32,6 +32,10 @@ internal static class Measures
             : throw new ArgumentOutOfRangeException(
                 name, width, FormattableString.Invariant($"A code of {modules} modules is {modules * Smallest} points wide or more, and its width a number a reader holds."));
 
+    /// <summary>Gives the size of a module of a linear code of a width, refusing one no reader holds or shows, or the standard of a retail code does not allow.</summary>
+    public static double Module(LinearBarcode code, double width, string name) =>
+        code.Layout is null ? Module(width, code.WidthInModules, name) : RetailModule(width, code.WidthInModules, name);
+
     /// <summary>Gives the size of a module of a retail code of a width, refusing one its standard does not allow.</summary>
     public static double RetailModule(double width, int modules, string name) =>
         width / modules is >= RetailNominal * (0.8 - RetailTolerance) and <= RetailNominal * (2 + RetailTolerance) and var module

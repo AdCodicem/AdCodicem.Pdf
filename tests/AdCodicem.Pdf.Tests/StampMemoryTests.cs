@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Barcodes;
 using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Tests;
@@ -14,6 +15,8 @@ public sealed class StampMemoryTests
     [InlineData("footer")]
     [InlineData("drawing")]
     [InlineData("faded drawing")]
+    [InlineData("code")]
+    [InlineData("code of each page")]
     [InlineData("letterhead")]
     [InlineData("fitted")]
     public void Marking_or_fitting_a_thousand_pages_holds_memory_flat(string edit)
@@ -42,6 +45,12 @@ public sealed class StampMemoryTests
 
                     _ = canvas.Content.Fill();
                 }).Build());
+                break;
+            case "code":
+                stamper.Stamp(document, PdfStamp.CreateBuilder().Barcode(Pdf417.Create("CASE-24-118"), 90).Build());
+                break;
+            case "code of each page":
+                stamper.Stamp(document, PdfStamp.CreateBuilder().Barcode(page => Pdf417.Create($"CASE-24-118 {page.Number}"), 90, 60).Build());
                 break;
             case "letterhead":
                 stamper.Stamp(document, PdfStamp.CreateBuilder().Page(letterhead).Under().Build());

@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/AdCodicem.Pdf/AdCodicem.Pdf.csproj" />
+    <ProjectReference Include="../../src/AdCodicem.Pdf.Barcodes/AdCodicem.Pdf.Barcodes.csproj" />
   </ItemGroup>
 
   <ItemGroup>

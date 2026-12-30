@@ -9,10 +9,16 @@ namespace AdCodicem.Pdf.Barcodes;
 public closed record BarcodeBackground
 {
     /// <summary>Gets the color painted under a code drawn on a canvas; null for none.</summary>
-    // The marks of received pages, whose Barcode verb joins with them, put white in the place of BarcodeBackgroundAsNeeded: they land on the page's content.
     internal PdfColor? OnCanvas => this switch
     {
         BarcodeBackgroundAsNeeded or BarcodeNoBackground => null,
         BarcodeColorBackground background => background.Color,
+    };
+
+    /// <summary>Gets what lies under a code of a mark, on a page whose content it may cover: white where nothing was asked.</summary>
+    internal BarcodeBackground OnReceivedPage => this switch
+    {
+        BarcodeBackgroundAsNeeded => new BarcodeColorBackground(PdfColor.White),
+        BarcodeNoBackground or BarcodeColorBackground => this,
     };
 }
