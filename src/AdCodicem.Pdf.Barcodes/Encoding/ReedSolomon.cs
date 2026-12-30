@@ -3,7 +3,7 @@ namespace AdCodicem.Pdf.Barcodes;
 /// <summary>Works out the codewords that let a reader correct others: the remainder of a division of polynomials over a field.</summary>
 internal static class ReedSolomon
 {
-    /// <summary>Works out the divisor: the product of x - 2ⁿ for as many n, from 0, as a block has codewords of correction.</summary>
+    /// <summary>Works out the divisor: the product of x - 2ⁿ for as many n, from <see cref="GaloisField.FirstRoot"/>, as a block has codewords of correction.</summary>
     /// <param name="field">The field.</param>
     /// <param name="generator">
     /// Where the logarithms of its coefficients are written, from the second highest degree, the highest being 1. None is 0, which has no logarithm:
@@ -13,9 +13,11 @@ internal static class ReedSolomon
     {
         generator.Clear();
 
-        for (var root = 0; root < generator.Length; root++)
+        for (var degree = 0; degree < generator.Length; degree++)
         {
-            for (var place = root; place > 0; place--)
+            var root = field.FirstRoot + degree;
+
+            for (var place = degree; place > 0; place--)
             {
                 generator[place] ^= field.Product((byte)root, field.Logarithms[generator[place - 1]]);
             }

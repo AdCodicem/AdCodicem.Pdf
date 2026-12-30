@@ -1,7 +1,6 @@
 namespace AdCodicem.Pdf.Barcodes;
 
 /// <summary>A code read in two directions, whose height follows from its width.</summary>
-// DataMatrix joins Pdf417 and QrCode here, a sealed record that hands its modules to the constructor and says its quiet zone.
 public closed record MatrixBarcode : Barcode
 {
     private protected MatrixBarcode(ModuleMatrix modules) => Modules = modules;

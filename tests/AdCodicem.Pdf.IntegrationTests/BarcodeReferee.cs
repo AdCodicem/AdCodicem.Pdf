@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace AdCodicem.Pdf.IntegrationTests;
 
-/// <summary>zxing-cpp and zbar as referees of the codes on a document's pages, and segno of the payment codes (<c>Referees/barcodes/barcode_referee.py</c>).</summary>
+/// <summary>zxing-cpp, zbar and dmtxread as referees of the codes on a document's pages, and segno of the payment codes (<c>Referees/barcodes/barcode_referee.py</c>).</summary>
 public sealed class BarcodeReferee(BarcodeRefereeContainer container)
 {
     /// <summary>The resolutions every page is read at, in dots per inch: an office printer's, and a coarse scan's.</summary>

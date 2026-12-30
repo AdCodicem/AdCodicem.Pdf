@@ -27,7 +27,7 @@ document.Finish();
 ```
 
 `x` and `y` are its bottom left corner, in points from the page's. The height of a linear code
-is yours; that of a QR Code, drawn before `Finish` like the first, follows from its width:
+is yours; that of a QR Code or a Data Matrix, drawn before `Finish` like the first, follows from its width:
 
 ```csharp
 var link = QrCode.Create("https://example.com/i/2026-118");
@@ -71,8 +71,19 @@ var size = QrCode.Create(longest).Version;
 var same = QrCode.Create(content, options => options.AtLeastVersion(size));
 ```
 
-A text outside ASCII says in the code that it is in UTF-8. Should a scanner refuse such a code, an old one most often, make it with
-`options.LeaveEncodingUndeclared()`: the scanner then guesses.
+In a QR Code or a Data Matrix, a text outside ASCII says that it is in UTF-8. Should a scanner refuse such a code, or give a stray character before the text, an old one most
+often, make it with `options.LeaveEncodingUndeclared()`: the scanner then guesses.
+
+## Put a code where there is little room
+
+A Data Matrix takes less room than a QR Code for a short content, half the width for `ABC-000123`, and its quiet zone is one module; a long content, of digits above all, may take more. A scanner in a workshop or a warehouse reads it; the camera of a
+phone may need an application for it. Ask for a rectangle where the place is low, along the edge of a label:
+
+```csharp
+var part = DataMatrix.Create("ABC-000123", options => options.AsRectangle());
+```
+
+A rectangle holds [much less than a square](../reference/barcodes.md#data-matrix).
 
 ## Put a whole record in a PDF417
 
@@ -101,7 +112,7 @@ A code is made of modules, the width of its thinnest bar or the side of its squa
 
 When the room is fixed, divide its width by `code.WidthAt(1)`: that is the module the code would have. If it is too small, shorten the content.
 
-The width holds the quiet zone, the light margin a scanner needs on each side of the code, and above and under a QR Code or a PDF417. Draw nothing in it. Give a linear code a height of 15 % of its
+The width holds the quiet zone, the light margin a scanner needs on each side of the code, and above and under a QR Code, a Data Matrix or a PDF417. Draw nothing in it. Give a linear code a height of 15 % of its
 width at least, so that a scanner held askew still crosses every bar.
 
 ## Change its colors and its text

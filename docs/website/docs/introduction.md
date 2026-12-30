@@ -109,7 +109,7 @@ satellite brings the PDF/A and PDF/UA profiles.
 | `AdCodicem.Pdf` | Object model, lazy reader, validation, streaming writer, revisions, pages, assembly, fonts, logical structure, security, extraction, redaction | Published — each preview carries what `main` held the week it was made: the reader, validation, saving, revisions and signatures, repair, pages, assembly, generation and fonts so far |
 | `AdCodicem.Pdf.Tool` | The command-line tool, `adpdf` | Published since M06: Native AOT for Linux x64 (glibc and musl), Windows x64 and macOS Arm64, framework-dependent elsewhere; its executables are attached to every release since #1036 |
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono | Published, from M08 |
-| `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes | Published, from M10: [QR Code, PDF417, Code 128, EAN, UPC, the SEPA credit transfer and the Swiss QR-bill](reference/barcodes.md) so far |
+| `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes | Published, from M10: [QR Code, Data Matrix, PDF417, Code 128, EAN, UPC, the SEPA credit transfer and the Swiss QR-bill](reference/barcodes.md) so far |
 | `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF | Planned, M12 |
 | `AdCodicem.Pdf.AspNetCore` | Dependency-injection and `IResult` integration | Planned, M12 |
 | `AdCodicem.Pdf.FacturX` | Factur-X and ZUGFeRD | Planned, M14 |
