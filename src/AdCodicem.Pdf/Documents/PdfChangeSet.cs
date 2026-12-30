@@ -73,7 +73,7 @@ internal sealed class PdfChangeSet
 
     /// <summary>
     /// Gets what the save adds to pages, by the number of each page's object: marks, and where its content goes, written as the writer comes to the page, which
-    /// holds nothing of it until then. The number of a page an edit removed since may still be there.
+    /// holds nothing of it until then. The number of a page no longer listed may still be there: the caller took it out by its objects, or removed it while the mark was put.
     /// </summary>
     public IReadOnlyDictionary<int, PageEdit> PageEdits => _pageEdits ?? s_noPageEdits;
 
@@ -184,7 +184,7 @@ internal sealed class PdfChangeSet
     /// <summary>Records what an edit reported beyond what was asked of it.</summary>
     internal void Report(PdfOperationEntry entry) => _reported.Add((entry, null));
 
-    /// <summary>Records what came with a page of another document, or an image, brought for a mark, once however many bring it, until the last mark that has it is taken back (<see cref="LetGoCarried"/>).</summary>
+    /// <summary>Records what came with a page of another document, or an image, brought for a mark, once however many bring it, until the last mark that has it is taken back or its page removed (<see cref="LetGoCarried"/>).</summary>
     internal void Carry(PageEdit.Carried carried)
     {
         if (_carried.Contains(carried))
@@ -269,6 +269,12 @@ internal sealed class PdfChangeSet
         }
 
         _ = _carried.RemoveAll(carried => !kept.Contains(carried));
+
+        if (dropped.Exists(static carried => carried.Sources.Length > 0))
+        {
+            // Brought again, a page would be known already, and what comes with it not recorded.
+            ReleaseOverlays();
+        }
 
         var gone = new HashSet<PageEdit.Carried>(dropped);
         _ = _reported.RemoveAll(said => said.With is { } with && gone.Contains(with));
@@ -516,6 +522,28 @@ internal sealed class PdfChangeSet
         }
     }
 
+    /// <summary>Forgets what was put on the pages whose objects are <paramref name="removed"/>, and says whether a mark among it brought anything.</summary>
+    internal bool ForgetEdits(ReadOnlySpan<PdfObjectId> removed)
+    {
+        var hasBrought = false;
+
+        foreach (var page in removed)
+        {
+            if (_pageEdits?.Remove(page.Number, out var edit) == true)
+            {
+                hasBrought |= edit.InOrder().OfType<PageEdit.PlacedMark>().Any(static placed => placed.Forms.Carried.Length > 0);
+            }
+        }
+
+        if (_pageEdits is { Count: 0 })
+        {
+            _pageEdits = null;
+        }
+
+        SettleMarks();
+        return hasBrought;
+    }
+
     /// <summary>Says no more that marks changed where those taken back were never saved, and nothing else was done to any.</summary>
     internal void SettleMarks()
     {
@@ -528,7 +556,7 @@ internal sealed class PdfChangeSet
     /// <summary>Whether <paramref name="form"/> is still held, as it was brought.</summary>
     internal bool HoldsForm(PageForm form) => form.Target is not { } target || _forms?.Contains(target.Reference.Id.Number) == true;
 
-    /// <summary>Forgets the pages and the images brought for marks taken back before a save, which nothing draws any longer, and <paramref name="layers"/>, which came with them.</summary>
+    /// <summary>Forgets the pages and the images brought for marks taken back before a save, or whose pages were removed, which nothing draws any longer, and <paramref name="layers"/>, which came with them.</summary>
     /// <param name="layers">The layers no mark has any longer.</param>
     /// <param name="unlisted">What the catalog listed them in, before they were taken out; null where there are none.</param>
     internal void ForgetForms(HashSet<PdfObjectId> layers, PdfObject? unlisted)

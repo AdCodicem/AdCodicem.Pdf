@@ -86,7 +86,7 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>, IPdfPageGeom
     /// owner of a reference to a page removed drops it — a link on a page that stays, an outline item's destination, a named
     /// destination, the open action, the content of structure elements, a field's widgets, an article's beads —, and the
     /// save's <see cref="PdfSaveResult.Report"/> lists each (<see cref="PdfOperationCode"/>). The edit waits in the
-    /// document's change set for the save.
+    /// document's change set for the save. The marks put on the pages go with them, as <see cref="IPdfStamper"/> says.
     /// </summary>
     /// <param name="indexes">The pages' indexes, each once.</param>
     /// <exception cref="ArgumentOutOfRangeException">An index is past the last page.</exception>
@@ -104,7 +104,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>, IPdfPageGeom
     /// object numbers the file names, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says, as
     /// <see cref="IPdfDocument.AddObject"/> refuses. Nothing has changed then where the scan was cut or the guard reached before
     /// the edit's first change. A guard reached while the owners of references to the pages drop them leaves the pages
-    /// removed and their labels written back, and the owners not reached yet keep what they named.
+    /// removed and their labels written back, and the owners not reached yet keep what they named; one reached while the pages
+    /// that stay are looked through for the layers the marks removed had brought leaves those layers listed.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void RemoveAt(params ReadOnlySpan<PdfPageIndex> indexes);

@@ -12,7 +12,9 @@ namespace AdCodicem.Pdf.Documents;
 /// A call records the marks among the document's edits, beside those of its pages, and changes nothing else: the document's save,
 /// full or incremental, writes them, and its result's <see cref="PdfSaveResult.Report"/> says what a page left open that had to
 /// be closed before a mark could be drawn. A character none of the fonts has is drawn as a box, which the result's
-/// <see cref="PdfSaveResult.Diagnostics"/> say (<see cref="PdfDiagnosticCode.TextCodePointNotCovered"/>). A mark follows its page where it is moved, and goes with it where it is removed. A document marked is not copied from, once saved either
+/// <see cref="PdfSaveResult.Diagnostics"/> say (<see cref="PdfDiagnosticCode.TextCodePointNotCovered"/>). A mark follows its page where it is moved. It goes with
+/// it where it is removed (<see cref="IPdfPageCollection.RemoveAt"/>), and what it alone brought then leaves the document as when <see cref="Remove"/> takes the mark
+/// back; of a mark read from the file, the layers stay listed. A document marked is not copied from, once saved either
 /// (<see cref="IPdfPageCollection.Extract"/>, a merge, a split): open the file saved for that.
 /// </para>
 /// <para>

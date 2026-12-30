@@ -766,6 +766,11 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
             Write(labelWrite);
             Moved();
+
+            _document.ForgetMarks(pages);
+
+            // The catalog alone changed, whose layers it may have taken out.
+            Settle();
         }
     }
 
