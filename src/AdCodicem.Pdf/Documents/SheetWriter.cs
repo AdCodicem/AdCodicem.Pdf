@@ -51,10 +51,7 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
     /// <summary>The page each link carried was carried for.</summary>
     private readonly Dictionary<PdfObjectId, PdfPageIndex> _carried = [];
 
-    /// <summary>The links of the page being carried whose areas are too many, and left out.</summary>
-    private int _widened;
-
-    /// <summary>Gives the object the reference to a border ends at.</summary>
+    /// <summary>Gives the object the reference to a border, or to areas, ends at: links may name one list each by its own chain.</summary>
     private readonly ChainEnds _ends = new();
 
     private readonly StringBuilder _content = new();
@@ -180,7 +177,6 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
 
         var kept = copier.Destinations!.KeptOf(annotations, page.Index.Value, out var given);
         var dropped = 0;
-        _widened = 0;
 
         if (given)
         {
@@ -201,13 +197,6 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
             Report(page.Index, string.Create(
                 CultureInfo.InvariantCulture, $"has {CountText.Of(dropped, "annotation", "annotations")} the sheet does not hold: only links on what the page shows are carried, each once."));
         }
-
-        if (_widened > 0)
-        {
-            Report(page.Index, string.Create(
-                CultureInfo.InvariantCulture,
-                $"has {CountText.Of(_widened, "link", "links")} of more than {PagePlacement.MaxQuadPoints / 8} areas: the sheet holds them without, their whole rectangle to click."));
-        }
     }
 
     /// <summary>Carries annotation <paramref name="element"/> where it is a link, and says whether nothing of it is lost.</summary>
@@ -222,24 +211,19 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
         }
 
         if (value is not PdfDictionary annotation || annotation.GetRaw(PdfName.Subtype) is not PdfName subtype || subtype != Link
-            || (id is { } known && (copier.IsPage(known) || copier.Copied(known))))
+            || (id is { } known && (copier.IsPage(known) || copier.WritesNothing(known) || copier.Copied(known))))
         {
             return false;
         }
 
         if (annotation.GetRaw(QuadPoints) is PdfReference shared && shared.Resolve() is PdfArray points)
         {
-            _ = _forms.Read(shared.Id, (long)CoordinateCost * points.Count);
+            _ = _forms.Read(_ends.Of(shared), (long)CoordinateCost * points.Count);
         }
 
         if (!placement.TryPlace(annotation, out var rectangle, out var quadPoints))
         {
             return false;
-        }
-
-        if (annotation.Get(QuadPoints) is PdfArray { Count: > PagePlacement.MaxQuadPoints })
-        {
-            _widened++;
         }
 
         if (placement.ScalesBorders)
