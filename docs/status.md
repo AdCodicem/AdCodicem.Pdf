@@ -14,8 +14,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     UPC-A and UPC-E ([#1398]), QR Code ([#1400]), Data Matrix ([#1401]) and PDF417 ([#1402]), drawn as vectors on any canvas; GS1 data, checked against GS1's
     own dictionary, in the three codes that take it ([#1403]); in the core, the drawing that knows its page ([#1399]);
     the QR code of a SEPA transfer ([#1404]); the Swiss QR-bill's data ([#1405]) and its slip ([#1406]); codes on stamps, exhibit stamps and
-    Bates numbers ([#1407]); in the tool, `adpdf qrbill`, which checks a bill given as JSON and draws its slip.
-  - **What is left**: the specification `barcode:` reads, `adpdf barcode`, and the codes of `stamp` and `bates` ([#1408]), then the adversarial review ([#1409]).
+    Bates numbers ([#1407]); the barcode specification, which
+    names a code and its size in a line of text; in the tool, `adpdf barcode`, `adpdf qrbill`, which checks a bill given as JSON and draws its slip, and the codes of
+    `stamp` and `bates` ([#1408]).
+  - **What is left**: the adversarial review ([#1409]).
   - **By the maintainer's hand**: the variants of the Swiss slip through SIX's validation portal, whose result is recorded here.
 - **Last milestone closed**: **M09 — Content on existing documents** (`docs/milestones/M09.md`), on 2026-12-30: its exit criteria ticked, the remote
   rows on `Remote corpus` run 289, green on the closing group's branch at `cdf2011a`, with all 251 remote documents, and every issue filed under
@@ -1422,6 +1424,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 | The same, metadata stripped | the same | 25 ms, then 783 ms | 10.1 MB for both |
 | Making a page of a PNG file whose data is copied (`PngPageBenchmarks`, 2026-12-24) | generated, 3000 × 2000 | 13 ms | 110 KB |
 | The same, its opacity split off, then interlaced as well | generated, 3000 × 2000, RGBA | 1.6 s, then 2.1 s | 170 KB, then 188 KB |
+| Encoding a short text in Code 128, EAN-13, Data Matrix, PDF417 and QR Code (`BarcodeBenchmarks`, ten iterations, 2026-12-30) | a Bates number, an article number, then a link of 30 characters | 0.47, 0.25, 14, 12 and 98 µs | 168, 176, 256, 320 and 328 B |
+| Filling Code 128, Data Matrix, PDF417 and QR Code | 250 digits, 2,334 characters, 1,850 letters, 2,953 bytes | 6.7 µs, then 0.85, 0.89 and 1.1 ms | 0.9, 3.5, 3.0 and 4.4 KB |
+| Reading and checking GS1 data | a GTIN, an expiry date and a batch | 1.3 µs | 2.2 KB |
+| Drawing one of a page's hundred codes: Code 128, EAN-13, Data Matrix, PDF417 and QR Code | the short texts above, no text under the bars | 2.6, 2.5, 11, 23 and 16 µs | 7, 7, 20, 45 and 31 B |
+| Stamping a code all pages share, then one of each page's own, then a Bates number and its code | real ReportLab document, 1000 pages, rewritten in 12.8 ms and 3.9 MB with no mark | 100, 132 and 137 ms | 45.5, 50.6 and 55.2 MB |
+| What the first two of those stamps add to the file (`CorpusBarcodeTests`) | the same | 630 bytes a page, as a stamp of nothing does, the code being written once; then 753 | — |
 
 The gap between the first two rows is the library's promise: opening a document does not read its content. The
 validation rows are slice 3's thirty-eight rules. The first measures the rules alone on a document whose objects the
@@ -1619,7 +1627,7 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M10 — barcodes (`docs/milestones/M10.md`): the specification, and the tool's codes ([#1408]), then the adversarial review ([#1409]).
+M10 — barcodes (`docs/milestones/M10.md`): its adversarial review ([#1409]), `/milestone-review M10`, the only issue left under it.
 
 M09 — content on existing documents (`docs/milestones/M09.md`), closed on 2026-12-30: its slices [#1313] to [#1326], the debts found on the
 way, the adversarial review [#1327] (`docs/reviews/M09.md`) and the ten issues that followed it.

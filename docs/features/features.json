@@ -39,6 +39,7 @@
         { "id": "portfolios", "name": "PDF portfolios read, and unpacked into one bookmarked volume", "milestones": ["M07"], "status": "available" },
         { "id": "stamps", "name": "Watermarks, stamps, headers, footers, overlay, N-up and imposition on existing documents", "milestones": ["M09"], "status": "available" },
         { "id": "exhibits", "name": "Exhibit stamps (\"Pièce n° 12\") and Bates numbering, tagged as artifacts so accessible files stay so", "milestones": ["M09"], "status": "available", "headline": true },
+        { "id": "barcodes", "name": "Vector barcodes and payment codes: QR, Data Matrix, GS1-128, PDF417, EAN, SEPA QR, Swiss QR-bill", "milestones": ["M10"], "status": "available" },
         { "id": "annotations", "name": "Annotations with generated appearances, selective flattening, and optional content (layers)", "milestones": ["M11"], "status": "planned" },
         { "id": "case-files", "name": "Legal case files: a piece model, the inventory of exhibits, court-portal presets, e-mail to PDF", "milestones": ["M18"], "status": "planned" }
       ]
@@ -52,7 +53,6 @@
         { "id": "batch", "name": "Batch generation of thousands of documents with compiled templates and shared caches", "milestones": ["M12"], "status": "planned" },
         { "id": "safe-resources", "name": "Resources loaded deny-by-default: no request a template did not earn, no file outside its root", "milestones": ["M12"], "status": "planned" },
         { "id": "fonts", "name": "Font subsetting and embedding, per-character font fallback, WOFF2, an embedded OFL font set", "milestones": ["M08"], "status": "available" },
-        { "id": "barcodes", "name": "Vector barcodes and payment codes: QR, Data Matrix, GS1-128, PDF417, EAN, SEPA QR, Swiss QR-bill", "milestones": ["M10"], "status": "planned" },
         { "id": "html-forms", "name": "Fillable forms generated from HTML inputs", "milestones": ["M17"], "status": "planned" },
         { "id": "docx", "name": "Word documents (DOCX) to PDF through the HTML engine", "milestones": ["M31"], "status": "planned" }
       ]

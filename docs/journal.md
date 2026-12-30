@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-30 — M10: the barcode specification, and the end of its slices
+
+- **`BarcodeSpecification` reads `qr?data=…&width=80`** into a code and its size ([#1408]): `Parse` throws the fault and its place, `Check` gives it. The content is bounded
+  before its escapes are decoded, and any text gives a code or a fault. `adpdf barcode` draws a code on a page of its size; `stamp --barcode`, a stamp plan's `barcode`
+  element and `bates --barcode` put codes on pages.
+- **Its review found two faults**, both fixed: a size a reader's numbers allow, 2.5e38, was accepted, then refused by the drawing of the text, so that a side is
+  now bounded by a page's, 14,400 points; and `bates --start` at the greatest number crashed with a code, where it now says that no number is left, as without one.
+- **An EAN or a UPC without its check digit is refused with the digit**, never completed. Twelve digits that are a whole UPC-A, given as an EAN-13, are named as such.
+- **What the milestone asked and no slice had**: `qpdf --check` over every code we draw, the slip in its four languages, and the documents that got codes, which it
+  finds no more fault with; the benchmarks of PDF417, and of a Data Matrix drawn; the costs, in `status.md`.
+- **The mutants**: 48, of which 43 killed, four by tests written for them, three equivalent, and one that showed a condition no input could tell apart, removed.
+
 ## 2026-12-30 — M10: the codes, the payments and the marks
 
 - **Four parallel sessions**, their work landed as groups, a commit each ([#1411], [#1413], [#1414], then the group of Data Matrix, GS1 data and `adpdf qrbill`): the
@@ -7520,3 +7532,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1411]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1411
 [#1413]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1413
 [#1414]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1414
+[#1408]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1408

@@ -126,7 +126,7 @@ Amounts, names and messages stay primitives: their bounds are those of the payme
 **The command line.**
 
 ```text
-adpdf barcode qr --data TEXT -o FILE [--correct high] [--gs1] [--width N] [--height N]
+adpdf barcode qr --data TEXT -o FILE [--correct high] [--gs1] [--width N] [--height N] [--hide-text]
 adpdf qrbill BILL.json --language fr -o FILE [--append-to FILE | --page a4|slip] [--perforated]
 adpdf qrbill BILL.json --check
 adpdf stamp FILE -o OUT --barcode "qr?data=…&width=80"
@@ -180,6 +180,15 @@ What writing the record down brought, beyond the answers given:
     out left blank, no currency meaning francs, and null refused. A bill with a fault has every one listed, with its member and its section, and is never drawn. `--append-to` always adds
     an A4 page after the last: no page received has room that is known to be free. `--perforated` leaves the lines out. The tool carries the Liberation faces, so that a slip needs no
     font installed.
+22. **A specification has a content and few options**: `data`, `width`, `height`, `correct`, `gs1=yes` and `text=hide`; one unknown, repeated or that does not go with the
+    symbology is a fault. Without a size, a matrix code and a Code 128 have modules of 1 point and bars of 15 mm, and an EAN or a UPC its nominal size. An EAN or a
+    UPC without its check digit is refused, with the digit in the message. The names: `BarcodeSpecification.Parse` and `Check`, `Code`, `Width` and `Height`; the union
+    `BarcodeSpecificationCheck(BarcodeSpecification, BarcodeSpecificationFault)`; `BarcodeSpecificationFault.Position` and `.Message`;
+    `BarcodeSpecificationException.Fault`; `canvas.DrawBarcode(specification, x, y)`; `ShowsText`, whether the text under a linear code is drawn. A position counts
+    from 0. A side is 14,400 points at most, a page's: a greater one is a fault. A PDF417 is as large as fits its width and its height, and its height alone
+    gives its width. A GS1-128 without a width is 468 points wide at most.
+23. **`adpdf barcode` draws a page of the code's size**, for another program to place, and has `--json` and `--overwrite` as the other verbs that write a file. `stamp --barcode` takes its content as it is, as a stamp plan does: no field is read in it.
+    `bates --barcode` takes a specification without its content, which is each page's number, and refuses an EAN or a UPC, the number of an article.
 
 ## Rejected alternatives
 
