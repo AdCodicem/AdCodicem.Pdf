@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-qrbill-1.json",
+  "title": "adpdf qrbill --json, version 1",
+  "description": "What 'adpdf qrbill BILL.json --json' writes: what is wrong with the bill, or the slip drawn and the file written. A program ignores a member it does not know.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "faults"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-qrbill-1.json"
+    },
+    "faults": {
+      "description": "Everything wrong with the bill, in the order of a QR-bill's data. Empty where it has no fault, and where it was drawn.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "member",
+          "message",
+          "section"
+        ],
+        "properties": {
+          "member": {
+            "description": "The member of BILL.json at fault, as a path, 'creditor.town'; 'the bill' for its data as a whole.",
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "section": {
+            "description": "The section of SIX's Implementation Guidelines for the QR-bill that gives the rule.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "page": {
+      "description": "The page the slip is on, counted from 1.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "mode": {
+      "description": "PdfSaveResult.Mode.",
+      "enum": [
+        "fullRewrite",
+        "incremental"
+      ]
+    },
+    "version": {
+      "description": "PdfSaveResult.Version: the version the file written declares.",
+      "type": "string",
+      "pattern": "^[12]\\.[0-9]$"
+    },
+    "bytesWritten": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "report": {
+      "description": "The entries of the PdfOperationReport of the document made, or of the save with --append-to, in their order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "description": "A code of PdfOperationCode: a family, such as assembly or signature, a period and a kebab-case name.",
+            "type": "string",
+            "pattern": "^[a-z]+(-[a-z]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "pageIndex": {
+            "description": "The page the entry concerns, counted from 0.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "object": {
+            "$ref": "#/$defs/objectId"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "$ref": "#/$defs/diagnostics"
+    }
+  },
+  "dependentRequired": {
+    "page": [
+      "bytesWritten",
+      "report"
+    ],
+    "mode": [
+      "page",
+      "version",
+      "diagnostics"
+    ]
+  },
+  "$defs": {
+    "objectId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "generation"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "information",
+              "repair",
+              "warning",
+              "conformanceLoss"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "description": "The byte offset in the file the diagnostic concerns.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

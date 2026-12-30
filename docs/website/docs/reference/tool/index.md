@@ -40,6 +40,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `unpack` | `adpdf unpack FILE -o OUT [--title-field KEY] [--make-image-pages] [--keep-cover-pages] [--refuse-signed-members] [--dry-run] [--no-limits] [--json]` | Makes one document of a portfolio, a bookmark for each member, as [`IPdfUnpacker`](../../guides/portfolios.md) does; a member that gives no page stays attached. |
 | `fonts` | `adpdf fonts FILE [--no-limits] [--json]` | Lists the fonts the file draws with, in the columns of poppler's `pdffonts`, as [the fonts](#fonts) below says. |
 | `images` | `adpdf images -o OUT IMAGE... [options] [--no-limits] [--json]` | Makes one document of image files — JPEG, JPEG 2000, TIFF and PNG —, a page for each, or for each frame of a TIFF file, in the order given, as [an image part](../../guides/images-to-pdf.md) does. |
+| `qrbill` | `adpdf qrbill BILL.json --language LANGUAGE -o OUT [--append-to FILE \| --page SIZE] [options] [--json]`<br />`adpdf qrbill BILL.json --check [--json]` | Draws the slip of a Swiss QR-bill, as [`DrawSwissQrBill`](../../guides/payment-codes.md#draw-the-slip-of-a-swiss-qr-bill) does, in a document of its own or on a page added to another, and writes it to `OUT`; or says what is wrong with the bill. [The bill](#qr-bill) is a JSON file. |
 | `outline` | `adpdf outline FILE export [-o OUT] [--no-limits] [--json]`<br />`adpdf outline FILE import JSON -o OUT [options] [--no-limits] [--json]` | Writes the document's bookmarks as JSON, or replaces them by those of such a file, as [`PdfDocument.Outline`](../../guides/outlines.md) does. An import writes the document to `OUT`, which may be `FILE`. |
 
 ### Options
@@ -137,6 +138,13 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `images` | `--no-rewrites` | Refuses, with exit code 4, an image that must be encoded otherwise, without loss, to be held by a page, as some PNG and TIFF files must. |
 | `outline` | `-o`, `--output OUT` | `export`: the JSON file to write, refused where it is `FILE`; the standard output without it. `import`: the PDF file to write, required, refused where it is the JSON. [The output](#the-output) says the rest. |
 | `outline` | `--incremental`, `--allow-invalidating-signatures` | `import`: as for `pages`. |
+| `qrbill` | `--check` | Lists everything wrong with the bill, a line each, with the member at fault and the section of the guidelines, and writes no document. The exit code is 1 where there is something. Only `--json` goes with it. |
+| `qrbill` | `-o`, `--output OUT` | The file to write. Required, but with `--check`; it may be the `FILE` of `--append-to`, and is refused, with exit code 2, where it is `BILL.json`. [The output](#the-output) says the rest. |
+| `qrbill` | `--language LANGUAGE` | The language of the slip's headings, that of the invoice: `de`, `fr`, `it`, `rm` or `en`. Required, but with `--check`. |
+| `qrbill` | `--append-to FILE` | Puts an A4 page after the last of `FILE`, and the slip at its bottom. |
+| `qrbill` | `--page SIZE` | The page of a slip alone: `a4`, the default, the slip at its bottom, or `slip`, a page of the slip's own size, 210 by 105 mm, with no line around it. Not with `--append-to`. |
+| `qrbill` | `--perforated` | Leaves out the lines and the scissors of an A4 page, for paper perforated where they are. |
+| `qrbill` | `--remove-broken-claims`, `--incremental`, `--allow-invalidating-signatures`, `--no-limits` | As for `stamp`, with `--append-to` only. |
 | `outline` | `--no-limits` | As for every verb, and for `import` it also lifts the bounds of the JSON: 64 MiB, 1,000 levels, a million bookmarks and 65,536 characters a title. |
 | `split` | `--by STRATEGY` | Where a part starts. Required. `count=N`: every `N` pages. `labels`: where the style or the prefix of the page labels changes. `outline`: at each page a top bookmark leads to; `outline=N`: at each a bookmark of level `N` leads to. `size=32MB`: before a part's file is longer than that — a number of bytes, or of `KB`, `MB` or `GB`, a thousand, a million and a billion bytes —; a page longer by itself makes a longer part, reported as `split.page-over-size`, and the exit code is 0. `blank`: after each page blank by its content, which is left out; the scan of a blank sheet is an image, and so [no such page](../../guides/splitting.md#split-a-batch-at-its-separators). `'ranges=1-3;4-z'`: a part for each [page selection](../page-selection.md), separated by semicolons; a backslash before a semicolon keeps it in a label or a title. |
 | `split` | `-o`, `--output OUT` | The folder to write the parts in, made if missing; or a zip archive where `OUT` ends in `.zip`. Required, but with `--dry-run`. A file already there under a part's name, or the archive, is never replaced: nothing is written, and the exit code is 7. Where `OUT` is a pipe, a device or a descriptor, as [the output](#the-output) says, it is given the archive. A split that fails halfway leaves the parts already written in the folder, each whole, and no archive. Where the standard output alone cannot be written, with exit code 7 as well, the parts are there. |
@@ -272,6 +280,40 @@ A relative `file` is found, and the plan is bounded and may be piped in, as for 
 not name, or that goes with another kind, and a value it does not allow, a number past 1,000,000 among them, are refused with exit code 2, the message naming the
 mark and the member, as `marks[0].elements[2]`; so are two marks of one `id` on a page, since the second would replace the first.
 
+### QR-bill
+
+`qrbill BILL.json` reads a JSON file that follows [`adpdf-qrbill-bill-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-qrbill-bill-1.json), its values as the bill prints them:
+
+```json
+{
+  "$schema": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-qrbill-bill-1.json",
+  "account": "CH44 3199 9123 0008 8901 2",
+  "creditor": { "name": "Max Muster & Söhne", "street": "Musterstrasse", "buildingNumber": "123", "postalCode": "8000", "town": "Seldwyla", "country": "CH" },
+  "amount": 1949.75,
+  "currency": "CHF",
+  "debtor": { "name": "Simon Muster", "street": "Musterstrasse", "buildingNumber": "1", "postalCode": "8000", "town": "Seldwyla", "country": "CH" },
+  "reference": "21 00000 00003 13947 14300 09017",
+  "message": "Order of 15 June 2020"
+}
+```
+
+`billingInformation`, a string, and `alternativeSchemes`, a list of them, hold the rest of what a bill can say. A member left out is left blank, the amount and
+the debtor as a field to fill in by hand, and the currency is then `CHF`. The amount is a number of 28 characters at most, without an exponent. The kind of the reference follows from its text: one that starts with a letter is a creditor reference, any other a QR
+reference.
+
+A file that is not such JSON — a member the schema does not name, given twice or null, a value of another kind — is refused with exit code 2, and one longer than 1 MB with exit code 3. A value the guidelines of the
+QR-bill refuse, or one they need and do not find, is a fault, and every fault is given at once, with `--check` or without:
+
+```
+creditor.town: The town is blank. (4.2.2)
+currency: The currency is neither CHF nor EUR. (4.2.2)
+bill.json: 2 faults.
+```
+
+The length of the whole, which the code bounds, is counted once nothing else is wrong.
+
+A bill with a fault is not drawn: the exit code is 1, the faults go to the standard error, and `OUT` is left as it was. A bill `--check` finds no fault in is always drawn.
+
 ### `bates` writes all or none
 
 Every document is numbered and written under a hidden name, `.adpdf.` and random letters, beside its place; the files, and the map, take
@@ -349,7 +391,7 @@ A font that is not embedded does not change the exit code; `validate` reports it
 
 ## The output
 
-For `repair`, `pages`, `stamp`, the `--map` of `bates`, `normalize`, `impose`, `merge`, `collate`, `images`, `outline`, `unpack` and the `add` and `remove` of `attachments`:
+For `repair`, `pages`, `stamp`, the `--map` of `bates`, `normalize`, `impose`, `merge`, `collate`, `images`, `qrbill`, `outline`, `unpack` and the `add` and `remove` of `attachments`:
 
 - **A file** is written beside its final place and moved into it once whole, so that a failure leaves what was there as it
   was. Where `OUT` is a link, the file takes the place of the link, and what the link leads to stays as it is.
@@ -373,10 +415,10 @@ One table for every verb. A later verb uses it and never gives a code a second m
 | Code | Meaning |
 |---|---|
 | 0 | The verb did what it was asked, and found nothing at error severity. |
-| 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored. |
-| 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder, a block device, a file that exists without `--overwrite`, or, whatever the options, a file `images`, `stamp`, `outline`, `split`, `unpack` or `attachments add` reads and would destroy, the plan of `stamp`, or that of `merge` or the packet it names, or JSON `outline import` is given that is no outline, leads to a page the document lacks, or passes a bound on its levels, items or titles, which `--no-limits` lifts. |
-| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `stamp`, `bates`, `normalize`, `impose`, `merge`, `collate`, `split`, `unpack`, `outline` and `attachments`, until M16), a page tree `pages`, `stamp`, `bates` or `normalize` cannot edit in place or a catalog `attachments` and `outline` cannot, an edit `pages`, `attachments` or `outline`, or a conservative `repair`, cannot number its objects in — the input naming the last number there is —, a part `merge` or the file `pages insert` takes from finds no page in, pages of that file no copy can take — one page object its tree lists twice, named twice, or a value nesting past what the document reads back —, a file to attach that does not exist, a document `stamp`, `bates`, `normalize`, `impose` or `split` is given that has no page, a file `images` or `stamp --image` is given that is no image it reads or is damaged, a document `unpack` is given that is no portfolio, JSON to import that is missing or longer than its bound, or a file that reaches one of the reader's guards where the library cannot go on past it — a write that would lose what the guard cut —, which `--no-limits` lifts. |
-| 4 | Refused by policy: a repair, a page edit, a mark, a change of `normalize`, an attachment edit or an import of bookmarks that would void a signature, or a merge, a collation, a split, an imposition or an insertion of a certified file's pages, without `--allow-invalidating-signatures`; or an attachment, or a removal, that would break the document's PDF/A claim; or a mark that would break its PDF/A or PDF/UA claim, without `--remove-broken-claims`; or one that would replace another, with `--refuse-replacement`; or an image that must be encoded otherwise, with `--no-rewrites`; or a signed member of a portfolio, with `--refuse-signed-members`. |
+| 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored; `qrbill` found a fault in the bill. |
+| 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder, a block device, a file that exists without `--overwrite`, or, whatever the options, a file `images`, `stamp`, `qrbill`, `outline`, `split`, `unpack` or `attachments add` reads and would destroy, the plan of `stamp`, the bill of `qrbill`, or the plan of `merge` or the packet it names, or JSON `outline import` is given that is no outline, leads to a page the document lacks, or passes a bound on its levels, items or titles, which `--no-limits` lifts. |
+| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `stamp`, `bates`, `normalize`, `impose`, `merge`, `collate`, `split`, `unpack`, `qrbill`, `outline` and `attachments`, until M16), a page tree `pages`, `stamp`, `bates`, `qrbill` or `normalize` cannot edit in place or a catalog `attachments` and `outline` cannot, an edit `pages`, `attachments` or `outline`, or a conservative `repair`, cannot number its objects in — the input naming the last number there is —, a part `merge` or the file `pages insert` takes from finds no page in, pages of that file no copy can take — one page object its tree lists twice, named twice, or a value nesting past what the document reads back —, a file to attach that does not exist, a document `stamp`, `bates`, `normalize`, `impose`, `qrbill` or `split` is given that has no page, a file `images` or `stamp --image` is given that is no image it reads or is damaged, a document `unpack` is given that is no portfolio, JSON to import that is missing or longer than its bound, or a file that reaches one of the reader's guards where the library cannot go on past it — a write that would lose what the guard cut —, which `--no-limits` lifts. |
+| 4 | Refused by policy: a repair, a page edit, a mark, a slip of `qrbill`, a change of `normalize`, an attachment edit or an import of bookmarks that would void a signature, or a merge, a collation, a split, an imposition or an insertion of a certified file's pages, without `--allow-invalidating-signatures`; or an attachment, or a removal, that would break the document's PDF/A claim; or a mark or a slip that would break its PDF/A or PDF/UA claim, without `--remove-broken-claims`; or one that would replace another, with `--refuse-replacement`; or an image that must be encoded otherwise, with `--no-rewrites`; or a signed member of a portfolio, with `--refuse-signed-members`. |
 | 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run. No verb answers it yet. |
 | 6 | Done at a lower level than asked, as the caller allowed. No verb answers it yet. |
 | 7 | The output, a file, a pipe, a device or the standard output, could not be written whole, or `unpack` could not write a member to the temporary folder. |
@@ -396,6 +438,7 @@ meaning: a reader ignores what it does not know. Each document ends with a line 
 | `collate` | [`adpdf-collate-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-collate-1.json): the order, as a merge plan's `pageOrder` writes it, then what `merge` writes |
 | `fonts` | [`adpdf-fonts-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-fonts-1.json): each font as the text lists it, the object of the program it embeds, its format, its `glyphs` and what reading it met, then how many are not embedded and what the reader met |
 | `images` | [`adpdf-images-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-images-1.json): each image and the pages it gives, then the pages, the file's size and the report, as `merge` writes them |
+| `qrbill` | [`adpdf-qrbill-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-qrbill-1.json): the faults of the bill, each with its member, its message and its section, empty where there is none; once a slip is drawn, its page, the file's size and the report, and with `--append-to` the save as `stamp` writes it |
 | `outline` | [`adpdf-outline-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-outline-1.json): how many bookmarks were exported to a file or imported and how deep they nest, the file's size and, for an import, the save's numbers and its report |
 | `split` | [`adpdf-split-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-split-1.json): the strategy, then each part's file name, title and pages, counted from 1, with its size and its report once written, and the plan's own report; `dryRun` says whether nothing was written |
 | `unpack` | [`adpdf-unpack-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-unpack-1.json): what each member becomes — `pages`, `portfolio`, whose own members it nests, or `attached`, with the reason —, the pages, then the file's size and the report, as `merge` writes them, but with `--dry-run` |

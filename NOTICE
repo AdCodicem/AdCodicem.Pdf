@@ -66,13 +66,14 @@ They are licensed under the Unicode License V3, whose text is
 licenses/unicode/license.txt in the NuGet packages, and
 tools/AdCodicem.Pdf.UnicodeTables/source/license.txt in the source repository.
 
-The AdCodicem.Pdf.Fonts package holds the twelve faces of the Liberation fonts
-2.1.5 (https://github.com/liberationfonts/liberation-fonts): Liberation Sans,
-Serif and Mono, each regular, bold, italic and bold italic. The AdCodicem.Pdf
-assembly, and with it adpdf's Native AOT executables, hold one of them,
-Liberation Sans Regular. They are the files of the release, compressed with
-Brotli and otherwise unmodified, in src/AdCodicem.Pdf.Fonts/Faces/ in the source
-repository. Their license is the one below, not the MIT License:
+The AdCodicem.Pdf.Fonts package, and with it adpdf, the AdCodicem.Pdf.Tool
+packages and the Native AOT executables, hold the twelve faces of the
+Liberation fonts 2.1.5
+(https://github.com/liberationfonts/liberation-fonts): Liberation Sans, Serif
+and Mono, each regular, bold, italic and bold italic. The AdCodicem.Pdf
+assembly holds one of them, Liberation Sans Regular. They are the files of the
+release, compressed with Brotli and otherwise unmodified, in
+src/AdCodicem.Pdf.Fonts/Faces/ in the source repository. Their license is the one below, not the MIT License:
 
   Digitized data copyright (c) 2010 Google Corporation
     with Reserved Font Arimo, Tinos and Cousine.

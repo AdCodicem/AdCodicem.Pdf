@@ -14,6 +14,9 @@ internal readonly partial struct PlanReader(string path, string schema)
     /// <summary>The largest number <see cref="Measure"/> reads. A page has 14,400 units a side.</summary>
     public const int MaxMeasure = 1_000_000;
 
+    // Decimal holds 28 digits exactly.
+    private const int MaxMoneyLength = 28;
+
     /// <summary>
     /// The forms of an RFC 3339 date and time, its T and Z in upper case: an offset, or Z — universal time —, never none, which
     /// would read as the machine's time zone.
@@ -91,6 +94,12 @@ internal readonly partial struct PlanReader(string path, string schema)
 
         return number;
     }
+
+    /// <summary>Reads a sum of money, exactly as it is written: one longer than <see cref="decimal"/> holds, or with an exponent, is refused rather than rounded.</summary>
+    public decimal Money(JsonElement value, string where) =>
+        value.ValueKind == JsonValueKind.Number && value.GetRawText() is { Length: <= MaxMoneyLength } text && !text.AsSpan().ContainsAny('e', 'E')
+            ? value.GetDecimal()
+            : throw Invalid(where, $"is not a number of {MaxMoneyLength.ToString(CultureInfo.InvariantCulture)} characters at most, without an exponent.");
 
     /// <summary>
     /// Reads a length, a size or an angle, from -<see cref="MaxMeasure"/> to <see cref="MaxMeasure"/>: far past any page, and far under what

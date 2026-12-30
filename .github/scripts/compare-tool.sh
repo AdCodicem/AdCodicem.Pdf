@@ -71,7 +71,7 @@ if ! cmp -s "$work/aot.out" "$work/dll.out" || ! cmp -s "$work/aot.pdf" "$work/d
 fi
 compared=$((compared + 1))
 
-# Runs both with the arguments given, the one that begins with @ the file each writes, and holds the two to the same answer and
+# Runs both with the arguments given, the one that begins with @, if any, the file each writes, and holds the two to the same answer and
 # file.
 same() {
   local args=() arg written=
@@ -86,7 +86,7 @@ same() {
   dotnet "$dll" "${args[@]}" >"$work/dll.out" 2>"$work/dll.err"; dll_code=$?
   set -e
   if [[ "$aot_code" != "$dll_code" ]] || ! cmp -s "$work/aot.out" "$work/dll.out" || ! cmp -s "$work/aot.err" "$work/dll.err" \
-    || { [[ "$aot_code" == 0 ]] && ! cmp -s "$work/aot$written" "$work/dll$written"; }; then
+    || { [[ "$aot_code" == 0 && -n "$written" ]] && ! cmp -s "$work/aot$written" "$work/dll$written"; }; then
     echo "::error::adpdf $*: the AOT binary ($aot_code) and the dotnet tool ($dll_code) differ." >&2
     diff "$work/dll.out" "$work/aot.out" | head -20 >&2 || true
     diff "$work/dll.err" "$work/aot.err" | head -20 >&2 || true
@@ -142,6 +142,20 @@ if ! diff -r "$work/dll-set" "$work/aot-set" >&2; then
 fi
 compared=$((compared + 1))
 same stamp "${contract[0]}" -o @.pdf --overwrite --piece 2.1 --firm "Cabinet Martin" --remove-broken-claims --json
+# M10's verb that reads a bill: checked, with faults and without, drawn alone, and added to a document.
+cat >"$work/bill.json" <<BILL
+{ "account": "CH44 3199 9123 0008 8901 2", "amount": 1949.75, "reference": "21 00000 00003 13947 14300 09017",
+  "creditor": { "name": "Max Muster & Söhne", "street": "Musterstrasse", "buildingNumber": "123", "postalCode": "8000", "town": "Seldwyla", "country": "CH" } }
+BILL
+echo '{ "account": "CH44", "currency": "GBP" }' >"$work/faults.json"
+same qrbill "$work/faults.json" --check
+same qrbill "$work/faults.json" --language fr -o @.pdf --overwrite --json
+same qrbill "$work/bill.json" --check --json
+same qrbill "$work/bill.json" --language de -o @.pdf --overwrite --json
+same qrbill "$work/bill.json" --language it -o @.pdf --overwrite --page slip --json
+for file in "${contract[@]}"; do
+  same qrbill "$work/bill.json" --language en -o @.pdf --overwrite --append-to "$file" --remove-broken-claims --json
+done
 # A mark put, then taken out.
 "$aot" stamp "${contract[0]}" -o "$work/marked.pdf" --overwrite --text COPY >/dev/null
 same stamp "$work/marked.pdf" -o @.pdf --overwrite --remove stamp --json

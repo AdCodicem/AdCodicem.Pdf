@@ -15,7 +15,7 @@ public class ToolOutputPlaceTests
     public static bool HasPipes => !OperatingSystem.IsWindows();
 
     /// <summary>Every verb that writes one file, as a command line that ends before <c>-o</c>.</summary>
-    public static TheoryData<string> Verbs => ["repair", "pages", "merge", "collate", "images", "outline-import", "outline-export", "attachments-add", "attachments-remove", "unpack", "normalize", "impose", "stamp"];
+    public static TheoryData<string> Verbs => ["repair", "pages", "merge", "collate", "images", "outline-import", "outline-export", "attachments-add", "attachments-remove", "unpack", "normalize", "impose", "stamp", "qrbill"];
 
     [Theory]
     [MemberData(nameof(Verbs))]
@@ -117,6 +117,8 @@ public class ToolOutputPlaceTests
     [InlineData("merge", "in.pdf", true, "a part needs no asking, the plan and the packet it names are never replaced")]
     [InlineData("collate", "in.pdf", true, "a document the verb reads needs no asking")]
     [InlineData("images", "in.jpg", false, "an IMAGE given is never replaced")]
+    [InlineData("qrbill", "in.pdf", true, "the FILE of --append-to needs no asking, BILL.json is never replaced")]
+    [InlineData("qrbill", "bill.json", false, "the FILE of --append-to needs no asking, BILL.json is never replaced")]
     [InlineData("unpack", "in.pdf", false, "FILE is never replaced")]
     [InlineData("outline-import", "in.pdf", true, "import: FILE needs no asking, JSON is never replaced; export: FILE is never replaced")]
     [InlineData("outline-import", "in.json", false, "import: FILE needs no asking, JSON is never replaced; export: FILE is never replaced")]
@@ -547,6 +549,7 @@ public class ToolOutputPlaceTests
             "impose" => ["impose", input, "--booklet"],
             "stamp" => ["stamp", input, "--text", "COPY"],
             "images" => ["images", ToolRun.WriteFile(directory, ImageFiles.Jpeg(100, 50, 3), "in.jpg")],
+            "qrbill" => ["qrbill", ToolRun.WriteFile(directory, [.. ToolQrBillTests.Bill], "bill.json"), "--language", "de", "--append-to", input],
             "outline-import" => ["outline", input, "import", ToolRun.WriteFile(directory, [.. """{"version":1,"items":[]}"""u8], "in.json")],
             "outline-export" => ["outline", input, "export"],
             "attachments-add" => ["attachments", input, "add", ToolRun.WriteFile(directory, [1], "in.txt")],

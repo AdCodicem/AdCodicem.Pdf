@@ -8,7 +8,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>adpdf</ToolCommandName>
     <PackageId>AdCodicem.Pdf.Tool</PackageId>
-    <Description>adpdf, the command-line tool of AdCodicem.Pdf: inspect, validate and repair PDF files, merge and collate them, make them of images, edit their pages, bookmarks and attachments, with JSON output and stable exit codes. Fully managed, no external process, no network. Previews carry no compatibility guarantee.</Description>
+    <Description>adpdf, the command-line tool of AdCodicem.Pdf: inspect, validate and repair PDF files, merge and collate them, make them of images, draw Swiss QR-bills, edit their pages, bookmarks and attachments, with JSON output and stable exit codes. Fully managed, no external process, no network. Previews carry no compatibility guarantee.</Description>
     <PackageTags>pdf;pdf-validation;pdf-repair;cli;dotnet-tool</PackageTags>
     <!-- The same program is packed Native AOT per platform (below): every trimming and AOT warning is an error here
          already, where the analyzers run on each build, rather than only in the Native AOT pack. -->
@@ -49,6 +49,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../AdCodicem.Pdf/AdCodicem.Pdf.csproj" />
+    <ProjectReference Include="../AdCodicem.Pdf.Barcodes/AdCodicem.Pdf.Barcodes.csproj" />
+    <ProjectReference Include="../AdCodicem.Pdf.Fonts/AdCodicem.Pdf.Fonts.csproj" />
   </ItemGroup>
 
   <!-- A tool package carries its dependencies inside, AdCodicem.Pdf's tables derived from the Arlington PDF Model
@@ -60,6 +62,7 @@
     <None Include="$(MSBuildThisFileDirectory)../../tools/AdCodicem.Pdf.StandardFonts/source/MustRead.txt" Pack="true" PackagePath="licenses/adobe/core-14-afm.txt" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)../../tools/AdCodicem.Pdf.StandardFonts/source/glyphlist.txt" Pack="true" PackagePath="licenses/adobe/glyphlist.txt" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)../../tools/AdCodicem.Pdf.UnicodeTables/source/license.txt" Pack="true" PackagePath="licenses/unicode/license.txt" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../AdCodicem.Pdf.Fonts/Faces/LICENSE" Pack="true" PackagePath="licenses/liberation-fonts/" Visible="false" />
   </ItemGroup>
 
   <!-- A Native AOT executable compiles in the .NET runtime and libraries (MIT), with the third-party software they include:

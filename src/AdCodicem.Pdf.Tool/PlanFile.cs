@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace AdCodicem.Pdf.Cli;
 
-/// <summary>Reads the JSON file a verb's <c>--plan</c> names, which is received like any other: bounded, and refused with the place of what is wrong.</summary>
+/// <summary>Reads the JSON file a verb's <c>--plan</c> names, or the bill of <c>qrbill</c>, which is received like any other: bounded, and refused with the place of what is wrong.</summary>
 internal static class PlanFile
 {
     /// <summary>Reads a plan out of its JSON.</summary>
@@ -20,10 +20,10 @@ internal static class PlanFile
     // A merge's plan nests four levels deep at most; a stamp's eight: the plan, its marks, a mark, its elements, one, its style, its font, the families.
     private static readonly JsonDocumentOptions Parsing = new() { MaxDepth = 8, AllowDuplicateProperties = false };
 
-    /// <summary>Reads the plan at <paramref name="path"/>, as <see cref="Read{TPlan}(Stream, string, string, Reading{TPlan})"/> does.</summary>
+    /// <summary>Reads the plan at <paramref name="path"/>, as <see cref="Read{TPlan}(Stream, string, string, Reading{TPlan}, string)"/> does.</summary>
     /// <exception cref="ToolInputException">The plan cannot be read: missing, unreadable, or past <see cref="MaxLength"/>.</exception>
     /// <exception cref="ToolUsageException">The plan is not JSON, holds a string that is no text, or does not follow its schema.</exception>
-    public static TPlan Read<TPlan>(string path, string schema, Reading<TPlan> read)
+    public static TPlan Read<TPlan>(string path, string schema, Reading<TPlan> read, string what = "plan")
     {
         FileStream file;
 
@@ -38,7 +38,7 @@ internal static class PlanFile
 
         using (file)
         {
-            return Read(file, path, schema, read);
+            return Read(file, path, schema, read, what);
         }
     }
 
@@ -49,13 +49,13 @@ internal static class PlanFile
     /// </summary>
     /// <exception cref="ToolInputException">The plan cannot be read: unreadable, or past <see cref="MaxLength"/>.</exception>
     /// <exception cref="ToolUsageException">The plan is not JSON, holds a string that is no text, or does not follow its schema.</exception>
-    public static TPlan Read<TPlan>(Stream file, string path, string schema, Reading<TPlan> read)
+    public static TPlan Read<TPlan>(Stream file, string path, string schema, Reading<TPlan> read, string what = "plan")
     {
         ReadOnlyMemory<byte> bytes;
 
         try
         {
-            bytes = ReadAll(file, path, MaxLength, "plan");
+            bytes = ReadAll(file, path, MaxLength, what);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -79,14 +79,14 @@ internal static class PlanFile
         }
         catch (JsonException exception)
         {
-            throw new ToolUsageException($"{path}: the plan is not JSON: {exception.Message}");
+            throw new ToolUsageException($"{path}: the {what} is not JSON: {exception.Message}");
         }
         catch (InvalidOperationException exception)
         {
             // A parsed document keeps its escapes: a member's name or a string escaping a lone surrogate, which UTF-16 does
             // not encode, fails when it is read as text — the names by the parse, which compares them, the strings later.
             // Every kind is checked before it is read, so that no other read throws it.
-            throw new ToolUsageException($"{path}: the plan holds a string that is no text: {exception.Message}");
+            throw new ToolUsageException($"{path}: the {what} holds a string that is no text: {exception.Message}");
         }
         finally
         {
