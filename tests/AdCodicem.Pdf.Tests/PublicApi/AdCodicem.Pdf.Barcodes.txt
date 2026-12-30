@@ -11,10 +11,10 @@ namespace AdCodicem.Pdf.Barcodes
         protected Barcode() { }
         public double WidthAt(double module) { }
     }
-    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type?[]?[] {
-            typeof(AdCodicem.Pdf.Barcodes.BarcodeBackgroundAsNeeded?),
-            typeof(AdCodicem.Pdf.Barcodes.BarcodeColorBackground?),
-            typeof(AdCodicem.Pdf.Barcodes.BarcodeNoBackground?)})]
+    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
+            typeof(AdCodicem.Pdf.Barcodes.BarcodeBackgroundAsNeeded),
+            typeof(AdCodicem.Pdf.Barcodes.BarcodeColorBackground),
+            typeof(AdCodicem.Pdf.Barcodes.BarcodeNoBackground)})]
     public abstract record BarcodeBackground : System.IEquatable<AdCodicem.Pdf.Barcodes.BarcodeBackground>
     {
         protected BarcodeBackground() { }
@@ -22,6 +22,21 @@ namespace AdCodicem.Pdf.Barcodes
     public sealed record BarcodeBackgroundAsNeeded : AdCodicem.Pdf.Barcodes.BarcodeBackground, System.IEquatable<AdCodicem.Pdf.Barcodes.BarcodeBackgroundAsNeeded>
     {
         public BarcodeBackgroundAsNeeded() { }
+    }
+    public static class BarcodeBatesNumberingExtensions
+    {
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder Barcode(this AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder builder, AdCodicem.Pdf.Barcodes.MatrixBarcode code, double width, AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle? style = null) { }
+        public static AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder Barcode(this AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder builder, AdCodicem.Pdf.Barcodes.MatrixBarcode code, double width, System.Action<AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder> style) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder Barcode(this AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder builder, AdCodicem.Pdf.Barcodes.LinearBarcode code, double width, double height, AdCodicem.Pdf.Barcodes.LinearBarcodeStyle? style = null) { }
+        public static AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder Barcode(this AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder builder, AdCodicem.Pdf.Barcodes.LinearBarcode code, double width, double height, System.Action<AdCodicem.Pdf.Barcodes.LinearBarcodeStyleBuilder> style) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder Barcode(this AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder builder, System.Func<AdCodicem.Pdf.Documents.PdfBatesPage, AdCodicem.Pdf.Barcodes.LinearBarcode> code, double width, double height, AdCodicem.Pdf.Barcodes.LinearBarcodeStyle? style = null) { }
+        public static AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder Barcode(this AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder builder, System.Func<AdCodicem.Pdf.Documents.PdfBatesPage, AdCodicem.Pdf.Barcodes.LinearBarcode> code, double width, double height, System.Action<AdCodicem.Pdf.Barcodes.LinearBarcodeStyleBuilder> style) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder Barcode(this AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder builder, System.Func<AdCodicem.Pdf.Documents.PdfBatesPage, AdCodicem.Pdf.Barcodes.MatrixBarcode> code, double width, double height, AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle? style = null) { }
+        public static AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder Barcode(this AdCodicem.Pdf.Documents.PdfBatesNumberingBuilder builder, System.Func<AdCodicem.Pdf.Documents.PdfBatesPage, AdCodicem.Pdf.Barcodes.MatrixBarcode> code, double width, double height, System.Action<AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder> style) { }
     }
     public static class BarcodeCanvasExtensions
     {
@@ -37,6 +52,21 @@ namespace AdCodicem.Pdf.Barcodes
         public BarcodeColorBackground(AdCodicem.Pdf.Documents.PdfColor color) { }
         public AdCodicem.Pdf.Documents.PdfColor Color { get; }
     }
+    public static class BarcodeExhibitStampExtensions
+    {
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Documents.PdfExhibitStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfExhibitStampBuilder builder, AdCodicem.Pdf.Barcodes.MatrixBarcode code, double width, AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle? style = null) { }
+        public static AdCodicem.Pdf.Documents.PdfExhibitStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfExhibitStampBuilder builder, AdCodicem.Pdf.Barcodes.MatrixBarcode code, double width, System.Action<AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder> style) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Documents.PdfExhibitStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfExhibitStampBuilder builder, AdCodicem.Pdf.Barcodes.LinearBarcode code, double width, double height, AdCodicem.Pdf.Barcodes.LinearBarcodeStyle? style = null) { }
+        public static AdCodicem.Pdf.Documents.PdfExhibitStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfExhibitStampBuilder builder, AdCodicem.Pdf.Barcodes.LinearBarcode code, double width, double height, System.Action<AdCodicem.Pdf.Barcodes.LinearBarcodeStyleBuilder> style) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Documents.PdfExhibitStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfExhibitStampBuilder builder, System.Func<AdCodicem.Pdf.Documents.PdfExhibitPage, AdCodicem.Pdf.Barcodes.LinearBarcode> code, double width, double height, AdCodicem.Pdf.Barcodes.LinearBarcodeStyle? style = null) { }
+        public static AdCodicem.Pdf.Documents.PdfExhibitStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfExhibitStampBuilder builder, System.Func<AdCodicem.Pdf.Documents.PdfExhibitPage, AdCodicem.Pdf.Barcodes.LinearBarcode> code, double width, double height, System.Action<AdCodicem.Pdf.Barcodes.LinearBarcodeStyleBuilder> style) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Documents.PdfExhibitStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfExhibitStampBuilder builder, System.Func<AdCodicem.Pdf.Documents.PdfExhibitPage, AdCodicem.Pdf.Barcodes.MatrixBarcode> code, double width, double height, AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle? style = null) { }
+        public static AdCodicem.Pdf.Documents.PdfExhibitStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfExhibitStampBuilder builder, System.Func<AdCodicem.Pdf.Documents.PdfExhibitPage, AdCodicem.Pdf.Barcodes.MatrixBarcode> code, double width, double height, System.Action<AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder> style) { }
+    }
     public sealed record BarcodeNoBackground : AdCodicem.Pdf.Barcodes.BarcodeBackground, System.IEquatable<AdCodicem.Pdf.Barcodes.BarcodeNoBackground>
     {
         public BarcodeNoBackground() { }
@@ -49,6 +79,21 @@ namespace AdCodicem.Pdf.Barcodes
     {
         public BarcodeShownText(AdCodicem.Pdf.Content.PdfTextFont font) { }
         public AdCodicem.Pdf.Content.PdfTextFont Font { get; }
+    }
+    public static class BarcodeStampExtensions
+    {
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Documents.PdfStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfStampBuilder builder, AdCodicem.Pdf.Barcodes.MatrixBarcode code, double width, AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle? style = null) { }
+        public static AdCodicem.Pdf.Documents.PdfStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfStampBuilder builder, AdCodicem.Pdf.Barcodes.MatrixBarcode code, double width, System.Action<AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder> style) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Documents.PdfStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfStampBuilder builder, AdCodicem.Pdf.Barcodes.LinearBarcode code, double width, double height, AdCodicem.Pdf.Barcodes.LinearBarcodeStyle? style = null) { }
+        public static AdCodicem.Pdf.Documents.PdfStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfStampBuilder builder, AdCodicem.Pdf.Barcodes.LinearBarcode code, double width, double height, System.Action<AdCodicem.Pdf.Barcodes.LinearBarcodeStyleBuilder> style) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Documents.PdfStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfStampBuilder builder, System.Func<AdCodicem.Pdf.Documents.PdfMarkPage, AdCodicem.Pdf.Barcodes.LinearBarcode> code, double width, double height, AdCodicem.Pdf.Barcodes.LinearBarcodeStyle? style = null) { }
+        public static AdCodicem.Pdf.Documents.PdfStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfStampBuilder builder, System.Func<AdCodicem.Pdf.Documents.PdfMarkPage, AdCodicem.Pdf.Barcodes.LinearBarcode> code, double width, double height, System.Action<AdCodicem.Pdf.Barcodes.LinearBarcodeStyleBuilder> style) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Documents.PdfStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfStampBuilder builder, System.Func<AdCodicem.Pdf.Documents.PdfMarkPage, AdCodicem.Pdf.Barcodes.MatrixBarcode> code, double width, double height, AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle? style = null) { }
+        public static AdCodicem.Pdf.Documents.PdfStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfStampBuilder builder, System.Func<AdCodicem.Pdf.Documents.PdfMarkPage, AdCodicem.Pdf.Barcodes.MatrixBarcode> code, double width, double height, System.Action<AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder> style) { }
     }
     [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
             typeof(AdCodicem.Pdf.Barcodes.BarcodeNoText),

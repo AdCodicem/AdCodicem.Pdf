@@ -22,6 +22,11 @@ public class BarcodeBenchmarks
     private readonly QrCode _link = QrCode.Create("https://example.com/i/2026-118");
     private readonly QrCode _largest = QrCode.Create(new string('e', 2953), options => options.CorrectLow());
     private readonly PdfGenerator _generator = new();
+    private readonly string _journal = Path.Combine(Corpus.Root, "documents", "stress", "reportlab-journal-1000-pages.pdf");
+    private readonly PdfStamper _stamper = new();
+    private readonly PdfStamp _shared = PdfStamp.CreateBuilder().Barcode(Code128.Create("CASE-24-118"), 100, 40).AtBottomRight().Build();
+    private readonly PdfStamp _apart = PdfStamp.CreateBuilder().Barcode(page => Code128.Create($"CASE-24-{page.Number:0000}"), 100, 40).AtBottomRight().Build();
+    private readonly PdfBatesNumbering _numbering = PdfBatesNumbering.CreateBuilder().Prefixed("ABC").Barcode(page => Code128.Create(page.Bates), 144, 28).Build();
 
     /// <summary>Encodes a Bates number, which changes sets once.</summary>
     [Benchmark]
@@ -70,6 +75,29 @@ public class BarcodeBenchmarks
     /// <summary>Draws the largest QR Code a hundred times on a page.</summary>
     [Benchmark]
     public long DrawHundredLargestQrCode() => Draw((page, place) => page.DrawBarcode(_largest, 10, place * 4, 400));
+
+    /// <summary>Rewrites the corpus's journal of 1,000 pages: what those below have beside their codes.</summary>
+    [Benchmark]
+    public long RewriteJournal() => Marked(static document => document.SetInfo(new()));
+
+    /// <summary>Stamps one code on every page of the journal.</summary>
+    [Benchmark]
+    public long StampJournal() => Marked(document => _stamper.Stamp(document, _shared));
+
+    /// <summary>Stamps a code of its own on every page of the journal.</summary>
+    [Benchmark]
+    public long StampJournalPageByPage() => Marked(document => _stamper.Stamp(document, _apart));
+
+    /// <summary>Numbers the pages of the journal, each number with its code.</summary>
+    [Benchmark]
+    public long NumberJournal() => Marked(document => _ = _stamper.Number(document, _numbering, PdfBatesNumber.First));
+
+    private long Marked(Action<PdfDocument> mark)
+    {
+        using var document = new PdfReader().Open(_journal);
+        mark(document);
+        return document.Save(Stream.Null, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite }).BytesWritten;
+    }
 
     private long Draw(Action<IPdfPageWriter, int> draw)
     {

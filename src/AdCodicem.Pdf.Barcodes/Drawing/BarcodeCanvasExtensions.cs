@@ -78,10 +78,7 @@ public static class BarcodeCanvasExtensions
         Measures.Coordinate(y, nameof(y));
         Measures.Coordinate(x + width, nameof(width));
         Measures.Coordinate(y + height, nameof(height));
-        var module = code.Layout is null
-            ? Measures.Module(width, code.WidthInModules, nameof(width))
-            : Measures.RetailModule(width, code.WidthInModules, nameof(width));
-        LinearPainter.Draw(canvas, code, x, y, module, Measures.Size(height, nameof(height)), style ?? LinearBarcodeStyle.Default);
+        LinearPainter.Draw(canvas, code, x, y, Measures.Module(code, width, nameof(width)), Measures.Size(height, nameof(height)), style ?? LinearBarcodeStyle.Default);
     }
 
     /// <summary>Draws a linear code as <see cref="DrawBarcode(IPdfCanvas, LinearBarcode, double, double, double, double, LinearBarcodeStyle?)"/> does.</summary>
