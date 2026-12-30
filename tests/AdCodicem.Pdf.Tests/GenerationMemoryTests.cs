@@ -54,7 +54,7 @@ public sealed class GenerationMemoryTests
         }
 
         content.Fill();
-        (CheckpointStream.Retained() - before).Should().BeGreaterThan(10 * Rectangles, "the page is held until it is finished");
+        var held = CheckpointStream.Retained();
         var pending = isUnderWay ? document.AddPageAsync(PdfPageSize.A4, token).AsTask() : null;
 
         document.Dispose();
@@ -65,7 +65,9 @@ public sealed class GenerationMemoryTests
             await FluentActions.Awaiting(() => pending).Should().ThrowAsync<ObjectDisposedException>();
         }
 
-        (CheckpointStream.Retained() - before).Should().BeLessThan(Rectangles);
+        var left = CheckpointStream.Retained();
+        (left - before).Should().BeLessThan(Rectangles);
+        (held - left).Should().BeGreaterThan(10 * Rectangles, "the page was held until then: a fall of the process's memory can only add to it (#307)");
         GC.KeepAlive(document);
         GC.KeepAlive(content);
     }
