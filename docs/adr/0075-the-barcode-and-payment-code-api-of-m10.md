@@ -1,0 +1,169 @@
+# 75. The barcode and payment code API of M10
+
+Date: 2026-12-30
+
+## Status
+
+Accepted on 2026-12-30 by the maintainer, once its text was read. The shape and most names come from the maintainer's answers of that day, when
+M10 opened; what this record adds to them is listed under *Added here*. To be implemented by M10's slices. Builds on
+[ADR 64](0064-every-service-is-an-interface-and-an-implementation.md) (services),
+[ADR 65](0065-a-value-with-a-rule-of-its-own-is-a-value-object.md) (value objects),
+[ADR 69](0069-every-options-type-has-a-fluent-builder.md) (fluent builders),
+[ADR 70](0070-an-invalid-state-is-not-written.md) (an invalid state is not written) and
+[ADR 73](0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md) (the fonts). Adds to
+[ADR 74](0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md), M09's marks, a drawing that knows its page.
+
+## Context
+
+M10's milestone file was written before those records. It drew static encoders that returned a symbol, a painter that turned the
+symbol into a form XObject, and a stamp element of its own. A package outside the core cannot add a case to a closed type, so
+that element cannot exist. `IPdfCanvas`, which M08 and M09 gave since, is one surface for a generated page, a form, a received page and
+a stamp.
+
+Version 2.4 of SIX's guidelines for the QR-bill has been in force since 14 November 2026. The milestone file was written for 2.3.
+
+## Decision
+
+**A code is a checked value, not a service.** `Create` refuses what the symbology cannot say, so that a code that exists can be
+drawn. Encoding calls on nothing outside the program: there is nothing to inject or to stand in for.
+
+```csharp
+QrCode link = QrCode.Create("https://example.com/i/2026-118", q => q.CorrectHigh());
+Ean13 product = Ean13.Create("4006381333931");   // a wrong check digit is refused here
+
+page.DrawBarcode(link, x: 40, y: 60, width: 80);
+page.DrawBarcode(product, x: 140, y: 60, width: 106, height: 73);
+```
+
+**Two families, so that the compiler refuses a height on a square code.** Both are closed records.
+
+| `Barcode` | Cases | Drawn with |
+|---|---|---|
+| `MatrixBarcode` | `QrCode`, `DataMatrix`, `Pdf417` | A width; the height follows |
+| `LinearBarcode` | `Code128`, `Ean13`, `Ean8`, `UpcA`, `UpcE` | A width and a height, the digits under the bars included |
+
+| Options | Verbs; `*` marks the default |
+|---|---|
+| `QrCodeOptions` | `CorrectLow` / `CorrectMedium`* / `CorrectQuartile` / `CorrectHigh`, `AtLeastVersion(n)`, `DeclareEncoding`* / `LeaveEncodingUndeclared` |
+| `DataMatrixOptions` | `AsSquare`* / `AsRectangle`, `DeclareEncoding`* / `LeaveEncodingUndeclared` |
+| `Pdf417Options` | `CorrectAsNeeded`* / `CorrectAtLevel(n)`, `InColumns(n)`, `Full`* / `Compact` |
+
+- A matrix code takes a text, bytes or `Gs1Data`; `Code128`, a text or `Gs1Data`. **Linear codes have no options**: their standards fix
+  everything.
+- `WidthAt(module)` gives the width, in points, of a code whose smallest bar has the size asked.
+- `Gs1Data` is one type for the three codes GS1 allows, GS1-128, GS1 DataMatrix and the GS1 QR code. `Gs1Data.Parse` throws;
+  `Gs1Data.Check` gives a union, `Gs1Check(Gs1Data, Gs1Fault)`.
+
+**A code is drawn by an extension of the canvas**, `DrawBarcode`, and so on every surface that has one. The core knows nothing of barcodes.
+
+| `MatrixBarcodeStyle`, `LinearBarcodeStyle` | Default |
+|---|---|
+| `Colored(color)` | Black |
+| `WithoutBackground` / `OnBackground(color)` | None; white in a mark, where a code would otherwise lie on the page's content |
+| `NarrowBars(fraction)`, of a module, for the ink a printer spreads | 0 |
+| `ShowText` / `HideText`, `TextInFont(font)`, linear codes alone | Shown, in the embedded sans |
+
+**A mark can have a drawing that knows its page.** This is the core's, for any drawing. A `PdfStampDrawing` stays what it is, drawn once and
+shared by every page.
+
+```csharp
+PdfBatesNumbering.CreateBuilder()
+    .Prefixed("ABC")
+    .Barcode(page => Code128.Create(page.Bates), width: 120, height: 24)
+    .Build();
+```
+
+| Mark | Verb | The page given |
+|---|---|---|
+| `PdfStamp` | `Drawing(width, height, (canvas, page) => …)`, the element `PdfStampPerPageDrawing` | `PdfMarkPage`: `Number`, `Count`, `Label` |
+| `PdfExhibitStamp` | The same, `PdfExhibitDrawing`, under the lines | `PdfExhibitPage`: these, and `Piece`, `PiecePage`, `PiecePages` |
+| `PdfBatesNumbering` | The same, `PdfBatesDrawing`, above the number | `PdfBatesPage`: these, and `Bates`, the text the page shows |
+
+`Barcode(code, …)` and `Barcode(page => code, …)` are extensions of the three builders, written with `Drawing`. A code that cannot say what its
+page gives it throws in the save, as any drawing does.
+
+**Six value objects**, in the package that uses them:
+
+| Type | Rule |
+|---|---|
+| `Iban` | The length its country has, and its check digits; spaces are no part of it |
+| `Bic` | 8 or 11 characters, as ISO 9362 has them |
+| `CreditorReference` | ISO 11649: `RF`, its check digits, 25 characters at most |
+| `SwissQrReference` | 27 digits, not all zeros, the last one their check digit |
+| `PaymentPurpose` | 1 to 4 letters or digits |
+| `CountryCode` | Two letters; `Switzerland` and `Liechtenstein` named |
+
+Amounts, names and messages stay primitives: their bounds are those of the payment that has them.
+
+**The SEPA credit transfer** is `SepaTransfer`, whose `ToQrCode()` gives the code: `To(name, iban)`, `ThroughBank(bic)`, `Amount(euros)`,
+`Reference(rf)` or `Message(text)`, `For(purpose)`, `Note(text)`. Version 002 of EPC069-12 alone. The BIC is asked for where the account is outside the
+European Economic Area.
+
+**The Swiss QR-bill** is `SwissQrBill`, drawn by `canvas.DrawSwissQrBill(bill, SwissQrLanguage.French)`.
+
+| Verb | |
+|---|---|
+| `PaidTo(iban, party)` | `SwissQrParty`: a name and a structured address |
+| `OwedBy(party)` / `LeaveDebtorBlank`* | A blank one is a box to fill in by hand |
+| `InFrancs`* / `InEuros`, `Amount(m)` / `LeaveAmountBlank`* | |
+| `Reference(…)` / `WithoutReference`* | A `SwissQrReference` or a `CreditorReference` |
+| `Message`, `BillingInformation`, `AlternativeScheme` | |
+
+- **Every fault is given at once.** Its rules tie fields together, and whoever fills a form in corrects them together. `Build` throws
+  `SwissQrBillException`, which has them all; `Check` gives a union, `SwissQrBillCheck(SwissQrBill, SwissQrBillFaults)`. A `SwissQrBillFault` has the field, the
+  message and the guideline's section.
+- `SwissQrBill.FromPayload(text)` and `CheckPayload(text)` read back the text of a code.
+- **The language has no default.** `SwissQrBillLayout` has `WithScissors`* / `OnPerforatedPaper`, and `At(x, y)`, the page's bottom left corner by default.
+- **The bold face comes from the caller's fonts.** Without a bold Liberation Sans, Arial, Helvetica or Frutiger the drawing is refused, and
+  the message names `AdCodicem.Pdf.Fonts`. A bold imitated from the regular face is not accepted.
+
+**No prefix.** The package's types are `QrCode`, `Pdf417`, `SwissQrBill`: they are no objects of PDF. The core's keep theirs.
+
+**The command line.**
+
+```text
+adpdf barcode qr --data TEXT -o FILE [--correct high] [--gs1] [--width N] [--height N]
+adpdf qrbill BILL.json --language fr -o FILE [--append-to FILE | --page a4|slip]
+adpdf qrbill BILL.json --check
+adpdf stamp FILE -o OUT --barcode "qr?data=…&width=80"
+adpdf bates FILE… -o DIR --prefix ABC --barcode code128
+```
+
+`--check` lists every fault, and ends with exit code 1 where there is one. What `--barcode` takes is a `BarcodeSpecification`, which M12.5 reads after
+`barcode:` in a page's HTML: `Parse`, and `Check`, which gives the code or the fault and where it is.
+
+## Added here
+
+What writing the record down brought, beyond the answers given:
+
+1. **Two styles rather than one.** The text under the bars is a linear code's alone: a single `BarcodeStyle` would let `HideText` be written
+   for a QR code, and mean nothing.
+2. **`DescribedAs`, the alternative text, waits for M13.** Until a generated document is tagged nothing reads it, and an option without
+   effect misleads.
+3. **`PiecePage` and `PiecePages`** in place of `PieceNumber` and `PieceCount`: the names of the fields `{piece-page}` and `{piece-pages}`. A piece's number is
+   `2.1`, which is another thing.
+4. **`IPdfCanvas.Fonts`**, the registry the canvas draws with. Without it a drawing cannot measure a text, nor know that a bold face is
+   missing.
+5. **Version 2.4 of the Swiss guidelines, and it alone.** A QR-IBAN and its reference are for francs only; a bill in euros has an IBAN. Romansh
+   is a fifth language. A code written under 2.3 for euros and a QR-IBAN, valid until November 2027, is read back with a fault.
+6. **A character the guidelines do not allow is a fault**, never replaced: the name paid would not be the one given.
+7. **A code is drawn into the content, not as an XObject of its own.** A fixed stamp is one XObject already, and `AddForm` makes one for a code many
+   generated pages show. A cache keyed by the code would do the same a third way.
+8. **`TryCreate` on the four EAN and UPC codes**, whose number a person may type.
+9. **The package depends on `AdCodicem.Pdf.Abstractions` alone**, as `AdCodicem.Pdf.Fonts` does: all it draws with is there.
+
+## Rejected alternatives
+
+- **An encoder as a service**, `IBarcodeEncoder`: a request, a call and a result where a value does.
+- **A service that draws codes on pages**: the canvas and the stamper place things already.
+- **A template for a code's content**, `"{bates}"`: shorter, but it computes nothing, a digest or a signed link, and serves codes alone.
+- **The bold face in the package, or a dependency on `AdCodicem.Pdf.Fonts`**: 170 KB under another license, or 2 MB, for whoever wants a QR code.
+- **Version 001 of the SEPA code**: it asks for a BIC everywhere and says nothing more.
+- **A fault at a time**: one round trip to the user for each.
+
+## Consequences
+
+- `AdCodicem.Pdf` gains the drawing that knows its page and `IPdfCanvas.Fonts`; the rest is the new package's.
+- A mark that has a drawing for each page writes it on each page: a Code 128 is a few hundred bytes a page, measured when it is written.
+- A new version of the Swiss guidelines is a change of the library, which its release notes say.
+- M10 needs [#42](https://github.com/AdCodicem/AdCodicem.Pdf/issues/42) first: an API baseline for each package.

@@ -24,7 +24,7 @@ ordinary composition of the two paths.
 | `AdCodicem.Pdf` | The implementation: reader, writer, revisions, pages, fonts, logical structure, security (password handler, AES-GCM), CCITT decoding, OCR text layer, redaction, validation rules and the structural profile's, repair, the services and their registration | `AdCodicem.Pdf.Abstractions`, exactly its own version; `AdCodicem.ValueObjects.Abstractions` | M01 onwards |
 | `AdCodicem.Pdf.Tool` | The command-line tool: a `dotnet tool` and a Native AOT binary | `AdCodicem.Pdf` and the satellites it drives | from M06 |
 | `AdCodicem.Pdf.Fonts` | The OFL set — Liberation Sans, Serif and Mono, four styles each —, the release's files compressed with Brotli, and `AddLiberationFonts()`, referenced by `AdCodicem.Pdf.Html`; the core carries Liberation Sans regular itself, so that it can stamp a PDF/A document alone ([ADR 73](adr/0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md)) | `AdCodicem.Pdf.Abstractions` | M08 |
-| `AdCodicem.Pdf.Barcodes` | QR, Data Matrix, Code 128, GS1-128, PDF417, EAN and UPC as vectors; EPC and Swiss QR-bill payloads | `AdCodicem.Pdf` | M10 |
+| `AdCodicem.Pdf.Barcodes` | QR, Data Matrix, Code 128, PDF417, EAN and UPC as vectors, GS1 data, the SEPA transfer and the Swiss QR-bill ([ADR 75](adr/0075-the-barcode-and-payment-code-api-of-m10.md)) | `AdCodicem.Pdf.Abstractions` | M10 |
 | `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF | AngleSharp, HarfBuzzSharp, SkiaSharp | M12 |
 | `AdCodicem.Pdf.AspNetCore` | DI registration, `IResult`, MVC integration | `AdCodicem.Pdf.Html` | M12 |
 | `AdCodicem.Pdf.FacturX` | Factur-X and ZUGFeRD: embedding, extraction, validation, the invoice model | `AdCodicem.Pdf`, `AdCodicem.Pdf.Html` for renditions | M14 |
