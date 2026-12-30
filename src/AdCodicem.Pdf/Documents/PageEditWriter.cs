@@ -259,6 +259,12 @@ internal sealed class PageEditWriter : IDisposable
 
             Close(content.Balance);
             Report((PdfPageIndex)index, content, isPlacedUnder);
+
+            // Where this save moves it, away from where its boxes put it: what an earlier change left was said by the save that wrote it.
+            if (content.Balance.HoldsBox && edit.Transform.Matrix != PageMatrix.Identity && transform.Matrix != PageMatrix.Identity)
+            {
+                Add(PdfOperationCode.AnnotationNotTransformed, (PdfPageIndex)index, $"The content of page {index} gives the bounding box of an artifact, or of other marked content, which keeps the coordinates it had: a page's content is not written again.");
+            }
         }
 
         if (!isPlacedUnder)

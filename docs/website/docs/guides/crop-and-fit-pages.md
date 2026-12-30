@@ -92,7 +92,8 @@ To lay several pages on a sheet, see [Lay pages on sheets](page-geometry.md).
 A few things keep the coordinates or the size they had, and each is an entry of the save's report,
 `geometry.annotation-not-transformed`: the scale of a measuring annotation or of a page's viewports, a page's
 geographic registration, the views of a 3D
-annotation, and the text of a form field the document asks viewers to draw again.
+annotation, the text of a form field the document asks viewers to draw again, and the bounding boxes that a page's own content gives its
+artifacts, such as a header or a footer. Nothing is drawn in the wrong place for the last: only software that reads those boxes is misled.
 
 ```csharp
 PdfSaveResult result = document.Save("normalized.pdf");

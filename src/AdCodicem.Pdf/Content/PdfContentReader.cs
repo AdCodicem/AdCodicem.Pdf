@@ -109,6 +109,9 @@ internal ref struct PdfContentReader
     /// </summary>
     public bool EndsInToken { get; private set; }
 
+    /// <summary>Gets whether the content read ended after operands no operator follows.</summary>
+    public bool EndsInOperands { get; private set; }
+
     /// <summary>Reads the next operator with its operands.</summary>
     /// <returns>False at the end of the content.</returns>
     public bool Read()
@@ -124,6 +127,7 @@ internal ref struct PdfContentReader
                 case PdfTokenKind.EndOfInput:
                     if (_count > 0)
                     {
+                        EndsInOperands = true;
                         Report(Reports.Truncated, PdfDiagnosticCode.SyntaxTruncatedObject, "The content ends after operands no operator follows", _operands![0].Start);
                     }
 

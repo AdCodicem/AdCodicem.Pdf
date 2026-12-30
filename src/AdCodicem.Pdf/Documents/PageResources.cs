@@ -305,12 +305,13 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
     }
 
     /// <summary>
-    /// Counts the values <paramref name="value"/> holds, those of the containers written in it included, and about how many bytes
-    /// they take, until past <paramref name="most"/> values.
+    /// Counts the values <paramref name="value"/> holds, those of the containers written in it included, those containers, and about how many
+    /// bytes they take, until past <paramref name="most"/> values.
     /// </summary>
-    private static (long Count, long Size) Measure(PdfObject value, long most)
+    internal static (long Count, long Containers, long Size) Measure(PdfObject value, long most)
     {
         var count = 0L;
+        var containers = 0L;
         var size = SizeOf(value);
         var open = new Stack<PdfObject>();
         open.Push(value);
@@ -348,7 +349,7 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
             }
         }
 
-        return (count, size);
+        return (count, containers, size);
 
         void Hold(PdfObject held)
         {
@@ -356,6 +357,7 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
 
             if (held is PdfDictionary or PdfArray)
             {
+                containers++;
                 open.Push(held);
             }
         }

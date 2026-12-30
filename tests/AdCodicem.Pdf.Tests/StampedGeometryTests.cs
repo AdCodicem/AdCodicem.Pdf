@@ -92,6 +92,78 @@ public sealed class StampedGeometryTests
         document.Save(output).Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.ContentBalanced);
     }
 
+    [Theory]
+    [InlineData("/Artifact << /Type /Pagination /BBox [1 2 3 4] >> BDC EMC", true)]
+    [InlineData("/Artifact << /Type /Pagination /BBox [1 2 3 4] >> BDC EMC (cut", true)]
+    [InlineData("/Artifact << /Type /Pagination >> BDC EMC", false)]
+    public void The_box_moved_content_gives_an_artifact_is_reported(string content, bool isReported)
+    {
+        using var document = Open("/Contents 4 0 R", content);
+        document.Pages.FitTo(Target);
+
+        BoxesOf(document).Should().HaveCount(isReported ? 1 : 0).And.OnlyContain(entry => entry.PageIndex == (PdfPageIndex)0);
+    }
+
+    [Fact]
+    public void The_box_of_an_artifact_is_reported_for_the_change_that_moves_its_page_alone()
+    {
+        const string Boxed = "/Artifact << /BBox [1 2 3 4] >> BDC EMC";
+        using var stamped = Open("/Contents 4 0 R", Boxed);
+        Stamper.Stamp(stamped, Over);
+        BoxesOf(stamped).Should().BeEmpty("the page stays where it was");
+
+        using var larger = Open("/Contents 4 0 R", Boxed);
+        larger.Pages.FitTo(new PdfPageSize(100, 300), fit => fit.OnlyShrink().AlignBottom());
+        BoxesOf(larger).Should().BeEmpty("the page has room above it, and stays where it was");
+
+        using var moved = Open("/Contents 4 0 R", Boxed);
+        moved.Pages.FitTo(Target);
+        using var saved = Reopened(moved);
+        Stamper.Stamp(saved, Over);
+        BoxesOf(saved).Should().BeEmpty("the save that moved it said so");
+        saved.Pages.FitTo(new PdfPageSize(50, 100));
+        BoxesOf(saved).Should().ContainSingle("it moves again");
+        saved.Pages.FitTo(new PdfPageSize(100, 200));
+        BoxesOf(saved).Should().BeEmpty("it is back where its content puts it");
+    }
+
+    [Theory]
+    [InlineData(PageContentScan.MostOpen + 1, 1 << 30)]
+    [InlineData(100, 1_000)]
+    public void The_box_of_an_artifact_is_reported_where_what_the_content_leaves_open_is_past_a_bound(int open, int limit)
+    {
+        using var document = Open("/Contents 4 0 R", $"/Artifact << /BBox [1 2 3 4] >> BDC EMC {string.Concat(Enumerable.Repeat("q ", open))}", limit: limit);
+        document.Pages.FitTo(Target);
+
+        BoxesOf(document).Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("/Artifact << /BBox [1 2 3 4] >> BDC EMC", "q Q", "q Q", 3)]
+    [InlineData("q Q", "/Artifact << /BBox [1 2 3 4] >> BDC EMC", "q Q", 3)]
+    [InlineData("q Q", "q Q", "/Artifact << /BBox [1 2 3 4] >> BDC EMC", 1)]
+    [InlineData("/Artifact << /BBox [1 2", "3 4] >> BDC EMC", "q Q", 3, "the list is cut between the two")]
+    [InlineData("/Artifact << /BBox [1 2 3 4] >>", "BDC EMC", "q Q", 3, "the operator comes in the next")]
+    [InlineData("q Q", "q Q", "q Q", 0)]
+    public void The_box_of_an_artifact_is_reported_for_each_page_whichever_of_its_streams_gives_it(string shared, string own, string last, int pages, string because = "")
+    {
+        // The first two pages name the stream they share beside one of their own; the third, the first page's two before another.
+        using var document = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 100 200] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Contents [6 0 R 7 0 R] >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R /Contents [6 0 R 8 0 R] >>")
+            .WithObject(5, "<< /Type /Page /Parent 2 0 R /Contents [6 0 R 7 0 R 9 0 R] >>")
+            .Stream(6, "", shared)
+            .Stream(7, "", own)
+            .Stream(8, "", own)
+            .Stream(9, "", last)
+            .BuildClassic(1));
+        document.Pages.FitTo(Target);
+
+        BoxesOf(document).Select(entry => entry.PageIndex!.Value.Value).Should().Equal(Enumerable.Range(3 - pages, pages), because);
+    }
+
     [Fact]
     public void A_copy_of_the_pages_that_would_lack_their_geometry_is_refused()
     {
@@ -121,12 +193,19 @@ public sealed class StampedGeometryTests
         PageTransform.None.Then(doubled, new PdfRectangle(0, 0, 20, 20)).Then(doubled).Should().Be(new PageTransform(new PageMatrix(4, 0, 0, 4, 0, 0), new PdfRectangle(0, 0, 20, 20)));
     }
 
-    private static PdfDocument Open(string entries, string content, string box = "[0 0 100 200]") => new PdfReader().Open(new TestPdfBuilder()
+    private static PdfDocument Open(string entries, string content, string box = "[0 0 100 200]", int limit = 1 << 30) => new PdfReader(
+        new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = limit } }).Open(new TestPdfBuilder()
         .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
         .WithObject(2, $"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox {box} >>")
         .WithObject(3, $"<< /Type /Page /Parent 2 0 R {entries} >>")
         .Stream(4, "", content)
         .BuildClassic(1));
+
+    private static IEnumerable<PdfOperationEntry> BoxesOf(PdfDocument document)
+    {
+        using var output = new MemoryStream();
+        return document.Save(output).Report.Entries.Where(entry => entry.Code == PdfOperationCode.AnnotationNotTransformed);
+    }
 
     private static byte[] Bytes(PdfDocument document, PdfSaveMode mode = PdfSaveMode.FullRewrite)
     {

@@ -59,6 +59,22 @@ public class CorpusNormalizeTests
         Read(document).Should().Contain(place => place.What == what);
     }
 
+    /// <summary>PDFMaker and InDesign give the box of an artifact, a header or a rule, in the content itself.</summary>
+    [Theory]
+    [InlineData("vendor/opf-format-corpus/pdfmaker7-powerpoint-va-cancer-database-course.pdf", 53)]
+    [InlineData("vendor/us-federal/indesign-irs-pub1-arabic.pdf", 1)]
+    [InlineData("vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf", 0)]
+    public void The_pages_whose_content_gives_a_box_that_stays_are_reported(string file, int pages)
+    {
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(Corpus.Get(file))).Open(Corpus.PathOf(file));
+        document.Pages.FitTo(PdfPageSize.A5);
+        using var output = new MemoryStream();
+
+        var report = document.Save(output, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }).Report;
+
+        report.Entries.Where(entry => entry.Code == PdfOperationCode.AnnotationNotTransformed).Select(entry => entry.PageIndex).Distinct().Should().HaveCount(pages);
+    }
+
     /// <summary>The documents with a page shown turned: MuPDF draws them the same once written upright (<c>MuPdfRenderRefereeTests</c>).</summary>
     public static TheoryData<string> Turned =>
     [
