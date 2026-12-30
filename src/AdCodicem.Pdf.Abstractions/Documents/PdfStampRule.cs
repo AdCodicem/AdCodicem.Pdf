@@ -35,7 +35,7 @@ public sealed record PdfStampRule : PdfStampElement
         get;
         init
         {
-            ArgumentNullException.ThrowIfNull(value);
+            ArgumentNullException.ThrowIfNull(value, nameof(Color));
             field = value;
         }
     }

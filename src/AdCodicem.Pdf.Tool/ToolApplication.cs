@@ -91,11 +91,7 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
         }
         catch (PdfSignatureInvalidationException exception)
         {
-            // What the message says of the library's policy, the line after it says of the tool's option.
-            var policy = exception.Message.LastIndexOf($" {nameof(PdfCertifiedPartPolicy)}.", StringComparison.Ordinal);
-            console.Error.WriteLine($"adpdf: refused: {(policy < 0 ? exception.Message : exception.Message[..policy]).Printable()}");
-            console.Error.WriteLine("Pass --allow-invalidating-signatures to write it anyway.");
-            return ToolExitCode.Refused;
+            return Refused(SignatureRefusals.Of(exception), console);
         }
         catch (PdfConformanceException exception)
         {
@@ -105,8 +101,7 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
         }
         catch (ToolRefusedException exception)
         {
-            console.Error.WriteLine($"adpdf: refused: {exception.Message.Printable()}");
-            return ToolExitCode.Refused;
+            return Refused(exception, console);
         }
         catch (ToolOutputException exception)
         {
@@ -136,6 +131,18 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
                 // Only a run that failed has text left here: its own exit code says so already.
             }
         }
+    }
+
+    private static ToolExitCode Refused(ToolRefusedException exception, ToolConsole console)
+    {
+        console.Error.WriteLine($"adpdf: refused: {exception.Message.Printable()}");
+
+        if (exception.Remedy is { } remedy)
+        {
+            console.Error.WriteLine(remedy);
+        }
+
+        return ToolExitCode.Refused;
     }
 
     /// <summary>

@@ -89,7 +89,9 @@ public sealed class StampedGeometryTests
         document.Pages.FitTo(Target);
 
         using var output = new MemoryStream();
-        document.Save(output).Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.ContentBalanced);
+        var entry = document.Save(output).Report.Entries.Should().ContainSingle().Which;
+        entry.Code.Should().Be(PdfOperationCode.ContentBalanced);
+        entry.Message.Should().StartWith("The content of the page at index 0 restores 0 graphics states");
     }
 
     [Theory]

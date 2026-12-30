@@ -203,10 +203,10 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
             return;
         }
 
-        if (_claims.PdfAPart == 1 && VersionNeed.Of(source).Under(needsPdf15: false) is { Version: > 14 and var version, Cause: var cause })
+        if (_claims.PdfAPart == 1 && VersionNeed.Of(source).Under(needsPdf15: false) is { Version: > 14 and var version })
         {
             BreakPdfA(
-                string.Create(CultureInfo.InvariantCulture, $"an image of the stamp needs PDF {PdfVersionRequirements.Format(version)}, {cause}, and PDF/A-1 is PDF 1.4"),
+                string.Create(CultureInfo.InvariantCulture, $"an image of the stamp needs PDF {PdfVersionRequirements.Format(version)}, and PDF/A-1 is PDF 1.4"),
                 "6.1.2", "", "", "draw it from a file of 8 bits a component, without JPEG 2000");
         }
 

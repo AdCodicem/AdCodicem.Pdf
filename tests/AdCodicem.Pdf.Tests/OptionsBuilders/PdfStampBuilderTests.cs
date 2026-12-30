@@ -113,7 +113,7 @@ public sealed class PdfStampBuilderTests() : OptionsBuilderTests<PdfStamp, PdfSt
         FluentActions.Invoking(() => PdfStamp.CreateBuilder().Line("{nobody}")).Should().Throw<ValueObjectException>();
         FluentActions.Invoking(() => new PdfStampRule(0)).Should().Throw<ArgumentOutOfRangeException>();
         FluentActions.Invoking(() => new PdfStampRule(double.NaN)).Should().Throw<ArgumentOutOfRangeException>();
-        FluentActions.Invoking(() => new PdfStampRule { Color = null! }).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => new PdfStampRule { Color = null! }).Should().Throw<ArgumentNullException>().WithParameterName("Color");
         FluentActions.Invoking(() => PdfStamp.CreateBuilder().Rule(1, null!)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => new PdfStampDrawing(0, 1, Draw)).Should().Throw<ArgumentOutOfRangeException>();
         FluentActions.Invoking(() => new PdfStampDrawing(1, -1, Draw)).Should().Throw<ArgumentOutOfRangeException>();

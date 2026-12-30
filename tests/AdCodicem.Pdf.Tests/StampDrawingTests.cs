@@ -200,7 +200,8 @@ public sealed class StampDrawingTests
         var (saved, result) = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite);
         saved.Dispose();
 
-        result.Report.Entries.Should().HaveCount(entries).And.OnlyContain(entry => entry.Code == PdfOperationCode.StampDrawingNotTagged && entry.PageIndex == (PdfPageIndex)1);
+        result.Report.Entries.Should().HaveCount(entries).And.OnlyContain(entry => entry.Code == PdfOperationCode.StampDrawingNotTagged && entry.PageIndex == (PdfPageIndex)1
+            && entry.Message.StartsWith("What was drawn on the page at index 1 of this tagged document is an artifact", StringComparison.Ordinal));
     }
 
     [Fact]

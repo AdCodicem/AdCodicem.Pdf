@@ -90,6 +90,7 @@ public sealed class StampContentTests
                 (PdfOperationCode.StampFieldEmpty, null),
                 (PdfOperationCode.StampFieldEmpty, (PdfPageIndex)0),
                 (PdfOperationCode.StampFieldEmpty, (PdfPageIndex)1));
+            result.Report.Entries[2].Message.Should().Be("The page at index 1 has an empty label: its mark says nothing for {label}.");
         }
     }
 

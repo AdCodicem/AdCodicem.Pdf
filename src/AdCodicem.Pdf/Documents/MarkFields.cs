@@ -63,7 +63,7 @@ internal sealed class MarkFields(PdfDocument document, List<PdfOperationEntry> e
                 {
                     _entries.Add(new PdfOperationEntry(
                         PdfOperationCode.StampFieldEmpty,
-                        string.Create(CultureInfo.InvariantCulture, $"Page {index} has an empty label: its mark says nothing for {{label}}."),
+                        string.Create(CultureInfo.InvariantCulture, $"The page at index {index} has an empty label: its mark says nothing for {{label}}."),
                         index));
                 }
 

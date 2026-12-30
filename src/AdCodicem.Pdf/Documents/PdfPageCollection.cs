@@ -285,7 +285,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
                 if (!owners.TryAdd(pages[at], i))
                 {
                     throw new ArgumentException(
-                        $"Pieces {pieces[owners[pages[at]]].Number} and {pieces[i].Number} share page {PageOf(pages[at])}: a page is of one piece.", nameof(pieces));
+                        $"Pieces {pieces[owners[pages[at]]].Number} and {pieces[i].Number} share the page at index {PageOf(pages[at])}: a page is of one piece.", nameof(pieces));
                 }
 
                 if (at == 0 || exhibit.Extent == PdfExhibitExtent.EveryPage || exhibit.PageNumbers is not null)
@@ -461,7 +461,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             {
                 throw new InvalidOperationException(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Page {index} is no page object of its own, and cannot be marked: repair the document's page tree first."));
+                    $"The page at index {index} is no page object of its own, and cannot be marked: repair the document's page tree first."));
             }
 
             numbers.Add(id.Number);
@@ -486,7 +486,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         return new PageEdit.Carried(
             [new PdfOperationEntry(
                 PdfOperationCode.BatesWidened,
-                string.Create(CultureInfo.InvariantCulture, $"From page {page} on, the Bates numbers have more than {numbering.Digits} digits: {range.TextOf(PdfBatesNumber.Create(first.Value + at))} is the first."),
+                string.Create(CultureInfo.InvariantCulture, $"From the page at index {page} on, the Bates numbers have more than {CountText.Of(numbering.Digits, "digit", "digits")}: {range.TextOf(PdfBatesNumber.Create(first.Value + at))} is the first."),
                 page)],
             null,
             [],
@@ -523,7 +523,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
                 if (!replaces)
                 {
                     throw new InvalidOperationException(
-                        $"Page {index} has a mark known as \"{known.Value}\" already, which the options do not let another take the place of: remove it, name the other (KnownAs), or replace it (ReplaceMarks).");
+                        $"The page at index {index} has a mark known as \"{known.Value}\" already, which the options do not let another take the place of: remove it, name the other (KnownAs), or replace it (ReplaceMarks).");
                 }
 
                 file.AddLayers(mark, layers);
