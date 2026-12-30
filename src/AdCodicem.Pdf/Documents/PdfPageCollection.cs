@@ -212,7 +212,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         var layers = InFile(pages, numbering.Id, replaces);
         _document.ThrowIfMarkedAs(numbering.Id, numbers.Pages);
         var judge = _document.Claims.JudgeOf(conformance);
-        judge?.Judge(numbering);
+        judge.Judge(numbering);
         var (labeled, isReplaced) = numbering.PageLabels == PdfBatesPageLabels.Mirror ? LabelsNumbered(numbers) : (null, false);
         var labels = LabelWrite(labeled);
         var widened = isWidened ? Widened(numbering, first, range, pages) : null;
@@ -222,10 +222,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         Write(labels);
 
         // After the labels, whose catalog the claim may have to be taken out of.
-        if (judge is not null)
-        {
-            _document.Claims.Settle(judge, draws: false);
-        }
+        _document.Claims.Settle(judge, draws: false);
 
         if (labeled is not null)
         {
@@ -303,14 +300,11 @@ public sealed class PdfPageCollection : IPdfPageCollection
         _document.ThrowIfMarkedAs(exhibit.Id, named);
         var layers = InFile(Array.ConvertAll(named, page => new ListedPage(page, indexes[page])), exhibit.Id, options.ReplacesMarks);
         var judge = _document.Claims.JudgeOf(options.Conformance);
-        judge?.Judge(exhibit);
+        judge.Judge(exhibit);
 
         WithoutLayers(layers, starts[0], Edit);
 
-        if (judge is not null)
-        {
-            _document.Claims.Settle(judge, draws: false);
-        }
+        _document.Claims.Settle(judge, draws: false);
 
         Settle();
         return Located(pieces, owners, separators);
@@ -416,7 +410,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             }
         }
 
-        return [.. pieces.Select((piece, i) => new PdfStampedPiece(piece, [.. pages[i]], before[i]))];
+        return [.. pieces.Select((piece, i) => new PdfStampedPiece(piece, pages[i], before[i]))];
     }
 
     /// <summary>Gives the separator before page <paramref name="index"/>: what a reader sees of that page, blank, upright, in its unit.</summary>

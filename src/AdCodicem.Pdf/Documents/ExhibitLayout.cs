@@ -36,8 +36,8 @@ internal sealed class ExhibitLayout : IMarkLayout
     {
         (_exhibit, _pieces, _fonts, _forms) = (exhibit, pieces, fonts, forms);
         PdfStampLine[] number = exhibit.PageNumbers is { } text ? [new PdfStampLine(text)] : [];
-        _whole = new StampLayout(LookOf([.. exhibit.Lines, .. number], exhibit.Frame, exhibit.Place), [], fonts, forms, judge: null);
-        _number = number.Length > 0 ? new StampLayout(LookOf(number, PdfStampFrame.None, exhibit.Place), [], fonts, forms, judge: null) : null;
+        _whole = new StampLayout(LookOf([.. exhibit.Lines, .. number], exhibit.Frame, exhibit.Place), [], fonts, forms, ClaimJudge.None);
+        _number = number.Length > 0 ? new StampLayout(LookOf(number, PdfStampFrame.None, exhibit.Place), [], fonts, forms, ClaimJudge.None) : null;
     }
 
     /// <inheritdoc/>
@@ -47,7 +47,7 @@ internal sealed class ExhibitLayout : IMarkLayout
         var place = _pieces.PlaceOf(page.Id!.Value.Number);
         var layout = place switch
         {
-            PiecePlace.Separator => LaySeparator(page, place.Piece),
+            PiecePlace.Separator separator => LaySeparator(page, separator.Piece),
             PiecePlace.Page own => own.Place == 1 || _exhibit.Extent == PdfExhibitExtent.EveryPage ? _whole : _number!,
         };
         layout.Draw(page, fields, place, content);
@@ -72,7 +72,7 @@ internal sealed class ExhibitLayout : IMarkLayout
             }
         }
 
-        return new StampLayout(LookOf([.. lines], PdfStampFrame.None, PdfMarkPlace.Center), [], _fonts, _forms, judge: null);
+        return new StampLayout(LookOf([.. lines], PdfStampFrame.None, PdfMarkPlace.Center), [], _fonts, _forms, ClaimJudge.None);
     }
 
     /// <summary>Breaks <paramref name="title"/> at its spaces into lines no wider than <paramref name="room"/>, a word wider than it alone on its own.</summary>

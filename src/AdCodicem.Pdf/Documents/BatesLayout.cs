@@ -24,7 +24,7 @@ internal sealed class BatesLayout(PdfBatesNumbering numbering, PageNumbers numbe
         var height = _numbering.Style.Size * PdfTextBlockOptions.Default.LineSpacing;
         _forms.Begin(content, _artifact, _numbering.Opacity);
         StampLayout.MatrixOn(page, _numbering.Place, PdfMarkAngle.None, _fonts.WidthOf(text, _numbering.Style), height).ApplyTo(content);
-        new MarkCanvas(_fonts, content, inherits: false).DrawCentered(text, 0, -height / 2, height, _numbering.Style);
+        new MarkCanvas(_fonts, content, inherits: false, ClaimJudge.None).DrawCentered(text, 0, -height / 2, height, _numbering.Style);
         _ = content.Restore().EndMarkedContent();
         _ = content.Finish();
     }

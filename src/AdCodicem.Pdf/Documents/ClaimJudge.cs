@@ -22,6 +22,7 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
     private static readonly PdfName ColorSpace = PdfName.Get("ColorSpace");
 
     private readonly ConformanceClaims _claims = claimed.Claims;
+    private readonly bool _isClaiming = claimed.Any;
     private readonly int _intent = claimed.IntentComponents;
     private readonly bool _statesLanguage = claimed.StatesLanguage;
 
@@ -29,6 +30,9 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
     private const string Drawing = "the drawing";
 
     private PdfConformanceException? _refused;
+
+    /// <summary>Gets what judges the marks of a document that claims nothing: every mark holds, and nothing is said of any, so that all such documents share it.</summary>
+    public static ClaimJudge None { get; } = new(DocumentClaims.Found.None, PdfConformancePolicy.RefuseConformanceLoss);
 
     /// <summary>Gets why the PDF/A claim no longer holds; null while it does.</summary>
     public string? BrokenPdfA { get; private set; }
@@ -69,6 +73,11 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
     /// <summary>Judges what a mark says of itself: all but the files a stamp draws, and what its drawings draw.</summary>
     public void Judge(PdfMark mark)
     {
+        if (!_isClaiming)
+        {
+            return;
+        }
+
         if (mark.Opacity != PdfOpacity.Opaque)
         {
             Transparency("the mark's opacity");
@@ -133,6 +142,12 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
     /// <summary>Judges a text in <paramref name="style"/>, whose font a run of glyphs, as <paramref name="isShaped"/> says it is, leaves aside.</summary>
     public void Text(PdfTextStyle style, string what = Drawing, bool isShaped = false)
     {
+        // What is said of a text is written only where a claim may break by it: a page has many.
+        if (!_isClaiming)
+        {
+            return;
+        }
+
         if (!isShaped && style.Font is PdfStandardTextFont font)
         {
             var asked = $"{what} is in {font.Font}, a standard font no file embeds, and every font is to be embedded";
@@ -161,9 +176,16 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
         Color(components, name, what);
     }
 
-    /// <summary>Judges a page of another document, held to what its own document claims.</summary>
-    public void Page(DocumentClaims.Found source)
+    /// <summary>Judges a page of <paramref name="drawn"/>, another document, held to what that one claims, which is read only where it counts.</summary>
+    public void Page(PdfDocument drawn)
     {
+        if (!_isClaiming)
+        {
+            return;
+        }
+
+        var source = drawn.Claims.Read();
+
         if (_claims.PdfAPart > 0)
         {
             var other = source.Claims;
@@ -245,6 +267,12 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
     void IContentJudge.InlineImage(PdfDictionary parameters)
     {
         const string What = "an image the drawing holds";
+
+        if (_claims.PdfAPart == 0)
+        {
+            return;
+        }
+
         Space(parameters.Get(ColorSpace) ?? parameters.Get(PdfName.Get("CS")), What);
 
         if ((parameters.Get(PdfName.Get("Interpolate")) ?? parameters.Get(PdfName.Get("I"))) is PdfBoolean { Value: true })
@@ -293,7 +321,7 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
 
     private void Color(int components, string name, string what)
     {
-        if (_intent == 0 || (components > 1 && components != _intent))
+        if (_claims.PdfAPart > 0 && (_intent == 0 || (components > 1 && components != _intent)))
         {
             BreakPdfA(
                 $"{what} is in the device's {name}, and the document {Intent()}",
@@ -307,7 +335,7 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
         {
             BreakPdfA($"{what} is transparency, which PDF/A-1 forbids", "6.4", "", "", "draw it opaque, under the page or in a lighter color");
         }
-        else if (_intent == 0)
+        else if (_claims.PdfAPart > 0 && _intent == 0)
         {
             BreakPdfA(
                 $"{what} is transparency, and the document has no output intent to blend its colors by",

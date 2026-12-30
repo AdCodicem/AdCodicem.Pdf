@@ -495,7 +495,7 @@ public sealed class StampPageTests
         var stream = new MemoryStream(ImageFiles.Jpeg(10, 10, 1));
 
         FluentActions.Invoking(() => Stamper.Stamp(document, PdfStamp.CreateBuilder().Page(encrypted).Build())).Should().Throw<PdfEncryptedException>();
-        FluentActions.Invoking(() => PageOverlay.BringImage(encrypted, PdfImageSource.FromStream(() => stream), sized: false, opened, judge: null)).Should().Throw<PdfEncryptedException>();
+        FluentActions.Invoking(() => PageOverlay.BringImage(encrypted, PdfImageSource.FromStream(() => stream), sized: false, opened, ClaimJudge.None)).Should().Throw<PdfEncryptedException>();
 
         (document.Changes is null || document.Changes.IsEmpty).Should().BeTrue();
         opened.Should().BeEmpty();

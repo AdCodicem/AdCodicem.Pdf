@@ -30,8 +30,8 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
     /// <summary>Gives a mark's layout, what it shows alike on every page written the first time.</summary>
     /// <param name="placed">The mark, with what its call brought.</param>
     /// <param name="fonts">The fonts it is drawn with.</param>
-    /// <param name="judge">What judges what its drawings draw by what the document claims; null where it claims nothing.</param>
-    public IMarkLayout LayoutOf(PageEdit.PlacedMark placed, MarkFonts fonts, ClaimJudge? judge)
+    /// <param name="judge">What judges what its drawings draw by what the document claims.</param>
+    public IMarkLayout LayoutOf(PageEdit.PlacedMark placed, MarkFonts fonts, ClaimJudge judge)
     {
         if (!_layouts.TryGetValue(fonts, out var layouts))
         {
@@ -75,7 +75,7 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
     }
 
     /// <summary>Gives what <paramref name="drawing"/> draws, as a form, which <paramref name="judge"/> judges as it is drawn.</summary>
-    public PdfFormReference FormOf(PdfStampDrawing drawing, MarkFonts fonts, ClaimJudge? judge)
+    public PdfFormReference FormOf(PdfStampDrawing drawing, MarkFonts fonts, ClaimJudge judge)
     {
         var form = new PdfFormWriter(new PdfRectangle(0, 0, drawing.Width, drawing.Height)) { Judge = judge };
         var canvas = new MarkCanvas(fonts, form.Content, inherits: true, judge);
@@ -86,7 +86,7 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
 
             // A failure the caller caught left a text half drawn.
             fonts.ThrowIfOver();
-            judge?.ThrowIfRefused();
+            judge.ThrowIfRefused();
         }
         finally
         {
