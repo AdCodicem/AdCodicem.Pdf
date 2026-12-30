@@ -19,6 +19,7 @@ description: What adpdf, the command-line tool, does with a PDF today, a guide f
 | [Merge files](command-line/merge-files.md) | `merge` |
 | [Put the two sides of a scan together](command-line/collate-a-scan.md) | `collate` |
 | [Make a PDF of images](command-line/make-a-pdf-of-images.md) | `images` |
+| [Draw a QR-bill](command-line/draw-a-qr-bill.md) | `qrbill` |
 | [Split a file](command-line/split-a-file.md) | `split` |
 | [Unpack a portfolio](command-line/unpack-a-portfolio.md) | `unpack` |
 | [Edit bookmarks](command-line/edit-bookmarks.md) | `outline` |

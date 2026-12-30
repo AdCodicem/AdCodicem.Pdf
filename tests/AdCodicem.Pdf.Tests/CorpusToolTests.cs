@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AdCodicem.Pdf.Barcodes;
 using AdCodicem.Pdf.Cli;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -25,6 +26,8 @@ public class CorpusToolTests
     internal static readonly Lazy<JsonSchema> BatesSchema = new(() => LoadSchema("adpdf-bates-1.json"));
     private static readonly Lazy<JsonSchema> FontsSchema = new(() => LoadSchema("adpdf-fonts-1.json"));
     private static readonly Lazy<JsonSchema> ImagesSchema = new(() => LoadSchema("adpdf-images-1.json"));
+    internal static readonly Lazy<JsonSchema> QrBillSchema = new(() => LoadSchema("adpdf-qrbill-1.json"));
+    internal static readonly Lazy<JsonSchema> QrBillFileSchema = new(() => LoadSchema("adpdf-qrbill-bill-1.json"));
     private static readonly Lazy<JsonSchema> OutlineSchema = new(() => LoadSchema("adpdf-outline-1.json"));
     private static readonly Lazy<JsonSchema> SplitSchema = new(() => LoadSchema("adpdf-split-1.json"));
     private static readonly Lazy<JsonSchema> UnpackSchema = new(() => LoadSchema("adpdf-unpack-1.json"));
@@ -542,6 +545,31 @@ public class CorpusToolTests
     }
 
     [Fact]
+    public void Barcode_and_qrbill_match_the_api()
+    {
+        // The slip added to every invoice of the corpus to pay, in both save modes; compare-tool.sh holds the AOT binary to the dotnet tool.
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "out.pdf");
+        var path = ToolRun.WriteFile(directory, [.. ToolQrBillTests.Bill], "bill.json");
+        var bill = QrBillFile.Read(path).Value.Should().BeOfType<SwissQrBill>().Which;
+
+        foreach (var file in InvoicesToPay.Files)
+        {
+            foreach (var mode in Enum.GetValues<PdfSaveMode>())
+            {
+                string[] options = mode == PdfSaveMode.Incremental ? ["--incremental"] : [];
+                var run = ToolRun.Of(["qrbill", path, "--language", "de", "--append-to", Corpus.PathOf(file), "-o", output, "--overwrite", "--json", .. options]);
+
+                run.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {run.Error}");
+                using var json = JsonDocument.Parse(run.Output);
+                Evaluate(QrBillSchema.Value, json, file);
+                var expected = ToolQrBillTests.Appended(file, bill, SwissQrLanguage.German, SwissQrBillLayout.Default, mode);
+                File.ReadAllBytes(output).AsSpan().SequenceEqual(expected).Should().BeTrue(file);
+            }
+        }
+    }
+
+    [Fact]
     public void Images_matches_the_api()
     {
         // Every image file of the corpus the library makes a page of, whatever its format, in one document.
@@ -773,6 +801,8 @@ public class CorpusToolTests
     [InlineData("adpdf-normalize-1.json", NormalizeCommand.SchemaUri)]
     [InlineData("adpdf-stamp-1.json", StampCommand.SchemaUri)]
     [InlineData("adpdf-stamp-plan-1.json", StampPlan.SchemaUri)]
+    [InlineData("adpdf-qrbill-1.json", QrBillCommand.SchemaUri)]
+    [InlineData("adpdf-qrbill-bill-1.json", QrBillFile.SchemaUri)]
     [InlineData("adpdf-outline-1.json", OutlineCommand.SchemaUri)]
     [InlineData("adpdf-split-1.json", SplitCommand.SchemaUri)]
     [InlineData("adpdf-unpack-1.json", UnpackCommand.SchemaUri)]

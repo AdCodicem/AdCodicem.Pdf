@@ -21,6 +21,7 @@ public class ToolLimitTests
     [InlineData("pages remove")]
     [InlineData("pages select")]
     [InlineData("attachments add")]
+    [InlineData("qrbill")]
     public void A_guard_a_valid_file_reaches_while_a_verb_writes_ends_with_the_unreadable_code_and_the_option_that_lifts_it(string verb)
     {
         using var directory = new TempDirectory();
@@ -40,6 +41,7 @@ public class ToolLimitTests
     [InlineData("merge")]
     [InlineData("pages rotate --incremental")]
     [InlineData("attachments add")]
+    [InlineData("qrbill")]
     public void The_option_reads_the_file_without_the_reader_s_guards(string verb)
     {
         using var directory = new TempDirectory();
@@ -50,7 +52,7 @@ public class ToolLimitTests
 
         run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
         using var written = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Unbounded }).Open(output);
-        written.Pages.Count.Should().Be(Pages);
+        written.Pages.Count.Should().Be(verb == "qrbill" ? Pages + 1 : Pages);
     }
 
     [Theory]
@@ -66,6 +68,7 @@ public class ToolLimitTests
     [InlineData("stamp")]
     [InlineData("bates")]
     [InlineData("images")]
+    [InlineData("qrbill")]
     [InlineData("outline")]
     [InlineData("split")]
     [InlineData("unpack")]
@@ -180,6 +183,7 @@ public class ToolLimitTests
         {
             "merge" => ["merge", "-o", output, input],
             "attachments add" => ["attachments", input, "add", attached, "-o", output],
+            "qrbill" => ["qrbill", ToolRun.WriteFile(directory, [.. ToolQrBillTests.Bill], "attached.txt"), "--language", "de", "--append-to", input, "-o", output],
             // Select keeps every page, in reverse: one page kept alone would read one length.
             _ => [.. verb.Split(' ') is [var pages, var action, .. var rest] ? new[] { pages, input, "-o", output, action, action == "select" ? "z-1" : "1" }.Concat(rest) : []],
         };

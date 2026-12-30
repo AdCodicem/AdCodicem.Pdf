@@ -65,6 +65,7 @@ const sidebars = {
             'guides/command-line/merge-files',
             'guides/command-line/collate-a-scan',
             'guides/command-line/make-a-pdf-of-images',
+            'guides/command-line/draw-a-qr-bill',
             'guides/command-line/split-a-file',
             'guides/command-line/unpack-a-portfolio',
             'guides/command-line/edit-bookmarks',
