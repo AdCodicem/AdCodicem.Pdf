@@ -115,7 +115,7 @@ same split "$corpus/vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-
 # M09's verbs: marks of each kind, one from the options and several from a plan, boxes and a booklet.
 cat >"$work/marks.json" <<PLAN
 { "marks": [
-  { "kind": "stamp", "elements": [{ "kind": "text", "text": "COPY {label}" }, { "kind": "rule" }], "frame": {}, "place": "topRight" },
+  { "kind": "stamp", "elements": [{ "kind": "text", "text": "COPY {label}" }, { "kind": "rule" }, { "kind": "barcode", "barcode": "qr?data=COPY" }], "frame": {}, "place": "topRight" },
   { "kind": "headerFooter", "footer": { "center": "Page {page} / {pages}" } }
 ] }
 PLAN
@@ -125,6 +125,9 @@ done
 same stamp "${contract[0]}" -o @.pdf --overwrite --text "Page {page}" --position bottom-right --opacity 0.5 --angle 90 --incremental --json
 same stamp "${contract[0]}" -o @.pdf --overwrite --image "$corpus/vendor/pngsuite/ch1n3p04.png" --json
 same stamp "${contract[0]}" -o @.pdf --overwrite --pdf "${contract[3]}:1" --under --json
+same stamp "${contract[0]}" -o @.pdf --overwrite --barcode "code128?data=ABC-1" --json
+same barcode ean13 --data 4006381333931 -o @.pdf --overwrite --json
+same barcode datamatrix --data "(01)09506000134352(10)ABC" --gs1 --width 40 -o @.pdf --overwrite --json
 same normalize "${contract[0]}" -o @.pdf --overwrite --boxes "trim=10,10,500,700" --crop 10 --move-origin --fold-user-unit --json
 same impose "${contract[0]}" -o @.pdf --overwrite --booklet --borders --json
 # A set numbered: each binary in a folder of its own, so that both name the same files.
@@ -133,7 +136,7 @@ set_of=()
 for file in "${contract[@]}"; do set_of+=("$(cd "$(dirname "$file")" && pwd)/$(basename "$file")"); done
 aot_path="$(cd "$(dirname "$aot")" && pwd)/$(basename "$aot")"
 dll_path="$(cd "$(dirname "$dll")" && pwd)/$(basename "$dll")"
-numbering=(bates "${set_of[@]}" -o out --prefix ABC --digits 3 --start 999 --labels --map map.json --remove-broken-claims --json)
+numbering=(bates "${set_of[@]}" -o out --prefix ABC --digits 3 --start 999 --labels --barcode code128 --map map.json --remove-broken-claims --json)
 (cd "$work/aot-set" && "$aot_path" "${numbering[@]}" >run.json)
 (cd "$work/dll-set" && dotnet "$dll_path" "${numbering[@]}" >run.json)
 if ! diff -r "$work/dll-set" "$work/aot-set" >&2; then

@@ -69,7 +69,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 
 | Actor | What it does | With what rights |
 |---|---|---|
-| A person or a script that runs `adpdf` | Runs a verb over files it names — `info`, `validate`, `repair`, `pages`, `merge`, `collate`, `images`, `stamp`, `bates`, `normalize`, `impose`, `qrbill`, `outline`, `split`, `unpack`, `attachments`, `fonts` — and reads the exit code, the text or the JSON | Its own: the tool reads the files it is given, writes only the output it is told to — a file, or for `attachments extract` and `split` the files in a directory, or an archive of them —, but for the members `unpack` decodes to files of the temporary folder, removed as it ends, and opens no socket |
+| A person or a script that runs `adpdf` | Runs a verb over files it names — `info`, `validate`, `repair`, `pages`, `merge`, `collate`, `images`, `stamp`, `bates`, `normalize`, `impose`, `barcode`, `qrbill`, `outline`, `split`, `unpack`, `attachments`, `fonts` — and reads the exit code, the text or the JSON | Its own: the tool reads the files it is given, writes only the output it is told to — a file, or for `attachments extract` and `split` the files in a directory, or an archive of them —, but for the members `unpack` decodes to files of the temporary folder, removed as it ends, and opens no socket |
 | An application that references a package | Calls the public API: opens, validates and reads documents, in its own process | Its own: the library starts no process, opens no socket and reads no file it was not given |
 | The maintainer, [@AdCodicem](https://github.com/AdCodicem) | Reviews and merges pull requests, approves stable releases, owns the settings | Repository admin; the `nuget-stable` reviewer ([GOVERNANCE.md](GOVERNANCE.md)) |
 | A contributor | Opens issues, discussions and pull requests, signed off (DCO) | Read access; a fork's pull request runs CI with a read-only token and no secret |
@@ -104,7 +104,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 - **An outline's JSON and a map of Bates numbers'** (`PdfOutline` and `PdfBatesMap`, `ToJson`, `WriteJson` and `FromJson`), which follow
   published schemas: the text read may come from anywhere, and is checked as a document is, an outline's bounded as well.
 - **The `adpdf` command line** ([reference](https://adcodicem.github.io/AdCodicem.Pdf/reference/tool)): its
-  arguments and a plan of `merge` or `stamp` are the caller's, the files they name hostile like any document; it calls the public API above and nothing
+  arguments, a barcode specification among them, and a plan of `merge` or `stamp` are the caller's, the files they name hostile like any document; it calls the public API above and nothing
   else. Its outputs are the standard output — text, or JSON following a published schema —, the standard error, the
   exit code from one documented table, and, for `repair`, the file `-o` names, written beside it and moved into place.
 - **No network, no process, no file it was not given.** The core opens no connection and resolves no reference in a

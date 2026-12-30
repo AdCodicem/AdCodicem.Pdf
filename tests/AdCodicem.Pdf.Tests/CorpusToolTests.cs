@@ -23,6 +23,7 @@ public class CorpusToolTests
     private static readonly Lazy<JsonSchema> NormalizeSchema = new(() => LoadSchema("adpdf-normalize-1.json"));
     private static readonly Lazy<JsonSchema> ImposeSchema = new(() => LoadSchema("adpdf-impose-1.json"));
     internal static readonly Lazy<JsonSchema> StampSchema = new(() => LoadSchema("adpdf-stamp-1.json"));
+    internal static readonly Lazy<JsonSchema> BarcodeSchema = new(() => LoadSchema("adpdf-barcode-1.json"));
     internal static readonly Lazy<JsonSchema> BatesSchema = new(() => LoadSchema("adpdf-bates-1.json"));
     private static readonly Lazy<JsonSchema> FontsSchema = new(() => LoadSchema("adpdf-fonts-1.json"));
     private static readonly Lazy<JsonSchema> ImagesSchema = new(() => LoadSchema("adpdf-images-1.json"));
@@ -452,7 +453,7 @@ public class CorpusToolTests
         var logo = Corpus.PathOf("vendor/pngsuite/ch1n3p04.png");
         File.WriteAllText(plan, $$"""
             { "marks": [
-              { "kind": "stamp", "elements": [{ "kind": "text", "text": "Received {label}" }, { "kind": "image", "file": {{JsonSerializer.Serialize(logo)}} }], "place": "topRight", "frame": {} },
+              { "kind": "stamp", "elements": [{ "kind": "text", "text": "Received {label}" }, { "kind": "image", "file": {{JsonSerializer.Serialize(logo)}} }, { "kind": "barcode", "barcode": "qr?data=ABC-1&width=60" }], "place": "topRight", "frame": {} },
               { "kind": "exhibit", "french": { "firm": "Cabinet Martin" }, "separators": "{piece}", "place": "topLeft", "pieces": [{ "number": "2.1" }] },
               { "kind": "headerFooter", "footer": { "center": "Page {page} / {pages}" } }
             ] }
@@ -476,7 +477,7 @@ public class CorpusToolTests
 
         try
         {
-            stamper.Stamp(document, PdfStamp.CreateBuilder().Line("Received {label}").Image(PdfImageSource.FromFile(logo)).AtTopRight().Framed(PdfLineFrame.Default).Build());
+            stamper.Stamp(document, PdfStamp.CreateBuilder().Line("Received {label}").Image(PdfImageSource.FromFile(logo)).Barcode(QrCode.Create("ABC-1"), 60).AtTopRight().Framed(PdfLineFrame.Default).Build());
             stamper.Stamp(document, PdfExhibitStamp.French("Cabinet Martin").ToBuilder().InsertSeparators("{piece}").AtTopLeft().Build(), [new PdfPiece(PdfExhibitNumber.Create("2.1"))]);
             stamper.Stamp(document, PdfHeaderFooter.CreateBuilder().Footer(footer => footer.Center("Page {page} / {pages}")).Build());
             result = document.Save(written, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: token);
@@ -544,8 +545,36 @@ public class CorpusToolTests
         ToolRun.Compact(json.RootElement.GetProperty("documents")[1].GetProperty("report")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("entries")), file);
     }
 
+    [Theory]
+    [InlineData("code128", "ABC-000123")]
+    [InlineData("ean13", "4006381333931")]
+    [InlineData("ean8", "96385074")]
+    [InlineData("upca", "036000291452")]
+    [InlineData("upce", "04252614")]
+    [InlineData("pdf417", "Facture n° 42")]
+    [InlineData("qr", "https://example.com/?a=1&b=2")]
+    [InlineData("datamatrix", "ABC-000123")]
+    public void Barcode_matches_the_api(string symbology, string data)
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "code.pdf");
+        using var written = new MemoryStream();
+        using var document = new PdfGenerator().Begin(written);
+        var specification = BarcodeSpecification.Parse($"{symbology}?data={Uri.EscapeDataString(data)}");
+        document.AddPage(new PdfPageSize(specification.Width, specification.Height)).DrawBarcode(specification, 0, 0);
+        var report = document.Finish();
+
+        var run = ToolRun.Of("barcode", symbology, "--data", data, "-o", output, "--json");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        File.ReadAllBytes(output).AsSpan().SequenceEqual(written.ToArray()).Should().BeTrue("the tool writes what the generator writes");
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(BarcodeSchema.Value, json, symbology);
+        Reported(json, report);
+    }
+
     [Fact]
-    public void Barcode_and_qrbill_match_the_api()
+    public void Qrbill_matches_the_api()
     {
         // The slip added to every invoice of the corpus to pay, in both save modes; compare-tool.sh holds the AOT binary to the dotnet tool.
         using var directory = new TempDirectory();
@@ -794,6 +823,7 @@ public class CorpusToolTests
 
     [Theory]
     [InlineData("adpdf-attachments-1.json", AttachmentsCommand.SchemaUri)]
+    [InlineData("adpdf-barcode-1.json", BarcodeCommand.SchemaUri)]
     [InlineData("adpdf-collate-1.json", CollateCommand.SchemaUri)]
     [InlineData("adpdf-fonts-1.json", FontsCommand.SchemaUri)]
     [InlineData("adpdf-images-1.json", ImagesCommand.SchemaUri)]

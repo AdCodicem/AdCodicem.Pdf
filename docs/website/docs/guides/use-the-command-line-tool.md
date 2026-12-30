@@ -15,6 +15,7 @@ description: What adpdf, the command-line tool, does with a PDF today, a guide f
 | [Stamp pages](command-line/stamp-pages.md) | `stamp` |
 | [Stamp exhibits](command-line/stamp-exhibits.md) | `stamp` |
 | [Number a set of documents](command-line/number-a-set.md) | `bates` |
+| [Draw a barcode](command-line/draw-a-barcode.md) | `barcode` |
 | [Fit pages to a size](command-line/normalize-pages.md) | `normalize`, `impose` |
 | [Merge files](command-line/merge-files.md) | `merge` |
 | [Put the two sides of a scan together](command-line/collate-a-scan.md) | `collate` |

@@ -18,6 +18,12 @@ adpdf stamp invoice.pdf -o received.pdf --text "Received on 3 March" --position 
 adpdf stamp invoice.pdf -o branded.pdf --image logo.png --position top-left
 ```
 
+Put a code, as a [barcode specification](../../reference/barcode-specification.md) says it:
+
+```bash
+adpdf stamp invoice.pdf -o coded.pdf --barcode "qr?data=INV-42&width=60" --position bottom-left --pages 1
+```
+
 Put a letterhead, the first page of another file, under what the pages show:
 
 ```bash

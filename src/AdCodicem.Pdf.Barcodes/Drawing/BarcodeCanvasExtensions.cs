@@ -17,6 +17,8 @@ namespace AdCodicem.Pdf.Barcodes;
 /// </remarks>
 public static class BarcodeCanvasExtensions
 {
+    private static readonly LinearBarcodeStyle WithoutText = LinearBarcodeStyle.CreateBuilder().HideText().Build();
+
     /// <summary>Draws a matrix code.</summary>
     /// <param name="canvas">The page, the form or the stamp.</param>
     /// <param name="code">The code.</param>
@@ -92,4 +94,30 @@ public static class BarcodeCanvasExtensions
     /// <exception cref="ArgumentNullException"><paramref name="canvas"/>, <paramref name="code"/> or <paramref name="style"/> is null.</exception>
     public static void DrawBarcode(this IPdfCanvas canvas, LinearBarcode code, double x, double y, double width, double height, Action<LinearBarcodeStyleBuilder> style) =>
         canvas.DrawBarcode(code, x, y, width, height, LinearBarcodeStyleBuilder.Apply(style));
+
+    /// <summary>Draws the code of a specification at its size, black.</summary>
+    /// <param name="canvas">The page, the form or the stamp.</param>
+    /// <param name="specification">The code and its size.</param>
+    /// <param name="x">Its left edge.</param>
+    /// <param name="y">Its bottom edge.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="canvas"/> or <paramref name="specification"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="x"/> or <paramref name="y"/> is no finite number a reader holds, or puts an edge of the code past what one does.</exception>
+    /// <exception cref="ArgumentException">The text under the bars holds a character no font given has, and the canvas refuses it.</exception>
+    /// <exception cref="IOException">The file of a registered font can no longer be read.</exception>
+    /// <exception cref="InvalidOperationException">The canvas is finished, or its content was left in a path or a text object.</exception>
+    public static void DrawBarcode(this IPdfCanvas canvas, BarcodeSpecification specification, double x, double y)
+    {
+        ArgumentNullException.ThrowIfNull(canvas);
+        ArgumentNullException.ThrowIfNull(specification);
+
+        switch (specification.Code)
+        {
+            case LinearBarcode linear:
+                canvas.DrawBarcode(linear, x, y, specification.Width, specification.Height, specification.ShowsText ? LinearBarcodeStyle.Default : WithoutText);
+                break;
+            case MatrixBarcode matrix:
+                canvas.DrawBarcode(matrix, x, y, specification.Width);
+                break;
+        }
+    }
 }

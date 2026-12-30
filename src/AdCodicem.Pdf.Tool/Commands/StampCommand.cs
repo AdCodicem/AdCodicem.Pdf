@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using AdCodicem.Pdf.Barcodes;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -20,6 +21,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
     private static readonly ToolOption Text = new("--text", "Stamp a line of text; {page}, {pages}, {label} and {title} are each page's own, and a brace is written twice.", "TEXT");
     private static readonly ToolOption Image = new("--image", "Stamp an image, at its true size.", "FILE");
     private static readonly ToolOption Page = new("--pdf", "Stamp a page of another document, its first by default, at its true size: a letterhead, with --under.", "FILE[:PAGE]");
+    private static readonly ToolOption Barcode = new("--barcode", "Stamp a barcode, a specification such as \"qr?data=ABC-1&width=80\".", "SPEC");
     private static readonly ToolOption Header = new("--header", "Write a header, SLOT being left, center or right; given once for each slot. TEXT is as --text takes it.", "SLOT=TEXT") { Repeats = true };
     private static readonly ToolOption Footer = new("--footer", "Write a footer, as --header does a header; the two go together.", "SLOT=TEXT") { Repeats = true };
     private static readonly ToolOption Piece = new("--piece", "Stamp a piece of a case file with its number, as in 2.1, and its pages with theirs, in the French wording; with --firm.", "N");
@@ -39,7 +41,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
         new("--allow-invalidating-signatures", "Write the marks even where they void a signature.");
 
     /// <summary>What a mark is made of: one is given, and a header and a footer are one mark.</summary>
-    private static readonly ToolOption[] Marks = [Text, Image, Page, Header, Footer, Piece, Plan];
+    private static readonly ToolOption[] Marks = [Text, Image, Page, Barcode, Header, Footer, Piece, Plan];
 
     /// <summary>What says how a mark is put.</summary>
     private static readonly ToolOption[] HowPut = [Position, Pages, Under, Opacity, Angle, Id];
@@ -48,7 +50,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
     public string Name => "stamp";
 
     /// <inheritdoc/>
-    public string Summary => "Put text, an image, a letterhead, headers and footers or a piece's number on pages, or take them out.";
+    public string Summary => "Put text, an image, a barcode, a letterhead, headers and footers or a piece's number on pages, or take them out.";
 
     /// <inheritdoc/>
     public string Synopsis => "stamp IN -o OUT";
@@ -200,7 +202,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
                 throw new ToolUsageException($"Options '{Piece.Name}' and '{Firm.Name}' go together: give both.");
             }
 
-            throw new ToolUsageException($"No mark is given: {Text.Name}, {Image.Name}, {Page.Name}, {Header.Name}, {Footer.Name}, {Piece.Name} or {Plan.Name}; or {Remove.Name} to take one out.");
+            throw new ToolUsageException($"No mark is given: {Text.Name}, {Image.Name}, {Page.Name}, {Barcode.Name}, {Header.Name}, {Footer.Name}, {Piece.Name} or {Plan.Name}; or {Remove.Name} to take one out.");
         }
 
         if (given is [var first, var second, ..] && (first, second) != (Header, Footer))
@@ -229,7 +231,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
             {
                 throw new ToolUsageException(given[0] == Plan
                     ? $"Option '{option.Name}' does not go with {Plan.Name}: the plan says it of each mark."
-                    : $"Option '{option.Name}' goes with a stamp, not with {given[0].Name}: {Text.Name}, {Image.Name} or {Page.Name}.");
+                    : $"Option '{option.Name}' goes with a stamp, not with {given[0].Name}: {Text.Name}, {Image.Name}, {Page.Name} or {Barcode.Name}.");
             }
         }
     }
@@ -271,6 +273,11 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
         if (arguments.Value(Image.Name) is { } image)
         {
             return sources.Image(image, PdfStampSize.TrueSize);
+        }
+
+        if (arguments.Has(Barcode.Name))
+        {
+            return BarcodeMarks.ElementOf(arguments.Made(Barcode, string.Empty, BarcodeSpecification.Parse));
         }
 
         return arguments.Value(Page.Name) is { } page ? sources.Page(page) : new PdfStampLine(TextOf(Text, arguments.Required(Text)));
