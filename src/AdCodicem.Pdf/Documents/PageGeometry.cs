@@ -13,7 +13,7 @@ internal sealed class PageGeometry : IPdfPageGeometry
     private const double LongestSide = 14_400;
 
     /// <summary>Below what a coordinate counts as the same, in points: what the four decimals written round to.</summary>
-    private const double Tolerance = 0.001;
+    internal const double Tolerance = 0.001;
 
     private readonly PdfDocument _document;
     private readonly ChangedPages _pages;
@@ -86,7 +86,8 @@ internal sealed class PageGeometry : IPdfPageGeometry
 
     // ---- What becomes of a page ----
 
-    private static PageGeometryChange Fitted(PdfPage page, PdfPageSize size, PdfPageFitOptions fit)
+    /// <summary>Gives what becomes of <paramref name="page"/> fitted to <paramref name="size"/>.</summary>
+    internal static PageGeometryChange Fitted(PdfPage page, PdfPageSize size, PdfPageFitOptions fit)
     {
         var visible = page.CropBox;
         var display = Display(page);
@@ -125,6 +126,7 @@ internal sealed class PageGeometry : IPdfPageGeometry
         // What the page did not show stays hidden, in the margins too: those of a page that fills the size cut it.
         var room = undisplay.Apply(new PdfRectangle(fit.Margin, fit.Margin, width - fit.Margin, height - fit.Margin));
         var drawn = matrix.Apply(visible).IntersectionWith(room) ?? room;
+        var isWhole = Covers(drawn, media);
         var clipped = new List<string>();
         return new PageGeometryChange
         {
@@ -135,7 +137,8 @@ internal sealed class PageGeometry : IPdfPageGeometry
             Art = Moved(page, PdfName.ArtBox, matrix, media, clipped),
             DropsUserUnit = page.Dictionary.ContainsKey(PdfName.UserUnit),
             Matrix = matrix,
-            Clip = Covers(drawn, media) ? null : matrix.Inverse().Apply(drawn),
+            Clip = isWhole ? null : matrix.Inverse().Apply(drawn),
+            Reveal = isWhole ? null : new PageReveal(visible, matrix.Inverse().Apply(media), page.Rotate),
             Clipped = string.Join(", ", clipped),
         };
     }

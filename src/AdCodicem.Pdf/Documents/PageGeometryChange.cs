@@ -28,6 +28,9 @@ internal sealed record PageGeometryChange
     /// </summary>
     public PdfRectangle? Clip { get; init; }
 
+    /// <summary>Gets what the change shows that the page did not; null where it shows no more than before.</summary>
+    public PageReveal? Reveal { get; init; }
+
     /// <summary>Gets the keys of the boxes cut, or taken away for having nothing in common with the media box.</summary>
     public string Clipped { get; init; } = "";
 
