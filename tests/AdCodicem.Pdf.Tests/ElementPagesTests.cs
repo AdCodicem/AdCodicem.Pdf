@@ -64,6 +64,23 @@ public sealed class ElementPagesTests
         pages.Of(first).Should().BeNull();
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(100)]
+    public void What_is_known_of_the_elements_in_place_is_let_go_before_another_object(int elements)
+    {
+        var source = new Source((_, _) => PdfNull.Instance);
+        PdfDictionary[] inPlace = [.. Enumerable.Range(0, elements).Select(_ => Element(new PdfArray([PdfInteger.Create(0)])))];
+        var pages = new ElementPages(new ChainEnds());
+        pages.Of(Element(new PdfArray(inPlace))).Should().BeNull();
+
+        inPlace[0].Set(PdfName.Get("Pg"), source.To(9));
+        pages.Of(inPlace[0]).Should().BeNull("it was gone through");
+        pages.Begin();
+
+        pages.Of(inPlace[0])!.Id.Number.Should().Be(9);
+    }
+
     [Fact]
     public void An_object_that_can_no_longer_be_read_leads_to_nothing()
     {
