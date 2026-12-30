@@ -7,6 +7,27 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-30 — What the review of M09 filed, and M10 opened
+
+- **The nine issues, and one found on the way**, paid by three sessions and landed as one group: geometry ([#1383], [#1385]), pages ([#1384], [#1386],
+  [#1387]), marks and messages ([#1388], [#1389], [#1390], [#1391], [#1394]).
+- **A link follows its page** whatever its flags. NoRotate, which 3-Heights writes on every link, had left them beside their text: of 55 links, 36 fell on
+  it in MuPDF and 43 in PDFium, and all do now. Text a viewer draws for want of an appearance, and an annotation several pages list, are
+  reported; the borders of links are scaled on a sheet.
+- **The index is settled before pages are counted**, by `Find`, by the check of a page a stamp draws and by the tool. The list of attachments settles
+  nothing, since a test holds that listing rebuilds no index: it goes through the pages listed as it began.
+- **A mark reads the pages it is put on.** The look for the layers still used goes out from there both ways: one way only made the other order quadratic. Of 5,000
+  pages stamped one call each, 13.9 s and 6.4 GB became 161 ms and 145 MB. Pages that marks brought something to are slower to remove one call at a time.
+- **A page removed takes away what only its marks brought**, by the path `Remove` takes. Once saved, the layers are the file's, and stay.
+- **Two bounds of ours are gone**, of 64 output intents and of 10,000 areas a link: what they held back is weighed against `MaxContentCheckLength`. The
+  first one hid a cost each mark paid again, found twice, first the walk, then the objects the cache had let go.
+- **The tool's refusals** name its own options, say what may still refuse with them, and name a refused document by its place among those given.
+- **A mutant classed equivalent was not**: the second agent found the public call that tells it apart. Another check paid as well: the suite run again on
+  the group found that each document edited had a table few edits need, made now on first use.
+- **M10 opened**: the maintainer settled its API in three series of questions, and read ADR 75 before it was written here. Codes are checked values,
+  drawn on any canvas; the milestone file, older than the canvas and the marks, is written again for it. SIX's guidelines are now 2.4, in force since
+  14 November.
+
 ## 2026-12-30 — The review of M09
 
 - **48 findings kept of 50** ([#1327], `docs/reviews/M09.md`), from a session that worked on none of the milestone: no blocker, one major. A
@@ -7467,3 +7488,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1390]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1390
 [#1391]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1391
 [#1327]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1327
+[#1394]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1394
