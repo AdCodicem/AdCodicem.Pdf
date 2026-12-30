@@ -60,10 +60,10 @@ public sealed partial class PdfDocument
         }
     }
 
-    /// <summary>Records where the content of the page whose object <paramref name="page"/> numbers goes.</summary>
-    internal void Transform(int page, PageTransform transform)
+    /// <summary>Records where the content of the page whose object <paramref name="page"/> numbers goes, and what of it was <paramref name="seen"/> (<see cref="PageEdit.Seen"/>).</summary>
+    internal void Transform(int page, PageTransform transform, PdfRectangle? seen)
     {
-        StartEdit().Transform(page, transform);
+        StartEdit().Transform(page, transform, seen);
         Changed();
     }
 

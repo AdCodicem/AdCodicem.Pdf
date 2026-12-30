@@ -113,7 +113,7 @@ Their values, settled when slices 10 and 11 were written:
 | `PdfHorizontalAlignment`, `PdfVerticalAlignment` | `Center`, `Left`, `Right`; `Middle`, `Top`, `Bottom` |
 | `PdfPageGeometryExtensions` | `FitTo` and `SetBoxes` with a lambda |
 | `PdfReaderLimits.MaxGeometryCopies`, `CapGeometryCopies` | How many values are written again because pages or annotations that move apart share them: 10,000,000 by default, past which the change is refused (`PdfDiagnosticCode.LimitGeometryCopies`) |
-| `PdfOperationCode.BoxClipped`, `AnnotationNotTransformed`, `AppearanceCopied` | What a change of geometry reports |
+| `PdfOperationCode.BoxClipped`, `AnnotationNotTransformed`, `AnnotationRevealed`, `AppearanceCopied` | What a change of geometry reports |
 | `PdfSaveOptions.Signatures`, `PdfSignaturePolicy` | What a save does with a signed document |
 | `PdfOperationCode.ChangedAfterSignature`, `UsageRightsBroken`, `XfaPlaceholderChanged` | What the save of a changed document reports |
 
@@ -299,6 +299,11 @@ Decided on 2026-12-29 by the maintainer, as slice 6 opened:
 14. **The report codes of slices 6 and 12 keep their names**: `stamp.drawing-not-tagged`, `geometry.booklet-padded`,
     `geometry.contents-joined`, `geometry.annotations-dropped` and `geometry.structure-dropped`. A page a stamp brings reports
     under the same `geometry.*` codes as one an imposition does.
+
+Decided on 2026-12-30 by the maintainer ([#1334](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1334)):
+
+15. **An annotation that a page fitted to a size shows again is reported**, `PdfOperationCode.AnnotationRevealed`,
+    `geometry.annotation-revealed`, one entry an annotation, and left as it is: no option, and no removal.
 
 ## Rejected alternatives
 

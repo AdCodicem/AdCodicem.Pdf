@@ -104,6 +104,7 @@ internal static class PdfOperationCodes
     internal const string BookletPadded = "geometry.booklet-padded";
     internal const string BoxClipped = "geometry.box-clipped";
     internal const string AnnotationNotTransformed = "geometry.annotation-not-transformed";
+    internal const string AnnotationRevealed = "geometry.annotation-revealed";
     internal const string AppearanceCopied = "geometry.appearance-copied";
     internal const string ChangedAfterSignature = "signature.changed-after";
     internal const string UsageRightsBroken = "usage-rights.broken";

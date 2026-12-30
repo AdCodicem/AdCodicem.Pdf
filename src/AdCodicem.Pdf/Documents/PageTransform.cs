@@ -15,15 +15,18 @@ internal sealed record PageTransform(PageMatrix Matrix, PdfRectangle? Clip = nul
     /// <param name="clip">The part of the page the change draws, in the coordinates it had before it; null for all of it.</param>
     public PageTransform Then(PageMatrix matrix, PdfRectangle? clip = null)
     {
-        var drawn = clip is { } part ? Matrix.Inverse().Apply(part) : default(PdfRectangle?);
-
-        return new PageTransform(Matrix.Then(matrix), (Clip, drawn) switch
-        {
-            (null, _) => drawn,
-            (_, null) => Clip,
-
-            // Parts with nothing in common draw nothing: a rectangle without a surface.
-            ({ } before, { } after) => before.IntersectionWith(after) ?? new PdfRectangle(before.Left, before.Bottom, before.Left, before.Bottom),
-        });
+        return new PageTransform(Matrix.Then(matrix), Within(Clip, clip));
     }
+
+    /// <summary>Gives what a part of the content and a part of the page, as this leaves it, have in common, in the content's own coordinates; null for all.</summary>
+    /// <param name="part">A part of the content; null for all of it.</param>
+    /// <param name="ofPage">A part of the page; null for all of it.</param>
+    public PdfRectangle? Within(PdfRectangle? part, PdfRectangle? ofPage) => (part, ofPage) switch
+    {
+        (_, null) => part,
+        (null, { } after) => Matrix.Inverse().Apply(after),
+
+        // Parts with nothing in common leave nothing: a rectangle without a surface.
+        ({ } before, { } after) => before.IntersectionWith(Matrix.Inverse().Apply(after)) ?? new PdfRectangle(before.Left, before.Bottom, before.Left, before.Bottom),
+    };
 }
