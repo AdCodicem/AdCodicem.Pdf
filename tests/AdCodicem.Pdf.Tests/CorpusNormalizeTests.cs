@@ -173,7 +173,7 @@ public class CorpusNormalizeTests
 
             foreach (var raw in page.Dictionary.GetArray(Annots) ?? [])
             {
-                if (raw.AsDictionary() is { } annotation && PdfPage.Box(annotation.GetRaw(Rect)) is { } at && ((annotation.GetInteger(PdfName.Get("F")) ?? 0) & NoRotate) == 0)
+                if (raw.AsDictionary() is { } annotation && PdfPage.Box(annotation.GetRaw(Rect)) is { } at && ((annotation.GetInteger(PdfName.Get("F")) ?? 0) & NoRotate) == 0 && annotation.GetName(PdfName.Subtype)?.Value != "Text")
                 {
                     var (left, top, right, bottom) = (at.Left - box.Left, box.Top - at.Top, box.Right - at.Right, at.Bottom - box.Bottom);
                     shown.Add(page.Rotate.Value switch

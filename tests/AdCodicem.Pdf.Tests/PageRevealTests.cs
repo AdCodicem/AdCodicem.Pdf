@@ -65,8 +65,11 @@ public class PageRevealTests
     [InlineData(180, "[100 590 200 640]", true)]
     [InlineData(270, "[100 650 200 690]", false)]
     [InlineData(270, "[100 705 130 720]", true)]
-    public void An_annotation_that_stays_upright_is_looked_for_where_a_viewer_draws_it(int degrees, string rectangle, bool expected) =>
+    public void An_annotation_that_stays_upright_is_looked_for_where_a_viewer_draws_it(int degrees, string rectangle, bool expected)
+    {
         Shows($"{Cropped} /Rotate {degrees}", $"/F 16 /Rect {rectangle}").Should().Be(expected);
+        Shows($"{Cropped} /Rotate {degrees}", $"/Subtype /Text /Rect {rectangle}").Should().Be(expected, "a note does whatever its flags");
+    }
 
     [Fact]
     public void A_page_with_a_user_unit_shows_the_part_in_its_own_units()

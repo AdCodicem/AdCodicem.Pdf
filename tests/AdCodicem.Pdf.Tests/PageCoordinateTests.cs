@@ -185,10 +185,13 @@ public class PageCoordinateTests
         Annotation($"{entries} /Rect [1 1 2 2]", Larger).Should().StartWith(entries, "a page that does not turn leaves it");
     }
 
-    [Fact]
-    public void An_annotation_that_stays_upright_hangs_from_its_upper_left_corner()
+    [Theory]
+    [InlineData("/F 16")]
+    [InlineData("/Subtype /Text")]
+    [InlineData("/Subtype /Text /F 28")]
+    public void An_annotation_that_stays_upright_hangs_from_its_upper_left_corner(string entries)
     {
-        using var document = Appearing("/F 16 /Rect [10 20 30 50] /QuadPoints [10 20 30 50] /AP << /N 5 0 R >>");
+        using var document = Appearing($"{entries} /Rect [10 20 30 50] /QuadPoints [10 20 30 50] /AP << /N 5 0 R >>");
 
         Move(document, Turned);
 

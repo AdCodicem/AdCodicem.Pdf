@@ -97,8 +97,9 @@ public interface IPdfPageGeometry
     /// alike, and its <c>/Rotate</c> 0: the page looks the same, for software that ignores the rotation.
     /// </summary>
     /// <remarks>
-    /// The appearance of an annotation turns with it, in a copy that annotations turned alike share; one that asks to stay upright
-    /// (its <c>NoRotate</c> flag) keeps its appearance, and its upper left corner alone moves. A field's <c>/MK</c> says how it is
+    /// The appearance of an annotation turns with it, in a copy that annotations turned alike share; one that stays upright, a note
+    /// (<c>/Text</c>) or one whose <c>NoRotate</c> flag asks for it, keeps its appearance, and its upper left corner alone moves. A viewer that
+    /// follows the flag alone, as Chrome does, turned a note without it with the page, and then shows it upright beside where it was. A field's <c>/MK</c> says how it is
     /// turned, so that a viewer that draws it again draws it so.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
