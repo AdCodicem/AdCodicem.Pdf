@@ -24,7 +24,11 @@ internal static class LayerRemoval
     public static bool HasLayers(PdfDocument document) => document.Catalog?.GetDictionary(OptionalContentMerge.OCProperties) is not null;
 
     /// <summary>Makes <paramref name="edit"/>, which leaves <paramref name="layers"/> to be taken out, and takes them out; neither where either fails.</summary>
-    public static void WithAll(PdfDocument document, HashSet<PdfObjectId> layers, Action edit)
+    /// <param name="document">The document.</param>
+    /// <param name="layers">The layers.</param>
+    /// <param name="near">The first page the edit marks, from which the layers still used are looked for.</param>
+    /// <param name="edit">The edit.</param>
+    public static void WithAll(PdfDocument document, HashSet<PdfObjectId> layers, int near, Action edit)
     {
         if (layers.Count == 0)
         {
@@ -37,7 +41,7 @@ internal static class LayerRemoval
         try
         {
             edit();
-            Unlist(document, layers);
+            Unlist(document, layers, near);
         }
         catch
         {
@@ -46,9 +50,9 @@ internal static class LayerRemoval
         }
     }
 
-    /// <summary>Takes <paramref name="layers"/> out of the layers of <paramref name="document"/>, but for those still used.</summary>
+    /// <summary>Takes <paramref name="layers"/> out of the layers of <paramref name="document"/>, but for those still used, looked for from the page <paramref name="near"/>.</summary>
     /// <exception cref="PdfLimitExceededException">A limit was reached, and the document asked to throw there.</exception>
-    public static void Unlist(PdfDocument document, HashSet<PdfObjectId> layers)
+    public static void Unlist(PdfDocument document, HashSet<PdfObjectId> layers, int near = 0)
     {
         if (layers.Count == 0 || document.Trailer.GetRaw(PdfName.Root) is not PdfReference { Id: var id } || document.Catalog is not { } catalog
             || catalog.GetRaw(OptionalContentMerge.OCProperties) is not { } listed)
@@ -58,7 +62,7 @@ internal static class LayerRemoval
 
         using var marks = new MarksInFile(document);
         var count = layers.Count;
-        LeaveUsed(document, marks, layers);
+        LeaveUsed(document, marks, layers, near);
 
         if (layers.Count == 0)
         {
@@ -107,7 +111,11 @@ internal static class LayerRemoval
     }
 
     /// <summary>Takes out of <paramref name="layers"/> those that a page uses, without the marks removed or replaced.</summary>
-    private static void LeaveUsed(PdfDocument document, MarksInFile marks, HashSet<PdfObjectId> layers)
+    /// <remarks>
+    /// From the page <paramref name="near"/> out, the pages after it and those before in turn: where each page is marked by a call of its own, in either
+    /// order, one beside it most often has the mark replaced still, and the look ends there rather than read every page at each call.
+    /// </remarks>
+    private static void LeaveUsed(PdfDocument document, MarksInFile marks, HashSet<PdfObjectId> layers, int near)
     {
         var reader = document.Reader;
         var cuts = reader.WalkCuts;
@@ -116,14 +124,20 @@ internal static class LayerRemoval
         try
         {
             var walk = new Walk(layers, marks.Weigh);
-            PdfObject? inherited = null;
+            PdfObject? inheritedAfter = null;
+            PdfObject? inheritedBefore = null;
 
             // Apart from what the walk met: what a page shows may lead to another, which it does not go through.
             var pages = new HashSet<int>(SeededComparer.Instance);
 
-            for (var i = 0; i < document.Pages.Count && layers.Count > 0; i++)
+            // The edit may have removed pages, from the callback of an image.
+            near = Math.Min(near, document.Pages.Count);
+            var (after, before) = (near, near - 1);
+
+            while (layers.Count > 0 && (after < document.Pages.Count || before >= 0))
             {
-                var page = document.Pages[(PdfPageIndex)i];
+                var isAfter = before < 0 || (after < document.Pages.Count && after - near < near - before);
+                var page = document.Pages[(PdfPageIndex)(isAfter ? after++ : before--)];
 
                 if (page.Id is { } id && !pages.Add(id.Number))
                 {
@@ -132,7 +146,9 @@ internal static class LayerRemoval
 
                 var (resources, kept) = marks.Of(page);
 
-                // A dictionary written in a node of the tree is one for the pages under it.
+                // A dictionary written in a node of the tree is one for the pages under it, which are met in turn with those of another.
+                ref var inherited = ref isAfter ? ref inheritedAfter : ref inheritedBefore;
+
                 if (resources is not null && !ReferenceEquals(resources, inherited))
                 {
                     walk.Add(resources);
