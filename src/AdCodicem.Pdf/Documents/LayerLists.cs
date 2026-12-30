@@ -17,10 +17,11 @@ internal sealed class LayerLists(PdfDocument document, HashSet<PdfObjectId> laye
 
     private static readonly PdfName D = PdfName.Get("D");
     private static readonly PdfName AS = PdfName.Get("AS");
+    private static readonly PdfName Order = PdfName.Get("Order");
     private static readonly PdfName Configs = PdfName.Get("Configs");
 
     /// <summary>The entries of a configuration that name layers, but for its usage applications.</summary>
-    private static readonly PdfName[] Lists = [PdfName.Get("ON"), PdfName.Get("OFF"), PdfName.Get("Locked"), PdfName.Get("Order"), PdfName.Get("RBGroups")];
+    private static readonly PdfName[] Lists = [PdfName.Get("ON"), PdfName.Get("OFF"), PdfName.Get("Locked"), Order, PdfName.Get("RBGroups")];
 
     /// <summary>Whether each object gone through, by number, stays: false for one that named the layers alone.</summary>
     private readonly Dictionary<int, bool> _stays = new(SeededComparer.Instance);
@@ -84,6 +85,10 @@ internal sealed class LayerLists(PdfDocument document, HashSet<PdfObjectId> laye
     });
 
     /// <summary>Gives <paramref name="configuration"/> without the layers, itself where none of what is written in it names one, and whether it named no other.</summary>
+    /// <remarks>
+    /// An <c>/Order</c> emptied stays, empty: a document that had none before the layers were merged into it is left with one, since the two cannot be told apart
+    /// once merged.
+    /// </remarks>
     private PdfDictionary Without(PdfDictionary configuration, out bool isEmptied)
     {
         var written = configuration;
@@ -112,7 +117,8 @@ internal sealed class LayerLists(PdfDocument document, HashSet<PdfObjectId> laye
             if (!ReferenceEquals(left, configuration.GetRaw(key)))
             {
                 written = ReferenceEquals(written, configuration) ? configuration.Clone() : written;
-                Put(written, key, left);
+                // A viewer may list every layer where there is no order.
+                Put(written, key, left ?? (key == Order ? new PdfArray(0) : null));
             }
         }
     }

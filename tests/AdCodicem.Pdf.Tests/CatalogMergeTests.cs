@@ -238,6 +238,33 @@ public class CatalogMergeTests
         }
     }
 
+    /// <summary>
+    /// Where no part orders a layer, the first with layers says whether the document written has an empty order: a viewer may list every layer where there is
+    /// none.
+    /// </summary>
+    [Theory]
+    [InlineData("/Order []", "/Order []", 0)]
+    [InlineData("/Order []", "", 0)]
+    [InlineData("", "/Order []", null)]
+    [InlineData("/Order []", "/Order [4 0 R]", 1)]
+    [InlineData(null, "/Order []", 0)]
+    [InlineData("", null, null)]
+    public void An_order_that_names_no_layer_stays_empty(string? first, string? second, int? expected)
+    {
+        using var one = Part(first);
+        using var other = Part(second);
+
+        var (_, merged) = Merge(one, other);
+
+        using (merged)
+        {
+            (merged.Catalog!.GetDictionary(OCProperties)!.GetDictionary(D)!.GetArray(PdfName.Get("Order"))?.Count).Should().Be(expected);
+        }
+
+        // Without an entry, a part that has no layer and an empty order.
+        static PdfDocument Part(string? order) => order is null ? Document("/OCProperties << /OCGs [] /D << /Order [] >> >>") : Layered($"/D << {order} >>");
+    }
+
     /// <summary>Radio button groups and usage applications that are objects, or name one, are kept as the part wrote them, each once.</summary>
     [Fact]
     public void Radio_button_groups_and_usage_that_are_objects_are_merged()
