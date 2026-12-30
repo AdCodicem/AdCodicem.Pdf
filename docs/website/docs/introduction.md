@@ -26,7 +26,7 @@ document written sound, with what was changed and what was lost — and a docume
 extracted — and assembly — several documents made one, with their bookmarks, labels, forms, layers, attachments and
 structure, and a report of whatever could not be carried — and generation — a new document made page by page, its text drawn with the
 standard fonts or with registered ones, embedded and cut down to what is shown — are built and tested, and the command-line tool,
-[`adpdf`](reference/tool/index.md), describes, validates, repairs, merges and collates files, makes them of images, draws QR-bills, lists
+[`adpdf`](reference/tool/index.md), describes, validates, repairs, merges and collates files, makes them of images, draws barcodes and QR-bills, lists
 their fonts, stamps and numbers their pages, brings them to a size or lays them on sheets, and edits their pages, bookmarks and attachments, from a shell; the HTML engine is ahead, and any minor version may still change the API. The
 [roadmap](/project/roadmap) says what exists and what does not, and [status](/project/status) says where the work
 actually stands today.

@@ -22,6 +22,7 @@ internal sealed class BatesCommand(IDocumentOpener opener, Func<PdfStampOptions,
     private static readonly ToolOption Digits = new("--digits", "How many digits a number has, zeros before it: 1 to 19. One that needs more has more.", "N");
     private static readonly ToolOption Start = new("--start", "The first page's number; 1 by default.", "N");
     private static readonly ToolOption Position = new("--position", "Where the numbers stand, as stamp's --position says; bottom-right by default.", "PLACE");
+    private static readonly ToolOption Barcode = new("--barcode", "Also put each number in a code above it: a barcode specification without its data, as in code128 or \"qr?width=40\".", "SPEC");
     private static readonly ToolOption Map = new("--map", "Also write which numbers each file was given, as JSON.", "MAP");
     private static readonly ToolOption Labels = new("--labels", "Make the numbers the pages' labels too, which a reader shows and searches by.");
     private static readonly ToolOption RemoveBrokenClaims = new("--remove-broken-claims", "Number a document whose PDF/A or PDF/UA conformance the numbers break, and take the claim out.");
@@ -40,7 +41,7 @@ internal sealed class BatesCommand(IDocumentOpener opener, Func<PdfStampOptions,
 
     /// <inheritdoc/>
     public IReadOnlyList<ToolOption> Options { get; } =
-        [Output, Overwrite, Prefix, Digits, Start, Position, Map, Labels, RemoveBrokenClaims, RefuseReplacement, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
+        [Output, Overwrite, Prefix, Digits, Start, Position, Barcode, Map, Labels, RemoveBrokenClaims, RefuseReplacement, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -51,6 +52,7 @@ internal sealed class BatesCommand(IDocumentOpener opener, Func<PdfStampOptions,
         _ = arguments.Required(Digits);
         var numbering = NumberingOf(arguments);
         var next = arguments.Made(Start, "1", static text => PdfBatesNumber.Create(Whole<long>(text)));
+        numbering = arguments.Value(Barcode.Name) is { } code ? BarcodeMarks.Numbered(numbering, code, Barcode, next) : numbering;
         var outputs = OutputsOf(inputs, folder);
         var map = arguments.Value(Map.Name);
         CheckMap(map, inputs, outputs);

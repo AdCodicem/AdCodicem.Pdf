@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-barcode-1.json",
+  "title": "adpdf barcode --json, version 1",
+  "description": "What 'adpdf barcode --json' writes: the code drawn and its size, the size of the file written, and the PdfOperationReport of the generation. Nothing in it depends on the time or the machine. Members may be added within version 1, none removed or given another meaning, so a reader ignores what it does not know.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "symbology",
+    "width",
+    "height",
+    "bytesWritten",
+    "report",
+    "diagnostics",
+    "suppressedDiagnostics"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-barcode-1.json"
+    },
+    "symbology": {
+      "description": "The symbology, as the command line names it.",
+      "enum": [
+        "code128",
+        "ean13",
+        "ean8",
+        "upca",
+        "upce",
+        "pdf417",
+        "qr",
+        "datamatrix"
+      ]
+    },
+    "width": {
+      "description": "BarcodeSpecification.Width: the page's width, in points, the quiet zone included.",
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "height": {
+      "description": "BarcodeSpecification.Height: the page's height, in points.",
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "bytesWritten": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "report": {
+      "description": "The PdfOperationReport's entries, in their order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "description": "A code of PdfOperationCode: a family and a kebab-case name.",
+            "type": "string",
+            "pattern": "^[a-z]+\\.[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "pageIndex": {
+            "description": "The page the entry concerns, counted from 0 in the file written.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "object": {
+            "$ref": "#/$defs/objectId"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "description": "PdfOperationReport.Diagnostics, in their order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "information",
+              "repair",
+              "warning",
+              "conformanceLoss"
+            ]
+          },
+          "code": {
+            "description": "A code of PdfDiagnosticCode.",
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "description": "The byte offset in the file written the diagnostic concerns.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "suppressedDiagnostics": {
+      "description": "PdfOperationReport.SuppressedCount: the diagnostics raised past what a record keeps, counted and not listed.",
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "$defs": {
+    "objectId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "generation"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

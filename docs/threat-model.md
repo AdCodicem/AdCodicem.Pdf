@@ -1177,6 +1177,9 @@ its style are the application's own.
   (`Gs1Reader.MaximumLength`) is refused before it is read; the rest is read once, each value held to the length and the characters its Application
   Identifier has, then by its linters, which go over it once each (`Gs1Linters`, `Gs1CouponReader`). The AIs are compared with each other once each, whatever how
   many times one is repeated: the dictionary has a few hundred. No separator a value holds reaches a code: none of the characters allowed is one.
+- **A specification is read once, and any text gives a code or a fault** (`BarcodeSpecificationReader`, `EscapedContent`): each option at most once, among six; a content longer than three times
+  what the symbology holds, six for GS1 data, is refused before an escape of it is decoded, and the code then checks the exact length. An escape that is no
+  UTF-8 is refused, never replaced. A width and a height are plain numbers, 14,400 points at most (`SpecificationSize`).
 - **Encoding costs the content's length**: one pass over it, whatever sets or compactions it needs, and one for each of the three ranges of versions of a
   QR Code or two for a Data Matrix, with no search that grows faster. The rest of a matrix code's cost is its size's, 177 modules a side at most, about a millisecond.
 - **Rented buffers are read where they were written alone**: what an earlier content left in one never reaches a code (`BitWriter`, `QrCodeGrid`,
@@ -1188,8 +1191,8 @@ its style are the application's own.
 - **A code made from a received page** — its label, a string of the file — is made while the save writes the page (`MarkedBarcode`): one the code cannot hold ends the save
   as any drawing's exception does (*Marks on received pages*), and the document is as it was.
 
-`Code128Tests`, `RetailBarcodeTests`, `Pdf417Tests`, `QrCodeTests`, `DataMatrixTests`, `Gs1DataTests`, `Gs1LintersTests`, `LinearBarcodeDrawingTests`, `MatrixBarcodeDrawingTests` and `BarcodeMarkTests` hold
-these, the first six over any content by a property.
+`Code128Tests`, `RetailBarcodeTests`, `Pdf417Tests`, `QrCodeTests`, `DataMatrixTests`, `Gs1DataTests`, `Gs1LintersTests`, `BarcodeSpecificationTests`, `LinearBarcodeDrawingTests`, `MatrixBarcodeDrawingTests` and `BarcodeMarkTests` hold
+these, the first six and `BarcodeSpecificationTests` over any content by a property.
 
 A payment tells a banking application where money goes, so that what is read back is as strict as what is written:
 
@@ -1237,8 +1240,8 @@ information, the pages and their labels, the page mode and layout, the files car
 signatures; `validate` and `repair` are the validator and the repairer above; `pages`
 edits pages through `PdfDocument.Pages`, inserting those of a second file the same way; `split` is the splitter; `merge` is the assembler, and so are `collate` and `images`, which gives it image files; `unpack` is the unpacker; `outline` writes the bookmarks as
 JSON and reads them back through `PdfOutline`; `attachments` lists, writes out and edits files
-through `PdfDocument.Attachments`; `qrbill` draws a slip, on a page it adds to a document where one is named; `fonts` lists what the library's own walk finds, which no public API gives yet. The
-arguments are the caller's, and so are a plan of `merge` or `stamp`, the bill of `qrbill` and the JSON an outline is read from; every byte of the files is hostile, and so is every string the tool
+through `PdfDocument.Attachments`; `barcode` draws a code; `qrbill` draws a slip, on a page it adds to a document where one is named; `fonts` lists what the library's own walk finds, which no public API gives yet. The
+arguments, a barcode specification among them, are the caller's, and so are a plan of `merge` or `stamp`, the bill of `qrbill` and the JSON an outline is read from; every byte of the files is hostile, and so is every string the tool
 prints from them.
 
 | Threat | Defense | Held by | Fuzzed |
@@ -1376,7 +1379,7 @@ before it writes code.
 | Image files as pages: JPEG, JPEG 2000, TIFF, PNG | [M07] | ADR 42 | Written (*Pages and assembly*): container parsers in the core, bounded and fuzzed, under the limits of the assembler's reader options or of the document an image is inserted in. |
 | Content streams: rewriting, interpreting | [M09], [M15] | ADR 15, 34 | Reading them is written (*Content streams*), and adding around them (*Marks on received pages*), which rewrites none. Guards on operations, glyphs and graphics state depth arrive with the interpreter ([M15]). Open: received content rewritten through `PdfContentWriter`, whose state machine throws `InvalidOperationException` on sequences damaged pages hold. |
 | Font programs: Type 1, CMaps | [M15] | ADR 11, 34, 43 | The sfnt container, its outlines, CFF and web fonts are written (*Font programs*). `MaxCharstringOperations` (65,536) joins `PdfReaderLimits` (ADR 34, amended); composite glyphs walked iteratively; fonts fuzzed nightly. |
-| Barcode payloads, and `barcode:` URLs from template data | [M10], [M12] | ADR 38 | The contents of a Code 128 and of a QR Code, and the text of a Swiss QR-bill, are written (*Barcodes*). Payloads end in the typed exception or a parse error within a time and allocation budget. |
+| Barcode payloads, and `barcode:` URLs from template data | [M10], [M12] | ADR 38 | The contents of a Code 128 and of a QR Code, the text of a Swiss QR-bill, and a barcode specification, are written (*Barcodes*). Payloads end in the typed exception or a parse error within a time and allocation budget. |
 | Annotations, rich text (`/RC`), optional content | [M11] | ADR 34, 37 | `/RC` parsed with `XmlReader`, DTDs prohibited; iterative walks with visited sets. |
 | HTML and CSS | [M12] | ADR 2, 4, 37, 38 | Scripting disabled. Guards on box depth, pages, imports, custom property expansion and selector cost. Open: the length of a `@counter-style` representation, and of a source given as one string. |
 | The resource loader and web fonts | [M12] | ADR 11, 38 | Deny by default; addresses checked after name resolution, redirects kept within an allowed origin, `file:` confined to a root; resource guards apply. Open: how `CachingResourceResolver`, keyed by URL, composes with each render's policy, and which reader options a PDF fetched as a page image opens under. |
