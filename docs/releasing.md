@@ -116,6 +116,12 @@ through `ReleaseBaselineVersion` and `ProjectsWithoutBaseline` in `Directory.Bui
 when nuget.org cannot be asked: a compatibility check that quietly switches itself off on a network error is
 not a check.
 
+`ci.yml` packs with the same script on every change, given what `next-version.mjs` says the next release would be, so
+that a baseline that is missing, or an API a patch would break, fails on the pull request. `pack-scenarios.sh` holds the
+script to it, with a package the last release lacks among its cases
+([#42](https://github.com/AdCodicem/AdCodicem.Pdf/issues/42)). A pull request is judged by its commits, where a squash
+leaves its title alone on `main`: when the two ask for different versions, the run on `main` is the one that decides.
+
 ### What is packed
 
 Only the packable projects under `src/`, through the solution filter `src/AdCodicem.Pdf.Packages.slnf`: no
