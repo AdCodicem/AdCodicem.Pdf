@@ -27,6 +27,14 @@ public sealed class PdfHeaderFooterSlotsBuilder
         return this;
     }
 
+    /// <summary>Writes nothing there: <see cref="PdfHeaderFooterSlots.Left"/> is null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfHeaderFooterSlotsBuilder WithoutLeft()
+    {
+        _slots = _slots with { Left = null };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfHeaderFooterSlots.Center"/>.</summary>
     /// <param name="text">What is written in the middle of the page, with fields each page fills: <c>Page {page} of {pages}</c>.</param>
     /// <returns>This builder, to chain another call.</returns>
@@ -39,6 +47,14 @@ public sealed class PdfHeaderFooterSlotsBuilder
         return this;
     }
 
+    /// <summary>Writes nothing there: <see cref="PdfHeaderFooterSlots.Center"/> is null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfHeaderFooterSlotsBuilder WithoutCenter()
+    {
+        _slots = _slots with { Center = null };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfHeaderFooterSlots.Right"/>.</summary>
     /// <param name="text">What is written against the right margin, with fields each page fills: <c>Page {page} of {pages}</c>.</param>
     /// <returns>This builder, to chain another call.</returns>
@@ -48,6 +64,14 @@ public sealed class PdfHeaderFooterSlotsBuilder
     public PdfHeaderFooterSlotsBuilder Right(string text)
     {
         _slots = _slots with { Right = PdfStamp.TextOf(text) };
+        return this;
+    }
+
+    /// <summary>Writes nothing there: <see cref="PdfHeaderFooterSlots.Right"/> is null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfHeaderFooterSlotsBuilder WithoutRight()
+    {
+        _slots = _slots with { Right = null };
         return this;
     }
 

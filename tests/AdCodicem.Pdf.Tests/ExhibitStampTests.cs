@@ -398,8 +398,26 @@ public sealed class ExhibitStampTests
         stamped.GetHashCode().Should().Be(same.GetHashCode());
         stamped.Equals(null).Should().BeFalse();
         stamped.Should().NotBe(new PdfStampedPiece(Piece("2"), pages, (PdfPageIndex)0));
-        stamped.Should().NotBe(new PdfStampedPiece(Piece("1"), pages, null));
+        stamped.Should().NotBe(new PdfStampedPiece(Piece("1"), pages));
         stamped.Should().NotBe(new PdfStampedPiece(Piece("1"), [(PdfPageIndex)1], (PdfPageIndex)0));
+    }
+
+    /// <summary>A caller's test builds one, and what it holds can be no other than what a stamping gives.</summary>
+    [Fact]
+    public void Where_a_piece_is_is_checked_and_copied()
+    {
+        PdfPageIndex[] pages = [(PdfPageIndex)1, (PdfPageIndex)2];
+        var stamped = new PdfStampedPiece(Piece("1"), pages);
+        pages[0] = (PdfPageIndex)9;
+        stamped.Pages.Should().Equal((PdfPageIndex)1, (PdfPageIndex)2);
+        stamped.Separator.Should().BeNull();
+
+        FluentActions.Invoking(() => new PdfStampedPiece(null!, pages)).Should().Throw<ArgumentNullException>().WithParameterName("piece");
+        FluentActions.Invoking(() => new PdfStampedPiece(Piece("1"), null!)).Should().Throw<ArgumentNullException>().WithParameterName("pages");
+        FluentActions.Invoking(() => new PdfStampedPiece(Piece("1"), [])).Should().Throw<ArgumentException>().WithParameterName("pages").WithMessage("A piece is on one page at least.*");
+        FluentActions.Invoking(() => new PdfStampedPiece(Piece("1"), pages)).Should().Throw<ArgumentException>().WithParameterName("pages").WithMessage("*in the document's order.*");
+        FluentActions.Invoking(() => new PdfStampedPiece(Piece("1"), [(PdfPageIndex)2, (PdfPageIndex)2])).Should().Throw<ArgumentException>().WithParameterName("pages");
+        FluentActions.Invoking(() => new PdfStampedPiece(Piece("1"), [(PdfPageIndex)1, (PdfPageIndex)2], (PdfPageIndex)2)).Should().Throw<ArgumentException>().WithParameterName("separator").WithMessage("*not one of its pages.*");
     }
 
     /// <summary>The volume's separators are found again, whether the pieces' pages name them or not, and only a piece without one is given one.</summary>
