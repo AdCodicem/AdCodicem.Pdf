@@ -59,7 +59,10 @@ public sealed class PdfImposer : IPdfImposer
     /// <exception cref="PdfLimitExceededException">A read reached one of the reader's limits, which throw; or one cut a read of the document's signatures.</exception>
     /// <exception cref="IOException">The document could not be read.</exception>
     /// <exception cref="InvalidOperationException">
-    /// Another operation runs on the document; or marks were put on its pages (<see cref="IPdfStamper"/>), saved since or not: open the file saved in its place.
+    /// Another operation runs on the document; or marks were put on its pages (<see cref="IPdfStamper"/>), or their content was moved
+    /// (<see cref="IPdfPageGeometry.FitTo"/>, <see cref="IPdfPageGeometry.MoveOriginToZero"/>,
+    /// <see cref="IPdfPageGeometry.FoldUserUnit"/>, <see cref="IPdfPageGeometry.FlattenRotation"/>), saved since or not: open the
+    /// file saved in its place.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public IPdfImpositionPlan Analyze(IPdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)

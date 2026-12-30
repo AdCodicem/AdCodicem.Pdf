@@ -15,7 +15,7 @@ by its index in the document read. The codes are named values of
 
 | Code | Raised when |
 |---|---|
-| `stamp.field-empty` | A mark's text has a field the document has nothing for: `{title}`, once for the document, or `{label}`, on each page concerned. Nothing is written in its place ([`StampFieldEmpty`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StampFieldEmpty)) |
+| `stamp.field-empty` | A mark's text has a field the document has nothing for: `{title}`, once for the document, or `{label}`, on each page whose label is empty; a document without labels gives the page's number. Nothing is written in its place ([`StampFieldEmpty`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StampFieldEmpty)) |
 | `stamp.conformance-claim-removed` | A mark broke the document's PDF/A or PDF/UA claim, which was taken out of its metadata, as the stamper was asked to ([`StampConformanceClaimRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StampConformanceClaimRemoved)) |
 | `stamp.bates-widened` | A Bates number has more digits than its numbering writes; the entry names the first page concerned ([`BatesWidened`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_BatesWidened)) |
 | `stamp.page-labels-replaced` | Bates numbers mirrored in the page labels replaced labels the document had ([`PageLabelsReplaced`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PageLabelsReplaced)) |
@@ -36,7 +36,8 @@ by its index in the document read. The codes are named values of
 A page whose content leaves nothing open has none of the first four. [Content on existing pages](../concepts/content-on-existing-pages.md) says
 why the library looks.
 
-The first two say what was done, and ask nothing of you. The next two ask for a look at a page marked. Under `stamp.content-unverified`, a viewer that stops
+The first two say what was done. `stamp.content-closed` asks nothing of you. `stamp.content-balanced` asks nothing either where the content left states
+saved; where it restores more than it saves, a viewer can [show the page otherwise than before](../concepts/content-on-existing-pages.md#what-a-page-leaves-behind): look at it. The next two ask for a look at a page marked. Under `stamp.content-unverified`, a viewer that stops
 before the end of the content may not show a mark over it. Where the marks matter, put them under the page's content, which every viewer draws first, or
 replace the damaged file. Where `result.Diagnostics` has a `limit.*` code as well, the file may be sound: raise the limit its
 message names, and stamp it again. Under `stamp.placed-under`, what the page paints whole, as a scan does, hides the marks: replace the damaged file.

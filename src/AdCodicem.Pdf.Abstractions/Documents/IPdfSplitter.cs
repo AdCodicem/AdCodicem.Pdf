@@ -23,7 +23,10 @@ public interface IPdfSplitter
     /// <see cref="PdfSplitOptions.SignedParts"/> refuse it. A signature is never carried into a part.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Marks were put on the pages of the document (<see cref="IPdfStamper"/>), saved since or not: open the file saved in its place.
+    /// Marks were put on the pages of the document (<see cref="IPdfStamper"/>), or their content was moved
+    /// (<see cref="IPdfPageGeometry.FitTo"/>, <see cref="IPdfPageGeometry.MoveOriginToZero"/>,
+    /// <see cref="IPdfPageGeometry.FoldUserUnit"/>, <see cref="IPdfPageGeometry.FlattenRotation"/>), saved since or not: open the
+    /// file saved in its place.
     /// </exception>
     IPdfSplitPlan Analyze(IPdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
 

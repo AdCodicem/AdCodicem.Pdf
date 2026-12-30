@@ -15,8 +15,9 @@ A page names its content as a stream, or as an array of streams a viewer reads o
 array of three parts: a stream of ours, the page's own streams exactly as they were, and a second stream of ours. Marks
 under the page are drawn by the first, marks over it by the last.
 
-No stream of the page is decoded to be written, copied, or compressed again. What the page showed it still shows, to the
-byte, whatever its producer wrote and whether or not the library understands it. A stream several pages share stays shared.
+No stream of the page is decoded to be written, copied, or compressed again: each stays as it was, to the byte, whatever its
+producer wrote and whether or not the library understands it. What the page showed it still shows, but for [one broken
+shape](#what-a-page-leaves-behind). A stream several pages share stays shared.
 And in an [incremental update](writing.md), the revision added holds the pages marked, the marks and their fonts, and
 nothing else the document had, but its catalog where the version it declares has to change, or where a page drawn brings layers.
 
@@ -29,7 +30,12 @@ the middle of a line of text. Drawn right after any of these, a mark would be up
 So the library reads the content of the pages it marks, once, and counts what it leaves open. It saves the graphics state
 before the page's content and restores it after, as many times as that content needs, and ends the text and the marked
 content left open: a mark is always drawn in the state the page starts with. The save's report says where that
-took more than one save and one restore ([Stamp report codes](../reference/stamp-report-codes.md)).
+took more than one save and one restore ([Page content and geometry report codes](../reference/stamp-report-codes.md)).
+
+One page can look different for it. Where its content moves or colors something at its start, saves nothing, and restores all
+the same, viewers do not agree on what it shows: poppler and PDFium pass over a restore that answers no save, MuPDF goes back
+to the state the page started with. Once the library has saved a state for that restore to answer, all of them go back: poppler and
+PDFium then show such a page as MuPDF already did. The report names it (`stamp.content-balanced`).
 
 There is one thing this cannot mend. Where the compressed data of a page is damaged, viewers draw what comes before the
 damage and stop: poppler, MuPDF and PDFium all do. What follows is not shown, whether it is the rest of the page or a mark
