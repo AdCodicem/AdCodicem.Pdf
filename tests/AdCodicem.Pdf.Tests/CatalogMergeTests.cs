@@ -82,6 +82,51 @@ public class CatalogMergeTests
         result.Report.Entries.Should().BeEmpty();
     }
 
+    /// <summary>Lists of layers written as objects of their own are read as those written in place: what a part hides stays hidden.</summary>
+    [Fact]
+    public void Lists_of_layers_that_are_objects_are_merged()
+    {
+        using var first = Layered("/D << >>");
+        using var second = Document(
+            "/OCProperties << /OCGs 5 0 R /D << /ON 5 0 R /OFF 5 0 R /Locked 5 0 R /Order 5 0 R /RBGroups 6 0 R >> >>",
+            "<< /Type /OCG /Name (Hidden) >>",
+            "[4 0 R]",
+            "[[4 0 R]]");
+
+        var (_, merged) = Merge(first, second);
+
+        using (merged)
+        {
+            var properties = merged.Catalog!.GetDictionary(OCProperties)!;
+            var group = Ids(properties.GetArray(OCGs)).Should().HaveCount(2).And.Subject.Last();
+            var configuration = properties.GetDictionary(D)!;
+
+            foreach (var key in new[] { "ON", "OFF", "Locked", "Order" })
+            {
+                Ids(configuration.GetArray(PdfName.Get(key))).Should().Contain(group, key);
+            }
+
+            configuration.GetArray(PdfName.Get("RBGroups"))!.Should().ContainSingle();
+        }
+    }
+
+    /// <summary>A layer a letterhead hides through a list that is an object stays hidden in the document stamped with it.</summary>
+    [Fact]
+    public void A_layer_hidden_by_a_list_that_is_an_object_stays_hidden_once_stamped()
+    {
+        using var document = Document("");
+        using var letterhead = Document("/OCProperties << /OCGs 5 0 R /D << /OFF 5 0 R >> >>", "<< /Type /OCG /Name (Hidden) >>", "[4 0 R]");
+        new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().Page(letterhead).Build());
+        var output = new MemoryStream();
+        _ = document.Save(output);
+
+        using var stamped = new PdfReader().Open(output.ToArray());
+
+        var properties = stamped.Catalog!.GetDictionary(OCProperties)!;
+        var hidden = Ids(properties.GetArray(OCGs)).Should().ContainSingle().Subject;
+        Ids(properties.GetDictionary(D)!.GetArray(PdfName.Get("OFF"))).Should().Equal(hidden);
+    }
+
     [Fact]
     public void A_group_a_part_lists_twice_is_listed_once()
     {

@@ -116,7 +116,7 @@ internal sealed class OptionalContentMerge : CatalogMerge
         var copier = part.Copier;
         var buffer = part.Buffer;
         var groups = new References();
-        Add(groups, copier.Carry(properties.GetRaw(OCGs) ?? new PdfArray(0), buffer));
+        Add(groups, copier.Carry(properties.GetArray(OCGs) ?? new PdfArray(0), buffer));
         _groups.AddRange(groups);
         var grouped = groups.Count > 0;
 
@@ -138,10 +138,10 @@ internal sealed class OptionalContentMerge : CatalogMerge
             }
 
             var on = new References();
-            Add(on, copier.Carry(configuration.GetRaw(On) ?? new PdfArray(0), buffer));
+            Add(on, copier.Carry(configuration.GetArray(On) ?? new PdfArray(0), buffer));
             _on.AddRange(on);
-            Add(_off, copier.Carry(configuration.GetRaw(Off) ?? new PdfArray(0), buffer));
-            Add(_locked, copier.Carry(configuration.GetRaw(Locked) ?? new PdfArray(0), buffer));
+            Add(_off, copier.Carry(configuration.GetArray(Off) ?? new PdfArray(0), buffer));
+            Add(_locked, copier.Carry(configuration.GetArray(Locked) ?? new PdfArray(0), buffer));
 
             if (configuration.GetName(BaseState) == Off)
             {
@@ -154,10 +154,10 @@ internal sealed class OptionalContentMerge : CatalogMerge
                 }
             }
 
-            AddOrder(part.Source, output, copier.Carry(configuration.GetRaw(Order) ?? new PdfArray(0), buffer));
-            AddArrays(_radioButtons, copier.Carry(configuration.GetRaw(RBGroups) ?? new PdfArray(0), buffer));
+            AddOrder(part.Source, output, copier.Carry(configuration.GetArray(Order) ?? new PdfArray(0), buffer));
+            AddArrays(_radioButtons, copier.Carry(configuration.GetArray(RBGroups) ?? new PdfArray(0), buffer));
             ref var monitor = ref part.Source.Document.Reader.Monitor;
-            AddUsage(copier.Carry(configuration.GetRaw(AS) ?? new PdfArray(0), buffer), ref monitor);
+            AddUsage(copier.Carry(configuration.GetArray(AS) ?? new PdfArray(0), buffer), ref monitor);
             AddIntents(configuration.Get(Intent), ref monitor);
 
             if (part.Source.IsBase)
