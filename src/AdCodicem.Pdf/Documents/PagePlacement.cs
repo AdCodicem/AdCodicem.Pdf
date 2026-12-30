@@ -24,10 +24,6 @@ internal readonly record struct PagePlacement(ContentMatrix Matrix, PdfRectangle
     private static readonly PdfName W = PdfName.Get("W");
     private static readonly PdfName Xyz = PdfName.Get("XYZ");
 
-    /// <summary>The most numbers a link's <c>/QuadPoints</c> may hold and be carried: eight for each line it covers, of ten thousand.</summary>
-    /// <remarks>A valid link may hold more: it is carried without its areas, and <see cref="SheetWriter"/> reports it.</remarks>
-    public const int MaxQuadPoints = 80_000;
-
     /// <summary>How much longer a length of the page is where it lies.</summary>
     private double Scale => Math.Sqrt(Math.Abs((Matrix.A * Matrix.D) - (Matrix.B * Matrix.C)));
 
@@ -81,6 +77,7 @@ internal readonly record struct PagePlacement(ContentMatrix Matrix, PdfRectangle
     /// Gives where link <paramref name="link"/> lies, no further than the page's visible area, past which another page may lie: its rectangle, and the areas it covers where it says them, null where it does not or
     /// where they cannot be read, which leaves the whole rectangle to click.
     /// </summary>
+    /// <remarks>The areas are as many as the file gives: <see cref="SheetWriter"/> weighs those more than one link names.</remarks>
     /// <returns>False where its rectangle cannot be read, or lies outside the visible area.</returns>
     public bool TryPlace(PdfDictionary link, out PdfArray rectangle, out PdfArray? quadPoints)
     {
@@ -103,7 +100,7 @@ internal readonly record struct PagePlacement(ContentMatrix Matrix, PdfRectangle
         var (from, to) = (Shown(area.Left, area.Bottom), Shown(area.Right, area.Top));
         rectangle = ContentMatrix.ToArray(new PdfRectangle(from.X, from.Y, to.X, to.Y));
 
-        if (link.Get(QuadPoints) is not PdfArray { Count: > 0 and <= MaxQuadPoints } points)
+        if (link.Get(QuadPoints) is not PdfArray { Count: > 0 } points)
         {
             return true;
         }

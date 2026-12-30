@@ -230,22 +230,21 @@ public sealed class ImposedLinkTests
     }
 
     [Theory]
-    [InlineData(80_000, true, false)]
-    [InlineData(80_008, false, true)]
-    [InlineData(12, false, false)]
-    public void Only_so_many_areas_are_carried(int numbers, bool carried, bool reported)
+    [InlineData(80_008, true)]
+    [InlineData(12, false)]
+    public void A_link_keeps_its_areas_whatever_their_number(int numbers, bool carried)
     {
         var points = string.Join(' ', Enumerable.Repeat("1", numbers));
-        // The second page's own link is counted with none of the first's.
+
         var (output, report, _) = Impose(
-            Of(["/Annots [130 0 R]", $"/Annots [<< {Link} /Rect [0 0 9 9] >>]"], more: builder => builder.WithObject(130, $"<< {Link} /Rect [0 0 9 9] /QuadPoints [{points}] >>")),
+            Of(["/Annots [130 0 R]"], more: builder => builder.WithObject(130, $"<< {Link} /Rect [0 0 9 9] /QuadPoints [{points}] >>")),
             options => options.AsGrid(1, 1));
 
-        report.Entries.Select(entry => (entry.Code, entry.Message)).Should().Equal(reported
-            ? [(PdfOperationCode.ImposedAnnotationsDropped, "The page at index 0 has 1 link of more than 10000 areas: the sheet holds them without, their whole rectangle to click.")]
-            : []);
+        report.Entries.Should().BeEmpty();
         using var written = new PdfReader().Open(output);
-        Annotations(written, 0).Should().ContainSingle().Which.ContainsKey(PdfName.Get("QuadPoints")).Should().Be(carried);
+        var areas = Annotations(written, 0).Should().ContainSingle().Which.Entry("QuadPoints") as PdfArray;
+        areas?.Count.Should().Be(numbers);
+        (areas is not null).Should().Be(carried, "an area cut short leaves the rectangle");
     }
 
     [Theory]
@@ -330,8 +329,10 @@ public sealed class ImposedLinkTests
         }
     }
 
-    [Fact]
-    public void Areas_many_links_share_are_weighed()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Areas_many_links_share_are_weighed(bool isEachThroughAnother)
     {
         // Two thousand links name one array of eighty thousand numbers: placed for each, it would be 160 million, held until the sheet is written.
         var file = Of(
@@ -342,7 +343,7 @@ public sealed class ImposedLinkTests
 
                 for (var i = 200; i < 2_200; i++)
                 {
-                    _ = builder.WithObject(i, $"<< {Link} /Rect [0 0 9 9] /QuadPoints 130 0 R >>");
+                    _ = builder.WithObject(i, $"<< {Link} /Rect [0 0 9 9] /QuadPoints {(isEachThroughAnother ? i + 10_000 : 130)} 0 R >>").WithObject(i + 10_000, "130 0 R");
                 }
             });
         var clock = Stopwatch.StartNew();
@@ -352,6 +353,22 @@ public sealed class ImposedLinkTests
         FluentActions.Invoking(() => Impose(file, _ => { })).Should().Throw<PdfLimitExceededException>().WithMessage("*streams or arrays*");
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(400_000_000);
         clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20));
+    }
+
+    [Fact]
+    public void The_areas_of_a_node_of_the_page_tree_listed_as_a_link_are_not_read()
+    {
+        const int Times = 2_000;
+        var file = Of(
+            [$"/Annots [{string.Join(' ', Enumerable.Repeat("2 0 R", Times))}]"],
+            more: builder => builder
+                .WithObject(2, "<< /Type /Pages /Count 1 /MediaBox [0 0 200 300] /Kids [10 0 R] /Subtype /Link /Rect [0 0 9 9] /QuadPoints 130 0 R >>")
+                .WithObject(130, $"[{string.Join(' ', Enumerable.Repeat("1", 800))}]"));
+
+        // Each time it is listed, they would weigh again: 1.6 million numbers in all.
+        var (_, report, _) = Impose(file, _ => { }, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 1_000_000 } });
+
+        report.Entries.Should().ContainSingle().Which.Message.Should().Contain("2000 annotations");
     }
 
     /// <summary>Gives the destination <paramref name="given"/> to the second of two pages becomes on their sheet, without its page.</summary>
