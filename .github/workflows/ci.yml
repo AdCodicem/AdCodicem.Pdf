@@ -120,26 +120,48 @@ jobs:
             'BEGIN { printf "### Coverage\n\nUnit tests but the timing collection: %.2f %% of lines, %.2f %% of branches.\n", l * 100, b * 100 }' \
             >> "$GITHUB_STEP_SUMMARY"
 
-      # The packable projects under src/ only, through the solution filter preview.yml and release.yml pack
-      # with, at the version a build nobody handed one to gets (0.1.0-alpha). Not --no-build: the tool's
-      # framework-dependent `any` package is packed inside the pack, from a build of its own (#1071). Its Native AOT
-      # packages are packed by `native`, below.
-      - name: Pack
-        run: dotnet pack src/AdCodicem.Pdf.Packages.slnf -c Release -o artifacts/packages
+  # A job of its own, beside `build`: it runs the release tooling from npm, and `build` may ask for an OIDC token.
+  pack:
+    name: Pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      # A solution filter cannot glob: a project added under src/ and left out of it would be missing from
-      # every preview and release. Caught here, on the pull request that adds it.
-      - name: Every packable project is packed
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The script preview.yml and release.yml pack with, given what the next release would be, so that a baseline the
+      # last release lacks, or a public API a patch would break, fails here rather than there (#42). It packs the packable
+      # projects under src/ only, through the solution filter, at the version a build nobody handed one to gets
+      # (0.1.0-alpha), then checks the set: a solution filter cannot glob, and a project added under src/ and left out of
+      # it would be missing from every preview and release. The tool's framework-dependent `any` package is packed
+      # inside the pack, from a build of its own (#1071). Its Native AOT packages are packed by `native`, below.
+      # next-version.mjs reads the commits since the last stable tag: their history is fetched without its files.
+      - name: History since the last release
+        run: git fetch --quiet --filter=blob:none --unshallow --tags origin
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install release tooling
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Pack
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          core=(artifacts/packages/AdCodicem.Pdf.[0-9]*.nupkg)
-          (( ${#core[@]} == 1 )) || { echo "::error::Expected one AdCodicem.Pdf package, found ${#core[@]}." >&2; exit 1; }
-          version="$(basename "${core[0]}" .nupkg)"
-          version="${version#AdCodicem.Pdf.}"
-          elsewhere="$(.github/scripts/package-ids.sh --native | awk '{ print $1 "." $2 }')"
-          ALLOW_ANY_VERSION=true PACKED_ELSEWHERE="$elsewhere" \
-            .github/scripts/verify-packages.sh artifacts/packages "$version" "$(.github/scripts/package-ids.sh --portable)"
+          next="$(node .github/scripts/next-version.mjs)"
+          echo "$next"
+          type="$(sed -n 's/^release_type=//p' <<<"$next")"
+          last="$(sed -n 's/^last_version=//p' <<<"$next")"
+          ALLOW_ANY_VERSION=true .github/scripts/release-pack.sh 0.1.0-alpha "${type:-patch}" "$last"
 
       # Invariant 1: the core has no dependency, NuGet or native, but the runtime contracts of AdCodicem.ValueObjects
       # (ADR 65). The core is two packages (ADR 64): the abstractions declare those contracts alone, at the version
@@ -376,7 +398,8 @@ jobs:
   # preview-gate.sh and push-packages.sh decide what reaches nuget.org, for good, and preview.yml runs them weekly,
   # never on a pull request. Their scenarios run here instead, against a synthetic repository of two packages and a
   # fake feed (ADR 49): publish, repair, none, the recheck and the report; the push's dependency order, retries,
-  # symbols and listing wait. The native legs' rules too (ADR 67): which paths of a pull request leave them out, what the
+  # symbols and listing wait. release-pack.sh's too: which packages are held to the last release's API, and which it lacks
+  # (#42). The native legs' rules too (ADR 67): which paths of a pull request leave them out, what the
   # gate tolerates, and when native-retry.yml re-runs a run. Required through the gate.
   release-scripts:
     name: release scripts
@@ -398,6 +421,9 @@ jobs:
 
       - name: Push scenarios
         run: .github/scripts/tests/push-scenarios.sh
+
+      - name: Pack scenarios
+        run: .github/scripts/tests/pack-scenarios.sh
 
       - name: Native legs scenarios
         run: .github/scripts/tests/native-scenarios.sh
@@ -509,7 +535,7 @@ jobs:
   # push to main replays.
   packages:
     name: packages
-    needs: [build, native]
+    needs: [pack, native]
     runs-on: ubuntu-latest
     # The Linux packages are installed on four distributions, each pulling its packages, and the container image is
     # built and scanned.
@@ -604,7 +630,7 @@ jobs:
   gate:
     name: gate
     if: always()
-    needs: [build, timing, spans, integration, docs, workflows, release-scripts, dco, changes, native, packages]
+    needs: [build, pack, timing, spans, integration, docs, workflows, release-scripts, dco, changes, native, packages]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

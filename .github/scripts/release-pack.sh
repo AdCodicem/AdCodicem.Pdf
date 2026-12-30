@@ -16,7 +16,7 @@
 #                 held to its baseline when it was first packed
 #   last-version  the last stable release, the API baseline of a patch, and of a minor from 1.0 on
 #   ALLOW_ANY_VERSION=true  takes any version, as verify-packages.sh does: ci.yml, which publishes nothing, packs at
-#                 the version of a plain build, 0.1.0-alpha
+#                 the version of a plain build, 0.1.0-alpha, held to the baseline the next release would be (#42)
 #
 # Only the packable projects are restored, built and packed, through the solution filter: no test,
 # benchmark, sample or tool project, and none of their packages, in the job whose output is published.
@@ -86,7 +86,7 @@ elif [[ -z "$last_version" ]]; then
   echo "No previous release: no API baseline."
 elif [[ "$release_type" == major ]]; then
   echo "Major release: no API baseline (it breaks on purpose)."
-elif [[ "$version" == 0.* && "$release_type" == minor ]]; then
+elif [[ "$last_version" == 0.* && "$release_type" == minor ]]; then
   echo "Minor below 1.0: no API baseline (a minor is where 0.x breaks)."
 else
   # Only a published package can serve as a baseline, and each only for itself: v0.1.0 is a tag with no
@@ -120,6 +120,8 @@ else
     echo "Validating the API of ${validated[*]} against $last_version."
     args+=("-p:ReleaseBaselineVersion=$last_version")
     (( ${#without[@]} == 0 )) || args+=("-p:ProjectsWithoutBaseline=${without[*]}")
+    # A plain build's 0.1.0 is lower than any release, which the validation refuses of an assembly (CP0003).
+    [[ "${ALLOW_ANY_VERSION:-false}" != true ]] || args+=("-p:AssemblyVersion=$last_version.0")
   fi
 fi
 
