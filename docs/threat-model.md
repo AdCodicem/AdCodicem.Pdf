@@ -98,6 +98,7 @@ Where a byte from outside the caller's code enters today:
 | Image files | `PdfAssemblyPart.FromImage`, `IPdfPageCollection.InsertImage` | The headers of a JPEG, JPEG 2000, TIFF or PNG file, a TIFF file's directories among them, read by the library's own parsers; its coded data copied, never decoded, but for the TIFF and PNG images that must be encoded otherwise, whose samples are decoded a row at a time ([*Pages and assembly*](#pages-and-assembly)) |
 | What a document derives | `IPdfDocument.Pages` and its `PdfPage`s, `IPdfPageCollection.Labels`, `IPdfDocument.Attachments` and `PdfAttachment.OpenRead` | Values the file chose — inherited boxes, rotations, labels, file names and descriptions, an embedded file's bytes — handed to the caller's code ([*Pages and assembly*](#pages-and-assembly)) |
 | Messages | `PdfDiagnostic.Message` and `ToString`, `PdfValidationFinding.Message` and `ToString`; the `ToString` of the objects a document hands out — `PdfName`, `PdfDictionary`, `PdfStream`, `PdfString`, `PdfReal` | Text that quotes names and keywords from the file, escaped and cut; a string's text, escaped and cut; a real's shortest decimal |
+| The text of a payment code | `SwissQrBill.FromPayload`, `CheckPayload` | What a scanner read in a code anyone may have drawn ([*Barcodes*](#barcodes)) |
 | Font programs | `PdfFontProgram.Open`, internal: `adpdf fonts` alone opens those a document embeds ([M08]), and `PdfFontRegistry` the font files, the folders and the bytes its caller gives | The bytes of a font a document embeds or a caller gives: its directory, metrics, names and character maps ([*Font programs*](#font-programs)) |
 | A save's metadata | `PdfDocument.Save`, in PDF 2.0 output or when the change set touches `/Info` or the metadata stream | The catalog's XMP packet, decoded under the stream guards and parsed as XML with no document type, no resolver and no entity ([*Rewriting a document*](#rewriting-a-document)); values carried between it and `/Info`, escaped one way and encoded through `PdfString.FromText` the other |
 | The validator | `PdfValidator.Validate` | The same document, plus bytes the validator reads itself: the file's tail, each entry's header read as a load reads it, object stream headers, and each member whose bytes hold `stream`, parsed as a load parses it |
@@ -1183,9 +1184,17 @@ its style are the application's own.
 `Code128Tests`, `RetailBarcodeTests`, `Pdf417Tests`, `QrCodeTests`, `LinearBarcodeDrawingTests` and `MatrixBarcodeDrawingTests` hold these, the first four over any
 content by a property.
 
-A payment code tells a banking application where money goes. **A field of a SEPA transfer cannot end its line**: `SepaTransferBuilder` refuses a character
-that would, so that a name or a message taken from outside cannot write the account or the amount. What is too long is refused before it is read.
-`SepaTransferTests` holds these.
+A payment tells a banking application where money goes, so that what is read back is as strict as what is written:
+
+- **The text of a Swiss QR-bill is bounded before it is read**, at the 997 characters its code holds, whatever comes next being a pass over them
+  (`SwissQrBillReader`). It is an internal constant: the guidelines allow no more. What is not a bill is faults, never another exception.
+- **What is read goes through the checks of what is built** (`SwissQrBillRules`): the check digits of the account and of the reference, the characters
+  the guidelines allow, the lengths. Nothing is cut, replaced or completed, so that no name is shown that the code does not hold.
+- **A field cannot end its line.** A character that would is refused by `SepaTransferBuilder` and is a fault of `SwissQrBillRules`: a message cannot
+  write the line after it.
+- **A fault quotes a character, or the two letters an IBAN starts with, at most**, the character by its code where it is a control or a mark, and never the value it is about.
+
+`SwissQrBillTests` holds these, over damaged codes by a property, and `SepaTransferTests` those of what is written.
 
 ## Font programs
 
@@ -1357,7 +1366,7 @@ before it writes code.
 | Image files as pages: JPEG, JPEG 2000, TIFF, PNG | [M07] | ADR 42 | Written (*Pages and assembly*): container parsers in the core, bounded and fuzzed, under the limits of the assembler's reader options or of the document an image is inserted in. |
 | Content streams: rewriting, interpreting | [M09], [M15] | ADR 15, 34 | Reading them is written (*Content streams*), and adding around them (*Marks on received pages*), which rewrites none. Guards on operations, glyphs and graphics state depth arrive with the interpreter ([M15]). Open: received content rewritten through `PdfContentWriter`, whose state machine throws `InvalidOperationException` on sequences damaged pages hold. |
 | Font programs: Type 1, CMaps | [M15] | ADR 11, 34, 43 | The sfnt container, its outlines, CFF and web fonts are written (*Font programs*). `MaxCharstringOperations` (65,536) joins `PdfReaderLimits` (ADR 34, amended); composite glyphs walked iteratively; fonts fuzzed nightly. |
-| Barcode payloads, and `barcode:` URLs from template data | [M10], [M12] | ADR 38 | The contents of a Code 128 and of a QR Code are written (*Barcodes*). Payloads end in the typed exception or a parse error within a time and allocation budget. |
+| Barcode payloads, and `barcode:` URLs from template data | [M10], [M12] | ADR 38 | The contents of a Code 128 and of a QR Code, and the text of a Swiss QR-bill, are written (*Barcodes*). Payloads end in the typed exception or a parse error within a time and allocation budget. |
 | Annotations, rich text (`/RC`), optional content | [M11] | ADR 34, 37 | `/RC` parsed with `XmlReader`, DTDs prohibited; iterative walks with visited sets. |
 | HTML and CSS | [M12] | ADR 2, 4, 37, 38 | Scripting disabled. Guards on box depth, pages, imports, custom property expansion and selector cost. Open: the length of a `@counter-style` representation, and of a source given as one string. |
 | The resource loader and web fonts | [M12] | ADR 11, 38 | Deny by default; addresses checked after name resolution, redirects kept within an allowed origin, `file:` confined to a root; resource guards apply. Open: how `CachingResourceResolver`, keyed by URL, composes with each render's policy, and which reader options a PDF fetched as a page image opens under. |

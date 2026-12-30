@@ -18,6 +18,9 @@ public partial class RenovateTests
         { BarcodeRefereeContainer.ImageName, "tests/AdCodicem.Pdf.IntegrationTests/BarcodeRefereeContainer.cs" },
         { BarcodeRefereeContainer.ImageName, ".github/workflows/ci.yml" },
         { BarcodeRefereeContainer.ImageName, ".github/workflows/remote-corpus.yml" },
+        { SwissQrBillRefereeContainer.ImageName, "tests/AdCodicem.Pdf.IntegrationTests/SwissQrBillRefereeContainer.cs" },
+        { SwissQrBillRefereeContainer.ImageName, ".github/workflows/ci.yml" },
+        { SwissQrBillRefereeContainer.ImageName, ".github/workflows/remote-corpus.yml" },
     };
 
     [Theory]
@@ -48,6 +51,7 @@ public partial class RenovateTests
     [Theory]
     [InlineData("tests/AdCodicem.Pdf.IntegrationTests/VeraPdfContainer.cs")]
     [InlineData("tests/AdCodicem.Pdf.IntegrationTests/BarcodeRefereeContainer.cs")]
+    [InlineData("tests/AdCodicem.Pdf.IntegrationTests/SwissQrBillRefereeContainer.cs")]
     [InlineData(".github/workflows/ci.yml")]
     [InlineData(".github/workflows/remote-corpus.yml")]
     [InlineData("tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt")]
@@ -75,6 +79,7 @@ public partial class RenovateTests
     [Theory]
     [InlineData("verapdf/cli")]
     [InlineData("python")]
+    [InlineData("eclipse-temurin")]
     public void Renovate_moves_an_image_in_one_pull_request(string image)
     {
         using var configuration = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "renovate.json")));
