@@ -1,5 +1,7 @@
 using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -44,10 +46,7 @@ public sealed partial class PdfDocument
 
             edit.SettleMarks();
             Changed();
-            var brought = edit.LetGoCarried(ListedPages());
-            var listed = Catalog?.GetRaw(OptionalContentMerge.OCProperties);
-            LayerRemoval.Unlist(this, [.. layers, .. brought]);
-            edit.ForgetForms(brought, brought.Count > 0 ? listed : null);
+            LetGoUndrawn(edit, layers);
         }
         catch
         {
@@ -58,6 +57,38 @@ public sealed partial class PdfDocument
 
             throw;
         }
+    }
+
+    /// <summary>
+    /// Forgets the marks put on the pages whose objects are <paramref name="removed"/>, which the document no longer lists, and lets go of what only they
+    /// brought (<see cref="Unmark"/>).
+    /// </summary>
+    /// <remarks>The pages are gone already: where a limit keeps the others from being looked through, the layers stay listed, and that is reported.</remarks>
+    /// <exception cref="PdfLimitExceededException">A limit was reached, and the document was opened to throw on one: the layers stay listed.</exception>
+    internal void ForgetMarks(ReadOnlySpan<PdfObjectId> removed)
+    {
+        if (_changes is not { } edit || !edit.ForgetEdits(removed))
+        {
+            return;
+        }
+
+        try
+        {
+            LetGoUndrawn(edit, []);
+        }
+        catch (PdfLimitExceededException) when (!_reader.Guard.ThrowsOnLimit)
+        {
+            _reader.Guard.Reach(PdfLimit.ContentCheck, "The document's pages hold more than may be read to find the layers still used: those that the marks of pages removed brought stay listed.", 0);
+        }
+    }
+
+    /// <summary>Lets go of what no mark of a page listed draws any longer, and takes its layers and <paramref name="layers"/> out of the document's, but for those still used.</summary>
+    private void LetGoUndrawn(PdfChangeSet edit, HashSet<PdfObjectId> layers)
+    {
+        var brought = edit.LetGoCarried(ListedPages());
+        var listed = Catalog?.GetRaw(OptionalContentMerge.OCProperties);
+        LayerRemoval.Unlist(this, [.. layers, .. brought]);
+        edit.ForgetForms(brought, brought.Count > 0 ? listed : null);
     }
 
     /// <summary>Records where the content of the page whose object <paramref name="page"/> numbers goes, and what of it was <paramref name="seen"/> (<see cref="PageEdit.Seen"/>).</summary>

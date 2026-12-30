@@ -839,6 +839,140 @@ public sealed class LayerRemovalTests
         document.Catalog!.ContainsKey(Properties).Should().BeFalse();
     }
 
+    /// <summary>A page removed takes with it all that only the marks put on it brought, as a removal of the marks does: layers, entries of the report, version and source.</summary>
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_page_removed_takes_away_what_only_its_marks_brought(PdfSaveMode mode)
+    {
+        using var document = Open(ImposedDocument.Of(4));
+        var letterhead = Open(Reported());
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Page(letterhead).Faded(0.5).OnPages(0, 2).KnownAs(First.Value).Build());
+        Said(document, mode).Should().Be(("geometry.contents-joined geometry.annotations-dropped", "2.0"));
+
+        document.Pages.RemoveAt((PdfPageIndex)0);
+        Named(document).Should().Be("Shown, Hidden", "the other page draws them");
+        Said(document, mode).Should().Be(("geometry.contents-joined geometry.annotations-dropped", "2.0"));
+
+        document.Pages.RemoveAt((PdfPageIndex)0, (PdfPageIndex)1);
+        letterhead.Dispose();
+        document.Catalog!.ContainsKey(Properties).Should().BeFalse();
+        Said(document, mode).Should().Be((string.Empty, "1.7"));
+        using var saved = Reopened(document, mode);
+        saved.Pages.Count.Should().Be(1);
+        saved.Diagnostics.Should().BeEmpty();
+        Encoding.Latin1.GetString(Bytes(document, mode)).Should().NotContain("% letterhead").And.NotContain("(Hidden)");
+
+        static (string Said, string Version) Said(PdfDocument document, PdfSaveMode mode)
+        {
+            var result = document.Save(new MemoryStream(), new PdfSaveOptions { Mode = mode });
+            return (string.Join(' ', result.Report.Entries.Select(entry => entry.Code.Value)), result.Version.ToString());
+        }
+
+        static byte[] Reported()
+        {
+            var file = ImposedDocument.Of(
+                ["/Contents [90 0 R 91 0 R] /Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] >>]"],
+                Letterhead,
+                more => more.WithObject(60, "<< /Type /OCG /Name (Shown) >>").WithObject(61, "<< /Type /OCG /Name (Hidden) >>").Stream(90, "", "% letterhead").Stream(91, "", "q Q")
+                    .WithObject(ImposedDocument.PageNumber(0), "<< /Type /Page /Parent 2 0 R /Contents [90 0 R 91 0 R] /Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] >>] >>"));
+            "%PDF-2.0"u8.CopyTo(file);
+            return file;
+        }
+    }
+
+    /// <summary>The transparency of a mark needs a version, for as long as a page has the mark.</summary>
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_page_removed_takes_away_the_version_its_mark_needs(PdfSaveMode mode)
+    {
+        var file = ImposedDocument.Of(2);
+        "%PDF-1.3"u8.CopyTo(file);
+        using var document = Open(file);
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").Faded(0.5).OnPages(0).Build());
+        Version().Should().Be("1.4");
+
+        document.Pages.RemoveAt((PdfPageIndex)0);
+
+        Version().Should().Be("1.3");
+
+        string Version() => document.Save(new MemoryStream(), new PdfSaveOptions { Mode = mode }).Version.ToString();
+    }
+
+    /// <summary>Once no page of it has a mark, a document is copied from again.</summary>
+    [Fact]
+    public void A_document_whose_marked_pages_are_removed_is_copied_from()
+    {
+        using var document = Open(ImposedDocument.Of(2));
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").OnPages(0).Build());
+        document.Pages.RemoveAt((PdfPageIndex)0);
+
+        document.Pages.Invoking(pages => pages.Extract(new MemoryStream(), [(PdfPageIndex)0])).Should().NotThrow();
+        document.Changes!.PageChanges.Should().Be(PageChanges.Pages);
+    }
+
+    /// <summary>A page with no content, of which nothing is drawn, says so each time it is stamped, whatever was let go of before.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_page_without_content_stamped_again_is_reported_again(bool isRemovedMark)
+    {
+        var file = ImposedDocument.Of(
+            [""], more: more => more.WithObject(ImposedDocument.PageNumber(0), "<< /Type /Page /Parent 2 0 R /Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] >>] >>"));
+        "%PDF-2.0"u8.CopyTo(file);
+        using var document = Open(ImposedDocument.Of(2));
+        using var letterhead = Open(file);
+        Stamper.Stamp(document, Drawing(letterhead, First, onFirst: true));
+
+        if (isRemovedMark)
+        {
+            Stamper.Remove(document, First).Should().Be(1);
+        }
+        else
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+        }
+
+        Stamper.Stamp(document, Drawing(letterhead, First, onFirst: true));
+
+        var result = document.Save(new MemoryStream());
+        result.Version.ToString().Should().Be("2.0");
+        result.Report.Entries.Should().ContainSingle().Which.Code.Value.Should().Be("geometry.annotations-dropped");
+    }
+
+    /// <summary>What the callback of an image removes is let go of: the stamp under way is refused only where that may be what it draws.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_page_removed_from_the_callback_of_an_image_refuses_the_stamp_where_its_mark_brought_something(bool hasBrought)
+    {
+        using var document = Open(ImposedDocument.Of(4));
+        using var letterhead = Open(Layered(Letterhead));
+        using var other = Open(Layered(Letterhead));
+        var before = hasBrought ? PdfStamp.CreateBuilder().Page(other) : PdfStamp.CreateBuilder().Line("COPY");
+        Stamper.Stamp(document, before.OnPages(3).Build());
+        var image = PdfImageSource.FromStream(() =>
+        {
+            document.Pages.RemoveAt((PdfPageIndex)3);
+            return new MemoryStream(ImageFiles.Jpeg(4, 4, 3));
+        });
+        var stamp = () => Stamper.Stamp(document, PdfStamp.CreateBuilder().Page(letterhead).Image(image).OnPages(0).KnownAs(First.Value).Build());
+
+        if (hasBrought)
+        {
+            stamp.Should().Throw<InvalidOperationException>().WithMessage("*a page that has one*Nothing was stamped.");
+            document.Pages.Count.Should().Be(4);
+        }
+        else
+        {
+            stamp.Should().NotThrow();
+            document.Pages.Count.Should().Be(3);
+        }
+
+        Named(document).Should().Be("Shown, Hidden");
+        using var saved = Reopened(document);
+        saved.Diagnostics.Should().BeEmpty();
+    }
+
     /// <summary>The layers still used are looked for on the pages left, where the callback of an image removed some since the mark was asked for.</summary>
     [Theory]
     [InlineData(2)]
@@ -889,6 +1023,63 @@ public sealed class LayerRemovalTests
         Named(document).Should().Be("Shown, Hidden");
     }
 
+    /// <summary>The page tree is not walked again for the layers taken out of the catalog.</summary>
+    [Fact]
+    public void The_pages_are_not_listed_again_once_layers_are_taken_out()
+    {
+        using var plain = Open(ImposedDocument.Of(200));
+        using var letterhead = Open(Layered(Letterhead));
+        Stamper.Stamp(plain, Drawing(letterhead, First, onFirst: true));
+        var source = new CountingSource(Bytes(plain, PdfSaveMode.FullRewrite));
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 0 }).Open(source, ownsSource: true);
+
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").OnPages(0).KnownAs(First.Value).Build());
+        document.Catalog!.ContainsKey(Properties).Should().BeFalse();
+        CountIsKnown(200);
+
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Page(letterhead).OnPages(1).KnownAs(Second.Value).Build());
+        document.Pages.RemoveAt((PdfPageIndex)1);
+        document.Catalog!.ContainsKey(Properties).Should().BeFalse();
+        CountIsKnown(199);
+
+        void CountIsKnown(int pages)
+        {
+            var read = source.BytesRead;
+            document.Pages.Count.Should().Be(pages);
+            source.BytesRead.Should().Be(read);
+        }
+    }
+
+    /// <summary>What a mark of any of the pages removed at once brought goes, whatever the marks of the others.</summary>
+    [Fact]
+    public void Pages_removed_at_once_take_away_what_the_marks_of_one_brought()
+    {
+        using var document = Open(ImposedDocument.Of(3));
+        using var letterhead = Open(Layered(Letterhead));
+        Stamper.Stamp(document, Drawing(letterhead, First, onFirst: true));
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").OnPages(1).Build());
+
+        document.Pages.RemoveAt((PdfPageIndex)0, (PdfPageIndex)1);
+
+        document.Catalog!.ContainsKey(Properties).Should().BeFalse();
+    }
+
+    /// <summary>A page brought is copied once, though a mark that brings no page is taken back between two stamps that draw it.</summary>
+    [Fact]
+    public void A_mark_that_brings_no_page_taken_back_has_none_brought_again()
+    {
+        using var document = Open(ImposedDocument.Of(3));
+        using var letterhead = Open(ImposedDocument.Of(["/Contents 90 0 R"], more: more => more.Stream(90, "", "% letterhead").WithObject(10, "<< /Type /Page /Parent 2 0 R /Contents 90 0 R >>")));
+        Stamper.Stamp(document, Drawing(letterhead, First, onFirst: true));
+        var numbering = PdfBatesNumbering.CreateBuilder().PaddedTo(3).WidenOnOverflow().OnPages(1).Build();
+        _ = Stamper.Number(document, numbering, PdfBatesNumber.Create(1000));
+        Stamper.Remove(document, numbering.Id).Should().Be(1);
+
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Page(letterhead).OnPages(2).KnownAs(First.Value).Build());
+
+        Encoding.Latin1.GetString(Bytes(document, PdfSaveMode.Incremental)).Split("% letterhead").Should().HaveCount(2);
+    }
+
     /// <summary>The resources pages inherit are gone through once for the pages under a node, on each side of the page the look starts from.</summary>
     [Fact]
     public void The_resources_of_a_node_are_looked_through_once()
@@ -918,6 +1109,49 @@ public sealed class LayerRemovalTests
         Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").OnPages(30).KnownAs(First.Value).Build());
 
         document.Catalog!.ContainsKey(Properties).Should().BeFalse();
+    }
+
+    /// <summary>Once saved, the layers are the file's: its pages leave without them, as any page does.</summary>
+    [Fact]
+    public void A_page_removed_from_the_file_saved_leaves_the_layers_listed()
+    {
+        using var document = Open(ImposedDocument.Of(2));
+        using var letterhead = Open(Layered(Letterhead));
+        Stamper.Stamp(document, Drawing(letterhead, First, onFirst: true));
+        using var stamped = Reopened(document);
+
+        stamped.Pages.RemoveAt((PdfPageIndex)0);
+
+        using var saved = Reopened(stamped);
+        Named(saved).Should().Be("Shown, Hidden");
+    }
+
+    /// <summary>Where the pages that stay hold more than may be read, the page is removed all the same, and the layers stay whole.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Layers_that_cannot_be_looked_for_stay_listed_once_the_page_is_removed(bool isThrowing)
+    {
+        var file = ImposedDocument.Of(["", $"/Annots [{string.Concat(Enumerable.Repeat("<<>> ", 1000))}]"]);
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = isThrowing, Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 10_000 } }).Open(file);
+        using var letterhead = Open(Layered(Letterhead));
+        Stamper.Stamp(document, Drawing(letterhead, First, onFirst: true));
+        var remove = () => document.Pages.RemoveAt((PdfPageIndex)0);
+
+        if (isThrowing)
+        {
+            remove.Should().Throw<PdfLimitExceededException>().WithMessage("The marks of the document's pages*", "the limit reached is thrown as it was").Which.Code.Should().Be(PdfDiagnosticCode.LimitContentCheck);
+        }
+        else
+        {
+            remove.Should().NotThrow();
+            document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitContentCheck);
+        }
+
+        document.Pages.Count.Should().Be(1);
+        using var saved = Reopened(document, PdfSaveMode.Incremental);
+        saved.Pages.Count.Should().Be(1);
+        Named(saved).Should().Be("Shown, Hidden");
     }
 
     private static byte[] Shaped(string shape, int count)
