@@ -81,7 +81,7 @@ internal sealed class PageCoordinateMover
     private readonly DestinationOperands _operands = new();
     private readonly ChainEnds _ends = new();
     private readonly HashSet<PdfObjectId> _entered = [];
-    private readonly Stack<(PdfObjectId Id, Kind Kind, PageMove? Page)> _pending = new();
+    private readonly Stack<(PdfObjectId Id, Kind Kind, PagePosition Page)> _pending = new();
 
     /// <summary>The page of each element that names none itself.</summary>
     private readonly ElementPages _pages;
@@ -159,14 +159,14 @@ internal sealed class PageCoordinateMover
         {
             if (_list[index].Id is { Number: > 0 } id && !_moves.ContainsKey(id))
             {
-                Enter(id, Kind.Page);
+                Enter(id, Kind.Page, PagePosition.Unmoved);
                 Drain();
             }
         }
 
         if (_document.Trailer.GetRaw(PdfName.Root) is PdfReference root)
         {
-            _ = Follow(root, Kind.Catalog);
+            _ = Follow(root, Kind.Catalog, PagePosition.Unmoved);
             Drain();
         }
 
@@ -183,7 +183,7 @@ internal sealed class PageCoordinateMover
         }
     }
 
-    private void Enter(PdfObjectId id, Kind kind, PageMove? page = null) => _pending.Push((id, kind, page));
+    private void Enter(PdfObjectId id, Kind kind, PagePosition page) => _pending.Push((id, kind, page));
 
     private void Drain()
     {
@@ -209,7 +209,7 @@ internal sealed class PageCoordinateMover
     /// Gives what <paramref name="raw"/> becomes: itself for a reference, whose object is entered later unless it was already, and itself for
     /// what holds nothing to move.
     /// </summary>
-    private PdfObject Follow(PdfObject raw, Kind kind, PageMove? page = null)
+    private PdfObject Follow(PdfObject raw, Kind kind, PagePosition page)
     {
         if (raw is not PdfReference reference)
         {
@@ -224,7 +224,7 @@ internal sealed class PageCoordinateMover
         return raw;
     }
 
-    private PdfObject Moved(PdfObject value, Kind kind, PageMove? page) => (kind, value) switch
+    private PdfObject Moved(PdfObject value, Kind kind, PagePosition page) => (kind, value) switch
     {
         (Kind.Catalog, PdfDictionary catalog) => Catalog(catalog),
         (Kind.NamesDictionary, PdfDictionary names) => new Edit(names).Follow(this, PdfName.Dests, Kind.NameNode).Result,
@@ -260,7 +260,7 @@ internal sealed class PageCoordinateMover
         _ => value,
     };
 
-    private PdfArray Each(PdfArray items, Kind kind, PageMove? page, int first = 0, int step = 1)
+    private PdfArray Each(PdfArray items, Kind kind, PagePosition page, int first = 0, int step = 1)
     {
         PdfArray? copy = null;
 
@@ -389,22 +389,31 @@ internal sealed class PageCoordinateMover
         return id is { } named && _moves.TryGetValue(named, out var move) ? move : null;
     }
 
+    /// <summary>Gives what the change does to the page <paramref name="value"/> names.</summary>
+    private PagePosition PositionOf(PdfObject value) => MoveOf(value) ?? PagePosition.Unmoved;
+
     // ---- Annotations ----
 
-    private PdfDictionary Page(PdfDictionary dictionary, PageMove? page)
+    private PdfDictionary Page(PdfDictionary dictionary, PagePosition page)
     {
-        if (page is { } move && dictionary.GetRaw(Viewports).AsArray() is { Count: > 0 })
+        var edit = new Edit(dictionary);
+
+        if (page is PageMove move)
         {
-            Report(move, "The page's viewports, which measure what is drawn on it, keep the coordinates they had.");
+            if (dictionary.GetRaw(Viewports).AsArray() is { Count: > 0 })
+            {
+                Report(move, "The page's viewports, which measure what is drawn on it, keep the coordinates they had.");
+            }
+
+            if (dictionary.GetRaw(Registration)?.Resolve() is PdfDictionary or PdfArray)
+            {
+                Report(move, "The page's geographic registration keeps the coordinates it had.");
+            }
+
+            edit = edit.Set(PdfName.Resources, Resources(dictionary, move));
         }
 
-        if (page is { } registered && dictionary.GetRaw(Registration)?.Resolve() is PdfDictionary or PdfArray)
-        {
-            Report(registered, "The page's geographic registration keeps the coordinates it had.");
-        }
-
-        return new Edit(dictionary)
-            .Set(PdfName.Resources, page is { } drawn ? Resources(dictionary, drawn) : null)
+        return edit
             .Follow(this, PdfName.Annots, Kind.Annotations, page)
             .Follow(this, AdditionalActions, Kind.Events).Result;
     }
@@ -497,14 +506,14 @@ internal sealed class PageCoordinateMover
         return edit.Result;
     }
 
-    private PdfDictionary Annotation(PdfDictionary annotation, PageMove? page)
+    private PdfDictionary Annotation(PdfDictionary annotation, PagePosition page)
     {
         var edit = new Edit(annotation)
             .Follow(this, A, Kind.Action)
             .Follow(this, AdditionalActions, Kind.Events)
             .Follow(this, Dest, Kind.Destination);
 
-        if (page is not { } move)
+        if (page is not PageMove move)
         {
             Show(annotation);
             return edit.Result;
@@ -681,7 +690,7 @@ internal sealed class PageCoordinateMover
 
     // ---- Logical structure ----
 
-    private PdfDictionary Element(PdfDictionary element, PageMove? inherited)
+    private PdfDictionary Element(PdfDictionary element, PagePosition inherited)
     {
         // Content, by its marked-content identifier or by its object, is no element and has no attribute.
         if (element.GetName(PdfName.Type) is { Value: "MCR" or "OBJR" })
@@ -694,14 +703,14 @@ internal sealed class PageCoordinateMover
         if (element.GetRaw(A) is not null)
         {
             var page = _pages.Of(element);
-            edit = edit.Follow(this, A, Kind.Attributes, page is null ? inherited : MoveOf(page));
+            edit = edit.Follow(this, A, Kind.Attributes, page is null ? inherited : PositionOf(page));
         }
 
-        return edit.Follow(this, K, Kind.Element, element.GetRaw(Pg) is { } own ? MoveOf(own) : inherited).Result;
+        return edit.Follow(this, K, Kind.Element, element.GetRaw(Pg) is { } own ? PositionOf(own) : inherited).Result;
     }
 
-    private PdfDictionary Attributes(PdfDictionary attributes, PageMove? page) =>
-        page is { } move && attributes.GetName(O) == Layout
+    private PdfDictionary Attributes(PdfDictionary attributes, PagePosition page) =>
+        page is PageMove move && attributes.GetName(O) == Layout
             ? new Edit(attributes).Set(BBox, Box(attributes.GetRaw(BBox), move.Matrix)).Result
             : attributes;
 
@@ -864,8 +873,11 @@ internal sealed class PageCoordinateMover
         /// <summary>Gets the dictionary: the one given where nothing changed.</summary>
         public PdfDictionary Result => copy ?? original;
 
-        /// <summary>Follows what the dictionary holds under <paramref name="key"/>, and writes what it becomes.</summary>
-        public Edit Follow(PageCoordinateMover mover, PdfName key, Kind kind, PageMove? page = null) =>
+        /// <summary>Follows what the dictionary holds under <paramref name="key"/>, which lies on no page of its own, and writes what it becomes.</summary>
+        public Edit Follow(PageCoordinateMover mover, PdfName key, Kind kind) => Follow(mover, key, kind, PagePosition.Unmoved);
+
+        /// <summary>Follows what the dictionary holds under <paramref name="key"/>, on <paramref name="page"/>, and writes what it becomes.</summary>
+        public Edit Follow(PageCoordinateMover mover, PdfName key, Kind kind, PagePosition page) =>
             original.GetRaw(key) is { } raw && mover.Follow(raw, kind, page) is var moved && !ReferenceEquals(moved, raw) ? Set(key, moved) : this;
 
         /// <summary>Writes <paramref name="value"/> under <paramref name="key"/>; null leaves what is there.</summary>
