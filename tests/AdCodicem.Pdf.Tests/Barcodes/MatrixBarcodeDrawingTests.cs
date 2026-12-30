@@ -22,6 +22,18 @@ public class MatrixBarcodeDrawingTests
         lines.Count(line => line == "f").Should().Be(2);
     }
 
+    [Fact]
+    public void A_data_matrix_is_drawn_with_a_quiet_zone_of_one_module()
+    {
+        var code = DataMatrix.Create("0123456789", options => options.AsRectangle());
+        var lines = GeneratedText.Content(page => page.DrawBarcode(code, 100, 200, 40, style => style.OnBackground(PdfColor.White)));
+
+        // 8 by 18 modules, and one around: its left side is solid from the bottom to the top.
+        (code.HeightForWidth(40), code.WidthAt(2)).Should().Be((20, 40));
+        lines[..6].Should().Equal("q", "2 0 0 2 100 200 cm", "1 g", "0 0 20 10 re", "f", "0 g");
+        lines.Should().Contain("1 1 18 1 re").And.NotContain(line => line.StartsWith("0 ") && line.EndsWith(" re") && line != "0 0 20 10 re");
+    }
+
     [Theory]
     [InlineData("fr-FR")]
     [InlineData("de-CH")]

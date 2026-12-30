@@ -5,7 +5,7 @@ namespace AdCodicem.Pdf.TestSupport.Barcodes;
 
 /// <summary>A content of the reference payload set, <c>reference-payloads.json</c>, which independent decoders read back from a page.</summary>
 /// <param name="Id">What names it in a failure.</param>
-/// <param name="Symbology">The code it is encoded in: <c>code128</c>, <c>ean13</c>, <c>ean8</c>, <c>upca</c>, <c>upce</c>, <c>pdf417</c> or <c>qr</c>.</param>
+/// <param name="Symbology">The code it is encoded in: <c>code128</c>, <c>ean13</c>, <c>ean8</c>, <c>upca</c>, <c>upce</c>, <c>pdf417</c>, <c>qr</c> or <c>datamatrix</c>.</param>
 /// <param name="Text">The content; null where <paramref name="Hex"/> says it.</param>
 /// <param name="Hex">The content, bytes in hexadecimal; null where <paramref name="Text"/> says it.</param>
 /// <param name="Reading">
@@ -15,6 +15,7 @@ namespace AdCodicem.Pdf.TestSupport.Barcodes;
 /// <param name="Version">The least version asked of a QR Code; null for the default.</param>
 /// <param name="Columns">The columns asked of a PDF417; null for the encoder's choice.</param>
 /// <param name="Compact">Whether the compact kind of a PDF417 is asked.</param>
+/// <param name="Rectangle">Whether a Data Matrix is a rectangle.</param>
 /// <param name="DeclareEncoding">Whether a text past ASCII says that it is in UTF-8.</param>
 /// <param name="Times">How many times the content is repeated.</param>
 /// <param name="Narrowing">The part of a module its bars are narrowed by.</param>
@@ -29,6 +30,7 @@ public sealed record BarcodePayload(
     int? Version = null,
     int? Columns = null,
     bool Compact = false,
+    bool Rectangle = false,
     bool DeclareEncoding = true,
     int Times = 1,
     double Narrowing = 0)
