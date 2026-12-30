@@ -72,6 +72,13 @@ public class PageRevealTests
     }
 
     [Fact]
+    public void A_link_is_looked_for_in_its_rectangle_whatever_its_flags()
+    {
+        Shows($"{Cropped} /Rotate 90", "/Subtype /Link /F 16 /Rect [100 560 200 610]").Should().BeFalse("only its rectangle hung upright would show");
+        Shows($"{Cropped} /Rotate 90", "/Subtype /Square /F 16 /Rect [100 560 200 610]").Should().BeTrue();
+    }
+
+    [Fact]
     public void A_page_with_a_user_unit_shows_the_part_in_its_own_units()
     {
         const string Page = "/MediaBox [0 0 300 400] /CropBox [0 100 300 300] /UserUnit 2";

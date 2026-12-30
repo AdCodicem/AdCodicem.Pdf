@@ -75,7 +75,7 @@ document.Pages.FlattenRotation();
 
 The pages look the same, at the same size on paper. `FoldUserUnit` refuses a page that would pass 14,400 points, the longest a
 page without a user unit is: leave it out with `Only`. `FlattenRotation` turns the appearances of annotations and form fields
-too; an annotation that asks to stay upright, as a note's icon does, stays so.
+too; an annotation that asks to stay upright, as a note's icon does, stays so. A link always turns with its text.
 
 ## Stamp the pages, or copy them
 
