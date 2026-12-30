@@ -490,8 +490,8 @@ public partial class SignedPartTests
         var checkedFirst = PageAssemblyWriter.Write([new(document, [0]), new(document, [1])], new MemoryStream(), null, default, Settings(PdfSignedPartPolicy.CarryUnsigned));
 
         report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Which.Part.Should().Be(1);
-        written.Message.Should().StartWith("The pages of part 1 are signed");
-        analyzed.Message.Should().StartWith("The pages of part 1 are signed");
+        written.Message.Should().StartWith("The pages of the 2nd document given are signed");
+        analyzed.Message.Should().StartWith("The pages of the 2nd document given are signed");
         checkedFirst.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Which.Part.Should().Be(1);
         refusing.Write(refusing.Analyze([first]), new MemoryStream()).Count(PdfOperationCode.SignatureNotCarried).Should().Be(0, "the first page holds no widget");
     }
@@ -514,7 +514,7 @@ public partial class SignedPartTests
         var analyzed = FluentActions.Invoking(() => refusing.Analyze([first, second])).Should().Throw<PdfSignatureInvalidationException>().Which;
 
         report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Which.Part.Should().Be(0);
-        analyzed.Message.Should().StartWith("The pages of part 0 are signed");
+        analyzed.Message.Should().StartWith("The pages of the 1st document given are signed");
         refusing.Write(refusing.Analyze([second, second]), new MemoryStream()).Count(PdfOperationCode.SignatureNotCarried).Should().Be(0, "the second page holds no widget");
     }
 

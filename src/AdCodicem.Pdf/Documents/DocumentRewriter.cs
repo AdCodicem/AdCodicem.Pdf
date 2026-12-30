@@ -412,7 +412,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap, IDisposable
             {
                 throw new PdfSignatureInvalidationException(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The document holds {(signatures.Count == 1 ? $"a signature, {signatures[0].Describe()}," : $"{signatures.Count} signatures, the first {signatures[0].Describe()},")} which a full rewrite invalidates by rewriting the bytes {(signatures.Count == 1 ? "it covers" : "they cover")}: save it with PdfSaveMode.Incremental, which keeps them{(signatures.Exists(static signature => signature.IsDocMdp) ? " where the certification allows the change" : string.Empty)}, or set PdfSignaturePolicy.AllowInvalidatingSignatures to rewrite it all the same."));
+                    $"The document holds {(signatures.Count == 1 ? $"a signature, {signatures[0].Describe()}," : $"{signatures.Count} signatures, the first {signatures[0].Describe()},")} which a full rewrite invalidates by rewriting the bytes {(signatures.Count == 1 ? "it covers" : "they cover")}: save it with PdfSaveMode.Incremental, which keeps them where the permissions they declare allow the change, or set PdfSignaturePolicy.AllowInvalidatingSignatures to rewrite it all the same."));
             }
 
             foreach (var signature in signatures)

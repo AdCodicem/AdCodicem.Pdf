@@ -19,7 +19,7 @@ internal static class DocumentSaver
         }
         catch (PdfSignatureInvalidationException exception)
         {
-            throw options.Mode == PdfSaveMode.Incremental ? SignatureRefusals.Of(exception) : SignatureRefusals.OfFullRewrite(exception);
+            throw options.Mode == PdfSaveMode.Incremental ? SignatureRefusals.Of(exception) : SignatureRefusals.OfFullRewrite(exception, document);
         }
         // An update that must number an object of its own where the input names the last number there is: a full rewrite
         // numbers the objects again. The tool saves from no callback, so no other save or read can be running.

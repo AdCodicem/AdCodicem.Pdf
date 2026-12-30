@@ -91,7 +91,7 @@ public sealed class PdfImposer : IPdfImposer
         }
 
         // A certified document is refused here, before a byte is written.
-        var (signatures, version) = PageAssemblyWriter.Inspect(source, Every(count), new PartSignatures.Reads(), 0, several: false, Settings(), monitor);
+        var (signatures, version) = PageAssemblyWriter.Inspect(source, Every(count), new PartSignatures.Reads(), PagesTaken.OfTheDocument, Settings(), monitor);
         var measured = new (ContentMatrix Matrix, double Width, double Height)[count];
 
         for (var i = 0; i < count; i++)

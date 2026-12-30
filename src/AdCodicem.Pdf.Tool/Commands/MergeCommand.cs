@@ -81,7 +81,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
             ReaderOptions = DocumentOpener.ReaderOptions(unbounded),
             SaveOptions = new PdfSaveOptions { Signatures = allowInvalidating ? PdfSignaturePolicy.AllowInvalidatingSignatures : PdfSignaturePolicy.ProtectSignatures, PruneResources = !arguments.Has(ToolOption.KeepUnusedResources.Name) },
         }, plan);
-        var analyzed = assembler.AnalyzeParts(parts, cancellationToken);
+        var analyzed = Analyze(assembler, parts, plan, cancellationToken);
 
         // The assembler refuses explicit ranges past the last page as it writes, once the pages are counted: named here first.
         if (plan?.Options.PageLabels is PdfExplicitPageLabels { Labels.Ranges: [.., var last] } && (int)last.StartIndex >= analyzed.PageCount)
@@ -109,6 +109,21 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         }
 
         return ToolExitCode.Success;
+    }
+
+    /// <summary>Analyzes <paramref name="parts"/>, a signed one the plan's <c>signedParts</c> refuses named with what the plan can say instead.</summary>
+    /// <exception cref="ToolRefusedException">The plan refuses a signed part.</exception>
+    private static IPdfAssemblyPlan Analyze(IPdfAssembler assembler, IReadOnlyList<PdfAssemblyPart> parts, MergePlan? plan, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return assembler.AnalyzeParts(parts, cancellationToken);
+        }
+        // A certified part is refused for its permission, by a policy the option lifts.
+        catch (PdfSignatureInvalidationException exception) when (plan?.Options.SignedParts == PdfSignedPartPolicy.Refuse && exception.Permission is null)
+        {
+            throw SignatureRefusals.OfSignedPart(exception, plan.Path);
+        }
     }
 
     /// <summary>

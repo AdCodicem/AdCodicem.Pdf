@@ -289,14 +289,14 @@ internal static class PageAssemblyWriter
     }
 
     /// <summary>
-    /// Finds what the writer needs of part <paramref name="index"/>'s document before its first byte — its signatures, unless
+    /// Finds what the writer needs of the document of the pages <paramref name="taken"/> before its first byte — its signatures, unless
     /// an earlier part of the document found them (<paramref name="form"/>), and those of its <paramref name="pages"/>, through
     /// what the search of the document reads (<paramref name="reads"/>), its policy checked, and the version it needs, unless found before (<paramref name="version"/>) —, under
     /// an operation and a walk of their own.
     /// </summary>
     /// <exception cref="PdfSignatureInvalidationException">The part is certified, or signed, and its policy refuses it.</exception>
     public static (PartSignatures Signatures, VersionNeed Version) Inspect(
-        PdfDocument document, int[] pages, PartSignatures.Reads reads, int index, bool several, AssemblySettings settings, OperationMonitor monitor, PartSignatures? form = null, VersionNeed? version = null)
+        PdfDocument document, int[] pages, PartSignatures.Reads reads, PagesTaken taken, AssemblySettings settings, OperationMonitor monitor, PartSignatures? form = null, VersionNeed? version = null)
     {
         var started = 0;
         var walked = 0;
@@ -305,7 +305,7 @@ internal static class PageAssemblyWriter
         try
         {
             Begin(document, monitor.WithoutProgress(), ref started, ref walked);
-            var inspected = (PartSignaturePolicy.Find(document, pages, reads, index, several, settings, form), version ?? VersionNeed.Of(document));
+            var inspected = (PartSignaturePolicy.Find(document, pages, reads, taken, settings, form), version ?? VersionNeed.Of(document));
 
             // A part opened again for each pass does not take its version need again: one a cut read lowered is refused here.
             DocumentRewriter.ThrowIfCut(document.Reader, document.Reader.WalkCutsAtBegin);

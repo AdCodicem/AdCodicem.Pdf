@@ -156,7 +156,7 @@ public partial class SignedPartTests
 
         var merge = FluentActions.Invoking(() => PageAssemblyWriter.Write([new(Signed(), [0]), new(document, [0])], output, null, default))
             .Should().Throw<PdfSignatureInvalidationException>().Which;
-        merge.Message.Should().StartWith("The pages of part 1 are certified");
+        merge.Message.Should().StartWith("The pages of the 2nd document given are certified");
         output.Length.Should().Be(0);
     }
 
