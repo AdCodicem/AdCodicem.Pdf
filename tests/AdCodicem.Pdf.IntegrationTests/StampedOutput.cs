@@ -188,6 +188,22 @@ internal static class StampedOutput
         return path;
     }
 
+    /// <summary>Rewrites <paramref name="file"/> without a mark, where its cross-reference table had to be rebuilt.</summary>
+    /// <returns>The path written, or null for a document whose own table was read.</returns>
+    public static string? RewriteRepaired(RefereeOutput output, string file)
+    {
+        using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file));
+
+        if (!document.WasRepaired)
+        {
+            return null;
+        }
+
+        var path = output.PathOf($"rebuilt-{file.Replace('/', '_')}");
+        _ = document.Save(path, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
+        return path;
+    }
+
     private static HashSet<int> PagesOf(PdfSaveResult result, PdfOperationCode code) =>
         [.. result.Report.Entries.Where(entry => entry.Code == code).Select(entry => entry.PageIndex!.Value.Value)];
 

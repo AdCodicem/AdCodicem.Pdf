@@ -26380,6 +26380,10 @@
           "and laser beam was also"
         ],
         "refereeCheckSucceeds": false,
+        "unsupported": "#1366: page 6 has a reference to nothing among its content streams, at which poppler stops: it draws nothing of that page as it came, nor the mark added to it",
+        "unsupportedTests": [
+          "A_stamped_page_says_its_words_and_the_stamp"
+        ],
         "revisions": 1
       }
     },

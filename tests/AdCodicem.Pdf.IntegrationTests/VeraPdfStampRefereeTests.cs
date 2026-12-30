@@ -14,6 +14,9 @@ public class VeraPdfStampRefereeTests(VeraPdfContainer referee, RefereeOutput ou
     /// <summary>The rule on the language of a text, an artifact's too, which every text breaks where the catalog states none.</summary>
     private const string Language = "7.2-34";
 
+    /// <summary>The rule that asks for a metadata packet, and the one that asks the packet to name PDF/UA, which says nothing where there is none.</summary>
+    private const string Metadata = "7.1-8", Identification = "5-1";
+
     private readonly VeraPdfReferee _veraPdf = new(referee);
 
     public static TheoryData<string> Upheld => VeraPdfRoundTripTests.Upheld;
@@ -65,8 +68,17 @@ public class VeraPdfStampRefereeTests(VeraPdfContainer referee, RefereeOutput ou
     public async Task Tagged_documents_stay_as_accessible_as_they_were(string file)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
-        var failed = await _veraPdf.FailedRulesAsync("ua1", [Corpus.PathOf(file), Mark(file, "marks-tagged", PdfSaveMode.Incremental, source: false)]);
+
+        // PDF/A is not what is asked here: a claim of it the marks break is taken out. One of PDF/UA taken out would fail the rule on its identification.
+        var path = Mark(file, "marks-tagged", PdfSaveMode.Incremental, source: false, new PdfStamper(static options => options.RemoveBrokenClaims()));
+        var failed = await _veraPdf.FailedRulesAsync("ua1", [Corpus.PathOf(file), path], ofInput: true);
         var allowed = failed[0].Keys.ToHashSet();
+
+        if (allowed.Contains(Metadata))
+        {
+            // A save in PDF 2.0 writes what /Info says in a packet.
+            _ = allowed.Add(Identification);
+        }
 
         using (var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken))
         {
@@ -83,13 +95,13 @@ public class VeraPdfStampRefereeTests(VeraPdfContainer referee, RefereeOutput ou
     /// Marks every page of <paramref name="file"/> as a case file has it: a framed exhibit stamp, a separator page before it, a header and a footer, a Bates number that its label mirrors, a gray watermark under the page,
     /// what the caller draws and, where <paramref name="source"/> says so, the document's own first page, tagged where it is, as a letterhead.
     /// </summary>
-    private string Mark(string file, string prefix, PdfSaveMode mode, bool source)
+    private string Mark(string file, string prefix, PdfSaveMode mode, bool source, PdfStamper? putBy = null)
     {
+        var stamper = putBy ?? new PdfStamper();
         var options = CorpusOptions.For(Corpus.Get(file));
         var path = output.PathOf($"{prefix}-{file.Replace('/', '_')}");
         using var document = new PdfReader(options).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
         using var letterhead = new PdfReader(options).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
-        var stamper = new PdfStamper();
         _ = stamper.Stamp(document, PdfExhibitStamp.French("Martin").ToBuilder().InsertSeparators().Build(), [new PdfPiece(PdfExhibitNumber.Create("12")) { Title = "Lease" }]);
         stamper.Stamp(document, PdfHeaderFooter.CreateBuilder().Header(header => header.Left("Case 24/118")).Footer(footer => footer.Center("Page {page} of {pages}")).Build());
         stamper.Stamp(document, PdfStamp.Watermark("COPY").ToBuilder().Under().Faded(1).KnownAs("watermark").Build());

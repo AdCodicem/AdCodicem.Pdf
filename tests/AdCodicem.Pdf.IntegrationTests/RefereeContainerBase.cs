@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
 using DotNet.Testcontainers.Containers;
@@ -43,7 +44,14 @@ public abstract class RefereeContainerBase : IAsyncLifetime
     /// <summary>When <c>timeout</c> kills a command inside the container, in seconds: before the wait is cancelled.</summary>
     private const string CommandKillSeconds = "170";
 
+    /// <summary>The exit code <c>timeout</c> and the container give from, when the command itself gave none: killed, not found, not started.</summary>
+    private const long NotTheCommands = 124;
+
     private readonly RefereeOutput? _output;
+
+    /// <summary>What the commands that read the corpus alone answered (<see cref="RunAsync"/>).</summary>
+    private readonly ConcurrentDictionary<string, (long? ExitCode, string Stdout, string Stderr)> _ofTheCorpus = new(StringComparer.Ordinal);
+
     private IContainer? _container;
 
     /// <summary>Initializes a new instance of the <see cref="RefereeContainerBase"/> class.</summary>
@@ -125,7 +133,8 @@ public abstract class RefereeContainerBase : IAsyncLifetime
     /// <remarks>
     /// The streams are kept apart because a referee answers on one and complains on the other: qpdf prints a
     /// page count on standard output and its warnings about the same file on standard error. A command is cancelled
-    /// after <see cref="CommandTimeout"/>, or with the test.
+    /// after <see cref="CommandTimeout"/>, or with the test. What it says of the corpus alone is kept, the corpus being mounted
+    /// read-only: five tests ask qpdf the same of each document as it came, which took a third of a run over the remote corpus.
     /// </remarks>
     public async Task<(long? ExitCode, string Stdout, string Stderr)> RunAsync(params string[] command)
     {
@@ -134,13 +143,29 @@ public abstract class RefereeContainerBase : IAsyncLifetime
             throw new InvalidOperationException(Unavailable ?? "The referee container is not running.");
         }
 
+        var ofTheCorpus = command.Any(static argument => argument.StartsWith($"{CorpusMount}/", StringComparison.Ordinal))
+            && !command.Any(static argument => argument.Contains(RefereeOutput.MountPoint, StringComparison.Ordinal));
+        var asked = string.Join('\0', command);
+
+        if (ofTheCorpus && _ofTheCorpus.TryGetValue(asked, out var said))
+        {
+            return said;
+        }
+
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(CommandTimeout);
         // The wait is cancelled at the bound, and the command itself killed a little before it, inside the container:
         // a cancelled wait alone would leave a looping tool running there for the rest of the run.
         string[] bounded = ["timeout", "-s", "KILL", CommandKillSeconds, .. command];
         var result = await _container.ExecAsync(bounded, timeout.Token).ConfigureAwait(false);
-        return (result.ExitCode, result.Stdout, result.Stderr);
+        said = (result.ExitCode, result.Stdout, result.Stderr);
+
+        if (ofTheCorpus && result.ExitCode < NotTheCommands)
+        {
+            _ofTheCorpus[asked] = said;
+        }
+
+        return said;
     }
 
     /// <summary>Maps a corpus-relative path to its path inside the container.</summary>
