@@ -33,7 +33,11 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   that has them; a language and a line of text are types.
 - **`help wanted` moved out of M09**: [#82] to M15, [#83] and [#84] to M19, [#71] to M14, [#88] to M11, [#66] and [#70] to M23. [#54], the
   registration of the prefix `ADCP`, moves to M23 too: it holds the first stable release back, which `docs/releasing.md` now says.
-- **Debts**: [#1337], M08's bare nulls, is paid with the tool. What the slices found is paid under M09 before its review, or filed under M23.
+- **Debts**: [#1337], M08's bare nulls, is paid with the tool. What the slices found is paid under M09 before its review, or filed under M23:
+  the letterheads' layers and what thousands of pages share ([#1374]), then boxes that stayed where they were ([#1335]), layers whose lists
+  are objects ([#1361], [#1375]), and sticky notes turned with their page ([#1377]).
+- **An annotation the crop hid shows again once a page is fitted**: the maintainer has it reported, one entry each, and left as it is
+  ([#1334]). Clipping hides content, and an annotation is none.
 
 ## 2026-12-29 — M09 opened: its API settled
 
@@ -7425,3 +7429,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#82]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/82
 [#83]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/83
 [#84]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/84
+[#1334]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1334
+[#1335]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1335
+[#1361]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1361
+[#1374]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1374
+[#1375]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1375
+[#1377]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1377
