@@ -90,7 +90,7 @@ internal static class StampPlan
             {
                 "kind" or "style" or "elements" => stamp,
                 "place" => stamp with { Place = Place(reader, value, name) },
-                "angle" => stamp with { Angle = reader.Made(name, reader.Number(value, name), PdfMarkAngle.Create) },
+                "angle" => stamp with { Angle = reader.Made(name, reader.Measure(value, name), PdfMarkAngle.Create) },
                 "frame" => stamp with { Frame = Frame(reader, value, name) },
                 "pages" => stamp with { Pages = reader.Pages(value, name) },
                 _ => Common(reader, member, where, stamp),
@@ -114,8 +114,8 @@ internal static class StampPlan
             mark = member.Name switch
             {
                 "kind" or "style" or "header" or "footer" => mark,
-                "sideMargin" => reader.Made(name, reader.Number(value, name), margin => mark with { SideMargin = margin }),
-                "edgeMargin" => reader.Made(name, reader.Number(value, name), margin => mark with { EdgeMargin = margin }),
+                "sideMargin" => reader.Made(name, reader.Measure(value, name), margin => mark with { SideMargin = margin }),
+                "edgeMargin" => reader.Made(name, reader.Measure(value, name), margin => mark with { EdgeMargin = margin }),
                 "skipFirstPage" => mark with { SkipFirstPage = reader.Boolean(value, name) },
                 "pages" => mark with { Pages = reader.Pages(value, name) },
                 _ => Common(reader, member, where, mark),
@@ -191,7 +191,7 @@ internal static class StampPlan
             rule = member.Name switch
             {
                 "kind" => rule,
-                "thickness" => reader.Made(name, reader.Number(member.Value, name), thickness => rule with { Thickness = thickness }),
+                "thickness" => reader.Made(name, reader.Measure(member.Value, name), thickness => rule with { Thickness = thickness }),
                 "color" => rule with { Color = Color(reader, member.Value, name) },
                 _ => throw reader.Unknown(member.Name, where),
             };
@@ -290,8 +290,8 @@ internal static class StampPlan
             var name = $"{where}.{member.Name}";
             var given = member.Name switch
             {
-                "width" => reader.Made(name, reader.Number(member.Value, name), PdfStampSize.Wide),
-                "height" => reader.Made(name, reader.Number(member.Value, name), PdfStampSize.High),
+                "width" => reader.Made(name, reader.Measure(member.Value, name), PdfStampSize.Wide),
+                "height" => reader.Made(name, reader.Measure(member.Value, name), PdfStampSize.High),
                 _ => throw reader.Unknown(member.Name, where),
             };
             size = size is null ? given : throw reader.Invalid(where, "gives a width and a height: proportions are kept, give one.");
@@ -318,8 +318,8 @@ internal static class StampPlan
             place = member.Name switch
             {
                 "anchor" => place,
-                "horizontalOffset" => reader.Made(name, reader.Number(member.Value, name), offset => place with { HorizontalOffset = offset }),
-                "verticalOffset" => reader.Made(name, reader.Number(member.Value, name), offset => place with { VerticalOffset = offset }),
+                "horizontalOffset" => reader.Made(name, reader.Measure(member.Value, name), offset => place with { HorizontalOffset = offset }),
+                "verticalOffset" => reader.Made(name, reader.Measure(member.Value, name), offset => place with { VerticalOffset = offset }),
                 "area" => place with { Area = reader.Choice(member.Value, name, Areas) },
                 _ => throw reader.Unknown(member.Name, where),
             };
@@ -342,7 +342,7 @@ internal static class StampPlan
                 "lines" => frame with { Lines = reader.Integer(member.Value, name, 1, 2) == 1 ? PdfFrameLines.One : PdfFrameLines.Two },
                 "color" => frame with { Color = Color(reader, member.Value, name) },
                 "fill" => frame with { Fill = Color(reader, member.Value, name) },
-                "padding" => reader.Made(name, reader.Number(member.Value, name), padding => frame with { Padding = padding }),
+                "padding" => reader.Made(name, reader.Measure(member.Value, name), padding => frame with { Padding = padding }),
                 _ => throw reader.Unknown(member.Name, where),
             };
         }
@@ -367,12 +367,12 @@ internal static class StampPlan
             style = member.Name switch
             {
                 "font" => style with { Font = Font(reader, member.Value, name) },
-                "size" => reader.Made(name, reader.Number(member.Value, name), size => style with { Size = size }),
+                "size" => reader.Made(name, reader.Measure(member.Value, name), size => style with { Size = size }),
                 "color" => style with { Color = Color(reader, member.Value, name) },
                 "painting" => style with { Painting = reader.Choice(member.Value, name, Paintings) },
-                "characterSpacing" => reader.Made(name, reader.Number(member.Value, name), spacing => style with { CharacterSpacing = spacing }),
-                "wordSpacing" => reader.Made(name, reader.Number(member.Value, name), spacing => style with { WordSpacing = spacing }),
-                "horizontalScale" => reader.Made(name, reader.Number(member.Value, name), scale => style with { HorizontalScale = scale }),
+                "characterSpacing" => reader.Made(name, reader.Measure(member.Value, name), spacing => style with { CharacterSpacing = spacing }),
+                "wordSpacing" => reader.Made(name, reader.Measure(member.Value, name), spacing => style with { WordSpacing = spacing }),
+                "horizontalScale" => reader.Made(name, reader.Measure(member.Value, name), scale => style with { HorizontalScale = scale }),
                 "language" => style with { Language = reader.Made(name, reader.String(member.Value, name), PdfLanguage.Create) },
                 _ => throw reader.Unknown(member.Name, where),
             };

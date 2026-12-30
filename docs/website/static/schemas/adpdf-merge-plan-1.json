@@ -23,7 +23,8 @@
           "file": {
             "description": "The part's file; a relative path is found from the plan's folder.",
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^[^\\u0000]*$"
           },
           "pages": {
             "description": "The pages the part gives, as the command line writes them after IN: page numbers from 1, z for the last, r2 for the second from the end, a-b for a range, backward when b comes before a, label: and a page label, outline: and the titles that lead to a bookmark, :odd or :even after an item, ! before one to take its pages out, separated by commas (https://adcodicem.github.io/AdCodicem.Pdf/docs/reference/page-selection). Every page, in order, when left out.",

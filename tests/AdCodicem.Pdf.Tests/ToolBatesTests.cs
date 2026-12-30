@@ -47,10 +47,9 @@ public class ToolBatesTests
     public void The_JSON_gives_each_document_s_numbers()
     {
         using var directory = new TempDirectory();
-        var (first, _, output) = Set(directory);
-        var empty = ToolRun.WriteFile(directory, Empty(), "empty.pdf");
+        var (first, second, output) = Set(directory);
 
-        var run = ToolRun.Of("bates", first, empty, "-o", output, "--prefix", "A", "--digits", "2", "--json");
+        var run = ToolRun.Of("bates", first, second, "-o", output, "--prefix", "A", "--digits", "2", "--json");
 
         run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
         using var json = JsonDocument.Parse(run.Output);
@@ -60,8 +59,8 @@ public class ToolBatesTests
         documents[0].GetProperty("output").GetString().Should().Be(Path.Combine(output, "a.pdf"));
         documents[0].GetProperty("last").GetInt64().Should().Be(3);
         documents[1].GetProperty("first").GetInt64().Should().Be(4);
-        documents[1].GetProperty("last").ValueKind.Should().Be(JsonValueKind.Null);
-        json.RootElement.GetProperty("next").GetInt64().Should().Be(4);
+        documents[1].GetProperty("last").GetInt64().Should().Be(6);
+        json.RootElement.GetProperty("next").GetInt64().Should().Be(7);
     }
 
     [Theory]
@@ -78,8 +77,11 @@ public class ToolBatesTests
     [InlineData("Invalid value 'top' of --position: top-left, ", "{a}", "-o", "{out}", "--prefix", "A", "--digits", "2", "--position", "top")]
     [InlineData("{a} and {a} have one name, and would be one file in {out}.", "{a}", "{a}", "-o", "{out}", "--prefix", "A", "--digits", "2")]
     [InlineData("{folder}/: names no file.", "{folder}/", "-o", "{out}", "--prefix", "A", "--digits", "2")]
+    [InlineData("{folder}/.: names no file.", "{folder}/.", "-o", "{out}", "--prefix", "A", "--digits", "2")]
+    [InlineData("{folder}/x/..: names no file.", "{folder}/x/..", "-o", "{out}", "--prefix", "A", "--digits", "2")]
     [InlineData("{a}: is one of the documents; name another file after --map.", "{a}", "-o", "{out}", "--prefix", "A", "--digits", "2", "--map", "{a}")]
     [InlineData("{out}/a.pdf: is one of the documents; name another file after --map.", "{a}", "-o", "{out}", "--prefix", "A", "--digits", "2", "--map", "{out}/a.pdf")]
+    [InlineData("{out}/: names a folder, not a file to write.", "{a}", "-o", "{out}", "--prefix", "A", "--digits", "2", "--map", "{out}/")]
     [InlineData("{b}: is a file, not a folder to write in.", "{a}", "-o", "{b}", "--prefix", "A", "--digits", "2")]
     [InlineData("{b}: exists. Pass --overwrite to replace it", "{a}", "-o", "{out}", "--prefix", "A", "--digits", "2", "--map", "{b}")]
     public void What_the_options_say_wrong_is_a_usage_error_and_nothing_is_written(string message, params string[] options)
@@ -191,6 +193,26 @@ public class ToolBatesTests
     }
 
     [Fact]
+    public void A_file_that_appears_while_the_set_is_numbered_is_not_replaced_unasked()
+    {
+        using var directory = new TempDirectory();
+        var (first, second, output) = Set(directory);
+        var application = WithEach(path =>
+        {
+            if (path == second)
+            {
+                File.WriteAllText(Path.Combine(output, "b.pdf"), "theirs");
+            }
+        });
+
+        var run = ToolRun.Of(application, "bates", first, second, "-o", output, "--prefix", "A", "--digits", "2");
+
+        run.ExitCode.Should().Be(ToolExitCode.OutputFailed);
+        File.ReadAllText(Path.Combine(output, "b.pdf")).Should().Be("theirs");
+        Entries(output).Should().Equal("b.pdf");
+    }
+
+    [Fact]
     public void What_cannot_be_taken_back_is_said_with_where_the_file_it_replaced_is()
     {
         using var directory = new TempDirectory();
@@ -218,12 +240,70 @@ public class ToolBatesTests
     }
 
     [Fact]
-    public void A_link_is_replaced_and_put_back_as_the_link_it_was()
+    public void Two_names_the_folder_holds_as_one_are_refused()
+    {
+        // One name written twice stands for two a file system folds into one, which the system the tests run on may not have.
+        using var directory = new TempDirectory();
+        using var set = new OutputSet(directory.Path);
+
+        set.RefuseOneName(["x/a.pdf", "x/b.pdf"]);
+        var refused = () => set.RefuseOneName(["x/a.pdf", "x/b.pdf", "y/a.pdf"]);
+
+        refused.Should().Throw<ToolUsageException>().WithMessage($"x/a.pdf and y/a.pdf have one name, and would be one file in {directory.Path}.");
+        Entries(directory.Path).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_file_that_cannot_be_put_in_its_place_leaves_the_one_it_would_replace()
+    {
+        using var directory = new TempDirectory();
+        var place = ToolRun.WriteFile(directory, "old"u8.ToArray(), "a.pdf");
+        using var file = new ReplacedOutput(place, overwrite: true);
+
+        // Nothing was written: the old file is moved away, and the new is not there to take its place.
+        var commit = file.CommitKeeping;
+
+        commit.Should().Throw<ToolOutputException>().Which.Message.Should().StartWith($"{place}: ").And.NotContain("replace is");
+        File.ReadAllText(place).Should().Be("old");
+        Entries(directory.Path).Should().Equal("a.pdf");
+    }
+
+    [Fact]
+    public void A_set_that_cannot_be_taken_back_whole_says_what_is_left()
+    {
+        using var directory = new TempDirectory();
+        var first = Path.Combine(directory.Path, "a.pdf");
+        using var set = new OutputSet(directory.Path);
+        var written = new ReplacedOutput(first, overwrite: false);
+        _ = written.Write(static stream => true);
+        set.Add(written);
+        set.Add(new Meanwhile(() =>
+        {
+            File.Delete(first);
+            Directory.CreateDirectory(first);
+        }));
+        set.Add(new ReplacedOutput(Path.Combine(directory.Path, "b.pdf"), overwrite: false));
+
+        var commit = () => set.Commit(TextWriter.Null);
+
+        commit.Should().Throw<ToolOutputException>().Which.Message.Should().StartWith($"{Path.Combine(directory.Path, "b.pdf")}: ").And.Contain($" {first} is left written: ");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_link_is_replaced_and_put_back_as_the_link_it_was(bool leads)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows lets no plain user make a link.");
         using var directory = new TempDirectory();
-        var target = ToolRun.WriteFile(directory, "old"u8.ToArray(), "target");
+        var target = Path.Combine(directory.Path, "target");
         var place = Path.Combine(directory.Path, "a.pdf");
+
+        if (leads)
+        {
+            File.WriteAllText(target, "old");
+        }
+
         File.CreateSymbolicLink(place, target);
         using var file = new ReplacedOutput(place, overwrite: true);
         _ = file.Write(static stream =>
@@ -236,10 +316,65 @@ public class ToolBatesTests
 
         File.ReadAllText(place).Should().Be("new");
         new FileInfo(place).LinkTarget.Should().BeNull();
-        File.ReadAllText(target).Should().Be("old");
         file.TakeBack().Should().BeNull();
         new FileInfo(place).LinkTarget.Should().Be(target);
-        File.ReadAllText(target).Should().Be("old");
+        File.Exists(target).Should().Be(leads);
+    }
+
+    [Fact]
+    public void A_map_whose_name_the_folder_cannot_hold_is_refused_before_a_document_is_read()
+    {
+        using var directory = new TempDirectory();
+        var missing = Path.Combine(directory.Path, "missing.pdf");
+        var output = Path.Combine(directory.Path, "out");
+
+        var run = ToolRun.Of("bates", missing, "-o", output, "--prefix", "A", "--digits", "2", "--map", Path.Combine(output, new string('x', 252) + ".json"));
+
+        run.ExitCode.Should().Be(ToolExitCode.OutputFailed, run.Error);
+        run.Error.Should().StartWith($"adpdf: {output}: ");
+        Directory.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_folder_that_cannot_be_made_is_an_output_that_failed()
+    {
+        using var directory = new TempDirectory();
+        var (first, _, _) = Set(directory);
+        var under = Path.Combine(first, "out");
+
+        var run = ToolRun.Of("bates", first, "-o", under, "--prefix", "A", "--digits", "2");
+
+        run.ExitCode.Should().Be(ToolExitCode.OutputFailed);
+        run.Error.Should().StartWith($"adpdf: {under}: ");
+    }
+
+    [Fact]
+    public void A_file_replaced_that_cannot_be_deleted_is_told_and_the_set_is_written()
+    {
+        using var directory = new TempDirectory();
+        var place = ToolRun.WriteFile(directory, "old"u8.ToArray(), "a.pdf");
+        using var set = new OutputSet(directory.Path);
+        var written = new ReplacedOutput(place, overwrite: true);
+        _ = written.Write(static stream =>
+        {
+            stream.Write("new"u8);
+            return true;
+        });
+        var kept = string.Empty;
+        set.Add(written);
+        set.Add(new Meanwhile(() =>
+        {
+            // A folder has the name of the file kept: deleting it as a file is refused.
+            kept = Directory.GetFiles(directory.Path, ".adpdf.*").Should().ContainSingle().Subject;
+            File.Delete(kept);
+            Directory.CreateDirectory(kept);
+        }));
+        using var notes = new StringWriter();
+
+        set.Commit(notes);
+
+        notes.ToString().Should().StartWith($"adpdf: {place} is written, and the file it replaced is left as {kept}: ");
+        File.ReadAllText(place).Should().Be("new");
     }
 
     [Fact]
@@ -328,11 +463,6 @@ public class ToolBatesTests
     private static (string First, string Second, string Output) Set(TempDirectory directory) =>
         (ToolRun.WriteFile(directory, ToolStampTests.ThreePages(), "a.pdf"), ToolRun.WriteFile(directory, ToolStampTests.ThreePages(), "b.pdf"), Path.Combine(directory.Path, "out"));
 
-    private static byte[] Empty() => new TestPdfBuilder()
-        .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
-        .WithObject(2, "<< /Type /Pages /Count 0 /Kids [] >>")
-        .BuildClassic(1);
-
     private static string[] Entries(string folder) => [.. Directory.EnumerateFileSystemEntries(folder).Select(static path => Path.GetFileName(path)).Order(StringComparer.Ordinal)];
 
     private static string[] MarksOf(string file)
@@ -352,6 +482,22 @@ public class ToolBatesTests
 
     /// <summary>The verb, whose opener does <paramref name="before"/> as each document is about to be opened: what happens to the folder while the verb runs.</summary>
     private static ToolApplication WithEach(Action<string> before) => new([new BatesCommand(new Watched(before), static options => new PdfStamper(options: options))]);
+
+    /// <summary>An output whose commit does something to the folder, between two files taking their names.</summary>
+    private sealed class Meanwhile(Action happens) : OutputFile("meanwhile")
+    {
+        public override string TemporaryDirectory => string.Empty;
+
+        public override TResult Write<TResult>(Func<string, TResult> toPath, Func<Stream, TResult> toStream) => toStream(Open());
+
+        public override void Commit() => happens();
+
+        public override void Dispose()
+        {
+        }
+
+        protected override Stream Open() => Stream.Null;
+    }
 
     private sealed class Watched(Action<string> before) : IDocumentOpener
     {

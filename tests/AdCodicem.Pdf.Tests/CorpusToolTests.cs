@@ -368,6 +368,14 @@ public class CorpusToolTests
         var run = ToolRun.Of("normalize", Corpus.PathOf(file), "-o", output, "--boxes", "trim=remove;art=remove", "--crop", "1,2,3,4", "--flatten-rotation", "--fit", "a4", "--margins", "10", "--allow-invalidating-signatures", "--json");
 
         using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: token);
+
+        if (document.Pages.Count == 0)
+        {
+            run.ExitCode.Should().Be(ToolExitCode.Unreadable, file);
+            File.Exists(output).Should().BeFalse(file);
+            return;
+        }
+
         var written = new MemoryStream();
         PdfSaveResult result;
 
@@ -450,6 +458,14 @@ public class CorpusToolTests
         var run = ToolRun.Of("stamp", Corpus.PathOf(file), "-o", output, "--plan", plan, "--remove-broken-claims", "--allow-invalidating-signatures", "--json");
 
         using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: token);
+
+        if (document.Pages.Count == 0)
+        {
+            run.ExitCode.Should().Be(ToolExitCode.Unreadable, file);
+            File.Exists(output).Should().BeFalse(file);
+            return;
+        }
+
         var stamper = new PdfStamper(options => options.RemoveBrokenClaims());
         var written = new MemoryStream();
         PdfSaveResult result;
@@ -490,6 +506,14 @@ public class CorpusToolTests
         var run = ToolRun.Of("bates", first, input, "-o", output, "--prefix", "É-", "--digits", "5", "--labels", "--remove-broken-claims", "--allow-invalidating-signatures", "--json");
 
         using var document = new PdfReader().Open(input, cancellationToken: token);
+
+        if (document.Pages.Count == 0)
+        {
+            run.ExitCode.Should().Be(ToolExitCode.Unreadable, file);
+            Directory.Exists(output).Should().BeFalse(file);
+            return;
+        }
+
         var written = new MemoryStream();
         PdfBatesRange range;
         PdfSaveResult result;

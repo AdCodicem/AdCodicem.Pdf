@@ -20,6 +20,19 @@ internal sealed class DocumentOpener : IDocumentOpener
     /// <summary>The options a part of a merge is opened under, with the reader's guards or without them.</summary>
     public static PdfReaderOptions ReaderOptions(bool unbounded) => unbounded ? Unbounded : PdfReaderOptions.Default;
 
+    /// <summary>
+    /// Refuses <paramref name="document"/>, read from <paramref name="input"/>, where it has no page: a damaged file may have lost them all,
+    /// and a run that said it changed them would leave an empty document in its place.
+    /// </summary>
+    /// <exception cref="ToolInputException">It has none.</exception>
+    public static void RequirePages(IPdfDocument document, string input)
+    {
+        if (document.Pages.Count == 0)
+        {
+            throw new ToolInputException($"{input}: the document has no page{(document.Diagnostics.Count > 0 ? "; adpdf info says what is wrong with it" : string.Empty)}.");
+        }
+    }
+
     /// <inheritdoc/>
     public IPdfDocument Open(string path, bool allowEncrypted, bool unbounded)
     {
@@ -45,7 +58,7 @@ internal sealed class DocumentOpener : IDocumentOpener
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            throw new ToolInputException($"{path}: {exception.Message}", exception);
+            throw new ToolInputException($"{path}: {exception.WithoutParameter()}", exception);
         }
     }
 }

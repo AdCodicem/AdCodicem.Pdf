@@ -174,11 +174,10 @@ internal abstract class OutputFile(string output) : IDisposable
     /// Whether <paramref name="first"/> and <paramref name="second"/> name the same file, as their full paths say once every link
     /// in them, of a folder or of the file, is followed.
     /// </summary>
-    internal static bool SameFile(string first, string second) => PathComparer.Equals(Followed(first), Followed(second));
-
-    /// <summary>Compares two paths as the system's own file systems do by default.</summary>
-    internal static StringComparer PathComparer { get; } =
-        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    internal static bool SameFile(string first, string second) => string.Equals(
+        Followed(first),
+        Followed(second),
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     /// <summary>
     /// Whether <paramref name="path"/> may be a pipe or a device: it is there and tells no length, as they do and an empty file

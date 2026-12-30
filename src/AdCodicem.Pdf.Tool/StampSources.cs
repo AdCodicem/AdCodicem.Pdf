@@ -4,12 +4,13 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Cli;
 
 /// <summary>
-/// The files marks are drawn from: documents, each opened once and held until the document marked is written, and images. An output that is
-/// one of them would replace it.
+/// The files marks are drawn from: documents, each opened once and held until the document marked is written, and images, each read once. An
+/// output that is one of them would replace it.
 /// </summary>
 internal sealed class StampSources(IDocumentOpener opener, bool unbounded) : IDisposable
 {
     private readonly Dictionary<string, IPdfDocument> _documents = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PdfImageSource> _images = new(StringComparer.Ordinal);
     private readonly List<string> _paths = [];
 
     /// <summary>The files, as the command line or the plan names them.</summary>
@@ -59,14 +60,18 @@ internal sealed class StampSources(IDocumentOpener opener, bool unbounded) : IDi
     /// <summary>Gives the image at <paramref name="path"/>, opened once a mark is put.</summary>
     public PdfStampImage Image(string path, PdfStampSize size)
     {
-        _paths.Add(path);
-        return new PdfStampImage(
-            PdfImageSource.FromStream(() =>
+        if (!_images.TryGetValue(path, out var source))
+        {
+            source = PdfImageSource.FromStream(() =>
             {
                 LastImage = path;
                 return File.OpenRead(path);
-            }),
-            size);
+            });
+            _images.Add(path, source);
+            _paths.Add(path);
+        }
+
+        return new PdfStampImage(source, size);
     }
 
     /// <inheritdoc/>

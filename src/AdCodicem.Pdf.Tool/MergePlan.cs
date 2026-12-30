@@ -241,13 +241,7 @@ internal sealed class MergePlan
             switch (member.Name)
             {
                 case "file":
-                    file = reader.String(value, name);
-
-                    if (file.Length == 0)
-                    {
-                        throw reader.Invalid(name, "is empty: it names the part's file.");
-                    }
-
+                    file = reader.File(value, name, folder);
                     break;
                 case "pages":
                     options = options with { Pages = reader.Pages(value, name) };
@@ -281,7 +275,7 @@ internal sealed class MergePlan
             throw reader.Invalid(where, "names no file: give its file.");
         }
 
-        return new MergePlanPart(folder is null ? file : System.IO.Path.Combine(folder, file), options);
+        return new MergePlanPart(file, options);
     }
 
     private static PdfPageOrder Order(PlanReader reader, JsonElement value)

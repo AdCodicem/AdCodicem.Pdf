@@ -57,19 +57,16 @@
           "pages": {
             "description": "How many pages the document has, each numbered.",
             "type": "integer",
-            "minimum": 0
+            "minimum": 1
           },
           "first": {
-            "description": "The first page's number, or the one it would have had in a document without a page.",
+            "description": "The first page's number.",
             "type": "integer",
             "minimum": 1
           },
           "last": {
-            "description": "The last page's number; null in a document without a page.",
-            "type": [
-              "integer",
-              "null"
-            ],
+            "description": "The last page's number.",
+            "type": "integer",
             "minimum": 1
           },
           "mode": {

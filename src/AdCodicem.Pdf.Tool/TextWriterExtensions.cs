@@ -23,6 +23,17 @@ internal static class TextWriterExtensions
         /// </summary>
         public void WriteCountsByCode(PdfOperationReport report) => writer.WriteCountsByCode([report]);
 
+        /// <summary>Writes the counts by code of what a save reported, then of the document's diagnostics: what was drawn, or read, otherwise than asked.</summary>
+        public void WriteCountsByCode(PdfSaveResult saved)
+        {
+            writer.WriteCountsByCode(saved.Report);
+
+            foreach (var code in saved.Diagnostics.CountBy(static diagnostic => diagnostic.Code.Value, StringComparer.Ordinal))
+            {
+                writer.WriteLine($"  {code.Key}: {code.Value}");
+            }
+        }
+
         /// <summary>Writes the counts by code of <paramref name="reports"/> together, the entries of each first.</summary>
         public void WriteCountsByCode(ReadOnlySpan<PdfOperationReport> reports)
         {

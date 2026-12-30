@@ -1,9 +1,11 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Diagnostics;
 
 namespace AdCodicem.Pdf.Cli;
 
 /// <summary>Turns what a stamper refuses into what the tool's user asked for.</summary>
-internal static class MarkRefusals
+internal static partial class MarkRefusals
 {
     /// <summary>
     /// Gives the refusal of a mark where a page of <paramref name="input"/> has one of its identifier, which <c>--refuse-replacement</c>
@@ -15,9 +17,18 @@ internal static class MarkRefusals
         const string Remedy = ": remove it, name the other (KnownAs), or replace it (ReplaceMarks).";
 
         return exception.Message.EndsWith(Remedy, StringComparison.Ordinal)
-            ? new ToolRefusedException($"{input}: {exception.Message[..^Remedy.Length]}. Leave out --refuse-replacement to replace it.", exception)
+            ? new ToolRefusedException($"{input}: {PagesFromOne(exception.Message[..^Remedy.Length])}. Leave out --refuse-replacement to replace it.", exception)
             : null;
     }
+
+    /// <summary>Gives <paramref name="message"/>, one of the library's, which counts pages from 0, with its pages counted from 1 as every option does; a
+    /// name it quotes is left as it is.</summary>
+    public static string PagesFromOne(string message) => PageNumber().Replace(
+        message,
+        static page => page.ValueSpan[0] == '"' ? page.Value : (int.Parse(page.ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture));
+
+    [GeneratedRegex("\"[^\"]*\"|(?<=\\b[Pp]age )[0-9]{1,9}\\b", RegexOptions.CultureInvariant)]
+    private static partial Regex PageNumber();
 
     /// <summary>
     /// Gives <paramref name="exception"/>'s message, where it says that a mark breaks a claim, with the option that puts it all the same in

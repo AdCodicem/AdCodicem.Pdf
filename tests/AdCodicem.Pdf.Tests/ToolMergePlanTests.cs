@@ -253,6 +253,7 @@ public class ToolMergePlanTests
     [InlineData("""{ "parts": ["five.pdf"] }""", "parts[0] is not an object.")]
     [InlineData("""{ "parts": [{ "pages": "1" }] }""", "parts[0] names no file")]
     [InlineData("""{ "parts": [{ "file": "" }] }""", "parts[0].file is empty")]
+    [InlineData("""{ "parts": [{ "file": "a\u0000b" }] }""", "parts[0].file is 'a\\u0000b', which names no file.")]
     [InlineData("""{ "parts": [{ "file": "five.pdf", "page": "1" }] }""", "parts[0] has a member 'page'")]
     [InlineData("""{ "parts": [{ "file": "five.pdf", "pages": "1--2" }] }""", "parts[0].pages: Invalid pages '1--2'")]
     [InlineData("""{ "parts": [{ "file": "five.pdf", "fieldGroupName": "a.b" }] }""", "parts[0].fieldGroupName is a partial field name")]
