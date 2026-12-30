@@ -13,6 +13,7 @@ description: What adpdf, the command-line tool, does with a PDF today, a guide f
 | [Repair a file](command-line/repair-a-file.md) | `repair` |
 | [Edit pages](command-line/edit-pages.md) | `pages` |
 | [Stamp pages](command-line/stamp-pages.md) | `stamp` |
+| [Stamp exhibits](command-line/stamp-exhibits.md) | `stamp` |
 | [Number a set of documents](command-line/number-a-set.md) | `bates` |
 | [Fit pages to a size](command-line/normalize-pages.md) | `normalize`, `impose` |
 | [Merge files](command-line/merge-files.md) | `merge` |

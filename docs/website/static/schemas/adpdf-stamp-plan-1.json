@@ -54,62 +54,8 @@
                 }
               },
               "place": {
-                "description": "PdfStamp.Place: a place, 24 points from the edges it is at; or its anchor and its distances. center by default.",
-                "oneOf": [
-                  {
-                    "enum": [
-                      "topLeft",
-                      "topCenter",
-                      "topRight",
-                      "middleLeft",
-                      "center",
-                      "middleRight",
-                      "bottomLeft",
-                      "bottomCenter",
-                      "bottomRight"
-                    ]
-                  },
-                  {
-                    "description": "PdfMarkPlace.",
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "anchor": {
-                        "enum": [
-                          "topLeft",
-                          "topCenter",
-                          "topRight",
-                          "middleLeft",
-                          "center",
-                          "middleRight",
-                          "bottomLeft",
-                          "bottomCenter",
-                          "bottomRight"
-                        ]
-                      },
-                      "horizontalOffset": {
-                        "description": "From the left or right edge, inward, or right of the middle, in points.",
-                        "type": "number",
-                        "minimum": -1000000,
-                        "maximum": 1000000
-                      },
-                      "verticalOffset": {
-                        "description": "From the top or bottom edge, inward, or up from the middle, in points.",
-                        "type": "number",
-                        "minimum": -1000000,
-                        "maximum": 1000000
-                      },
-                      "area": {
-                        "description": "What the edges are those of; visibleArea by default.",
-                        "enum": [
-                          "visibleArea",
-                          "trimBox",
-                          "mediaBox"
-                        ]
-                      }
-                    }
-                  }
-                ]
+                "description": "PdfStamp.Place; center by default.",
+                "$ref": "#/$defs/place"
               },
               "angle": {
                 "description": "PdfStamp.Angle, in degrees counterclockwise; 0 by default.",
@@ -118,36 +64,8 @@
                 "maximum": 1000000
               },
               "frame": {
-                "description": "PdfLineFrame, around it; none when left out, and one black line for an empty object.",
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "corners": {
-                    "description": "squared by default.",
-                    "enum": [
-                      "squared",
-                      "rounded"
-                    ]
-                  },
-                  "lines": {
-                    "description": "One line, the default, or two.",
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 2
-                  },
-                  "color": {
-                    "$ref": "#/$defs/color"
-                  },
-                  "fill": {
-                    "$ref": "#/$defs/color"
-                  },
-                  "padding": {
-                    "description": "In points; 6 by default.",
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 1000000
-                  }
-                }
+                "description": "None when left out.",
+                "$ref": "#/$defs/frame"
               }
             }
           },
@@ -212,6 +130,137 @@
                 ]
               }
             ]
+          },
+          {
+            "description": "The stamp of the pieces of a case file (PdfExhibitStamp): its lines, or the French wording. A separator it inserts moves the pages after it: a mark later in the plan counts pages as they then are.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "pieces"
+            ],
+            "oneOf": [
+              {
+                "required": [
+                  "lines"
+                ]
+              },
+              {
+                "required": [
+                  "french"
+                ]
+              }
+            ],
+            "properties": {
+              "kind": {
+                "const": "exhibit"
+              },
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "under": {
+                "$ref": "#/$defs/under"
+              },
+              "opacity": {
+                "$ref": "#/$defs/opacity"
+              },
+              "style": {
+                "$ref": "#/$defs/style"
+              },
+              "lines": {
+                "description": "What it says, from the top. Its texts, those of pageNumbers and separators take {piece}, {piece-page} and {piece-pages} too.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "text"
+                  ],
+                  "properties": {
+                    "text": {
+                      "$ref": "#/$defs/text",
+                      "pattern": "\\S"
+                    },
+                    "style": {
+                      "$ref": "#/$defs/style"
+                    }
+                  }
+                }
+              },
+              "french": {
+                "description": "PdfExhibitStamp.French: the firm, \"Pièce n° 2.1\", the date, and \"p. 1/12\", in a frame.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "firm"
+                ],
+                "properties": {
+                  "firm": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
+                  "date": {
+                    "description": "The date, as 2026-12-29.",
+                    "type": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  }
+                }
+              },
+              "pageNumbers": {
+                "description": "What numbers a piece's pages, on each of them; nothing when left out, but with french.",
+                "$ref": "#/$defs/text",
+                "pattern": "\\S"
+              },
+              "extent": {
+                "description": "The pages of a piece that have the whole stamp; firstPage by default.",
+                "enum": [
+                  "firstPage",
+                  "everyPage"
+                ]
+              },
+              "separators": {
+                "description": "What a page inserted before each piece says, its title under it; no such page when left out. It has no {piece-page}.",
+                "$ref": "#/$defs/text",
+                "pattern": "\\S"
+              },
+              "place": {
+                "description": "PdfExhibitStamp.Place; topRight by default.",
+                "$ref": "#/$defs/place"
+              },
+              "frame": {
+                "description": "None when left out, but with french.",
+                "$ref": "#/$defs/frame"
+              },
+              "pieces": {
+                "description": "The pieces the document holds; two do not share a page.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "description": "PdfPiece.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "number"
+                  ],
+                  "properties": {
+                    "number": {
+                      "description": "As in 2.1 or 12 bis (PdfExhibitNumber).",
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "title": {
+                      "description": "Written on its separator.",
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "pages": {
+                      "$ref": "#/$defs/pages"
+                    }
+                  }
+                }
+              }
+            }
           }
         ]
       }
@@ -227,7 +276,7 @@
       "description": "The file; a relative path is found from the plan's folder.",
       "type": "string",
       "minLength": 1,
-      "pattern": "^[^\u0000]*$"
+      "pattern": "^[^\\u0000]*$"
     },
     "color": {
       "description": "#RRGGBB, or a gray from 0, black, to 1, white.",
@@ -249,7 +298,7 @@
       "pattern": "^((z|r?0*[1-9][0-9]*)(-(z|r?0*[1-9][0-9]*))?(:odd|:even)?|label:([^,\\\\]|\\\\.)+|outline:([^,/\\\\]|\\\\.)+(/([^,/\\\\]|\\\\.)+)*)(,!?((z|r?0*[1-9][0-9]*)(-(z|r?0*[1-9][0-9]*))?(:odd|:even)?|label:([^,\\\\]|\\\\.)+|outline:([^,/\\\\]|\\\\.)+(/([^,/\\\\]|\\\\.)+)*))*$"
     },
     "id": {
-      "description": "PdfMark.Id: the name the mark is known by in the file; stamp or header-footer by default. Two marks of one page have two.",
+      "description": "PdfMark.Id: the name the mark is known by in the file; stamp, header-footer or exhibit by default. Two marks of one page have two.",
       "type": "string",
       "minLength": 1
     },
@@ -517,6 +566,96 @@
           }
         }
       ]
+    },
+    "place": {
+      "description": "A place, 24 points from the edges it is at; or its anchor and its distances (PdfMarkPlace).",
+      "oneOf": [
+        {
+          "enum": [
+            "topLeft",
+            "topCenter",
+            "topRight",
+            "middleLeft",
+            "center",
+            "middleRight",
+            "bottomLeft",
+            "bottomCenter",
+            "bottomRight"
+          ]
+        },
+        {
+          "description": "PdfMarkPlace.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "anchor": {
+              "enum": [
+                "topLeft",
+                "topCenter",
+                "topRight",
+                "middleLeft",
+                "center",
+                "middleRight",
+                "bottomLeft",
+                "bottomCenter",
+                "bottomRight"
+              ]
+            },
+            "horizontalOffset": {
+              "description": "From the left or right edge, inward, or right of the middle, in points.",
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "verticalOffset": {
+              "description": "From the top or bottom edge, inward, or up from the middle, in points.",
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000
+            },
+            "area": {
+              "description": "What the edges are those of; visibleArea by default.",
+              "enum": [
+                "visibleArea",
+                "trimBox",
+                "mediaBox"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "frame": {
+      "description": "PdfLineFrame, around the stamp; an empty object is one black line.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "corners": {
+          "description": "squared by default.",
+          "enum": [
+            "squared",
+            "rounded"
+          ]
+        },
+        "lines": {
+          "description": "One line, the default, or two.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "fill": {
+          "$ref": "#/$defs/color"
+        },
+        "padding": {
+          "description": "In points; 6 by default.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000
+        }
+      }
     }
   }
 }

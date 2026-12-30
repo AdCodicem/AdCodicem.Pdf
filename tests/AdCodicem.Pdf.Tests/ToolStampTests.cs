@@ -99,7 +99,7 @@ public class ToolStampTests
     }
 
     [Theory]
-    [InlineData("No mark is given: --text, --image, --pdf, --header, --footer or --plan; or --remove to take one out.")]
+    [InlineData("No mark is given: --text, --image, --pdf, --header, --footer, --piece or --plan; or --remove to take one out.")]
     [InlineData("Options '--text' and '--image' give a mark each: put several with --plan.", "--image", "a", "--text", "b")]
     [InlineData("Options '--text' and '--header' give a mark each: put several with --plan.", "--header", "left=a", "--text", "b", "--footer", "left=c")]
     [InlineData("Options '--footer' and '--plan' give a mark each: put several with --plan.", "--footer", "left=a", "--plan", "b")]
@@ -107,6 +107,14 @@ public class ToolStampTests
     [InlineData("Option '--id' does not go with --plan: the plan says it of each mark.", "--plan", "p.json", "--id", "a")]
     [InlineData("Option '--position' goes with a stamp, not with --header: --text, --image or --pdf.", "--header", "left=a", "--position", "center")]
     [InlineData("Option '--angle' goes with a stamp, not with --footer: --text, --image or --pdf.", "--footer", "left=a", "--angle", "1")]
+    [InlineData("Option '--angle' goes with a stamp, not with --piece: --text, --image or --pdf.", "--piece", "1", "--firm", "a", "--angle", "1")]
+    [InlineData("Options '--piece' and '--firm' go together: give both.", "--piece", "1")]
+    [InlineData("Options '--piece' and '--firm' go together: give both.", "--firm", "a")]
+    [InlineData("Option '--firm' goes with --piece, not with --plan.", "--firm", "a", "--plan", "p.json")]
+    [InlineData("Options '--text' and '--piece' give a mark each: put several with --plan.", "--piece", "1", "--firm", "a", "--text", "b")]
+    [InlineData("Invalid value 'one' of --piece: ", "--piece", "one", "--firm", "a")]
+    [InlineData("Invalid value ' ' of --firm: ", "--piece", "1", "--firm", " ")]
+    [InlineData("Invalid pages '4': ", "--piece", "1", "--firm", "a", "--pages", "4")]
     [InlineData("Option '--text' is given twice.", "--text", "a", "--text", "b")]
     [InlineData("Option '--header' gives its left text twice.", "--header", "left=a", "--header", "left=b")]
     [InlineData("Invalid value 'up=a' of --header: SLOT=TEXT, SLOT being left, center or right.", "--header", "up=a")]
@@ -201,6 +209,112 @@ public class ToolStampTests
     }
 
     [Fact]
+    public void A_piece_is_stamped_with_its_number_and_its_pages_with_theirs()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of("stamp", input, "-o", output, "--piece", "2.1", "--firm", "Cabinet {Martin}", "--pages", "2-3", "--position", "top-left", "--id", "ours", "--json");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        var exhibit = PdfExhibitStamp.French("Cabinet {Martin}").ToBuilder().AtTopLeft().KnownAs("ours").Build();
+        File.ReadAllBytes(output).Should().Equal(Written(input, stamper => document => stamper.Stamp(document, exhibit, [new PdfPiece(PdfExhibitNumber.Create("2.1"), [1..3])])));
+        using var json = JsonDocument.Parse(run.Output);
+        CorpusToolTests.StampSchema.Value.Evaluate(json.RootElement).IsValid.Should().BeTrue();
+        ToolRun.Compact(json.RootElement.GetProperty("marks")).Should().Be("""[{"kind":"exhibit","id":"ours","pages":2,"pieces":[{"number":"2.1","pages":"2-3"}]}]""");
+    }
+
+    [Fact]
+    public void The_pieces_of_a_volume_are_stamped_with_their_separators_and_each_page_is_counted_once()
+    {
+        // The header is put before the separators move its pages, and the last mark after: the pages marked are the document's, whatever the order.
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var plan = Path.Combine(directory.Path, "plan.json");
+        File.WriteAllText(plan, """
+            { "marks": [
+              { "kind": "headerFooter", "header": { "left": "a" }, "pages": "3" },
+              { "kind": "exhibit", "lines": [{ "text": "Exhibit {piece}" }], "separators": "{piece}", "pieces": [{ "number": "1", "title": "Contract", "pages": "1-2" }, { "number": "2", "pages": "3" }] },
+              { "kind": "stamp", "elements": [{ "kind": "text", "text": "b" }], "pages": "5" }
+            ] }
+            """);
+
+        var run = ToolRun.Of("stamp", input, "-o", output, "--plan", plan, "--json");
+        var text = ToolRun.Of("stamp", input, "-o", output, "--overwrite", "--plan", plan);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var json = JsonDocument.Parse(run.Output);
+        CorpusToolTests.StampSchema.Value.Evaluate(json.RootElement).IsValid.Should().BeTrue();
+        ToolRun.Compact(json.RootElement.GetProperty("marks")[1].GetProperty("pieces")).Should()
+            .Be("""[{"number":"1","pages":"2-3","separator":1},{"number":"2","pages":"5","separator":4}]""");
+        json.RootElement.GetProperty("marks")[1].GetProperty("pages").GetInt32().Should().Be(4);
+        json.RootElement.GetProperty("marked").GetInt32().Should().Be(4);
+        json.RootElement.GetProperty("pages").GetInt32().Should().Be(5);
+        text.Output.Should().StartWith($"Put 3 marks on 4 of 5 pages into {output}: ");
+    }
+
+    [Theory]
+    [InlineData("""{ "number": "1" }, { "number": "2", "pages": "2" }""", ".pieces: Pieces 1 and 2 share page 2: ")]
+    [InlineData("""{ "number": "1", "pages": "1" }, { "number": "2", "pages": "4" }""", ".pieces[1].pages: Invalid pages '4'")]
+    public void Pieces_that_share_a_page_or_name_none_are_refused_by_their_place(string pieces, string problem)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var plan = Path.Combine(directory.Path, "plan.json");
+        File.WriteAllText(plan, $$"""{ "marks": [{ "kind": "exhibit", "french": { "firm": "a" }, "pieces": [{{pieces}}] }] }""");
+
+        var run = ToolRun.Of("stamp", input, "-o", output, "--plan", plan);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith($"adpdf: {plan}: marks[0]{problem}");
+        File.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Pieces_whose_pages_do_not_follow_each_other_are_told_where_they_are_and_can_be_stamped_again()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var again = Path.Combine(directory.Path, "again.pdf");
+        var plan = Path.Combine(directory.Path, "plan.json");
+        void Plan(string members, string first, string second) =>
+            File.WriteAllText(plan, $$"""{ "marks": [{ "kind": "exhibit", "lines": [{ "text": "{piece}" }], {{members}} "pieces": [{ "number": "1", "pages": "{{first}}" }, { "number": "2", "pages": "{{second}}" }] }] }""");
+        string Marks(params string[] arguments)
+        {
+            var run = ToolRun.Of(["stamp", .. arguments, "--plan", plan, "--json"]);
+            run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+            using var json = JsonDocument.Parse(run.Output);
+            CorpusToolTests.StampSchema.Value.Evaluate(json.RootElement).IsValid.Should().BeTrue();
+            return $"{json.RootElement.GetProperty("marked").GetInt32()} {ToolRun.Compact(json.RootElement.GetProperty("marks"))}";
+        }
+
+        // Every page of a piece, no page number asking for it, and its separator.
+        Plan("\"extent\": \"everyPage\", \"separators\": \"a\",", "1,3", "2");
+        Marks(input, "-o", output).Should().Be("""5 [{"kind":"exhibit","id":"exhibit","pages":5,"pieces":[{"number":"1","pages":"2,5","separator":1},{"number":"2","pages":"4","separator":3}]}]""");
+
+        // The separators stay and are not marked again.
+        Plan(string.Empty, "2,5", "4");
+        Marks(output, "-o", again).Should().Be("""2 [{"kind":"exhibit","id":"exhibit","pages":2,"pieces":[{"number":"1","pages":"2,5","separator":1},{"number":"2","pages":"4","separator":3}]}]""");
+    }
+
+    [Fact]
+    public void A_page_the_tree_lists_twice_is_counted_twice()
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Count 3 /Kids [3 0 R 3 0 R 4 0 R] /MediaBox [0 0 200 200] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(1));
+        var output = Path.Combine(directory.Path, "out.pdf");
+
+        var run = ToolRun.Of("stamp", input, "-o", output, "--text", "x");
+
+        run.Output.Should().StartWith($"Put 1 mark on 3 of 3 pages into {output}: ");
+    }
+
+    [Fact]
     public void Letters_drawn_as_boxes_are_told()
     {
         using var directory = new TempDirectory();
@@ -237,6 +351,22 @@ public class ToolStampTests
         }
 
         File.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_file_a_plan_draws_from_is_never_replaced()
+    {
+        using var directory = new TempDirectory();
+        var (input, _) = Files(directory);
+        var source = ToolRun.WriteFile(directory, ThreePages(), "letterhead.pdf");
+        var plan = Path.Combine(directory.Path, "plan.json");
+        File.WriteAllText(plan, """{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "page", "file": "letterhead.pdf" }] }] }""");
+
+        var run = ToolRun.Of("stamp", input, "-o", source, "--plan", plan, "--overwrite");
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith($"adpdf: {source}: is a file the marks are drawn from; name another file after -o.");
+        File.ReadAllBytes(source).Should().Equal(ThreePages());
     }
 
     [Theory]
@@ -357,6 +487,8 @@ public class ToolStampTests
     [InlineData("--plan", "a")]
     [InlineData("--pages", "1")]
     [InlineData("--id", "a")]
+    [InlineData("--piece", "1")]
+    [InlineData("--firm", "a")]
     [InlineData("--under")]
     [InlineData("--remove-broken-claims")]
     [InlineData("--refuse-replacement")]

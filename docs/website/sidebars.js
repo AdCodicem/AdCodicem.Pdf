@@ -56,6 +56,7 @@ const sidebars = {
             'guides/command-line/repair-a-file',
             'guides/command-line/edit-pages',
             'guides/command-line/stamp-pages',
+            'guides/command-line/stamp-exhibits',
             'guides/command-line/number-a-set',
             'guides/command-line/normalize-pages',
             'guides/command-line/merge-files',

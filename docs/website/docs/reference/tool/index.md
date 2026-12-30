@@ -30,7 +30,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `repair` | `adpdf repair IN -o OUT [--mode MODE] [--allow-invalidating-signatures] [--no-content] [--no-limits] [--json]` | Repairs the file as [`PdfRepairer`](../../guides/repairing-a-document.md) does and writes it to `OUT`, which may be `IN`. |
 | `pages` | `adpdf pages IN -o OUT ACTION PAGES [options] [--no-limits] [--json]` | Edits the pages as [`PdfDocument.Pages`](../../guides/edit-pages.md) does and writes the result to `OUT`, which may be `IN`. `ACTION` is one of the actions below. |
 | `merge` | `adpdf merge -o OUT [--plan PLAN] IN[:PAGES]... [--links POLICY] [--keep-unused-resources] [--allow-invalidating-signatures] [--no-limits] [--json]` | Makes one document of the parts, in the order given, as [`IPdfAssembler`](../../guides/assemble-documents.md) does: each part a file, whole or the pages `PAGES` names, and writes it to `OUT`, which may be one of the parts. A plan gives the parts and the assembly's options, or the options alone. |
-| `stamp` | `adpdf stamp IN -o OUT --text TEXT\|--image FILE\|--pdf FILE[:PAGE]\|--plan PLAN [options] [--no-limits] [--json]`<br />`adpdf stamp IN -o OUT --header SLOT=TEXT... --footer SLOT=TEXT... [options] [--no-limits] [--json]` | Puts a mark on the pages, or every mark of a plan in one save, as [`IPdfStamper`](../../guides/stamps-and-watermarks.md) does, and writes the result to `OUT`, which may be `IN`. `adpdf stamp IN -o OUT --remove ID` takes a mark out. |
+| `stamp` | `adpdf stamp IN -o OUT --text TEXT\|--image FILE\|--pdf FILE[:PAGE]\|--plan PLAN [options] [--no-limits] [--json]`<br />`adpdf stamp IN -o OUT --piece N --firm FIRM [options] [--no-limits] [--json]`<br />`adpdf stamp IN -o OUT --header SLOT=TEXT... --footer SLOT=TEXT... [options] [--no-limits] [--json]` | Puts a mark on the pages, or every mark of a plan in one save, as [`IPdfStamper`](../../guides/stamps-and-watermarks.md) does, and writes the result to `OUT`, which may be `IN`. `adpdf stamp IN -o OUT --remove ID` takes a mark out. |
 | `bates` | `adpdf bates IN... -o DIR --prefix TEXT --digits N [options] [--no-limits] [--json]` | Gives every page of a set of documents a number of its own, on from one document to the next in the order given, as [`IPdfStamper.Number`](../../guides/exhibits-and-bates-numbers.md) does, and writes each under its own name in the folder `DIR`: all of them, or none. |
 | `normalize` | `adpdf normalize IN -o OUT [options] [--no-limits] [--json]` | Gives pages their boxes, crops them, writes them in points, upright and from the origin, and fits them to a size, as [the geometry of `PdfDocument.Pages`](../../guides/crop-and-fit-pages.md) does, and writes the result to `OUT`, which may be `IN`. |
 | `impose` | `adpdf impose IN -o OUT --grid CxR\|--booklet [options] [--no-limits] [--json]` | Puts several pages on each sheet of a new document, as [`IPdfImposer`](../../guides/page-geometry.md) does, and writes it to `OUT`, which may be `IN`. |
@@ -73,13 +73,14 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `stamp` | `--image FILE` | Stamps an image, JPEG, JPEG 2000, TIFF or PNG, at its true size. |
 | `stamp` | `--pdf FILE[:PAGE]` | Stamps a page of another document, its first by default, at its true size: a letterhead, with `--under`. |
 | `stamp` | `--header SLOT=TEXT`, `--footer SLOT=TEXT` | Writes a header, a footer or both, one mark; given once for each slot, `left`, `center` or `right`. `TEXT` is as for `--text`. |
+| `stamp` | `--piece N`, `--firm FIRM` | Stamps the document, or the pages `--pages` names, as the piece `N` of a case file, as in `2.1` or `12 bis`: the firm, "Pièce n° 2.1" and "p. 1/12" in a frame on its first page, "p. 2/12" on the next. The two go together. A plan has the date, a wording of your own, the pieces of a volume and the pages that separate them. |
 | `stamp` | `--plan PLAN` | Puts every mark a JSON file describes, as [the plan](#stamp-plan) below says: several marks, and their style, their frame, their sizes and their distances. |
-| `stamp` | `--position PLACE` | Where a stamp goes: `top-left`, `top-center`, `top-right`, `middle-left`, `center`, the default, `middle-right`, `bottom-left`, `bottom-center` or `bottom-right`, as the page's reader sees it, 24 points from the edges. Not with a header or a footer. |
-| `stamp` | `--pages PAGES` | The pages to mark, a [page selection](../page-selection.md); every page by default. |
+| `stamp` | `--position PLACE` | Where a stamp goes: `top-left`, `top-center`, `top-right`, `middle-left`, `center`, the default, `middle-right`, `bottom-left`, `bottom-center` or `bottom-right`, as the page's reader sees it, 24 points from the edges; `top-right` by default for a piece. Not with a header or a footer. |
+| `stamp` | `--pages PAGES` | The pages to mark, or those of the piece, a [page selection](../page-selection.md); every page by default. |
 | `stamp` | `--under` | Puts the mark under what the page shows, instead of over it. |
 | `stamp` | `--opacity N` | From 0, invisible, to 1, opaque, the default. |
-| `stamp` | `--angle DEGREES` | How far a stamp is turned, counterclockwise. Not with a header or a footer. |
-| `stamp` | `--id ID` | The name the mark is known by in the file; `stamp` or `header-footer` by default. |
+| `stamp` | `--angle DEGREES` | How far a stamp is turned, counterclockwise. Not with a header, a footer or a piece. |
+| `stamp` | `--id ID` | The name the mark is known by in the file; `stamp`, `header-footer` or `exhibit` by default. |
 | `stamp` | `--remove-broken-claims` | Puts a mark that breaks the PDF/A or PDF/UA conformance the document claims, and takes the claim out, which is reported; refused with exit code 4 otherwise. |
 | `stamp` | `--refuse-replacement` | Refuses, with exit code 4, a mark where a page has one of the same `ID`, whose place it otherwise takes: stamping a file again updates its marks. |
 | `stamp` | `--remove ID` | Takes out the mark known as `ID`, one this tool or the library put, from every page that has it, and puts none: only `-o`, `--overwrite`, `--incremental`, `--allow-invalidating-signatures`, `--no-limits` and `--json` go with it. Where no page has it, nothing is written, the exit code is 2, and the message names the marks there are: a script that runs over many files meets it at each one without the mark. |
@@ -239,10 +240,12 @@ put in that order, a later one over an earlier one, and written by one save. Eac
   `angle` and its `frame`. An element is of the kind `text`, `rule`, `image` or `page`, and the last two have a `size`: `trueSize`,
   `fitPage`, or a `width` or a `height` in points;
 - `headerFooter`, a [`PdfHeaderFooter`](../api/AdCodicem.Pdf.Documents.PdfHeaderFooter.md): the texts `left`, `center` and `right` of its
-  `header` and its `footer`, with its margins and `skipFirstPage`.
+  `header` and its `footer`, with its margins and `skipFirstPage`;
+- `exhibit`, a [`PdfExhibitStamp`](../api/AdCodicem.Pdf.Documents.PdfExhibitStamp.md), and its `pieces`, each with its `number`, and its `title`
+  and its `pages` where it has them. It says its `lines`, or what `french` writes with a `firm` and a `date`. `pageNumbers`, `extent`, `separators`,
+  `place` and `frame` say the rest. A separator is a page more: a mark later in the plan counts the pages with it.
 
-Both have an `id`, `under`, an `opacity`, `pages` written as `--pages` takes them, and a `style`, which a line of a stamp may change in
-part. A member left out keeps the library's default. A color is `"#RRGGBB"`, or a gray from 0, black, to 1, white.
+Each has an `id`, `under`, an `opacity` and a `style`, which a line may change in part; the first two have `pages`, written as `--pages` takes them. A member left out keeps the library's default. A color is `"#RRGGBB"`, or a gray from 0, black, to 1, white.
 
 ```json
 {
@@ -396,7 +399,7 @@ meaning: a reader ignores what it does not know. Each document ends with a line 
 | `outline` | [`adpdf-outline-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-outline-1.json): how many bookmarks were exported to a file or imported and how deep they nest, the file's size and, for an import, the save's numbers and its report |
 | `split` | [`adpdf-split-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-split-1.json): the strategy, then each part's file name, title and pages, counted from 1, with its size and its report once written, and the plan's own report; `dryRun` says whether nothing was written |
 | `unpack` | [`adpdf-unpack-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-unpack-1.json): what each member becomes — `pages`, `portfolio`, whose own members it nests, or `attached`, with the reason —, the pages, then the file's size and the report, as `merge` writes them, but with `--dry-run` |
-| `stamp` | [`adpdf-stamp-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-stamp-1.json): each mark, by its kind and its identifier, and how many pages it was put on, or, with `--remove`, the mark taken out, the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md), whose `stamp.*` codes [Stamp report codes](../stamp-report-codes.md) describes |
+| `stamp` | [`adpdf-stamp-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-stamp-1.json): each mark, by its kind and its identifier, how many pages it was put on, and where each piece of an exhibit now is, or, with `--remove`, the mark taken out, the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md), whose `stamp.*` codes [Stamp report codes](../stamp-report-codes.md) describes |
 | `bates` | [`adpdf-bates-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-bates-1.json): each document's file, its first and last numbers, its save's numbers and its report, then the number that follows |
 | `normalize` | [`adpdf-normalize-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-normalize-1.json): the changes, in the order they were made, how many pages were named, the save's numbers and its report |
 | `impose` | [`adpdf-impose-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-impose-1.json): each sheet, its size and the pages on it, then the file's size and the report, as `merge` writes them |

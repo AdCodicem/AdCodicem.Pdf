@@ -21,7 +21,9 @@ internal static class StampPlan
 
     private delegate PdfStampElement ElementReading(PlanReader reader, JsonElement element, string where, string? folder, StampSources sources, PdfTextStyle style);
 
-    private static readonly (string Name, MarkReading Value)[] Kinds = [("stamp", Stamp), ("headerFooter", HeaderFooter)];
+    private static readonly (string Name, MarkReading Value)[] Kinds = [("stamp", Stamp), ("headerFooter", HeaderFooter), ("exhibit", Exhibit)];
+
+    private static readonly (string Name, PdfExhibitExtent Value)[] Extents = [("firstPage", PdfExhibitExtent.FirstPage), ("everyPage", PdfExhibitExtent.EveryPage)];
 
     private static readonly (string Name, ElementReading Value)[] ElementKinds = [("text", Line), ("rule", Rule), ("image", Image), ("page", Page)];
 
@@ -125,6 +127,105 @@ internal static class StampPlan
         return new PlannedHeaderFooter(mark);
     }
 
+    private static PlannedExhibit Exhibit(PlanReader reader, JsonElement element, string where, string? folder, StampSources sources)
+    {
+        // What it says first: the preset gives a frame and page numbers, which the other members change.
+        var style = StyleOf(reader, element, where, PdfTextStyle.Default);
+        var exhibit = (element.TryGetProperty("lines", out var lines), element.TryGetProperty("french", out var french)) switch
+        {
+            (true, true) => throw reader.Invalid(where, "gives its lines and french, which writes them: give one."),
+            (false, false) => throw reader.Invalid(where, "says nothing: give its lines, or french."),
+            (true, false) => new PdfExhibitStamp(reader.Items(lines, $"{where}.lines", (item, at) => LineOf(reader, item, at, style))),
+            (false, true) => French(reader, french, $"{where}.french"),
+        };
+        exhibit = exhibit with { Style = style };
+        IReadOnlyList<PdfPiece>? pieces = null;
+
+        foreach (var member in element.EnumerateObject())
+        {
+            var (name, value) = ($"{where}.{member.Name}", member.Value);
+
+            if (member.Name == "pieces")
+            {
+                pieces = reader.Items(value, name, (item, at) => Piece(reader, item, at));
+                continue;
+            }
+
+            exhibit = member.Name switch
+            {
+                "kind" or "style" or "lines" or "french" => exhibit,
+                "place" => exhibit with { Place = Place(reader, value, name) },
+                "frame" => exhibit with { Frame = Frame(reader, value, name) },
+                "extent" => exhibit with { Extent = reader.Choice(value, name, Extents) },
+                "pageNumbers" => reader.Made(name, Text(reader, value, name), text => exhibit with { PageNumbers = text }),
+                "separators" => reader.Made(name, Text(reader, value, name), text => exhibit with { Separators = text }),
+                _ => Common(reader, member, where, exhibit),
+            };
+        }
+
+        return new PlannedExhibit(exhibit, pieces ?? throw reader.Invalid(where, "names no pieces: give the pieces the document holds."));
+    }
+
+    private static PdfStampLine LineOf(PlanReader reader, JsonElement element, string where, PdfTextStyle style)
+    {
+        reader.Expect(element, JsonValueKind.Object, where);
+        return element.TryGetProperty("kind", out _) ? throw reader.Unknown("kind", where) : Line(reader, element, where, style);
+    }
+
+    /// <summary>Reads what the French wording is given: the firm, and the date where the stamp has one.</summary>
+    private static PdfExhibitStamp French(PlanReader reader, JsonElement element, string where)
+    {
+        reader.Expect(element, JsonValueKind.Object, where);
+        string? firm = null;
+        DateOnly? date = null;
+
+        foreach (var member in element.EnumerateObject())
+        {
+            var name = $"{where}.{member.Name}";
+
+            switch (member.Name)
+            {
+                case "firm":
+                    firm = reader.String(member.Value, name);
+                    break;
+                case "date":
+                    var text = reader.String(member.Value, name);
+                    date = DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+                        ? day
+                        : throw reader.Invalid(name, $"is '{text.Printable()}', which is no date: 2026-12-29.");
+                    break;
+                default:
+                    throw reader.Unknown(member.Name, where);
+            }
+        }
+
+        return firm is null
+            ? throw reader.Invalid(where, "names no firm: give its firm.")
+            : reader.Made($"{where}.firm", firm, given => date is { } day ? PdfExhibitStamp.French(given, day) : PdfExhibitStamp.French(given));
+    }
+
+    private static PdfPiece Piece(PlanReader reader, JsonElement element, string where)
+    {
+        reader.Expect(element, JsonValueKind.Object, where);
+        var piece = element.TryGetProperty("number", out var number)
+            ? new PdfPiece(reader.Made($"{where}.number", reader.String(number, $"{where}.number"), PdfExhibitNumber.Create))
+            : throw reader.Invalid(where, "has no number: give its number.");
+
+        foreach (var member in element.EnumerateObject())
+        {
+            var (name, value) = ($"{where}.{member.Name}", member.Value);
+            piece = member.Name switch
+            {
+                "number" => piece,
+                "title" => reader.Made(name, reader.String(value, name), title => piece with { Title = title }),
+                "pages" => piece with { Pages = reader.Pages(value, name) },
+                _ => throw reader.Unknown(member.Name, where),
+            };
+        }
+
+        return piece;
+    }
+
     /// <summary>Gives <paramref name="mark"/> with a member every kind of mark has.</summary>
     private static TMark Common<TMark>(PlanReader reader, JsonProperty member, string where, TMark mark)
         where TMark : PdfMark
@@ -162,7 +263,10 @@ internal static class StampPlan
 
     private static PdfStampText Text(PlanReader reader, JsonElement value, string where) => reader.Made(where, reader.String(value, where), PdfStampText.Create);
 
-    private static PdfStampLine Line(PlanReader reader, JsonElement element, string where, string? folder, StampSources sources, PdfTextStyle style)
+    private static PdfStampLine Line(PlanReader reader, JsonElement element, string where, string? folder, StampSources sources, PdfTextStyle style) =>
+        Line(reader, element, where, style);
+
+    private static PdfStampLine Line(PlanReader reader, JsonElement element, string where, PdfTextStyle style)
     {
         PdfStampText? text = null;
 
