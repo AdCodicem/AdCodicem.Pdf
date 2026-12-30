@@ -29,6 +29,9 @@ internal sealed class PdfChangeSet
     /// <summary>What the edits reported beyond what was asked of them, in the order they were made.</summary>
     private List<(PdfOperationEntry Entry, PageEdit.Carried? With)> _reported = [];
 
+    /// <summary>What of it is said once, however many edits report it; null before any.</summary>
+    private HashSet<PdfOperationEntry>? _saidOnce;
+
     /// <summary>The documents whose stream data the edits hold, each once.</summary>
     private List<PdfDocument> _sources = [];
 
@@ -175,6 +178,8 @@ internal sealed class PdfChangeSet
             copy._changes.Add(number, change);
         }
 
+        copy._saidOnce = _saidOnce is null ? null : new(_saidOnce, SeededComparer.Instance);
+
         return copy;
     }
 
@@ -183,6 +188,17 @@ internal sealed class PdfChangeSet
 
     /// <summary>Records what an edit reported beyond what was asked of it.</summary>
     internal void Report(PdfOperationEntry entry) => _reported.Add((entry, null));
+
+    /// <summary>
+    /// Records what an edit reported, unless one before reported the same: pages changed one by one report what is left on every page each time.
+    /// </summary>
+    internal void ReportOnce(PdfOperationEntry entry)
+    {
+        if ((_saidOnce ??= new(SeededComparer.Instance)).Add(entry))
+        {
+            Report(entry);
+        }
+    }
 
     /// <summary>Records what came with a page of another document, or an image, brought for a mark, once however many bring it, until the last mark that has it is taken back (<see cref="LetGoCarried"/>).</summary>
     internal void Carry(PageEdit.Carried carried)

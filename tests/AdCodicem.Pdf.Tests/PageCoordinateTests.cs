@@ -51,6 +51,7 @@ public class PageCoordinateTests
     [InlineData("/RD [1 2 3 /A]")]
     [InlineData("/Border /None")]
     [InlineData("/BS 5")]
+    [InlineData("/Subtype /Link /Rect 5")]
     public void What_is_no_coordinate_stays_as_it_is(string entries) => Annotation(entries, Larger).Should().Be(entries);
 
     [Fact]
@@ -110,6 +111,152 @@ public class PageCoordinateTests
             Report(document).Should().HaveCount(count).And.OnlyContain(entry =>
                 entry.Code == PdfOperationCode.AnnotationNotTransformed && entry.PageIndex == PdfPageIndex.Create(0) && entry.ObjectId == new PdfObjectId(4));
         }
+    }
+
+    [Theory]
+    [InlineData("/Subtype /FreeText /Contents (x)", true)]
+    [InlineData("/Subtype /FreeText /RC (x)", true)]
+    [InlineData("/Subtype /FreeText /Contents (x) /AP << /D 5 0 R >>", true)]
+    [InlineData("/Subtype /FreeText /Contents (x) /AP << /N 9 0 R >>", true)]
+    [InlineData("/Subtype /FreeText /Contents (x) /AP << /N 5 0 R >>", false)]
+    [InlineData("/Subtype /FreeText /Contents ()", false)]
+    [InlineData("/Subtype /FreeText /Contents (x) /F 4", true)]
+    [InlineData("/Subtype /FreeText /Contents (x) /F 6", false)]
+    [InlineData("/Subtype /FreeText /Contents (x) /F 32", false)]
+    [InlineData("/Subtype /Square /Contents (x)", false)]
+    [InlineData("/Subtype /Widget /FT /Tx /V (x)", true)]
+    [InlineData("/Subtype /Widget /FT /Tx /V (x) /AP << /N 5 0 R >>", false)]
+    [InlineData("/Subtype /Widget /FT /Btn /V /On /AP << /N << /On 5 0 R >> >>", false)]
+    [InlineData("/Subtype /Widget /FT /Btn /Ff 65536 /MK << /CA (x) >>", true)]
+    [InlineData("/Subtype /Widget /FT /Btn /Ff 65536 /MK << /CA (x) >> /AP << /N << /On 5 0 R >> >>", false)]
+    [InlineData("/Subtype /Widget /FT /Tx", false)]
+    public void Text_a_viewer_draws_for_want_of_an_appearance_is_reported_where_the_page_is_scaled(string entries, bool expected)
+    {
+        foreach (var (matrix, reported) in new[] { (Larger, expected), (Turned, false) })
+        {
+            using var document = Appearing($"{entries} /DA (/F 9 Tf) /Rect [1 1 2 2]");
+
+            Move(document, matrix);
+
+            Report(document).Should().HaveCount(reported ? 1 : 0).And.OnlyContain(entry =>
+                entry.Code == PdfOperationCode.AnnotationNotTransformed && entry.PageIndex == PdfPageIndex.Create(0) && entry.ObjectId == new PdfObjectId(4) &&
+                entry.Message.Contains("no appearance", StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData("[7 0 R 6 0 R 6 0 R]", "[6 0 R 7 0 R]", "this annotation", 7)]
+    [InlineData("[6 0 R]", "[6 0 R]", "this annotation", 6)]
+    [InlineData("5 0 R", "[6 0 R]", "this annotation", 6)]
+    [InlineData("5 0 R", "5 0 R", "list of annotations", null)]
+    [InlineData("8 0 R", "8 0 R", null, null)]
+    [InlineData("[9 0 R]", "[9 0 R]", null, null)]
+    [InlineData("[9 0 R 6 0 R]", "[9 0 R 6 0 R]", "this annotation", 6)]
+    [InlineData("[6 0 R]", "[7 0 R]", null, null)]
+    [InlineData("[<< /Rect [1 1 2 2] >>]", "[<< /Rect [1 1 2 2] >>]", null, null)]
+    public void What_pages_that_do_not_move_alike_share_is_reported_for_the_one_it_does_not_follow(string first, string second, string? told, int? annotation)
+    {
+        // The second page moves, or both do; what they share goes with the last of those that move.
+        foreach (var (matrix, other) in new (PageMatrix, PageMatrix?)[] { (Larger, null), (Larger, Turned) })
+        {
+            using var document = Sharing(first, second);
+            Move(document, matrix, other);
+            var report = Report(document);
+
+            if (told is null)
+            {
+                report.Should().BeEmpty();
+                continue;
+            }
+
+            var entry = report.Should().ContainSingle().Which;
+            (entry.Code, entry.PageIndex, entry.ObjectId).Should().Be(
+                (PdfOperationCode.AnnotationNotTransformed, PdfPageIndex.Create(0), annotation is { } number ? new PdfObjectId(number) : default(PdfObjectId?)));
+            entry.Message.Should().Contain(told);
+        }
+
+        using var alike = Sharing(first, second);
+        Move(alike, Larger, Larger);
+        Report(alike).Should().BeEmpty("what moves alike lies where each page puts it");
+
+        static PdfDocument Sharing(string first, string second) => Open(
+            Catalog(),
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 100 100] >>",
+            $"<< /Type /Page /Parent 2 0 R /Annots {first} >>",
+            $"<< /Type /Page /Parent 2 0 R /Annots {second} >>",
+            "[6 0 R]",
+            "<< /Subtype /Square /Rect [1 1 2 2] >>",
+            "<< /Subtype /Square /Rect [3 3 4 4] >>",
+            "[]");
+
+        static void Move(PdfDocument document, PageMatrix second, PageMatrix? first)
+        {
+            var moves = new Dictionary<PdfObjectId, PageMove>();
+
+            if (first is { } matrix)
+            {
+                moves.Add(new PdfObjectId(3), new(0, matrix));
+            }
+
+            moves.Add(new PdfObjectId(4), new(1, second));
+            new PageCoordinateMover(document, document.Pages.Listed(), moves).Move();
+        }
+    }
+
+    [Theory]
+    [InlineData("[1 1 1 2]")]
+    [InlineData("[1 1 2 1]")]
+    [InlineData("5")]
+    public void Text_with_no_room_to_be_drawn_in_is_not_reported(string rectangle)
+    {
+        using var document = Appearing($"/Subtype /FreeText /Contents (x) /Rect {rectangle}");
+
+        Move(document, Larger);
+
+        Report(document).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void What_is_left_on_a_page_is_reported_once_however_many_changes_leave_it()
+    {
+        const int Pages = 6;
+        var kids = string.Join(' ', Enumerable.Range(4, Pages).Select(id => $"{id} 0 R"));
+        using var document = Open([
+            Catalog(),
+            $"<< /Type /Pages /Kids [{kids}] /Count {Pages} /MediaBox [0 0 100 100] >>",
+            "<< /Subtype /Square /Rect [1 1 2 2] >>",
+            .. Enumerable.Repeat("<< /Type /Page /Parent 2 0 R /Annots [3 0 R] >>", Pages)]);
+
+        for (var index = 0; index < Pages; index++)
+        {
+            var before = document.MarkChanges();
+            Change(index);
+            document.RestoreChanges(before);
+            Change(index);
+        }
+
+        Report(document).Should().OnlyHaveUniqueItems().And.HaveCount(Pages, "an edit taken back takes what it reported with it");
+
+        void Change(int index) => new PageCoordinateMover(
+            document,
+            document.Pages.Listed(),
+            new() { [new PdfObjectId(index + 4)] = new(index, Larger) }).Move();
+    }
+
+    [Fact]
+    public void Several_pages_that_stay_may_share_what_no_page_moves()
+    {
+        using var document = Open(
+            Catalog(),
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 100 100] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [6 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [6 0 R] >>",
+            "<< /Subtype /Square /Rect [1 1 2 2] >>");
+
+        Move(document, Larger);
+
+        Report(document).Should().BeEmpty();
     }
 
     [Theory]

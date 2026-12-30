@@ -11,12 +11,6 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="Rotate">How the page is turned.</param>
 internal sealed record PageReveal(PdfRectangle Before, PdfRectangle After, PdfPageRotation Rotate)
 {
-    // The flags of an annotation (ISO 32000-1, 12.5.3).
-    private const long Hidden = 1 << 1;
-    private const long Print = 1 << 2;
-    private const long NoView = 1 << 5;
-
-    private static readonly PdfName F = PdfName.Get("F");
     private static readonly PdfName Popup = PdfName.Get("Popup");
     private static readonly PdfName Rect = PdfName.Get("Rect");
 
@@ -26,9 +20,7 @@ internal sealed record PageReveal(PdfRectangle Before, PdfRectangle After, PdfPa
     /// </summary>
     public bool Shows(PdfDictionary annotation)
     {
-        var flags = annotation.GetInteger(F, 0);
-
-        if ((flags & Hidden) != 0 || (flags & (NoView | Print)) == NoView || annotation.GetName(PdfName.Subtype) == Popup ||
+        if (!SeenAnnotation.Is(annotation) || annotation.GetName(PdfName.Subtype) == Popup ||
             PdfPage.Box(annotation.GetRaw(Rect)) is not { } box)
         {
             return false;

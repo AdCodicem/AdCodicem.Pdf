@@ -19,7 +19,8 @@ namespace AdCodicem.Pdf.Documents;
 /// What lies on a page moves with it: annotations, the destinations that name the page — of links, actions, bookmarks, the open action and
 /// named destinations —, articles, and the bounding boxes of the logical structure and of the property lists in the page's resources. What
 /// the library does not move is reported
-/// (<see cref="PdfOperationCode.AnnotationNotTransformed"/>). A page's thumbnail (<c>/Thumb</c>) stays as it is, and an annotation that a crop
+/// (<see cref="PdfOperationCode.AnnotationNotTransformed"/>). The border of an annotation is scaled with its page, but for one left to its
+/// default, which stays so: 1 point by ISO 32000-1, none in Acrobat. A page's thumbnail (<c>/Thumb</c>) stays as it is, and an annotation that a crop
 /// box hid shows where the page grows, which is reported too (<see cref="PdfOperationCode.AnnotationRevealed"/>). Any of them throws a <see cref="Diagnostics.PdfLimitExceededException"/>,
 /// nothing changed, past <see cref="PdfReaderLimits.MaxGeometryCopies"/>.
 /// </para>
