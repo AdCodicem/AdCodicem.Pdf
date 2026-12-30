@@ -7,6 +7,28 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-30 — The review of M09
+
+- **48 findings kept of 50** ([#1327], `docs/reviews/M09.md`), from a session that worked on none of the milestone: no blocker, one major. A
+  first pass by six readings, blind; a second with the journal, the issues and the pull requests; then four refuters, who narrowed 23 and
+  refuted two.
+- **Nineteen filed under M09**, in nine issues it waits on: links with the NoRotate flag moved off their text by a rotation flattened
+  ([#1383], the major), a crash on a page list that shrinks while it is read ([#1384]), what a change of scale leaves as it was in silence
+  ([#1385]), what a stamp brought and its page's removal leaves ([#1386]), a call a page in the square of the pages ([#1387]), messages
+  that mislead ([#1388]), three points of the API ([#1389]), nulls with a meaning ([#1390]), two bounds without a limit ([#1391]).
+- **Decided by the maintainer**: the triage as proposed; a link follows its page, whatever its flags; page numbers stay headers and
+  footers in PDF 2.0, where three documents said `PageNum`; the verbs `WithoutLeft`, `WithoutCenter` and `WithoutRight`. ADR 74 has the first two, and gets the names with [#1389].
+- **27 fixed in the review**, none a caller can observe. The one worth knowing: around a page that restores more states than it saves, our
+  `q` makes poppler and PDFium take a `Q` they passed over, so that such a page can look different once marked. The texts promised it could
+  not. No committed document does it.
+- **Tests added**: the save of the 1,000-page journal is held to three times its measured time, 400 ms; PyMuPDF looks at the corners of the
+  pages hardest to mark, Chromium's flipped ones among them; a highlight still covers its words once fitted; a signed form is straightened
+  only where the caller insists; the default gray is refused where a claim has no output intent.
+- **What made the difference** was a second implementation for each claim: 549 destinations, 771 pages of marks and 25,600 mutations found one
+  defect of effect and one crash. The rows of `M09.md` were where most of the rest was: written before the API was settled, they named
+  tests, counts and behaviors that had changed.
+- **Not run by the review**: the remote corpus and the benchmarks.
+
 ## 2026-12-30 — M09: marks, page geometry and imposition
 
 - **Fourteen slices in two days**, by parallel sessions, one of which coordinated and read every difference whole; what was ready together
@@ -7435,3 +7457,13 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1374]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1374
 [#1375]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1375
 [#1377]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1377
+[#1383]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1383
+[#1384]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1384
+[#1385]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1385
+[#1386]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1386
+[#1387]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1387
+[#1388]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1388
+[#1389]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1389
+[#1390]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1390
+[#1391]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1391
+[#1327]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1327

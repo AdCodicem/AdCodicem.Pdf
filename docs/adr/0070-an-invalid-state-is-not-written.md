@@ -9,6 +9,9 @@ settled the points below through questions, the names included. Complements
 [ADR 8](0008-facade-immutable-options-dependency-injection.md), [ADR 56](0056-net110-only-c-15.md), which brought C# 15, and
 [ADR 69](0069-every-options-type-has-a-fluent-builder.md), which it amends. To be implemented under M07.
 
+Amended on 2026-12-29, by the maintainer, after M08 (#1329): `PdfTextFont` in the table of closed types, and the types that name one kind of
+object, `PdfFormReference`, `PdfImageReference` and `PdfFontReference`.
+
 ## Context
 
 A type that is one thing among several was written as a `Kind` enumeration beside nullable properties, one of which holds a value.

@@ -9,7 +9,8 @@ Complements [ADR 8](0008-facade-immutable-options-dependency-injection.md) (D07)
 API and left it to be layered on top, and [ADR 64](0064-every-service-is-an-interface-and-an-implementation.md). To be
 implemented under M07, for the types that exist and for those M07 adds. Completed the same day with the names an ellipsis
 stood for and with the insertion's overloads, which the maintainer settled too. Amended the same day by
-[ADR 70](0070-an-invalid-state-is-not-written.md): no method takes null, and a verb goes back to a default.
+[ADR 70](0070-an-invalid-state-is-not-written.md): no method takes null, and a verb goes back to a default. Amended on 2026-12-29 by
+[ADR 74](0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md): the save's verbs on signed documents, in the *Save* row.
 
 ## Context
 

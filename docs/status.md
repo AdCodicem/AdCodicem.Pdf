@@ -11,7 +11,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 - **Current milestone**: **M09 — Content on existing documents** (`docs/milestones/M09.md`), opened on 2026-12-29. The
   maintainer settled its public API that day (ADR 74). Its fourteen slices of code, [#1313] to [#1326], are merged, written in
   parallel sessions, and the debts filed under the [M09 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/10) are paid;
-  the fifteenth, the adversarial review ([#1327]), is what is left of it.
+  the fifteenth, the adversarial review ([#1327]), is done, and the milestone waits on the nine issues it filed.
   - **What it adds**: `IPdfStamper` puts stamps and watermarks ([#1316]), headers and footers ([#1319]), pages of other documents,
     images and drawings ([#1320]), the stamps of a case file's exhibits, with their separator pages ([#1321]), and Bates numbers,
     a set numbered one document at a time ([#1322]). A mark waits in the change set and either save writes it, in a prefix and a
@@ -24,16 +24,18 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     request); an update of a file whose index was rebuilt writes again each stream whose `/Length` is wrong, which left pages blank in
     MuPDF ([#1363]).
   - **Its debts, paid**: those of the marks ([#1374]), of the layers ([#1361], [#1375]) and of the geometry ([#1334], [#1335], [#1377]).
-  - **Left**: the review, what it finds, and the closing.
+  - **The review** ([#1327], `docs/reviews/M09.md`), by a fresh session: 48 findings kept, one of them major, 27 fixed with it, 19 filed under
+    M09 in nine issues, [#1383] to [#1391], one under M23 ([#1392]) and one recorded on [#1221].
+  - **Left**: those nine, a green `Remote corpus` run recorded here, and the closing.
   - **Measured** (short jobs, the corpus's 1,000-page journal, a full rewrite then an update): the save alone takes 8.8 and 5.7 ms;
     a watermark 75 and 76 ms, 45 MB allocated; a footer 82 and 80 ms, 45 MB; Bates numbers 79 and 79 ms, 44 MB; both 89 and
     98 ms, 53 MB; fitting to A4 73 and 75 ms, 40 MB. A letterhead under every page takes 65 ms and 36 MB, a page of its own on each
     155 ms and 104 MB, and the sheets of four pages 62 ms and 46 MB. What a save retains grows by 0.15 MB at most from the first tenth of
-    the pages to the last (`StampMemoryTests`).
+    the pages to the last (`StampMemoryTests`), under a budget of 1 MB.
     An update that writes 200 MB of streams again, 4,000 of them with a wrong length, takes some 510 ms against 105 to 123, holds 76 MB
     against 68, and doubles the output.
-  - **Between engines**: rendered at 150 dpi, a pixel differs when a channel is more than 24 away with no match within one pixel; at most
-    1 % of the pixels may, and no region of them over 144 pixels. The pages straightened differ by 0.000 %. veraPDF upholds the
+  - **The cross-engine threshold**: rendered at 150 dpi, a pixel differs when a channel is more than 24 of 255 away, with no match within
+    one pixel; at most 1 % of the pixels of the region compared may, and no region of them over 144 pixels. The pages straightened differ by 0.000 %. veraPDF upholds the
     claims of documents to conform after each of 111 marks and under 22 letterheads.
 - **Last milestone closed**: **M08 — Fonts, text and content streams** (`docs/milestones/M08.md`), on 2026-12-29: its exit criteria
   ticked, the remote rows on `Remote corpus` run 280, green on the closing group's branch at `0ea1ba0d`, with all 251 remote documents,
@@ -1607,8 +1609,8 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M09 — content on existing documents (`docs/milestones/M09.md`): its adversarial review ([#1327]), the only issue left under it, by a
-session that worked on none of it; then what the review finds, a green `Remote corpus` run, and the closing.
+M09 — content on existing documents (`docs/milestones/M09.md`): the nine issues its review filed ([#1383] to [#1391]), the first of
+them the one major, links moved off their text when a rotation is flattened; then a green `Remote corpus` run, and the closing.
 
 M08 — fonts, text and content streams (`docs/milestones/M08.md`), closed on 2026-12-29: its slices [#1240] to [#1251] and [#1272];
 the debts filed under it, [#34] and [#810], and those found on the way; the adversarial review [#1252] (`docs/reviews/M08.md`) and
@@ -2939,3 +2941,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1374]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1374
 [#1375]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1375
 [#1377]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1377
+[#1383]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1383
+[#1391]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1391
+[#1392]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1392
