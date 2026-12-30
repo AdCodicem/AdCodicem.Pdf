@@ -576,6 +576,9 @@ public sealed class PdfPageCollection : IPdfPageCollection
     internal IReadOnlyList<PdfPlacedMark> FindMarks()
     {
         _document.ThrowIfDisposed();
+
+        // Before the pages are counted: reading one could rebuild the index, and leave fewer.
+        _document.SettleIndex();
         using var file = new MarksInFile(_document);
         var found = new List<PdfPlacedMark>();
         var pages = new Dictionary<PdfMarkId, List<PdfPageIndex>>();

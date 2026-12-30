@@ -33,6 +33,9 @@ internal static class StampForms
 
             from.ThrowIfMarked();
 
+            // Before its pages are counted: reading one could rebuild the index, and leave fewer.
+            from.SettleIndex();
+
             if (page.Index >= from.Pages.Count)
             {
                 throw new ArgumentOutOfRangeException(nameof(stamp), page.Index, string.Create(

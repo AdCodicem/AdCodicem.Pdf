@@ -421,6 +421,28 @@ public sealed class StampUpdateTests
     }
 
     [Fact]
+    public void No_mark_is_found_on_pages_lost_as_they_are_read()
+    {
+        using var document = new PdfReader().Open(ImposedDocument.LostOnceRebuilt());
+
+        Stamper.Find(document).Should().BeEmpty();
+
+        document.Pages.Count.Should().Be(0);
+        using var counted = new PdfReader().Open(ImposedDocument.LostOnceRebuilt());
+        counted.Pages.Count.Should().Be(2, "the pages are lost only once one is read");
+    }
+
+    [Fact]
+    public void No_page_lost_as_it_is_read_is_drawn()
+    {
+        using var document = Open("/Contents 4 0 R");
+        using var lost = new PdfReader().Open(ImposedDocument.LostOnceRebuilt());
+
+        FluentActions.Invoking(() => Stamper.Stamp(document, PdfStamp.CreateBuilder().Page(lost).Build()))
+            .Should().Throw<ArgumentOutOfRangeException>().WithParameterName("stamp").WithMessage("*index 0 of a document of 0*");
+    }
+
+    [Fact]
     public void A_mark_is_removed_from_the_pages_that_have_it_and_from_no_other()
     {
         using var document = new PdfReader().Open(Builder("/Contents 4 0 R")

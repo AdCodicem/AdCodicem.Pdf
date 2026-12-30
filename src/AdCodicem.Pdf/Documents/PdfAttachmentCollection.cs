@@ -1301,13 +1301,11 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     /// </summary>
     private IEnumerable<(PdfPage Page, PdfObjectId Id)> Pages()
     {
-        var pages = _document.Pages;
         var walked = new HashSet<PdfObjectId>();
 
-        for (var index = 0; index < pages.Count; index++)
+        // Enumerated, not counted then read by index: reading one could rebuild the index, and leave fewer. The next listing is read from that index.
+        foreach (var page in _document.Pages)
         {
-            var page = pages[(PdfPageIndex)index];
-
             if (page.Id is { } id && !page.IsStandIn && walked.Add(id))
             {
                 yield return (page, id);

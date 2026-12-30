@@ -88,6 +88,15 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    public void No_attachment_is_listed_of_pages_lost_as_they_are_read()
+    {
+        using var document = new PdfReader().Open(ImposedDocument.LostOnceRebuilt());
+
+        document.Attachments.Should().BeEmpty();
+        document.Pages.Count.Should().Be(0);
+    }
+
+    [Fact]
     public void A_file_stored_without_compression_reads_back_as_it_is()
     {
         using var document = Open(Catalog, Pages, Page);

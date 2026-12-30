@@ -21,12 +21,20 @@ internal sealed class DocumentOpener : IDocumentOpener
     public static PdfReaderOptions ReaderOptions(bool unbounded) => unbounded ? Unbounded : PdfReaderOptions.Default;
 
     /// <summary>
+    /// Settles the index of <paramref name="document"/>, as the library does before it changes a page or draws one: what a verb says of its pages, or
+    /// finds in them by number, is said of those it still has then, which a rebuild may leave fewer, or none.
+    /// </summary>
+    public static void Settle(IPdfDocument document) => PdfDocument.Of(document).SettleIndex();
+
+    /// <summary>
     /// Refuses <paramref name="document"/>, read from <paramref name="input"/>, where it has no page: a damaged file may have lost them all,
     /// and a run that said it changed them would leave an empty document in its place.
     /// </summary>
     /// <exception cref="ToolInputException">It has none.</exception>
     public static void RequirePages(IPdfDocument document, string input)
     {
+        Settle(document);
+
         if (document.Pages.Count == 0)
         {
             throw new ToolInputException($"{input}: the document has no page{(document.Diagnostics.Count > 0 ? "; adpdf info says what is wrong with it" : string.Empty)}.");

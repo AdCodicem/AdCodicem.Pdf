@@ -89,6 +89,7 @@ internal sealed class StampSources(IDocumentOpener opener, bool unbounded) : IDi
         {
             document = opener.Open(path, allowEncrypted: false, unbounded);
             _documents.Add(path, document);
+            DocumentOpener.Settle(document);
             _paths.Add(path);
         }
 

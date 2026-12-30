@@ -74,6 +74,13 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         using (var document = opener.Open(input, allowEncrypted: false, unbounded))
         {
             using var source = from is null ? null : opener.Open(from, allowEncrypted: false, unbounded);
+            DocumentOpener.Settle(document);
+
+            if (source is not null)
+            {
+                DocumentOpener.Settle(source);
+            }
+
             var pages = document.Pages;
             var before = pages.Count;
             var named = source is null
