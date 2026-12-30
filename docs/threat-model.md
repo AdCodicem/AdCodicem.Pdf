@@ -1194,7 +1194,9 @@ A payment tells a banking application where money goes, so that what is read bac
   write the line after it.
 - **A fault quotes a character, or the two letters an IBAN starts with, at most**, the character by its code where it is a control or a mark, and never the value it is about.
 
-`SwissQrBillTests` holds these, over damaged codes by a property, and `SepaTransferTests` those of what is written.
+- **The slip is laid out before it is drawn**, each text broken at most once for each character it has (`SwissQrSlip`): one that does not fit is refused, and leaves the page as it was.
+
+`SwissQrBillTests` and `SwissQrSlipTests` hold these, over damaged codes by a property, and `SepaTransferTests` those of what is written.
 
 ## Font programs
 

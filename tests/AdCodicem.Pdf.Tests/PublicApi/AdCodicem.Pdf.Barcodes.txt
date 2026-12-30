@@ -764,6 +764,12 @@ namespace AdCodicem.Pdf.Barcodes
         public AdCodicem.Pdf.Barcodes.SwissQrBillBuilder WithoutMessage() { }
         public AdCodicem.Pdf.Barcodes.SwissQrBillBuilder WithoutReference() { }
     }
+    public static class SwissQrBillCanvasExtensions
+    {
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static void DrawSwissQrBill(this AdCodicem.Pdf.Documents.IPdfCanvas canvas, AdCodicem.Pdf.Barcodes.SwissQrBill bill, AdCodicem.Pdf.Barcodes.SwissQrLanguage language, AdCodicem.Pdf.Barcodes.SwissQrBillLayout? layout = null) { }
+        public static void DrawSwissQrBill(this AdCodicem.Pdf.Documents.IPdfCanvas canvas, AdCodicem.Pdf.Barcodes.SwissQrBill bill, AdCodicem.Pdf.Barcodes.SwissQrLanguage language, System.Action<AdCodicem.Pdf.Barcodes.SwissQrBillLayoutBuilder> layout) { }
+    }
     [System.Runtime.CompilerServices.Union]
     public struct SwissQrBillCheck : System.Runtime.CompilerServices.IUnion
     {
@@ -809,6 +815,23 @@ namespace AdCodicem.Pdf.Barcodes
         BillingInformation = 21,
         AlternativeSchemes = 22,
     }
+    public sealed record SwissQrBillLayout : System.IEquatable<AdCodicem.Pdf.Barcodes.SwissQrBillLayout>
+    {
+        public SwissQrBillLayout() { }
+        public bool Scissors { get; init; }
+        public double X { get; init; }
+        public double Y { get; init; }
+        public static AdCodicem.Pdf.Barcodes.SwissQrBillLayout Default { get; }
+        public AdCodicem.Pdf.Barcodes.SwissQrBillLayoutBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Barcodes.SwissQrBillLayoutBuilder CreateBuilder() { }
+    }
+    public sealed class SwissQrBillLayoutBuilder
+    {
+        public AdCodicem.Pdf.Barcodes.SwissQrBillLayoutBuilder At(double x, double y) { }
+        public AdCodicem.Pdf.Barcodes.SwissQrBillLayout Build() { }
+        public AdCodicem.Pdf.Barcodes.SwissQrBillLayoutBuilder OnPerforatedPaper() { }
+        public AdCodicem.Pdf.Barcodes.SwissQrBillLayoutBuilder WithScissors() { }
+    }
     [System.Runtime.CompilerServices.Union]
     public struct SwissQrBillReference : System.Runtime.CompilerServices.IUnion
     {
@@ -819,6 +842,14 @@ namespace AdCodicem.Pdf.Barcodes
     {
         Francs = 0,
         Euros = 1,
+    }
+    public enum SwissQrLanguage
+    {
+        German = 0,
+        French = 1,
+        Italian = 2,
+        Romansh = 3,
+        English = 4,
     }
     public sealed record SwissQrParty : System.IEquatable<AdCodicem.Pdf.Barcodes.SwissQrParty>
     {
@@ -1104,6 +1135,12 @@ namespace AdCodicem.Pdf.Barcodes
 // AdCodicem.Pdf.Barcodes.SwissQrBillFault.ToString() : System.String
 // AdCodicem.Pdf.Barcodes.SwissQrBillFault.op_Equality(AdCodicem.Pdf.Barcodes.SwissQrBillFault left, AdCodicem.Pdf.Barcodes.SwissQrBillFault right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.SwissQrBillFault.op_Inequality(AdCodicem.Pdf.Barcodes.SwissQrBillFault left, AdCodicem.Pdf.Barcodes.SwissQrBillFault right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SwissQrBillLayout.Equals(AdCodicem.Pdf.Barcodes.SwissQrBillLayout other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SwissQrBillLayout.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SwissQrBillLayout.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.SwissQrBillLayout.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.SwissQrBillLayout.op_Equality(AdCodicem.Pdf.Barcodes.SwissQrBillLayout left, AdCodicem.Pdf.Barcodes.SwissQrBillLayout right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.SwissQrBillLayout.op_Inequality(AdCodicem.Pdf.Barcodes.SwissQrBillLayout left, AdCodicem.Pdf.Barcodes.SwissQrBillLayout right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.SwissQrBillReference(AdCodicem.Pdf.Barcodes.CreditorReference value)
 // AdCodicem.Pdf.Barcodes.SwissQrBillReference(AdCodicem.Pdf.Barcodes.SwissQrReference value)
 // AdCodicem.Pdf.Barcodes.SwissQrParty.Equals(AdCodicem.Pdf.Barcodes.SwissQrParty other) : System.Boolean

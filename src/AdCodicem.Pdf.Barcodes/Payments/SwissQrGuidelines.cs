@@ -3,8 +3,9 @@ using System.Buffers;
 namespace AdCodicem.Pdf.Barcodes;
 
 /// <summary>
-/// What version 2.4 of SIX's <em>Swiss Implementation Guidelines for the QR-bill</em> says, dated 24 February 2026 and in force since 14 November 2026: the
-/// one place where a later version changes it. Each value is followed by the section it was read in.
+/// What version 2.4 of SIX's <em>Swiss Implementation Guidelines for the QR-bill</em> says, dated 24 February 2026 and in force since 14 November 2026: with
+/// <see cref="SwissQrHeadings"/>, its glossary, and <see cref="SwissQrSlip"/>, where each section lies, what a later version changes. Each value is followed by
+/// the section it was read in.
 /// </summary>
 internal static class SwissQrGuidelines
 {
@@ -55,6 +56,42 @@ internal static class SwissQrGuidelines
 
     /// <summary>The greatest amount (4.2.2).</summary>
     public const decimal MaximumAmount = 999_999_999.99m;
+
+    /// <summary>How wide a slip is, in millimeters (3.3).</summary>
+    public const double Width = 210;
+
+    /// <summary>How high a slip is, in millimeters (3.3).</summary>
+    public const double Height = 105;
+
+    /// <summary>How wide the receipt is, on the left of a slip, in millimeters (3.3).</summary>
+    public const double ReceiptWidth = 62;
+
+    /// <summary>What is left blank around each section, in millimeters (3.5).</summary>
+    public const double Margin = 5;
+
+    /// <summary>How wide and how high a code is, without what is left blank around it, in millimeters (6.4).</summary>
+    public const double CodeSize = 46;
+
+    /// <summary>How wide and how high the Swiss cross over a code is, in millimeters (6.4.2).</summary>
+    public const double CrossSize = 7;
+
+    /// <summary>How wide the corners of a box are drawn, in points (3.5.3).</summary>
+    public const double CornerWidth = 0.75;
+
+    /// <summary>The box for an amount in the payment part, in millimeters (3.5.3).</summary>
+    public static readonly (double Width, double Height) PaymentAmountBox = (40, 15);
+
+    /// <summary>The box for who pays in the payment part, in millimeters (3.5.4).</summary>
+    public static readonly (double Width, double Height) PaymentDebtorBox = (65, 25);
+
+    /// <summary>The box for an amount in the receipt, in millimeters (3.6.3).</summary>
+    public static readonly (double Width, double Height) ReceiptAmountBox = (30, 10);
+
+    /// <summary>The box for who pays in the receipt, in millimeters (3.6.2).</summary>
+    public static readonly (double Width, double Height) ReceiptDebtorBox = (52, 20);
+
+    /// <summary>The families a slip may be written in (3.4).</summary>
+    public static readonly string[] Fonts = ["Liberation Sans", "Arial", "Helvetica", "Frutiger"];
 
     // What a message says exactly where the bill, of 0.00, is not to be paid, in the five languages (4.4).
     private static readonly string[] NotForPayment =
