@@ -40,6 +40,338 @@ public sealed class StampWeightTests
         result.Report.Count(PdfOperationCode.ContentUnverified).Should().Be(unverified);
     }
 
+    /// <summary>A background each page names beside its own content is decoded twice in all, not once a page.</summary>
+    [Theory]
+    [InlineData("5 0 R {0} 0 R", 0)]
+    [InlineData("{0} 0 R 5 0 R", 0)]
+    [InlineData("6 0 R {0} 0 R", 1)]
+    [InlineData("{0} 0 R 6 0 R", 0)]
+    [InlineData("7 0 R {0} 0 R", 1)]
+    [InlineData("8 0 R {0} 0 R", 1)]
+    public void A_stream_pages_share_weighs_once_where_the_next_does_not_go_on_in_it(string contents, int unverified)
+    {
+        var heavy = new string(' ', 100_000);
+        var result = Stamped(40, 1_000_000, page => $"/Contents [{string.Format(CultureInfo.InvariantCulture, contents, 100 + page)}]", builder =>
+        {
+            // The first stands alone; the others end in a text object, in a string, and in an image whose end what follows tells.
+            _ = builder.Stream(5, "", heavy + "q Q").Stream(6, "", heavy + "BT").Stream(7, "", heavy + "(a").Stream(8, "", heavy + "BI /F /Fl ID a EI");
+
+            for (var page = 0; page < 40; page++)
+            {
+                _ = builder.Stream(100 + page, "", "q Q");
+            }
+        });
+
+        (result.Report.Count(PdfOperationCode.ContentUnverified) > 0 ? 1 : 0).Should().Be(unverified);
+    }
+
+    /// <summary>A page's own stream that must be read with the shared ones is read twice, and weighs as once: the file holds it.</summary>
+    [Fact]
+    public void A_stream_of_the_pages_own_weighs_no_more_beside_a_shared_one()
+    {
+        const int Pages = 40;
+        var own = "BI /F /Fl ID a EI" + new string(' ', 50_000);
+
+        Stamped(Pages, 1_000_000, page => $"/Contents [5 0 R {100 + page} 0 R 5 0 R]", builder =>
+        {
+            for (var page = 0; page < Pages; page++)
+            {
+                _ = builder.Stream(100 + page, "", own);
+            }
+        }).Report.Count(PdfOperationCode.ContentUnverified).Should().Be(0);
+    }
+
+    /// <summary>Pages whose streams must be read together do not keep those after them from what is spared.</summary>
+    [Fact]
+    public void Pages_read_together_do_not_make_the_pages_after_them_weigh()
+    {
+        const int Pages = 60;
+
+        Stamped(Pages, 1_000_000, page => $"/Contents [5 0 R {100 + page} 0 R 6 0 R]", builder =>
+        {
+            _ = builder.Stream(6, "", "q Q" + new string(' ', 50_000));
+
+            for (var page = 0; page < Pages; page++)
+            {
+                _ = builder.Stream(100 + page, "", page < 12 ? "BI /F /Fl ID a EI" : "q Q");
+            }
+        }).Report.Count(PdfOperationCode.ContentUnverified).Should().Be(0);
+    }
+
+    /// <summary>What was read twice is held against all that the pages hold: pages that share something again are spared it.</summary>
+    [Theory]
+    [InlineData(0, 12, 100_000, 60, 1_000_000)]
+    [InlineData(40, 1, 3_000_000, 90, 3_500_000)]
+    public void Pages_that_share_after_many_read_together_are_spared_what_they_share(int before, int together, int length, int after, int limit)
+    {
+        Stamped(before + together + after, limit, page => $"/Contents [5 0 R {100 + page} 0 R 6 0 R]", builder =>
+        {
+            _ = builder.Stream(6, "", "q Q" + new string(' ', 50_000));
+
+            for (var page = 0; page < before + together + after; page++)
+            {
+                var own = page < before ? "q Q" + new string(' ', 100_000) : page < before + together ? "BI /F /Fl ID a EI" + new string(' ', length) : "q Q";
+                _ = builder.Stream(100 + page, "", own);
+            }
+        }).Report.Count(PdfOperationCode.ContentUnverified).Should().Be(0);
+    }
+
+    /// <summary>A list that names one stream again and again weighs by its length, though the stream is read once.</summary>
+    [Fact]
+    public void A_stream_a_page_names_again_and_again_weighs_each_time() =>
+        Stamped(40, 5_000_000, _ => $"/Contents [{string.Concat(Enumerable.Repeat("5 0 R ", 1000))}]", _ => { })
+            .Report.Count(PdfOperationCode.ContentUnverified).Should().BeInRange(30, 38);
+
+    /// <summary>What decoding a page's own stream takes weighs, whatever it gives.</summary>
+    [Fact]
+    public void A_stream_of_the_pages_own_whose_decoding_passes_the_limit_is_not_all_read()
+    {
+        var spaces = Deflated(new string(' ', 5_000_000) + "712051>");
+
+        Stamped(2, 1_000_000, page => $"/Contents [5 0 R {100 + page} 0 R 5 0 R]", builder => builder
+            .Stream(100, "", "q Q").Stream(101, "/Filter [/FlateDecode /ASCIIHexDecode]", spaces)).Report.Count(PdfOperationCode.ContentUnverified).Should().Be(1);
+    }
+
+    /// <summary>A limit a page's own stream reaches is reported though the streams beside it are remembered.</summary>
+    [Fact]
+    public void A_limit_a_stream_of_the_pages_own_reaches_beside_a_shared_one_is_named_once()
+    {
+        var limits = PdfReaderLimits.Default with { MaxFilterChainLength = 2 };
+        Save(4, limits, page => $"/Contents [5 0 R {100 + page} 0 R 5 0 R]", builder =>
+        {
+            for (var page = 0; page < 4; page++)
+            {
+                _ = builder.Stream(100 + page, page % 3 == 0 ? "" : "/Filter [/ASCIIHexDecode /ASCIIHexDecode /ASCIIHexDecode]", "q Q");
+            }
+        }, out var result).Dispose();
+
+        result.Report.Count(PdfOperationCode.ContentUnverified).Should().Be(2);
+        result.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitFilterChain).Should().Be(1);
+    }
+
+    /// <summary>A list too long to go through within the limit is cut, though all it names was read before.</summary>
+    [Fact]
+    public void A_list_past_the_limit_of_a_stream_read_before_is_cut()
+    {
+        var result = Stamped(2, 500_000, page => page == 0 ? "/Contents 5 0 R" : $"/Contents [{string.Concat(Enumerable.Repeat("5 0 R ", 1000))}]", _ => { });
+
+        result.Report.Count(PdfOperationCode.ContentUnverified).Should().Be(1);
+    }
+
+    /// <summary>
+    /// Pages whose own streams are read once, for what they share is known to be read with them or for they share nothing, take nothing from the others; those
+    /// whose own streams were read twice, past what may be, do: the pages after them are read together, and weigh.
+    /// </summary>
+    [Theory]
+    [InlineData("{0} 0 R 7 0 R 5 0 R", "q Q", false)]
+    [InlineData("{0} 0 R {1} 0 R", "BT", false)]
+    [InlineData("5 0 R {0} 0 R 5 0 R", "BT", true)]
+    public void Only_streams_read_twice_count_as_such(string contents, string end, bool isReached)
+    {
+        // The second page and the third hold more than may be read twice, and too little for what the others hold to make up for it.
+        const int First = 3;
+        const int Pages = First + 60;
+
+        Stamped(Pages, 1_000_000, page => $"/Contents [{(page < First ? string.Format(CultureInfo.InvariantCulture, contents, 100 + page, 200 + page) : $"6 0 R {100 + page} 0 R")}]", builder =>
+        {
+            _ = builder.Stream(6, "", "q Q" + new string(' ', 50_000)).Stream(7, "", "BT");
+
+            for (var page = 0; page < Pages; page++)
+            {
+                _ = builder.Stream(100 + page, "", page < First ? new string(' ', page == 0 ? 0 : 900_000) + end : "q Q").Stream(200 + page, "", "ET");
+            }
+        }).Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitContentCheck).Should().Be(isReached);
+    }
+
+    /// <summary>Streams that give together exactly what one may are read apart, and what is shared weighs no more.</summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(-1, true)]
+    public void Streams_are_read_apart_up_to_what_one_may_give(int more, bool isReached)
+    {
+        const int Shared = 50_000;
+
+        // The shared one, "q Q", and what separates each from what follows it.
+        var limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = Shared + 3 + 2 + more, MaxContentCheckLength = 1_000_000 };
+        Save(60, limits, page => $"/Contents [6 0 R {100 + page} 0 R]", builder =>
+        {
+            _ = builder.Stream(6, "", new string(' ', Shared));
+
+            for (var page = 0; page < 60; page++)
+            {
+                _ = builder.Stream(100 + page, "", "q Q");
+            }
+        }, out var result).Dispose();
+
+        result.Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitContentCheck).Should().Be(isReached);
+    }
+
+    /// <summary>A few large dictionaries are held and no more: the others are loaded again, and weigh.</summary>
+    [Fact]
+    public void Large_dictionaries_used_in_turn_weigh_as_they_are_loaded_again()
+    {
+        const int Objects = 100;
+        var forms = string.Concat(Enumerable.Range(1, 100).Select(form => string.Create(CultureInfo.InvariantCulture, $"/X{form} 8 0 R ")));
+
+        Refuses(4 * Objects, 10_000_000, page => $"/Resources << /XObject {100 + (page % Objects)} 0 R >>", builder =>
+        {
+            _ = builder.Stream(8, "/Type /XObject /Subtype /Form /BBox [0 0 1 1]", "");
+
+            for (var number = 100; number < 100 + Objects; number++)
+            {
+                _ = builder.WithObject(number, $"<< {forms} %{new string('0', 50_000)}\n >>");
+            }
+        }, cache: 64).Should().BeTrue();
+    }
+
+    /// <summary>What a page's own stream leaves open is answered as it is where no stream is shared.</summary>
+    [Theory]
+    [InlineData("BT")]
+    [InlineData("(a")]
+    [InlineData("BI /F /Fl ID a")]
+    [InlineData("q")]
+    public void A_stream_of_the_pages_own_between_shared_ones_is_answered_as_where_none_is_shared(string own)
+    {
+        const int Pages = 3;
+        var (shared, apart) = (Closing(page => $"5 0 R {100 + page} 0 R 5 0 R"), Closing(page => $"{200 + page} 0 R {100 + page} 0 R {300 + page} 0 R"));
+
+        shared.Should().Equal(apart);
+
+        string[] Closing(Func<int, string> contents)
+        {
+            using var saved = Save(Pages, PdfReaderLimits.Default, page => $"/Contents [{contents(page)}]", builder =>
+            {
+                for (var page = 0; page < Pages; page++)
+                {
+                    _ = builder.Stream(100 + page, "", own).Stream(200 + page, "", "q Q").Stream(300 + page, "", "q Q");
+                }
+            }, out var result);
+            return [.. Enumerable.Range(0, Pages).Select(page => StampedPage.Of(saved, page).Suffix), string.Join(' ', result.Report.Entries.Select(entry => entry.Code.Value))];
+        }
+    }
+
+    /// <summary>Damage in a page's own stream stands though a stream that is whole comes after it.</summary>
+    [Fact]
+    public void A_mark_goes_under_content_damaged_before_a_shared_stream()
+    {
+        using var saved = Save(3, PdfReaderLimits.Default, page => $"/Contents [5 0 R {100 + page} 0 R 5 0 R]", builder =>
+        {
+            var damaged = Deflated("q Q");
+            damaged[^1] ^= 0xFF;
+
+            for (var page = 0; page < 3; page++)
+            {
+                _ = builder.Stream(100 + page, "/Filter /FlateDecode", damaged);
+            }
+        }, out _);
+
+        Enumerable.Range(0, 3).Select(page => StampedPage.Of(saved, page).Prefix).Should().OnlyContain(prefix => prefix.Contains("Do", StringComparison.Ordinal));
+    }
+
+    /// <summary>What is loaded to find that streams must be read together is loaded no more once they are, and weighs all the same.</summary>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("7 0 R 5 0 R")]
+    [InlineData("5 0 R")]
+    public void What_is_loaded_again_for_streams_read_together_weighs(string last)
+    {
+        var junk = new string('0', 20_000);
+
+        Reaches(100_000_000).Should().BeTrue();
+        Reaches(500_000_000).Should().BeFalse("what was loaded again weighs about half of that");
+
+        bool Reaches(int limit) => Stamped(20, limit, page => $"/Contents [{string.Concat(Enumerable.Range(page % 2 == 0 ? 100 : 150, 50).Select(stream => $"{stream} 0 R "))} {last}]", builder =>
+        {
+            _ = builder.Stream(7, "", "BT");
+
+            for (var number = 100; number < 200; number++)
+            {
+                _ = builder.Stream(number, $"/Junk 1 %{junk}\n", "q Q");
+            }
+        }, cache: 64).Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitContentCheck);
+    }
+
+    /// <summary>A reference of another generation names nothing, whatever the page before drew with.</summary>
+    [Fact]
+    public void A_large_dictionary_is_not_given_to_a_reference_that_names_another_generation()
+    {
+        var forms = string.Concat(Enumerable.Range(1, 100).Select(form => string.Create(CultureInfo.InvariantCulture, $"/X{form} 8 0 R ")));
+        using var saved = Save(3, PdfReaderLimits.Default, page => $"/Resources << /XObject 6 {(page == 1 ? 0 : 1)} R >>", builder => builder
+            .WithObject(6, $"<< {forms} >>").Stream(8, "/Type /XObject /Subtype /Form /BBox [0 0 1 1]", ""), out _);
+
+        Enumerable.Range(0, 3).Select(page => StampedPage.Of(saved, page).Resources.GetDictionary(PdfName.XObject)!.ContainsKey(PdfName.Get("X1"))).Should().Equal(false, true, false);
+    }
+
+    /// <summary>What a page is answered is the same, its streams read together or the shared one remembered.</summary>
+    [Theory]
+    [InlineData("q", "Q Q q q")]
+    [InlineData("Q", "BT /P BMC")]
+    [InlineData("/AdcX7 Do", "/AdcX3 Do")]
+    [InlineData("q", "(a")]
+    public void A_page_whose_shared_stream_was_read_before_is_answered_as_the_first(string shared, string own)
+    {
+        using var saved = Save(4, PdfReaderLimits.Default, page => $"/Contents [6 0 R {100 + page} 0 R 6 0 R {200 + page} 0 R]", builder =>
+        {
+            _ = builder.Stream(6, "", shared);
+
+            for (var page = 0; page < 4; page++)
+            {
+                _ = builder.Stream(100 + page, "", "q Q").Stream(200 + page, "", own);
+            }
+        }, out var result);
+
+        var pages = Enumerable.Range(0, 4).Select(page => StampedPage.Of(saved, page)).ToArray();
+        pages.Select(page => (page.Prefix, page.Suffix)).Distinct().Should().ContainSingle();
+        result.Report.Entries.GroupBy(entry => entry.Code).Should().OnlyContain(entries => entries.Count() == 4);
+    }
+
+    [Theory]
+    [InlineData(100_000, 0)]
+    [InlineData(299_000, 1)]
+    public void Streams_that_together_pass_what_one_may_give_are_cut(int length, int unverified)
+    {
+        var limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 300_000 };
+        using var saved = Save(3, limits, page => $"/Contents [6 0 R {100 + page} 0 R]", builder =>
+        {
+            _ = builder.Stream(6, "", new string(' ', length));
+
+            for (var page = 0; page < 3; page++)
+            {
+                _ = builder.Stream(100 + page, "", new string(' ', 2000));
+            }
+        }, out var result);
+
+        result.Report.Count(PdfOperationCode.ContentUnverified).Should().Be(3 * unverified);
+    }
+
+    /// <summary>The reader lets go of the object every few pages, and gives it again as another value.</summary>
+    [Theory]
+    [InlineData("/Resources 6 0 R")]
+    [InlineData("/Resources << /XObject 7 0 R >>")]
+    public void A_large_dictionary_the_reader_loads_again_is_written_once(string entries)
+    {
+        const int Pages = 200;
+        var forms = string.Concat(Enumerable.Range(1, 100).Select(form => string.Create(CultureInfo.InvariantCulture, $"/X{form} 8 0 R ")));
+        using var saved = Save(Pages, PdfReaderLimits.Default, _ => entries, builder => builder
+            .WithObject(6, $"<< /XObject << {forms} >> >>").WithObject(7, $"<< {forms} >>").Stream(8, "/Type /XObject /Subtype /Form /BBox [0 0 1 1]", ""), out _, cache: 64);
+
+        Enumerable.Range(0, Pages).Select(page => ((PdfReference)StampedPage.Of(saved, page).Resources.GetRaw(PdfName.XObject)!).Id).Distinct().Should().ContainSingle();
+    }
+
+    /// <summary>What is held is held once, so that dictionaries used in turn stay.</summary>
+    [Fact]
+    public void Large_dictionaries_the_reader_loads_again_in_turn_are_each_written_once()
+    {
+        const int Pages = 420;
+        var forms = string.Concat(Enumerable.Range(1, 100).Select(form => string.Create(CultureInfo.InvariantCulture, $"/X{form} 8 0 R ")));
+        using var saved = Save(Pages, PdfReaderLimits.Default, page => $"/Resources {10 + (page / 70 % 3)} 0 R", builder => builder
+            .WithObject(10, "<< /XObject 20 0 R /Font 21 0 R >>").WithObject(11, "<< /XObject 22 0 R /Font 23 0 R >>").WithObject(12, "<< /XObject 24 0 R >>")
+            .WithObject(20, $"<< {forms} >>").WithObject(21, $"<< {forms} >>").WithObject(22, $"<< {forms} >>").WithObject(23, $"<< {forms} >>").WithObject(24, $"<< {forms} >>")
+            .Stream(8, "/Type /XObject /Subtype /Form /BBox [0 0 1 1]", ""), out _, cache: 64);
+
+        Enumerable.Range(0, Pages).Select(page => ((PdfReference)StampedPage.Of(saved, page).Resources.GetRaw(PdfName.XObject)!).Id).Distinct().Should().HaveCount(3);
+    }
+
     [Fact]
     public void The_limit_is_reported_once_however_many_pages_come_after()
     {

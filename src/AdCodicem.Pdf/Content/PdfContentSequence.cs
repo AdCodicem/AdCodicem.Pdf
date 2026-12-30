@@ -13,7 +13,7 @@ namespace AdCodicem.Pdf.Content;
 internal static class PdfContentSequence
 {
     /// <summary>What an element weighs beside its data, and each filter of a stream: a million references to an empty one end.</summary>
-    private const int DecodingCost = 1024;
+    internal const int DecodingCost = 1024;
 
     /// <summary>
     /// How many times its encoded data what is read for a stream may be before it weighs, the first time: content deflates to a

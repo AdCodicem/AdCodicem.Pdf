@@ -30,11 +30,38 @@ internal readonly record struct PdfContentBalance(
     /// <summary>Gets whether it ends inside a value or an inline image (<see cref="PdfContentReader.EndsInToken"/>), which nothing added after it is sure to end.</summary>
     public bool EndsInToken { get; init; }
 
+    /// <summary>Gets whether an inline image in it ends where what comes after it told (<see cref="PdfContentImage.Guessed"/>).</summary>
+    public bool IsGuessed { get; init; }
+
+    /// <summary>Gets how many of <see cref="UnansweredRestores"/> come before the last <c>cm</c> outside every <c>q</c> of its own.</summary>
+    public int RestoresBeforeTransform { get; init; }
+
+    /// <summary>Gives the balance of this content with content of balance <paramref name="next"/> after it, where this ends between two tokens and out of a text object.</summary>
+    public PdfContentBalance Then(PdfContentBalance next)
+    {
+        // A cm outside every q of the content after is outside those of this one once as many Q came before it.
+        var transforms = next.TransformsOutsideSaves && next.RestoresBeforeTransform >= OpenSaves;
+        return new PdfContentBalance(
+            UnansweredRestores + Math.Max(0, next.UnansweredRestores - OpenSaves),
+            next.OpenSaves + Math.Max(0, OpenSaves - next.UnansweredRestores),
+            next.EndsInText,
+            UnansweredMarkEnds + Math.Max(0, next.UnansweredMarkEnds - OpenMarkedContent),
+            next.OpenMarkedContent + Math.Max(0, OpenMarkedContent - next.UnansweredMarkEnds),
+            TransformsOutsideSaves || transforms,
+            next.OpenMarksInText)
+        {
+            EndsInToken = next.EndsInToken,
+            IsGuessed = IsGuessed || next.IsGuessed,
+            RestoresBeforeTransform = transforms ? UnansweredRestores + next.RestoresBeforeTransform - OpenSaves : RestoresBeforeTransform,
+        };
+    }
+
     /// <summary>Reads <paramref name="content"/>, decoded and joined, and says what it leaves open.</summary>
     public static PdfContentBalance Of(ReadOnlyMemory<byte> content, PdfDiagnostics diagnostics)
     {
         var (restores, saves, ends, marks, inTextMarks) = (0, 0, 0, 0, 0);
-        var (inText, transforms) = (false, false);
+        var (inText, transforms, guessed) = (false, false, false);
+        var beforeTransform = 0;
         using var reader = new PdfContentReader(content, diagnostics);
 
         while (reader.Read())
@@ -52,6 +79,10 @@ internal readonly record struct PdfContentBalance(
                     break;
                 case [(byte)'c', (byte)'m']:
                     transforms |= saves == 0;
+                    beforeTransform = saves == 0 ? restores : beforeTransform;
+                    break;
+                case [(byte)'B', (byte)'I']:
+                    guessed |= reader.Image.Guessed;
                     break;
                 case [(byte)'B', (byte)'T']:
                     inTextMarks = inText ? inTextMarks : 0;
@@ -77,7 +108,12 @@ internal readonly record struct PdfContentBalance(
             }
         }
 
-        return new PdfContentBalance(restores, saves, inText, ends, marks, transforms, inTextMarks) { EndsInToken = reader.EndsInToken };
+        return new PdfContentBalance(restores, saves, inText, ends, marks, transforms, inTextMarks)
+        {
+            EndsInToken = reader.EndsInToken,
+            IsGuessed = guessed,
+            RestoresBeforeTransform = beforeTransform,
+        };
     }
 
     /// <summary>Writes the states saved that <see cref="UnansweredRestores"/> take, before the content.</summary>

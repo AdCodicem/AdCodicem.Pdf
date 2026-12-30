@@ -57,6 +57,9 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
     private readonly IPdfReferenceMap _map = map;
     private readonly bool _grouped = grouped;
     private readonly Queue<Large> _large = new(Remembered);
+
+    /// <summary>The last objects that are a large category, or hold one, by what names them: the reader lets go of an object after some thousands of others, and gives it again as another value.</summary>
+    private readonly Queue<(PdfObjectId Id, PdfObject Value)> _held = new(Remembered);
     private long _copied;
     private long _reloaded;
 
@@ -71,7 +74,7 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
         var scope = new PdfResourceScope(Prefix);
         scope.Skip(taken);
 
-        if (effective?.Resolve() is not PdfDictionary resources)
+        if (Resolved(effective) is not PdfDictionary resources)
         {
             return scope;
         }
@@ -79,7 +82,7 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
         // The others hold no name a name given could be taken for.
         foreach (var key in scope.Keys)
         {
-            if (resources.Get(key) is not PdfDictionary category)
+            if (Resolved(resources.GetRaw(key)) is not PdfDictionary category)
             {
                 continue;
             }
@@ -94,6 +97,8 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
             {
                 Weigh(category.Count * (long)ValueCost);
                 scope.Skip(Remember(category).Taken);
+                Hold(effective, resources);
+                Hold(resources.GetRaw(key), category);
                 continue;
             }
 
@@ -112,7 +117,7 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
     /// <exception cref="PdfLimitExceededException">The dictionaries copied for the pages passed the limit.</exception>
     public PdfDictionary Finish(PdfObject? effective, PdfDictionary added)
     {
-        var resources = effective?.Resolve() as PdfDictionary;
+        var resources = Resolved(effective) as PdfDictionary;
         var own = new PdfDictionary((resources?.Count ?? 0) + added.Count) { IsCut = resources?.IsCut == true };
 
         if (resources is not null)
@@ -126,7 +131,7 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
 
         foreach (var (key, value) in added)
         {
-            own.Set(key, Extended(own.GetRaw(key)?.Resolve() as PdfDictionary, (PdfDictionary)value));
+            own.Set(key, Extended(Resolved(own.GetRaw(key)) as PdfDictionary, (PdfDictionary)value));
         }
 
         // What was loaded again to come here, as an object of a page's own is not.
@@ -209,6 +214,37 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
         var reference = PdfObjectCopier.Own(id);
         large.Written.Add((added, reference));
         return reference;
+    }
+
+    private void Hold(PdfObject? named, PdfObject value)
+    {
+        if (named is not PdfReference reference || _held.Any(held => held.Id == reference.Id))
+        {
+            return;
+        }
+
+        if (_held.Count == Remembered)
+        {
+            _ = _held.Dequeue();
+        }
+
+        _held.Enqueue((reference.Id, value));
+    }
+
+    private PdfObject? Resolved(PdfObject? named)
+    {
+        if (named is PdfReference reference)
+        {
+            foreach (var (id, value) in _held)
+            {
+                if (id == reference.Id)
+                {
+                    return value;
+                }
+            }
+        }
+
+        return named?.Resolve();
     }
 
     private Large Remember(PdfObject value)
