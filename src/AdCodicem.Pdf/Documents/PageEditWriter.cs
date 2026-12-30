@@ -31,6 +31,9 @@ internal sealed class PageEditWriter : IDisposable
 
     private readonly PdfDocument _document;
     private readonly PdfWriter _writer;
+
+    /// <summary>The layers each stamping brought, as the records name them.</summary>
+    private readonly Dictionary<PageEdit.BroughtForms, PdfObject> _layers = [];
     private readonly bool _grouped;
 
     /// <summary>Whether the document has a logical structure, which knows nothing of what is drawn.</summary>
@@ -401,7 +404,7 @@ internal sealed class PageEditWriter : IDisposable
 
         if (found is PageMarkReader.Ours ours)
         {
-            marks.AddRange(Array.ConvertAll(ours.Marks.Marks, mark => new KeptMark(mark.Id, mark.Depth, ours.ContentOf(mark), mark.Resources, mark.IsSeparator)));
+            marks.AddRange(Array.ConvertAll(ours.Marks.Marks, mark => new KeptMark(mark.Id, mark.Depth, ours.ContentOf(mark), mark.Resources, mark.IsSeparator, mark.Layers)));
         }
 
         foreach (var done in edit.InOrder())
@@ -453,14 +456,28 @@ internal sealed class PageEditWriter : IDisposable
                     _forms.LayoutOf(placed, FontsOf(placed.Fonts), JudgeOf(placed.Conformance)).Draw(drawing.Page, _fields, new PdfContentWriter(_buffer, scope))),
                 NewDrawing { Placed: var placed } => Draw(drawing, scope => MarkCanvas.Draw(placed, drawing.Page, FontsOf(placed.Fonts), _buffer, scope, JudgeOf(placed.Conformance))),
             };
-            drawing.Finish(i, new PageMarks.Mark(mark.Id, depth, new PageMarks.Section(isInPrefix, start, _buffer.Length - start), resources, mark switch
+            var (isSeparator, layers) = mark switch
             {
-                KeptMark kept => kept.IsSeparator,
-                NewMark { Placed: var placed } => placed.Pieces.IsSeparator(drawing.Page.Id!.Value.Number),
-                NewDrawing => false,
-            }));
+                KeptMark kept => (kept.IsSeparator, Listed(kept.Layers)),
+                NewMark { Placed: var placed } => (placed.Pieces.IsSeparator(drawing.Page.Id!.Value.Number), LayersOf(placed.Forms)),
+                NewDrawing => (false, new PdfArray(0)),
+            };
+            drawing.Finish(i, new PageMarks.Mark(mark.Id, depth, new PageMarks.Section(isInPrefix, start, _buffer.Length - start), resources, isSeparator, layers));
         }
     }
+
+    /// <summary>Gives the layers a stamping brought, in each record where they are few, and in an object the records name otherwise.</summary>
+    private PdfObject LayersOf(PageEdit.BroughtForms forms)
+    {
+        if (!_layers.TryGetValue(forms, out var layers))
+        {
+            layers = new PdfArray(new HashSet<PdfObjectId>(forms.Carried.SelectMany(static carried => carried.Layers)).Select(PdfObject (layer) => _document.ReferenceTo(layer)));
+        }
+
+        return _layers[forms] = Listed(layers);
+    }
+
+    private PdfObject Listed(PdfObject layers) => layers is PdfArray { Count: 0 } ? layers : _resources.Placed(layers);
 
     private static PdfDictionary Draw(MarkDrawing drawing, Action<PdfResourceScope> draw)
     {
@@ -647,7 +664,8 @@ internal sealed class PageEditWriter : IDisposable
     /// <param name="Content">What draws it.</param>
     /// <param name="Resources">What that names.</param>
     /// <param name="IsSeparator">Whether the page is a separator page the mark's call inserted.</param>
-    private sealed record KeptMark(PdfMarkId? Id, PdfMarkDepth Depth, ReadOnlyMemory<byte> Content, PdfDictionary Resources, bool IsSeparator) : DrawnMark(Id, Depth);
+    /// <param name="Layers">The layers it brought.</param>
+    private sealed record KeptMark(PdfMarkId? Id, PdfMarkDepth Depth, ReadOnlyMemory<byte> Content, PdfDictionary Resources, bool IsSeparator, PdfObject Layers) : DrawnMark(Id, Depth);
 
     /// <summary>One put on the page since.</summary>
     /// <param name="Placed">The mark.</param>

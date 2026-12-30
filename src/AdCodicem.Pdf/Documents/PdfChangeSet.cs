@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -26,16 +27,19 @@ internal sealed class PdfChangeSet
     private readonly Dictionary<int, PdfChange> _changes = new(SeededComparer.Instance);
 
     /// <summary>What the edits reported beyond what was asked of them, in the order they were made.</summary>
-    private List<PdfOperationEntry> _reported = [];
+    private List<(PdfOperationEntry Entry, PageEdit.Carried? With)> _reported = [];
 
     /// <summary>The documents whose stream data the edits hold, each once.</summary>
     private List<PdfDocument> _sources = [];
 
-    /// <summary>
-    /// Gets the version the objects the edits copied in need, and what needs it: the pages inserted from a document of a later
-    /// version (#1038), which the save raises the version it writes to; null for none.
-    /// </summary>
-    public (int Version, string Cause)? Required { get; private set; }
+    /// <summary>What came with the pages of other documents and the images brought for marks, in the order they were.</summary>
+    private List<PageEdit.Carried> _carried = [];
+
+    /// <summary>What the catalog listed as its layers before those of the pages brought were listed there, null for none, and what it listed once they were; null where none was.</summary>
+    private (PdfObject? Before, PdfObject Listed)? _layers;
+
+    /// <summary>The version the objects the edits copied in need, and what needs it: the pages inserted from a document of a later version (#1038); null for none.</summary>
+    private (int Version, string Cause)? _required;
 
     /// <summary>The numbers of the objects insertions of pages added (#1038), which a later one may leave unreached; null for none.</summary>
     private HashSet<int>? _copied;
@@ -164,7 +168,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, PageChanges = PageChanges, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), Required = Required, _pageEdits = _pageEdits is null ? null : new(_pageEdits, SeededComparer.Instance), _forms = _forms is null ? null : new(_forms, SeededComparer.Instance) };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, PageChanges = PageChanges, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), _required = _required, _carried = [.. _carried], _layers = _layers, _pageEdits = _pageEdits is null ? null : new(_pageEdits, SeededComparer.Instance), _forms = _forms is null ? null : new(_forms, SeededComparer.Instance) };
 
         foreach (var (number, change) in _changes)
         {
@@ -175,16 +179,124 @@ internal sealed class PdfChangeSet
     }
 
     /// <summary>Gives what the edits reported, as a report.</summary>
-    internal PdfOperationReport Report() => _reported.Count == 0 ? PdfOperationReport.Empty : new PdfOperationReport([.. _reported]);
+    internal PdfOperationReport Report() => _reported.Count == 0 ? PdfOperationReport.Empty : new PdfOperationReport([.. _reported.Select(static said => said.Entry)]);
 
     /// <summary>Records what an edit reported beyond what was asked of it.</summary>
-    internal void Report(PdfOperationEntry entry) => _reported.Add(entry);
+    internal void Report(PdfOperationEntry entry) => _reported.Add((entry, null));
+
+    /// <summary>Records what came with a page of another document, or an image, brought for a mark, once however many bring it, until the last mark that has it is taken back (<see cref="LetGoCarried"/>).</summary>
+    internal void Carry(PageEdit.Carried carried)
+    {
+        if (_carried.Contains(carried))
+        {
+            return;
+        }
+
+        _carried.Add(carried);
+        _reported.AddRange(carried.Entries.Select(entry => (entry, (PageEdit.Carried?)carried)));
+    }
 
     /// <summary>
-    /// Gets the documents whose stream data the edits hold, read when the document is saved: the sources of the pages
-    /// inserted into it (#1038), and those their own edits read from, which must stay open while the document is used.
+    /// Gives the documents whose stream data the edits hold, read when the document is saved: the sources of the pages
+    /// inserted into it (#1038), those their own edits read from, and those of the pages its marks draw, which must stay open while the document is used.
     /// </summary>
-    internal IReadOnlyList<PdfDocument> Sources => _sources;
+    internal PdfDocument[] Sources() =>
+        [.. new HashSet<PdfDocument>(_sources.Concat(_carried.SelectMany(static carried => carried.Sources)), ReferenceEqualityComparer.Instance)];
+
+    /// <summary>Gives the version what the edits hold needs, and what needs it, which the save raises the version it writes to; null for none.</summary>
+    internal (int Version, string Cause)? Required()
+    {
+        var most = _required;
+
+        foreach (var carried in _carried)
+        {
+            Raise(carried.Need);
+        }
+
+        if (PlacedMarks().Any(static placed => placed.Mark.Opacity != PdfOpacity.Opaque))
+        {
+            Raise((14, "a mark that lets what is behind it show,"));
+        }
+
+        return most;
+
+        void Raise((int Version, string Cause)? need)
+        {
+            if (need is { } asked && asked.Version > (most?.Version ?? 0))
+            {
+                most = asked;
+            }
+        }
+    }
+
+    /// <summary>Gets the layers of the pages brought for marks.</summary>
+    internal IEnumerable<PdfObjectId> Layers => _carried.SelectMany(static carried => carried.Layers);
+
+    /// <summary>Records that the layers of a page brought were listed, the catalog's <c>/OCProperties</c> going from <paramref name="before"/> to <paramref name="listed"/>.</summary>
+    internal void ListLayers(PdfObject? before, PdfObject? listed)
+    {
+        if (listed is not null)
+        {
+            _layers = (_layers is { } known && ReferenceEquals(known.Listed, before) ? known.Before : before, listed);
+        }
+    }
+
+    /// <summary>
+    /// Gives what the catalog listed as its layers before those of any page brought, where no mark has one left and <paramref name="listed"/>,
+    /// what it lists, is what listing them left.
+    /// </summary>
+    internal bool TryGetLayersBefore(PdfObject listed, out PdfObject? before)
+    {
+        before = _layers?.Before;
+        return ReferenceEquals(_layers?.Listed, listed) && !Layers.Any();
+    }
+
+    /// <summary>Lets go of what came with the pages and the images no mark of the pages <paramref name="listed"/> holds draws any longer, and gives the layers that leaves to no mark.</summary>
+    internal HashSet<PdfObjectId> LetGoCarried(HashSet<int> listed)
+    {
+        var kept = new HashSet<PageEdit.Carried>();
+
+        foreach (var placed in PlacedMarks(listed))
+        {
+            kept.UnionWith(placed.Forms.Carried);
+        }
+
+        var dropped = _carried.FindAll(carried => !kept.Contains(carried));
+
+        if (dropped.Count == 0)
+        {
+            return [];
+        }
+
+        _ = _carried.RemoveAll(carried => !kept.Contains(carried));
+
+        var gone = new HashSet<PageEdit.Carried>(dropped);
+        _ = _reported.RemoveAll(said => said.With is { } with && gone.Contains(with));
+        var layers = new HashSet<PdfObjectId>(dropped.SelectMany(static carried => carried.Layers));
+        layers.ExceptWith(Layers);
+        return layers;
+    }
+
+    /// <summary>Gives the marks put on the pages <paramref name="listed"/> holds, or on every one, those of pages marked alike once.</summary>
+    private IEnumerable<PageEdit.PlacedMark> PlacedMarks(HashSet<int>? listed = null)
+    {
+        PageEdit? last = null;
+
+        foreach (var (page, edit) in PageEdits)
+        {
+            if (ReferenceEquals(edit, last) || listed?.Contains(page) == false)
+            {
+                continue;
+            }
+
+            last = edit;
+
+            foreach (var placed in edit.InOrder().OfType<PageEdit.PlacedMark>())
+            {
+                yield return placed;
+            }
+        }
+    }
 
     /// <summary>Records that the edits hold stream data of <paramref name="source"/>.</summary>
     internal void ReadFrom(PdfDocument source)
@@ -198,9 +310,9 @@ internal sealed class PdfChangeSet
     /// <summary>Records that what the edits copied in needs <paramref name="version"/>, for <paramref name="cause"/> (<see cref="Required"/>).</summary>
     internal void Require(int version, string cause)
     {
-        if (Required is not { } required || version > required.Version)
+        if (_required is not { } required || version > required.Version)
         {
-            Required = (version, cause);
+            _required = (version, cause);
         }
     }
 
@@ -253,12 +365,22 @@ internal sealed class PdfChangeSet
             return;
         }
 
+        var reached = Reached(_forms);
+
+        // Each number an insertion gave that nothing reached is forgotten, and no other.
+        _ = copied.RemoveWhere(number => !reached.Contains(number) && among?.Contains(number) != false && _changes.Remove(number));
+        _ = _items?.RemoveWhere(number => !copied.Contains(number));
+    }
+
+    /// <summary>Gives the numbers of the objects the change set holds that were not added, of <paramref name="drawn"/>, the forms marks draw, and of what either lead to.</summary>
+    private HashSet<int> Reached(HashSet<int>? drawn)
+    {
         var reached = new HashSet<int>(SeededComparer.Instance);
         var pending = new Stack<PdfObject>();
 
         foreach (var (number, change) in _changes)
         {
-            if (change.Value is { } value && (!copied.Contains(number) || _forms?.Contains(number) == true))
+            if (change.Value is { } value && (_copied?.Contains(number) != true || drawn?.Contains(number) == true))
             {
                 pending.Push(value);
                 _ = reached.Add(number);
@@ -271,10 +393,7 @@ internal sealed class PdfChangeSet
         }
 
         Reach(pending, reached);
-
-        // Each number an insertion gave that nothing reached is forgotten, and no other.
-        _ = copied.RemoveWhere(number => !reached.Contains(number) && among?.Contains(number) != false && _changes.Remove(number));
-        _ = _items?.RemoveWhere(number => !copied.Contains(number));
+        return reached;
     }
 
     /// <summary>Adds to <paramref name="reached"/> the objects added that the values of <paramref name="pending"/> lead to.</summary>
@@ -334,6 +453,9 @@ internal sealed class PdfChangeSet
         _changes[change.Id.Number] = change;
         HighestNumber = Math.Max(HighestNumber, change.Id.Number);
     }
+
+    /// <summary>Forgets the change recorded for object <paramref name="number"/>, whose value is what the file holds again.</summary>
+    internal void Forget(int number) => _ = _changes.Remove(number);
 
     /// <summary>Records the pages <paramref name="reattachment"/> attaches again, in place of any recorded before.</summary>
     internal void Reattach(PageReattachment reattachment)
@@ -406,39 +528,15 @@ internal sealed class PdfChangeSet
     /// <summary>Whether <paramref name="form"/> is still held, as it was brought.</summary>
     internal bool HoldsForm(PageForm form) => form.Target is not { } target || _forms?.Contains(target.Reference.Id.Number) == true;
 
-    /// <summary>Forgets the pages and the images brought for marks taken back before a save, which nothing draws any longer.</summary>
-    internal void ForgetForms()
+    /// <summary>Forgets the pages and the images brought for marks taken back before a save, which nothing draws any longer, and <paramref name="layers"/>, which came with them.</summary>
+    /// <param name="layers">The layers no mark has any longer.</param>
+    /// <param name="unlisted">What the catalog listed them in, before they were taken out; null where there are none.</param>
+    internal void ForgetForms(HashSet<PdfObjectId> layers, PdfObject? unlisted)
     {
-        if (_forms is not { } forms)
-        {
-            return;
-        }
+        var drawn = DrawnForms();
+        var dropped = _forms?.Where(form => !drawn.Contains(form)).ToList() ?? [];
 
-        var drawn = new HashSet<int>(SeededComparer.Instance);
-        PageEdit? last = null;
-
-        foreach (var (_, edit) in PageEdits)
-        {
-            // Pages that had the same marks share the record of them.
-            if (ReferenceEquals(edit, last))
-            {
-                continue;
-            }
-
-            last = edit;
-
-            foreach (var placed in edit.InOrder().OfType<PageEdit.PlacedMark>())
-            {
-                foreach (var form in placed.Forms.Forms)
-                {
-                    _ = drawn.Add(form.Target?.Reference.Id.Number ?? 0);
-                }
-            }
-        }
-
-        var dropped = forms.Where(form => !drawn.Contains(form)).ToList();
-
-        if (dropped.Count == 0)
+        if (dropped.Count == 0 && layers.Count == 0)
         {
             return;
         }
@@ -446,11 +544,43 @@ internal sealed class PdfChangeSet
         // What the next page brought would share may be forgotten with them. Nothing else that no object reaches is: an outline read before
         // may hold it, and be put back.
         ReleaseOverlays();
-        var among = new HashSet<int>(dropped, SeededComparer.Instance);
-        Reach(new Stack<PdfObject>(dropped.Select(form => _changes[form].Value).OfType<PdfObject>()), among);
-        forms.ExceptWith(dropped);
+        var among = new HashSet<int>([.. dropped, .. layers.Select(static layer => layer.Number)], SeededComparer.Instance);
+        Reach(new Stack<PdfObject>(among.Select(number => _changes.GetValueOrDefault(number).Value).Append(unlisted).OfType<PdfObject>()), among);
+        _forms?.ExceptWith(dropped);
         Forget(among);
     }
+
+    /// <summary>Gives the forms the marks of the pages <paramref name="listed"/> holds draw, or those of every page.</summary>
+    private HashSet<int> DrawnForms(HashSet<int>? listed = null)
+    {
+        var drawn = new HashSet<int>(SeededComparer.Instance);
+
+        foreach (var form in PlacedMarks(listed).SelectMany(static placed => placed.Forms.Forms))
+        {
+            _ = drawn.Add(form.Target?.Reference.Id.Number ?? 0);
+        }
+
+        return drawn;
+    }
+
+    /// <summary>
+    /// Gives the changes a save writes, ordered by object number: every one, but for the objects copied in that nothing it writes reaches, where pages were
+    /// brought for marks. The marks of a page removed since may have drawn them.
+    /// </summary>
+    /// <param name="listed">The pages the document lists, by the number of each one's object.</param>
+    internal PdfChange[] Written(HashSet<int> listed)
+    {
+        if (_forms is null)
+        {
+            return Changes();
+        }
+
+        var reached = Reached(DrawnForms(listed));
+        return Array.FindAll(Changes(), change => _copied?.Contains(change.Id.Number) != true || reached.Contains(change.Id.Number));
+    }
+
+    /// <summary>Gets whether pages were brought for marks, whose forms <see cref="Written"/> may leave out.</summary>
+    internal bool HasForms => _forms is not null;
 
     /// <summary>Records where the content of the page whose object <paramref name="page"/> numbers goes, in place of what was recorded before.</summary>
     internal void Transform(int page, PageTransform transform)

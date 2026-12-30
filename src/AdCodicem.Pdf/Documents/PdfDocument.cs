@@ -444,6 +444,31 @@ public sealed partial class PdfDocument : IPdfDocument
     /// <summary>Records that what an edit copied in needs <paramref name="version"/>, for <paramref name="cause"/>: the save raises to it.</summary>
     internal void Require(int version, string cause) => StartEdit().Require(version, cause);
 
+    /// <summary>Gives the changes a save writes, ordered by object number (<see cref="PdfChangeSet.Written"/>); none where nothing changed.</summary>
+    internal PdfChange[] WrittenChanges()
+    {
+        if (_changes is not { HasForms: true } changes)
+        {
+            return _changes?.Changes() ?? [];
+        }
+
+        return changes.Written(ListedPages());
+    }
+
+    /// <summary>Gives the number of the object of each page the document lists.</summary>
+    private HashSet<int> ListedPages()
+    {
+        var list = Pages.Listed();
+        var pages = new HashSet<int>(list.Count, SeededComparer.Instance);
+
+        for (var i = 0; i < list.Count; i++)
+        {
+            _ = pages.Add(list[i].Id.Number);
+        }
+
+        return pages;
+    }
+
     /// <summary>
     /// Forgets the objects insertions of pages added that the document no longer reaches (<see cref="PdfChangeSet.ForgetUnreached"/>).
     /// </summary>
@@ -498,7 +523,7 @@ public sealed partial class PdfDocument : IPdfDocument
         // What its own edits read from, the pages inserted carry too.
         if (source._changes is { } held)
         {
-            foreach (var further in held.Sources)
+            foreach (var further in held.Sources())
             {
                 changes.ReadFrom(further);
             }
@@ -543,7 +568,7 @@ public sealed partial class PdfDocument : IPdfDocument
             return;
         }
 
-        foreach (var source in changes.Sources)
+        foreach (var source in changes.Sources())
         {
             if (source._disposed)
             {

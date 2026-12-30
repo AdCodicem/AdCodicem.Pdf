@@ -668,6 +668,98 @@ public sealed class StampUpdateTests
         Encoding.Latin1.GetString(Bytes(document, PdfSaveMode.Incremental)[plain.Length..]).Split("/Form").Length.Should().Be(3, "the page brought, and the form that places it");
     }
 
+    /// <summary>What a stamp taken back brought beside its forms goes with it: what was said of it, the version it needs, and its document, which may be closed.</summary>
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_stamp_taken_back_leaves_nothing_said_nor_asked_of_it(PdfSaveMode mode)
+    {
+        using var document = Open("/Contents 4 0 R");
+        var letterhead = new PdfReader().Open(Letterhead);
+        var image = PdfImageSource.FromStream(static () => new MemoryStream(ImageFiles.Jpeg(10, 10, 1)));
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Page(letterhead).Image(image).KnownAs(First.Value).Build() with { Opacity = PdfOpacity.Create(0.5) });
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Image(image, PdfStampSize.Wide(5)).KnownAs(Second.Value).Build());
+        Said(document, mode).Should().Be(("geometry.annotations-dropped image.resolution-assumed", "2.0"));
+
+        Stamper.Remove(document, First);
+        letterhead.Dispose();
+
+        Said(document, mode).Should().Be((string.Empty, "1.7"), "the image left is drawn at a size of the caller's");
+
+        // An image drawn twice is said once, for as long as one that says it is left.
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Image(image).KnownAs(First.Value).Build());
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Image(image).KnownAs("third").Build());
+        Said(document, mode).Said.Should().Be("image.resolution-assumed");
+        Stamper.Remove(document, First);
+        Said(document, mode).Said.Should().Be("image.resolution-assumed");
+        Stamper.Remove(document, (PdfMarkId)"third");
+        Said(document, mode).Said.Should().BeEmpty();
+    }
+
+    /// <summary>A page removed keeps nothing of a stamp taken back since from the others.</summary>
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_stamp_taken_back_once_a_page_is_removed_leaves_nothing_said_nor_asked_of_it(PdfSaveMode mode)
+    {
+        using var document = new PdfReader().Open(ImposedDocument.Of(2));
+        var letterhead = new PdfReader().Open(Letterhead);
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Page(letterhead).KnownAs(First.Value).Build());
+        document.Pages.RemoveAt((PdfPageIndex)0);
+        Stamper.Remove(document, First).Should().Be(1);
+        letterhead.Dispose();
+
+        Said(document, mode).Should().Be((string.Empty, "1.7"));
+    }
+
+    /// <summary>What the document itself lost is written as such beside what its marks brought.</summary>
+    [Fact]
+    public void An_object_removed_beside_a_letterhead_put_is_removed_in_the_file()
+    {
+        using var document = new PdfReader().Open(ImposedDocument.Of([""], "", more => more.WithObject(80, "(mine)")));
+        using var letterhead = new PdfReader().Open(Letterhead);
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Page(letterhead).Build());
+        document.RemoveObject(new PdfObjectId(80, 0));
+        var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+
+        using var saved = new PdfReader().Open(output.ToArray());
+
+        saved.GetObject(new PdfObjectId(80, 0)).Should().Be(PdfNull.Instance);
+    }
+
+    [Fact]
+    public void Numbers_taken_back_are_no_longer_said_to_be_wider()
+    {
+        using var document = Open("/Contents 4 0 R");
+        var numbering = PdfBatesNumbering.CreateBuilder().PaddedTo(1).WidenOnOverflow().Build();
+        _ = Stamper.Number(document, numbering, PdfBatesNumber.Create(10));
+        Said(document, PdfSaveMode.Incremental).Said.Should().Be("stamp.bates-widened");
+
+        Stamper.Remove(document, numbering.Id);
+
+        Said(document, PdfSaveMode.Incremental).Said.Should().BeEmpty();
+    }
+
+    /// <summary>The letterhead of pages removed since is in none of the file saved.</summary>
+    [Fact]
+    public void An_update_leaves_out_what_only_the_pages_removed_draw()
+    {
+        using var letterhead = Open("/Contents 4 0 R", "% letterhead");
+        using var other = Open("/Contents 4 0 R", "% other");
+        using var document = new PdfReader().Open(ImposedDocument.Of(2));
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Page(letterhead).OnPages(0).KnownAs(First.Value).Build());
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Page(other).KnownAs(Second.Value).Build());
+        Encoding.Latin1.GetString(Bytes(document, PdfSaveMode.Incremental)).Should().Contain("% letterhead").And.Contain("% other");
+
+        document.Pages.RemoveAt((PdfPageIndex)0);
+
+        var update = Bytes(document, PdfSaveMode.Incremental);
+        Encoding.Latin1.GetString(update).Should().NotContain("% letterhead").And.Contain("% other");
+        using var saved = new PdfReader().Open(update);
+        saved.WasRepaired.Should().BeFalse();
+        saved.Diagnostics.Should().BeEmpty();
+        Found(saved).Should().Be("second 0");
+    }
+
     /// <summary>What a stamp has brought so far is in no mark yet: taking another back meanwhile would let go of it.</summary>
     [Fact]
     public void A_stamp_whose_image_takes_another_back_is_refused_whole()
@@ -728,7 +820,7 @@ public sealed class StampUpdateTests
         own.Set(PdfName.Get("AdcX1"), PdfInteger.Create(1));
         mark.Set(PdfName.XObject, own);
         names.Set(PdfName.Get("AdcX1"), PdfInteger.Create(1));
-        var record = new PageMarks(null, had, false, PageTransform.None, [new PageMarks.Mark(First, PdfMarkDepth.Over, default, mark, IsSeparator: false)]);
+        var record = new PageMarks(null, had, false, PageTransform.None, [new PageMarks.Mark(First, PdfMarkDepth.Over, default, mark, IsSeparator: false, new PdfArray())]);
 
         var first = resources.Of(now, record);
         weighed.Should().Be(16 + (101 * 16), "the keys of the resources, and the entries of the category");
@@ -783,6 +875,24 @@ public sealed class StampUpdateTests
         var assembler = new PdfAssembler();
         var plan = assembler.Analyze([.. documents.Select(document => PdfAssemblyPart.FromDocument(document))], cancellationToken: TestContext.Current.CancellationToken);
         _ = assembler.Write(plan, output, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>A page of a PDF 2.0 file, with a link.</summary>
+    private static byte[] Letterhead
+    {
+        get
+        {
+            var file = Builder("/Contents 4 0 R /Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] >>]").BuildClassic(1);
+            "%PDF-2.0"u8.CopyTo(file);
+            return file;
+        }
+    }
+
+    /// <summary>What a save reports, and the version it writes.</summary>
+    private static (string Said, string Version) Said(PdfDocument document, PdfSaveMode mode)
+    {
+        var result = document.Save(new MemoryStream(), new PdfSaveOptions { Mode = mode });
+        return (string.Join(' ', result.Report.Entries.Select(entry => entry.Code.Value)), result.Version.ToString());
     }
 
     private static string Found(PdfDocument document) =>

@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -37,13 +38,37 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
 
     /// <summary>What one stamping brought of other files: by itself, not by what it holds, it names that stamping.</summary>
     /// <param name="forms">The form each of the stamp's pages and images became, in their order.</param>
-    internal sealed class BroughtForms(PageForm[] forms)
+    /// <param name="carried">What came with them.</param>
+    internal sealed class BroughtForms(PageForm[] forms, Carried[] carried)
     {
         /// <summary>Gets what a stamp that draws no other file brings.</summary>
-        public static BroughtForms None { get; } = new([]);
+        public static BroughtForms None { get; } = new([], []);
 
         /// <summary>Gets the form each of the stamp's pages and images became, in their order.</summary>
         public PageForm[] Forms { get; } = forms;
+
+        /// <summary>Gets what came with them: the save drops it with the last mark that has it.</summary>
+        public Carried[] Carried { get; } = carried;
+    }
+
+    /// <summary>What came with a page of another document, or an image, beside its form: by itself, not by what it holds, it names what was brought.</summary>
+    /// <param name="entries">What was reported of it.</param>
+    /// <param name="need">The version it needs, and what needs it; null for none.</param>
+    /// <param name="sources">The documents its streams' data is read from when the document is saved.</param>
+    /// <param name="layers">The layers its document has, as they are listed in the document's catalog.</param>
+    internal sealed class Carried(PdfOperationEntry[] entries, (int Version, string Cause)? need, PdfDocument[] sources, PdfObjectId[] layers)
+    {
+        /// <summary>Gets what was reported of it.</summary>
+        public PdfOperationEntry[] Entries { get; } = entries;
+
+        /// <summary>Gets the version it needs, and what needs it; null for none.</summary>
+        public (int Version, string Cause)? Need { get; } = need;
+
+        /// <summary>Gets the documents its streams' data is read from when the document is saved.</summary>
+        public PdfDocument[] Sources { get; } = sources;
+
+        /// <summary>Gets the layers its document has, as they are listed in the document's catalog.</summary>
+        public PdfObjectId[] Layers { get; } = layers;
     }
 
     /// <summary>What the caller draws on a page, run by each save, after what was put on it before.</summary>

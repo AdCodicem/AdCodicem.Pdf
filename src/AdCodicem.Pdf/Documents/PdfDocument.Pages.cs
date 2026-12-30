@@ -15,14 +15,8 @@ public sealed partial class PdfDocument
     /// <summary>Records what an edit did beyond what was asked of it, for the save's report.</summary>
     internal void Report(PdfOperationEntry entry) => StartEdit().Report(entry);
 
-    /// <summary>Raises the version the save writes to what <paramref name="mark"/> needs to let what is behind it show, where it does.</summary>
-    internal void RequireOpacity(PdfMark mark)
-    {
-        if (mark.Opacity != PdfOpacity.Opaque)
-        {
-            Require(14, "a mark that lets what is behind it show,");
-        }
-    }
+    /// <summary>Records what came with a page or an image brought for a mark.</summary>
+    internal void Carry(PageEdit.Carried carried) => StartEdit().Carry(carried);
 
     /// <summary>Records a mark put on the pages whose objects <paramref name="pages"/> numbers, each once.</summary>
     internal void Mark(ReadOnlySpan<int> pages, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks> put)
@@ -34,19 +28,36 @@ public sealed partial class PdfDocument
     /// <summary>Removes the mark known as <paramref name="id"/> from pages.</summary>
     /// <param name="pages">The number of each page's object, and whether the file has the mark on it.</param>
     /// <param name="id">The identifier.</param>
-    internal void Unmark(Dictionary<int, bool> pages, PdfMarkId id)
+    /// <param name="layers">The layers the file says that mark brought.</param>
+    internal void Unmark(Dictionary<int, bool> pages, PdfMarkId id, HashSet<PdfObjectId> layers)
     {
-        var edit = StartEdit();
+        ChangesMark? before = layers.Count > 0 || Changes?.Layers.Any() == true ? MarkChanges() : null;
 
-        foreach (var (page, isInFile) in pages)
+        try
         {
-            edit.Unmark(page, id, isInFile);
+            var edit = StartEdit();
+
+            foreach (var (page, isInFile) in pages)
+            {
+                edit.Unmark(page, id, isInFile);
+            }
+
+            edit.SettleMarks();
+            Changed();
+            var brought = edit.LetGoCarried(ListedPages());
+            var listed = Catalog?.GetRaw(OptionalContentMerge.OCProperties);
+            LayerRemoval.Unlist(this, [.. layers, .. brought]);
+            edit.ForgetForms(brought, brought.Count > 0 ? listed : null);
         }
+        catch
+        {
+            if (before is { } mark)
+            {
+                RestoreChanges(mark);
+            }
 
-        edit.SettleMarks();
-        edit.ForgetForms();
-
-        Changed();
+            throw;
+        }
     }
 
     /// <summary>Records where the content of the page whose object <paramref name="page"/> numbers goes.</summary>

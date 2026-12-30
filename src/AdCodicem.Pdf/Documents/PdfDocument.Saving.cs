@@ -97,7 +97,7 @@ public sealed partial class PdfDocument
             throw new ArgumentException("The path names the file the document reads, which it holds open until it is disposed: Windows refuses to replace a file open for reading, once the whole save is written, and elsewhere the document would read on from a file that no longer has a name. Save to another file, and move it into place once the document is disposed.", nameof(path));
         }
 
-        foreach (var inserted in _changes?.Sources ?? [])
+        foreach (var inserted in _changes?.Sources() ?? [])
         {
             if (inserted.Source.FilePath is { } read && NamesSameFile(read, target))
             {
@@ -117,7 +117,7 @@ public sealed partial class PdfDocument
     /// </summary>
     internal bool Reads(string target) =>
         (Source.FilePath is { } source && NamesSameFile(source, target))
-        || (_changes?.Sources ?? []).Any(inserted => inserted.Source.FilePath is { } read && NamesSameFile(read, target));
+        || (_changes?.Sources() ?? []).Any(inserted => inserted.Source.FilePath is { } read && NamesSameFile(read, target));
 
     /// <summary>
     /// Writes the document into <paramref name="temporary"/>, then moves it to <paramref name="target"/>; deletes it on a

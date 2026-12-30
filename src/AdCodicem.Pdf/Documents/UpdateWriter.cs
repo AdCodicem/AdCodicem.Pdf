@@ -74,6 +74,9 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
     /// </summary>
     private readonly Dictionary<PdfStream, PdfObjectId> _streams = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The changes the update writes, ordered by object number.</summary>
+    private readonly PdfChange[] _changed;
+
     /// <summary>What adds to the pages written what the change set says of them, or null where it says nothing.</summary>
     private readonly PageEditWriter? _pageEdits;
 
@@ -96,6 +99,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
         _reader = document.Reader;
         _writer = writer;
         _cuts = cuts;
+        _changed = document.WrittenChanges();
 
         // The root's /Kids, written with a reference to each page the change set attaches again after its own kids (#849).
         if (document.Changes?.Reattachment is { } reattachment)
@@ -630,7 +634,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
     /// </summary>
     private void List(PdfChangeSet? changes, PdfObjectId catalogId, bool complete, PdfXRefTable? chain)
     {
-        var changed = changes?.Changes() ?? [];
+        var changed = _changed;
         var free = default(FreeList);
 
         foreach (var change in changed)
@@ -873,7 +877,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
             catalogEntries = [.. catalogEntries, new(PdfName.Metadata, new PdfReference(_packetId))];
         }
 
-        var changed = changes?.Changes() ?? [];
+        var changed = _changed;
         var reattachment = changes?.Reattachment;
         var attached = 0;
         var restated = changes?.Restated ?? [];
