@@ -45,12 +45,13 @@ internal static class QrCodeSegments
     /// <summary>Works out the segments.</summary>
     /// <param name="content">The content, in bytes, of which there is one at least and 7,089 at most.</param>
     /// <param name="range">The range of the version, from 0.</param>
+    /// <param name="bytesAlone">Whether the content is one segment of bytes, whatever it is made of.</param>
     /// <param name="plan">
     /// Where they are written, a byte for each of the content: a bit for each state, set where another segment starts there; and in the highest
     /// two, the mode it would have.
     /// </param>
     /// <returns>How many bits the segments take, with their headers.</returns>
-    public static int Plan(ReadOnlySpan<byte> content, int range, Span<byte> plan)
+    public static int Plan(ReadOnlySpan<byte> content, int range, bool bytesAlone, Span<byte> plan)
     {
         Span<int> costs = stackalloc int[States];
         Span<int> after = stackalloc int[States];
@@ -63,7 +64,7 @@ internal static class QrCodeSegments
             opening = Impossible;
             var mode = 0;
 
-            for (var candidate = Numeric; candidate <= Byte; candidate++)
+            for (var candidate = bytesAlone ? Byte : Numeric; candidate <= Byte; candidate++)
             {
                 if (Holds(candidate, content[place]))
                 {

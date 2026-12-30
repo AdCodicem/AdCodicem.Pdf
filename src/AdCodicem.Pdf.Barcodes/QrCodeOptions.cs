@@ -36,6 +36,9 @@ public sealed record QrCodeOptions
     /// </summary>
     public bool DeclareEncoding { get; init; } = true;
 
+    /// <summary>Gets a value indicating whether the content is one segment of bytes, digits and capitals included, as the guidelines of payment codes ask.</summary>
+    internal bool InBytesAlone { get; init; }
+
     /// <summary>Starts options from <see cref="Default"/>.</summary>
     /// <returns>The builder.</returns>
     public static QrCodeOptionsBuilder CreateBuilder() => new(Default);
