@@ -82,6 +82,7 @@ the next preview.
 | PDF portfolios read, and unpacked into one bookmarked volume | ✅ Available |
 | Watermarks, stamps, headers, footers, overlay, N-up and imposition on existing documents | ✅ Available |
 | Exhibit stamps ("Pièce n° 12") and Bates numbering, tagged as artifacts so accessible files stay so | ✅ Available |
+| Vector barcodes and payment codes: QR, Data Matrix, GS1-128, PDF417, EAN, SEPA QR, Swiss QR-bill | ✅ Available |
 | Annotations with generated appearances, selective flattening, and optional content (layers) | 📅 Planned — M11 |
 | Legal case files: a piece model, the inventory of exhibits, court-portal presets, e-mail to PDF | 📅 Planned — M18 |
 
@@ -95,7 +96,6 @@ the next preview.
 | Batch generation of thousands of documents with compiled templates and shared caches | 📅 Planned — M12 |
 | Resources loaded deny-by-default: no request a template did not earn, no file outside its root | 📅 Planned — M12 |
 | Font subsetting and embedding, per-character font fallback, WOFF2, an embedded OFL font set | ✅ Available |
-| Vector barcodes and payment codes: QR, Data Matrix, GS1-128, PDF417, EAN, SEPA QR, Swiss QR-bill | 📅 Planned — M10 |
 | Fillable forms generated from HTML inputs | 📅 Planned — M17 |
 | Word documents (DOCX) to PDF through the HTML engine | 📅 Planned — M31 |
 
@@ -202,7 +202,7 @@ the end of the page.
 | True redaction | 📅 M19 | ➕ | ✅ | ➕ | — | — | — | ✅ | — |
 | OCR of scanned pages | 📅 M22 | ➕ | ➕ | ➕ | — | — | — | ➕ | — |
 | Pages rendered to images | 📅 M25 | ➕ | ✅ | ➕ | — | ◐ | ➕ | ✅ | — |
-| Barcodes and QR codes | 📅 M10 | ✅ | ◐ | ✅ | ✅ | — | — | ✅ | — |
+| Barcodes and QR codes | ✅ | ✅ | ◐ | ✅ | ✅ | — | — | ✅ | — |
 
 On AdCodicem.Pdf's column:
 
