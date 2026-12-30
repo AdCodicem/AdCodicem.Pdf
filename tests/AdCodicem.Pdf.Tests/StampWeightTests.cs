@@ -660,7 +660,7 @@ public sealed class StampWeightTests
         document.Pages.Count.Should().Be(1);
         document.SetObject(new PdfObjectId(3), PdfNull.Instance);
 
-        FluentActions.Invoking(() => new PdfStamper().Stamp(document, Copy)).Should().Throw<InvalidOperationException>().WithMessage("Page 0 is no page object*");
+        FluentActions.Invoking(() => new PdfStamper().Stamp(document, Copy)).Should().Throw<InvalidOperationException>().WithMessage("The page at index 0 is no page object*");
     }
 
     [Theory]
@@ -676,7 +676,7 @@ public sealed class StampWeightTests
             .BuildClassic(1));
 
         document.Pages.Count.Should().Be(2, because);
-        FluentActions.Invoking(() => new PdfStamper().Stamp(document, Copy)).Should().Throw<InvalidOperationException>().WithMessage("Page 1 is no page object*");
+        FluentActions.Invoking(() => new PdfStamper().Stamp(document, Copy)).Should().Throw<InvalidOperationException>().WithMessage("The page at index 1 is no page object*");
     }
 
     private static PdfStamp Copy => PdfStamp.CreateBuilder().Line("COPY").Build();

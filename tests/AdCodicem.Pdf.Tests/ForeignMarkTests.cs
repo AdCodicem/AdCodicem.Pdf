@@ -395,7 +395,8 @@ public sealed class ForeignMarkTests
         var had = ((PdfArray?)(document.Pages[(PdfPageIndex)0].Dictionary.Get(Contents) as PdfArray))?.Count ?? 1;
         Stamper.Stamp(document, Line("second"));
         var (bytes, result) = Save(document);
-        result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.ForeignMark).Should().ContainSingle().Which.PageIndex.Should().Be((PdfPageIndex)0);
+        result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.ForeignMark).Should().ContainSingle().Which
+            .Should().Match<PdfOperationEntry>(entry => entry.PageIndex == (PdfPageIndex)0 && entry.Message.StartsWith("The page at index 0 has a stream", StringComparison.Ordinal));
 
         using var saved = new PdfReader().Open(bytes);
         saved.WasRepaired.Should().BeFalse();

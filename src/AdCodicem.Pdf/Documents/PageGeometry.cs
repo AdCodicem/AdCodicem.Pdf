@@ -73,7 +73,7 @@ internal sealed class PageGeometry : IPdfPageGeometry
         {
             throw new InvalidOperationException(string.Create(
                 CultureInfo.InvariantCulture,
-                $"Page {page.Index} would be longer than {LongestSide} points, the most a page without a user unit has: leave it out with Pages.Only."));
+                $"The page at index {page.Index} would be longer than {LongestSide} points, the most a page without a user unit has: leave it out with Pages.Only."));
         }
 
         return Followed(page, PageMatrix.Scaling(page.UserUnit), dropsUserUnit: true);
@@ -153,7 +153,7 @@ internal sealed class PageGeometry : IPdfPageGeometry
 
         if (box?.IntersectionWith(page.MediaBox) is not { } crop)
         {
-            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"The area leaves nothing of page {page.Index}."), nameof(area));
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"The area leaves nothing of the page at index {page.Index}."), nameof(area));
         }
 
         return new PageGeometryChange
@@ -200,7 +200,7 @@ internal sealed class PageGeometry : IPdfPageGeometry
         {
             PdfRemovedBox => PdfBoxChange.Remove,
             PdfGivenBox { Box: var given } => PdfBoxChange.Set(Within(given, key, media, clipped) ?? throw new ArgumentException(
-                string.Create(CultureInfo.InvariantCulture, $"The /{key.Value} given has nothing in common with the media box of page {page.Index}."),
+                string.Create(CultureInfo.InvariantCulture, $"The /{key.Value} given has nothing in common with the media box of the page at index {page.Index}."),
                 nameof(boxes))),
 
             // Kept as it is written where the media box holds it.
@@ -293,7 +293,7 @@ internal sealed class PageGeometry : IPdfPageGeometry
     private static bool IsWritable(PageMatrix matrix) => ContentNumber.IsWritable(matrix.E) && ContentNumber.IsWritable(matrix.F);
 
     private static InvalidOperationException TooFar(PdfPage page) => new(string.Create(
-        CultureInfo.InvariantCulture, $"Page {page.Index}, of {page.MediaBox}, is too large or too small for this change: leave it out with Pages.Only."));
+        CultureInfo.InvariantCulture, $"The page at index {page.Index}, of {page.MediaBox}, is too large or too small for this change: leave it out with Pages.Only."));
 
     // ---- The document ----
 
@@ -315,7 +315,7 @@ internal sealed class PageGeometry : IPdfPageGeometry
             {
                 throw new InvalidOperationException(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Page {index} is no page object of its own, and cannot be changed alone: repair the document's page tree first, or leave it out with Pages.Only."));
+                    $"The page at index {index} is no page object of its own, and cannot be changed alone: repair the document's page tree first, or leave it out with Pages.Only."));
             }
 
             // A page the tree lists twice, which no valid file writes, changes once.

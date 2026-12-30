@@ -88,6 +88,7 @@ public class StampImageTests
         using (saved)
         {
             (result.Version, saved.Version).Should().Be((PdfVersion.Pdf15, PdfVersion.Pdf15));
+            result.Diagnostics.Single(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised).Message.Should().EndWith(": an image drawn on a page needs it.");
         }
     }
 

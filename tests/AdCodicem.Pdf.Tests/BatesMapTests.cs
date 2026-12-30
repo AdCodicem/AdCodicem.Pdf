@@ -30,6 +30,7 @@ public sealed class BatesMapTests
         Range.Last!.Value.Value.Should().Be(14);
         Range.Next.Value.Should().Be(15);
         Range.TextOf(PdfBatesNumber.Create(1_234_567)).Should().Be("ABC1234567-é");
+        FluentActions.Invoking(() => Range.TextOf(default(PdfBatesNumber?).GetValueOrDefault())).Should().Throw<ArgumentException>().WithMessage("The value is no Bates number.*").WithParameterName("number");
         Range.ToString().Should().Be("ABC000012-é-ABC000014-é");
     }
 

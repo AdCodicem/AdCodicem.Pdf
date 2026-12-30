@@ -204,7 +204,7 @@ internal sealed class PageEditWriter : IDisposable
 
         if (found is PageMarkReader.Foreign)
         {
-            Add(PdfOperationCode.ForeignMark, (PdfPageIndex)index, $"Page {index} has a stream that says it draws marks of this library, but not as the library leaves them: it was left as it is, and what was asked was added around it.");
+            Add(PdfOperationCode.ForeignMark, (PdfPageIndex)index, $"The page at index {index} has a stream that says it draws marks of this library, but not as the library leaves them: it was left as it is, and what was asked was added around it.");
         }
 
         // What the marks and the page shared is written again for each page, where one stream may say it for many.
@@ -248,7 +248,8 @@ internal sealed class PageEditWriter : IDisposable
         Draw(drawing, PdfMarkDepth.Under, isInPrefix: pieces.Count > 0);
 
         // Viewers stop at the damage, and show nothing drawn after it.
-        var isPlacedUnder = content.IsDamaged && marks.Exists(static mark => mark.Depth == PdfMarkDepth.Over);
+        var isMarkedOver = marks.Exists(static mark => mark.Depth == PdfMarkDepth.Over);
+        var isPlacedUnder = isMarkedOver && content.IsDamaged;
 
         if (isPlacedUnder)
         {
@@ -268,12 +269,12 @@ internal sealed class PageEditWriter : IDisposable
             }
 
             Close(content.Balance);
-            Report((PdfPageIndex)index, content, isPlacedUnder);
+            Report((PdfPageIndex)index, content, isMarkedOver);
 
             // Where this save moves it, away from where its boxes put it: what an earlier change left was said by the save that wrote it.
             if (content.Balance.HoldsBox && edit.Transform.Matrix != PageMatrix.Identity && transform.Matrix != PageMatrix.Identity)
             {
-                Add(PdfOperationCode.AnnotationNotTransformed, (PdfPageIndex)index, $"The content of page {index} gives the bounding box of an artifact, or of other marked content, which keeps the coordinates it had: a page's content is not written again.");
+                Add(PdfOperationCode.AnnotationNotTransformed, (PdfPageIndex)index, $"The content of the page at index {index} gives the bounding box of an artifact, or of other marked content, which keeps the coordinates it had: a page's content is not written again.");
             }
         }
 
@@ -284,7 +285,7 @@ internal sealed class PageEditWriter : IDisposable
 
         if (_tagged && marks.Exists(static mark => mark is NewDrawing))
         {
-            Add(PdfOperationCode.StampDrawingNotTagged, (PdfPageIndex)index, $"What was drawn on page {index} of this tagged document is an artifact: assistive technology passes over it.");
+            Add(PdfOperationCode.StampDrawingNotTagged, (PdfPageIndex)index, $"What was drawn on the page at index {index} of this tagged document is an artifact: assistive technology passes over it.");
         }
 
         // A stream written in the page itself, which only a caller builds, is written once, for the page and for its record.
@@ -644,27 +645,27 @@ internal sealed class PageEditWriter : IDisposable
         return stream;
     }
 
-    private void Report(PdfPageIndex index, PageContentScan.Found found, bool isPlacedUnder)
+    private void Report(PdfPageIndex index, PageContentScan.Found found, bool isMarkedOver)
     {
         var balance = found.Balance;
 
-        if (isPlacedUnder)
+        if (isMarkedOver && found.IsDamaged)
         {
-            Add(PdfOperationCode.MarkPlacedUnder, index, $"The content of page {index} is damaged, and viewers show nothing drawn after the damage: the marks asked over it were drawn under it. Look at the page: what it covers whole, an image most often, hides them.");
+            Add(PdfOperationCode.MarkPlacedUnder, index, $"The content of the page at index {index} is damaged, and viewers show nothing drawn after the damage: the marks asked over it were drawn under it. Look at the page: what it covers whole, an image most often, hides them.");
         }
         else if (!found.IsWhole)
         {
-            Add(PdfOperationCode.ContentUnverified, index, $"The content of page {index} could not be read whole, ends inside a value, or leaves more open than content does: a viewer may draw the marks over it otherwise, or stop before them.");
+            Add(PdfOperationCode.ContentUnverified, index, $"The content of the page at index {index} could not be read whole, ends inside a value, or leaves more open than content does: {(isMarkedOver ? "a viewer may draw the marks over it otherwise, or stop before them" : "whether it leaves a graphics state or a text object open is not known, and nothing is drawn after it")}.");
         }
 
         if (balance.UnansweredRestores > 0 || balance.OpenSaves > 0)
         {
-            Add(PdfOperationCode.ContentBalanced, index, $"The content of page {index} restores {balance.UnansweredRestores} graphics states it did not save and leaves {balance.OpenSaves} saved: as many were saved before it and restored after it.");
+            Add(PdfOperationCode.ContentBalanced, index, $"The content of the page at index {index} restores {balance.UnansweredRestores} graphics states it did not save and leaves {balance.OpenSaves} saved: as many were saved before it and restored after it.");
         }
 
         if (balance.EndsInText || balance.OpenMarkedContent > 0)
         {
-            Add(PdfOperationCode.ContentClosed, index, $"The content of page {index} ends {(balance.EndsInText ? "in a text object" : "out of a text object")}, with {balance.OpenMarkedContent} sequences of marked content open: they were ended after it.");
+            Add(PdfOperationCode.ContentClosed, index, $"The content of the page at index {index} ends {(balance.EndsInText ? "in a text object" : "out of a text object")}, with {balance.OpenMarkedContent} sequences of marked content open: they were ended after it.");
         }
     }
 

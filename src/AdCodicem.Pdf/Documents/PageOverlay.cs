@@ -59,7 +59,11 @@ internal static class PageOverlay
     /// Either document is being read or saved, or was edited meanwhile, from a callback; or the page's document has layers, and the
     /// document's trailer names no catalog to list them; or the page's size is no page's.
     /// </exception>
-    public static PageForm Bring(PdfDocument document, PdfDocument source, int index, List<PageEdit.Carried>? carried = null)
+    public static PageForm Bring(PdfDocument document, PdfDocument source, int index, List<PageEdit.Carried>? carried = null) =>
+        Bring(document, source, index, static cause => $"in the document of a page drawn on this one, {cause}", carried);
+
+    /// <summary>Brings it, what makes a save raise the version it writes being said by <paramref name="said"/>, given what needs it in <paramref name="source"/>.</summary>
+    private static PageForm Bring(PdfDocument document, PdfDocument source, int index, Func<string, string> said, List<PageEdit.Carried>? carried)
     {
         if (document.IsEncrypted || source.IsEncrypted)
         {
@@ -141,7 +145,7 @@ internal static class PageOverlay
         document.Changes?.ListLayers(before, document.Catalog?.GetRaw(OptionalContentMerge.OCProperties));
         var with = new PageEdit.Carried(
             [.. entries],
-            (need.Version, $"in the document of a page drawn on this one, {need.Cause}"),
+            (need.Version, said(need.Cause)),
             [source, .. source.Changes?.Sources() ?? []],
             Array.ConvertAll(layers, static layer => layer.Value));
         document.Carry(with);
@@ -167,7 +171,7 @@ internal static class PageOverlay
     /// <exception cref="IOException">The file cannot be read.</exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted.</exception>
     /// <exception cref="PdfLimitExceededException">The image passes a guard of the document's.</exception>
-    /// <exception cref="InvalidOperationException">The factory gave no stream, or one that does not read and seek; or <see cref="Bring"/> throws it.</exception>
+    /// <exception cref="InvalidOperationException">The factory gave no stream, or one that does not read and seek; or <see cref="Bring(PdfDocument, PdfDocument, int, List{PageEdit.Carried}?)"/> throws it.</exception>
     public static PageForm BringImage(PdfDocument document, PdfImageSource source, bool sized, List<PdfDocument> opened, ClaimJudge? judge, List<PageEdit.Carried>? carried = null)
     {
         document.ThrowIfBusy(Operation);
@@ -178,7 +182,7 @@ internal static class PageOverlay
 
             // The same bytes, as a source gives each time: what was said of them is not said again.
             Report(document, known, sized, carried);
-            return Bring(document, known.Document, 0, carried);
+            return Bring(document, known.Document, 0, OfImage, carried);
         }
 
         var image = ImageDocument.Open(source, s_trueSize, document.Options.Limits, default, isDrawn: true);
@@ -187,7 +191,7 @@ internal static class PageOverlay
         try
         {
             judge?.Image(image.Document);
-            form = Bring(document, image.Document, 0, carried);
+            form = Bring(document, image.Document, 0, OfImage, carried);
         }
         catch
         {
@@ -201,6 +205,9 @@ internal static class PageOverlay
         Report(document, held, sized, carried);
         return form;
     }
+
+    /// <summary>Says that an image needs a version: the document it is made a page of is the library's own, and no caller knows of it.</summary>
+    private static string OfImage(string cause) => "an image drawn on a page";
 
     /// <summary>Gives what was found in an image, but the resolution assumed for it, or that alone.</summary>
     private static PageEdit.Carried Said(ImageDocument image, bool isAssumed) => new(

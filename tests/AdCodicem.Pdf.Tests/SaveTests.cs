@@ -171,7 +171,7 @@ public sealed class SaveTests
 
         SignatureFinder.Find(document.Catalog).Should().Equal("a signature field written direct", "the signature field 4 0 R", "/Perms /UR3");
         FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfSignatureInvalidationException>()
-            .WithMessage("The document holds 3 signatures, the first a signature field written direct,*");
+            .WithMessage("The document holds 3 signatures, the first a signature field written direct,*: save it with PdfSaveMode.Incremental, which keeps them where the certification allows the change, or set *");
         document.Save(new MemoryStream(), new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }).Diagnostics
             .Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated).Should().HaveCount(3);
     }

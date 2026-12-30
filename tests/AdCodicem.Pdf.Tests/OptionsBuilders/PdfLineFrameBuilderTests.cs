@@ -33,7 +33,7 @@ public sealed class PdfLineFrameBuilderTests() : OptionsBuilderTests<PdfLineFram
     {
         FluentActions.Invoking(() => Defaults with { Corners = (PdfFrameCorners)2 }).Should().Throw<ArgumentOutOfRangeException>();
         FluentActions.Invoking(() => Defaults with { Lines = (PdfFrameLines)(-1) }).Should().Throw<ArgumentOutOfRangeException>();
-        FluentActions.Invoking(() => Defaults with { Color = null! }).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => Defaults with { Color = null! }).Should().Throw<ArgumentNullException>().WithParameterName("Color");
         FluentActions.Invoking(() => Defaults with { Padding = -1 }).Should().Throw<ArgumentOutOfRangeException>();
         FluentActions.Invoking(() => Defaults with { Padding = double.NaN }).Should().Throw<ArgumentOutOfRangeException>();
         (Defaults with { Padding = 0 }).Padding.Should().Be(0);

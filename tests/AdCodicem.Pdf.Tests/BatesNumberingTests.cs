@@ -64,7 +64,7 @@ public sealed class BatesNumberingTests
         var entry = result.Report.Entries.Should().ContainSingle().Subject;
         entry.Code.Should().Be(PdfOperationCode.BatesWidened);
         entry.PageIndex.Should().Be((PdfPageIndex)page);
-        entry.Message.Should().Contain(text);
+        entry.Message.Should().Be($"From the page at index {page} on, the Bates numbers have more than {(digits == 1 ? "1 digit" : $"{digits} digits")}: {text} is the first.");
     }
 
     [Fact]
@@ -481,7 +481,7 @@ public sealed class BatesNumberingTests
         using var numbered = Reopened(document, PdfSaveMode.FullRewrite);
         var strict = new PdfStamper(options => options.RefuseReplacement());
 
-        FluentActions.Invoking(() => strict.Number(numbered, numbering, PdfBatesNumber.Create(5))).Should().Throw<InvalidOperationException>().WithMessage("Page 1 has a mark known as \"bates\" already*");
+        FluentActions.Invoking(() => strict.Number(numbered, numbering, PdfBatesNumber.Create(5))).Should().Throw<InvalidOperationException>().WithMessage("The page at index 1 has a mark known as \"bates\" already*");
         numbered.Changes.Should().BeNull("nothing was changed");
         Labels(numbered).Should().Equal("1", "000001", "000001");
         strict.Number(numbered, numbering with { Pages = PdfPageSelection.Create(0) }, PdfBatesNumber.Create(5)).Count.Should().Be(1);

@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Cli;
@@ -7,6 +8,7 @@ internal static class DocumentSaver
 {
     /// <summary>Saves <paramref name="document"/>, read from <paramref name="input"/>, where <paramref name="file"/> says.</summary>
     /// <exception cref="ToolOutputException">The file cannot be written.</exception>
+    /// <exception cref="ToolRefusedException">The save would break a signature, and the options do not allow it.</exception>
     /// <exception cref="ToolInputException">An incremental update cannot number an object of its own.</exception>
     public static PdfSaveResult Save(IPdfDocument document, OutputFile file, PdfSaveOptions options, string input, CancellationToken cancellationToken)
     {
@@ -14,6 +16,10 @@ internal static class DocumentSaver
         {
             var saved = options with { TemporaryDirectory = file.TemporaryDirectory };
             return file.Write(stream => document.Save(stream, saved, cancellationToken: cancellationToken));
+        }
+        catch (PdfSignatureInvalidationException exception)
+        {
+            throw options.Mode == PdfSaveMode.Incremental ? SignatureRefusals.Of(exception) : SignatureRefusals.OfFullRewrite(exception);
         }
         // An update that must number an object of its own where the input names the last number there is: a full rewrite
         // numbers the objects again. The tool saves from no callback, so no other save or read can be running.

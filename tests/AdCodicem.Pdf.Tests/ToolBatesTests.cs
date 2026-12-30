@@ -424,7 +424,8 @@ public class ToolBatesTests
         var written = ToolRun.Of([.. arguments, option]);
 
         refused.ExitCode.Should().Be(ToolExitCode.Refused);
-        refused.Error.Should().StartWith($"adpdf: refused: {input}: ").And.Contain($"ass {option}").And.NotContain("RemoveBrokenClaims");
+        refused.Error.Should().StartWith($"adpdf: refused: {input}: ").And.Contain(option).And.NotContain("RemoveBrokenClaims");
+        refused.Error.Split(input).Should().HaveCount(2, "the input is named once");
         made.Should().BeFalse();
         written.ExitCode.Should().Be(ToolExitCode.Success, written.Error);
     }

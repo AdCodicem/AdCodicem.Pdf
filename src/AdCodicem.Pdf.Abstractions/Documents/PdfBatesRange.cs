@@ -67,7 +67,10 @@ public sealed record PdfBatesRange
     /// <summary>Gives <paramref name="number"/> as the pages show it, <c>ABC000123</c>, whether the range has it or not.</summary>
     /// <param name="number">The number.</param>
     /// <returns>The prefix, the number with its zeros, and the suffix.</returns>
-    public string TextOf(PdfBatesNumber number) => BatesText.Write(number.Value, Prefix, Digits, Suffix);
+    /// <exception cref="ArgumentException"><paramref name="number"/> is its type's default, which is no number.</exception>
+    public string TextOf(PdfBatesNumber number) => number.Value < 1
+        ? throw new ArgumentException("The value is no Bates number.", nameof(number))
+        : BatesText.Write(number.Value, Prefix, Digits, Suffix);
 
     /// <summary>Gives the range as a person reads it: <c>ABC000001-ABC000084</c>, or <c>none, next ABC000085</c>.</summary>
     /// <returns>The text.</returns>

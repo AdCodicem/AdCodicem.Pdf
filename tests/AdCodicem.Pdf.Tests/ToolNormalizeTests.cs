@@ -217,7 +217,9 @@ public class ToolNormalizeTests
         var allowed = ToolRun.Of("normalize", signed, "-o", output, "--overwrite", "--fit", "letter", "--allow-invalidating-signatures");
 
         refused.ExitCode.Should().Be(ToolExitCode.Refused);
-        refused.Error.Should().EndWith("\nPass --allow-invalidating-signatures to write it anyway.\n");
+        refused.Error.Should().Be(
+            "adpdf: refused: The document holds a signature, the signature field 73 0 R, which a full rewrite invalidates by rewriting the bytes it covers.\n"
+            + "Pass --incremental to keep what is signed, or --allow-invalidating-signatures to write it anyway.\n");
         update.ExitCode.Should().Be(ToolExitCode.Success, update.Error);
         allowed.ExitCode.Should().Be(ToolExitCode.Success, allowed.Error);
     }

@@ -229,7 +229,7 @@ public sealed class StampConformanceTests
         var deep = PdfImageSource.FromStream(() => new MemoryStream(Png(2, 2, 16, 0, new byte[10])));
 
         FluentActions.Invoking(() => Refusing.Stamp(document, PdfStamp.CreateBuilder().Image(deep).Build()))
-            .Should().Throw<PdfConformanceException>().WithMessage("*an image of the stamp needs PDF 1.5*PDF/A-1 is PDF 1.4*");
+            .Should().Throw<PdfConformanceException>().WithMessage("*an image of the stamp needs PDF 1.5, and PDF/A-1 is PDF 1.4*");
     }
 
     /// <summary>What a caller draws that breaks PDF/A-1 with a CMYK output intent, or not.</summary>

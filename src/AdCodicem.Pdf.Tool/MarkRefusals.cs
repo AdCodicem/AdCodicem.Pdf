@@ -25,9 +25,12 @@ internal static partial class MarkRefusals
     /// name it quotes is left as it is.</summary>
     public static string PagesFromOne(string message) => PageNumber().Replace(
         message,
-        static page => page.ValueSpan[0] == '"' ? page.Value : (int.Parse(page.ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture));
+        static page => page.Groups["index"] is { Success: true } index
+            ? string.Create(CultureInfo.InvariantCulture, $"{(page.Value[0] is 'T' or 'P' ? "Page" : "page")} {int.Parse(index.ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture) + 1}")
+            : page.Value);
 
-    [GeneratedRegex("\"[^\"]*\"|(?<=\\b[Pp]age )[0-9]{1,9}\\b", RegexOptions.CultureInvariant)]
+    // A quoted name first, so that what it says of a page is passed over.
+    [GeneratedRegex("\"[^\"]*\"|\\b(?:(?:[Tt]he )?page at index|[Pp]age) (?<index>[0-9]{1,9})\\b", RegexOptions.CultureInvariant)]
     private static partial Regex PageNumber();
 
     /// <summary>
