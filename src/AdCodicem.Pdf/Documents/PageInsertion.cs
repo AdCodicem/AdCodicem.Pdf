@@ -109,7 +109,7 @@ internal static class PageInsertion
             // The pages are checked against the tree as the settled index gives it, and their signatures against the policy,
             // before anything is written; the search read every page's annotations, so the copy starts a walk of its own.
             PageAssemblyWriter.Check(source, pages, "part");
-            var found = PartSignaturePolicy.Find(source, pages, new PartSignatures.Reads(), 1, several: true, settings);
+            var found = PartSignaturePolicy.Find(source, pages, new PartSignatures.Reads(), PagesTaken.ToInsert, settings);
             DocumentRewriter.ThrowIfCut(source.Reader, source.Reader.WalkCutsAtBegin);
             source.Reader.EndWalk();
             source.Reader.BeginWalk("insert");

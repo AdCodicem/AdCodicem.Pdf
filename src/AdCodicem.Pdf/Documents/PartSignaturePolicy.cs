@@ -92,7 +92,7 @@ internal sealed class PartSignaturePolicy
             }
 
             found[p] = forms[first[p]].OnPages(document, parts[p].Pages, reads[first[p]]);
-            Refuse(found[p], p, several, settings);
+            Refuse(found[p], PagesTaken.OfPart(p, several), settings);
         }
 
         return new PartSignaturePolicy(settings, found, first);
@@ -114,7 +114,7 @@ internal sealed class PartSignaturePolicy
             found[p] = signatures[first[p]].WithWidgetsOf(signatures[p]);
 
             // The plan found them under the analyzing assembler's policy: the writing one's may refuse what it took.
-            Refuse(found[p], p, parts.Count > 1, settings);
+            Refuse(found[p], PagesTaken.OfPart(p, parts.Count > 1), settings);
         }
 
         return new PartSignaturePolicy(settings, found, first);
@@ -146,30 +146,28 @@ internal sealed class PartSignaturePolicy
     }
 
     /// <summary>
-    /// Finds the signatures of part <paramref name="index"/>'s document, unless an earlier part of it found them
+    /// Finds the signatures of the document of the pages <paramref name="taken"/>, unless an earlier part of it found them
     /// (<paramref name="form"/>), and those of its <paramref name="pages"/> the form does not reach, through what the search
     /// of the document reads (<paramref name="reads"/>), and refuses the part where <paramref name="settings"/>' policy for it
     /// does.
     /// </summary>
     /// <exception cref="PdfSignatureInvalidationException">The part is certified, or signed, and its policy refuses it.</exception>
     public static PartSignatures Find(
-        PdfDocument document, int[] pages, PartSignatures.Reads reads, int index, bool several, AssemblySettings settings, PartSignatures? form = null)
+        PdfDocument document, int[] pages, PartSignatures.Reads reads, PagesTaken taken, AssemblySettings settings, PartSignatures? form = null)
     {
         var signatures = (form ?? PartSignatures.Find(document, reads)).OnPages(document, pages, reads);
-        Refuse(signatures, index, several, settings);
+        Refuse(signatures, taken, settings);
         return signatures;
     }
 
-    /// <summary>Refuses part <paramref name="index"/> where <paramref name="settings"/>' policy refuses its <paramref name="signatures"/>.</summary>
+    /// <summary>Refuses the pages <paramref name="taken"/> where <paramref name="settings"/>' policy refuses their <paramref name="signatures"/>.</summary>
     /// <exception cref="PdfSignatureInvalidationException">The part is certified, or signed, and its policy refuses it.</exception>
-    public static void Refuse(PartSignatures signatures, int index, bool several, AssemblySettings settings)
+    public static void Refuse(PartSignatures signatures, PagesTaken taken, AssemblySettings settings)
     {
-        var part = several ? string.Create(CultureInfo.InvariantCulture, $"part {index}") : "the document";
-
         if (signatures.Certification is { } certification && settings.CertifiedParts == PdfCertifiedPartPolicy.Refuse)
         {
             var message =
-                $"The pages of {part} are certified — {certification.Where} is the signature its /Perms /DocMDP names —, and a copy of them voids the certification: the policy for certified parts refuses it. PdfCertifiedPartPolicy.Insist copies it all the same, as PdfSignaturePolicy.AllowInvalidatingSignatures does for an extraction.";
+                $"{Sentence(taken)} are certified — {certification.Where} is the signature its /Perms /DocMDP names —, and a copy of them voids the certification: the policy for certified parts refuses it. PdfCertifiedPartPolicy.Insist copies it all the same, as PdfSignaturePolicy.AllowInvalidatingSignatures does for an extraction.";
             throw certification.Name is { } field
                 ? new PdfSignatureInvalidationException(message, field, PdfSignaturePermissionKind.DocMdp)
                 : new PdfSignatureInvalidationException(message, PdfSignaturePermissionKind.DocMdp);
@@ -178,9 +176,16 @@ internal sealed class PartSignaturePolicy
         if (settings.SignedParts == PdfSignedPartPolicy.Refuse && signatures.FirstSigned() is { } signed)
         {
             var message =
-                $"The pages of {part} are signed — {signed.Where} holds a signature —, and a copy of them carries no signature: the policy for signed parts, PdfSignedPartPolicy.Refuse, or PdfSignaturePolicy.RefuseSignedDocuments of the save options, refuses it.";
+                $"{Sentence(taken)} are signed — {signed.Where} holds a signature —, and a copy of them carries no signature: the policy for signed parts, PdfSignedPartPolicy.Refuse, or PdfSignaturePolicy.RefuseSignedDocuments of the save options, refuses it.";
             throw signed.Name is { } field ? new PdfSignatureInvalidationException(message, field) : new PdfSignatureInvalidationException(message);
         }
+    }
+
+    /// <summary>Begins a sentence with whose pages <paramref name="taken"/> are.</summary>
+    private static string Sentence(PagesTaken taken)
+    {
+        var described = taken.Describe();
+        return $"{char.ToUpperInvariant(described[0])}{described.AsSpan(1)}";
     }
 
     /// <summary>

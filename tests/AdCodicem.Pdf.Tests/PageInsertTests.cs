@@ -441,7 +441,7 @@ public class PageInsertTests
         using var source = new PdfReader().Open(Corpus.Read("documents/signed/pyhanko-contract-fr-signed.pdf"), cancellationToken: token);
         var refused = () => document.Pages.Insert((PdfPageIndex)1, source, options: new PdfPageInsertOptions { SignedParts = PdfSignedPartPolicy.Refuse });
 
-        refused.Should().Throw<PdfSignatureInvalidationException>();
+        refused.Should().Throw<PdfSignatureInvalidationException>().WithMessage("The pages to insert are signed*");
         document.Pages.Count.Should().Be(1);
     }
 
