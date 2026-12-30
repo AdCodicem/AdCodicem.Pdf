@@ -29,6 +29,9 @@ internal sealed class PdfChangeSet
     /// <summary>What the edits reported beyond what was asked of them, in the order they were made.</summary>
     private List<(PdfOperationEntry Entry, PageEdit.Carried? With)> _reported = [];
 
+    /// <summary>What of it is said once, however many edits report it; null until an edit does.</summary>
+    private HashSet<PdfOperationEntry>? _saidOnce;
+
     /// <summary>The documents whose stream data the edits hold, each once.</summary>
     private List<PdfDocument> _sources = [];
 
@@ -168,7 +171,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, PageChanges = PageChanges, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), _required = _required, _carried = [.. _carried], _layers = _layers, _pageEdits = _pageEdits is null ? null : new(_pageEdits, SeededComparer.Instance), _forms = _forms is null ? null : new(_forms, SeededComparer.Instance) };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, PageChanges = PageChanges, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _saidOnce = _saidOnce is null ? null : new(_saidOnce, SeededComparer.Instance), _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), _required = _required, _carried = [.. _carried], _layers = _layers, _pageEdits = _pageEdits is null ? null : new(_pageEdits, SeededComparer.Instance), _forms = _forms is null ? null : new(_forms, SeededComparer.Instance) };
 
         foreach (var (number, change) in _changes)
         {
@@ -183,6 +186,17 @@ internal sealed class PdfChangeSet
 
     /// <summary>Records what an edit reported beyond what was asked of it.</summary>
     internal void Report(PdfOperationEntry entry) => _reported.Add((entry, null));
+
+    /// <summary>
+    /// Records what an edit reported, unless one before reported the same: pages changed one by one report what is left on every page each time.
+    /// </summary>
+    internal void ReportOnce(PdfOperationEntry entry)
+    {
+        if ((_saidOnce ??= new(SeededComparer.Instance)).Add(entry))
+        {
+            Report(entry);
+        }
+    }
 
     /// <summary>Records what came with a page of another document, or an image, brought for a mark, once however many bring it, until the last mark that has it is taken back or its page removed (<see cref="LetGoCarried"/>).</summary>
     internal void Carry(PageEdit.Carried carried)

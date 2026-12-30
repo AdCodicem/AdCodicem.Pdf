@@ -63,7 +63,7 @@ lies while its cell stands, or the reverse, is turned a quarter to fill it; `Kee
 ## Know what the sheets keep
 
 - **What a page shows** is kept as it is: its visible area, turned as a reader shows it. Its text stays text.
-- **Links** are carried to where their page lies. A link, a bookmark or a named destination that led to a page leads to its place on the
+- **Links** are carried to where their page lies, their borders scaled with it. A link, a bookmark or a named destination that led to a page leads to its place on the
   sheet.
 - **Other annotations**, such as comments and form fields, are left out: the report says how many for each page
   (`geometry.annotations-dropped`). The form goes with them, and so do the page labels.

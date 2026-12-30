@@ -31,6 +31,7 @@ internal sealed class PageCoordinateMover
     private static readonly PdfName BBox = PdfName.Get("BBox");
     private static readonly PdfName Border = PdfName.Get("Border");
     private static readonly PdfName BorderStyle = PdfName.Get("BS");
+    private static readonly PdfName Contents = PdfName.Get("Contents");
     private static readonly PdfName D = PdfName.Get("D");
     private static readonly PdfName Dest = PdfName.Get("Dest");
     private static readonly PdfName F = PdfName.Get("F");
@@ -39,6 +40,7 @@ internal sealed class PageCoordinateMover
     private static readonly PdfName FitH = PdfName.Get("FitH");
     private static readonly PdfName FitR = PdfName.Get("FitR");
     private static readonly PdfName FitV = PdfName.Get("FitV");
+    private static readonly PdfName FreeText = PdfName.Get("FreeText");
     private static readonly PdfName GoTo = PdfName.Get("GoTo");
     private static readonly PdfName K = PdfName.Get("K");
     private static readonly PdfName Layout = PdfName.Get("Layout");
@@ -57,6 +59,7 @@ internal sealed class PageCoordinateMover
     private static readonly PdfName R = PdfName.Get("R");
     private static readonly PdfName Rect = PdfName.Get("Rect");
     private static readonly PdfName RectDifferences = PdfName.Get("RD");
+    private static readonly PdfName RichContents = PdfName.Get("RC");
     private static readonly PdfName S = PdfName.Get("S");
     private static readonly PdfName StructureDestination = PdfName.Get("SD");
     private static readonly PdfName Threads = PdfName.Get("Threads");
@@ -86,6 +89,12 @@ internal sealed class PageCoordinateMover
     /// <summary>The page of each element that names none itself.</summary>
     private readonly ElementPages _pages;
 
+    /// <summary>Which fields hold text.</summary>
+    private readonly FieldTexts _texts;
+
+    /// <summary>The move each annotation, and each list of them, was entered with: one a page lists again moves with the first.</summary>
+    private readonly Dictionary<PdfObjectId, PageMove> _listed = [];
+
     /// <summary>What annotations and pages share, as each move writes it.</summary>
     private readonly SharedMoves _shared;
 
@@ -113,6 +122,7 @@ internal sealed class PageCoordinateMover
         _document = document;
         _shared = new SharedMoves(document);
         _pages = new ElementPages(_ends);
+        _texts = new FieldTexts(_ends);
         _list = list;
         _moves = moves;
     }
@@ -159,7 +169,7 @@ internal sealed class PageCoordinateMover
         {
             if (_list[index].Id is { Number: > 0 } id && !_moves.ContainsKey(id))
             {
-                Enter(id, Kind.Page, PagePosition.Unmoved);
+                Enter(id, Kind.Page, new PagePosition.Still(index));
                 Drain();
             }
         }
@@ -246,7 +256,7 @@ internal sealed class PageCoordinateMover
         (Kind.Destination, PdfDictionary destination) =>
             new Edit(destination).Follow(this, D, Kind.Destination).Follow(this, StructureDestination, Kind.StructureDestination).Result,
         (Kind.Page, PdfDictionary dictionary) => Page(dictionary, page),
-        (Kind.Annotations, PdfArray annotations) => Each(annotations, Kind.Annotation, page),
+        (Kind.Annotations, PdfArray annotations) => Annotations(annotations, page),
         (Kind.Annotation, PdfDictionary annotation) => Annotation(annotation, page),
         (Kind.ArticleThreads, PdfArray threads) => Each(threads, Kind.ArticleThread, page),
         (Kind.ArticleThread, PdfDictionary thread) => new Edit(thread).Follow(this, F, Kind.Bead).Result,
@@ -413,6 +423,11 @@ internal sealed class PageCoordinateMover
             edit = edit.Set(PdfName.Resources, Resources(dictionary, move));
         }
 
+        if (dictionary.GetRaw(PdfName.Annots) is PdfReference list && !IsFirst(list, page) && list.Resolve() is PdfArray { Count: > 0 })
+        {
+            Report(page, "The page shares its list of annotations with another page: what pages share moves once, with that one, and lies where it puts it.");
+        }
+
         return edit
             .Follow(this, PdfName.Annots, Kind.Annotations, page)
             .Follow(this, AdditionalActions, Kind.Events).Result;
@@ -506,6 +521,45 @@ internal sealed class PageCoordinateMover
         return edit.Result;
     }
 
+    /// <summary>Moves the annotations of a page, and reports those that moved otherwise, with another page that lists them.</summary>
+    private PdfArray Annotations(PdfArray annotations, PagePosition page)
+    {
+        var isTold = false;
+
+        foreach (var annotation in annotations)
+        {
+            // Each is looked at, for the page to be the first of those no other lists; the entry names one of the others.
+            if (annotation is PdfReference reference && !IsFirst(reference, page) && !isTold && reference.Resolve() is PdfDictionary)
+            {
+                isTold = true;
+                Report(page, "The page shares this annotation, at least, with another page: what pages share moves once, with that one, and lies where it puts it.", _ends.Of(reference));
+            }
+        }
+
+        return Each(annotations, Kind.Annotation, page);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="page"/> is the first to list an annotation, or a list of them, or moves as the first does: an object moves once.
+    /// </summary>
+    private bool IsFirst(PdfReference listed, PagePosition page)
+    {
+        var id = _ends.Of(listed);
+        var matrix = page is PageMove { Matrix: var own } ? own : PageMatrix.Identity;
+
+        if (_entered.Contains(id))
+        {
+            return matrix == (_listed.TryGetValue(id, out var first) ? first.Matrix : PageMatrix.Identity);
+        }
+
+        if (page is PageMove move)
+        {
+            _ = _listed.TryAdd(id, move);
+        }
+
+        return true;
+    }
+
     private PdfDictionary Annotation(PdfDictionary annotation, PagePosition page)
     {
         var edit = new Edit(annotation)
@@ -555,6 +609,7 @@ internal sealed class PageCoordinateMover
 
         if (Scales(matrix))
         {
+            // A border left to its default stays so: 1 point by ISO 32000-1, none in Acrobat and pdf.js, where one written would show.
             edit = edit.Set(Border, Lengths(annotation.GetRaw(Border), matrix.Scale)).Set(BorderStyle, Style(annotation.GetRaw(BorderStyle), matrix.Scale));
 
             foreach (var key in LengthKeys)
@@ -680,11 +735,26 @@ internal sealed class PageCoordinateMover
             Report(move, "A 3D annotation moves with its page, and its views keep the coordinates they had.", _current);
         }
 
-        if (subtype == Widget && _drawnAnew && Scales(move.Matrix))
+        if (!Scales(move.Matrix))
         {
-            Report(move, "A viewer draws the form's fields again (/NeedAppearances): this one's text keeps the size it had.", _current);
+            return;
+        }
+
+        if (subtype == Widget && _drawnAnew)
+        {
+            Report(move, "A viewer draws the form's fields again (/NeedAppearances): this one's text keeps the size it had, but for one sized to its field.", _current);
+        }
+        else if (SeenAnnotation.Is(annotation) && Corners(annotation.GetRaw(Rect)) is { IsEmpty: false } && (subtype == Widget ? _texts.Has(annotation) : subtype == FreeText && HasText(annotation)) && !HasAppearance(annotation))
+        {
+            Report(move, "An annotation has text and no appearance: a viewer draws it at the size its default appearance (/DA) gives, which it had, but for one sized to its rectangle.", _current);
         }
     }
+
+    private static bool HasText(PdfDictionary annotation) =>
+        FieldTexts.IsText(annotation.GetRaw(Contents)?.Resolve()) || FieldTexts.IsText(annotation.GetRaw(RichContents)?.Resolve());
+
+    private static bool HasAppearance(PdfDictionary annotation) =>
+        annotation.GetDictionary(Appearances).GetRaw(N)?.Resolve() is PdfStream or PdfDictionary;
 
     private static bool Scales(PageMatrix matrix) => Math.Abs(matrix.Scale - 1) > 1e-9;
 
@@ -864,8 +934,16 @@ internal sealed class PageCoordinateMover
     internal static PdfObject Coordinate(double value) =>
         PdfPageCollection.Number(Math.Round(PageMatrix.Held(value), 4));
 
-    private void Report(PageMove page, string message, PdfObjectId? owner = null) =>
-        _document.Report(new PdfOperationEntry(PdfOperationCode.AnnotationNotTransformed, message, PdfPageIndex.Create(page.Index), owner));
+    private void Report(PagePosition page, string message, PdfObjectId? owner = null)
+    {
+        PdfPageIndex? index = page switch
+        {
+            PageMove { Index: var moved } => PdfPageIndex.Create(moved),
+            PagePosition.Still { Index: var still } => PdfPageIndex.Create(still),
+            PagePosition.None => null,
+        };
+        _document.ReportOnce(new PdfOperationEntry(PdfOperationCode.AnnotationNotTransformed, message, index, owner));
+    }
 
     /// <summary>A dictionary, copied when a value of it first changes.</summary>
     private readonly struct Edit(PdfDictionary original, PdfDictionary? copy = null)

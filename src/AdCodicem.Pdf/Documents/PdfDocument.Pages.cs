@@ -17,6 +17,9 @@ public sealed partial class PdfDocument
     /// <summary>Records what an edit did beyond what was asked of it, for the save's report.</summary>
     internal void Report(PdfOperationEntry entry) => StartEdit().Report(entry);
 
+    /// <summary>Records what an edit reported beyond what was asked of it, unless one before reported the same.</summary>
+    internal void ReportOnce(PdfOperationEntry entry) => StartEdit().ReportOnce(entry);
+
     /// <summary>Records what came with a page or an image brought for a mark.</summary>
     internal void Carry(PageEdit.Carried carried) => StartEdit().Carry(carried);
 

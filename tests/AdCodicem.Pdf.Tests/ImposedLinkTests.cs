@@ -248,6 +248,88 @@ public sealed class ImposedLinkTests
         Annotations(written, 0).Should().ContainSingle().Which.ContainsKey(PdfName.Get("QuadPoints")).Should().Be(carried);
     }
 
+    [Theory]
+    [InlineData("/Border [0 0 1]", "[0 0 0.5]", null)]
+    [InlineData("/Border [4 2 1 [3 1]]", "[2 1 0.5 [1.5 0.5]]", null)]
+    [InlineData("/Border 140 0 R", "[2 1 0.5 [1.5 0.5]]", null)]
+    [InlineData("/Border [0 0 /a]", "[0 0 /a]", null)]
+    [InlineData("/Border [0 0 1 [/a]]", "[0 0 1 [/a]]", null)]
+    [InlineData("/Border [0 0 1 2 [3]]", "[0 0 1 2 [3]]", null)]
+    [InlineData("/BS << /W 2 /S /D /D [3 1] >>", null, "/W 1 /S /D /D [1.5 0.5]")]
+    [InlineData("/BS 142 0 R", null, "/W 1 /S /D /D [1.5 0.5]")]
+    [InlineData("/BS << /S /U >>", null, "/W 0.5 /S /U")]
+    [InlineData("/BS << /D /a >>", null, "/W 0.5")]
+    [InlineData("/Border [0 0 1] /BS << /W 2 >>", "[0 0 0.5]", "/W 1")]
+    [InlineData("", null, null)]
+    public void A_links_border_is_scaled_with_its_page(string entries, string? border, string? style)
+    {
+        var link = $"<< {Link} /Rect [0 0 9 9] {entries} >>";
+        var file = Of(["", $"/Annots [130 0 R {link}]"], more: builder => builder
+            .WithObject(130, link)
+            .WithObject(140, "[4 2 1 141 0 R]")
+            .WithObject(141, "[3 1]")
+            .WithObject(142, "<< /W 2 /S /D /D 141 0 R >>"));
+
+        using var halved = new PdfReader().Open(Impose(file, options => options.OnSheets(new(200, 150))).Output);
+        Annotations(halved, 0).Should().HaveCount(2).And.AllSatisfy(annotation =>
+        {
+            Text(annotation.Entry("Border")).Should().Be(border);
+            Text(annotation.Entry("BS")).Should().Be(style);
+        });
+
+        using var whole = new PdfReader().Open(Impose(file, _ => { }).Output);
+        using var source = new PdfReader().Open(file);
+        var given = (PdfDictionary)source.GetObject(new PdfObjectId(130));
+        Annotations(whole, 0).Should().HaveCount(2).And.AllSatisfy(annotation =>
+        {
+            Text(annotation.Entry("Border")).Should().Be(Text(given.Entry("Border")), "a page of its own size keeps it");
+            Text(annotation.Entry("BS")).Should().Be(Text(given.Entry("BS")));
+        });
+
+        static string? Text(PdfObject? value) => value?.Resolve() switch
+        {
+            null => null,
+            PdfArray array => $"[{string.Join(' ', array.Select(Text))}]",
+            PdfDictionary dictionary => string.Join(' ', dictionary.Select(entry => $"/{entry.Key.Value} {Text(entry.Value)}")),
+            PdfName name => "/" + name.Value,
+            var number => number.AsNumber()!.Value.ToString(CultureInfo.InvariantCulture),
+        };
+    }
+
+    [Theory]
+    [InlineData("/Border 140 0 R", "[1 1 1 141 0 R]", "DASHES")]
+    [InlineData("/Border 140 0 R", "[1 1 1 DASHES]", "null")]
+    [InlineData("/Border 140 0 R", "DASHES", "null")]
+    [InlineData("/BS 140 0 R", "<< /D DASHES >>", "null")]
+    [InlineData("/BS << /D 140 0 R >>", "141 0 R", "DASHES")]
+    [InlineData("/Border EACH", "DASHES", "null")]
+    public void A_long_border_many_links_share_is_weighed(string border, string first, string second)
+    {
+        Imposing(17, 100).Should().Throw<PdfLimitExceededException>().WithMessage("*streams or arrays*");
+        Imposing(16, 100).Should().NotThrow("a short one is no more than a link holds");
+        Imposing(17, 1).Should().NotThrow("each is read once before it counts");
+        Imposing(17, 100, isScaled: false).Should().NotThrow("a page that keeps its size keeps the borders it has");
+
+        Action Imposing(int numbers, int links, bool isScaled = true)
+        {
+            var dashes = $"[{string.Join(' ', Enumerable.Repeat("1", numbers))}]";
+            var file = Of(
+                [$"/Annots [{string.Join(' ', Enumerable.Range(200, links).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i} 0 R")))}]"],
+                more: builder =>
+                {
+                    _ = builder
+                        .WithObject(140, first.Replace("DASHES", dashes, StringComparison.Ordinal))
+                        .WithObject(141, second.Replace("DASHES", dashes, StringComparison.Ordinal));
+
+                    for (var i = 200; i < 200 + links; i++)
+                    {
+                        _ = builder.WithObject(i, $"<< {Link} /Rect [0 0 9 9] {border.Replace("EACH", string.Create(CultureInfo.InvariantCulture, $"{i + 10_000} 0 R"), StringComparison.Ordinal)} >>").WithObject(i + 10_000, "140 0 R");
+                    }
+                });
+            return () => Impose(file, options => options.OnSheets(isScaled ? new(200, 150) : new(400, 300)), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 200_000 } });
+        }
+    }
+
     [Fact]
     public void Areas_many_links_share_are_weighed()
     {
