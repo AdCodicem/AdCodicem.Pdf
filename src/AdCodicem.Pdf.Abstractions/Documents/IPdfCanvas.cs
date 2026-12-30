@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Fonts;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -8,7 +9,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// Coordinates are in points, rightward and upward, from the page's bottom left corner, or, on a form, from the origin its box is given
-/// from. What is drawn last covers what was drawn before. A canvas finished refuses every call.
+/// from. What is drawn last covers what was drawn before. A canvas finished refuses every call but <see cref="Fonts"/>.
 /// </remarks>
 public interface IPdfCanvas
 {
@@ -20,6 +21,12 @@ public interface IPdfCanvas
     /// </remarks>
     /// <exception cref="InvalidOperationException">The canvas is finished, or its document is; or an asynchronous call is under way.</exception>
     PdfContentWriter Content { get; }
+
+    /// <summary>
+    /// Gets the fonts the canvas draws with, beside the 14 standard ones: a drawing measures a text with them (<see cref="IPdfFontRegistry.Measure"/>), and knows which faces
+    /// it has (<see cref="IPdfFontRegistry.Faces"/>), before it draws anything.
+    /// </summary>
+    IPdfFontRegistry Fonts { get; }
 
     /// <summary>Draws a line of text.</summary>
     /// <param name="text">The text, drawn on one line: a line break or a tab in it is drawn as a space.</param>

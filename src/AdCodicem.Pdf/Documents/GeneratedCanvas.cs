@@ -1,5 +1,6 @@
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Fonts;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -16,6 +17,9 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
 
     /// <summary>Whether the caller was given the content, whose text settings what is drawn after may have to undo.</summary>
     private bool _shared;
+
+    /// <inheritdoc/>
+    public IPdfFontRegistry Fonts => _document.Fonts;
 
     /// <inheritdoc/>
     public PdfContentWriter Content
