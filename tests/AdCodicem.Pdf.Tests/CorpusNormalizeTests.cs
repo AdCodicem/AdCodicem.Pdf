@@ -14,6 +14,7 @@ public class CorpusNormalizeTests
 {
     private static readonly PdfName Annots = PdfName.Annots;
     private static readonly PdfName Dest = PdfName.Get("Dest");
+    private static readonly PdfName QuadPoints = PdfName.Get("QuadPoints");
     private static readonly PdfName Rect = PdfName.Get("Rect");
 
     /// <summary>The documents the milestone names: Letter with links, landscape, a card, two sizes, a user unit, an origin below 0, markup.</summary>
@@ -47,11 +48,12 @@ public class CorpusNormalizeTests
     [MemberData(nameof(Others))]
     public void Every_document_is_fitted_to_a4_with_what_lies_on_its_pages(string file) => Fit(file, PdfSaveMode.FullRewrite).Should().BeEmpty(file);
 
-    /// <summary>The comparisons above compare something: the two guides have links to points, and the second one an outline to points.</summary>
+    /// <summary>The comparisons above compare something: the two guides have links to points, the second one an outline to points, and the third document a highlight.</summary>
     [Theory]
     [InlineData("vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf", "upper right")]
     [InlineData("vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf", "link")]
     [InlineData("vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf", "outline item")]
+    [InlineData("vendor/opf-format-corpus/reader10-openoffice32-annotated-object-streams.pdf", "area")]
     public void The_documents_named_hold_what_moves(string file, string what)
     {
         using var document = new PdfReader().Open(Corpus.PathOf(file));
@@ -264,7 +266,7 @@ public class CorpusNormalizeTests
     }
 
     /// <summary>
-    /// Gives each corner of each annotation's rectangle, and each point a link or an outline item leads to, with the page it is on: a
+    /// Gives each corner of each annotation's rectangle and of the areas it covers, and each point a link or an outline item leads to, with the page it is on: a
     /// coordinate a destination leaves out is null.
     /// </summary>
     private static List<(int Page, double? X, double? Y, string What)> Read(PdfDocument document)
@@ -286,6 +288,12 @@ public class CorpusNormalizeTests
                 {
                     places.Add((page.Index, rectangle.Left, rectangle.Bottom, "lower left"));
                     places.Add((page.Index, rectangle.Right, rectangle.Top, "upper right"));
+                }
+
+                // The areas of a link or of a highlight, whose words the page's fit moves as well.
+                foreach (var corner in (annotation.GetArray(QuadPoints) ?? []).Select(static item => item.AsNumber()).Chunk(2).Where(corner => corner.Length == 2))
+                {
+                    places.Add((page.Index, corner[0], corner[1], "area"));
                 }
 
                 if (annotation.GetRaw(Dest) is { } direct)

@@ -28,13 +28,23 @@ internal static class StampedOutput
 
     /// <summary>
     /// The documents of <see cref="Documents"/> with a page shown turned or lying, whose crop box starts away from the origin, or of a
-    /// <c>/UserUnit</c> of its own: those a mark placed without care would be misplaced on.
+    /// <c>/UserUnit</c> of its own: those a mark placed without care would be misplaced on. With them, documents whose content leaves
+    /// coordinates turned over, states saved, or its data damaged.
     /// </summary>
     public static TheoryData<string> DocumentsHardToPlaceOn => [.. Documents.Select(row => row.Data).Where(static file =>
     {
         using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file));
         return document.Pages.Any(static page => page.Rotate != PdfPageRotation.None || page.UserUnit != 1 || page.CropBox.Left != 0 || page.CropBox.Bottom != 0 || page.CropBox.Width > page.CropBox.Height);
-    })];
+    }).Union(
+    [
+        "documents/invoice/chromium-invoice-fr.pdf",
+        "documents/report/chromium-report-fr.pdf",
+        "vendor/pdf-association/handwritten-inline-image-abbreviations.pdf",
+        "vendor/us-federal/distiller3-mac-msha-crusher-dust-card-1997.pdf",
+        "vendor/opf-format-corpus/distiller4-congress-hr1904-enrolled-bill.pdf",
+        "vendor/opf-format-corpus/groff-distiller405-mac-usgs-gps-noise-spectra.pdf",
+        "vendor/opf-format-corpus/pdfmaker707-word-law-library-iraq-legal-history.pdf",
+    ])];
 
     /// <summary>
     /// Stamps every page of <paramref name="file"/> with a word in each corner, 24 points from both edges, and in its middle a white

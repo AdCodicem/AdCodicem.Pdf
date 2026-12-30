@@ -125,6 +125,48 @@ public sealed class CorpusBatesTests
         /// <summary>What the save of the journal's 1,000 pages, a footer and a number on each, may hold at any later checkpoint over a tenth of it: some numbers for each page.</summary>
         private const long Held = 1024 * 1024;
 
+        /// <summary>The saves the throughput guard is held to the fastest of.</summary>
+        private const int Saves = 5;
+
+        /// <summary>
+        /// The coarse throughput guard: three times the processor time the fastest of five saves took on 2026-12-30, 400 ms rounded up from
+        /// 312 to 362 ms in a process that has just started, in the thread's own time (<see cref="ThreadCpuTime"/>): warm, <c>StampBenchmarks</c>
+        /// has it at 89. Measured without coverage instrumentation, which CI runs the test under.
+        /// </summary>
+        private static readonly TimeSpan Throughput = TimeSpan.FromMilliseconds(3 * 400);
+
+        /// <summary>The marks of a case file on each of the 1,000 pages cost one pass over their content, and what is alike on every page is written once.</summary>
+        [Fact]
+        public void Numbering_the_largest_document_holds_its_throughput_and_writes_one_font()
+        {
+            var token = TestContext.Current.CancellationToken;
+            using var document = new PdfReader().Open(Corpus.PathOf(CorpusReadingTests.LargestDocument), cancellationToken: token);
+            var stamper = new PdfStamper();
+            stamper.Stamp(document, PdfHeaderFooter.CreateBuilder().Footer(footer => footer.Center("{page} / {pages}")).Build());
+            _ = stamper.Number(document, PdfBatesNumbering.CreateBuilder().Prefixed("ABC").Build(), PdfBatesNumber.First);
+            var options = new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite };
+            using var output = new MemoryStream();
+            _ = document.Save(output, options, cancellationToken: token);
+            var fastest = TimeSpan.MaxValue;
+
+            for (var i = 0; i < Saves; i++)
+            {
+                var started = ThreadCpuTime.Used;
+                _ = document.Save(Stream.Null, options, cancellationToken: token);
+                var used = ThreadCpuTime.Used - started;
+                fastest = used < fastest ? used : fastest;
+            }
+
+            TestContext.Current.TestOutputHelper?.WriteLine($"The fastest save took {fastest.TotalMilliseconds:N1} ms.");
+            using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: token);
+            FontFiles(saved).Should().Be(FontFiles(document) + 1, "both marks draw with one subset");
+            fastest.Should().BeLessThan(Throughput, "a footer and a number on each page of the journal stay within their throughput guard");
+
+            static int FontFiles(PdfDocument document) => document.Pages
+                .SelectMany(static page => page.Resources.GetDictionary(PdfName.Get("Font")) is { } fonts ? fonts.Select(static font => font.Value) : [])
+                .OfType<PdfReference>().Select(static font => font.Id).Distinct().Count();
+        }
+
         [Fact]
         public void Numbering_the_largest_documents_holds_memory_flat() => HoldsFlat(CorpusReadingTests.LargestDocument, PdfSaveMode.FullRewrite);
 
