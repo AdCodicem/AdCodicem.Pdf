@@ -74,9 +74,15 @@ public class SwissQrBillRefereeTests(SwissQrBillRefereeContainer container, Refe
         }
     }
 
-    /// <summary>Every account with each reference and each currency it takes, each amount, each debtor or none, and each text; then every character a bill takes.</summary>
+    /// <summary>Every account with each reference and each currency it takes, each amount, each debtor or none, and each text; then every character a bill takes. Those of the corpus come first.</summary>
     private static IEnumerable<SwissQrBill> Bills()
     {
+        // Those of the corpus, whose texts CorpusBarcodeTests finds in the codes we draw.
+        foreach (var received in (SwissQrBill[])[ReceivedSwissQrBillTests.OfSwissQrBill, .. ReceivedSwissQrBillTests.OfQrbill])
+        {
+            yield return received;
+        }
+
         SwissQrBillBuilder[] accounts =
         [
             SwissQrBill.CreateBuilder().PaidTo(QrIban, Parties[0]).Reference((SwissQrReference)"210000000003139471430009017"),

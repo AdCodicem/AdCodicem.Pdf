@@ -21,6 +21,20 @@ public sealed class BarcodeReferee(BarcodeRefereeContainer container)
             : throw new InvalidOperationException($"The barcode decoders could not answer:\n{stderr}");
     }
 
+    /// <summary>Has poppler render a rectangle of the first page, 20 pixels to the millimeter.</summary>
+    /// <param name="path">A file of the corpus or of the output directory.</param>
+    /// <param name="rectangle">Its left, its top, its width and its height, in millimeters from the page's top left corner.</param>
+    /// <returns>Its rows from the top, a character for each pixel: <c>1</c> where it is dark.</returns>
+    public async Task<IReadOnlyList<string>> RenderAsync(string path, params IEnumerable<double> rectangle)
+    {
+        var (exitCode, stdout, stderr) = await container.RunScriptAsync(
+            ["dark", container.Map(path), .. rectangle.Select(side => side.ToString(CultureInfo.InvariantCulture))]).ConfigureAwait(false);
+
+        return exitCode == 0
+            ? JsonSerializer.Deserialize<string[]>(stdout)!
+            : throw new InvalidOperationException($"poppler could not answer:\n{stderr}");
+    }
+
     /// <summary>Has segno make the code of each SEPA credit transfer, and zxing-cpp read it.</summary>
     /// <param name="path">A JSON file of the output directory: an array of the arguments of segno's <c>make_epc_qr</c>.</param>
     /// <returns>The bytes of each code, in hexadecimal.</returns>

@@ -8,6 +8,8 @@ BarcodeReferee.cs. Nothing here is the library's code.
                        each code zxing-cpp found, its symbology, its AIM identifier, its bytes in hexadecimal, and the level of
                        correction, the version and the mask it says it has, empty for a symbology without; and the bytes
                        of all zbar found, null for no code
+    dark PDF X Y W H   the first page as poppler renders it at 508 dpi, 20 pixels to the millimeter, cut to the rectangle, in millimeters from
+                       its top left corner: a line of 1 and 0 for each row, 1 for a pixel under half white
     sepa TRANSFERS     the code segno makes of each SEPA credit transfer of a JSON file, an array of the arguments of its make_epc_qr, in
                        UTF-8, read by zxing-cpp: its bytes in hexadecimal
 """
@@ -73,6 +75,14 @@ def read(pdf, resolutions):
     return answers
 
 
+def dark(pdf, *rectangle):
+    x, y, width, height = (str(round(20 * float(side))) for side in rectangle)
+    command = ["pdftoppm", "-l", "1", "-r", "508", "-gray", "-x", x, "-y", y, "-W", width, "-H", height, pdf]
+    with Image.open(io.BytesIO(subprocess.run(command, check=True, capture_output=True).stdout)) as image:
+        pixels = image.tobytes()
+        return ["".join("1" if pixel < 128 else "0" for pixel in pixels[row:row + image.width]) for row in range(0, len(pixels), image.width)]
+
+
 def sepa(path):
     answers = []
     with open(path, encoding="utf-8") as file:
@@ -91,6 +101,8 @@ if __name__ == "__main__":
     command, *arguments = sys.argv[1:]
     if command == "read":
         answer = read(arguments[0], arguments[1:])
+    elif command == "dark":
+        answer = dark(*arguments)
     elif command == "sepa":
         answer = sepa(arguments[0])
     else:
