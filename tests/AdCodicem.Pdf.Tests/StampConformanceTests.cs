@@ -1171,6 +1171,23 @@ public sealed class StampConformanceTests
         }
     }
 
+    /// <summary>
+    /// A search of the marks that a caller's source calls a stamp from weighs what is loaded again from where it started: what the
+    /// intents loaded, which the document weighs on its own, is none of it.
+    /// </summary>
+    [Fact]
+    public void Output_intents_read_again_are_not_counted_among_what_others_have_loaded_again()
+    {
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(Claiming(A2, 3, intents: Intents(300, times: 4), others: 300));
+        document.Claims.Read().IntentComponents.Should().Be(3);
+        var (counted, loaded) = (document.Reader.ReloadingCost, document.Reader.LoadingCost);
+
+        document.Claims.Read().IntentComponents.Should().Be(3);
+
+        document.Reader.LoadingCost.Should().BeGreaterThan(loaded, "the cache let them go");
+        document.Reader.ReloadingCost.Should().Be(counted);
+    }
+
     [Fact]
     public void A_count_of_what_is_loaded_again_another_reading_started_goes_on()
     {
