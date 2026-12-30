@@ -11,6 +11,9 @@ namespace AdCodicem.Pdf.Cli;
 /// <param name="schema">The file name of the schema it follows.</param>
 internal readonly partial struct PlanReader(string path, string schema)
 {
+    /// <summary>The largest number <see cref="Measure"/> reads. A page has 14,400 units a side.</summary>
+    public const int MaxMeasure = 1_000_000;
+
     /// <summary>
     /// The forms of an RFC 3339 date and time, its T and Z in upper case: an offset, or Z — universal time —, never none, which
     /// would read as the machine's time zone.
@@ -87,6 +90,19 @@ internal readonly partial struct PlanReader(string path, string schema)
         }
 
         return number;
+    }
+
+    /// <summary>
+    /// Reads a length, a size or an angle, from -<see cref="MaxMeasure"/> to <see cref="MaxMeasure"/>: far past any page, and far under what
+    /// a PDF reader's own arithmetic holds.
+    /// </summary>
+    public double Measure(JsonElement value, string where)
+    {
+        var number = Number(value, where);
+
+        return Math.Abs(number) <= MaxMeasure
+            ? number
+            : throw Invalid(where, $"is past {MaxMeasure.ToString(CultureInfo.InvariantCulture)}, the largest number a mark is measured with.");
     }
 
     /// <summary>Reads a PDF name's text: 127 bytes at most, each a character from U+0001 to U+00FF.</summary>
@@ -200,6 +216,8 @@ internal readonly partial struct PlanReader(string path, string schema)
     {
         var file = String(value, where);
         return file.Length == 0 ? throw Invalid(where, "is empty: it names a file.")
+            // What no system lets a path hold, and .NET answers with an exception of its own wherever the path is looked at.
+            : file.Contains('\0', StringComparison.Ordinal) ? throw Invalid(where, $"is '{file.Printable()}', which names no file.")
             : folder is null ? file
             : Path.Combine(folder, file);
     }

@@ -68,6 +68,9 @@ internal sealed class BatesCommand(IDocumentOpener opener, Func<PdfStampOptions,
         using var set = new OutputSet(folder);
         set.MakeFolder();
 
+        // The map too, where it goes beside the documents.
+        set.RefuseOneName(map is not null && OutputFile.SameFile(Path.GetDirectoryName(Path.GetFullPath(map)) ?? map, folder) ? [.. inputs, map] : inputs);
+
         // Every place is looked at before a document is read: a refusal after hundreds would cost as many saves.
         var files = new ReplacedOutput[outputs.Length];
 
@@ -88,6 +91,7 @@ internal sealed class BatesCommand(IDocumentOpener opener, Func<PdfStampOptions,
         foreach (var (file, input) in files.Zip(inputs))
         {
             using var document = opener.Open(input, allowEncrypted: false, arguments.Has(ToolOption.NoLimits.Name));
+            DocumentOpener.RequirePages(document, input);
             var (range, saved) = Number(stamper, document, numbering, next, file, options, input, cancellationToken);
             numbered.Add(new NumberedFile(input, file.Output, document.Pages.Count, range, saved));
             next = range.Next;
@@ -129,10 +133,9 @@ internal sealed class BatesCommand(IDocumentOpener opener, Func<PdfStampOptions,
         where T : struct, IBinaryInteger<T> =>
         T.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : throw new ArgumentException("It is no whole number, or too large a one.");
 
-    /// <summary>Gives where each of <paramref name="inputs"/> goes in <paramref name="folder"/>: under its own name, which no other has.</summary>
+    /// <summary>Gives where each of <paramref name="inputs"/> goes in <paramref name="folder"/>: under its own name.</summary>
     private static string[] OutputsOf(IReadOnlyList<string> inputs, string folder)
     {
-        var named = new Dictionary<string, string>(OutputFile.PathComparer);
         var outputs = new string[inputs.Count];
 
         for (var at = 0; at < outputs.Length; at++)
@@ -140,17 +143,7 @@ internal sealed class BatesCommand(IDocumentOpener opener, Func<PdfStampOptions,
             var name = Path.GetFileName(inputs[at]);
 
             // A blank name is one Windows does not have, and the map refuses.
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                throw new ToolUsageException($"{inputs[at]}: names no file.");
-            }
-
-            if (!named.TryAdd(name, inputs[at]))
-            {
-                throw new ToolUsageException($"{named[name]} and {inputs[at]} have one name, and would be one file in {folder}.");
-            }
-
-            outputs[at] = Path.Combine(folder, name);
+            outputs[at] = string.IsNullOrWhiteSpace(name) || name is "." or ".." ? throw new ToolUsageException($"{inputs[at]}: names no file.") : Path.Combine(folder, name);
         }
 
         return outputs;
@@ -162,6 +155,8 @@ internal sealed class BatesCommand(IDocumentOpener opener, Func<PdfStampOptions,
         {
             return;
         }
+
+        ReplacedOutput.RefuseFolder(map);
 
         foreach (var file in (ReadOnlySpan<string>)[.. inputs, .. outputs])
         {
@@ -187,7 +182,7 @@ internal sealed class BatesCommand(IDocumentOpener opener, Func<PdfStampOptions,
         }
         catch (InvalidOperationException exception)
         {
-            throw MarkRefusals.OfReplacement(exception, input) ?? (Exception)new ToolInputException($"{input}: {exception.Message}", exception);
+            throw MarkRefusals.OfReplacement(exception, input) ?? (Exception)new ToolInputException($"{input}: {MarkRefusals.PagesFromOne(exception.Message)}", exception);
         }
         catch (PdfConformanceException exception)
         {
@@ -211,7 +206,7 @@ internal sealed class BatesCommand(IDocumentOpener opener, Func<PdfStampOptions,
         {
             pages += file.Range.Count;
             writer.WriteLine($"{file.Input.Printable()}: {file.Range.ToString().Printable()}");
-            writer.WriteCountsByCode(file.Saved.Report);
+            writer.WriteCountsByCode(file.Saved);
         }
 
         var last = files[^1].Range;
@@ -235,15 +230,8 @@ internal sealed class BatesCommand(IDocumentOpener opener, Func<PdfStampOptions,
             writer.WriteNumber("pages", pages);
             writer.WriteNumber("first", range.First.Value);
 
-            if (range.Last is { } last)
-            {
-                writer.WriteNumber("last", last.Value);
-            }
-            else
-            {
-                writer.WriteNull("last");
-            }
-
+            // Every page of the document is numbered, and it has one.
+            writer.WriteNumber("last", range.Last!.Value.Value);
             writer.WriteString("mode", saved.Mode.ToCamelCase());
             writer.WriteString("version", saved.Version.Value);
             writer.WriteNumber("bytesWritten", saved.BytesWritten);

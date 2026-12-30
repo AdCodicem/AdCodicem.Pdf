@@ -51,46 +51,29 @@ internal sealed class ReplacedOutput : OutputFile
     }
 
     /// <summary>
-    /// Puts the file in its place, as <see cref="Commit"/> does, and keeps the one it replaces beside it, so that <see cref="TakeBack"/>
-    /// can undo it; <see cref="Settle"/> ends that.
+    /// Puts the file in its place, as <see cref="Commit"/> does, and keeps the one it replaces, a link as a link, beside it, so that
+    /// <see cref="TakeBack"/> can undo it; <see cref="Settle"/> ends that.
     /// </summary>
-    /// <exception cref="ToolOutputException">It cannot be put there; what is there is left as it was.</exception>
+    /// <exception cref="ToolOutputException">It cannot be put there; what is there is left as it was, or the message says where it is.</exception>
     public void CommitKeeping()
     {
         try
         {
-            if (!_overwrite || !File.Exists(Output))
+            // Two renames, which every file system has, and which move a link itself: File.Replace links the file to its second name, which
+            // some file systems cannot, and which on others would follow the link.
+            if (_overwrite && File.Exists(Output))
             {
-                File.Move(_temporary, Output, overwrite: false);
-                return;
-            }
-
-            var kept = Hidden();
-
-            try
-            {
-                // One rename puts the new file in place of the old, which has a second name by then: there is no moment without either.
-                File.Replace(_temporary, Output, kept);
+                var kept = Hidden();
+                File.Move(Output, kept);
                 _kept = kept;
             }
-            catch when (File.Exists(kept))
-            {
-                // Halfway: the old file has its second name, and still its own but where Windows had taken it.
-                if (File.Exists(Output))
-                {
-                    File.Delete(kept);
-                }
-                else
-                {
-                    File.Move(kept, Output);
-                }
 
-                throw;
-            }
+            File.Move(_temporary, Output, overwrite: false);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new ToolOutputException($"{Output}: {exception.Message}", exception);
+            var left = _kept is null ? null : PutBack(overwrite: false);
+            throw new ToolOutputException($"{Output}: {exception.Message}{(left is null ? string.Empty : $" The file it was to replace is {_kept}: {left}")}", exception);
         }
     }
 
@@ -98,25 +81,19 @@ internal sealed class ReplacedOutput : OutputFile
     /// <returns>Null once done, or what is left where it cannot be, and why.</returns>
     public string? TakeBack()
     {
+        if (_kept is not null)
+        {
+            return PutBack(overwrite: true) is { } reason ? $"{Output} is left written, and the file it replaced is {_kept}: {reason}" : null;
+        }
+
         try
         {
-            if (_kept is null)
-            {
-                File.Delete(Output);
-            }
-            else
-            {
-                File.Move(_kept, Output, overwrite: true);
-                _kept = null;
-            }
-
+            File.Delete(Output);
             return null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return _kept is null
-                ? $"{Output} is left written: {exception.Message}"
-                : $"{Output} is left written, and the file it replaced is {_kept}: {exception.Message}";
+            return $"{Output} is left written: {exception.Message}";
         }
     }
 
@@ -147,6 +124,21 @@ internal sealed class ReplacedOutput : OutputFile
         if (File.Exists(_temporary))
         {
             File.Delete(_temporary);
+        }
+    }
+
+    /// <summary>Gives the file kept its name again, in place of what has it only where <paramref name="overwrite"/> is set: the one written, not another program's.</summary>
+    /// <returns>Null once done, or why it cannot be.</returns>
+    private string? PutBack(bool overwrite)
+    {
+        try
+        {
+            File.Move(_kept!, Output, overwrite);
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return exception.Message;
         }
     }
 

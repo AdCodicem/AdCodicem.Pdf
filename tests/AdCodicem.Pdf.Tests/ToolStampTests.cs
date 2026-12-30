@@ -165,7 +165,60 @@ public class ToolStampTests
 
         drawn.ExitCode.Should().Be(ToolExitCode.Usage);
         drawn.Error.Should().StartWith($"adpdf: {empty}: has no page 1, of 0.");
-        marked.Output.Should().StartWith($"Put 1 mark on 0 of 0 pages into {output}: ");
+        marked.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        marked.Error.Should().Be($"adpdf: {empty}: the document has no page.\n");
+        File.Exists(output).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("stamp", "--text", "a")]
+    [InlineData("normalize", "--fit", "a4")]
+    [InlineData("bates", "--prefix", "a", "--digits", "3")]
+    public void A_damaged_document_that_lost_its_pages_is_refused_and_left_as_it_is(string verb, params string[] options)
+    {
+        using var directory = new TempDirectory();
+        var written = File.ReadAllBytes(Corpus.PathOf("documents/damaged/reportlab-subscription-form-truncated-tail.pdf"));
+        var input = ToolRun.WriteFile(directory, written, "input.pdf");
+
+        var run = ToolRun.Of([verb, input, "-o", verb == "bates" ? directory.Path : input, "--overwrite", .. options]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Error.Should().Be($"adpdf: {input}: the document has no page; adpdf info says what is wrong with it.\n");
+        File.ReadAllBytes(input).Should().Equal(written);
+    }
+
+    [Fact]
+    public void A_refused_replacement_names_the_page_from_1_and_the_mark_as_it_is()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        ToolRun.Of("stamp", input, "-o", input, "--overwrite", "--text", "a", "--id", "Page 5", "--pages", "2").ExitCode.Should().Be(ToolExitCode.Success);
+
+        var run = ToolRun.Of("stamp", input, "-o", output, "--text", "a", "--id", "Page 5", "--refuse-replacement");
+
+        run.ExitCode.Should().Be(ToolExitCode.Refused);
+        run.Error.Should().Contain("Page 2 has a mark known as \"Page 5\" already");
+    }
+
+    [Fact]
+    public void Letters_drawn_as_boxes_are_told()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        ToolRun.Of("stamp", input, "-o", output, "--text", "日本語").Output.Should().Contain("  text.code-point-not-covered: ");
+    }
+
+    [Fact]
+    public void An_image_many_marks_draw_is_opened_once()
+    {
+        var opened = new StampSources(new DocumentOpener(), unbounded: false);
+
+        var first = opened.Image("logo.png", PdfStampSize.TrueSize);
+        var second = opened.Image("logo.png", PdfStampSize.Wide(10));
+
+        ReferenceEquals(second.Source.Value, first.Source.Value).Should().BeTrue();
+        opened.Paths.Should().Equal("logo.png");
     }
 
     [Fact]

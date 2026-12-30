@@ -58,6 +58,7 @@ internal sealed class NormalizeCommand(IDocumentOpener opener) : IToolCommand
 
         using (var document = opener.Open(input, allowEncrypted: false, arguments.Has(ToolOption.NoLimits.Name)))
         {
+            DocumentOpener.RequirePages(document, input);
             var count = document.Pages.Count;
             var changed = selection?.ResolveIn(document).Count ?? count;
             IPdfPageGeometry pages = selection is null ? document.Pages : document.Pages.Only(selection);
@@ -93,12 +94,12 @@ internal sealed class NormalizeCommand(IDocumentOpener opener) : IToolCommand
         // What the option asks and a page cannot take: an area outside it, margins as wide as the size.
         catch (ArgumentException exception)
         {
-            throw new ToolUsageException($"Option '{change.Option.Name}' cannot be followed: {exception.WithoutParameter()}");
+            throw new ToolUsageException($"Option '{change.Option.Name}' cannot be followed: {MarkRefusals.PagesFromOne(exception.WithoutParameter())}");
         }
         // What the document holds that cannot change: the message says what to do, in the library's words.
         catch (InvalidOperationException exception)
         {
-            var message = exception.Message.Replace("leave it out with Pages.Only.", $"leave it out with {Pages.Name}, which counts from 1.", StringComparison.Ordinal);
+            var message = MarkRefusals.PagesFromOne(exception.Message).Replace("leave it out with Pages.Only.", $"leave it out with {Pages.Name}.", StringComparison.Ordinal);
             throw new ToolInputException($"{input}: {message}", exception);
         }
     }
@@ -216,8 +217,8 @@ internal sealed class NormalizeCommand(IDocumentOpener opener) : IToolCommand
     private static void WriteText(TextWriter writer, NormalizeResult result, string output)
     {
         var mode = result.Saved.Mode == PdfSaveMode.Incremental ? "incremental update" : "full rewrite";
-        writer.WriteLine($"Normalized {result.Changed} of {result.Count} pages into {output.Printable()}: {mode}, {result.Saved.BytesWritten} bytes.");
-        writer.WriteCountsByCode(result.Saved.Report);
+        writer.WriteLine($"Normalized {result.Changed} of {result.Count} {(result.Count == 1 ? "page" : "pages")} into {output.Printable()}: {mode}, {result.Saved.BytesWritten} bytes.");
+        writer.WriteCountsByCode(result.Saved);
     }
 
     private static void WriteJson(Utf8JsonWriter writer, NormalizeResult result)

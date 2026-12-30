@@ -99,6 +99,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
 
         using (var document = opener.Open(input, allowEncrypted: false, unbounded))
         {
+            DocumentOpener.RequirePages(document, input);
             var put = new List<PutMark>(marks.Count);
             var marked = new HashSet<PdfPageIndex>();
 
@@ -136,7 +137,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
             // A page that cannot be edited, which the library says how to repair.
             catch (InvalidOperationException exception)
             {
-                throw new ToolInputException($"{input}: {exception.Message}", exception);
+                throw new ToolInputException($"{input}: {MarkRefusals.PagesFromOne(exception.Message)}", exception);
             }
 
             if (pages == 0)
@@ -286,12 +287,6 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
     /// <summary>Gives the pages <paramref name="mark"/> goes on, a refusal naming its place in the plan.</summary>
     private static HashSet<PdfPageIndex> PagesOf(PlannedMark mark, IPdfDocument document, string? where)
     {
-        // A document without a page has none to mark, and none to name.
-        if (document.Pages.Count == 0 && mark.Pages.Equals(PdfPageSelection.EveryPage))
-        {
-            return [];
-        }
-
         try
         {
             var pages = new HashSet<PdfPageIndex>(mark.Pages.ResolveIn(document));
@@ -331,8 +326,8 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
 
             // Two marks of a plan under one name on a page; or a page that cannot be marked, which the library says how to repair.
             throw where is not null && exception.Message.Contains(Known, StringComparison.Ordinal)
-                ? new ToolUsageException($"{where}: {exception.Message.Replace(Known, " with its id", StringComparison.Ordinal)}")
-                : new ToolInputException($"{input}: {exception.Message}", exception);
+                ? new ToolUsageException($"{where}: {MarkRefusals.PagesFromOne(exception.Message).Replace(Known, " with its id", StringComparison.Ordinal)}")
+                : new ToolInputException($"{input}: {MarkRefusals.PagesFromOne(exception.Message)}", exception);
         }
     }
 
@@ -344,8 +339,8 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
             MarksPut { Marks.Count: var marks } put => $"Put {marks} {(marks == 1 ? "mark" : "marks")} on {put.Marked}",
             MarkTakenOut taken => $"Took '{taken.Id.Value}' out of {taken.Pages}",
         };
-        writer.WriteLine($"{change} of {result.Count} pages into {output.Printable()}: {mode}, {result.Saved.BytesWritten} bytes.");
-        writer.WriteCountsByCode(result.Saved.Report);
+        writer.WriteLine($"{change} of {result.Count} {(result.Count == 1 ? "page" : "pages")} into {output.Printable()}: {mode}, {result.Saved.BytesWritten} bytes.");
+        writer.WriteCountsByCode(result.Saved);
     }
 
     private static void WriteJson(Utf8JsonWriter writer, StampResult result)

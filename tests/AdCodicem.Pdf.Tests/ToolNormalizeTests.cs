@@ -169,9 +169,9 @@ public class ToolNormalizeTests
     }
 
     [Theory]
-    [InlineData("Option '--crop' cannot be followed: The area leaves nothing of page 0.", "--crop", "100")]
+    [InlineData("Option '--crop' cannot be followed: The area leaves nothing of page 1.", "--crop", "100")]
     [InlineData("Option '--fit' cannot be followed: Margins of 50 points leave nothing of a size of 100 x 100.", "--fit", "100x100", "--margins", "50")]
-    [InlineData("Option '--boxes' cannot be followed: The /TrimBox given has nothing in common with the media box of page 0.", "--boxes", "trim=300,300,400,400")]
+    [InlineData("Option '--boxes' cannot be followed: The /TrimBox given has nothing in common with the media box of page 1.", "--boxes", "trim=300,300,400,400")]
     [InlineData("Invalid pages '4': ", "--fit", "a4", "--pages", "4")]
     public void What_the_pages_cannot_take_ends_with_the_usage_code_and_no_output(string message, params string[] options)
     {
@@ -200,7 +200,7 @@ public class ToolNormalizeTests
         var named = ToolRun.Of("normalize", input, "-o", output, "--fit", "a4", "--pages", "1");
 
         refused.ExitCode.Should().Be(ToolExitCode.Unreadable);
-        refused.Error.Should().StartWith($"adpdf: {input}: Page 1 is no page object of its own").And.EndWith("or leave it out with --pages, which counts from 1.\n");
+        refused.Error.Should().StartWith($"adpdf: {input}: Page 2 is no page object of its own").And.EndWith("or leave it out with --pages.\n");
         named.ExitCode.Should().Be(ToolExitCode.Success, named.Error);
     }
 
