@@ -40,6 +40,20 @@ internal static class StreamLengthJudge
         };
     }
 
+    /// <summary>
+    /// Tells whether the data the reader took is the file's and has another length than <paramref name="fault"/>'s
+    /// <c>/Length</c> gives: ended by an <c>endstream</c>, or, for want of one, by the object's <c>endobj</c>, the next object
+    /// or the end of the file. Not where what ended it is a guard's, which cut the <c>/Length</c> or left it out of the index,
+    /// or a bound of the reader's, which kept the data short, took no more than an <see cref="int"/> counts or searched for no
+    /// <c>endstream</c>, nor where the <c>/Length</c> runs past the next object with neither <c>endstream</c> nor
+    /// <c>endobj</c> before it, which may be one the data itself holds, a PDF file attached as it is: the length declared may
+    /// then be the right one, or nearer to it.
+    /// </summary>
+    public static bool IsCorrected(in StreamLengthFault fault) =>
+        fault.Declared != fault.Taken && fault.Taken < int.MaxValue && !fault.KeptShort && fault.EndStream != EndStreamState.NotSearched &&
+        !(fault.EndStream == EndStreamState.MissingBeforeNextObject && fault.Declared > fault.Taken) &&
+        fault.Form is not (StreamLengthForm.ObjectUnindexed or StreamLengthForm.ObjectCut);
+
     /// <summary>Gives where a finding on stream <paramref name="id"/> is placed: at the object, where its data starts.</summary>
     public static PdfValidationLocation Locate(PdfObjectId id, in StreamLengthFault fault) =>
         PdfValidationLocation.OfObject(id, fault.DataStart);

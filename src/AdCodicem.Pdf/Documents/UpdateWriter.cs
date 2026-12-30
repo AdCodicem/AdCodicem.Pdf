@@ -4,6 +4,7 @@ using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.IO.XRef;
 using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.Validation;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -29,8 +30,13 @@ namespace AdCodicem.Pdf.Documents;
 /// the file's <c>startxref</c> named it when that was a byte or a line off. A file the reader could not take its index from —
 /// rebuilt, as a damaged file is — has no section to name: the revision's section then lists every object the index holds,
 /// where the reader found it, and names no <c>/Prev</c>, so that the file written opens without the repair the input needed.
-/// A repair's index remedies write such a section too (<see cref="PdfSaveOptions.RewriteIndex"/>), naming as <c>/Prev</c>
-/// the newest revision a signature covers, if any (<see cref="PdfSaveOptions.RewriteIndexPrevious"/>), and then restating
+/// The streams whose <c>/Length</c> the reader corrected are written again with it, under the length their data has
+/// (<see cref="CorrectLengths"/>): a viewer that found that length by repairing the file no longer repairs, and would read
+/// each by the length the file declares (#1363).
+/// </para>
+/// <para>
+/// A repair's index remedies write a section listing every object too (<see cref="PdfSaveOptions.RewriteIndex"/>), naming as
+/// <c>/Prev</c> the newest revision a signature covers, if any (<see cref="PdfSaveOptions.RewriteIndexPrevious"/>), and then restating
 /// none of the rows that revision's chain gives (<see cref="PdfSaveOptions.RewriteIndexBase"/>).
 /// </para>
 /// </remarks>
@@ -70,6 +76,12 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
 
     /// <summary>What adds to the pages written what the change set says of them, or null where it says nothing.</summary>
     private readonly PageEditWriter? _pageEdits;
+
+    /// <summary>
+    /// The streams of a rebuilt index written again under the length the reader found (<see cref="CorrectLengths"/>): the
+    /// generation of each, by its number, in the order of the numbers. Their values are read as each is written.
+    /// </summary>
+    private readonly SortedDictionary<int, int> _corrected = [];
 
     private int _dangling;
     private PdfObjectId _firstDangling;
@@ -352,6 +364,13 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
 
         using var update = new UpdateWriter(document, writer, cuts, metadata, version, diagnostics);
         update.PlaceMetadata(changes, trailer, addPacket, complete: newest is null);
+
+        // A repair corrects the lengths its plan says, and no other.
+        if (newest is null && !options.LeaveStreamLengths)
+        {
+            update.CorrectLengths(changes, catalogId);
+        }
+
         update.List(changes, catalogId, complete: newest is null, chain?.Index);
         await update.WriteObjects(changes, catalogId, catalog, raise ? PdfVersionRequirements.Format(version) : null, addPacket, buffer, cancellationToken).ConfigureAwait(false);
         update.ReportDangling(diagnostics);
@@ -752,10 +771,46 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
 
     /// <summary>
     /// Whether the revision writes object <paramref name="number"/> itself, or lists it otherwise than as an object of the
-    /// index: object 0, the catalog it writes again, the plan's packet, an object of the change set.
+    /// index: object 0, the catalog it writes again, the plan's packet, an object of the change set, a stream whose length it
+    /// corrects.
     /// </summary>
     private bool Writes(PdfChangeSet? changes, PdfObjectId catalogId, int number) =>
-        number <= 0 || number == catalogId.Number || number == _packetId.Number || changes?.Holds(number) == true || _pageEdits?.Holds(number) == true;
+        number <= 0 || number == catalogId.Number || number == _packetId.Number || changes?.Holds(number) == true || _pageEdits?.Holds(number) == true ||
+        _corrected.ContainsKey(number);
+
+    /// <summary>
+    /// Declares each stream of the index the revision does not write already whose <c>/Length</c> the reader corrected
+    /// (<see cref="StreamLengthJudge.IsCorrected"/>), under the number and the generation it carries: object streams among them,
+    /// but no cross-reference stream, which the revision's section stands for and whose rows, written after the objects they
+    /// place, a later rebuild would take for the newest.
+    /// </summary>
+    /// <remarks>
+    /// The scan of the numbers the file names (<see cref="PdfDocument.GetNamedNumbers"/>) read every object, so that the reader
+    /// has noted each such stream: only those are read here, and each is judged by what this reading notes, since the scan may
+    /// have read a <c>/Length</c> as null at the walks' guard, where this walk reads it or refuses the save.
+    /// </remarks>
+    private void CorrectLengths(PdfChangeSet? changes, PdfObjectId catalogId)
+    {
+        foreach (var number in _reader.Index.Numbers)
+        {
+            if (!_reader.TryGetStreamLengthFault(number, out _) || Writes(changes, catalogId, number))
+            {
+                continue;
+            }
+
+            _reader.Monitor.Check();
+
+            // A fault noted for another definition of the number, where the data starts elsewhere, is not this stream's.
+            if (_reader.GetIndexedObject(number) is PdfStream stream &&
+                _reader.TryGetStreamLengthFault(number, out var fault) && fault.DataStart == stream.Data.Position &&
+                StreamLengthJudge.IsCorrected(fault) && !stream.Dictionary.IsOfType(PdfName.XRef))
+            {
+                _ = _reader.TryGetCarriedGeneration(number, out var generation);
+                _corrected.Add(number, generation);
+                _writer.Declare(new PdfObjectId(number, generation));
+            }
+        }
+    }
 
     /// <summary>
     /// The free rows of a revision's section, linked as they are listed: each names the next, the last 0, and object 0's the
@@ -890,6 +945,12 @@ internal sealed class UpdateWriter : IPdfReferenceMap, IDisposable
         if (catalog is not null && changes?.Holds(catalogId.Number) != true)
         {
             await WriteOne(catalogId, catalog, catalogEntries, buffer, cancellationToken).ConfigureAwait(false);
+        }
+
+        // Each read again as its turn comes, and let go once written: its data copied as the file encodes it.
+        foreach (var (number, generation) in _corrected)
+        {
+            await WriteOne(new PdfObjectId(number, generation), _reader.GetIndexedObject(number), [], buffer, cancellationToken).ConfigureAwait(false);
         }
 
         // The plan's objects the change set does not hold: the file's /Info or packet written again, or new ones. An

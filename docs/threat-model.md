@@ -928,11 +928,19 @@ names, below.
   object's header, in an index a repair's index remedies write again or one the reader rebuilt, is listed at the header's first byte, read at the row as the validator's probe reads it, within the same
   allowance of twice the file past each header's first window (`PdfFileReader.HeaderStartOf`, [#846]); a signed revision's row that names the white space before the header the index names is not listed again, compared as written first, then by that header's start (`UpdateWriter.SameHeader`, [#855]). An entry the rebuild placed before the header, which no
   offset of the file's frame names, refuses the save (`PdfWriteException`) rather than being listed wrong. A revision
-  past what an array holds, which only about 2 GB of the caller's stream data reaches, is refused as `PdfWriteException`
+  past what an array holds, which only about 2 GB of stream data reaches — the caller's, or a rebuilt index's written again, below —, is refused as `PdfWriteException`
   before the buffer is rented again (`PdfOutputBuffer.ThrowIfPastArray`, [#666]). Given a directory — beside the target of
   `Save(path)`, or `PdfSaveOptions.TemporaryDirectory` —, the buffer holds at most `PdfSaveOptions.IncrementalMemoryLimit`,
   rounded up to a power of two, but for one piece larger, its earlier bytes going to a temporary file read back 64 KB at a
   time, so that neither bound is reached by the caller's stream data ([#932], `OutputBufferTests`).
+- **A rebuilt index's streams of a wrong length are written again** (`UpdateWriter.CorrectLengths`, [#1363]): those whose
+  data the file ends elsewhere than its `/Length` says, but for the cross-reference streams the new section replaces, never
+  one whose end a guard or a bound of the reader's settled, or an object its longer `/Length` runs past
+  (`StreamLengthJudge.IsCorrected`), so that none is written shorter than the reader takes
+  it, nor than a `/Length` that may be right. Each is read, copied encoded a piece at a time and let
+  go; what is kept is two integers a stream, which `MaxIndexEntries` bounds. Their data is at most
+  that of the streams the index holds, reachable or not, those that share a stretch of the file weighed by the reader
+  (*Stream data and its length*), and goes to the revision's buffer under the same limit and temporary file. `UpdateStreamLengthTests` holds it; integration: `PyMuPdfUpdateRefereeTests`.
 - **What the file says is taken as the reader took it**: `/Prev` is where the reader read the newest section, not the
   offset the file wrote; offsets count from the header the reader found; `/Size` from the highest number the index holds,
   never a trailer's claim; the previous identifier's second element only seeds a hash. A trailer's entries are written
@@ -1686,3 +1694,4 @@ before it writes code.
 [#1210]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1210
 [#1232]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1232
 [#1219]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1219
+[#1363]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1363

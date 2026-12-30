@@ -68,6 +68,12 @@ public sealed class CorpusStampTests
             _ = expected.Add(MetadataHolder(document));
         }
 
+        if (document.WasRepaired)
+        {
+            // The streams whose length the reader corrected (#1363).
+            expected.UnionWith(UpdateStreamLengthTests.WronglyDeclared(document));
+        }
+
         // Offsets count from the header.
         var header = input.AsSpan().IndexOf("%PDF-"u8);
 

@@ -557,6 +557,7 @@ public sealed class PdfRepairer : IPdfRepairer
                 Signatures = Options.AllowInvalidatingSignatures ? PdfSignaturePolicy.AllowInvalidatingSignatures : PdfSignaturePolicy.ProtectSignatures,
                 DocumentId = Options.DocumentId,
                 RewriteIndex = conservative && rewriteIndex,
+                LeaveStreamLengths = true,
             };
 
             var revisions = history?.Revisions.Count ?? 0;
