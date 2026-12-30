@@ -24,6 +24,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **The tool's refusals** name its own options, say what may still refuse with them, and name a refused document by its place among those given.
 - **A mutant classed equivalent was not**: the second agent found the public call that tells it apart. Another check paid as well: the suite run again on
   the group found that each document edited had a table few edits need, made now on first use.
+- **M09 closed**: `Remote corpus` run 289 and `Fuzzing` run 118 are green at `cdf2011a`. The referees other than Python's took 47 minutes, against 30 on `main` that
+  morning: the machine was 1.6 times slower from end to end, for the same 12,400 commands.
 - **M10 opened**: the maintainer settled its API in three series of questions, and read ADR 75 before it was written here. Codes are checked values,
   drawn on any canvas; the milestone file, older than the canvas and the marks, is written again for it. SIX's guidelines are now 2.4, in force since
   14 November.
