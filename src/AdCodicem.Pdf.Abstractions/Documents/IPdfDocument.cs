@@ -321,7 +321,8 @@ public interface IPdfDocument : IDisposable
     /// Reading an object reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/>
     /// is set; or, whatever it is, the save decoded again the object streams the reader let go past
     /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, past which an object reads as null, which the file written
-    /// cannot hold in its place.
+    /// cannot hold in its place; or it writes marks, and what they have it read again is more than
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read.
     /// </exception>
     /// <exception cref="IOException">
     /// The output failed, or the file of a font a mark is drawn with (<see cref="IPdfStamper"/>), or the file the document reads changed since it was read — shorter than it was, for an update; or
@@ -454,7 +455,8 @@ public interface IPdfDocument : IDisposable
     /// Reading an object reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/>
     /// is set; or, whatever it is, the save decoded again the object streams the reader let go past
     /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, past which an object reads as null, which the file written
-    /// cannot hold in its place.
+    /// cannot hold in its place; or it writes marks, and what they have it read again is more than
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read.
     /// </exception>
     /// <exception cref="IOException">
     /// The file could not be written, or the file the document reads changed since it was read; or the temporary file of an
@@ -531,7 +533,8 @@ public interface IPdfDocument : IDisposable
     /// Reading an object reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/>
     /// is set; or, whatever it is, the save decoded again the object streams the reader let go past
     /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, past which an object reads as null, which the file written
-    /// cannot hold in its place.
+    /// cannot hold in its place; or it writes marks, and what they have it read again is more than
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read.
     /// </exception>
     /// <exception cref="IOException">
     /// The file could not be written, or the file the document reads changed since it was read; or the temporary file of an

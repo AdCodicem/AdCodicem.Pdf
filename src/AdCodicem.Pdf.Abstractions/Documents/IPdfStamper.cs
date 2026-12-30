@@ -54,7 +54,8 @@ public interface IPdfStamper
     /// <exception cref="PdfImageException">An image the stamp draws is of no format the library takes, or its headers are damaged.</exception>
     /// <exception cref="PdfLimitExceededException">
     /// A page or an image the stamp draws passes a guard, and would be drawn cut; or <see cref="PdfStampOptions.ReplacesMarks"/> is false, and the pages
-    /// name the same streams again and again, more than <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read.
+    /// name the same streams again and again, more than <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read; or the document
+    /// claims PDF/A, and its marks read its output intents again and again, more than that.
     /// </exception>
     /// <exception cref="PdfWriteException">A value a page the stamp draws brings nests deeper than the document's <see cref="PdfReaderLimits.MaxNestingDepth"/>.</exception>
     /// <exception cref="IOException">The file of an image cannot be read.</exception>
@@ -79,7 +80,8 @@ public interface IPdfStamper
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// <see cref="PdfStampOptions.ReplacesMarks"/> is false, and the pages name the same streams again and again, more than
-    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read.
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read; or the document claims PDF/A, and its
+    /// marks read its output intents again and again, more than that.
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
     /// <exception cref="PdfConformanceException">The mark breaks the PDF/A or PDF/UA claim of the document, and <see cref="PdfStampOptions.Conformance"/> refuses it.</exception>
@@ -110,7 +112,8 @@ public interface IPdfStamper
     /// <exception cref="PdfLimitExceededException">
     /// Separators need new objects, and <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> stopped the search for the numbers the
     /// file names, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says; or the pages name the same streams again and again, more than
-    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read for the marks they have.
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read for the marks they have; or the document claims PDF/A, and its
+    /// marks read its output intents again and again, more than that.
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
     /// <exception cref="PdfConformanceException">The stamp breaks the PDF/A or PDF/UA claim of the document, and <see cref="PdfStampOptions.Conformance"/> refuses it.</exception>
@@ -175,6 +178,9 @@ public interface IPdfStamper
     /// The page is no object of its own, which a repair of the document's page tree makes it (<c>IPdfRepairer</c>); or the
     /// document is a revision's view, or is being read or saved.
     /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The document claims PDF/A, and its marks read its output intents again and again, more than <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read.
+    /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
     /// <exception cref="ObjectDisposedException">The document is closed.</exception>
     /// <example>
@@ -227,7 +233,8 @@ public interface IPdfStamper
     /// <exception cref="PdfLimitExceededException">
     /// The labels need a new object, and <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> stopped the search for the numbers the
     /// file names, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says; or <see cref="PdfStampOptions.ReplacesMarks"/> is false, and the pages name
-    /// the same streams again and again, more than <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read.
+    /// the same streams again and again, more than <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be read; or the document
+    /// claims PDF/A, and its marks read its output intents again and again, more than that.
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
     /// <exception cref="PdfConformanceException">The numbers break the PDF/A or PDF/UA claim of the document, and <see cref="PdfStampOptions.Conformance"/> refuses it.</exception>

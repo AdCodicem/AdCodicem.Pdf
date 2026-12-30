@@ -966,17 +966,6 @@ public sealed class StampConformanceTests
         document.Claims.Read().IntentComponents.Should().Be(components);
     }
 
-    [Fact]
-    public void An_output_intent_past_the_most_that_are_read_counts_as_none()
-    {
-        var before = string.Concat(Enumerable.Repeat("null ", 64));
-        using var document = Open(Claiming(A2, 4, intents: $"[{before}<< /S /GTS_PDFA1 /DestOutputProfile 5 0 R >>]"));
-        using var last = Open(Claiming(A2, 4, intents: $"[{before[5..]}<< /S /GTS_PDFA1 /DestOutputProfile 5 0 R >>]"));
-
-        document.Claims.Read().IntentComponents.Should().Be(0);
-        last.Claims.Read().IntentComponents.Should().Be(4);
-    }
-
     private static PdfStamp Mark(string mark) => mark switch
     {
         "plain" => PdfStamp.CreateBuilder().Line("COPY").Build(),
@@ -1083,6 +1072,121 @@ public sealed class StampConformanceTests
     private static string PacketOf(PdfDocument document) => Encoding.UTF8.GetString(((PdfStream)document.Catalog!.Get(PdfName.Metadata)!).Decode().Span);
 
     [Fact]
+    public void A_mark_of_a_document_whose_PDF_A_intent_comes_after_hundreds_of_others_is_judged_by_it()
+    {
+        using var document = Open(Claiming(A2, 3, intents: Intents(300, times: 1).Replace("[", "[null 1 ", StringComparison.Ordinal), others: 300));
+
+        document.Claims.Read().IntentComponents.Should().Be(3);
+        FluentActions.Invoking(() => Refusing.Stamp(document, PdfStamp.Watermark("DRAFT"))).Should().NotThrow();
+    }
+
+    [Theory]
+    [InlineData(200_000, true)]
+    [InlineData(20_000_000, false)]
+    public void Output_intents_that_name_the_same_objects_again_and_again_are_weighed(int bound, bool isRefused)
+    {
+        var options = new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = new PdfReaderLimits { MaxContentCheckLength = bound } };
+        using var document = new PdfReader(options).Open(Claiming(A2, 3, intents: Intents(300, times: 4), others: 300));
+        var stamping = FluentActions.Invoking(() => Refusing.Stamp(document, PdfStamp.Watermark("DRAFT")));
+
+        if (isRefused)
+        {
+            stamping.Should().Throw<PdfLimitExceededException>().WithMessage("*output intents*MaxContentCheckLength*");
+        }
+        else
+        {
+            stamping.Should().NotThrow();
+        }
+
+        document.Reader.CountsReloads.Should().BeFalse();
+    }
+
+    /// <summary>Each one passed over weighs 128, and what 5 readings weigh is the most the bound lets.</summary>
+    [Theory]
+    [InlineData(5 * 300 * 128, 5)]
+    [InlineData((5 * 300 * 128) - 1, 4)]
+    public void Output_intents_passed_over_are_weighed_for_all_the_marks_of_the_document(int bound, int readings)
+    {
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = bound } };
+        using var document = new PdfReader(options).Open(Claiming(A2, 3, intents: Intents(300, times: 1), others: 300));
+
+        for (var i = 0; i < readings; i++)
+        {
+            document.Claims.Read().IntentComponents.Should().Be(3);
+        }
+
+        FluentActions.Invoking(() => Refusing.Draw(document, First, static _ => { })).Should().Throw<PdfLimitExceededException>();
+    }
+
+    /// <summary>The first reading loads each once, which follows the file; the next loads them all again, the cache holding 64.</summary>
+    [Fact]
+    public void Output_intents_the_reader_let_go_are_weighed_when_a_mark_has_them_loaded_again()
+    {
+        var options = new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = new PdfReaderLimits { MaxContentCheckLength = 100_000 } };
+        using var document = new PdfReader(options).Open(Claiming(A2, 3, intents: Intents(300, times: 1), others: 300));
+
+        document.Claims.Read().IntentComponents.Should().Be(3);
+
+        FluentActions.Invoking(document.Claims.Read).Should().Throw<PdfLimitExceededException>();
+    }
+
+    /// <summary>It is as heavy whatever comes first in it, and where it is no array.</summary>
+    [Theory]
+    [InlineData("[<< /S /GTS_PDFA1 /DestOutputProfile 5 0 R >> ", "]", 3)]
+    [InlineData("<< /A [", "] >>", 0)]
+    public void What_holds_the_output_intents_is_weighed_when_a_mark_has_it_loaded_again(string before, string after, int components)
+    {
+        var array = $"{before}{string.Concat(Enumerable.Repeat("0 ", 20_000))}{after}";
+        var options = new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = new PdfReaderLimits { MaxContentCheckLength = 100_000 } };
+        using var document = new PdfReader(options).Open(Claiming(A2, 3, intents: "99 0 R", others: 300, array: array));
+
+        document.Claims.Read().IntentComponents.Should().Be(components);
+        document.Claims.Read().IntentComponents.Should().Be(components, "it is still in the cache");
+
+        for (var number = 100; number < 400; number++)
+        {
+            _ = document.GetObject(new PdfObjectId(number, 0));
+        }
+
+        FluentActions.Invoking(document.Claims.Read).Should().Throw<PdfLimitExceededException>();
+    }
+
+    [Fact]
+    public void What_a_save_can_write_late_is_told_without_the_output_intents()
+    {
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 1 } };
+        using var document = new PdfReader(options).Open(Claiming(A2, 3, intents: Intents(300, times: 1), others: 300));
+
+        document.Claims.Late().Should().Be(new PdfObjectId(4, 0));
+    }
+
+    [Fact]
+    public void An_output_intent_that_comes_first_weighs_nothing_while_the_reader_holds_it()
+    {
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxContentCheckLength = 1 } }).Open(Claiming(A2, 3));
+
+        for (var i = 0; i < 5; i++)
+        {
+            document.Claims.Read().IntentComponents.Should().Be(3);
+        }
+    }
+
+    [Fact]
+    public void A_count_of_what_is_loaded_again_another_reading_started_goes_on()
+    {
+        using var document = Open(Claiming(A2, 3));
+        document.Reader.CountReloads();
+
+        _ = document.Claims.Read();
+
+        document.Reader.CountsReloads.Should().BeTrue();
+    }
+
+    /// <summary>An array of output intents that names <paramref name="count"/> of another standard, each an object, <paramref name="times"/> times over, then PDF/A's.</summary>
+    private static string Intents(int count, int times) =>
+        $"[{string.Join(' ', Enumerable.Repeat(string.Join(' ', Enumerable.Range(100, count).Select(static number => $"{number} 0 R")), times))} << /S /GTS_PDFA1 /DestOutputProfile 5 0 R >>]";
+
+    [Fact]
     public void What_judges_the_marks_of_a_document_that_claims_nothing_finds_nothing_broken()
     {
         using var claiming = Open(Claiming(A2, 3));
@@ -1102,7 +1206,7 @@ public sealed class StampConformanceTests
     }
 
     /// <summary>A document of one page that claims <paramref name="claim"/>, whose output intent has as many components as said, none for 0.</summary>
-    private static byte[] Claiming(string claim, int components, string language = "/Lang (en)", bool parses = true, string? intents = null, string comment = "")
+    private static byte[] Claiming(string claim, int components, string language = "/Lang (en)", bool parses = true, string? intents = null, string comment = "", int others = 0, string array = "null")
     {
         var packet = $"""
             <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
@@ -1112,7 +1216,7 @@ public sealed class StampConformanceTests
             <?xpacket end="w"?>
             """;
         intents ??= components == 0 ? "[]" : "[<< /Type /OutputIntent /S /GTS_PDFA1 /DestOutputProfile 5 0 R >>]";
-        return ImposedDocument.Of([""], $"/Metadata 4 0 R /OutputIntents {intents} {language}", file => file
+        return ImposedDocument.Of([""], $"/Metadata 4 0 R /OutputIntents {intents} {language}", file => Enumerable.Range(100, others).Aggregate(file.WithObject(99, array), static (held, number) => held.WithObject(number, "<< /Type /OutputIntent /S /GTS_PDFX >>"))
             .Stream(4, "/Type /Metadata /Subtype /XML", Encoding.UTF8.GetBytes(parses ? packet : packet.Replace("</rdf:RDF>", "", StringComparison.Ordinal)))
             .Stream(5, $"/N {components}", "profile")
             .Stream(6, "/N 2", "profile")
