@@ -23,7 +23,8 @@ internal sealed class SeededComparer :
     IEqualityComparer<(long, EndObjState)>,
     IEqualityComparer<(PdfLimit, long)>,
     IEqualityComparer<(long, long)>,
-    IEqualityComparer<ObjectKey>
+    IEqualityComparer<ObjectKey>,
+    IEqualityComparer<PdfOperationEntry>
 {
     /// <summary>Gets the comparer.</summary>
     public static SeededComparer Instance { get; } = new();
@@ -83,4 +84,10 @@ internal sealed class SeededComparer :
     /// <inheritdoc/>
     /// <remarks>A key is a SHA-256, which no file chooses: its first word, mixed in apart, spreads it.</remarks>
     public int GetHashCode(ObjectKey obj) => HashCode.Combine((int)obj.A, (int)(obj.A >> 32));
+
+    /// <inheritdoc/>
+    public bool Equals(PdfOperationEntry? x, PdfOperationEntry? y) => x == y;
+
+    /// <inheritdoc/>
+    public int GetHashCode(PdfOperationEntry obj) => HashCode.Combine(obj.Code, obj.Message, obj.PageIndex, obj.ObjectId, obj.Part);
 }

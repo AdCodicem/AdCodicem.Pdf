@@ -73,7 +73,7 @@ entries come with those of the page edits, in the report of the save.
 | Code | Raised when |
 |---|---|
 | `geometry.box-clipped` | A box of the page passed its media box: it was cut to it, or taken away where nothing was left ([`BoxClipped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_BoxClipped)) |
-| `geometry.annotation-not-transformed` | Something on the page keeps coordinates or a size it had: a measure, the views of a 3D annotation, the text of a field a viewer draws again, the bounding box the page's content gives an artifact ([`AnnotationNotTransformed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AnnotationNotTransformed)) |
+| `geometry.annotation-not-transformed` | Something on the page keeps coordinates or a size it had: a measure, the views of a 3D annotation, the text of a field a viewer draws again or of an annotation without an appearance, an annotation another page has too, the bounding box the page's content gives an artifact ([`AnnotationNotTransformed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AnnotationNotTransformed)) |
 | `geometry.annotation-revealed` | An annotation the page's crop box hid shows, now that the page is fitted to a size; past 10,000 in a save, one entry counts the others ([`AnnotationRevealed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AnnotationRevealed)) |
 | `geometry.appearance-copied` | An appearance annotations shared was copied, since they do not turn alike ([`AppearanceCopied`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AppearanceCopied)) |
 

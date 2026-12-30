@@ -8,6 +8,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="Bounds">Where its visible area lies.</param>
 internal readonly record struct PagePlacement(ContentMatrix Matrix, PdfRectangle Bounds)
 {
+    private static readonly PdfName BorderKey = PdfName.Get("Border");
+    private static readonly PdfName BorderStyle = PdfName.Get("BS");
+    private static readonly PdfName D = PdfName.Get("D");
     private static readonly PdfName Fit = PdfName.Get("Fit");
     private static readonly PdfName FitB = PdfName.Get("FitB");
     private static readonly PdfName FitBH = PdfName.Get("FitBH");
@@ -17,11 +20,19 @@ internal readonly record struct PagePlacement(ContentMatrix Matrix, PdfRectangle
     private static readonly PdfName FitV = PdfName.Get("FitV");
     private static readonly PdfName QuadPoints = PdfName.Get("QuadPoints");
     private static readonly PdfName Rect = PdfName.Get("Rect");
+    private static readonly PdfName S = PdfName.Get("S");
+    private static readonly PdfName W = PdfName.Get("W");
     private static readonly PdfName Xyz = PdfName.Get("XYZ");
 
     /// <summary>The most numbers a link's <c>/QuadPoints</c> may hold and be carried: eight for each line it covers, of ten thousand.</summary>
     /// <remarks>A valid link may hold more: it is carried without its areas, and <see cref="SheetWriter"/> reports it.</remarks>
     public const int MaxQuadPoints = 80_000;
+
+    /// <summary>How much longer a length of the page is where it lies.</summary>
+    private double Scale => Math.Sqrt(Math.Abs((Matrix.A * Matrix.D) - (Matrix.B * Matrix.C)));
+
+    /// <summary>Gets whether the page changes size where it lies, and the borders of its links with it.</summary>
+    public bool ScalesBorders => Math.Abs(Scale - 1) > 1e-9;
 
     /// <summary>Whether the page is turned a quarter: across it is up and down where it lies.</summary>
     private bool IsTurned => Math.Abs(Matrix.A) < Math.Abs(Matrix.B);
@@ -135,6 +146,71 @@ internal readonly record struct PagePlacement(ContentMatrix Matrix, PdfRectangle
 
         quadPoints = placed.Count > 0 ? placed : null;
         return true;
+    }
+
+    /// <summary>
+    /// Gives the entries that say how wide the border of link <paramref name="link"/> is, and how it is dashed, as they are where its page
+    /// lies: those it has, and that can be read. None where the page keeps its size.
+    /// </summary>
+    /// <remarks>
+    /// A border left to its default stays so: 1 point by ISO 32000-1, none in Acrobat and pdf.js, where one written would show.
+    /// </remarks>
+    public IEnumerable<KeyValuePair<PdfName, PdfObject>> Borders(PdfDictionary link)
+    {
+        if (!ScalesBorders)
+        {
+            yield break;
+        }
+
+        if (link.Get(BorderKey) is PdfArray border && Scaled(border, dashesAt: 3) is { } lengths)
+        {
+            yield return new(BorderKey, lengths);
+        }
+
+        if (link.Get(BorderStyle) is PdfDictionary style)
+        {
+            // What a style says, and nothing else: another entry may name an object of the source.
+            var written = new PdfDictionary(3);
+            written.Set(W, ContentMatrix.Number((style.Get(W).AsNumber() ?? 1) * Scale, 4));
+
+            if (style.Get(S) is PdfName kind)
+            {
+                written.Set(S, kind);
+            }
+
+            if (style.Get(D) is PdfArray dashes && Scaled(dashes, dashesAt: int.MaxValue) is { } pattern)
+            {
+                written.Set(D, pattern);
+            }
+
+            yield return new(BorderStyle, written);
+        }
+    }
+
+    /// <summary>
+    /// Gives lengths where the page lies, the one at <paramref name="dashesAt"/> being a list of them; null where one of them cannot be read.
+    /// </summary>
+    private PdfArray? Scaled(PdfArray lengths, int dashesAt)
+    {
+        var scaled = new PdfArray(lengths.Count);
+
+        for (var at = 0; at < lengths.Count; at++)
+        {
+            if (Number(lengths, at) is { } length)
+            {
+                scaled.Add(ContentMatrix.Number(length * Scale, 4));
+            }
+            else if (at == dashesAt && lengths[at].AsArray() is { } dashes && Scaled(dashes, int.MaxValue) is { } pattern)
+            {
+                scaled.Add(pattern);
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        return scaled;
     }
 
     /// <summary>Whether nothing of an area is in the visible one.</summary>

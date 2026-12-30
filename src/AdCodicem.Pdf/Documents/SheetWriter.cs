@@ -26,12 +26,18 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
     /// <summary>What a coordinate of an array another link named too weighs: it is held and written for each, until the sheet is.</summary>
     private const int CoordinateCost = 512;
 
+    /// <summary>How many numbers of a border that links share are not weighed: no more than the link holds itself. Those of real files are three, and a dash or two.</summary>
+    private const int Few = 16;
+
     /// <summary>How wide the line around a page is, in points.</summary>
     private const string BorderWidth = "0.5";
 
+    private static readonly PdfName Border = PdfName.Get("Border");
+    private static readonly PdfName BorderStyle = PdfName.Get("BS");
     private static readonly PdfName CalGray = PdfName.Get("CalGray");
     private static readonly PdfName ColorSpace = PdfName.Get("ColorSpace");
     private static readonly PdfName CS = PdfName.Get("CS");
+    private static readonly PdfName D = PdfName.Get("D");
     private static readonly PdfName Gray = PdfName.Get("Gray");
     private static readonly PdfName Group = PdfName.Get("Group");
     private static readonly PdfName Link = PdfName.Get("Link");
@@ -47,6 +53,9 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
 
     /// <summary>The links of the page being carried whose areas are too many, and left out.</summary>
     private int _widened;
+
+    /// <summary>Gives the object the reference to a border ends at.</summary>
+    private readonly ChainEnds _ends = new();
 
     private readonly StringBuilder _content = new();
     private PdfDictionary _drawn = new();
@@ -233,6 +242,11 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
             _widened++;
         }
 
+        if (placement.ScalesBorders)
+        {
+            WeighBorders(annotation);
+        }
+
         if (id is not { } source)
         {
             var link = annotation.Clone();
@@ -242,6 +256,11 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
             if (quadPoints is not null)
             {
                 link.Set(QuadPoints, quadPoints);
+            }
+
+            foreach (var (key, border) in placement.Borders(annotation))
+            {
+                link.Set(key, border);
             }
 
             _links.Add(copier.WriteOnce(link));
@@ -259,6 +278,12 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
             copier.Replace(source, QuadPoints, quadPoints);
         }
 
+        foreach (var (key, border) in placement.Borders(annotation))
+        {
+            // A dictionary, or a list that holds one of dashes, is no value an entry is replaced by: it is an object of its own.
+            copier.Replace(source, key, border is PdfArray lengths && lengths.All(length => length is not PdfArray) ? border : copier.WriteOnce(border));
+        }
+
         // False for one a node of the page tree is too: it is written as nothing.
         if (!copier.TryMap(source, out var target))
         {
@@ -268,6 +293,24 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
         _carried.Add(source, page);
         _links.Add(PdfObjectCopier.Own(target));
         return true;
+    }
+
+    /// <summary>Counts the long lists that say the border of a link, where another link may name them too: each has its own on the sheet.</summary>
+    private void WeighBorders(PdfDictionary link)
+    {
+        var (border, style) = (link.GetRaw(Border), link.GetRaw(BorderStyle));
+        Weigh(border);
+        Weigh(border.AsArray() is { Count: > 3 } lengths ? lengths[3] : null, border as PdfReference);
+        Weigh(style.AsDictionary().GetRaw(D), style as PdfReference);
+
+        void Weigh(PdfObject? list, PdfReference? holder = null)
+        {
+            // One no reference leads to is written in the link itself, and read once with it.
+            if (list.AsArray() is { Count: > Few } numbers && (list as PdfReference ?? holder) is { } shared)
+            {
+                _ = _forms.Read(_ends.Of(shared), (long)CoordinateCost * numbers.Count);
+            }
+        }
     }
 
     private void Write(PdfArray numbers)
