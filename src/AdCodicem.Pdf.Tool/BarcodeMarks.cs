@@ -1,0 +1,74 @@
+using AdCodicem.Pdf.Barcodes;
+using AdCodicem.Pdf.Documents;
+
+namespace AdCodicem.Pdf.Cli;
+
+/// <summary>The codes <c>stamp</c> and <c>bates</c> put on pages, each read from a <see cref="BarcodeSpecification"/>.</summary>
+internal static class BarcodeMarks
+{
+    /// <summary>Writes a text as the content of a specification, what has a meaning there escaped.</summary>
+    public static string Escaped(string text) =>
+        text.Replace("%", "%25", StringComparison.Ordinal).Replace("&", "%26", StringComparison.Ordinal).Replace("?", "%3F", StringComparison.Ordinal);
+
+    /// <summary>Gives what a stamp draws of a specification.</summary>
+    public static PdfStampElement ElementOf(BarcodeSpecification specification)
+    {
+        var builder = PdfStamp.CreateBuilder();
+        return (specification.Code switch
+        {
+            LinearBarcode linear => builder.Barcode(linear, specification.Width, specification.Height, StyleOf(specification)),
+            MatrixBarcode matrix => builder.Barcode(matrix, specification.Width),
+        }).Build().Elements[0];
+    }
+
+    /// <summary>Gives a numbering whose pages have their number in a code too.</summary>
+    /// <param name="numbering">The numbering.</param>
+    /// <param name="given">The specification the option gives, which has no content.</param>
+    /// <param name="option">The option.</param>
+    /// <param name="first">The first page's number, whose code sets the size of all.</param>
+    /// <exception cref="ToolUsageException"><paramref name="given"/> is no specification without its content, or cannot say a number.</exception>
+    public static PdfBatesNumbering Numbered(PdfBatesNumbering numbering, string given, ToolOption option, PdfBatesNumber first)
+    {
+        var question = given.IndexOf('?', StringComparison.Ordinal);
+
+        if (question >= 0 && Array.Exists(given[(question + 1)..].Split('&'), static part => part.StartsWith("data=", StringComparison.Ordinal)))
+        {
+            throw Refused("the code says each page's number: leave its data out.");
+        }
+
+        if ((question < 0 ? given : given[..question]) is "ean13" or "ean8" or "upca" or "upce")
+        {
+            throw Refused("an EAN or a UPC is the number of an article: a page's goes in a code128, a qr, a datamatrix or a pdf417.");
+        }
+
+        var lead = $"{given}{(question < 0 ? "?" : question == given.Length - 1 ? "" : "&")}data=";
+
+        // A range of none: the highest number has none after it, which numbering the pages is left to say.
+        var text = new PdfBatesRange(first, 0, numbering.Prefix, numbering.Digits, numbering.Suffix).TextOf(first);
+
+        return BarcodeSpecification.Check(lead + Escaped(text)) switch
+        {
+            BarcodeSpecification sample => (sample.Code switch
+            {
+                LinearBarcode => numbering.ToBuilder().Barcode(page => (LinearBarcode)Of(page), sample.Width, sample.Height, StyleOf(sample)),
+                MatrixBarcode => numbering.ToBuilder().Barcode(page => (MatrixBarcode)Of(page), sample.Width, sample.Height),
+            }).Build(),
+            BarcodeSpecificationFault fault => throw Refused(fault.Position < lead.Length
+                ? FormattableString.Invariant($"at position {fault.Position}, {fault.Message}")
+                : $"it cannot say '{text.Printable()}'. {fault.Message}"),
+            null => throw new InvalidOperationException("A check gives the specification or the fault."),
+        };
+
+        Barcode Of(PdfBatesPage page) => BarcodeSpecification.Check(lead + Escaped(page.Bates)) switch
+        {
+            BarcodeSpecification specification => specification.Code,
+            BarcodeSpecificationFault fault => throw Refused($"it cannot say '{page.Bates.Printable()}'. {fault.Message}"),
+            null => throw new InvalidOperationException("A check gives the specification or the fault."),
+        };
+
+        ToolUsageException Refused(string why) => new($"Invalid value '{given.Printable()}' of {option.Name}: {why}");
+    }
+
+    private static LinearBarcodeStyle StyleOf(BarcodeSpecification specification) =>
+        specification.ShowsText ? LinearBarcodeStyle.Default : LinearBarcodeStyle.CreateBuilder().HideText().Build();
+}

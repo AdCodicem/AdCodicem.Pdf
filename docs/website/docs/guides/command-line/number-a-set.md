@@ -20,6 +20,7 @@ adpdf bates more/*.pdf -o numbered-more --prefix ABC --digits 6 --start 4712 --m
 
 - `--labels` makes the numbers the pages' labels, so that a reader shows them and goes to `ABC000123` when asked.
 - `--position top-right` puts them elsewhere than at the bottom right.
+- `--barcode code128` puts each number in a code over its text, for a scanner to sort the pages by.
 - **A signed file** among them: `--incremental` leaves its signed revision as it is.
 
 If one file cannot be read or numbered, none is written: correct it, or leave it out, and run again. [The

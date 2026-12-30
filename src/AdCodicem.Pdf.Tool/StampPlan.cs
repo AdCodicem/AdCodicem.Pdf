@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using AdCodicem.Pdf.Barcodes;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
@@ -25,7 +26,7 @@ internal static class StampPlan
 
     private static readonly (string Name, PdfExhibitExtent Value)[] Extents = [("firstPage", PdfExhibitExtent.FirstPage), ("everyPage", PdfExhibitExtent.EveryPage)];
 
-    private static readonly (string Name, ElementReading Value)[] ElementKinds = [("text", Line), ("rule", Rule), ("image", Image), ("page", Page)];
+    private static readonly (string Name, ElementReading Value)[] ElementKinds = [("text", Line), ("rule", Rule), ("image", Image), ("page", Page), ("barcode", Barcode)];
 
     private static readonly (string Name, PdfMarkPlace Value)[] Places = Array.ConvertAll(MarkPlaces.All, static place => (place.Name, place.Value));
 
@@ -329,6 +330,24 @@ internal static class StampPlan
         }
 
         return sources.Image(file ?? throw reader.Invalid(where, "names no file: give its file."), size);
+    }
+
+    private static PdfStampElement Barcode(PlanReader reader, JsonElement element, string where, string? folder, StampSources sources, PdfTextStyle style)
+    {
+        BarcodeSpecification? barcode = null;
+
+        foreach (var member in element.EnumerateObject())
+        {
+            var name = $"{where}.{member.Name}";
+            barcode = member.Name switch
+            {
+                "kind" => barcode,
+                "barcode" => reader.Made(name, reader.String(member.Value, name), BarcodeSpecification.Parse),
+                _ => throw reader.Unknown(member.Name, where),
+            };
+        }
+
+        return BarcodeMarks.ElementOf(barcode ?? throw reader.Invalid(where, "names no barcode: give its barcode."));
     }
 
     private static PdfStampPage Page(PlanReader reader, JsonElement element, string where, string? folder, StampSources sources, PdfTextStyle style)

@@ -79,6 +79,7 @@ public class ToolApplicationTests
     [InlineData("collate", "Usage: adpdf collate -o OUT IN[:PAGES]... [options]\n")]
     [InlineData("stamp", "Usage: adpdf stamp IN -o OUT [options]\n")]
     [InlineData("bates", "Usage: adpdf bates IN... -o DIR --prefix TEXT --digits N [options]\n")]
+    [InlineData("barcode", "Usage: adpdf barcode SYMBOLOGY --data TEXT -o OUT [options]\n")]
     [InlineData("normalize", "Usage: adpdf normalize IN -o OUT [options]\n")]
     [InlineData("impose", "Usage: adpdf impose IN -o OUT --grid GRID|--booklet [options]\n")]
     [InlineData("images", "Usage: adpdf images -o OUT IMAGE... [options]\n")]

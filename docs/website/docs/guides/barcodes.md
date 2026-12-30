@@ -204,3 +204,5 @@ received.Save("contract-stamped.pdf");
 
 Keep the stamp opaque and over the page: `Faded` lets the page through the white, and `Under` puts the code behind it. A form field or an annotation lies over every stamp, whatever its white. The white covers what was there: choose a
 place your documents leave free, or `WithoutBackground()` where the page is white. The code is written once, however many pages show it. A page can have a code of its own, its Bates number's for one: [Draw something different on each page](barcodes-per-page.md#give-each-page-its-code).
+
+[`adpdf barcode`](command-line/draw-a-barcode.md) draws one from the command line, and `adpdf stamp --barcode` puts one on pages.

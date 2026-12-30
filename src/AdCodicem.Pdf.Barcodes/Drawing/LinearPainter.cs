@@ -63,6 +63,12 @@ internal static class LinearPainter
         canvas.Content.Fill().Restore();
     }
 
+    /// <summary>Gives the height, its text included, of a code whose bars have a height, or more where its text is written smaller to be no wider than they are.</summary>
+    /// <param name="bars">The height of the bars, in points.</param>
+    /// <param name="module">The width of a module, in points.</param>
+    public static double HeightOver(double bars, double module) =>
+        double.Min(bars + (module * TextModules * TextRoom), bars / (1 - (TextShare * TextRoom)));
+
     /// <summary>Adds the bars to the path.</summary>
     /// <param name="content">Where they are added.</param>
     /// <param name="code">The code.</param>

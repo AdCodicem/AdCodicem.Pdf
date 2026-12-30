@@ -128,6 +128,8 @@ A UPC-E stands for a UPC-A of number system 0 or 1 whose zeros it leaves out:
 
 ## Where a code is drawn
 
+[A barcode specification](barcode-specification.md) names a code and its size in a line of text.
+
 | On | With | The code |
 |---|---|---|
 | A canvas: a page, a form, a drawing | [`DrawBarcode`](api/AdCodicem.Pdf.Barcodes.BarcodeCanvasExtensions.md) | One |

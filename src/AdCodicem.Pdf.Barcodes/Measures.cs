@@ -10,7 +10,7 @@ internal static class Measures
     public const double Smallest = 0.001;
 
     /// <summary>The module of a retail code at its nominal size, 0.33 mm, in points.</summary>
-    private const double RetailNominal = 0.33 / 25.4 * 72;
+    public const double RetailNominal = 0.33 / 25.4 * 72;
 
     /// <summary>What a width may miss its bounds by, as a part of the nominal size: what rounding it to a hundredth of a point does.</summary>
     private const double RetailTolerance = 0.005;

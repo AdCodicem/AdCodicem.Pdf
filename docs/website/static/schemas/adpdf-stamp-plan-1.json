@@ -564,6 +564,25 @@
               "$ref": "#/$defs/size"
             }
           }
+        },
+        {
+          "description": "A barcode (BarcodeSpecification), the same on every page.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "barcode"
+          ],
+          "properties": {
+            "kind": {
+              "const": "barcode"
+            },
+            "barcode": {
+              "description": "The code and its size, as in qr?data=ABC-1&width=80 (https://adcodicem.github.io/AdCodicem.Pdf/docs/reference/barcode-specification).",
+              "type": "string",
+              "minLength": 1
+            }
+          }
         }
       ]
     },

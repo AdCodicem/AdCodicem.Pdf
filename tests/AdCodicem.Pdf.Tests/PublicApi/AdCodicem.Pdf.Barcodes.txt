@@ -40,6 +40,7 @@ namespace AdCodicem.Pdf.Barcodes
     }
     public static class BarcodeCanvasExtensions
     {
+        public static void DrawBarcode(this AdCodicem.Pdf.Documents.IPdfCanvas canvas, AdCodicem.Pdf.Barcodes.BarcodeSpecification specification, double x, double y) { }
         [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public static void DrawBarcode(this AdCodicem.Pdf.Documents.IPdfCanvas canvas, AdCodicem.Pdf.Barcodes.MatrixBarcode code, double x, double y, double width, AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle? style = null) { }
         public static void DrawBarcode(this AdCodicem.Pdf.Documents.IPdfCanvas canvas, AdCodicem.Pdf.Barcodes.MatrixBarcode code, double x, double y, double width, System.Action<AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder> style) { }
@@ -79,6 +80,29 @@ namespace AdCodicem.Pdf.Barcodes
     {
         public BarcodeShownText(AdCodicem.Pdf.Content.PdfTextFont font) { }
         public AdCodicem.Pdf.Content.PdfTextFont Font { get; }
+    }
+    public sealed record BarcodeSpecification : System.IEquatable<AdCodicem.Pdf.Barcodes.BarcodeSpecification>
+    {
+        public AdCodicem.Pdf.Barcodes.Barcode Code { get; }
+        public double Height { get; }
+        public bool ShowsText { get; }
+        public double Width { get; }
+        public static AdCodicem.Pdf.Barcodes.BarcodeSpecificationCheck Check(string text) { }
+        public static AdCodicem.Pdf.Barcodes.BarcodeSpecification Parse(string text) { }
+    }
+    [System.Runtime.CompilerServices.Union]
+    public struct BarcodeSpecificationCheck : System.Runtime.CompilerServices.IUnion
+    {
+        public object? Value { get; }
+    }
+    public sealed class BarcodeSpecificationException : System.FormatException
+    {
+        public AdCodicem.Pdf.Barcodes.BarcodeSpecificationFault Fault { get; }
+    }
+    public sealed record BarcodeSpecificationFault : System.IEquatable<AdCodicem.Pdf.Barcodes.BarcodeSpecificationFault>
+    {
+        public string Message { get; }
+        public int Position { get; }
     }
     public static class BarcodeStampExtensions
     {
@@ -1087,6 +1111,20 @@ namespace AdCodicem.Pdf.Barcodes
 // AdCodicem.Pdf.Barcodes.BarcodeShownText.ToString() : System.String
 // AdCodicem.Pdf.Barcodes.BarcodeShownText.op_Equality(AdCodicem.Pdf.Barcodes.BarcodeShownText left, AdCodicem.Pdf.Barcodes.BarcodeShownText right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.BarcodeShownText.op_Inequality(AdCodicem.Pdf.Barcodes.BarcodeShownText left, AdCodicem.Pdf.Barcodes.BarcodeShownText right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.BarcodeSpecification.Equals(AdCodicem.Pdf.Barcodes.BarcodeSpecification other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.BarcodeSpecification.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.BarcodeSpecification.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.BarcodeSpecification.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.BarcodeSpecification.op_Equality(AdCodicem.Pdf.Barcodes.BarcodeSpecification left, AdCodicem.Pdf.Barcodes.BarcodeSpecification right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.BarcodeSpecification.op_Inequality(AdCodicem.Pdf.Barcodes.BarcodeSpecification left, AdCodicem.Pdf.Barcodes.BarcodeSpecification right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.BarcodeSpecificationCheck(AdCodicem.Pdf.Barcodes.BarcodeSpecification value)
+// AdCodicem.Pdf.Barcodes.BarcodeSpecificationCheck(AdCodicem.Pdf.Barcodes.BarcodeSpecificationFault value)
+// AdCodicem.Pdf.Barcodes.BarcodeSpecificationFault.Equals(AdCodicem.Pdf.Barcodes.BarcodeSpecificationFault other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.BarcodeSpecificationFault.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.BarcodeSpecificationFault.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.BarcodeSpecificationFault.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.BarcodeSpecificationFault.op_Equality(AdCodicem.Pdf.Barcodes.BarcodeSpecificationFault left, AdCodicem.Pdf.Barcodes.BarcodeSpecificationFault right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.BarcodeSpecificationFault.op_Inequality(AdCodicem.Pdf.Barcodes.BarcodeSpecificationFault left, AdCodicem.Pdf.Barcodes.BarcodeSpecificationFault right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.BarcodeText.Equals(AdCodicem.Pdf.Barcodes.BarcodeText other) : System.Boolean
 // AdCodicem.Pdf.Barcodes.BarcodeText.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Barcodes.BarcodeText.GetHashCode() : System.Int32

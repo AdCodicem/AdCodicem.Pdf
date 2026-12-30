@@ -30,8 +30,9 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `repair` | `adpdf repair IN -o OUT [--mode MODE] [--allow-invalidating-signatures] [--no-content] [--no-limits] [--json]` | Repairs the file as [`PdfRepairer`](../../guides/repairing-a-document.md) does and writes it to `OUT`, which may be `IN`. |
 | `pages` | `adpdf pages IN -o OUT ACTION PAGES [options] [--no-limits] [--json]` | Edits the pages as [`PdfDocument.Pages`](../../guides/edit-pages.md) does and writes the result to `OUT`, which may be `IN`. `ACTION` is one of the actions below. |
 | `merge` | `adpdf merge -o OUT [--plan PLAN] IN[:PAGES]... [--links POLICY] [--keep-unused-resources] [--allow-invalidating-signatures] [--no-limits] [--json]` | Makes one document of the parts, in the order given, as [`IPdfAssembler`](../../guides/assemble-documents.md) does: each part a file, whole or the pages `PAGES` names, and writes it to `OUT`, which may be one of the parts. A plan gives the parts and the assembly's options, or the options alone. |
-| `stamp` | `adpdf stamp IN -o OUT --text TEXT\|--image FILE\|--pdf FILE[:PAGE]\|--plan PLAN [options] [--no-limits] [--json]`<br />`adpdf stamp IN -o OUT --piece N --firm FIRM [options] [--no-limits] [--json]`<br />`adpdf stamp IN -o OUT --header SLOT=TEXT... --footer SLOT=TEXT... [options] [--no-limits] [--json]` | Puts a mark on the pages, or every mark of a plan in one save, as [`IPdfStamper`](../../guides/stamps-and-watermarks.md) does, and writes the result to `OUT`, which may be `IN`. `adpdf stamp IN -o OUT --remove ID` takes a mark out. |
+| `stamp` | `adpdf stamp IN -o OUT --text TEXT\|--image FILE\|--pdf FILE[:PAGE]\|--barcode SPEC\|--plan PLAN [options] [--no-limits] [--json]`<br />`adpdf stamp IN -o OUT --piece N --firm FIRM [options] [--no-limits] [--json]`<br />`adpdf stamp IN -o OUT --header SLOT=TEXT... --footer SLOT=TEXT... [options] [--no-limits] [--json]` | Puts a mark on the pages, or every mark of a plan in one save, as [`IPdfStamper`](../../guides/stamps-and-watermarks.md) does, and writes the result to `OUT`, which may be `IN`. `adpdf stamp IN -o OUT --remove ID` takes a mark out. |
 | `bates` | `adpdf bates IN... -o DIR --prefix TEXT --digits N [options] [--no-limits] [--json]` | Gives every page of a set of documents a number of its own, on from one document to the next in the order given, as [`IPdfStamper.Number`](../../guides/exhibits-and-bates-numbers.md) does, and writes each under its own name in the folder `DIR`: all of them, or none. |
+| `barcode` | `adpdf barcode SYMBOLOGY --data TEXT -o OUT [options] [--json]` | Draws a code on a page of its size, its quiet zone included, for another program to place. `SYMBOLOGY` is one of those of a [barcode specification](../barcode-specification.md). |
 | `normalize` | `adpdf normalize IN -o OUT [options] [--no-limits] [--json]` | Gives pages their boxes, crops them, writes them in points, upright and from the origin, and fits them to a size, as [the geometry of `PdfDocument.Pages`](../../guides/crop-and-fit-pages.md) does, and writes the result to `OUT`, which may be `IN`. |
 | `impose` | `adpdf impose IN -o OUT --grid CxR\|--booklet [options] [--no-limits] [--json]` | Puts several pages on each sheet of a new document, as [`IPdfImposer`](../../guides/page-geometry.md) does, and writes it to `OUT`, which may be `IN`. |
 | `attachments` | `adpdf attachments FILE list\|extract\|add\|remove [ARGS] [options] [--no-limits] [--json]` | Lists the files the document carries at every level, writes them out, attaches files or removes them, as [`PdfDocument.Attachments`](../../guides/attachments.md) does. `add` and `remove` write the result to `-o OUT`, which may be `FILE`. |
@@ -50,7 +51,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | every verb | `--json` | Writes the result as the JSON document described below, instead of text. |
 | every verb | `-h`, `--help` | Shows the verb's options. |
 | the verbs that write one file | `--overwrite` | Replaces `OUT` where it is a file that exists, as [the output](#the-output) says. |
-| every verb | `--no-limits` | Reads the files under [`PdfReaderLimits.Unbounded`](../api/AdCodicem.Pdf.Documents.PdfReaderLimits.md#AdCodicem_Pdf_Documents_PdfReaderLimits_Unbounded): without the reader's guards, for a file you trust that reaches one. Without it, a guard reached is reported among the diagnostics and the run goes on with what the guard kept, unless the library cannot go on — a write that would lose what the guard cut —, which ends the run with exit code 3. A guard's message, among the diagnostics or in the error, names this option rather than a property of the library's options. |
+| every verb but `barcode` | `--no-limits` | Reads the files under [`PdfReaderLimits.Unbounded`](../api/AdCodicem.Pdf.Documents.PdfReaderLimits.md#AdCodicem_Pdf_Documents_PdfReaderLimits_Unbounded): without the reader's guards, for a file you trust that reaches one. Without it, a guard reached is reported among the diagnostics and the run goes on with what the guard kept, unless the library cannot go on — a write that would lose what the guard cut —, which ends the run with exit code 3. A guard's message, among the diagnostics or in the error, names this option rather than a property of the library's options. |
 | `validate` | `--profile NAME` | The profile to validate against. This version has `structural`, the default; the name is read without regard to case. |
 | `validate` | `--no-content` | Leaves out the content rules, which decode the streams: the validation reads objects and nothing more ([`IncludeContentRules`](../validation.md)). |
 | `repair` | `-o`, `--output OUT` | The file to write. Required; it may be `IN`. [The output](#the-output) says the rest. |
@@ -73,6 +74,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `stamp` | `--text TEXT` | Stamps a line of text, of 12 points. `{page}`, `{pages}`, `{label}` and `{title}` are the page's number, their count, the page's label and the document's title; a brace of the text is written twice. |
 | `stamp` | `--image FILE` | Stamps an image, JPEG, JPEG 2000, TIFF or PNG, at its true size. |
 | `stamp` | `--pdf FILE[:PAGE]` | Stamps a page of another document, its first by default, at its true size: a letterhead, with `--under`. |
+| `stamp` | `--barcode SPEC` | Stamps a code, the same on every page, on white: a [barcode specification](../barcode-specification.md), as `"qr?data=ABC-1&width=80"`, quoted for the shell. Braces of its `data` are braces: no field is read there. |
 | `stamp` | `--header SLOT=TEXT`, `--footer SLOT=TEXT` | Writes a header, a footer or both, one mark; given once for each slot, `left`, `center` or `right`. `TEXT` is as for `--text`. |
 | `stamp` | `--piece N`, `--firm FIRM` | Stamps the document, or the pages `--pages` names, as the piece `N` of a case file, as in `2.1` or `12 bis`: the firm, "Pièce n° 2.1" and "p. 1/12" in a frame on its first page, "p. 2/12" on the next. The two go together. A plan has the date, a wording of your own, the pieces of a volume and the pages that separate them. |
 | `stamp` | `--plan PLAN` | Puts every mark a JSON file describes, as [the plan](#stamp-plan) below says: several marks, and their style, their frame, their sizes and their distances. |
@@ -92,9 +94,14 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `bates` | `--digits N` | How many digits a number has, zeros before it, from 1 to 19. Required. A number that needs more has more, which is reported as `stamp.bates-widened`. |
 | `bates` | `--start N` | The first page's number; 1 by default. |
 | `bates` | `--position PLACE` | Where the numbers stand, one of the places of `stamp`; `bottom-right` by default. |
+| `bates` | `--barcode SPEC` | Also puts each page's number in a code, over its text: a [barcode specification](../barcode-specification.md) without `data`, `code128`, `qr`, `datamatrix` or `pdf417`, as `code128` or `"code128?height=20&text=hide"`. An EAN and a UPC, the number of an article, are refused. The size left out is the first page's. |
 | `bates` | `--map MAP` | Also writes which numbers each file was given, as [`bates-map-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/bates-map-1.json) describes. |
 | `bates` | `--labels` | Makes the numbers the pages' labels too, in place of those the document has. |
 | `bates` | `--remove-broken-claims`, `--refuse-replacement`, `--incremental`, `--allow-invalidating-signatures` | As for `stamp`, for each document. |
+| `barcode` | `-o`, `--output OUT` | The file to write. Required. [The output](#the-output) says the rest. |
+| `barcode` | `--data TEXT` | What the code says, as it is: nothing in it is escaped. Required. |
+| `barcode` | `--width N`, `--height N`, `--correct LEVEL` | `width`, `height` and `correct` of a [barcode specification](../barcode-specification.md), with its defaults. The page's sides are from 3 to 14,400 points. |
+| `barcode` | `--gs1`, `--hide-text` | Its `gs1=yes` and `text=hide`. |
 | `normalize` | `-o`, `--output OUT` | The file to write. Required; it may be `IN`. [The output](#the-output) says the rest. |
 | `normalize` | `--boxes BOXES` | Gives boxes, or removes them, separated by semicolons: `BOX=X0,Y0,X1,Y1`, two corners in the page's own units, or `BOX=remove`, `BOX` being `media`, `crop`, `bleed`, `trim` or `art`, as in `"trim=20,20,575,822;art=remove"`. The media box is given, never removed. |
 | `normalize` | `--crop AREA` | Cuts margins off each page as its reader sees it: `N` on each side, or `LEFT,TOP,RIGHT,BOTTOM`, in points; or keeps `box=X0,Y0,X1,Y1`, two corners in the page's own units. |
@@ -245,7 +252,8 @@ exit code 3.
 put in that order, a later one over an earlier one, and written by one save. Each names its `kind`:
 
 - `stamp`, a [`PdfStamp`](../api/AdCodicem.Pdf.Documents.PdfStamp.md): its `elements`, one under the other, with its `place`, its
-  `angle` and its `frame`. An element is of the kind `text`, `rule`, `image` or `page`, and the last two have a `size`: `trueSize`,
+  `angle` and its `frame`. An element is of the kind `text`, `rule`, `image`, `page` or `barcode`. The last has a `barcode`, a
+  [barcode specification](../barcode-specification.md); an image and a page have a `size`: `trueSize`,
   `fitPage`, or a `width` or a `height` in points;
 - `headerFooter`, a [`PdfHeaderFooter`](../api/AdCodicem.Pdf.Documents.PdfHeaderFooter.md): the texts `left`, `center` and `right` of its
   `header` and its `footer`, with its margins and `skipFirstPage`;
@@ -391,7 +399,7 @@ A font that is not embedded does not change the exit code; `validate` reports it
 
 ## The output
 
-For `repair`, `pages`, `stamp`, the `--map` of `bates`, `normalize`, `impose`, `merge`, `collate`, `images`, `qrbill`, `outline`, `unpack` and the `add` and `remove` of `attachments`:
+For `repair`, `pages`, `stamp`, the `--map` of `bates`, `normalize`, `impose`, `merge`, `collate`, `images`, `barcode`, `qrbill`, `outline`, `unpack` and the `add` and `remove` of `attachments`:
 
 - **A file** is written beside its final place and moved into it once whole, so that a failure leaves what was there as it
   was. Where `OUT` is a link, the file takes the place of the link, and what the link leads to stays as it is.
@@ -444,6 +452,7 @@ meaning: a reader ignores what it does not know. Each document ends with a line 
 | `unpack` | [`adpdf-unpack-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-unpack-1.json): what each member becomes — `pages`, `portfolio`, whose own members it nests, or `attached`, with the reason —, the pages, then the file's size and the report, as `merge` writes them, but with `--dry-run` |
 | `stamp` | [`adpdf-stamp-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-stamp-1.json): each mark, by its kind and its identifier, how many pages it was put on, and where each piece of an exhibit now is, or, with `--remove`, the mark taken out, the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md), whose `stamp.*` codes [Page content and geometry report codes](../stamp-report-codes.md) describes |
 | `bates` | [`adpdf-bates-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-bates-1.json): each document's file, its first and last numbers, its save's numbers and its report, then the number that follows |
+| `barcode` | [`adpdf-barcode-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-barcode-1.json): the symbology, the code's width and height in points, then the file's size and the report, as `merge` writes them |
 | `normalize` | [`adpdf-normalize-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-normalize-1.json): the changes, in the order they were made, how many pages were named, the save's numbers and its report |
 | `impose` | [`adpdf-impose-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-impose-1.json): each sheet, its size and the pages on it, then the file's size and the report, as `merge` writes them |
 | `attachments` | [`adpdf-attachments-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-attachments-1.json): the files listed, written out or edited, and for an edit the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |

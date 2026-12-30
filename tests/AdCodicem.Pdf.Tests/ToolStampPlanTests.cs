@@ -21,6 +21,7 @@ public class ToolStampPlanTests
         """{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "rule" }] }] }""",
         """{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "text", "text": "{foo}" }] }] }""",
         """{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "text", "text": "{piece}" }] }] }""",
+        """{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "barcode", "barcode": "qr" }] }] }""",
         """{ "marks": [{ "kind": "headerFooter", "header": { "left": "{piece}" } }] }""",
         """{ "marks": [{ "kind": "headerFooter", "header": { "left": "a" }, "id": " " }] }""",
         """{ "marks": [{ "kind": "headerFooter", "header": { "left": "a" }, "style": { "language": "?" } }] }""",
@@ -197,7 +198,7 @@ public class ToolStampPlanTests
     [InlineData("""{ "marks": [{ "kind": "seal" }] }""", "marks[0].kind is 'seal', none of stamp, headerFooter, exhibit.")]
     [InlineData("""{ "marks": [{ "kind": "stamp" }] }""", "marks[0] draws nothing: give its elements.")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "rule" }] }] }""", "marks[0].elements: A stamp of rules alone has no width")]
-    [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "line" }] }] }""", "marks[0].elements[0].kind is 'line', none of text, rule, image, page.")]
+    [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "line" }] }] }""", "marks[0].elements[0].kind is 'line', none of text, rule, image, page, barcode.")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "text" }] }] }""", "marks[0].elements[0] names no text: give its text.")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "text", "text": "a", "file": "b" }] }] }""", "marks[0].elements[0] has a member 'file' that")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "text", "text": "{foo}" }] }] }""", "marks[0].elements[0].text: A mark's text is wrong at position 0: no such field")]
@@ -208,6 +209,10 @@ public class ToolStampPlanTests
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "rule", "color": "#FFF" }] }] }""", "marks[0].elements[0].color is not a color")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "rule", "color": "#12345G" }] }] }""", "marks[0].elements[0].color is not a color")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "rule", "color": 2 }] }] }""", "marks[0].elements[0].color: ")]
+    [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "barcode" }] }] }""", "marks[0].elements[0] names no barcode: give its barcode.")]
+    [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "barcode", "barcode": 1 }] }] }""", "marks[0].elements[0].barcode is not a string")]
+    [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "barcode", "barcode": "qr" }] }] }""", "marks[0].elements[0].barcode: The barcode specification is wrong at position 2: ")]
+    [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "barcode", "barcode": "qr?data=A", "size": "fitPage" }] }] }""", "marks[0].elements[0] has a member 'size' that")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "image" }] }] }""", "marks[0].elements[0] names no file: give its file.")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "image", "file": "" }] }] }""", "marks[0].elements[0].file is empty: it names a file.")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "image", "file": "a", "page": 1 }] }] }""", "marks[0].elements[0] has a member 'page' that")]
