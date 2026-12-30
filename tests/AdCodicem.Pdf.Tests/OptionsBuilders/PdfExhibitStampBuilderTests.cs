@@ -93,6 +93,32 @@ public sealed class PdfExhibitStampBuilderTests() : OptionsBuilderTests<PdfExhib
         stamp.Lines.Should().ContainSingle();
     }
 
+    [Fact]
+    public void Two_exhibit_stamps_that_hold_the_same_are_equal()
+    {
+        static PdfExhibitStamp Built() => PdfExhibitStamp.French("Martin").ToBuilder().InsertSeparators().Build();
+        var stamp = Built();
+        var same = Built();
+        same.Should().NotBeSameAs(stamp).And.Be(stamp);
+        same.GetHashCode().Should().Be(stamp.GetHashCode());
+        PdfExhibitStamp[] others =
+        [
+            stamp with { Depth = PdfMarkDepth.Under },
+            stamp with { Lines = [stamp.Lines[0]] },
+            stamp with { Lines = [.. stamp.Lines, stamp.Lines[0]] },
+            stamp with { Style = stamp.Style with { Size = 40 } },
+            stamp with { Frame = PdfStampFrame.None },
+            stamp with { Place = PdfMarkPlace.Center },
+            stamp with { Extent = PdfExhibitExtent.EveryPage },
+            stamp with { PageNumbers = null },
+            stamp with { Separators = null },
+        ];
+        stamp.Equals(stamp).Should().BeTrue();
+        others.Should().NotContain(stamp);
+        others.Select(other => other.GetHashCode()).Should().NotContain(stamp.GetHashCode());
+        stamp.Equals(null).Should().BeFalse();
+    }
+
     /// <summary>The wording settled with the maintainer (ADR 74): nothing else in the library writes French.</summary>
     [Fact]
     public void The_french_preset_is_the_firm_the_piece_and_the_date_in_a_frame()

@@ -407,6 +407,17 @@ public sealed class ForeignMarkTests
         TestSupport.PdfGraphComparer.Compare(expected, given).Should().BeNull("the page is as it was");
     }
 
+    /// <summary>The library writes the entry where the page is a separator alone: false says it is none, as its absence does.</summary>
+    [Fact]
+    public void A_page_that_says_it_is_no_separator_is_a_page_of_its_piece()
+    {
+        using var document = Marked((document, page) => ChangeRecord(document, ((PdfArray)page.Get(Contents)!)[^1], record => Mark(record).Set(PdfName.Get("Separator"), PdfBoolean.False)));
+        var stamp = PdfExhibitStamp.CreateBuilder().Line("{piece}").KnownAs(First.Value).Build();
+
+        Stamper.Find(document).Should().ContainSingle();
+        Stamper.Stamp(document, stamp, [new PdfPiece(PdfExhibitNumber.Create("1"))]).Should().ContainSingle().Which.Pages.Should().Equal((PdfPageIndex)0);
+    }
+
     /// <summary>Gives a document whose page the library marked, and <paramref name="change"/> changed, read from a file.</summary>
     private static PdfDocument Marked(Action<PdfDocument, PdfDictionary> change)
     {
