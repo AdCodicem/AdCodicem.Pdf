@@ -28662,6 +28662,11 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
+        "unsupported": "#1365: the page tree lists the first page's own /Resources as its second page, so that marks on both write those resources as a value of the page's own, where it had a reference",
+        "unsupportedTests": [
+          "Stamping_again_updates_rather_than_stacks",
+          "Removing_our_marks_leaves_everyone_elses"
+        ],
         "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
         "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }

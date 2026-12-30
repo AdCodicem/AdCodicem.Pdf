@@ -154,7 +154,10 @@ def magenta_of(page):
 
     for y in range(pixels.height):
         for x in range(pixels.width):
-            if pixels.pixel(x, y) == (255, 0, 255):
+            red, green, blue = pixels.pixel(x, y)
+
+            # By its hue: a page whose transparency group is in CMYK shows every color as its inks do.
+            if min(red, blue) - green >= 64:
                 rows.append(y + pixels.y)
                 columns.append(x + pixels.x)
 

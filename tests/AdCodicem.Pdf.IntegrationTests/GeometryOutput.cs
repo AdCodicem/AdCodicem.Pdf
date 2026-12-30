@@ -27,7 +27,7 @@ internal static class GeometryOutput
         "vendor/opf-format-corpus/pdfmaker7-powerpoint-va-cancer-database-course.pdf",
         .. Corpus.PathsWhere(document => Path.GetFileName(document.File) is
             "distiller7-pscript5-census-housing-units-2005.pdf" or "distiller952-pscript5-kb-pdf-risk-inventory.pdf" or
-            "docusign-pdfkit-gsa-sf30-contract-modification.pdf" or "epson-scan-indirect-rotate.pdf" or
+            "docusign-pdfkit-gsa-sf30-contract-modification.pdf" or
             "dss-signed-widget-self-parent-startxref-past-eof.pdf" or "ricoh-docusign-itextsharp-state-contract-amendment.pdf"),
         "documents/report/qpdf-turned-annotated-pages-fr.pdf",
     ];

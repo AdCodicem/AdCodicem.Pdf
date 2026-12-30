@@ -15,6 +15,9 @@ public class PikepdfStampRefereeTests(PythonRefereeContainer referee, RefereeOut
     /// <summary>How many documents pikepdf judges at the least: those the committed corpus gives it.</summary>
     private const int JudgedAtLeast = 100;
 
+    /// <summary>How many tagged documents pikepdf judges at the least: those the committed corpus gives it.</summary>
+    private const int TaggedAtLeast = 80;
+
     private readonly PikepdfReferee _pikepdf = new(referee);
 
     [Fact]
@@ -64,17 +67,32 @@ public class PikepdfStampRefereeTests(PythonRefereeContainer referee, RefereeOut
     public async Task Marks_leave_every_identifier_the_structure_names_where_it_was()
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var judged = 0;
 
         using (new AssertionScope())
         {
             foreach (var row in VeraPdfStampRefereeTests.Tagged)
             {
                 var file = row.Data;
-                var (path, _) = StampedOutput.Write(output, file, "stamp-structure", PdfSaveMode.Incremental);
-                var before = await _pikepdf.MarkedContentAsync(Corpus.PathOf(file));
+                PikepdfMarkedContent before;
 
+                try
+                {
+                    before = await _pikepdf.MarkedContentAsync(Corpus.PathOf(file));
+                }
+                catch (InvalidOperationException unread)
+                {
+                    // Content too damaged for it to split into operators.
+                    TestContext.Current.SendDiagnosticMessage($"{file}: not judged, {unread.Message}");
+                    continue;
+                }
+
+                judged++;
+                var (path, _) = StampedOutput.Write(output, file, "stamp-structure", PdfSaveMode.Incremental);
                 (await _pikepdf.MarkedContentAsync(path)).Should().BeEquivalentTo(before, options => options.Excluding(marked => marked.Warnings), $"the marks of {file} have no identifier, and move none");
             }
         }
+
+        judged.Should().BeGreaterThanOrEqualTo(TaggedAtLeast);
     }
 }
