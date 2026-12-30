@@ -132,6 +132,8 @@ public class PageRevealTests
     [InlineData("open fit", 0, "it was shown before the page was fitted")]
     [InlineData("open hide fit", 1, "the crop was made here")]
     [InlineData("hide", 0)]
+    [InlineData("fill", 0, "nothing past what it showed fits")]
+    [InlineData("fill grow", 0, "whoever gives the page a larger box asked for it")]
     public void An_annotation_is_told_by_what_the_page_shows_when_it_is_saved(string changes, int entries, string because = "")
     {
         using var document = Open($"{Cropped} /Annots [4 0 R]", "<< /Rect [100 630 200 680] >>");
@@ -148,6 +150,12 @@ public class PageRevealTests
                     break;
                 case "wide":
                     document.Pages.FitTo(new PdfPageSize(900, 600));
+                    break;
+                case "fill":
+                    document.Pages.FitTo(new PdfPageSize(600, 400));
+                    break;
+                case "grow":
+                    document.Pages.SetBoxes(boxes => boxes.Media(new PdfRectangle(0, 0, 600, 600)).RemoveCrop());
                     break;
                 case "origin":
                     document.Pages.MoveOriginToZero();
@@ -168,6 +176,19 @@ public class PageRevealTests
         }
 
         Revealed(document).Should().HaveCount(entries, because);
+    }
+
+    [Fact]
+    public void What_a_crop_leaves_is_where_the_page_was_fitted_and_not_where_the_file_has_it()
+    {
+        // Shown at first, then at half its size from 80 to 95 points up, where the crop hides it.
+        using var document = Open($"{Cropped} /Annots [4 0 R]", "<< /Rect [100 260 200 290] >>");
+        document.Pages.FitTo(new PdfPageSize(300, 300));
+        Revealed(document).Should().BeEmpty();
+        document.Pages.Crop(PdfCropArea.Margins(0, 0, 0, 130));
+        document.Pages.FitTo(new PdfPageSize(300, 300));
+
+        Revealed(document).Should().ContainSingle();
     }
 
     [Fact]
