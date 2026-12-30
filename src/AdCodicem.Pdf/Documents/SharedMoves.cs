@@ -20,8 +20,8 @@ internal sealed class SharedMoves(PdfDocument document)
     /// <summary>How much of what a container holds weighs as one value more, in bytes: long text is not written again for nothing.</summary>
     private const int ValueSize = 256;
 
-    /// <summary>How many values a container written in another counts for, itself one of them: an empty one takes as much memory.</summary>
-    private const int ContainerValues = 8;
+    /// <summary>How many values a container written in another counts for, itself one of them, and an object added: an empty one takes as much memory.</summary>
+    internal const int ContainerValues = 8;
 
     private long _copies;
     private bool _again;
@@ -85,13 +85,16 @@ internal sealed class SharedMoves(PdfDocument document)
         _again |= isMet;
         _moves[any] = true;
         var moved = move(raw);
-        _again = again;
 
         if (moved is null)
         {
+            _again = again;
             _moves[any] = false;
             return null;
         }
+
+        Count(ContainerValues);
+        _again = again;
 
         return _moved[key] = document.AddObject(moved);
     }

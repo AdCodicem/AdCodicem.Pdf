@@ -764,8 +764,9 @@ public sealed record PdfReaderLimits
     /// <para>
     /// Points or resources that annotations or pages share are written once for all those that move alike. A file of a megabyte whose
     /// thousands of pages, each of another size, share one long list would otherwise make gigabytes of it. A value counts for one: a
-    /// number of a list, an entry of a dictionary. A list or a dictionary written in another counts for eight, besides what it holds;
-    /// long text, or a stream's data, for one more each 256 bytes.
+    /// number of a list, an entry of a dictionary. An object, and a list or a dictionary written in another, counts for eight, besides
+    /// what it holds. Each 256 bytes count for one more: those of a long text, or of a stream's data, which take room in the file written
+    /// rather than in memory, 2.5 GB at most by default.
     /// </para>
     /// <para>
     /// Past it the change throws a <see cref="Diagnostics.PdfLimitExceededException"/> under

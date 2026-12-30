@@ -477,6 +477,7 @@ internal sealed class PageCoordinateMover
             : PageMatrix.Identity;
         var followed = written.Then(matrix);
         _shared.Count(original, (value as PdfStream)?.Data.Length ?? 0);
+        _shared.Count(SharedMoves.ContainerValues + 6);
         var dictionary = original.Clone();
 
         // Not rounded as a coordinate is: a scale multiplies them. Plus zero, for a turn writes no -0.
