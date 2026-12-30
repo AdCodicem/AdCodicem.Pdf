@@ -26,11 +26,14 @@ public static class BatesSet
     ];
 
     /// <summary>Numbers the set from <c>ABC000001</c> on, the numbers mirrored in the page labels, and gives each document as saved to <paramref name="save"/>.</summary>
+    /// <param name="save">Takes each file's name and its document.</param>
+    /// <param name="configure">Adds to the numbering; nothing when null.</param>
     /// <returns>The map of the numbers.</returns>
-    public static PdfBatesMap Write(Action<string, IPdfDocument> save)
+    public static PdfBatesMap Write(Action<string, IPdfDocument> save, Action<PdfBatesNumberingBuilder>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(save);
-        var numbering = PdfBatesNumbering.CreateBuilder().Prefixed("ABC").MirrorInPageLabels().Build();
+        var numbering = PdfBatesNumbering.CreateBuilder().Prefixed("ABC").MirrorInPageLabels();
+        configure?.Invoke(numbering);
         var stamper = new PdfStamper();
         var entries = new List<PdfBatesMapEntry>();
         var next = PdfBatesNumber.First;
@@ -38,7 +41,7 @@ public static class BatesSet
         foreach (var file in Files)
         {
             using var document = new PdfReader().Open(Corpus.PathOf(file));
-            var range = stamper.Number(document, numbering, next);
+            var range = stamper.Number(document, numbering.Build(), next);
             save(file, document);
             entries.Add(new PdfBatesMapEntry(file, range));
             next = range.Next;

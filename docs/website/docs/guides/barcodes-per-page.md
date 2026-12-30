@@ -60,6 +60,25 @@ var numbering = PdfBatesNumbering.CreateBuilder()
 
 The drawing is above the number. [`PdfBatesPage.Bates`](../reference/api/AdCodicem.Pdf.Documents.PdfBatesPage.md) is the text the page shows, `ABC000118`.
 
+## Give each page its code
+
+With the [`AdCodicem.Pdf.Barcodes`](barcodes.md) package, `Barcode` puts a barcode on each page, made from what the page is:
+
+```csharp
+using AdCodicem.Pdf.Barcodes;
+
+var coded = PdfBatesNumbering.CreateBuilder()
+    .Prefixed("ABC")
+    .Barcode(page => Code128.Create(page.Bates), width: 144, height: 28, style => style.HideText())
+    .Build();
+```
+
+A stamp and an exhibit stamp take it too: `Barcode(page => Code128.Create($"P-{page.Number:0000}"), 144, 28)`. A numbering and an exhibit stamp have one drawing, which
+`Barcode` and `Drawing` each set.
+
+The size is that of the place, the same on every page. A linear code fills it: allow for the longest content, whose bars are the thinnest: `Code128.Create("ABC999999").WidthAt(1.2)` is a width for it. A two-dimensional code
+is as large as fits, in the middle. [Choose a size a scanner reads](barcodes.md#choose-a-size-a-scanner-reads) says what is large enough.
+
 ## Draw text in it
 
 `canvas.DrawText` draws with the fonts of the stamper, and `canvas.Fonts` gives them: to measure a text, or to choose a face, before

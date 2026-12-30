@@ -113,7 +113,7 @@ page.DrawBarcode(code, 72, 600, code.WidthAt(1.2), 50, style => style
     .HideText());
 ```
 
-By default nothing is drawn behind a code on a page, a form or a stamp (`BackgroundAsNeeded`): ask for a white one in a stamp, and over a picture or a tint. Keep the bars dark and what is
+By default nothing is drawn behind a code on a page or a form (`BackgroundAsNeeded`): ask for a white one over a picture or a tint. Keep the bars dark and what is
 behind them light. Most scanners see in red light, where red bars vanish.
 
 The text under the bars is in the registry's sans-serif font. `TextInFont` takes another, and `HideText` gives its room to the bars.
@@ -133,3 +133,22 @@ foreach (var size in sizes)
     document.AddPage(size).Content.Save().Transform(1, 0, 0, 1, 72, 40).DrawForm(form).Restore();
 }
 ```
+
+## Put a code on the pages of an existing document
+
+A stamp takes a code, on white, which hides what the page shows behind it:
+
+```csharp
+using var received = new PdfReader().Open("contract.pdf");
+var reference = Code128.Create("CASE-24-118");
+
+new PdfStamper().Stamp(received, PdfStamp.CreateBuilder()
+    .Barcode(reference, reference.WidthAt(1.2), 40)
+    .AtTopRight()
+    .Build());
+
+received.Save("contract-stamped.pdf");
+```
+
+Keep the stamp opaque and over the page: `Faded` lets the page through the white, and `Under` puts the code behind it. A form field or an annotation lies over every stamp, whatever its white. The white covers what was there: choose a
+place your documents leave free, or `WithoutBackground()` where the page is white. The code is written once, however many pages show it. A page can have a code of its own, its Bates number's for one: [Draw something different on each page](barcodes-per-page.md#give-each-page-its-code).

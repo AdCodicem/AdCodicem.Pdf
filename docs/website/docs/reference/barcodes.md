@@ -88,6 +88,15 @@ A UPC-E stands for a UPC-A of number system 0 or 1 whose zeros it leaves out:
 | 4 | `s abcd e 4` | `s abcd0 0000e` |
 | 5 to 9 | `s abcde x` | `s abcde 0000x` |
 
+## Where a code is drawn
+
+| On | With | The code |
+|---|---|---|
+| A canvas: a page, a form, a drawing | [`DrawBarcode`](api/AdCodicem.Pdf.Barcodes.BarcodeCanvasExtensions.md) | One |
+| A stamp | [`Barcode`](api/AdCodicem.Pdf.Barcodes.BarcodeStampExtensions.md) | One, written once, or one of each page's own |
+| An exhibit stamp | [`Barcode`](api/AdCodicem.Pdf.Barcodes.BarcodeExhibitStampExtensions.md) | One, or one of each page's own |
+| A Bates numbering | [`Barcode`](api/AdCodicem.Pdf.Barcodes.BarcodeBatesNumberingExtensions.md) | One, or one of each page's own |
+
 ## Style
 
 `LinearBarcodeStyle` sets how a linear code looks, `MatrixBarcodeStyle` a matrix code, which has no text.
@@ -95,7 +104,7 @@ A UPC-E stands for a UPC-A of number system 0 or 1 whose zeros it leaves out:
 | Property | Verbs | Default |
 |---|---|---|
 | `Color` | `Colored` | Black |
-| `Background` | `BackgroundAsNeeded`, `OnBackground`, `WithoutBackground` | [As needed](api/AdCodicem.Pdf.Barcodes.BarcodeBackgroundAsNeeded.md): nothing on a page, a form or a stamp |
+| `Background` | `BackgroundAsNeeded`, `OnBackground`, `WithoutBackground` | [As needed](api/AdCodicem.Pdf.Barcodes.BarcodeBackgroundAsNeeded.md): white in a mark's `Barcode`, nothing where `DrawBarcode` draws |
 | `Narrowing`, in modules, 0 to 0.5 | `NarrowBars` | 0 |
 | `Text`, a linear code's alone | `ShowText`, `HideText`, `TextInFont` | Shown, in the registry's sans-serif font; the digits of an EAN or a UPC in groups, between its longer bars |
 

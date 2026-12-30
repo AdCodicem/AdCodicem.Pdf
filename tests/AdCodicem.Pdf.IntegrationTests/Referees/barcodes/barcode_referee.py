@@ -6,8 +6,9 @@ BarcodeReferee.cs. Nothing here is the library's code.
     read PDF DPI...    every page rendered by poppler's pdftoppm and by MuPDF's mutool draw at each resolution, in grays with smoothed
                        edges, and read by zxing-cpp and by zbar: for each rendering its rasterizer, its resolution, its page from 1,
                        each code zxing-cpp found, its symbology, its AIM identifier, its bytes in hexadecimal, and the level of
-                       correction, the version and the mask it says it has, empty for a symbology without; and the bytes
-                       of all zbar found, null for no code
+                       correction, the version and the mask it says it has, empty for a symbology without, and whether
+                       it stands upright; and the bytes of all zbar found, null for no code
+    first DPI,DPI... PDF...    the first page of each document, as read does but by zxing-cpp alone: for each document, its renderings
     dark PDF X Y W H   the first page as poppler renders it at 508 dpi, 20 pixels to the millimeter, cut to the rectangle, in millimeters from
                        its top left corner: a line of 1 and 0 for each row, 1 for a pixel under half white
     sepa TRANSFERS     the code segno makes of each SEPA credit transfer of a JSON file, an array of the arguments of its make_epc_qr, in
@@ -27,12 +28,16 @@ import zxingcpp
 from PIL import Image
 
 
-def poppler(pdf, dpi, folder):
-    subprocess.run(["pdftoppm", "-gray", "-r", dpi, pdf, f"{folder}/page"], check=True)
+def poppler(pdf, dpi, folder, first=False):
+    subprocess.run(["pdftoppm", "-gray", "-r", dpi, *(["-l", "1"] if first else []), pdf, f"{folder}/page"], check=True)
 
 
-def mupdf(pdf, dpi, folder):
-    subprocess.run(["mutool", "draw", "-q", "-c", "gray", "-r", dpi, "-o", f"{folder}/page-%d.pgm", pdf], check=True)
+def mupdf(pdf, dpi, folder, first=False):
+    # mutool draws every page and gives 1 where a content or a font it read has a fault, as those of some received documents do; the caller
+    # counts the pages.
+    run = subprocess.run(["mutool", "draw", "-q", "-c", "gray", "-r", dpi, "-o", f"{folder}/page-%d.pgm", pdf, *(["1"] if first else [])], check=False)
+    if run.returncode not in (0, 1):
+        raise RuntimeError(f"mutool gave {run.returncode} for {pdf}")
 
 
 def zxing(path):
@@ -46,6 +51,8 @@ def zxing(path):
             "level": code.ec_level or "",
             "version": str((code.extra or {}).get("Version", "")),
             "mask": str((code.extra or {}).get("DataMask", "")),
+            # The angle comes from the corners found, a degree off on the smallest codes.
+            "upright": (code.rotation + 45) % 360 < 90,
         }
         for code in found
     ]
@@ -97,10 +104,23 @@ def sepa(path):
     return answers
 
 
+def first(pdf, resolutions):
+    answers = []
+    for name, render in (("poppler", poppler), ("mupdf", mupdf)):
+        for dpi in resolutions:
+            with tempfile.TemporaryDirectory() as folder:
+                render(pdf, dpi, folder, first=True)
+                answers += [{"rasterizer": name, "resolution": int(dpi), "page": 1, "zxing": zxing(f"{folder}/{file}")} for file in os.listdir(folder)]
+    return answers
+
+
 if __name__ == "__main__":
     command, *arguments = sys.argv[1:]
     if command == "read":
         answer = read(arguments[0], arguments[1:])
+    elif command == "first":
+        with ThreadPoolExecutor(os.cpu_count()) as pool:
+            answer = list(pool.map(lambda pdf: first(pdf, arguments[0].split(",")), arguments[1:]))
     elif command == "dark":
         answer = dark(*arguments)
     elif command == "sepa":

@@ -5,5 +5,5 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// <param name="Resolution">Its resolution, in dots per inch.</param>
 /// <param name="Page">The page, from 1.</param>
 /// <param name="Zxing">The codes zxing-cpp found.</param>
-/// <param name="Zbar">The bytes of the codes zbar found, in hexadecimal; null for none.</param>
-public sealed record BarcodeReading(string Rasterizer, int Resolution, int Page, IReadOnlyList<BarcodeFound> Zxing, string? Zbar);
+/// <param name="Zbar">The bytes of the codes zbar found, in hexadecimal; null for none, and where it was not asked.</param>
+public sealed record BarcodeReading(string Rasterizer, int Resolution, int Page, IReadOnlyList<BarcodeFound> Zxing, string? Zbar = null);

@@ -1180,9 +1180,11 @@ its style are the application's own.
 - **What is drawn is numbers.** A content reaches the page as rectangles, and as a text through `DrawText`, which holds its own defenses (*Text
   drawn on a page*). A control character is printed as a space.
 - **A measure no reader holds is refused before anything is drawn** (`Measures`).
+- **A code made from a received page** — its label, a string of the file — is made while the save writes the page (`MarkedBarcode`): one the code cannot hold ends the save
+  as any drawing's exception does (*Marks on received pages*), and the document is as it was.
 
-`Code128Tests`, `RetailBarcodeTests`, `Pdf417Tests`, `QrCodeTests`, `LinearBarcodeDrawingTests` and `MatrixBarcodeDrawingTests` hold these, the first four over any
-content by a property.
+`Code128Tests`, `RetailBarcodeTests`, `Pdf417Tests`, `QrCodeTests`, `LinearBarcodeDrawingTests`, `MatrixBarcodeDrawingTests` and `BarcodeMarkTests` hold these, the first
+four over any content by a property.
 
 A payment tells a banking application where money goes, so that what is read back is as strict as what is written:
 
