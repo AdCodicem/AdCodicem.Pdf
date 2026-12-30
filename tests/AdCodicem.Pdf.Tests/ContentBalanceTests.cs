@@ -26,7 +26,7 @@ public class ContentBalanceTests
     public void What_content_leaves_open_is_told(
         string content, int unansweredRestores, int openSaves, bool endsInText, int unansweredMarkEnds, int openMarkedContent, bool transformsOutsideSaves, string because = "")
     {
-        PdfContentBalance.Of(Encoding.Latin1.GetBytes(content), new PdfDiagnostics())
+        (PdfContentBalance.Of(Encoding.Latin1.GetBytes(content), new PdfDiagnostics()) with { IsGuessed = false })
             .Should().Be(new PdfContentBalance(unansweredRestores, openSaves, endsInText, unansweredMarkEnds, openMarkedContent, transformsOutsideSaves), because);
     }
 
@@ -44,6 +44,37 @@ public class ContentBalanceTests
         var balance = PdfContentBalance.Of(Encoding.Latin1.GetBytes(content), new PdfDiagnostics());
 
         (balance.OpenMarkedContent, balance.OpenMarksInText).Should().Be((open, inText), because);
+    }
+
+    /// <summary>Every sequence of operators, cut wherever content may be: what the parts leave open is what the whole does.</summary>
+    [Fact]
+    public void Parts_read_alone_leave_open_together_what_the_whole_does()
+    {
+        string[] operators = ["q", "Q", "1 0 0 1 0 0 cm", "BT", "ET", "/P BMC", "EMC"];
+        var random = new Random(1338);
+
+        for (var round = 0; round < 50_000; round++)
+        {
+            var content = Enumerable.Range(0, random.Next(1, 14)).Select(_ => operators[random.Next(operators.Length)]).ToArray();
+            var parts = new[] { random.Next(content.Length + 1), random.Next(content.Length + 1) }.Order().ToArray();
+            var balances = new[] { content[..parts[0]], content[parts[0]..parts[1]], content[parts[1]..] }.Select(Of).ToArray();
+
+            if (balances[0].EndsInText || balances[0].Then(balances[1]).EndsInText)
+            {
+                continue;
+            }
+
+            balances[0].Then(balances[1]).Then(balances[2]).Should().Be(Of(content), string.Join(' ', content));
+        }
+
+        static PdfContentBalance Of(string[] content) => PdfContentBalance.Of(Encoding.Latin1.GetBytes(string.Join('\n', content)), new PdfDiagnostics());
+    }
+
+    [Fact]
+    public void An_image_whose_end_was_guessed_is_told()
+    {
+        PdfContentBalance.Of("BI /F /Fl ID a EI"u8.ToArray(), new PdfDiagnostics()).Then(PdfContentBalance.Of("q"u8.ToArray(), new PdfDiagnostics())).IsGuessed.Should().BeTrue();
+        PdfContentBalance.Of("BI /W 1 /H 1 /BPC 8 /CS /G ID a EI"u8.ToArray(), new PdfDiagnostics()).IsGuessed.Should().BeFalse();
     }
 
     [Fact]
