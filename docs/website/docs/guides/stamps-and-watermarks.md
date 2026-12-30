@@ -80,6 +80,7 @@ stamper.Stamp(document, PdfStamp.CreateBuilder()
 ```
 
 `Drawing` gives you an [`IPdfCanvas`](../reference/api/AdCodicem.Pdf.Documents.IPdfCanvas.md) of the size you ask, in points, for anything else.
+To draw something else on each page, take the page as well: [Draw something different on each page](barcodes-per-page.md).
 
 ## Say what each page has
 

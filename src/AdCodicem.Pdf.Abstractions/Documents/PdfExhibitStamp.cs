@@ -117,6 +117,12 @@ public sealed record PdfExhibitStamp : PdfMark
         init => field = value is { } text ? CheckedSeparators(text, nameof(Separators)) : null;
     }
 
+    /// <summary>
+    /// Gets what is drawn under the lines and the page number, where the stamp is: neither on a page that has its number alone, nor on a separator page. Null, the default,
+    /// for nothing.
+    /// </summary>
+    public PdfExhibitDrawing? Drawing { get; init; }
+
     /// <summary>Gets where the stamp stands unless it says otherwise.</summary>
     internal static PdfMarkPlace TopRight { get; } = new() { Anchor = PdfMarkAnchor.TopRight, HorizontalOffset = 24, VerticalOffset = 24 };
 
@@ -151,7 +157,7 @@ public sealed record PdfExhibitStamp : PdfMark
     public bool Equals(PdfExhibitStamp? other) =>
         ReferenceEquals(this, other)
         || (base.Equals(other) && Style.Equals(other.Style) && Frame.Equals(other.Frame) && Place.Equals(other.Place) && Extent == other.Extent
-            && PageNumbers == other.PageNumbers && Separators == other.Separators && Lines.SequenceEqual(other.Lines));
+            && PageNumbers == other.PageNumbers && Separators == other.Separators && Equals(Drawing, other.Drawing) && Lines.SequenceEqual(other.Lines));
 
     /// <inheritdoc/>
     public override int GetHashCode()
@@ -164,6 +170,7 @@ public sealed record PdfExhibitStamp : PdfMark
         hash.Add(Extent);
         hash.Add(PageNumbers);
         hash.Add(Separators);
+        hash.Add(Drawing);
 
         foreach (var line in Lines)
         {

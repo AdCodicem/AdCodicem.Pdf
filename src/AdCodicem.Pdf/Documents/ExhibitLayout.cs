@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.Documents;
 /// An exhibit stamp as one save draws it: whole on the pages that bear it, the page's number alone on the others of its piece, and on a separator page the
 /// piece's number and its title.
 /// </summary>
-/// <remarks>It has lines alone, which were judged by what the document claims when it was put (<see cref="ClaimJudge.Judge(PdfMark)"/>): no drawing is left to judge here.</remarks>
+/// <remarks>Its lines were judged by what the document claims when it was put (<see cref="ClaimJudge.Judge(PdfMark)"/>): its drawing alone is left to judge, on each page.</remarks>
 internal sealed class ExhibitLayout : IMarkLayout
 {
     /// <summary>The size of a separator's text, in points.</summary>
@@ -35,13 +35,14 @@ internal sealed class ExhibitLayout : IMarkLayout
     public ExhibitLayout(PdfExhibitStamp exhibit, PiecePages pieces, MarkFonts fonts, MarkForms forms)
     {
         (_exhibit, _pieces, _fonts, _forms) = (exhibit, pieces, fonts, forms);
-        PdfStampLine[] number = exhibit.PageNumbers is { } text ? [new PdfStampLine(text)] : [];
-        _whole = new StampLayout(LookOf([.. exhibit.Lines, .. number], exhibit.Frame, exhibit.Place), [], fonts, forms, ClaimJudge.None);
+        StampPart[] number = exhibit.PageNumbers is { } text ? [new PdfStampLine(text)] : [];
+        StampPart[] drawing = exhibit.Drawing is { } drawn ? [drawn] : [];
+        _whole = new StampLayout(LookOf([.. exhibit.Lines, .. number, .. drawing], exhibit.Frame, exhibit.Place), [], fonts, forms, ClaimJudge.None);
         _number = number.Length > 0 ? new StampLayout(LookOf(number, PdfStampFrame.None, exhibit.Place), [], fonts, forms, ClaimJudge.None) : null;
     }
 
     /// <inheritdoc/>
-    public void Draw(PdfPage page, MarkFields fields, PdfContentWriter content)
+    public void Draw(PdfPage page, MarkFields fields, ClaimJudge judge, PdfContentWriter content)
     {
         // A page marked is an object of its own.
         var place = _pieces.PlaceOf(page.Id!.Value.Number);
@@ -50,16 +51,16 @@ internal sealed class ExhibitLayout : IMarkLayout
             PiecePlace.Separator separator => LaySeparator(page, separator.Piece),
             PiecePlace.Page own => own.Place == 1 || _exhibit.Extent == PdfExhibitExtent.EveryPage ? _whole : _number!,
         };
-        layout.Draw(page, fields, place, content);
+        layout.Draw(page, fields, place, judge, content);
     }
 
-    private StampLook LookOf(PdfStampLine[] lines, PdfStampFrame frame, PdfMarkPlace place) =>
-        new(lines, _exhibit.Style, frame, place, PdfMarkAngle.None, _exhibit.Opacity, IsExhibit: true);
+    private StampLook LookOf(StampPart[] parts, PdfStampFrame frame, PdfMarkPlace place) =>
+        new(parts, _exhibit.Style, frame, place, PdfMarkAngle.None, _exhibit.Opacity, IsExhibit: true);
 
     private StampLayout LaySeparator(PdfPage page, PdfPiece piece)
     {
         // The stamp puts separators, so it says what they say.
-        var lines = new List<PdfStampLine> { new(_exhibit.Separators!.Value, _exhibit.Style with { Size = SeparatorSize }) };
+        var lines = new List<StampPart> { new PdfStampLine(_exhibit.Separators!.Value, _exhibit.Style with { Size = SeparatorSize }) };
 
         if (piece.Title is { } title)
         {

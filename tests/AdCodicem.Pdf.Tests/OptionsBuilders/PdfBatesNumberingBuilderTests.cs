@@ -11,6 +11,8 @@ public sealed class PdfBatesNumberingBuilderTests() : OptionsBuilderTests<PdfBat
     new("RefuseOverflow", builder => builder.RefuseOverflow(), numbering => numbering with { Overflow = PdfBatesOverflow.Refuse }),
     new("KeepPageLabels", builder => builder.KeepPageLabels(), numbering => numbering with { PageLabels = PdfBatesPageLabels.Keep }),
     new("MirrorInPageLabels", builder => builder.MirrorInPageLabels(), numbering => numbering with { PageLabels = PdfBatesPageLabels.Mirror }),
+    new("Drawing", builder => builder.Drawing(10, 20, Draw), numbering => numbering with { Drawing = new PdfBatesDrawing(10, 20, Draw) }),
+    new("WithoutDrawing", builder => builder.WithoutDrawing(), numbering => numbering with { Drawing = null }),
     new("StyledAs", builder => builder.StyledAs(Large), numbering => numbering with { Style = Large }),
     new("StyledAs", builder => builder.StyledAs(style => style.OfSize(31)), numbering => numbering with { Style = numbering.Style with { Size = 31 } }),
     new("OnEveryPage", builder => builder.OnEveryPage(), numbering => numbering with { Pages = PdfPageSelection.EveryPage }),
@@ -33,6 +35,8 @@ public sealed class PdfBatesNumberingBuilderTests() : OptionsBuilderTests<PdfBat
     new("FromMediaBox", builder => builder.FromMediaBox(), numbering => numbering with { Place = numbering.Place with { Area = PdfMarkArea.MediaBox } }))
 {
     private static readonly PdfTextStyle Large = PdfTextStyle.CreateBuilder().OfSize(30).Build();
+
+    private static readonly Action<IPdfCanvas, PdfBatesPage> Draw = (_, _) => { };
 
     protected override PdfBatesNumberingBuilder Create() => PdfBatesNumbering.CreateBuilder();
 

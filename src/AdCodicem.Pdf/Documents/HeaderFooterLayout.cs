@@ -21,7 +21,7 @@ internal sealed class HeaderFooterLayout : IMarkLayout
     }
 
     /// <inheritdoc/>
-    public void Draw(PdfPage page, MarkFields fields, PdfContentWriter content)
+    public void Draw(PdfPage page, MarkFields fields, ClaimJudge judge, PdfContentWriter content)
     {
         Draw(_header, isHeader: true, page, fields, content);
         Draw(_footer, isHeader: false, page, fields, content);

@@ -93,7 +93,7 @@ public class VeraPdfStampRefereeTests(VeraPdfContainer referee, RefereeOutput ou
 
     /// <summary>
     /// Marks every page of <paramref name="file"/> as a case file has it: a framed exhibit stamp, a separator page before it, a header and a footer, a Bates number that its label mirrors, a gray watermark under the page,
-    /// what the caller draws and, where <paramref name="source"/> says so, the document's own first page, tagged where it is, as a letterhead.
+    /// what the caller draws, on one page and on each, and, where <paramref name="source"/> says so, the document's own first page, tagged where it is, as a letterhead.
     /// </summary>
     private string Mark(string file, string prefix, PdfSaveMode mode, bool source, PdfStamper? putBy = null)
     {
@@ -107,6 +107,12 @@ public class VeraPdfStampRefereeTests(VeraPdfContainer referee, RefereeOutput ou
         stamper.Stamp(document, PdfStamp.Watermark("COPY").ToBuilder().Under().Faded(1).KnownAs("watermark").Build());
         _ = stamper.Number(document, PdfBatesNumbering.CreateBuilder().Prefixed("ABC").MirrorInPageLabels().Build(), PdfBatesNumber.First);
         stamper.Draw(document, (PdfPageIndex)0, static canvas => canvas.DrawText("Received", 40, 40, PdfTextStyle.Default));
+
+        stamper.Stamp(document, PdfStamp.CreateBuilder().Drawing(80, 20, static (canvas, page) =>
+        {
+            _ = canvas.Content.Rectangle(0, 0, 80.0 * page.Number / page.Count, 4).Fill();
+            canvas.DrawText($"{page.Number}", 0, 6, PdfTextStyle.Default);
+        }).AtMiddleRight().KnownAs("drawing").Build());
 
         if (source)
         {

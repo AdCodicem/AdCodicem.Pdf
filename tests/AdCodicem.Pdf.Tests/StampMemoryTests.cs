@@ -12,6 +12,8 @@ public sealed class StampMemoryTests
     [Theory]
     [InlineData("watermark")]
     [InlineData("footer")]
+    [InlineData("drawing")]
+    [InlineData("faded drawing")]
     [InlineData("letterhead")]
     [InlineData("fitted")]
     public void Marking_or_fitting_a_thousand_pages_holds_memory_flat(string edit)
@@ -28,6 +30,18 @@ public sealed class StampMemoryTests
                 break;
             case "footer":
                 stamper.Stamp(document, PdfHeaderFooter.CreateBuilder().Footer(footer => footer.Center("Page {page} of {pages}")).Build());
+                break;
+            case "drawing" or "faded drawing":
+                // As many shapes as a small code has, others on each page.
+                stamper.Stamp(document, PdfStamp.CreateBuilder().Faded(edit == "drawing" ? 1 : 0.5).Drawing(60, 60, (canvas, page) =>
+                {
+                    for (var i = 0; i < 200; i++)
+                    {
+                        _ = canvas.Content.Rectangle(i % 20 * 3, i / 20 * 3, 1 + ((page.Number + i) % 3), 3);
+                    }
+
+                    _ = canvas.Content.Fill();
+                }).Build());
                 break;
             case "letterhead":
                 stamper.Stamp(document, PdfStamp.CreateBuilder().Page(letterhead).Under().Build());

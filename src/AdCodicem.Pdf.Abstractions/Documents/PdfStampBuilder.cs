@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using AdCodicem.Pdf.Content;
 using AdCodicem.ValueObjects;
 
@@ -83,6 +84,50 @@ public sealed class PdfStampBuilder : PdfPlacedMarkBuilder<PdfStampBuilder>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is not above 0, or no finite number a reader holds.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="draw"/> is null.</exception>
     public PdfStampBuilder Drawing(double width, double height, Action<IPdfCanvas> draw) => Add(new PdfStampDrawing(width, height, draw));
+
+    /// <summary>Refuses, as the caller compiles, a drawing that awaits: it is drawn when the call returns.</summary>
+    /// <remarks>
+    /// Without it an <c>async</c> lambda would be an action whose drawing past its first <c>await</c> is lost. The compiler chooses it too for a lambda
+    /// that always throws, which a method says instead.
+    /// </remarks>
+    /// <param name="width">How wide it is, in points.</param>
+    /// <param name="height">How high it is, in points.</param>
+    /// <param name="draw">The drawing.</param>
+    /// <returns>Nothing.</returns>
+    /// <exception cref="NotSupportedException">Always, where a caller reaches it all the same.</exception>
+    [Obsolete("A drawing is drawn at once: await the data before the save, then draw.", error: true)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public PdfStampBuilder Drawing(double width, double height, Func<IPdfCanvas, Task> draw) =>
+        throw new NotSupportedException("A drawing is drawn at once: await the data before the save, then draw.");
+
+    /// <summary>Adds a drawing of your own that knows the page it lies on under what the stamp holds, drawn for each page by each save (<see cref="PdfStampPerPageDrawing"/>).</summary>
+    /// <remarks>
+    /// What it draws that breaks a PDF/A or PDF/UA claim ends the save with a <see cref="Diagnostics.PdfConformanceException"/>, or takes the claim out, as
+    /// what <see cref="IPdfStamper.Draw(IPdfDocument, PdfPageIndex, Action{IPdfCanvas}, PdfMarkDepth)"/> draws does.
+    /// </remarks>
+    /// <param name="width">How wide it is, in points.</param>
+    /// <param name="height">How high it is, in points.</param>
+    /// <param name="draw">Draws it for the page given, from its lower-left corner, at the origin.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is not above 0, or no finite number a reader holds.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="draw"/> is null.</exception>
+    public PdfStampBuilder Drawing(double width, double height, Action<IPdfCanvas, PdfMarkPage> draw) =>
+        Add(new PdfStampPerPageDrawing(width, height, draw));
+
+    /// <summary>Refuses, as the caller compiles, a drawing that awaits: each page is drawn when the call returns.</summary>
+    /// <remarks>
+    /// Without it an <c>async</c> lambda would be an action whose drawing past its first <c>await</c> is lost. The compiler chooses it too for a lambda
+    /// that always throws, which a method says instead.
+    /// </remarks>
+    /// <param name="width">How wide it is, in points.</param>
+    /// <param name="height">How high it is, in points.</param>
+    /// <param name="draw">The drawing.</param>
+    /// <returns>Nothing.</returns>
+    /// <exception cref="NotSupportedException">Always, where a caller reaches it all the same.</exception>
+    [Obsolete("A drawing is drawn at once: await the data before the save, then draw.", error: true)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public PdfStampBuilder Drawing(double width, double height, Func<IPdfCanvas, PdfMarkPage, Task> draw) =>
+        throw new NotSupportedException("A drawing is drawn at once: await the data before the save, then draw.");
 
     /// <summary>Adds the first page of another document under what the stamp holds, at its own size.</summary>
     /// <param name="document">The document, which stays open until the last save of the one stamped.</param>

@@ -49,8 +49,9 @@ the same stamp stands at the same place, upright, on every page. It does so at t
 
 ## Written once
 
-What a stamp says alike on every page is one object of the file, which the pages draw. Only what differs — a page's number, and
-the frame around it where its width changes with it — is written in each. A font is embedded once.
+What a stamp says alike on every page is one object of the file, which the pages draw. Only what differs — a page's number,
+the frame around it where its width changes with it, a [drawing that knows its page](../guides/barcodes-per-page.md) — is written in each: in the page's own stream, where the mark is found again and
+removed whole, and as one object a page where the mark is faded. A font is embedded once.
 A stamp that holds a page or an image as large as each page lets it is laid out on each: what it draws of other files, and its drawings, are
 still written once.
 

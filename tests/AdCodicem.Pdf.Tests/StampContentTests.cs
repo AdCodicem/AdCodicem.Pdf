@@ -344,13 +344,15 @@ public sealed class StampContentTests
     {
         IPdfCanvas? kept = null;
         using var document = Open(1);
-        Stamper.Stamp(document, PdfStamp.CreateBuilder().Drawing(50, 20, canvas =>
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Drawing(50, 20, Fail).Build());
+        FluentActions.Invoking(() => Save(document)).Should().Throw<InvalidDataException>().WithMessage("mine");
+        FluentActions.Invoking(() => kept!.DrawText("late", 0, 0, PdfTextStyle.Default)).Should().Throw<InvalidOperationException>();
+
+        void Fail(IPdfCanvas canvas)
         {
             kept = canvas;
             throw new InvalidDataException("mine");
-        }).Build());
-        FluentActions.Invoking(() => Save(document)).Should().Throw<InvalidDataException>().WithMessage("mine");
-        FluentActions.Invoking(() => kept!.DrawText("late", 0, 0, PdfTextStyle.Default)).Should().Throw<InvalidOperationException>();
+        }
     }
 
     [Fact]

@@ -48,6 +48,16 @@ internal sealed class MarkFields(PdfDocument document, List<PdfOperationEntry> e
         return filled.ToString();
     }
 
+    /// <summary>Gives page <paramref name="index"/> as a drawing that knows it is given it.</summary>
+    /// <remarks>An empty label is not reported: what the drawing makes of it is its caller's.</remarks>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">What the texts of the pages repeat passed the limit.</exception>
+    public PdfMarkPage PageOf(PdfPageIndex index)
+    {
+        var label = _document.Pages.Labels.GetLabel(index);
+        _resources.WeighText(0, label.Length);
+        return new PdfMarkPage(index.Value + 1, _document.Pages.Count, label);
+    }
+
     private string ValueOf(StampTextField field, PdfPageIndex index, PiecePlace piece)
     {
         switch (field)

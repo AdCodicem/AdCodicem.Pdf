@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.IntegrationTests;
@@ -153,6 +154,35 @@ public class PopplerStampRefereeTests(RefereeContainer referee, RefereeOutput ou
         {
             string.Join(' ', pages![i]).Should().Contain($"{labels[i]} — {i + 1}/{labels.Length}".TrimStart(), $"page {i} of {file} says its label");
         }
+    }
+
+    /// <summary>The drawings that know their page, of the three marks, on upright pages and on turned ones: each page says its own and no other's.</summary>
+    [Theory]
+    [InlineData("documents/report/chromium-report-fr.pdf", 1)]
+    [InlineData("documents/report/chromium-report-fr.pdf", 0.5)]
+    [InlineData("vendor/opf-format-corpus/pdfmaker7-powerpoint-va-cancer-database-course.pdf", 1)]
+    public async Task Each_page_says_what_was_drawn_for_it(string file, double opacity)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+        var stamper = new PdfStamper();
+        stamper.Stamp(document, PdfStamp.CreateBuilder().Drawing(90, 20, static (canvas, page) => Say(canvas, $"ZQP{page.Number}/{page.Count}")).AtTopLeft().Faded(opacity).Build());
+        _ = stamper.Stamp(
+            document,
+            PdfExhibitStamp.CreateBuilder().Line("Exhibit {piece}").OnEveryPage().Drawing(90, 20, static (canvas, page) => Say(canvas, $"ZQE{page.Piece.Number}-{page.PiecePage}")).Faded(opacity).Build(),
+            [new PdfPiece(PdfExhibitNumber.Create("7"))]);
+        _ = stamper.Number(document, PdfBatesNumbering.CreateBuilder().Prefixed("ABC").Drawing(90, 20, static (canvas, page) => Say(canvas, $"ZQ{page.Bates}")).Faded(opacity).Build(), PdfBatesNumber.First);
+        var path = output.PathOf($"drawings-{opacity.ToString(CultureInfo.InvariantCulture)}-{file.Replace('/', '_')}");
+        _ = document.Save(path, cancellationToken: TestContext.Current.CancellationToken);
+
+        var pages = await WordsAsync(path);
+
+        pages.Should().NotBeNull().And.HaveCount(document.Pages.Count);
+        pages!.Select(static words => string.Join(' ', words.Where(static word => word.StartsWith("ZQ", StringComparison.Ordinal)).Order(StringComparer.Ordinal)))
+            .Should().Equal(Enumerable.Range(1, pages.Count).Select(page => $"ZQABC{page:D6} ZQE7-{page} ZQP{page}/{pages.Count}"));
+        (await CheckAsync(path)).Rank.Should().BeLessThanOrEqualTo((await CheckAsync(file)).Rank);
+
+        static void Say(IPdfCanvas canvas, string text) => canvas.DrawText(text, 0, 5, PdfTextStyle.Default);
     }
 
     /// <summary>Gives the share of the square of 40 points in the lower left corner of a page drawn at a pixel a point that is magenta, its blended edges left out.</summary>

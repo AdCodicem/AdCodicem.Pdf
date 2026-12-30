@@ -135,9 +135,9 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
         }
     }
 
-    /// <summary>The builder's own methods, and those it has of a base builder of ours.</summary>
+    /// <summary>The builder's own methods, and those it has of a base builder of ours, but for those that refuse a caller as it compiles.</summary>
     private static IEnumerable<MethodInfo> Methods() =>
-        typeof(TBuilder).GetMethods(BindingFlags.Public | BindingFlags.Instance).Where(method => method.DeclaringType != typeof(object));
+        typeof(TBuilder).GetMethods(BindingFlags.Public | BindingFlags.Instance).Where(method => method.DeclaringType != typeof(object) && method.GetCustomAttribute<ObsoleteAttribute>() is null);
 
     /// <summary>The defaults, and what each verb makes of them: a verb that sets a default shows on the others.</summary>
     private IEnumerable<TOptions> Starts() => _verbs.Select(verb => verb.Expected(Defaults)).Prepend(Defaults);

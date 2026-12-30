@@ -77,6 +77,9 @@ public sealed record PdfBatesNumbering : PdfMark
         }
     } = BottomRight;
 
+    /// <summary>Gets what is drawn above each number, in the middle of what the two take together; null, the default, for nothing.</summary>
+    public PdfBatesDrawing? Drawing { get; init; }
+
     /// <summary>
     /// Gets the pages numbered; every page by default. They are numbered in the document's order, whatever the order they are named in.
     /// Where they name none of a document's, none is.

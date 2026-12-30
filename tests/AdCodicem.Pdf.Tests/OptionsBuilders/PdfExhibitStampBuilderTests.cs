@@ -6,6 +6,8 @@ namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 public sealed class PdfExhibitStampBuilderTests() : OptionsBuilderTests<PdfExhibitStamp, PdfExhibitStampBuilder>(
     new("Line", builder => builder.Line("{piece}"), stamp => With(stamp, new PdfStampLine((PdfStampText)"{piece}"))),
     new("Line", builder => builder.Line("{piece}", Large), stamp => With(stamp, new PdfStampLine((PdfStampText)"{piece}", Large))),
+    new("Drawing", builder => builder.Drawing(10, 20, Draw), stamp => stamp with { Drawing = new PdfExhibitDrawing(10, 20, Draw) }),
+    new("WithoutDrawing", builder => builder.WithoutDrawing(), stamp => stamp with { Drawing = null }),
     new("LeavePagesUnnumbered", builder => builder.LeavePagesUnnumbered(), stamp => stamp with { PageNumbers = null }),
     new("NumberPages", builder => builder.NumberPages("{piece-page}/{piece-pages}"), stamp => stamp with { PageNumbers = (PdfStampText)"{piece-page}/{piece-pages}" }),
     new("OnFirstPage", builder => builder.OnFirstPage(), stamp => stamp with { Extent = PdfExhibitExtent.FirstPage }),
@@ -36,6 +38,8 @@ public sealed class PdfExhibitStampBuilderTests() : OptionsBuilderTests<PdfExhib
     new("FromMediaBox", builder => builder.FromMediaBox(), stamp => stamp with { Place = stamp.Place with { Area = PdfMarkArea.MediaBox } }))
 {
     private static readonly PdfTextStyle Large = PdfTextStyle.CreateBuilder().OfSize(30).Build();
+
+    private static readonly Action<IPdfCanvas, PdfExhibitPage> Draw = (_, _) => { };
 
     protected override PdfExhibitStampBuilder Create() => PdfExhibitStamp.CreateBuilder().Line("Exhibit");
 
@@ -112,6 +116,7 @@ public sealed class PdfExhibitStampBuilderTests() : OptionsBuilderTests<PdfExhib
             stamp with { Extent = PdfExhibitExtent.EveryPage },
             stamp with { PageNumbers = null },
             stamp with { Separators = null },
+            stamp with { Drawing = new PdfExhibitDrawing(1, 1, Draw) },
         ];
         stamp.Equals(stamp).Should().BeTrue();
         others.Should().NotContain(stamp);

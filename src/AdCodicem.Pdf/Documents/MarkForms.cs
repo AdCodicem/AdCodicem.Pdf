@@ -78,21 +78,7 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
     public PdfFormReference FormOf(PdfStampDrawing drawing, MarkFonts fonts, ClaimJudge judge)
     {
         var form = new PdfFormWriter(new PdfRectangle(0, 0, drawing.Width, drawing.Height)) { Judge = judge };
-        var canvas = new MarkCanvas(fonts, form.Content, inherits: true, judge);
-
-        try
-        {
-            drawing.Draw(canvas);
-
-            // A failure the caller caught left a text half drawn.
-            fonts.ThrowIfOver();
-            judge.ThrowIfRefused();
-        }
-        finally
-        {
-            canvas.Close();
-        }
-
+        MarkCanvas.Run(drawing.Draw, fonts, form.Content, inherits: true, judge);
         return Write(form);
     }
 
