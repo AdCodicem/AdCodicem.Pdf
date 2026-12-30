@@ -47,6 +47,7 @@ const sidebars = {
         'guides/splitting',
         'guides/page-geometry',
         'guides/generating-a-document',
+        'guides/barcodes',
         'guides/installing-the-tool',
         {
           type: 'category',
@@ -91,6 +92,7 @@ const sidebars = {
         'reference/stamp-report-codes',
         'reference/reader-limits',
         'reference/pdf-versions',
+        'reference/barcodes',
         'reference/saving',
         'reference/validation',
         'reference/validation-rules',

@@ -4,7 +4,7 @@ using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
-/// <summary>Every options record of the abstractions has its builder, and every builder its tests (ADR 69).</summary>
+/// <summary>Every options record of the packages has its builder, and every builder its tests (ADR 69).</summary>
 public class OptionsBuilderCoverageTests
 {
     /// <summary>The records a caller sets a property of that are no options: add one here only where ADR 69 asks no builder.</summary>
@@ -40,7 +40,7 @@ public class OptionsBuilderCoverageTests
     ];
 
     public static TheoryData<Type> OptionsRecords() =>
-        new(new[] { typeof(IPdfDocument).Assembly, typeof(PdfDocument).Assembly }.SelectMany(assembly => assembly.GetExportedTypes())
+        new(new[] { typeof(IPdfDocument).Assembly, typeof(PdfDocument).Assembly, typeof(Pdf.Barcodes.Barcode).Assembly }.SelectMany(assembly => assembly.GetExportedTypes())
             .Where(type => !(type.IsAbstract && !type.IsSealed)) // The base of a closed record is built as one of its cases.
             .Where(type => type.Name.EndsWith("Options", StringComparison.Ordinal) || type.Name.EndsWith("Limits", StringComparison.Ordinal)
                 || (type.GetMethod("<Clone>$") is not null

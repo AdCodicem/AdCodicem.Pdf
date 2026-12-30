@@ -26,6 +26,7 @@ public class PublicApiTests
     [
         ("AdCodicem.Pdf", typeof(PdfDocument).Assembly),
         ("AdCodicem.Pdf.Abstractions", typeof(IPdfDocument).Assembly),
+        ("AdCodicem.Pdf.Barcodes", typeof(Pdf.Barcodes.Barcode).Assembly),
         ("AdCodicem.Pdf.Fonts", typeof(Pdf.Fonts.LiberationFace).Assembly),
         ("AdCodicem.Pdf.Tool", typeof(Cli.ToolApplication).Assembly),
     ];

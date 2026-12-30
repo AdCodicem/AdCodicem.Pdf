@@ -162,6 +162,7 @@ jobs:
         timeout-minutes: 5
         run: |
           docker pull alpine:3.21
+          docker pull python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
           docker pull verapdf/cli:v1.30.4@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88
 
       # The bound is the maintainer's choice of 2026-12-18, when both parts ran in one process beside each other, after 30

@@ -14,6 +14,7 @@ public class RefereeImagesTests
             var images = new SortedSet<string>(StringComparer.Ordinal)
             {
                 RefereeContainer.ImageName, PythonRefereeContainer.ImageName, PdfJsRefereeContainer.ImageName, VeraPdfContainer.ImageName,
+                BarcodeRefereeContainer.ImageName,
             };
 
             foreach (var workflow in (string[])["ci.yml", "remote-corpus.yml"])

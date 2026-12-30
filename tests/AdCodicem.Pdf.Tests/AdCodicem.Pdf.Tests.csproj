@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/AdCodicem.Pdf/AdCodicem.Pdf.csproj" />
+    <ProjectReference Include="../../src/AdCodicem.Pdf.Barcodes/AdCodicem.Pdf.Barcodes.csproj" />
     <ProjectReference Include="../../src/AdCodicem.Pdf.Fonts/AdCodicem.Pdf.Fonts.csproj" />
     <ProjectReference Include="../AdCodicem.Pdf.TestSupport/AdCodicem.Pdf.TestSupport.csproj" />
     <!-- The generator of the Arlington tables, whose tests regenerate them and compare them with the committed file.
