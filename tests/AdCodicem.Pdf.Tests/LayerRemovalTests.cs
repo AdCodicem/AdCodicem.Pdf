@@ -117,6 +117,37 @@ public sealed class LayerRemovalTests
         own.Catalog.GetDictionary(Properties).GetDictionary(PdfName.Get("D")).GetArray(PdfName.Get("OFF"))!.Should().HaveCount(2);
     }
 
+    /// <summary>Radio button groups and usage applications that are objects come with a letterhead, and leave with it; the document's own stay the objects they are.</summary>
+    [Fact]
+    public void Radio_button_groups_and_usage_that_are_objects_come_and_leave_with_a_letterhead()
+    {
+        var file = ImposedDocument.Of(
+            ["/Resources << /Properties << /P1 60 0 R >> >>"],
+            "/OCProperties << /OCGs [60 0 R 61 0 R] /D << /RBGroups [65 0 R] /AS [66 0 R << /Event /Print /OCGs 65 0 R >>] >> >>",
+            more => more.WithObject(60, "<< /Type /OCG /Name (Shown) >>").WithObject(61, "<< /Type /OCG /Name (Hidden) >>").WithObject(65, "[60 0 R 61 0 R]")
+                .WithObject(66, "<< /Event /View /Category [/Zoom] /OCGs 65 0 R >>"));
+        using var document = Open(file);
+        using var letterhead = Open(file);
+        Stamper.Stamp(document, Drawing(letterhead, First));
+        using var stamped = Reopened(document, PdfSaveMode.Incremental);
+        Counts(stamped).Should().Be((2, 4));
+
+        Stamper.Remove(stamped, First);
+
+        using var plain = Reopened(stamped, PdfSaveMode.Incremental);
+        Named(plain).Should().Be("Shown, Hidden");
+        Counts(plain).Should().Be((1, 2));
+        var configuration = plain.Catalog.GetDictionary(Properties).GetDictionary(PdfName.Get("D"));
+        ((PdfReference)configuration.GetArray(PdfName.Get("RBGroups"))![0]).Id.Number.Should().Be(65);
+        ((PdfReference)configuration.GetArray(PdfName.Get("AS"))![0]).Id.Number.Should().Be(66);
+
+        static (int Groups, int Usage) Counts(PdfDocument read)
+        {
+            var configuration = read.Catalog.GetDictionary(Properties).GetDictionary(PdfName.Get("D"));
+            return (configuration.GetArray(PdfName.Get("RBGroups"))!.Count, configuration.GetArray(PdfName.Get("AS"))!.Count);
+        }
+    }
+
     /// <summary>One used since the stamp was put stays listed, though the document had no layer before.</summary>
     [Fact]
     public void A_layer_used_since_a_stamp_stays_when_the_stamp_is_taken_back()

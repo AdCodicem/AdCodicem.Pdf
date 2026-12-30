@@ -19,7 +19,7 @@ namespace AdCodicem.Pdf.Documents;
 /// configuration starts its groups off (<c>/BaseState /OFF</c>) gives <c>/OFF</c> every group it lists but does not turn
 /// on, since the output's starts them on. <c>/Order</c> keeps each part's tree: under the part's title where it has one and
 /// the output has several parts, its items at the top level otherwise. <c>/RBGroups</c> are concatenated; <c>/AS</c> is
-/// merged by event and category, the groups of one usage application unioned; <c>/Intent</c> is the union of the parts'.
+/// merged by event and category, the groups of one usage application unioned, but for those that are objects or name one, which stay as they are; <c>/Intent</c> is the union of the parts'.
 /// <c>/Name</c>, <c>/Creator</c> and <c>/ListMode</c> are the base's.
 /// </para>
 /// <para>
@@ -72,8 +72,8 @@ internal sealed class OptionalContentMerge : CatalogMerge
     private readonly List<PdfName> _intents = [];
     private readonly HashSet<PdfName> _intentSet = [];
 
-    /// <summary>The usage applications, in the order met, and the place of each event and category among them.</summary>
-    private readonly List<(PdfDictionary Application, References Groups)> _usage = [];
+    /// <summary>The usage applications, in the order met, with the groups of those that are merged, and the place of each event and category among these.</summary>
+    private readonly List<(PdfObject Application, References? Groups)> _usage = [];
     private readonly Dictionary<string, int> _usageIndex = new(StringComparer.Ordinal);
 
     private readonly PdfDictionary _base = new();
@@ -155,9 +155,9 @@ internal sealed class OptionalContentMerge : CatalogMerge
             }
 
             AddOrder(part.Source, output, copier.Carry(configuration.GetArray(Order) ?? new PdfArray(0), buffer));
-            AddArrays(_radioButtons, copier.Carry(configuration.GetArray(RBGroups) ?? new PdfArray(0), buffer));
             ref var monitor = ref part.Source.Document.Reader.Monitor;
-            AddUsage(copier.Carry(configuration.GetArray(AS) ?? new PdfArray(0), buffer), ref monitor);
+            AddRadioButtons(configuration.GetArray(RBGroups) ?? new PdfArray(0), copier, buffer, ref monitor);
+            AddUsage(configuration.GetArray(AS) ?? new PdfArray(0), copier, buffer, ref monitor);
             AddIntents(configuration.Get(Intent), ref monitor);
 
             if (part.Source.IsBase)
@@ -179,7 +179,11 @@ internal sealed class OptionalContentMerge : CatalogMerge
 
         if (properties.GetArray(Configs) is { } configurations)
         {
-            AddArrays(_configs, copier.Carry(configurations, buffer), flatten: false);
+            foreach (var item in (PdfArray)copier.Carry(configurations, buffer))
+            {
+                _configs.Add(item);
+            }
+
             var ordered = false;
 
             for (var i = 0; i < configurations.Count; i++)
@@ -229,7 +233,11 @@ internal sealed class OptionalContentMerge : CatalogMerge
 
             foreach (var (application, groups) in _usage)
             {
-                application.Set(OCGs, groups.ToArray());
+                if (groups is not null)
+                {
+                    ((PdfDictionary)application).Set(OCGs, groups.ToArray());
+                }
+
                 usage.Add(application);
             }
 
@@ -303,19 +311,18 @@ internal sealed class OptionalContentMerge : CatalogMerge
         }
     }
 
-    /// <summary>Adds each element of an array carried: each array it holds where <paramref name="flatten"/>, else each element.</summary>
-    private static void AddArrays(PdfArray into, PdfObject carried, bool flatten = true)
+    /// <summary>Adds a part's radio button groups, each an array: one that is an object stays one, once.</summary>
+    private void AddRadioButtons(PdfArray groups, PdfObjectCopier copier, byte[] buffer, ref OperationMonitor monitor)
     {
-        if (carried is not PdfArray array)
-        {
-            return;
-        }
+        var met = new HashSet<PdfObjectId>();
 
-        foreach (var item in array)
+        foreach (var group in groups)
         {
-            if (!flatten || item is PdfArray)
+            monitor.Check();
+
+            if (IsNew(group, met) && group.Resolve() is PdfArray)
             {
-                into.Add(item);
+                _radioButtons.Add(copier.Carry(group, buffer));
             }
         }
     }
@@ -350,23 +357,35 @@ internal sealed class OptionalContentMerge : CatalogMerge
 
     /// <summary>
     /// Merges a part's usage applications into those met, by event and category: each application's key is built once, in
-    /// time linear in its categories, however many a hostile array lists.
+    /// time linear in its categories, however many a hostile array lists. One that is an object, or that names one, stays as it is, beside those of its
+    /// event and category, which says the same as one of all their groups: the lists many applications share are written once, as the part wrote them.
     /// </summary>
-    private void AddUsage(PdfObject carried, ref OperationMonitor monitor)
+    private void AddUsage(PdfArray applications, PdfObjectCopier copier, byte[] buffer, ref OperationMonitor monitor)
     {
-        if (carried is not PdfArray applications)
-        {
-            return;
-        }
+        var met = new HashSet<PdfObjectId>();
 
         foreach (var item in applications)
         {
-            if (item is not PdfDictionary application || application.GetName(Event) is not { } @event)
+            monitor.Check();
+
+            if (!IsNew(item, met) || item.Resolve() is not PdfDictionary application || application.GetName(Event) is not { } @event)
             {
                 continue;
             }
 
-            monitor.Check();
+            var written = copier.Carry(item, buffer);
+
+            if (written is not PdfDictionary carried || !IsInPlace(application))
+            {
+                // One the copy leaves out, such as a page's own dictionary, is mapped to nothing.
+                if (written is not PdfNull)
+                {
+                    _usage.Add((written, null));
+                }
+
+                continue;
+            }
+
             var key = new StringBuilder(@event.Value);
 
             if (application.GetRaw(Category) is PdfArray categories)
@@ -378,21 +397,33 @@ internal sealed class OptionalContentMerge : CatalogMerge
             }
 
             var groups = new References();
-            Add(groups, application.GetRaw(OCGs) ?? new PdfArray(0));
+            Add(groups, carried.GetRaw(OCGs) ?? new PdfArray(0));
 
             var text = key.ToString();
 
             if (_usageIndex.TryGetValue(text, out var index))
             {
-                _usage[index].Groups.AddRange(groups);
+                _usage[index].Groups!.AddRange(groups);
             }
             else
             {
                 _usageIndex.Add(text, _usage.Count);
-                _usage.Add((application, groups));
+                _usage.Add((carried, groups));
             }
         }
     }
+
+    /// <summary>Whether what tells a usage application from another, and the groups it lists, are written in it.</summary>
+    private static bool IsInPlace(PdfDictionary application) =>
+        application.GetRaw(Event) is not PdfReference && application.GetRaw(OCGs) is not PdfReference && application.GetRaw(Category) switch
+        {
+            PdfReference => false,
+            PdfArray categories => !categories.Any(static category => category is PdfReference),
+            _ => true,
+        };
+
+    /// <summary>Whether <paramref name="item"/> is no object of <paramref name="met"/>, which one met is added to: a list may name one a hundred thousand times.</summary>
+    private static bool IsNew(PdfObject item, HashSet<PdfObjectId> met) => item is not PdfReference reference || met.Add(reference.Id);
 
     /// <summary>Adds the intents of a part's default configuration: <c>/View</c> where it names none.</summary>
     private void AddIntents(PdfObject? intent, ref OperationMonitor monitor)
