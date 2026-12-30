@@ -189,4 +189,7 @@ To have a document already numbered refused, build the stamper with `new PdfStam
 A document that claims PDF/A or PDF/UA refuses numbers that would break its claim, as it [refuses such a
 stamp](stamps-and-watermarks.md#stamp-a-pdfa-or-pdfua-document). What cannot be stamped cannot be numbered either: [when a document cannot be stamped](stamps-and-watermarks.md#when-a-document-cannot-be-stamped).
 
-From a shell, [`adpdf bates`](command-line/number-a-set.md) numbers a set, and writes every file of it or none.
+## From a shell
+
+[`adpdf stamp --piece`](command-line/stamp-exhibits.md) stamps a piece, and its plan a volume. [`adpdf bates`](command-line/number-a-set.md)
+numbers a set, and writes every file of it or none.

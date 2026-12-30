@@ -57,8 +57,8 @@ adpdf stamp contract.pdf -o draft.pdf --plan marks.json
 
 [The stamp plan](../../reference/tool/index.md#stamp-plan) lists what a mark can say.
 
-Stamp a file again under the same name, and the new mark takes the old one's place. A mark is known as `stamp`, or `header-footer`, unless
-`--id` names it; take it out by that name:
+Stamp a file again under the same name, and the new mark takes the old one's place. A mark is known as `stamp`, `header-footer` or
+`exhibit` unless `--id` names it; take it out by that name:
 
 ```bash
 adpdf stamp draft.pdf -o final.pdf --remove draft

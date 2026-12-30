@@ -450,6 +450,7 @@ public class CorpusToolTests
         File.WriteAllText(plan, $$"""
             { "marks": [
               { "kind": "stamp", "elements": [{ "kind": "text", "text": "Received {label}" }, { "kind": "image", "file": {{JsonSerializer.Serialize(logo)}} }], "place": "topRight", "frame": {} },
+              { "kind": "exhibit", "french": { "firm": "Cabinet Martin" }, "separators": "{piece}", "place": "topLeft", "pieces": [{ "number": "2.1" }] },
               { "kind": "headerFooter", "footer": { "center": "Page {page} / {pages}" } }
             ] }
             """);
@@ -473,6 +474,7 @@ public class CorpusToolTests
         try
         {
             stamper.Stamp(document, PdfStamp.CreateBuilder().Line("Received {label}").Image(PdfImageSource.FromFile(logo)).AtTopRight().Framed(PdfLineFrame.Default).Build());
+            stamper.Stamp(document, PdfExhibitStamp.French("Cabinet Martin").ToBuilder().InsertSeparators("{piece}").AtTopLeft().Build(), [new PdfPiece(PdfExhibitNumber.Create("2.1"))]);
             stamper.Stamp(document, PdfHeaderFooter.CreateBuilder().Footer(footer => footer.Center("Page {page} / {pages}")).Build());
             result = document.Save(written, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: token);
         }

@@ -3,6 +3,7 @@ using System.Text.Json;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Cli;
 
@@ -21,13 +22,15 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
     private static readonly ToolOption Page = new("--pdf", "Stamp a page of another document, its first by default, at its true size: a letterhead, with --under.", "FILE[:PAGE]");
     private static readonly ToolOption Header = new("--header", "Write a header, SLOT being left, center or right; given once for each slot. TEXT is as --text takes it.", "SLOT=TEXT") { Repeats = true };
     private static readonly ToolOption Footer = new("--footer", "Write a footer, as --header does a header; the two go together.", "SLOT=TEXT") { Repeats = true };
+    private static readonly ToolOption Piece = new("--piece", "Stamp a piece of a case file with its number, as in 2.1, and its pages with theirs, in the French wording; with --firm.", "N");
+    private static readonly ToolOption Firm = new("--firm", "The firm the stamp of --piece names.", "FIRM");
     private static readonly ToolOption Plan = new("--plan", "Put every mark a JSON file describes, in one save.", "PLAN");
-    private static readonly ToolOption Position = new("--position", "Where a stamp goes: top-left, top-center, top-right, middle-left, center, the default, middle-right, bottom-left, bottom-center or bottom-right.", "PLACE");
-    private static readonly ToolOption Pages = new("--pages", "The pages to mark, as in 1-3,r1; every page by default.", "PAGES");
+    private static readonly ToolOption Position = new("--position", "Where a stamp goes: top-left, top-center, top-right, middle-left, center, the default, middle-right, bottom-left, bottom-center or bottom-right; top-right by default for a piece.", "PLACE");
+    private static readonly ToolOption Pages = new("--pages", "The pages to mark, or those of the piece, as in 1-3,r1; every page by default.", "PAGES");
     private static readonly ToolOption Under = new("--under", "Put the mark under what the page shows, instead of over it.");
     private static readonly ToolOption Opacity = new("--opacity", "How opaque the mark is, from 0 to 1, the default.", "N");
     private static readonly ToolOption Angle = new("--angle", "How far a stamp is turned, in degrees counterclockwise.", "DEGREES");
-    private static readonly ToolOption Id = new("--id", "The name the mark is known by in the file; stamp or header-footer by default.", "ID");
+    private static readonly ToolOption Id = new("--id", "The name the mark is known by in the file; stamp, header-footer or exhibit by default.", "ID");
     private static readonly ToolOption RemoveBrokenClaims = new("--remove-broken-claims", "Put a mark that breaks the PDF/A or PDF/UA conformance the document claims, and take the claim out.");
     private static readonly ToolOption RefuseReplacement = new("--refuse-replacement", "Refuse a mark where a page has one of the same ID, instead of putting it in its place.");
     private static readonly ToolOption Remove = new("--remove", "Take out the mark known as ID, put by this tool or this library, from every page that has it; no mark is put.", "ID");
@@ -36,7 +39,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
         new("--allow-invalidating-signatures", "Write the marks even where they void a signature.");
 
     /// <summary>What a mark is made of: one is given, and a header and a footer are one mark.</summary>
-    private static readonly ToolOption[] Marks = [Text, Image, Page, Header, Footer, Plan];
+    private static readonly ToolOption[] Marks = [Text, Image, Page, Header, Footer, Piece, Plan];
 
     /// <summary>What says how a mark is put.</summary>
     private static readonly ToolOption[] HowPut = [Position, Pages, Under, Opacity, Angle, Id];
@@ -45,14 +48,14 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
     public string Name => "stamp";
 
     /// <inheritdoc/>
-    public string Summary => "Put text, an image, a letterhead, headers and footers on pages, or take them out.";
+    public string Summary => "Put text, an image, a letterhead, headers and footers or a piece's number on pages, or take them out.";
 
     /// <inheritdoc/>
     public string Synopsis => "stamp IN -o OUT";
 
     /// <inheritdoc/>
     public IReadOnlyList<ToolOption> Options { get; } =
-        [Output, OutputFile.OverwriteBut("a file the marks are drawn from is never replaced"), .. Marks, .. HowPut, RemoveBrokenClaims, RefuseReplacement, Remove, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
+        [Output, OutputFile.OverwriteBut("a file the marks are drawn from is never replaced"), .. Marks, Firm, .. HowPut, RemoveBrokenClaims, RefuseReplacement, Remove, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -101,18 +104,29 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
         {
             DocumentOpener.RequirePages(document, input);
             var put = new List<PutMark>(marks.Count);
-            var marked = new HashSet<PdfPageIndex>();
+
+            // By the numbers of their objects: the separators of a later mark move the pages.
+            var marked = new HashSet<int>(SeededComparer.Instance);
 
             foreach (var mark in marks)
             {
-                var where = plan is null ? null : string.Create(CultureInfo.InvariantCulture, $"{plan}: marks[{put.Count}]");
-                var pages = PagesOf(mark, document, where);
-                Put(stamper, document, mark, input, where, sources);
-                marked.UnionWith(pages);
-                put.Add(new PutMark(mark, pages.Count));
+                var where = plan is null ? string.Empty : string.Create(CultureInfo.InvariantCulture, $"{plan}: marks[{put.Count}]");
+                var done = Put(stamper, document, mark, input, where, sources);
+
+                foreach (var page in done.Pages)
+                {
+                    if (document.Pages[page].Id is { } id)
+                    {
+                        marked.Add(id.Number);
+                    }
+                }
+
+                put.Add(new PutMark(mark, done));
             }
 
-            result = new StampResult(new MarksPut(put, marked.Count), document.Pages.Count, DocumentSaver.Save(document, file, SavingOf(arguments), input, cancellationToken));
+            // Pages rather than objects: a page tree may list one object twice.
+            var count = document.Pages.Count(page => page.Id is { } id && marked.Contains(id.Number));
+            result = new StampResult(new MarksPut(put, count), document.Pages.Count, DocumentSaver.Save(document, file, SavingOf(arguments), input, cancellationToken));
         }
 
         file.Commit();
@@ -166,7 +180,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
     {
         if (arguments.Has(Remove.Name))
         {
-            foreach (var option in (ReadOnlySpan<ToolOption>)[.. Marks, .. HowPut, RemoveBrokenClaims, RefuseReplacement])
+            foreach (var option in (ReadOnlySpan<ToolOption>)[.. Marks, Firm, .. HowPut, RemoveBrokenClaims, RefuseReplacement])
             {
                 if (arguments.Has(option.Name))
                 {
@@ -181,7 +195,12 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
 
         if (given.Length == 0)
         {
-            throw new ToolUsageException($"No mark is given: {Text.Name}, {Image.Name}, {Page.Name}, {Header.Name}, {Footer.Name} or {Plan.Name}; or {Remove.Name} to take one out.");
+            if (arguments.Has(Firm.Name))
+            {
+                throw new ToolUsageException($"Options '{Piece.Name}' and '{Firm.Name}' go together: give both.");
+            }
+
+            throw new ToolUsageException($"No mark is given: {Text.Name}, {Image.Name}, {Page.Name}, {Header.Name}, {Footer.Name}, {Piece.Name} or {Plan.Name}; or {Remove.Name} to take one out.");
         }
 
         if (given is [var first, var second, ..] && (first, second) != (Header, Footer))
@@ -189,8 +208,19 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
             throw new ToolUsageException($"Options '{first.Name}' and '{second.Name}' give a mark each: put several with {Plan.Name}.");
         }
 
+        if (given[0] != Piece && arguments.Has(Firm.Name))
+        {
+            throw new ToolUsageException($"Option '{Firm.Name}' goes with {Piece.Name}, not with {given[0].Name}.");
+        }
+
+        if (arguments.Has(Piece.Name) && !arguments.Has(Firm.Name))
+        {
+            throw new ToolUsageException($"Options '{Piece.Name}' and '{Firm.Name}' go together: give both.");
+        }
+
         ReadOnlySpan<ToolOption> foreign = given[0] == Plan ? HowPut
             : given[0] == Header || given[0] == Footer ? [Position, Angle]
+            : given[0] == Piece ? [Angle]
             : [];
 
         foreach (var option in foreign)
@@ -204,7 +234,8 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
         }
     }
 
-    private static PlannedMark MarkOf(ToolArguments arguments, StampSources sources) => arguments.Has(Header.Name) || arguments.Has(Footer.Name)
+    private static PlannedMark MarkOf(ToolArguments arguments, StampSources sources) => arguments.Has(Piece.Name) ? PieceOf(arguments)
+        : arguments.Has(Header.Name) || arguments.Has(Footer.Name)
         ? new PlannedHeaderFooter(Common(arguments, new PdfHeaderFooter(SlotsOf(arguments, Header), SlotsOf(arguments, Footer)) { Pages = Selected(arguments) }))
         : new PlannedStamp(Common(arguments, new PdfStamp([ElementOf(arguments, sources)])
         {
@@ -212,6 +243,15 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
             Angle = arguments.Made(Angle, "0", static text => PdfMarkAngle.Create(Points.Signed(text) ?? throw new ArgumentException("It is no number of degrees."))),
             Pages = Selected(arguments),
         }));
+
+    private static PlannedExhibit PieceOf(ToolArguments arguments)
+    {
+        var exhibit = Common(arguments, arguments.Made(Firm, string.Empty, PdfExhibitStamp.French));
+
+        return new PlannedExhibit(
+            arguments.Value(Position.Name) is { } place ? exhibit with { Place = MarkPlaces.Named(place, Position) } : exhibit,
+            [new PdfPiece(arguments.Made(Piece, string.Empty, PdfExhibitNumber.Create), Selected(arguments))]);
+    }
 
     /// <summary>Gives <paramref name="mark"/> with what the options say of every kind of mark.</summary>
     private static TMark Common<TMark>(ToolArguments arguments, TMark mark)
@@ -284,31 +324,11 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
     private static PdfPageSelection Selected(ToolArguments arguments) =>
         arguments.Value(Pages.Name) is { } named ? PageSelections.Parse(named) : PdfPageSelection.EveryPage;
 
-    /// <summary>Gives the pages <paramref name="mark"/> goes on, a refusal naming its place in the plan.</summary>
-    private static HashSet<PdfPageIndex> PagesOf(PlannedMark mark, IPdfDocument document, string? where)
+    private static MarkPut Put(IPdfStamper stamper, IPdfDocument document, PlannedMark mark, string input, string where, StampSources sources)
     {
         try
         {
-            var pages = new HashSet<PdfPageIndex>(mark.Pages.ResolveIn(document));
-
-            if (mark.SkipsFirstPage)
-            {
-                pages.Remove(default);
-            }
-
-            return pages;
-        }
-        catch (ToolUsageException exception) when (where is not null)
-        {
-            throw new ToolUsageException($"{where}.pages: {exception.Message}");
-        }
-    }
-
-    private static void Put(IPdfStamper stamper, IPdfDocument document, PlannedMark mark, string input, string? where, StampSources sources)
-    {
-        try
-        {
-            mark.PutOn(document, stamper);
+            return mark.PutOn(document, stamper, where);
         }
         // An image is read once its stamp is put, after the pages of documents: opened already, they are read no further.
         catch (Exception exception) when (exception is PdfImageException or IOException or UnauthorizedAccessException && sources.LastImage is not null)
@@ -325,7 +345,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
             }
 
             // Two marks of a plan under one name on a page; or a page that cannot be marked, which the library says how to repair.
-            throw where is not null && exception.Message.Contains(Known, StringComparison.Ordinal)
+            throw where.Length > 0 && exception.Message.Contains(Known, StringComparison.Ordinal)
                 ? new ToolUsageException($"{where}: {MarkRefusals.PagesFromOne(exception.Message).Replace(Known, " with its id", StringComparison.Ordinal)}")
                 : new ToolInputException($"{input}: {MarkRefusals.PagesFromOne(exception.Message)}", exception);
         }
@@ -353,12 +373,13 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
             case MarksPut put:
                 writer.WriteStartArray("marks");
 
-                foreach (var (mark, pages) in put.Marks)
+                foreach (var (mark, done) in put.Marks)
                 {
                     writer.WriteStartObject();
                     writer.WriteString("kind", mark.Kind);
                     writer.WriteString("id", mark.Mark.Id.Value);
-                    writer.WriteNumber("pages", pages);
+                    writer.WriteNumber("pages", done.Pages.Count);
+                    WritePieces(writer, done.Pieces);
                     writer.WriteEndObject();
                 }
 
@@ -382,8 +403,53 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
         writer.WriteEndObject();
     }
 
-    /// <summary>A mark, and how many pages it was put on.</summary>
-    private sealed record PutMark(PlannedMark Mark, int Pages);
+    /// <summary>Writes where each piece now is, its pages counted from 1, as <c>--pages</c> takes them.</summary>
+    private static void WritePieces(Utf8JsonWriter writer, IReadOnlyList<PdfStampedPiece> pieces)
+    {
+        if (pieces.Count == 0)
+        {
+            return;
+        }
+
+        writer.WriteStartArray("pieces");
+
+        foreach (var piece in pieces)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("number", piece.Piece.Number.Value);
+            writer.WriteString("pages", Selection(piece.Pages));
+
+            if (piece.Separator is { } separator)
+            {
+                writer.WriteNumber("separator", separator.Value + 1);
+            }
+
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+    }
+
+    /// <summary>Gives <paramref name="pages"/> as a page selection, those that follow each other as a range.</summary>
+    private static string Selection(IReadOnlyList<PdfPageIndex> pages)
+    {
+        var ranges = new List<PdfPageSelectionItem>();
+        var first = 0;
+
+        for (var at = 1; at <= pages.Count; at++)
+        {
+            if (at == pages.Count || pages[at].Value != pages[at - 1].Value + 1)
+            {
+                ranges.Add(new PdfPageRange(pages[first], pages[at - 1]));
+                first = at;
+            }
+        }
+
+        return PdfPageSelection.Create([.. ranges]).ToString();
+    }
+
+    /// <summary>A mark, and what putting it did.</summary>
+    private sealed record PutMark(PlannedMark Mark, MarkPut Done);
 
     /// <summary>What a run changed.</summary>
     private closed record StampChange;

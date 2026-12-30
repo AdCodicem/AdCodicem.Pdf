@@ -141,6 +141,7 @@ if ! diff -r "$work/dll-set" "$work/aot-set" >&2; then
   exit 1
 fi
 compared=$((compared + 1))
+same stamp "${contract[0]}" -o @.pdf --overwrite --piece 2.1 --firm "Cabinet Martin" --remove-broken-claims --json
 # A mark put, then taken out.
 "$aot" stamp "${contract[0]}" -o "$work/marked.pdf" --overwrite --text COPY >/dev/null
 same stamp "$work/marked.pdf" -o @.pdf --overwrite --remove stamp --json

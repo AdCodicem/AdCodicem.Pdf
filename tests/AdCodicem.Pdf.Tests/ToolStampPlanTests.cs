@@ -24,9 +24,75 @@ public class ToolStampPlanTests
         """{ "marks": [{ "kind": "headerFooter", "header": { "left": "{piece}" } }] }""",
         """{ "marks": [{ "kind": "headerFooter", "header": { "left": "a" }, "id": " " }] }""",
         """{ "marks": [{ "kind": "headerFooter", "header": { "left": "a" }, "style": { "language": "?" } }] }""",
-        """{ "marks": [{ "kind": "headerFooter", "header": { "left": "a" }, "edgeMargin": 1e300 }] }""",
+        """{ "marks": [{ "kind": "exhibit", "lines": [{ "text": "a" }], "separators": "{piece-page}", "pieces": [{ "number": "1" }] }] }""",
+        """{ "marks": [{ "kind": "exhibit", "lines": [{ "text": "a" }], "pieces": [{ "number": "one" }] }] }""",
+        """{ "marks": [{ "kind": "exhibit", "french": { "firm": "a", "date": "2026-02-30" }, "pieces": [{ "number": "1" }] }] }""",
         """{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "page", "file": "in.pdf", "page": 4 }] }] }""",
     ];
+
+    [Fact]
+    public void A_number_as_large_as_a_plan_takes_is_read()
+    {
+        using var directory = new TempDirectory();
+        using var sources = new StampSources(new DocumentOpener(), unbounded: false);
+        var plan = Path.Combine(directory.Path, "plan.json");
+        File.WriteAllText(plan, """{ "marks": [{ "kind": "headerFooter", "header": { "left": "a" }, "sideMargin": 1000000 }] }""");
+
+        StampPlan.Read(plan, sources).Should().ContainSingle().Which.Mark.Should().BeOfType<PdfHeaderFooter>().Which.SideMargin.Should().Be(1_000_000);
+    }
+
+    [Fact]
+    public void The_last_page_of_a_document_is_drawn_and_the_document_is_let_go()
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, ToolStampTests.ThreePages(), "in.pdf");
+        var plan = Path.Combine(directory.Path, "plan.json");
+        File.WriteAllText(plan, """{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "page", "file": "in.pdf", "page": 3 }] }] }""");
+
+        using (var sources = new StampSources(new DocumentOpener(), unbounded: false))
+        {
+            StampPlan.Read(plan, sources).Should().ContainSingle();
+        }
+
+        // Refused, here or on Windows, while something else reads the file.
+        var alone = () => File.Open(input, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose();
+        alone.Should().NotThrow();
+    }
+
+    [Fact]
+    public void An_exhibit_is_read_with_every_member_its_schema_names()
+    {
+        const string Text = """
+            { "marks": [
+              {
+                "pieces": [{ "pages": "1-2", "title": "Contrat {1}", "number": "2.1" }, { "number": "3 bis", "pages": "3" }],
+                "separators": "Exhibit {piece}", "extent": "everyPage", "pageNumbers": "{piece-page} of {piece-pages}",
+                "frame": { "lines": 2 }, "place": "bottomLeft", "id": "ours", "under": true, "opacity": 0.5,
+                "lines": [{ "text": "Exhibit {piece}" }, { "text": "b", "style": { "size": 8 } }], "style": { "size": 10 }, "kind": "exhibit"
+              },
+              { "kind": "exhibit", "french": { "date": "2026-12-29", "firm": "Cabinet Martin" }, "extent": "firstPage", "pieces": [{ "number": "1" }] },
+              { "kind": "exhibit", "french": { "firm": "Cabinet Martin" }, "pageNumbers": "{piece-page}", "pieces": [{ "number": "1" }] }
+            ] }
+            """;
+        using var directory = new TempDirectory();
+        using var sources = new StampSources(new DocumentOpener(), unbounded: false);
+        var plan = Path.Combine(directory.Path, "plan.json");
+        File.WriteAllText(plan, Text);
+        using var json = JsonDocument.Parse(Text);
+        Schema.Value.Evaluate(json.RootElement).IsValid.Should().BeTrue();
+        var style = PdfTextStyle.Default with { Size = 10 };
+
+        var marks = StampPlan.Read(plan, sources).Should().AllBeOfType<PlannedExhibit>().Subject.ToArray();
+
+        marks[0].Exhibit.Should().Be(PdfExhibitStamp.CreateBuilder().Line("Exhibit {piece}").Line("b", style with { Size = 8 }).NumberPages("{piece-page} of {piece-pages}")
+            .OnEveryPage().InsertSeparators("Exhibit {piece}").StyledAs(style).Framed(PdfLineFrame.Default with { Lines = PdfFrameLines.Two }).AtBottomLeft().KnownAs("ours").Under().Faded(0.5).Build());
+        marks[0].Pieces.Should().Equal(
+            new PdfPiece(PdfExhibitNumber.Create("2.1"), PdfPageSelection.Parse("1-2")) { Title = "Contrat {1}" },
+            new PdfPiece(PdfExhibitNumber.Create("3 bis"), PdfPageSelection.Parse("3")));
+        marks[1].Exhibit.Should().Be(PdfExhibitStamp.French("Cabinet Martin", new DateOnly(2026, 12, 29)));
+        marks[1].Pieces.Should().Equal(new PdfPiece(PdfExhibitNumber.Create("1")));
+        marks[2].Exhibit.Should().Be(PdfExhibitStamp.French("Cabinet Martin").ToBuilder().NumberPages("{piece-page}").Build());
+    }
 
     [Fact]
     public void Each_kind_of_mark_is_read_with_every_member_its_schema_names()
@@ -47,7 +113,7 @@ public class ToolStampPlanTests
                   "kind": "stamp",
                   "style": { "font": { "families": ["Inter", "serif"], "weight": 700, "slope": "italic" }, "color": 0.5, "characterSpacing": 1, "wordSpacing": -1, "horizontalScale": 90, "language": "fr-FR" },
                   "id": "received", "under": true, "opacity": 0.25, "pages": "2-z",
-                  "place": { "verticalOffset": 10, "area": "trimBox", "anchor": "topRight" },
+                  "place": { "verticalOffset": 10, "horizontalOffset": 30, "area": "trimBox", "anchor": "topRight" },
                   "angle": -90,
                   "frame": { "corners": "rounded", "lines": 2, "color": "#FF0000", "fill": 1, "padding": 3 }
                 },
@@ -98,7 +164,7 @@ public class ToolStampPlanTests
             Depth = PdfMarkDepth.Under,
             Opacity = (PdfOpacity)0.25,
             Pages = PdfPageSelection.Parse("2-z"),
-            Place = new PdfMarkPlace { Anchor = PdfMarkAnchor.TopRight, HorizontalOffset = 24, VerticalOffset = 10, Area = PdfMarkArea.TrimBox },
+            Place = new PdfMarkPlace { Anchor = PdfMarkAnchor.TopRight, HorizontalOffset = 30, VerticalOffset = 10, Area = PdfMarkArea.TrimBox },
             Angle = (PdfMarkAngle)270,
             Frame = new PdfLineFrame { Corners = PdfFrameCorners.Rounded, Lines = PdfFrameLines.Two, Color = new PdfRgbColor(1, 0, 0), Fill = PdfColor.White, Padding = 3 },
         });
@@ -127,8 +193,8 @@ public class ToolStampPlanTests
     [InlineData("""{ "marks": [] }""", "marks is empty: give one at least.")]
     [InlineData("""{ "mark": [] }""", "the plan has a member 'mark' that adpdf-stamp-plan-1.json does not name.")]
     [InlineData("""{ "marks": [1] }""", "marks[0] is not an object.")]
-    [InlineData("""{ "marks": [{}] }""", "marks[0] names no kind: give its kind, one of stamp, headerFooter.")]
-    [InlineData("""{ "marks": [{ "kind": "seal" }] }""", "marks[0].kind is 'seal', none of stamp, headerFooter.")]
+    [InlineData("""{ "marks": [{}] }""", "marks[0] names no kind: give its kind, one of stamp, headerFooter, exhibit.")]
+    [InlineData("""{ "marks": [{ "kind": "seal" }] }""", "marks[0].kind is 'seal', none of stamp, headerFooter, exhibit.")]
     [InlineData("""{ "marks": [{ "kind": "stamp" }] }""", "marks[0] draws nothing: give its elements.")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "rule" }] }] }""", "marks[0].elements: A stamp of rules alone has no width")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "line" }] }] }""", "marks[0].elements[0].kind is 'line', none of text, rule, image, page.")]
@@ -139,6 +205,7 @@ public class ToolStampPlanTests
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "rule", "thickness": 0 }] }] }""", "marks[0].elements[0].thickness: ")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "rule", "style": {} }] }] }""", "marks[0].elements[0] has a member 'style' that")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "rule", "color": "red" }] }] }""", "marks[0].elements[0].color is not a color: \"#RRGGBB\", or a gray from 0, black, to 1, white.")]
+    [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "rule", "color": "#FFF" }] }] }""", "marks[0].elements[0].color is not a color")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "rule", "color": "#12345G" }] }] }""", "marks[0].elements[0].color is not a color")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "rule", "color": 2 }] }] }""", "marks[0].elements[0].color: ")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "image" }] }] }""", "marks[0].elements[0] names no file: give its file.")]
@@ -151,6 +218,22 @@ public class ToolStampPlanTests
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "image", "file": "a", "size": { "width": 0 } }] }] }""", "marks[0].elements[0].size.width: A size is a number of points above 0")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "image", "file": "a", "size": { "depth": 1 } }] }] }""", "marks[0].elements[0].size has a member 'depth' that")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "page" }] }] }""", "marks[0].elements[0] names no file: give its file.")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "pieces": [{ "number": "1" }] }] }""", "marks[0] says nothing: give its lines, or french.")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "lines": [{ "text": "a" }], "french": { "firm": "a" }, "pieces": [{ "number": "1" }] }] }""", "marks[0] gives its lines and french, which writes them: give one.")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "lines": [{ "text": "a" }] }] }""", "marks[0] names no pieces: give the pieces the document holds.")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "lines": [{ "text": "a" }], "pieces": [] }] }""", "marks[0].pieces is empty")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "lines": [{ "text": "a" }], "pieces": [{ "title": "a" }] }] }""", "marks[0].pieces[0] has no number: give its number.")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "lines": [{ "text": "a" }], "pieces": [{ "number": "one" }] }] }""", "marks[0].pieces[0].number: ")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "lines": [{ "text": "a" }], "pieces": [{ "number": "1", "title": " " }] }] }""", "marks[0].pieces[0].title: ")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "lines": [{ "text": "a" }], "pieces": [{ "number": "1", "name": "a" }] }] }""", "marks[0].pieces[0] has a member 'name'")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "lines": [{ "kind": "text", "text": "a" }], "pieces": [{ "number": "1" }] }] }""", "marks[0].lines[0] has a member 'kind'")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "lines": [{ "text": "a" }], "angle": 1, "pieces": [{ "number": "1" }] }] }""", "marks[0] has a member 'angle'")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "lines": [{ "text": "a" }], "pages": "1", "pieces": [{ "number": "1" }] }] }""", "marks[0] has a member 'pages'")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "lines": [{ "text": "a" }], "separators": "{piece-page}", "pieces": [{ "number": "1" }] }] }""", "marks[0].separators: ")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "french": {}, "pieces": [{ "number": "1" }] }] }""", "marks[0].french names no firm: give its firm.")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "french": { "firm": " " }, "pieces": [{ "number": "1" }] }] }""", "marks[0].french.firm: ")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "french": { "firm": "a", "date": "2026-02-30" }, "pieces": [{ "number": "1" }] }] }""", "marks[0].french.date is '2026-02-30', which is no date: 2026-12-29.")]
+    [InlineData("""{ "marks": [{ "kind": "exhibit", "french": { "firm": "a", "city": "b" }, "pieces": [{ "number": "1" }] }] }""", "marks[0].french has a member 'city'")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "image", "file": "a\u0000b" }] }] }""", "marks[0].elements[0].file is 'a\\u0000b', which names no file.")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "text", "text": "a" }], "style": { "size": 3e38 } }] }""", "marks[0].style.size is past 1000000, the largest number a mark is measured with.")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "text", "text": "a" }], "place": { "anchor": "topLeft", "verticalOffset": -1000001 } }] }""", "marks[0].place.verticalOffset is past 1000000, ")]
