@@ -47,13 +47,18 @@ public sealed class VeraPdfReferee(VeraPdfContainer container)
     /// <summary>Gives the rules each document fails, in their order, as the other overload does of one, in one run of veraPDF.</summary>
     /// <param name="flavour">The profile, as veraPDF's option names it.</param>
     /// <param name="paths">The documents.</param>
-    public async Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> FailedRulesAsync(string flavour, string[] paths)
+    /// <param name="ofInput">
+    /// Whether the first document is one of the corpus as it came, and the others were written from it: where veraPDF cannot read that one, it says
+    /// nothing of what we wrote, and the test is skipped.
+    /// </param>
+    public async Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> FailedRulesAsync(string flavour, string[] paths, bool ofInput = false)
     {
         var profile = flavour.StartsWith("ua", StringComparison.Ordinal) ? $"PDF/UA-{flavour[2..]}" : $"PDF/A-{flavour}";
         var (report, text) = await ReportAsync(["--flavour", flavour], paths).ConfigureAwait(false);
 
         using (report)
         {
+            Assert.SkipWhen(ofInput && FailedRules(ResultsOf(report, paths[0]), profile) is null, $"veraPDF cannot read {paths[0]} as it came");
             return [.. paths.Select(path => FailedRules(ResultsOf(report, path), profile) ?? throw new InvalidOperationException($"veraPDF ran no {profile} profile on {path}:\n{text}"))];
         }
     }

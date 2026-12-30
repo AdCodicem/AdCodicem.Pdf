@@ -26,6 +26,7 @@ public class PopplerStampRefereeTests(RefereeContainer referee, RefereeOutput ou
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(A_stamped_page_says_its_words_and_the_stamp)), $"{file}: {entry.Expect.Unsupported}");
         var (path, unverified) = StampedOutput.Write(output, file, "stamp-poppler", PdfSaveMode.FullRewrite);
 
         var before = await WordsAsync(file);
@@ -42,6 +43,14 @@ public class PopplerStampRefereeTests(RefereeContainer referee, RefereeOutput ou
         }
 
         Assert.SkipWhen(before is null, Unopenable);
+
+        // Where the table of a file is lost, poppler may take an object as it was before an update: what it reads of our own rewrite is then
+        // what the stamp was added to.
+        if (before!.Zip(after!).Any(static page => page.First.Except(page.Second).Any()) && StampedOutput.RewriteRepaired(output, file) is { } rewritten)
+        {
+            before = await WordsAsync(rewritten);
+        }
+
         StampedOutput.ShouldSayTheirWordsAndTheStamp(file, before!, after!, unverified);
     }
 
