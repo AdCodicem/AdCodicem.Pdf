@@ -80,7 +80,7 @@ the next preview.
 | Split by bookmark, size, page count or separator page | ✅ Available |
 | Links between the files of a case kept: internal once the files are merged, remote again once the volume is split | ✅ Available |
 | PDF portfolios read, and unpacked into one bookmarked volume | ✅ Available |
-| Watermarks, stamps, headers, footers, overlay, N-up and imposition on existing documents | 📅 Planned — M09 |
+| Watermarks, stamps, headers, footers, overlay, N-up and imposition on existing documents | ✅ Available |
 | Exhibit stamps ("Pièce n° 12") and Bates numbering, tagged as artifacts so accessible files stay so | ✅ Available |
 | Annotations with generated appearances, selective flattening, and optional content (layers) | 📅 Planned — M11 |
 | Legal case files: a piece model, the inventory of exhibits, court-portal presets, e-mail to PDF | 📅 Planned — M18 |
@@ -189,7 +189,7 @@ the end of the page.
 | HTML and CSS to PDF | 📅 M12 | ➕ | ✅ | ✅ | — | — | — | ✅ | ✅ |
 | CSS paged media beyond page size and margins | 📅 M12 | ➕ | ? | ? | — | n/a | — | ◐ | ◐ |
 | Merge, split and reorder pages | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| Stamps and watermarks on existing pages | 📅 M09 | ✅ | ✅ | ✅ | ✅ | ✅ | ◐ | ✅ | — |
+| Stamps and watermarks on existing pages | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ◐ | ✅ | — |
 | Text extraction | 📅 M15 | ✅ | ✅ | ✅ | ➕ | — | ✅ | ✅ | — |
 | Fill and flatten AcroForms | 📅 M16 | ✅ | ✅ | ✅ | ➕ | — | — | ✅ | — |
 | Password encryption, AES-256 | 📅 M16 | ✅ | ✅ | ✅ | ✅ | ✅ | — | ✅ | — |

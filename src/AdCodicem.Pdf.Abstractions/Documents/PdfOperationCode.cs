@@ -745,8 +745,9 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A page's content restores more graphics states than it saves, or leaves some saved: what was missing was added around it, so that
-    /// it changes nothing of what is drawn with it — a mark over the page is drawn in the state the page starts with. The entry names
-    /// the page.
+    /// a mark over the page is drawn in the state the page starts with. The entry names the page. Where the content restores a state it never
+    /// saved, after it moved or colored something outside any, viewers differ on the page as it was: poppler and PDFium pass over that
+    /// restore, MuPDF takes it. Answered, it is taken by all, so what follows it can move or change color in the first two.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ContentBalanced = Known(PdfOperationCodes.ContentBalanced);

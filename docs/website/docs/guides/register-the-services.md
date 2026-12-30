@@ -29,7 +29,7 @@ public sealed class UploadChecker(IPdfReader reader, IPdfValidator validator)
 
 ## Register every service
 
-One call registers the nine services with their default options:
+One call registers the ten services with their default options:
 
 ```csharp
 builder.Services.AddAdCodicemPdf();
@@ -103,7 +103,7 @@ the section applies after it, so code can still adjust what the configuration se
 Inside the `Reader`, `Validator`, `Repairer`, `Assembler`, `Splitter`, `Imposer`, `Unpacker`, `Fonts`, `Generator` and `Stamper` sections, a misspelled key is an error, not a key silently ignored:
 resolving the service throws an `InvalidOperationException` that names the key's path and the keys the options have.
 So does a value of the wrong kind, or one the option refuses. A section of another name is left to the packages that
-extend the library, so check the spelling of those nine: a misspelled one leaves its service's options as they were. The [`PdfServiceCollectionExtensions`](../reference/api/Microsoft.Extensions.DependencyInjection.PdfServiceCollectionExtensions.md)
+extend the library, so check the spelling of those ten: a misspelled one leaves its service's options as they were. The [`PdfServiceCollectionExtensions`](../reference/api/Microsoft.Extensions.DependencyInjection.PdfServiceCollectionExtensions.md)
 reference lists the keys of each section.
 
 ## Check the options at startup

@@ -102,7 +102,7 @@ public static class PdfServiceCollectionExtensions
     /// section <see cref="PdfUnpackOptions"/>, its <c>Generator</c> section <see cref="PdfGenerationOptions"/>, its
     /// <c>Stamper</c> section <see cref="PdfStampOptions"/> and its <c>Fonts</c>
     /// section <see cref="PdfFontRegistryOptions"/>, as the method of
-    /// each service says. A section missing leaves its options as they were, and one of these nine that holds a value
+    /// each service says. A section missing leaves its options as they were, and one of these ten that holds a value
     /// rather than keys is an error; a section of another name is left to the packages that extend the library, so a
     /// misspelled section name is not reported.
     /// </param>
@@ -599,7 +599,8 @@ public static class PdfServiceCollectionExtensions
     /// <summary>Registers <see cref="IPdfStamper"/>, with the options <paramref name="configuration"/> sets. It draws with the fonts of the <see cref="IPdfFontRegistry"/> registered, if one is.</summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configuration">
-    /// The section whose keys name properties of <see cref="PdfStampOptions"/>, which has none yet: a key is an error.
+    /// The section whose keys name properties of <see cref="PdfStampOptions"/>: <see cref="PdfStampOptions.Conformance"/> and
+    /// <see cref="PdfStampOptions.ReplacesMarks"/>.
     /// </param>
     /// <returns>The service collection, to chain another call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configuration"/> is null.</exception>

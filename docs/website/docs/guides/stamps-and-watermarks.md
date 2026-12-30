@@ -92,8 +92,8 @@ A line has fields, which each page fills:
 | `{label}` | The page's label, as a viewer shows it: `iv`, `A-3` |
 | `{title}` | The document's title |
 
-`{{` writes a brace. A document without a title, or a page without a label, leaves the field empty, and the save reports it
-(`stamp.field-empty`).
+`{{` writes a brace. A document without page labels gives each page's number for its label, as viewers do. A document without a title, or a
+page whose label is empty, leaves the field empty, and the save reports it (`stamp.field-empty`).
 
 ## Add a header and a footer
 
@@ -295,7 +295,7 @@ foreach (var entry in result.Report.Entries.Where(entry =>
 ```
 
 An entry whose `Part` is 1 is about a page or an image a stamp draws, and its index is in that document.
-[Stamp report codes](../reference/stamp-report-codes.md) lists the others. A character none of the fonts has is drawn as a box, and said
+[Page content and geometry report codes](../reference/stamp-report-codes.md) lists the others. A character none of the fonts has is drawn as a box, and said
 in `result.Diagnostics` under `text.code-point-not-covered`: give the stamper a font that has it.
 
 ## When a document cannot be stamped

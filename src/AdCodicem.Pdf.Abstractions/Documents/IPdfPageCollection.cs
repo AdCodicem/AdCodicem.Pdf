@@ -207,8 +207,10 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>, IPdfPageGeom
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A field of the pages inserted collides with one of the document's and <see cref="PdfPageInsertOptions.FieldCollisions"/>
-    /// refuses it, or cannot join it; marks were put on the source's pages (<see cref="IPdfStamper"/>), which are copied from the file its
-    /// save wrote; the document's structure holds keys into its parent tree up to the greatest a key can be,
+    /// refuses it, or cannot join it; marks were put on the source's pages (<see cref="IPdfStamper"/>), or their content was moved
+    /// (<see cref="IPdfPageGeometry.FitTo"/>, <see cref="IPdfPageGeometry.MoveOriginToZero"/>,
+    /// <see cref="IPdfPageGeometry.FoldUserUnit"/>, <see cref="IPdfPageGeometry.FlattenRotation"/>), and such
+    /// pages are copied from the file its save wrote; the document's structure holds keys into its parent tree up to the greatest a key can be,
     /// which leaves none for the pages' structure; the document has no page tree, or one an edit cannot change in place, its trailer names no
     /// catalog to write back, no
     /// object number is left, either document cannot change or be read now, or the document was edited while it was read,
@@ -332,7 +334,9 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>, IPdfPageGeom
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     /// <exception cref="InvalidOperationException">
-    /// Another operation runs on the document; or marks were put on its pages (<see cref="IPdfStamper"/>), saved since or not:
+    /// Another operation runs on the document; or marks were put on its pages (<see cref="IPdfStamper"/>), or their content was moved
+    /// (<see cref="IPdfPageGeometry.FitTo"/>, <see cref="IPdfPageGeometry.MoveOriginToZero"/>,
+    /// <see cref="IPdfPageGeometry.FoldUserUnit"/>, <see cref="IPdfPageGeometry.FlattenRotation"/>), saved since or not:
     /// open the file saved, and extract from it.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>

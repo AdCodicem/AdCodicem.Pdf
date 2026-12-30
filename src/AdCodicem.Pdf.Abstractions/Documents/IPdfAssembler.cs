@@ -25,7 +25,10 @@ public interface IPdfAssembler
     /// refuses it, before a byte is written. A part's signatures are never carried, each left out and reported.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Marks were put on the pages of a document given as a part (<see cref="IPdfStamper"/>), saved since or not: open the file saved in its place.
+    /// Marks were put on the pages of a document given as a part (<see cref="IPdfStamper"/>), or their content was moved
+    /// (<see cref="IPdfPageGeometry.FitTo"/>, <see cref="IPdfPageGeometry.MoveOriginToZero"/>,
+    /// <see cref="IPdfPageGeometry.FoldUserUnit"/>, <see cref="IPdfPageGeometry.FlattenRotation"/>), saved since or not: open the
+    /// file saved in its place.
     /// </exception>
     IPdfAssemblyPlan Analyze(IReadOnlyList<PdfAssemblyPart> parts, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
 

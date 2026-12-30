@@ -85,6 +85,10 @@ document before or after: fit exhibits to A4 and every stamp is as large.
 An assembly, a split or a copy of the pages needs the changes saved. It throws `InvalidOperationException` until then: save
 the document, and open the file saved.
 
+A signed document is saved as an [incremental update](save-a-document.md), which leaves its signatures the revision they cover. A signature can lock
+form fields: a change that moves one of them, as `FlattenRotation` and `FitTo` do, breaks that lock, and the save refuses it unless
+[you allow it](../reference/saving.md).
+
 To lay several pages on a sheet, see [Lay pages on sheets](page-geometry.md).
 
 ## Read what did not follow
@@ -105,7 +109,7 @@ foreach (var entry in result.Report.Entries)
 ```
 
 A page whose content moved, and that leaves something open or is damaged, has an entry too, under the
-[stamp report codes](../reference/stamp-report-codes.md). A page's thumbnail stays as it is, and is not reported.
+[page content and geometry report codes](../reference/stamp-report-codes.md). A page's thumbnail stays as it is, and is not reported.
 
 A comment, a stamp or a link that lay where the page was cropped can show once the page is fitted to a size: only the page's own
 content stays hidden there. The annotation is left as it is, and the report says so, `geometry.annotation-revealed`, with

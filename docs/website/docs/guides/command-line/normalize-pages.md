@@ -25,9 +25,12 @@ A crop hides, and removes nothing: what is cut stays in the file.
 To print two pages on each sheet, or a booklet to fold:
 
 ```bash
-adpdf impose report.pdf -o two-up.pdf --grid 2x1 --sheet a4 --margins 20 --spacing 10
-adpdf impose report.pdf -o booklet.pdf --booklet --sheet a4
+adpdf impose report.pdf -o two-up.pdf --grid 2x1 --sheet 842x595 --margins 20 --spacing 10
+adpdf impose report.pdf -o booklet.pdf --booklet --sheet 842x595
 ```
+
+`842x595` is A4 lying, on which two pages standing side by side fill the sheet. `a4` is A4 standing: two pages side by side are half
+as large there.
 
 [Crop and fit pages](../crop-and-fit-pages.md) and [Put several pages on a sheet](../page-geometry.md) do the same from code; [the
 reference](../../reference/tool/index.md#the-order-of-normalize) says in which order `normalize` makes its changes.
