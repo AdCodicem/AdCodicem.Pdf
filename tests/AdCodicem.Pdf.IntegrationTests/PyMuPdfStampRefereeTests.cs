@@ -33,6 +33,8 @@ public class PyMuPdfStampRefereeTests(PythonRefereeContainer referee, RefereeOut
     public async Task Stamps_stand_upright_in_the_corners_of_the_page_as_it_is_shown(string file)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Stamps_stand_upright_in_the_corners_of_the_page_as_it_is_shown)), $"{file}: {entry.Expect.Unsupported}");
         var (path, unverified, under) = StampedOutput.WritePlaced(output, file);
         var stdout = await PyMuPdfReferee.AskAsync(referee, file, ["marks", referee.Map(file), .. StampedOutput.Corners], ["marks", referee.Map(path), .. StampedOutput.Corners]);
         var pages = JsonSerializer.Deserialize<Page[]>(stdout, JsonSerializerOptions.Web)!;
