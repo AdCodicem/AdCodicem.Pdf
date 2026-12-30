@@ -247,19 +247,19 @@ public class PageCoordinateTests
     [Fact]
     public void What_owners_that_move_apart_share_is_written_again_up_to_a_limit()
     {
-        using var document = Apart(limit: 8);
+        using var document = Apart(limit: 24);
         Move(document, Turned);
         Text(Of(document, 3)).Should().NotContain("/QuadPoints 4 0 R");
 
-        // The first annotation writes the four numbers for the first time; the next two, which stay upright, once each.
-        using var refused = Apart(limit: 7);
+        // The first annotation writes the four numbers for the first time; the next two, which stay upright, once each, in an object that counts for eight.
+        using var refused = Apart(limit: 23);
         var move = () => Move(refused, Turned);
 
         var thrown = move.Should().Throw<PdfLimitExceededException>().Which;
         thrown.Code.Should().Be(PdfDiagnosticCode.LimitGeometryCopies);
         thrown.LimitName.Should().Be(nameof(PdfReaderLimits.MaxGeometryCopies));
         thrown.Message.Should().Be(
-            "The pages' new geometry writes again more than 7 values that annotations or pages share without moving alike. Raise PdfReaderLimits.MaxGeometryCopies to read past it.");
+            "The pages' new geometry writes again more than 23 values that annotations or pages share without moving alike. Raise PdfReaderLimits.MaxGeometryCopies to read past it.");
 
         using var unbounded = Apart(limit: int.MaxValue);
         Move(unbounded, Turned);
@@ -267,14 +267,14 @@ public class PageCoordinateTests
     }
 
     [Theory]
-    [InlineData("/Annots [<< /QuadPoints 5 0 R >>]", "[1 2 3 4]", 4)]
-    [InlineData("/Annots [<< /InkList 5 0 R >>]", "[[1 2] [3 4]]", 24)]
-    [InlineData("/Annots [<< /Border 5 0 R >>]", "[1 2 3 [4 5]]", 15)]
-    [InlineData("/Annots [<< /BS 5 0 R >>]", "<< /W 1 /D [3 1] >>", 13)]
-    [InlineData("/Annots [<< /MK 5 0 R >>]", "<< /R 0 /CA (x) >>", 2)]
-    [InlineData("/Annots [<< /AP 5 0 R >>]", "<< /N << /On 6 0 R /Off 6 0 R >> /D 6 0 R >>", 28)]
-    [InlineData("/Resources 5 0 R", "<< /Font 9 /Properties << /P << /Type /Pagination /BBox [1 2 3 4] >> /Q 7 >> >>", 70)]
-    [InlineData("/Resources 5 0 R", "<< /Font 9 /Pattern << /P << /PatternType 2 >> /Q << /PatternType 2 >> >> >>", 47)]
+    [InlineData("/Annots [<< /QuadPoints 5 0 R >>]", "[1 2 3 4]", 12)]
+    [InlineData("/Annots [<< /InkList 5 0 R >>]", "[[1 2] [3 4]]", 32)]
+    [InlineData("/Annots [<< /Border 5 0 R >>]", "[1 2 3 [4 5]]", 23)]
+    [InlineData("/Annots [<< /BS 5 0 R >>]", "<< /W 1 /D [3 1] >>", 21)]
+    [InlineData("/Annots [<< /MK 5 0 R >>]", "<< /R 0 /CA (x) >>", 10)]
+    [InlineData("/Annots [<< /AP 5 0 R >>]", "<< /N << /On 6 0 R /Off 6 0 R >> /D 6 0 R >>", 58)]
+    [InlineData("/Resources 5 0 R", "<< /Font 9 /Properties << /P << /Type /Pagination /BBox [1 2 3 4] >> /Q 7 >> >>", 78)]
+    [InlineData("/Resources 5 0 R", "<< /Font 9 /Pattern << /P << /PatternType 2 >> /Q << /PatternType 2 >> >> >>", 83)]
     public void Each_value_pages_that_move_apart_share_counts_each_time_it_is_copied(string page, string shared, int values)
     {
         using var document = Two(values);
@@ -573,11 +573,12 @@ public class PageCoordinateTests
     }
 
     [Theory]
-    [InlineData("/Properties << /A 5 0 R >>", "<< /BBox [1 2 3 4] /X [[] [] <<>>] >>", 2 + 4 + 3 + (5 * 7) + 4)]
-    [InlineData("/Pattern << /A 5 0 R >>", "<< /PatternType 2 /X [[] [] <<>>] >>", 2 + 3 + (4 * 7))]
+    [InlineData("/Properties << /A 5 0 R >>", "<< /BBox [1 2 3 4] /X [[] [] <<>>] >>", 2 + 4 + 3 + (5 * 7) + 4 + 8)]
+    [InlineData("/Pattern << /A 5 0 R >>", "<< /PatternType 2 /X [[] [] <<>>] >>", 2 + 3 + (4 * 7) + 6 + 8 + 8)]
     public void What_is_written_in_a_shared_value_counts_with_it(string resources, string shared, int values)
     {
-        // Its two entries, what the containers in it hold, seven more for each of those, and the numbers of the box written moved.
+        // Its two entries, what the containers in it hold, seven more for each of those, the numbers of the box or of the
+        // matrix written, the list of the latter, and eight for the object.
         using var document = Two(values);
         document.Pages.FitTo(PdfPageSize.A4);
         document.Changes.Should().NotBeNull();
