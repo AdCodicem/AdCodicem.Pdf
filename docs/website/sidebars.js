@@ -37,6 +37,7 @@ const sidebars = {
         'guides/edit-pages',
         'guides/stamps-and-watermarks',
         'guides/exhibits-and-bates-numbers',
+        'guides/barcodes-per-page',
         'guides/crop-and-fit-pages',
         'guides/outlines',
         'guides/attachments',

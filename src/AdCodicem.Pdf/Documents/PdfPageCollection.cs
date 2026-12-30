@@ -222,7 +222,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         Write(labels);
 
         // After the labels, whose catalog the claim may have to be taken out of.
-        _document.Claims.Settle(judge, draws: false);
+        _document.Claims.Settle(judge, draws: PageEdit.Draws(numbering));
 
         if (labeled is not null)
         {
@@ -304,7 +304,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         WithoutLayers(layers, starts[0], Edit);
 
-        _document.Claims.Settle(judge, draws: false);
+        _document.Claims.Settle(judge, draws: PageEdit.Draws(exhibit));
 
         Settle();
         return Located(pieces, owners, separators);

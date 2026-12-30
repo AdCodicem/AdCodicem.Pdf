@@ -23,7 +23,13 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
     public PdfRectangle? Seen { get; init; }
 
     /// <summary>Gives whether <paramref name="mark"/> holds a drawing of the caller's, which the save alone knows.</summary>
-    public static bool Draws(PdfMark mark) => mark is PdfStamp stamp && stamp.Elements.Any(static element => element is PdfStampDrawing);
+    public static bool Draws(PdfMark mark) => mark switch
+    {
+        PdfStamp stamp => stamp.Elements.Any(static element => element is PdfStampDrawing or PdfStampPerPageDrawing),
+        PdfExhibitStamp exhibit => exhibit.Drawing is not null,
+        PdfBatesNumbering numbering => numbering.Drawing is not null,
+        PdfHeaderFooter => false,
+    };
 
     /// <summary>What was done to a page's marks, the last first.</summary>
     internal closed record PlacedMarks;

@@ -133,7 +133,7 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
                 case PdfStampRule rule:
                     Color(rule.Color, "a rule of the stamp");
                     break;
-                case PdfStampPage or PdfStampImage or PdfStampDrawing:
+                case PdfStampPage or PdfStampImage or PdfStampDrawing or PdfStampPerPageDrawing:
                     break;
             }
         }

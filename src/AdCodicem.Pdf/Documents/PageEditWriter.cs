@@ -468,7 +468,7 @@ internal sealed class PageEditWriter : IDisposable
             {
                 KeptMark kept => Keep(kept, drawing.Moved),
                 NewMark { Placed: var placed } => Draw(drawing, scope =>
-                    _forms.LayoutOf(placed, FontsOf(placed.Fonts), JudgeOf(placed.Conformance)).Draw(drawing.Page, _fields, new PdfContentWriter(_buffer, scope))),
+                    _forms.LayoutOf(placed, FontsOf(placed.Fonts), JudgeOf(placed.Conformance)).Draw(drawing.Page, _fields, JudgeOf(placed.Conformance), new PdfContentWriter(_buffer, scope))),
                 NewDrawing { Placed: var placed } => Draw(drawing, scope => MarkCanvas.Draw(placed, drawing.Page, FontsOf(placed.Fonts), _buffer, scope, JudgeOf(placed.Conformance))),
             };
             var (isSeparator, layers) = mark switch

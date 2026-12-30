@@ -36,6 +36,8 @@ var exhibit = PdfExhibitStamp.CreateBuilder()
 
 `OnEveryPage()` puts the whole stamp on each page of the piece. The verbs of a [stamp](stamps-and-watermarks.md) place, style and fade it.
 
+`Drawing` adds [a drawing that knows its page](barcodes-per-page.md#draw-by-the-piece).
+
 You give the numbers: the library reads and orders them, `2.10` after `2.9` and `12 bis` after `12`, and invents none.
 
 ## Stamp a volume, with a separator before each piece
@@ -163,7 +165,7 @@ numbered already: [Number again, or remove the numbers](#number-again-or-remove-
 
 The number stands at the bottom right, 24 points from both edges as the reader sees the page. The verbs of a
 [stamp](stamps-and-watermarks.md) place, style and fade it: `AtTopRight()`, `StyledAs(style => style.OfSize(9))`, `Faded(0.5)`. What the page
-shows already is not looked for: choose a corner your documents leave free.
+shows already is not looked for: choose a corner your documents leave free. `Drawing` adds [a drawing above it](barcodes-per-page.md#draw-by-the-bates-number).
 
 A document has one numbering under each identifier. A second one, for a second party, needs a name and a place of its own:
 

@@ -78,7 +78,7 @@ internal static class StampForms
                     case PdfStampImage image:
                         forms.Add(PageOverlay.BringImage(document, image.Source, image.Size is not PdfTrueStampSize, opened, judge, carried));
                         break;
-                    case PdfStampLine or PdfStampRule or PdfStampDrawing:
+                    case PdfStampLine or PdfStampRule or PdfStampDrawing or PdfStampPerPageDrawing:
                         break;
                 }
             }

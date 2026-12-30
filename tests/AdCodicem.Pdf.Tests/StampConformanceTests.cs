@@ -316,6 +316,79 @@ public sealed class StampConformanceTests
         }
     }
 
+    /// <summary>The drawings that know their page: each is judged on each page, and one the pages before did not draw breaks the claim where it comes.</summary>
+    [Theory]
+    [InlineData("stamp")]
+    [InlineData("exhibit")]
+    [InlineData("bates")]
+    public void What_a_drawing_draws_on_one_page_alone_is_judged(string mark)
+    {
+        var claiming = Claiming(A1, 4, pages: 3);
+
+        foreach (var drawing in (string[])["gray", "red", "faded", "red text"])
+        {
+            using var refused = Open(claiming);
+            Put(Refusing, refused, mark, drawing);
+            var saving = FluentActions.Invoking(() => OverlaidDocument.Save(refused, PdfSaveMode.FullRewrite).Written.Dispose());
+
+            if (drawing == "gray")
+            {
+                saving.Should().NotThrow();
+            }
+            else
+            {
+                saving.Should().Throw<PdfConformanceException>().WithMessage("*PDF/A-1b*drawing*");
+            }
+
+            using var removed = Open(claiming);
+            Put(Removing, removed, mark, drawing);
+            var (saved, result) = OverlaidDocument.Save(removed, PdfSaveMode.FullRewrite);
+
+            using (saved)
+            {
+                saved.Claims.Read().Any.Should().Be(drawing == "gray");
+                result.Report.Count(PdfOperationCode.StampConformanceClaimRemoved).Should().Be(drawing == "gray" ? 0 : 1);
+            }
+        }
+
+        static void Put(PdfStamper stamper, PdfDocument document, string mark, string drawing)
+        {
+            switch (mark)
+            {
+                case "stamp":
+                    stamper.Stamp(document, PdfStamp.CreateBuilder().Drawing(10, 10, (canvas, page) => DrawOn(canvas, page.Number, drawing)).Build());
+                    break;
+                case "exhibit":
+                    var exhibit = PdfExhibitStamp.CreateBuilder().Line("Exhibit").OnEveryPage().Drawing(10, 10, (canvas, page) => DrawOn(canvas, page.Number, drawing)).Build();
+                    stamper.Stamp(document, exhibit, [new(PdfExhibitNumber.Create("1"))]);
+                    break;
+                default:
+                    stamper.Number(document, PdfBatesNumbering.CreateBuilder().Drawing(10, 10, (canvas, page) => DrawOn(canvas, page.Number, drawing)).Build(), PdfBatesNumber.Create(1));
+                    break;
+            }
+        }
+
+        static void DrawOn(IPdfCanvas canvas, int page, string drawing) => Draw(canvas, page == 2 ? drawing : "gray");
+    }
+
+    [Fact]
+    public void One_stamp_put_under_two_policies_is_judged_by_each_on_its_pages()
+    {
+        // The page the refusing stamper marks is the second at the save, and the one stamp is laid once for both.
+        Put(red: 1).Should().NotThrow();
+        Put(red: 2).Should().Throw<PdfConformanceException>();
+
+        static Action Put(int red) => () =>
+        {
+            var stamp = PdfStamp.CreateBuilder().Drawing(10, 10, (canvas, page) => Draw(canvas, page.Number == red ? "red" : "gray")).OnPages(0).Build();
+            using var document = Open(Claiming(A1, 4, pages: 2));
+            Refusing.Stamp(document, stamp);
+            document.Pages.Move(First, (PdfPageIndex)1);
+            Removing.Stamp(document, stamp);
+            OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written.Dispose();
+        };
+    }
+
     [Fact]
     public void A_drawing_whose_content_is_the_caller_s_starts_in_a_gray_no_output_intent_shows()
     {
@@ -1223,7 +1296,7 @@ public sealed class StampConformanceTests
     }
 
     /// <summary>A document of one page that claims <paramref name="claim"/>, whose output intent has as many components as said, none for 0.</summary>
-    private static byte[] Claiming(string claim, int components, string language = "/Lang (en)", bool parses = true, string? intents = null, string comment = "", int others = 0, string array = "null")
+    private static byte[] Claiming(string claim, int components, string language = "/Lang (en)", bool parses = true, string? intents = null, string comment = "", int others = 0, string array = "null", int pages = 1)
     {
         var packet = $"""
             <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
@@ -1233,7 +1306,7 @@ public sealed class StampConformanceTests
             <?xpacket end="w"?>
             """;
         intents ??= components == 0 ? "[]" : "[<< /Type /OutputIntent /S /GTS_PDFA1 /DestOutputProfile 5 0 R >>]";
-        return ImposedDocument.Of([""], $"/Metadata 4 0 R /OutputIntents {intents} {language}", file => Enumerable.Range(100, others).Aggregate(file.WithObject(99, array), static (held, number) => held.WithObject(number, "<< /Type /OutputIntent /S /GTS_PDFX >>"))
+        return ImposedDocument.Of([.. Enumerable.Repeat("", pages)], $"/Metadata 4 0 R /OutputIntents {intents} {language}", file => Enumerable.Range(100, others).Aggregate(file.WithObject(99, array), static (held, number) => held.WithObject(number, "<< /Type /OutputIntent /S /GTS_PDFX >>"))
             .Stream(4, "/Type /Metadata /Subtype /XML", Encoding.UTF8.GetBytes(parses ? packet : packet.Replace("</rdf:RDF>", "", StringComparison.Ordinal)))
             .Stream(5, $"/N {components}", "profile")
             .Stream(6, "/N 2", "profile")

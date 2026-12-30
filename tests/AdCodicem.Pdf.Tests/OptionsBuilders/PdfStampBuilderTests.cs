@@ -11,6 +11,7 @@ public sealed class PdfStampBuilderTests() : OptionsBuilderTests<PdfStamp, PdfSt
     new("Rule", builder => builder.Rule(), stamp => With(stamp, new PdfStampRule())),
     new("Rule", builder => builder.Rule(2, Red), stamp => With(stamp, new PdfStampRule(2, Red))),
     new("Drawing", builder => builder.Drawing(10, 20, Draw), stamp => With(stamp, new PdfStampDrawing(10, 20, Draw))),
+    new("Drawing", builder => builder.Drawing(10, 20, DrawPage), stamp => With(stamp, new PdfStampPerPageDrawing(10, 20, DrawPage))),
     new("StyledAs", builder => builder.StyledAs(Large), stamp => stamp with { Style = Large }),
     new("StyledAs", builder => builder.StyledAs(style => style.OfSize(31)), stamp => stamp with { Style = stamp.Style with { Size = 31 } }),
     new("Unframed", builder => builder.Unframed(), stamp => stamp with { Frame = PdfStampFrame.None }),
@@ -47,6 +48,7 @@ public sealed class PdfStampBuilderTests() : OptionsBuilderTests<PdfStamp, PdfSt
     private static readonly PdfTextStyle Large = PdfTextStyle.CreateBuilder().OfSize(30).Build();
     private static readonly PdfColor Red = new PdfRgbColor(1, 0, 0);
     private static readonly Action<IPdfCanvas> Draw = _ => { };
+    private static readonly Action<IPdfCanvas, PdfMarkPage> DrawPage = (_, _) => { };
 
     protected override PdfStampBuilder Create() => PdfStamp.CreateBuilder().Line("COPY");
 

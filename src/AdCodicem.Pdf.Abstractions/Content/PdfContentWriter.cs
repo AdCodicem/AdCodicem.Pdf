@@ -94,6 +94,13 @@ public sealed class PdfContentWriter
     /// <summary>Gets what judges the content as it is said; null, as for every content but a caller's drawing on a document that claims a conformance, where nothing does.</summary>
     internal IContentJudge? Judge { get; set; }
 
+    /// <summary>
+    /// Gives a writer of a content of its own within this one, which names its resources in the same scope: it can neither end what is around it nor, once finished, leave
+    /// anything open. Nothing is written here until it is.
+    /// </summary>
+    /// <param name="judge">What judges it as it is said.</param>
+    internal PdfContentWriter Nest(IContentJudge judge) => new(_output, _resources) { Judge = judge };
+
     /// <summary>Gets a value indicating whether the content is finished.</summary>
     internal bool IsFinished => _place == ContentPlaces.Finished;
 

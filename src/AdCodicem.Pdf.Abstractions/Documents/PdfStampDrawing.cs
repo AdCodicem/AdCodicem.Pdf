@@ -2,7 +2,7 @@ using AdCodicem.Pdf.Content;
 
 namespace AdCodicem.Pdf.Documents;
 
-/// <summary>A drawing of the caller's own in a stamp: written once in the document, whatever the pages that show it.</summary>
+/// <summary>A drawing of the caller's own in a stamp: written once in the document, whatever the pages that show it. A <see cref="PdfStampPerPageDrawing"/> is drawn for each.</summary>
 /// <remarks>
 /// It is drawn by each save, not when the stamp is put on a document, and once at most for each time a stamp that holds it was put on. What it throws ends the save. A document saved
 /// twice has the same bytes where it draws the same.
@@ -17,10 +17,7 @@ public sealed record PdfStampDrawing : PdfStampElement
     /// <exception cref="ArgumentNullException"><paramref name="draw"/> is null.</exception>
     public PdfStampDrawing(double width, double height, Action<IPdfCanvas> draw)
     {
-        PdfContentWriter.CheckNumber(width, nameof(width));
-        PdfContentWriter.CheckNumber(height, nameof(height));
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        CheckSize(width, height);
         ArgumentNullException.ThrowIfNull(draw);
         (Width, Height, Draw) = (width, height, draw);
     }
@@ -33,4 +30,13 @@ public sealed record PdfStampDrawing : PdfStampElement
 
     /// <summary>Gets what draws it.</summary>
     public Action<IPdfCanvas> Draw { get; }
+
+    /// <summary>Refuses the size of a drawing that has none, or that no reader holds.</summary>
+    internal static void CheckSize(double width, double height)
+    {
+        PdfContentWriter.CheckNumber(width, nameof(width));
+        PdfContentWriter.CheckNumber(height, nameof(height));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+    }
 }
