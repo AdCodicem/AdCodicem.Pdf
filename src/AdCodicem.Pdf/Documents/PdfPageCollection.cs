@@ -164,18 +164,18 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// <remarks>Everything that refuses it comes before the first page is marked; <paramref name="bring"/> is called once the pages are known to take it. A page that has a mark in the file known as <paramref name="id"/>, where one is given, refuses it, or, with <paramref name="replaces"/>, has it replaced.</remarks>
     internal void Mark(PdfPageSelection pages, Func<ReadOnlyMemory<int>, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks>> bring, PdfMarkId? id = null, bool replaces = false, bool skipFirst = false)
     {
-        var numbers = Markable(pages, skipFirst);
+        var named = Markable(pages, skipFirst);
 
-        if (numbers.Length == 0)
+        if (named.Length == 0)
         {
             // A selection that names none of the document's pages, or a document that has none.
             return;
         }
 
-        var layers = InFile(numbers, id, replaces);
+        var layers = InFile(named, id, replaces);
+        var numbers = NumbersOf(named);
         Array.Sort(numbers);
-        LayerRemoval.WithAll(_document, layers, () => _document.Mark(numbers, bring(numbers)));
-        Settle();
+        WithoutLayers(layers, named[0].Index, () => _document.Mark(numbers, bring(numbers)));
     }
 
     /// <summary>
@@ -208,7 +208,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
                 CultureInfo.InvariantCulture, $"The last page's Bates number, {last.Value}, has more than the {numbering.Digits} digits of its numbering: pad to more (PaddedTo), or let it widen (WidenOnOverflow)."));
         }
 
-        var numbers = new PageNumbers(pages, range);
+        var numbers = new PageNumbers(NumbersOf(pages), range);
         var layers = InFile(pages, numbering.Id, replaces);
         _document.ThrowIfMarkedAs(numbering.Id, numbers.Pages);
         var judge = _document.Claims.JudgeOf(conformance);
@@ -217,7 +217,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         var labels = LabelWrite(labeled);
         var widened = isWidened ? Widened(numbering, first, range, pages) : null;
         var forms = widened is null ? PageEdit.BroughtForms.None : new PageEdit.BroughtForms([], [widened]);
-        LayerRemoval.WithAll(_document, layers, () => _document.Mark(
+        WithoutLayers(layers, pages[0].Index, () => _document.Mark(
             numbers.Pages, before => new PageEdit.PlacedMark(before, numbering, forms, fonts, conformance, numbers, PiecePages.None)));
         Write(labels);
 
@@ -262,7 +262,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             return [];
         }
 
-        var (stamped, inFile) = StampedInFile(exhibit.Id);
+        var (stamped, inFile, indexes) = StampedInFile(exhibit.Id, selected);
         var owners = new Dictionary<int, int>(SeededComparer.Instance);
         var counted = new (PdfPiece Piece, int Count)[pieces.Length];
         var places = new List<(int Page, int Piece, int Place)>();
@@ -271,26 +271,26 @@ public sealed class PdfPageCollection : IPdfPageCollection
         for (var i = 0; i < pieces.Length; i++)
         {
             // A separator of an earlier stamping is no page of its piece.
-            var pages = Array.FindAll(selected[i], page => !inFile.Contains(page));
+            var pages = Array.FindAll(selected[i], page => !inFile.Contains(page.Number));
 
             if (pages.Length == 0)
             {
                 throw new ArgumentException($"Piece {pieces[i].Number} has no page in the document.", nameof(pieces));
             }
 
-            (counted[i], starts[i]) = ((pieces[i], pages.Length), PageOf(pages[0]));
+            (counted[i], starts[i]) = ((pieces[i], pages.Length), pages[0].Index);
 
             for (var at = 0; at < pages.Length; at++)
             {
-                if (!owners.TryAdd(pages[at], i))
+                if (!owners.TryAdd(pages[at].Number, i))
                 {
                     throw new ArgumentException(
-                        $"Pieces {pieces[owners[pages[at]]].Number} and {pieces[i].Number} share page {PageOf(pages[at])}: a page is of one piece.", nameof(pieces));
+                        $"Pieces {pieces[owners[pages[at].Number]].Number} and {pieces[i].Number} share page {pages[at].Index}: a page is of one piece.", nameof(pieces));
                 }
 
                 if (at == 0 || exhibit.Extent == PdfExhibitExtent.EveryPage || exhibit.PageNumbers is not null)
                 {
-                    places.Add((pages[at], i, at + 1));
+                    places.Add((pages[at].Number, i, at + 1));
                 }
             }
         }
@@ -298,14 +298,14 @@ public sealed class PdfPageCollection : IPdfPageCollection
         var separators = SeparatorsBefore(starts, inFile);
 
         // Those the pieces were divided by, and are no more: one within a piece would say another's number there.
-        var lost = selected.SelectMany(static pages => pages).Where(page => inFile.Contains(page) && !separators.ContainsKey(page)).ToHashSet(SeededComparer.Instance);
+        var lost = selected.SelectMany(NumbersOf).Where(page => inFile.Contains(page) && !separators.ContainsKey(page)).ToHashSet(SeededComparer.Instance);
         int[] named = [.. owners.Keys, .. lost, .. exhibit.Separators is null ? Enumerable.Empty<int>() : separators.Keys];
         _document.ThrowIfMarkedAs(exhibit.Id, named);
-        var layers = InFile(named, exhibit.Id, options.ReplacesMarks);
+        var layers = InFile(Array.ConvertAll(named, page => new ListedPage(page, indexes[page])), exhibit.Id, options.ReplacesMarks);
         var judge = _document.Claims.JudgeOf(options.Conformance);
         judge?.Judge(exhibit);
 
-        LayerRemoval.WithAll(_document, layers, Edit);
+        WithoutLayers(layers, starts[0], Edit);
 
         if (judge is not null)
         {
@@ -345,23 +345,37 @@ public sealed class PdfPageCollection : IPdfPageCollection
         }
     }
 
-    /// <summary>Gives the pages the file has the mark known as <paramref name="id"/> on, by their objects' numbers: all of them, and those that are separators its call inserted.</summary>
-    private (HashSet<int> Marked, HashSet<int> Separators) StampedInFile(PdfMarkId id)
+    /// <summary>
+    /// Gives those of the pages <paramref name="selected"/> names, and of the pages before each, where a separator is, that the file has the mark known as
+    /// <paramref name="id"/> on, by their objects' numbers: all of them, and those that are separators its call inserted; and the index of each page looked at.
+    /// </summary>
+    private (HashSet<int> Marked, HashSet<int> Separators, Dictionary<int, int> Indexes) StampedInFile(PdfMarkId id, ListedPage[][] selected)
     {
         using var file = new MarksInFile(_document);
         var marked = new HashSet<int>(SeededComparer.Instance);
         var separators = new HashSet<int>(SeededComparer.Instance);
+        var indexes = new Dictionary<int, int>(SeededComparer.Instance);
 
-        for (var index = 0; index < Count; index++)
+        foreach (var (_, index) in selected.SelectMany(static pages => pages))
         {
-            if (this[(PdfPageIndex)index] is { Id: { Number: var number } } page && file.On(page).FirstOrDefault(mark => mark.Id == id) is { } mark)
+            Look(index);
+
+            if (index > 0)
+            {
+                Look(index - 1);
+            }
+        }
+
+        return (marked, separators, indexes);
+
+        void Look(int index)
+        {
+            if (List()[index].Id.Number is > 0 and var number && indexes.TryAdd(number, index) && file.On(this[(PdfPageIndex)index]).FirstOrDefault(mark => mark.Id == id) is { } mark)
             {
                 _ = marked.Add(number);
                 _ = mark.IsSeparator && separators.Add(number);
             }
         }
-
-        return (marked, separators);
     }
 
     /// <summary>Gives those of <paramref name="separators"/> the page before one of <paramref name="starts"/>, the pieces' first, is: by the number of its object, whose piece it is before.</summary>
@@ -417,7 +431,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
     }
 
     /// <summary>
-    /// Gives the pages <paramref name="pages"/> names, but the document's first with <paramref name="skipFirst"/>: the number of each one's object, in the order
+    /// Gives the pages <paramref name="pages"/> names, but the document's first with <paramref name="skipFirst"/>, in the order
     /// of the pages, a page the tree lists twice, or the selection names twice, once.
     /// </summary>
     /// <param name="pages">The pages.</param>
@@ -425,7 +439,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// <param name="name">The argument a refusal names.</param>
     /// <exception cref="PdfEncryptedException">The document is encrypted.</exception>
     /// <exception cref="InvalidOperationException">A page is no object of its own.</exception>
-    private int[] Markable(PdfPageSelection pages, bool skipFirst, string name = "document")
+    private ListedPage[] Markable(PdfPageSelection pages, bool skipFirst, string name = "document")
     {
         _document.ThrowIfDisposed();
 
@@ -439,7 +453,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         var indexes = pages.Resolve(_document, "The mark", name, out _);
         Array.Sort(indexes);
         var list = List();
-        var numbers = new List<int>(indexes.Length);
+        var named = new List<ListedPage>(indexes.Length);
         var seen = new HashSet<int>(indexes.Length, SeededComparer.Instance);
         var catalog = (_document.Trailer.GetRaw(PdfName.Root) as PdfReference)?.Id.Number;
 
@@ -464,14 +478,31 @@ public sealed class PdfPageCollection : IPdfPageCollection
                     $"Page {index} is no page object of its own, and cannot be marked: repair the document's page tree first."));
             }
 
-            numbers.Add(id.Number);
+            named.Add(new ListedPage(id.Number, index));
         }
 
-        return [.. numbers];
+        return list.Regular ? [.. named] : FirstListed(named);
     }
 
+    /// <summary>Gives <paramref name="named"/>, each where the tree lists it first: it may list a page twice, and the selection name another place.</summary>
+    private ListedPage[] FirstListed(List<ListedPage> named)
+    {
+        var list = List();
+        var first = new Dictionary<int, int>(SeededComparer.Instance);
+
+        for (var index = 0; index < list.Count; index++)
+        {
+            _ = first.TryAdd(list[index].Id.Number, index);
+        }
+
+        return [.. named.Select(page => page with { Index = first[page.Number] })];
+    }
+
+    /// <summary>Gives the numbers of the objects of <paramref name="pages"/>.</summary>
+    private static int[] NumbersOf(ListedPage[] pages) => Array.ConvertAll(pages, static page => page.Number);
+
     /// <summary>Says from which page the numbers have more digits than <paramref name="numbering"/> pads them to, for as long as they are on a page.</summary>
-    private PageEdit.Carried Widened(PdfBatesNumbering numbering, PdfBatesNumber first, PdfBatesRange range, int[] pages)
+    private static PageEdit.Carried Widened(PdfBatesNumbering numbering, PdfBatesNumber first, PdfBatesRange range, ListedPage[] pages)
     {
         // The first number of one digit more than the numbering has, or the first of all where it has them already.
         var over = 1L;
@@ -482,7 +513,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         }
 
         var at = Math.Max(over - first.Value, 0);
-        var page = PageOf(pages[at]);
+        var page = (PdfPageIndex)pages[at].Index;
         return new PageEdit.Carried(
             [new PdfOperationEntry(
                 PdfOperationCode.BatesWidened,
@@ -494,11 +525,11 @@ public sealed class PdfPageCollection : IPdfPageCollection
     }
 
     /// <summary>
-    /// Refuses a mark where one of the pages whose objects <paramref name="pages"/> numbers has one in the file known as <paramref name="id"/>, unless it
+    /// Refuses a mark where one of <paramref name="pages"/> has one in the file known as <paramref name="id"/>, unless it
     /// <paramref name="replaces"/> it, and gives the layers the marks replaced brought; none where it is null.
     /// </summary>
     /// <exception cref="InvalidOperationException">A page has one.</exception>
-    private HashSet<PdfObjectId> InFile(int[] pages, PdfMarkId? id, bool replaces)
+    private HashSet<PdfObjectId> InFile(ListedPage[] pages, PdfMarkId? id, bool replaces)
     {
         var layers = new HashSet<PdfObjectId>();
 
@@ -507,18 +538,12 @@ public sealed class PdfPageCollection : IPdfPageCollection
             return layers;
         }
 
-        var asked = new HashSet<int>(pages, SeededComparer.Instance);
         using var file = new MarksInFile(_document);
 
-        for (var index = 0; index < Count; index++)
+        // Those alone: a caller that marks each page by a call of its own would otherwise have every page read at each. In the document's order.
+        foreach (var index in pages.Select(static page => page.Index).Order())
         {
-            // Each once, where the tree lists it twice.
-            if (this[(PdfPageIndex)index] is not { Id: { } own } page || !asked.Remove(own.Number))
-            {
-                continue;
-            }
-
-            foreach (var mark in file.On(page).Where(mark => mark.Id == known))
+            foreach (var mark in file.On(this[(PdfPageIndex)index]).Where(mark => mark.Id == known))
             {
                 if (!replaces)
                 {
@@ -556,20 +581,6 @@ public sealed class PdfPageCollection : IPdfPageCollection
         }
 
         return (builder, labels.Ranges.Count > 0);
-    }
-
-    /// <summary>Gives the first place of the page whose object <paramref name="number"/> numbers.</summary>
-    private PdfPageIndex PageOf(int number)
-    {
-        var list = List();
-        var index = 0;
-
-        while (list[index].Id.Number != number)
-        {
-            index++;
-        }
-
-        return (PdfPageIndex)index;
     }
 
     /// <summary>Gives the marks the pages have, once saved, in the order the pages show them.</summary>
@@ -1078,6 +1089,19 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// <summary>Keeps the list as the edit left it: the change it recorded is the list's own.</summary>
     private void Settle() => _state = _document.ChangeState;
 
+    /// <summary>Makes <paramref name="edit"/>, which marks pages, and takes <paramref name="layers"/> out (<see cref="LayerRemoval.WithAll"/>).</summary>
+    private void WithoutLayers(HashSet<PdfObjectId> layers, int near, Action edit)
+    {
+        LayerRemoval.WithAll(_document, layers, near, () =>
+        {
+            edit();
+
+            // Before the layers still used are looked for, which reads pages: the tree would be walked again for each call.
+            Settle();
+        });
+        Settle();
+    }
+
     /// <summary>Settles the list after an edit that moved, removed or added a page: a full rewrite writes a fresh tree.</summary>
     private void Moved()
     {
@@ -1226,4 +1250,9 @@ public sealed class PdfPageCollection : IPdfPageCollection
                 PdfStream stream => stream.Dictionary,
                 _ => null,
             };
+
+    /// <summary>A page of the document a mark goes on.</summary>
+    /// <param name="Number">The number of its object.</param>
+    /// <param name="Index">Its index; the first, where the tree lists it twice.</param>
+    private readonly record struct ListedPage(int Number, int Index);
 }

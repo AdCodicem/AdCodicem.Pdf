@@ -420,6 +420,62 @@ public sealed class StampUpdateTests
         FluentActions.Invoking(() => Stamper.Remove(document, First)).Should().Throw<ObjectDisposedException>();
     }
 
+    /// <summary>Each call reads the pages it marks and not the others: twice the pages take twice the reads.</summary>
+    [Theory]
+    [InlineData("stamp")]
+    [InlineData("refusing")]
+    [InlineData("replacing")]
+    [InlineData("replacing backward")]
+    [InlineData("numbers")]
+    [InlineData("exhibit")]
+    public void Pages_marked_by_a_call_each_are_read_a_number_of_times_that_does_not_grow_with_them(string kind)
+    {
+        var refusing = new PdfStamper(options => options.RefuseReplacement());
+
+        // Four times as many, had each call read them all.
+        ReadFor(200).Should().BeLessThan(3 * ReadFor(100));
+
+        long ReadFor(int pages)
+        {
+            const string Layers = "/OCProperties << /OCGs [5 0 R] /D << >> >>";
+            var file = ImposedDocument.Of([.. Enumerable.Repeat("", pages)], Layers, more => more.WithObject(5, "<< /Type /OCG /Name (Own) >>"));
+
+            if (kind.StartsWith("replacing", StringComparison.Ordinal))
+            {
+                // Each page has a letterhead in the file, whose layer stays until the last is replaced.
+                using var plain = new PdfReader().Open(file);
+                using var letterhead = new PdfReader().Open(ImposedDocument.Of([""], Layers, more => more.WithObject(5, "<< /Type /OCG /Name (Brought) >>")));
+                Stamper.Stamp(plain, PdfStamp.CreateBuilder().Page(letterhead).Build());
+                file = Bytes(plain, PdfSaveMode.FullRewrite);
+            }
+
+            var source = new CountingSource(file);
+
+            // Nothing read is kept, so that each page read again is read from the source.
+            using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 0 }).Open(source, ownsSource: true);
+
+            for (var page = 0; page < pages; page++)
+            {
+                var index = (PdfPageIndex)(kind == "replacing backward" ? pages - 1 - page : page);
+
+                switch (kind)
+                {
+                    case "numbers":
+                        _ = Stamper.Number(document, PdfBatesNumbering.CreateBuilder().OnPages(index).Build(), PdfBatesNumber.Create(page + 1));
+                        break;
+                    case "exhibit":
+                        _ = Stamper.Stamp(document, PdfExhibitStamp.French("Firm"), [new PdfPiece(PdfExhibitNumber.Create($"{page + 1}"), PdfPageSelection.Create([(PdfPageSelectionItem)index]))]);
+                        break;
+                    default:
+                        (kind == "refusing" ? refusing : Stamper).Stamp(document, PdfStamp.CreateBuilder().Line($"{page}").OnPages(index).Build());
+                        break;
+                }
+            }
+
+            return source.BytesRead;
+        }
+    }
+
     [Fact]
     public void No_mark_is_found_on_pages_lost_as_they_are_read()
     {

@@ -200,6 +200,47 @@ public sealed class ExhibitStampTests
         Enumerable.Range(0, 7).Select(page => saved.Pages.Labels.GetLabel((PdfPageIndex)page)).Should().Equal("", "i", "ii", "iii", "A-1", "A-2", "A-2");
     }
 
+    /// <summary>A page the tree lists twice is where it lists it first, whichever place the piece names: its separator is the page before that.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_separator_of_a_page_listed_twice_is_found(bool isSeparated)
+    {
+        using var document = Open(File(3));
+        _ = Stamper.Stamp(document, Separated, [Piece("1", 1)]);
+        using var stamped = Saved(document);
+        var tree = (PdfReference)stamped.Catalog!.GetRaw(PdfName.Pages)!;
+        var root = ((PdfDictionary)tree.Resolve()).Clone();
+        root.Set(PdfName.Kids, new PdfArray([.. root.GetArray(PdfName.Kids)!, new PdfReference(stamped.Pages[(PdfPageIndex)2].Id!.Value, null)]));
+        root.Set(PdfName.Count, PdfInteger.Create(5));
+        stamped.SetObject(tree.Id, root);
+        stamped.Pages.Count.Should().Be(5);
+
+        var piece = Stamper.Stamp(stamped, isSeparated ? Separated : Numbered, [Piece("2", 4)]).Should().ContainSingle().Subject;
+
+        piece.Pages.Should().Equal((PdfPageIndex)2);
+        piece.Separator.Should().Be((PdfPageIndex)1);
+    }
+
+    /// <summary>A separator written in the page tree is no object of its own: no mark is put on it, and it is none of the piece's.</summary>
+    [Fact]
+    public void A_separator_written_in_the_page_tree_is_not_found()
+    {
+        using var document = Open(File(3));
+        _ = Stamper.Stamp(document, Separated, [Piece("1", 1)]);
+        using var stamped = Saved(document);
+        var tree = (PdfReference)stamped.Catalog!.GetRaw(PdfName.Pages)!;
+        var root = ((PdfDictionary)tree.Resolve()).Clone();
+        var kids = root.GetArray(PdfName.Kids)!;
+        root.Set(PdfName.Kids, new PdfArray([kids[0], stamped.Pages[(PdfPageIndex)1].Dictionary.Clone(), kids[2], kids[3]]));
+        stamped.SetObject(tree.Id, root);
+
+        var piece = Stamper.Stamp(stamped, Numbered, [Piece("2", 2)]).Should().ContainSingle().Subject;
+
+        piece.Pages.Should().Equal((PdfPageIndex)2);
+        piece.Separator.Should().BeNull();
+    }
+
     [Fact]
     public void A_place_in_a_piece_follows_its_page()
     {
