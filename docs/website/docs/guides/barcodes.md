@@ -21,24 +21,70 @@ using var output = File.Create("label.pdf");
 using var document = new PdfGenerator().Begin(output);
 
 var code = Code128.Create("ABC-000123");
-document.AddPage(PdfPageSize.A4).DrawBarcode(code, x: 72, y: 700, width: code.WidthAt(1.2), height: 50);
+var page = document.AddPage(PdfPageSize.A4);
+page.DrawBarcode(code, x: 72, y: 700, width: code.WidthAt(1.2), height: 50);
 document.Finish();
 ```
 
-`x` and `y` are its bottom left corner, in points from the page's. [Barcodes](../reference/barcodes.md) lists the codes and what each holds.
+`x` and `y` are its bottom left corner, in points from the page's. The height of a linear code
+is yours; that of a QR Code, drawn before `Finish` like the first, follows from its width:
+
+```csharp
+var link = QrCode.Create("https://example.com/i/2026-118");
+page.DrawBarcode(link, x: 72, y: 600, width: link.WidthAt(1.2));
+```
+
+[Barcodes](../reference/barcodes.md) lists the codes and what each holds.
 
 `Create` refuses what the code cannot hold with an `ArgumentException`: check there what a user typed.
 
+## Choose how much of a QR Code may be lost
+
+A QR Code reads even where a part of it is dirty or torn, as long as its three corner squares are whole. Ask for more correction where it will suffer, on a parcel or in
+a workshop, and for less where the room is short; [the levels](../reference/api/AdCodicem.Pdf.Barcodes.QrCodeCorrection.md) say how much each allows:
+
+```csharp
+var label = QrCode.Create("ABC-000123", options => options.CorrectHigh());
+```
+
+The size follows from the content. Where codes of different contents must have the same, ask for the version the longest needs:
+
+```csharp
+var size = QrCode.Create(longest).Version;
+var same = QrCode.Create(content, options => options.AtLeastVersion(size));
+```
+
+A text outside ASCII says in the code that it is in UTF-8. Should a scanner refuse such a code, an old one most often, make it with
+`options.LeaveEncodingUndeclared()`: the scanner then guesses.
+
+## Put a whole record in a PDF417
+
+A PDF417 holds a record in any language, or bytes, in rows a laser scanner reads. It is drawn at a width as a QR Code is:
+
+```csharp
+var pdf417 = Pdf417.Create("INV-2026-118;2027-01-31;1234.50;EUR");
+page.DrawBarcode(pdf417, 72, 600, pdf417.WidthAt(1.2));
+```
+
+`HeightForWidth` gives the height it takes, and `Columns` how many columns were chosen. Where the room is narrow, ask for fewer: the code is higher. Where it may be scratched or stained,
+ask for more correction: the code is larger.
+
+```csharp
+var pdf417 = Pdf417.Create("INV-2026-118;2027-01-31;1234.50;EUR", options => options.InColumns(1).CorrectAtLevel(4));
+```
+
+`Compact` leaves the end of each row out. Keep it for codes that stay clean: the readers lose what they check a row by.
+
 ## Choose a size a scanner reads
 
-A code is made of modules, the width of its thinnest bar. `WidthAt` gives the width of the whole code for a module of a size, in points:
+A code is made of modules, the width of its thinnest bar or the side of its squares. `WidthAt` gives the width of the whole code for a module of a size, in points:
 
 - 1.2 points, 0.42 mm, suits an office printer and a scan at 150 dots per inch;
 - 0.7 points, 0.25 mm, is about the smallest a handheld scanner reads from an office printer.
 
 When the room is fixed, divide its width by `code.WidthAt(1)`: that is the module the code would have. If it is too small, shorten the content.
 
-The width holds the quiet zone, the light margin a scanner needs on each side. Draw nothing in it. Give a linear code a height of 15 % of its
+The width holds the quiet zone, the light margin a scanner needs on each side of the code, and above and under a QR Code or a PDF417. Draw nothing in it. Give a linear code a height of 15 % of its
 width at least, so that a scanner held askew still crosses every bar.
 
 ## Change its colors and its text
@@ -70,21 +116,3 @@ foreach (var size in sizes)
     document.AddPage(size).Content.Save().Transform(1, 0, 0, 1, 72, 40).DrawForm(form).Restore();
 }
 ```
-
-## Draw a two-dimensional code
-
-A PDF417 holds far more than a linear code: a whole record, in any language, or bytes. It is drawn at a width, and its height follows:
-
-```csharp
-var pdf417 = Pdf417.Create("INV-2026-118;2027-01-31;1234.50;EUR");
-page.DrawBarcode(pdf417, 72, 600, pdf417.WidthAt(1.2));
-```
-
-`HeightForWidth` gives the height it takes, and `Columns` how many columns were chosen. Where the room is narrow, ask for fewer: the code is higher. Where it may be scratched or stained,
-ask for more correction: the code is larger.
-
-```csharp
-var pdf417 = Pdf417.Create("INV-2026-118;2027-01-31;1234.50;EUR", options => options.InColumns(1).CorrectAtLevel(4));
-```
-
-`Compact` leaves the end of each row out. Keep it for codes that stay clean: the readers lose what they check a row by.

@@ -27,7 +27,7 @@ public static class BarcodeCanvasExtensions
     /// <exception cref="ArgumentNullException"><paramref name="canvas"/> or <paramref name="code"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="x"/> or <paramref name="y"/> is no finite number a reader holds; or <paramref name="width"/> leaves under 0.001 point to
-    /// a module.
+    /// a module, or puts an edge of the code past what a reader holds.
     /// </exception>
     /// <exception cref="InvalidOperationException">The canvas is finished, or its content was left in a path or a text object.</exception>
     [OverloadResolutionPriority(1)]
@@ -38,6 +38,7 @@ public static class BarcodeCanvasExtensions
         Measures.Coordinate(x, nameof(x));
         Measures.Coordinate(y, nameof(y));
         Measures.Coordinate(x + width, nameof(width));
+        Measures.Coordinate(y + code.HeightForWidth(width), nameof(width));
         MatrixPainter.Draw(canvas.Content, code.Modules, code.QuietZone, code.RowHeight, x, y, Measures.Module(width, code.WidthInModules, nameof(width)), style ?? MatrixBarcodeStyle.Default);
     }
 

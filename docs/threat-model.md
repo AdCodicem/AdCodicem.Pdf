@@ -1167,14 +1167,20 @@ M10 opened it. The caller may give a code what a user typed, a reference or a Ba
 its style are the application's own.
 
 - **A content is refused or encoded when the code is made**, before a page is touched: `Code128.Create` refuses a character outside ASCII and a
-  text longer than `Code128.MaximumSymbolCharacters` holds, before it allocates for its length (`Code128Encoder`).
-  `Pdf417.Create` refuses a content longer than `Pdf417Compaction.MaximumLength` before it encodes or rents for it, and half a surrogate pair.
-- **Encoding costs the content's length**: one pass over it for its symbol, whatever sets or compactions it needs, with no search that grows faster.
+  text longer than `Code128.MaximumSymbolCharacters` holds, before it allocates for its length (`Code128Encoder`). `Pdf417.Create` and `QrCode.Create`
+  refuse a lone surrogate, and a content longer than the digits their largest symbol holds, before they rent for its length — 2,710 for a PDF417
+  (`Pdf417Compaction.MaximumLength`), 7,089 at most for a QR Code, by its level —, then one that takes more than the symbol has (`Pdf417Encoder`,
+  `QrCodeEncoder`). These capacities are the standards', or a documented maximum: no option lifts them.
+- **Encoding costs the content's length**: one pass over it, whatever sets or compactions it needs, and one for each of the three ranges of versions of a
+  QR Code, with no search that grows faster. The rest of a QR Code's cost is its size's, 177 modules a side at most, about a millisecond.
+- **Rented buffers are read where they were written alone**: what an earlier content left in one never reaches a code (`BitWriter`, `QrCodeGrid`,
+  `Pdf417Compaction`).
 - **What is drawn is numbers.** A content reaches the page as rectangles, and as a text through `DrawText`, which holds its own defenses (*Text
   drawn on a page*). A control character is printed as a space.
 - **A measure no reader holds is refused before anything is drawn** (`Measures`).
 
-`Code128Tests`, `Pdf417Tests` and `LinearBarcodeDrawingTests` hold these, the first two over any content by a property.
+`Code128Tests`, `Pdf417Tests`, `QrCodeTests`, `LinearBarcodeDrawingTests` and `MatrixBarcodeDrawingTests` hold these, the first three over any content by a
+property.
 
 ## Font programs
 
@@ -1346,7 +1352,7 @@ before it writes code.
 | Image files as pages: JPEG, JPEG 2000, TIFF, PNG | [M07] | ADR 42 | Written (*Pages and assembly*): container parsers in the core, bounded and fuzzed, under the limits of the assembler's reader options or of the document an image is inserted in. |
 | Content streams: rewriting, interpreting | [M09], [M15] | ADR 15, 34 | Reading them is written (*Content streams*), and adding around them (*Marks on received pages*), which rewrites none. Guards on operations, glyphs and graphics state depth arrive with the interpreter ([M15]). Open: received content rewritten through `PdfContentWriter`, whose state machine throws `InvalidOperationException` on sequences damaged pages hold. |
 | Font programs: Type 1, CMaps | [M15] | ADR 11, 34, 43 | The sfnt container, its outlines, CFF and web fonts are written (*Font programs*). `MaxCharstringOperations` (65,536) joins `PdfReaderLimits` (ADR 34, amended); composite glyphs walked iteratively; fonts fuzzed nightly. |
-| Barcode payloads, and `barcode:` URLs from template data | [M10], [M12] | ADR 38 | The text of a Code 128 is written (*Barcodes*). Payloads end in the typed exception or a parse error within a time and allocation budget. |
+| Barcode payloads, and `barcode:` URLs from template data | [M10], [M12] | ADR 38 | The contents of a Code 128 and of a QR Code are written (*Barcodes*). Payloads end in the typed exception or a parse error within a time and allocation budget. |
 | Annotations, rich text (`/RC`), optional content | [M11] | ADR 34, 37 | `/RC` parsed with `XmlReader`, DTDs prohibited; iterative walks with visited sets. |
 | HTML and CSS | [M12] | ADR 2, 4, 37, 38 | Scripting disabled. Guards on box depth, pages, imports, custom property expansion and selector cost. Open: the length of a `@counter-style` representation, and of a source given as one string. |
 | The resource loader and web fonts | [M12] | ADR 11, 38 | Deny by default; addresses checked after name resolution, redirects kept within an allowed origin, `file:` confined to a root; resource guards apply. Open: how `CachingResourceResolver`, keyed by URL, composes with each render's policy, and which reader options a PDF fetched as a page image opens under. |

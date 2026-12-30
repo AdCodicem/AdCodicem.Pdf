@@ -1,0 +1,39 @@
+using AdCodicem.Pdf.Barcodes;
+
+namespace AdCodicem.Pdf.Tests.Barcodes;
+
+/// <summary>The arithmetic the matrix codes share, worked out again another way.</summary>
+public class BarcodeEncodingTests
+{
+    [Fact]
+    public void The_tables_of_the_field_are_its_powers_and_their_logarithms()
+    {
+        var field = GaloisField.QrCode;
+        var power = 1;
+
+        field.Powers.Length.Should().Be(255);
+        field.Logarithms.Length.Should().Be(256);
+
+        for (var exponent = 0; exponent < 255; exponent++)
+        {
+            field.Powers[exponent].Should().Be((byte)power);
+            field.Logarithms[power].Should().Be((byte)exponent);
+            power = (power << 1) ^ (power >= 128 ? 0b1_0001_1101 : 0);
+        }
+    }
+
+    /// <summary>The worked example of Thonky's tutorial (thonky.com/qr-code-tutorial/error-correction-coding, read on 2026-12-30): HELLO WORLD at 1-M.</summary>
+    [Fact]
+    public void A_block_is_corrected_as_published()
+    {
+        // What the buffers held before counts for nothing.
+        byte[] generator = [.. Enumerable.Repeat((byte)0xA5, 10)];
+        byte[] correction = [.. generator];
+
+        ReedSolomon.Generator(GaloisField.QrCode, generator);
+        ReedSolomon.Correct(GaloisField.QrCode, generator, [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17], correction);
+
+        generator.Should().Equal(251, 67, 46, 61, 118, 70, 64, 94, 32, 45);
+        correction.Should().Equal(196, 35, 39, 119, 235, 215, 231, 226, 93, 23);
+    }
+}
