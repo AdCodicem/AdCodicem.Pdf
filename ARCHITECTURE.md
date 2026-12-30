@@ -29,6 +29,8 @@ tools/
                             run by hand, checked by a unit test, never packed
   AdCodicem.Pdf.UnicodeTables/  generator of the tables of scripts and of composition, and the files of the Unicode
                             Character Database it reads, vendored; run by hand, checked by a unit test, never packed
+  AdCodicem.Pdf.Gs1Dictionary/  generator of the table of GS1's Application Identifiers, and the files of GS1's Barcode Syntax
+                            Dictionary it reads, vendored; run by hand, checked by a unit test, never packed
   liberation-fonts/         the script that compresses the Liberation fonts of a release, run by hand
 samples/                    runnable examples referencing src/ directly
 docs/                       project documents, and the Docusaurus site under docs/website
@@ -185,12 +187,13 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   `tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt` pins, as built wheels from PyPI; veraPDF (GPL-3.0 or
   MPL-2.0) in the consortium's `verapdf/cli` image, pinned by digest; pdf.js's `pdfjs-dist` (Apache-2.0) under Alpine's
   Node (MIT), at the exact version `Referees/pdfjs/package.json` pins and as its lock names every file, installed by
-  `npm ci` without scripts and without its optional canvas binding; zxing-cpp (Apache-2.0), segno (BSD-3-Clause), numpy and pillow, at the
+  `npm ci` without scripts and without its optional canvas binding; GS1's Barcode Syntax Engine, `gs1encoder` (Apache-2.0), under the same Node, in the same way from
+  `Referees/gs1/package.json`; zxing-cpp (Apache-2.0), segno (BSD-3-Clause), numpy and pillow, at the
   exact versions `Referees/barcodes/requirements.txt` pins, and zbar (LGPL-2.1), libdmtx (BSD-2-Clause) with its
   `dmtxread` (LGPL-2 or later), poppler and MuPDF from Debian's packages, in the
   `python` image, pinned by digest; SwissQRBill (MIT), at the exact version `SwissQrBillRefereeContainer` names, from Maven
   Central, under a JDK (GPL-2.0 with the Classpath Exception) in the `eclipse-temurin` image, pinned by digest. Renovate updates the
-  requirements file and the package's pin and lock, and each image's tag and digest through a regex manager that `RenovateTests` holds
+  requirements file and the packages' pins and locks, and each image's tag and digest through a regex manager that `RenovateTests` holds
   to each place they are written.
 - **The corpus build** (`tests/corpus/build/build_corpus.py`), run by a maintainer or by `remote-corpus.yml`'s
   `referee-verdicts` job in `alpine:3.21`, is never linked, packed or distributed: its producers and referees —

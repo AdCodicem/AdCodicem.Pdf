@@ -189,6 +189,59 @@ public class QrCodeTests
     }
 
     [Theory]
+    [InlineData("(01)09506000134352(10)ABC123(17)201231", "010950600013435210ABC123\u001D17201231")]
+    [InlineData("(91)%A%%(92)%", "91%A%%\u001D92%")]
+    [InlineData("(91)abc%(92)ab%c", "91abc%\u001D92ab%c")]
+    public void Gs1_data_says_so_before_its_first_segment_and_reads_back(string text, string expected)
+    {
+        var data = Gs1Data.Parse(text);
+        var read = QrCodeReader.Read(QrCode.Create(data).Modules);
+
+        read.IsGs1.Should().BeTrue();
+        read.DeclaresUtf8.Should().BeFalse();
+        Encoding.ASCII.GetString(read.Content).Should().Be(expected).And.Be(data.ElementString);
+        QrCode.Create(data, options => options.CorrectHigh()).Correction.Should().Be(QrCodeCorrection.High);
+        QrCodeReader.Read(QrCode.Create(data.ElementString).Modules).IsGs1.Should().BeFalse("a text is not GS1 data for looking like it");
+    }
+
+    [Fact]
+    public void Gs1_data_takes_the_fewest_bits_its_percent_signs_counted_twice()
+    {
+        // A digit follows a separator, that of an AI.
+        var characters = Gen.Elements("%", "%%", "A", "1", "12345", "a", "\u001D1").Select(Encoding.ASCII.GetBytes);
+        var contents = from count in Gen.Choose(1, 6) from parts in characters.ArrayOf(count) select parts.SelectMany(part => part).ToArray();
+
+        Prop.ForAll(contents.Where(content => content.Length <= 9).ToArbitrary(), Gen.Elements(1, 10, 27).ToArbitrary(), (content, version) =>
+        {
+            var options = new QrCodeOptions { MinimumVersion = (QrCodeVersion)version };
+            var read = QrCodeReader.Read(QrCodeEncoder.EncodeGs1(Encoding.ASCII.GetString(content), options).Modules);
+            return read.IsGs1 && read.Content.AsSpan().SequenceEqual(content)
+                && (read.Bits, read.Segments.Count) == Fewest(content, version switch { 1 => 0, 10 => 1, _ => 2 }, gs1: true);
+        }).Check(PropertyTests.Settings);
+    }
+
+    [Fact]
+    public void Gs1_data_no_code_holds_is_refused()
+    {
+        // 2,331 bytes and what says they are GS1 data fill the largest code at M: 4 bits, 20 for the segment.
+        var fits = Repeated(2331);
+        ((int)QrCode.Create(fits).Version).Should().Be(40);
+        FluentActions.Invoking(() => QrCode.Create(Repeated(2332))).Should().Throw<ArgumentException>().WithParameterName("data").WithMessage("*takes 18680 bits of its 18672*");
+        FluentActions.Invoking(() => QrCode.Create(Repeated(7090))).Should().Throw<ArgumentException>().WithParameterName("data").WithMessage("*has 7090 characters*");
+        FluentActions.Invoking(() => QrCode.Create((Gs1Data)null!)).Should().Throw<ArgumentNullException>().WithParameterName("data");
+        FluentActions.Invoking(() => QrCode.Create(fits, (Action<QrCodeOptionsBuilder>)null!)).Should().Throw<ArgumentNullException>().WithParameterName("options");
+
+        // An AI may be repeated with its value: here (91)a, four characters and a separator, then what is left.
+        static Gs1Data Repeated(int length)
+        {
+            var last = length % 4 + 8;
+            var data = Gs1Data.Parse(string.Concat(Enumerable.Repeat("91a\u001D", (length - last) / 4)) + "92" + new string('b', last - 2));
+            data.ElementString.Length.Should().Be(length);
+            return data;
+        }
+    }
+
+    [Theory]
     [InlineData("Facture n° 2026-118", true)]
     [InlineData("\ud83d\ude00", true)]
     [InlineData("INVOICE 2026-118\n", false)]
@@ -293,7 +346,7 @@ public class QrCodeTests
     }
 
     /// <summary>Tries every way to give a mode to each character, and gives the fewest bits, then the fewest segments.</summary>
-    private static (int Bits, int Segments) Fewest(byte[] content, int range)
+    private static (int Bits, int Segments) Fewest(byte[] content, int range, bool gs1 = false)
     {
         var least = (Bits: int.MaxValue, Segments: 0);
 
@@ -301,17 +354,18 @@ public class QrCodeTests
         {
             var modes = Enumerable.Range(0, content.Length).Select(place => way / (int)Math.Pow(3, place) % 3).ToArray();
 
-            if (modes.Zip(content).All(pair => pair.First == 2 || "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:".IndexOf((char)pair.Second, StringComparison.Ordinal) is >= 0 and var value && (pair.First == 1 || value < 10)))
+            if (modes.Zip(content).All(pair => pair.First == 2 || "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:".IndexOf(gs1 && pair.Second == 0x1D ? '%' : (char)pair.Second, StringComparison.Ordinal) is >= 0 and var value && (pair.First == 1 || value < 10)))
             {
                 var (bits, segments) = (0, 0);
 
                 for (var start = 0; start < modes.Length;)
                 {
                     var length = modes.Skip(start).TakeWhile(mode => mode == modes[start]).Count();
+                    var doubled = gs1 && modes[start] == 1 ? content[start..(start + length)].Count(character => character == '%') : 0;
                     bits += modes[start] switch
                     {
                         0 => 14 + (2 * range) + ((10 * length) + 2) / 3,
-                        1 => 13 + (2 * range) + ((11 * length) + 1) / 2,
+                        1 => 13 + (2 * range) + ((11 * (length + doubled)) + 1) / 2,
                         _ => (range == 0 ? 12 : 20) + (8 * length),
                     };
                     segments++;

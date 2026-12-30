@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace AdCodicem.Pdf.Barcodes;
 
 /// <summary>Encodes a text as the symbol characters of a Code 128, the fewest its three code sets allow (ISO/IEC 15417).</summary>
@@ -12,7 +14,6 @@ namespace AdCodicem.Pdf.Barcodes;
 /// shifts, shifts before it changes, and changes to C before B before A.
 /// </para>
 /// </remarks>
-// Gs1Data joins here: its text is encoded with FNC1, value 102 in the three sets, first and after the elements that need it.
 internal static class Code128Encoder
 {
     private const int SetA = 0;
@@ -21,7 +22,14 @@ internal static class Code128Encoder
     private const int Sets = 3;
 
     private const byte Shift = 98;
+    private const byte Function1 = 102;
     private const byte Stop = 106;
+
+    /// <summary>FNC1 in the text encoded: the first character past ASCII, which no caller's text has.</summary>
+    private const char Fnc1 = '\x80';
+
+    /// <summary>What separates two elements in GS1 data, and is written as FNC1: a control, which no element holds.</summary>
+    private const char GroupSeparator = '\x1D';
 
     /// <summary>What a symbol has beside its text: its start, its check and its stop characters.</summary>
     private const int Overhead = 3;
@@ -52,6 +60,22 @@ internal static class Code128Encoder
     /// <exception cref="ArgumentException">The text is empty, too long, or holds a character outside ASCII.</exception>
     public static LinearPattern Encode(string text)
     {
+        Check(text);
+        return Symbol(text, nameof(text));
+    }
+
+    /// <summary>Encodes GS1 data: FNC1 first, which says that it is some, and in the place of each separator.</summary>
+    /// <param name="text">The element string, a group separator (U+001D) after each element that needs one.</param>
+    /// <exception cref="ArgumentException">The text is empty, too long, or holds a character outside ASCII.</exception>
+    public static LinearPattern EncodeGs1(string text)
+    {
+        Check(text);
+        return Symbol(Fnc1 + text.Replace(GroupSeparator, Fnc1), nameof(text));
+    }
+
+    /// <summary>Refuses a text no code holds, before any work.</summary>
+    private static void Check(string text)
+    {
         if (text.Length == 0)
         {
             throw new ArgumentException("A Code 128 needs a text, and none was given.", nameof(text));
@@ -62,13 +86,18 @@ internal static class Code128Encoder
             throw TooLong(FormattableString.Invariant($"{MaximumLength} characters, all digits,"), text.Length, nameof(text));
         }
 
-        if (text.AsSpan().IndexOfAnyExceptInRange('\0', '\x7F') is >= 0 and var place)
+        if (!Ascii.IsValid(text))
         {
+            var place = text.AsSpan().IndexOfAnyExceptInRange('\0', '\x7F');
             throw new ArgumentException(
                 FormattableString.Invariant($"A Code 128 holds ASCII alone, and the text has U+{(int)text[place]:X4} at {place}."), nameof(text));
         }
 
-        // Sized by the text's length, which is bounded above.
+    }
+
+    private static LinearPattern Symbol(ReadOnlySpan<char> text, string name)
+    {
+        // Sized by the text's length, which Check bounds.
         Span<int> costs = stackalloc int[(text.Length + 1) * Sets];
         Weigh(text, costs);
 
@@ -83,7 +112,7 @@ internal static class Code128Encoder
 
         if (count > Code128.MaximumSymbolCharacters)
         {
-            throw TooLong(FormattableString.Invariant($"{Code128.MaximumSymbolCharacters} symbol characters, {Overhead} of them its own,"), count, nameof(text));
+            throw TooLong(FormattableString.Invariant($"{Code128.MaximumSymbolCharacters} symbol characters, {Overhead} of them its own,"), count, name);
         }
 
         Span<byte> values = stackalloc byte[Code128.MaximumSymbolCharacters];
@@ -121,6 +150,11 @@ internal static class Code128Encoder
     /// <summary>Gives what the text costs from a place in a set, its next character encoded there or shifted.</summary>
     private static int Staying(ReadOnlySpan<char> text, ReadOnlySpan<int> costs, int place, int set)
     {
+        if (text[place] == Fnc1)
+        {
+            return Character + costs[((place + 1) * Sets) + set];
+        }
+
         if (set == SetC)
         {
             return IsPair(text, place) ? Character + costs[((place + 2) * Sets) + SetC] : Impossible;
@@ -151,6 +185,13 @@ internal static class Code128Encoder
                 }
 
                 Add(values, Change(set));
+            }
+
+            if (text[place] == Fnc1)
+            {
+                Add(values, Function1);
+                place++;
+                continue;
             }
 
             if (set == SetC)

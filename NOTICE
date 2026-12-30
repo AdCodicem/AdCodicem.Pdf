@@ -66,6 +66,24 @@ They are licensed under the Unicode License V3, whose text is
 licenses/unicode/license.txt in the NuGet packages, and
 tools/AdCodicem.Pdf.UnicodeTables/source/license.txt in the source repository.
 
+This product includes data derived from GS1's Barcode Syntax Dictionary
+(https://github.com/gs1/gs1-syntax-dictionary), commit
+941f2a3efa8813ba1a9d74b54306b1fc550a18df: the table of Application Identifiers
+and the lists of codes of
+src/AdCodicem.Pdf.Barcodes/Gs1/Gs1Dictionary.g.cs, compiled into the
+AdCodicem.Pdf.Barcodes assembly. They were generated from the dictionary and
+from five of its source files, and changed: reduced to lookup tables. The
+files themselves are vendored unmodified in
+tools/AdCodicem.Pdf.Gs1Dictionary/source/:
+
+  Copyright (c) 2020-2021 BWIPP project
+  Copyright (c) 2020-2021 Zint Project
+  Copyright (c) 2021-2026 GS1 AISBL
+
+They are licensed under the Apache License, Version 2.0, whose text is
+licenses/gs1-syntax-dictionary/LICENSE in the AdCodicem.Pdf.Barcodes package,
+and tools/AdCodicem.Pdf.Gs1Dictionary/source/LICENSE in the source repository.
+
 The AdCodicem.Pdf.Fonts package holds the twelve faces of the Liberation fonts
 2.1.5 (https://github.com/liberationfonts/liberation-fonts): Liberation Sans,
 Serif and Mono, each regular, bold, italic and bold italic. The AdCodicem.Pdf

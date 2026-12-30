@@ -1,0 +1,10 @@
+{
+  "name": "adcodicem-gs1-referee",
+  "private": true,
+  "description": "GS1's Barcode Syntax Engine, pinned, as the integration tests' referee of GS1 data (docs/corpus.md, The referees).",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "gs1encoder": "1.4.1"
+  }
+}

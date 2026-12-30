@@ -9,12 +9,12 @@ public class RefereeImagesTests
     {
         get
         {
-            // The command-line, Python and pdf.js containers share their image: the set holds it once.
+            // The command-line, Python, pdf.js and GS1 containers share their image: the set holds it once.
             var data = new TheoryData<string, string>();
             var images = new SortedSet<string>(StringComparer.Ordinal)
             {
                 RefereeContainer.ImageName, PythonRefereeContainer.ImageName, PdfJsRefereeContainer.ImageName, VeraPdfContainer.ImageName,
-                BarcodeRefereeContainer.ImageName, SwissQrBillRefereeContainer.ImageName,
+                BarcodeRefereeContainer.ImageName, Gs1RefereeContainer.ImageName, SwissQrBillRefereeContainer.ImageName,
             };
 
             foreach (var workflow in (string[])["ci.yml", "remote-corpus.yml"])

@@ -14,13 +14,13 @@ internal static class DataMatrixSearch
         Edifact,
     }
 
-    /// <summary>Gives how many codewords of data the smallest symbol that holds a content has.</summary>
-    public static int Smallest(byte[] content, IEnumerable<int> sizes) => sizes.First(data => Fits(content, data));
+    /// <summary>Gives how many codewords of data the smallest symbol that holds a content has, after some that say what it is.</summary>
+    public static int Smallest(byte[] content, IEnumerable<int> sizes, int before = 0) => sizes.First(data => Fits(content, data, before));
 
-    private static bool Fits(byte[] content, int data)
+    private static bool Fits(byte[] content, int data, int before)
     {
         var seen = new HashSet<(int Place, Mode Mode, int Phase, int Used)>();
-        var next = new Stack<(int Place, Mode Mode, int Phase, int Used)>([(0, Mode.Ascii, 0, 0)]);
+        var next = new Stack<(int Place, Mode Mode, int Phase, int Used)>([(0, Mode.Ascii, 0, before)]);
 
         while (next.TryPop(out var state))
         {

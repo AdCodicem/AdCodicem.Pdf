@@ -57,6 +57,7 @@ public partial class RenovateTests
     [InlineData("tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt")]
     [InlineData("tests/AdCodicem.Pdf.IntegrationTests/Referees/barcodes/requirements.txt")]
     [InlineData("tests/AdCodicem.Pdf.IntegrationTests/Referees/pdfjs/package.json")]
+    [InlineData("tests/AdCodicem.Pdf.IntegrationTests/Referees/gs1/package.json")]
     public void Renovate_ignores_no_file_that_pins_a_referee(string place)
     {
         using var configuration = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "renovate.json")));

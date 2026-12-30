@@ -7,9 +7,16 @@
     <IsTrimmable>true</IsTrimmable>
     <PackageId>AdCodicem.Pdf.Barcodes</PackageId>
     <Description>Barcodes drawn as vectors on the pages, the forms and the stamps of AdCodicem.Pdf: the same content gives the same bytes, with no image and no native library. Depends on AdCodicem.Pdf.Abstractions alone. Previews carry no compatibility guarantee.</Description>
-    <PackageTags>pdf;barcode;code128;ean13;upc;pdf417;qrcode;datamatrix;sepa;girocode;swissqrbill;vector;aot;trimming</PackageTags>
+    <PackageTags>pdf;barcode;code128;ean13;upc;pdf417;qrcode;datamatrix;gs1;sepa;girocode;swissqrbill;vector;aot;trimming</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The assembly carries tables derived from GS1's Barcode Syntax Dictionary (Apache-2.0): its notice travels with the package, and so does
+         the license's text (Apache-2.0, section 4). PackageLicenseExpression stays MIT. -->
+    <None Include="$(MSBuildThisFileDirectory)../../NOTICE" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../../tools/AdCodicem.Pdf.Gs1Dictionary/source/LICENSE" Pack="true" PackagePath="licenses/gs1-syntax-dictionary/" Visible="false" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../AdCodicem.Pdf.Abstractions/AdCodicem.Pdf.Abstractions.csproj" />

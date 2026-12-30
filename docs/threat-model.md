@@ -1173,6 +1173,10 @@ its style are the application's own.
   (`Pdf417Compaction.MaximumLength`), 7,089 at most for a QR Code, by its level, 3,116 or 98 for
   a Data Matrix, by its shape —, then one that takes more than the symbol has (`Pdf417Encoder`,
   `QrCodeEncoder`, `DataMatrixEncoder`). These capacities are the standards', or a documented maximum: no option lifts them.
+- **GS1 data is checked before a code is made of it** (`Gs1Reader`, `Gs1Associations`): a text longer than twice the digits the largest code holds
+  (`Gs1Reader.MaximumLength`) is refused before it is read; the rest is read once, each value held to the length and the characters its Application
+  Identifier has, then by its linters, which go over it once each (`Gs1Linters`, `Gs1CouponReader`). The AIs are compared with each other once each, whatever how
+  many times one is repeated: the dictionary has a few hundred. No separator a value holds reaches a code: none of the characters allowed is one.
 - **Encoding costs the content's length**: one pass over it, whatever sets or compactions it needs, and one for each of the three ranges of versions of a
   QR Code or two for a Data Matrix, with no search that grows faster. The rest of a matrix code's cost is its size's, 177 modules a side at most, about a millisecond.
 - **Rented buffers are read where they were written alone**: what an earlier content left in one never reaches a code (`BitWriter`, `QrCodeGrid`,
@@ -1184,8 +1188,8 @@ its style are the application's own.
 - **A code made from a received page** — its label, a string of the file — is made while the save writes the page (`MarkedBarcode`): one the code cannot hold ends the save
   as any drawing's exception does (*Marks on received pages*), and the document is as it was.
 
-`Code128Tests`, `RetailBarcodeTests`, `Pdf417Tests`, `QrCodeTests`, `DataMatrixTests`, `LinearBarcodeDrawingTests`, `MatrixBarcodeDrawingTests` and `BarcodeMarkTests` hold
-these, the first five over any content by a property.
+`Code128Tests`, `RetailBarcodeTests`, `Pdf417Tests`, `QrCodeTests`, `DataMatrixTests`, `Gs1DataTests`, `Gs1LintersTests`, `LinearBarcodeDrawingTests`, `MatrixBarcodeDrawingTests` and `BarcodeMarkTests` hold
+these, the first six over any content by a property.
 
 A payment tells a banking application where money goes, so that what is read back is as strict as what is written:
 

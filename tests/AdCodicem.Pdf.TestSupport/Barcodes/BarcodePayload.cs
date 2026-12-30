@@ -5,11 +5,12 @@ namespace AdCodicem.Pdf.TestSupport.Barcodes;
 
 /// <summary>A content of the reference payload set, <c>reference-payloads.json</c>, which independent decoders read back from a page.</summary>
 /// <param name="Id">What names it in a failure.</param>
-/// <param name="Symbology">The code it is encoded in: <c>code128</c>, <c>ean13</c>, <c>ean8</c>, <c>upca</c>, <c>upce</c>, <c>pdf417</c>, <c>qr</c> or <c>datamatrix</c>.</param>
+/// <param name="Symbology">The code it is encoded in: <c>code128</c>, <c>ean13</c>, <c>ean8</c>, <c>upca</c>, <c>upce</c>, <c>pdf417</c>, <c>qr</c>, <c>datamatrix</c>, <c>gs1-128</c>, <c>gs1-qr</c> or <c>gs1-datamatrix</c>.</param>
 /// <param name="Text">The content; null where <paramref name="Hex"/> says it.</param>
 /// <param name="Hex">The content, bytes in hexadecimal; null where <paramref name="Text"/> says it.</param>
 /// <param name="Reading">
-/// What a decoder gives where it is not the content: a UPC is read as the thirteen digits of its article, its check digit among them.
+/// What a decoder gives where it is not the content: a UPC is read as the thirteen digits of its article, its check
+/// digit among them, and GS1 data as its element string.
 /// </param>
 /// <param name="Level">The level of correction asked, 0 to 8 for a PDF417, 0 to 3 for a QR Code's L, M, Q and H; null for the default.</param>
 /// <param name="Version">The least version asked of a QR Code; null for the default.</param>

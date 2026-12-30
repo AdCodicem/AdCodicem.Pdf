@@ -142,6 +142,55 @@ public class DataMatrixTests
         DataMatrixReader.Read(DataMatrix.Create(Encoding.UTF8.GetBytes(text), options => options.AsRectangle()).Modules).DeclaresUtf8.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("(01)09506000134352(10)1234(17)201231", "A")]
+    [InlineData("(10)ABCDEFGHIJK(01)09506000134352", "ACA")]
+    [InlineData("(01)09506000134352(10)ABCDEFGH(21)IJKLMNOPQR", "AC")] // The separator is in capitals,
+    [InlineData("(01)09506000134352(10)abcdefgh(21)ijklmnopqr", "AT")] // then in small letters.
+    public void Gs1_data_starts_with_fnc1_and_has_one_between_its_elements(string text, string encodations)
+    {
+        var data = Gs1Data.Parse(text);
+        var read = DataMatrixReader.Read(DataMatrix.Create(data).Modules);
+        var plain = DataMatrixReader.Read(DataMatrix.Create(data.ElementString).Modules);
+
+        (read.IsGs1, read.DeclaresUtf8, read.Encodations).Should().Be((true, false, encodations));
+        read.Content.Should().Equal(Encoding.ASCII.GetBytes(data.ElementString));
+        plain.IsGs1.Should().BeFalse("the same characters are GS1 data where it is said alone");
+        DataMatrix.Create(data).Should().NotBe(DataMatrix.Create(data.ElementString));
+        DataMatrixReader.Read(DataMatrix.Create(data, options => options.AsRectangle()).Modules).Content.Should().Equal(read.Content);
+    }
+
+    [Fact]
+    public void No_choice_of_encodations_takes_a_smaller_symbol_for_gs1_data()
+    {
+        var contents = from texts in Contents(3, 5).ArrayOf(2)
+                       select texts.Select(text => string.Concat(text.Where(value => char.IsAsciiLetterOrDigit((char)value) || value is (byte)'/' or (byte)'!').Take(9).Select(value => (char)value))).ToArray();
+
+        Prop.ForAll(contents.Where(texts => texts.All(text => text.Length > 0)).ToArbitrary(), texts =>
+        {
+            var data = Gs1Data.Parse($"(91){texts[0]}(92){texts[1]}");
+            var content = Encoding.ASCII.GetBytes(data.ElementString);
+            var read = DataMatrixReader.Read(DataMatrix.Create(data).Modules);
+            var sizes = DataMatrixReader.Sizes.Where(size => size.Rows == size.Columns).Select(size => size.Data);
+            return read.IsGs1 && read.Content.AsSpan().SequenceEqual(content) && read.Data == DataMatrixSearch.Smallest(content, sizes, before: 1);
+        }).Check(PropertyTests.Settings);
+    }
+
+    [Fact]
+    public void Gs1_data_no_code_holds_is_refused()
+    {
+        FluentActions.Invoking(() => DataMatrix.Create((Gs1Data)null!)).Should().Throw<ArgumentNullException>().WithParameterName("data");
+        FluentActions.Invoking(() => DataMatrix.Create(Gs1Data.Parse("(91)A"), (Action<DataMatrixOptionsBuilder>)null!)).Should().Throw<ArgumentNullException>().WithParameterName("options");
+
+        // A rectangle has 49 codewords: FNC1 takes one, and each pair of digits one.
+        var most = Gs1Data.Parse($"(00)395011015300000011(91){new string('1', 74)}");
+        DataMatrix.Create(most, options => options.AsRectangle()).Columns.Should().Be(48);
+        FluentActions.Invoking(() => DataMatrix.Create(Gs1Data.Parse(most.Text + "11"), options => options.AsRectangle())).Should().Throw<ArgumentException>().WithParameterName("data")
+            .WithMessage("*takes 50 codewords of its 49, 1 of them to say that it is GS1 data.*");
+        FluentActions.Invoking(() => DataMatrix.Create(Gs1Data.Parse(most.Text + "1111"), options => options.AsRectangle())).Should().Throw<ArgumentException>().WithParameterName("data")
+            .WithMessage("*has 100 characters or bytes*");
+    }
+
     [Fact]
     public void A_content_no_code_holds_is_refused_and_a_huge_one_before_any_work()
     {

@@ -476,6 +476,7 @@ set, as in CI, a referee that cannot start fails it.
 | `SwissQrBillRefereeContainer` | SwissQRBill, which reads and checks the text of a Swiss QR code | A JDK's image, `eclipse-temurin`, by tag and digest; the library at an exact version from Maven Central | `SwissQrBillReferee` |
 | `VeraPdfContainer` | veraPDF | The consortium's `verapdf/cli` image, by tag and digest | `VeraPdfReferee` |
 | `PdfJsRefereeContainer` | pdf.js (`pdfjs-dist` under Node) | `Referees/pdfjs/package.json` at an exact version and its lock, `npm ci` without scripts or the optional canvas binding, over Alpine 3.21's Node | `PdfJsReferee` |
+| `Gs1RefereeContainer` | GS1's Barcode Syntax Engine (`gs1encoder` under Node), which reads what a scanner sends | `Referees/gs1/package.json` at an exact version and its lock, `npm ci` without scripts, over Alpine 3.21's Node | `Gs1Referee` |
 
 Each helper returns a typed answer: pikepdf's graph isomorphism between two documents — walked from the trailer's
 `/Root`, `/Info` and `/Encrypt`, streams compared by their stored bytes without `/Length`, with what qpdf repaired in

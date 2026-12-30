@@ -12,6 +12,7 @@ namespace AdCodicem.Pdf.Barcodes;
 /// A text is written in UTF-8, and says so where it is not in ASCII alone (<see cref="QrCodeOptions.DeclareEncoding"/>). Kanji have no mode of their
 /// own: they are written in UTF-8 as any text.
 /// </para>
+/// <para>With GS1 data, it is a GS1 QR code, which says so to a scanner.</para>
 /// </remarks>
 public sealed record QrCode : MatrixBarcode
 {
@@ -75,4 +76,25 @@ public sealed record QrCode : MatrixBarcode
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="content"/> is refused.</exception>
     public static QrCode Create(ReadOnlySpan<byte> content, Action<QrCodeOptionsBuilder> options) => Create(content, QrCodeOptionsBuilder.Apply(options));
+
+    /// <summary>Encodes GS1 data, as a GS1 QR code.</summary>
+    /// <param name="data">The data. It is in ASCII, so that <see cref="QrCodeOptions.DeclareEncoding"/> changes nothing.</param>
+    /// <param name="options">How it is encoded; <see cref="QrCodeOptions.Default"/> when null.</param>
+    /// <returns>The code.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="data"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is longer than a code of the level holds.</exception>
+    public static QrCode Create(Gs1Data data, QrCodeOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        options ??= QrCodeOptions.Default;
+        return new(QrCodeEncoder.EncodeGs1(data.ElementString, options), options.Correction);
+    }
+
+    /// <summary>Encodes GS1 data as <see cref="Create(Gs1Data, QrCodeOptions?)"/> does.</summary>
+    /// <param name="data">The data.</param>
+    /// <param name="options">Sets how it is encoded, from <see cref="QrCodeOptions.Default"/>.</param>
+    /// <returns>The code.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="data"/> or <paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is refused.</exception>
+    public static QrCode Create(Gs1Data data, Action<QrCodeOptionsBuilder> options) => Create(data, QrCodeOptionsBuilder.Apply(options));
 }

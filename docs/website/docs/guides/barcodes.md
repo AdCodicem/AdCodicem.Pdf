@@ -55,6 +55,47 @@ page.DrawBarcode(product, 72, 500, product.WidthAt(0.94), 65);
 For a number stored without its check digit, `Ean13.Complete` computes it. Never give it what a person typed: a digit left out would give another
 article. The standard bounds their size, and `DrawBarcode` refuses a module under 0.75 point or over 1.87; 0.94 is the nominal one.
 
+## Write GS1 data: an article, its batch, its expiry date
+
+GS1 data gives each value an Application Identifier (AI) that says what it is: `(01)` for the number of an article, `(17)` for its expiry date,
+`(10)` for its batch. Write each AI in parentheses, and put the data in a GS1-128, a GS1 DataMatrix or a GS1 QR code:
+
+```csharp
+var data = Gs1Data.Parse("(01)09506000134352(17)201231(10)ABC123");
+var code = Code128.Create(data);
+
+page.DrawBarcode(code, 72, 400, code.WidthAt(1.2), 60);
+page.DrawBarcode(QrCode.Create(data), 72, 300, 60);
+```
+
+`Parse` refuses data that breaks GS1's rules: a check digit, a date, an AI that lacks the one it needs. For data a person typed, `Check` says what is
+wrong and where:
+
+```csharp
+switch (Gs1Data.Check(typed))
+{
+    case Gs1Data data:
+        page.DrawBarcode(QrCode.Create(data), 72, 400, 80);
+        break;
+    case Gs1Fault fault:
+        Console.WriteLine($"Character {fault.Position + 1}: {fault.Message}");
+        break;
+    case null:
+        break;
+}
+```
+
+Where a value has an opening parenthesis, write it `\(`. The parentheses are printed under the bars and are not in the code. Data as a scanner gives it is
+read too: [the reference](../reference/barcodes.md#gs1-data) says where its group separators (U+001D) go.
+
+A GS1-128 holds 48 characters, and is 468 points wide at most: where `code.WidthAt(1.2)` is over that, which some thirty letters reach, draw it with a smaller module. Split the data of a label over several, and read them together, so that each AI finds the one it needs:
+
+```csharp
+var label = Gs1Data.ParseLabel("(02)09506000134352(37)20", "(00)395011015300000011");
+```
+
+Or put more in a GS1 DataMatrix or a GS1 QR code. Put the batch or the serial number last, as above: it then needs no separator, and the code is shorter.
+
 ## Choose how much of a QR Code may be lost
 
 A QR Code reads even where a part of it is dirty or torn, as long as its three corner squares are whole. Ask for more correction where it will suffer, on a parcel or in

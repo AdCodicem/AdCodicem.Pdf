@@ -10,9 +10,19 @@ namespace AdCodicem.Pdf.Barcodes;
 /// The end of a symbol saves a codeword, which a content that ends before it does not have: a group left without going back to ASCII, or bytes whose number is left out.
 /// The choices are so worked out for a symbol the content fills, or for one with room left.
 /// </para>
+/// <para>
+/// In GS1 data, what separates two elements is written as FNC1, which GS1 prefers to the control character it stands for. It takes as many codewords, one in ASCII and two values
+/// in C40 and Text, so that the choices are the same. Base 256 has no FNC1, and never holds GS1 data: what is all in ASCII is no longer in ASCII than in bytes.
+/// </para>
 /// </remarks>
 internal static class DataMatrixEncodation
 {
+    /// <summary>FNC1, in ASCII.</summary>
+    public const byte Function1 = 232;
+
+    /// <summary>FNC1 in C40 and Text: the character 27 of the second set, after what shifts to it.</summary>
+    private const int ShiftedFunction1 = 40 + 27;
+
     private const int C40 = 0;
     private const int Text = 1;
     private const int X12 = 2;
@@ -134,11 +144,12 @@ internal static class DataMatrixEncodation
 
     /// <summary>Writes the content.</summary>
     /// <param name="content">The content.</param>
+    /// <param name="gs1">Whether it is GS1 data.</param>
     /// <param name="plan">What <see cref="Plan"/> wrote, for a symbol the content fills or not, as it does this one.</param>
     /// <param name="codewords">The data codewords of the symbol, all of them.</param>
     /// <param name="used">How many are written before the content.</param>
     /// <returns>How many are written, the content included.</returns>
-    public static int Write(ReadOnlySpan<byte> content, ReadOnlySpan<ushort> plan, Span<byte> codewords, int used)
+    public static int Write(ReadOnlySpan<byte> content, bool gs1, ReadOnlySpan<ushort> plan, Span<byte> codewords, int used)
     {
         for (var place = 0; place < content.Length;)
         {
@@ -147,7 +158,7 @@ internal static class DataMatrixEncodation
             switch (plan[place] & 7)
             {
                 case Single when character < 128:
-                    codewords[used++] = (byte)(character + 1);
+                    codewords[used++] = IsSeparator(character, gs1) ? Function1 : (byte)(character + 1);
                     place++;
                     break;
                 case Single:
@@ -163,7 +174,7 @@ internal static class DataMatrixEncodation
                     codewords[used++] = Latches[int.Min(latch, LatchBytes) - LatchTriplets];
                     place = latch switch
                     {
-                        < LatchEdifact => WriteTriplets(content, plan, latch - LatchTriplets, place, codewords, ref used),
+                        < LatchEdifact => WriteTriplets(content, gs1, plan, latch - LatchTriplets, place, codewords, ref used),
                         LatchEdifact => WriteEdifact(content, plan, place, codewords, ref used),
                         _ => WriteBytes(content, plan, place, latch == BytesToEnd, codewords, ref used),
                     };
@@ -174,13 +185,14 @@ internal static class DataMatrixEncodation
         return used;
     }
 
-    private static int WriteTriplets(ReadOnlySpan<byte> content, ReadOnlySpan<ushort> plan, int set, int place, Span<byte> codewords, ref int used)
+    private static int WriteTriplets(ReadOnlySpan<byte> content, bool gs1, ReadOnlySpan<ushort> plan, int set, int place, Span<byte> codewords, ref int used)
     {
         var (group, phase) = (0, 0);
 
         while (phase != 0 || (place < content.Length && (plan[place] & (LeaveTriplets << set)) == 0))
         {
-            var (count, values) = Values(set, content[place++]);
+            var (count, values) = Values(set, content[place]);
+            values = IsSeparator(content[place++], gs1) ? ShiftedFunction1 : values;
 
             for (var scale = count switch { 1 => 1, 2 => 40, 3 => 1600, _ => 64_000 }; scale > 0; scale /= 40)
             {
@@ -300,6 +312,8 @@ internal static class DataMatrixEncodation
             _ => (2, 80 + character - '`'),
         };
     }
+
+    private static bool IsSeparator(byte character, bool gs1) => gs1 && character == Gs1Data.Separator;
 
     /// <summary>Leaves an encodation where that costs no more than going on.</summary>
     private static bool Leave(ref int cost, int leaving)
