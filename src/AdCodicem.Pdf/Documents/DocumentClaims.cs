@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.Objects;
 
@@ -11,11 +12,15 @@ internal sealed class DocumentClaims(PdfDocument document)
     private static readonly PdfName N = PdfName.Get("N");
     private static readonly PdfName Lang = PdfName.Get("Lang");
 
-    /// <summary>The output intents read past in search of PDF/A's: 64.</summary>
-    /// <remarks>An internal bound: a file has one for each standard it holds to. A valid file whose PDF/A intent comes later reads as one without it, and a mark is refused, never let through.</remarks>
-    private const int MaxIntents = 64;
+    /// <summary>What an output intent passed over weighs, besides what is loaded for it: references followed, and a dictionary looked into.</summary>
+    private const int IntentCost = 128;
 
     private readonly PdfDocument _document = document;
+
+    /// <summary>What the readings of the output intents weighed, and whether there was one.</summary>
+    private long _intentsWeighed;
+    private bool _areIntentsRead;
+
     private ((PdfObjectId?, PdfObject?) Key, ConformanceClaims Claims, bool Parses)? _read;
 
     /// <summary>What a document claims, and what its marks are judged by.</summary>
@@ -32,13 +37,18 @@ internal sealed class DocumentClaims(PdfDocument document)
     }
 
     /// <summary>Reads what the document claims.</summary>
-    /// <exception cref="Diagnostics.PdfLimitExceededException">A guard was reached decoding the metadata, and the document was opened to throw at one.</exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// A guard was reached decoding the metadata, and the document was opened to throw at one; or its output intents are more than may be read.
+    /// </exception>
     public Found Read()
     {
         var catalog = _document.Catalog ?? new PdfDictionary(0);
-        var claims = catalog.Get(PdfName.Metadata) is PdfStream stream ? Read(catalog, stream) : ConformanceClaims.None;
+        var claims = Claimed(catalog);
         return new Found(claims, claims.PdfAPart > 0 ? Intent(catalog) : 0, catalog.Get(Lang) is PdfString { Bytes.Length: > 0 });
     }
+
+    private ConformanceClaims Claimed(PdfDictionary catalog) =>
+        catalog.Get(PdfName.Metadata) is PdfStream stream ? Read(catalog, stream) : ConformanceClaims.None;
 
     /// <summary>
     /// Gives what tells <paramref name="document"/>'s metadata, <paramref name="stream"/>, from what an edit leaves of it: its object and the
@@ -104,7 +114,8 @@ internal sealed class DocumentClaims(PdfDocument document)
     /// catalog holds it directly, where its packet does not parse, or where it claims nothing.
     /// </summary>
     public PdfObjectId? Late() =>
-        Read().Any && _read is { Parses: true } && _document.Catalog.GetRaw(PdfName.Metadata) is PdfReference reference ? reference.Target() : null;
+        _document.Catalog is { } catalog && Claimed(catalog) is { PdfAPart: > 0 } or { PdfUAPart: > 0 }
+        && _read is { Parses: true } && catalog.GetRaw(PdfName.Metadata) is PdfReference reference ? reference.Target() : null;
 
     /// <summary>
     /// Takes out of the document's metadata the claims <paramref name="judge"/> found broken, and reports each; or the metadata out of the
@@ -165,20 +176,71 @@ internal sealed class DocumentClaims(PdfDocument document)
         return MetadataPlanner.Written(XmpPacketWriter.Edit(packet, removed, []), stream);
     }
 
-    /// <summary>Gives how many components the profile of the catalog's first PDF/A output intent has: 1, 3 or 4, and 0 where there is none.</summary>
-    private static int Intent(PdfDictionary catalog)
+    /// <summary>
+    /// Gives how many components the profile of the catalog's first PDF/A output intent has: 1, 3 or 4, and 0 where there is none, however
+    /// many come before it. Each mark reads them again, since an edit may have changed one, and is weighed with the marks before it: a fixed cost
+    /// for each intent passed over, and what is loaded, but for what the first reading loads once, which follows the file.
+    /// </summary>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">It is more than may be read.</exception>
+    private int Intent(PdfDictionary catalog)
     {
-        var intents = catalog.GetArray(OutputIntents);
+        var reader = _document.Reader;
+        var isFirst = !_areIntentsRead;
+        var counts = isFirst && !reader.CountsReloads;
+        _areIntentsRead = true;
 
-        for (var i = 0; i < Math.Min(intents?.Count ?? 0, MaxIntents); i++)
+        if (counts)
         {
-            if (intents![i].Resolve() is PdfDictionary intent && intent.Get(PdfName.Get("S")) is PdfName { Value: "GTS_PDFA1" }
-                && intent.Get(DestOutputProfile) is PdfStream profile && profile.Dictionary.Get(N) is PdfInteger { Value: var components } && components is 1 or 3 or 4)
+            reader.CountReloads();
+        }
+
+        var loaded = Loaded();
+
+        try
+        {
+            var intents = catalog.GetArray(OutputIntents);
+            Weigh(0);
+
+            foreach (var held in intents ?? [])
             {
-                return (int)components;
+                var components = ComponentsOf(held);
+                Weigh(components == 0 ? IntentCost : 0);
+
+                if (components != 0)
+                {
+                    return components;
+                }
+            }
+
+            return 0;
+        }
+        finally
+        {
+            if (counts)
+            {
+                reader.CountReloads(counting: false);
             }
         }
 
-        return 0;
+        long Loaded() => isFirst ? reader.ReloadingCost : reader.LoadingCost;
+
+        void Weigh(int cost)
+        {
+            var now = Loaded();
+            _intentsWeighed += cost + now - loaded;
+            loaded = now;
+
+            if (_intentsWeighed > PageContentScan.Most(reader.Guard))
+            {
+                throw reader.Guard.Refusal(PdfLimit.ContentCheck, "The document's output intents, which each of its marks reads, are more than may be read.");
+            }
+        }
     }
+
+    /// <summary>Gives how many components the profile of <paramref name="held"/> has where it is a PDF/A output intent that has one, and 0 otherwise.</summary>
+    private static int ComponentsOf(PdfObject held) =>
+        held.Resolve() is PdfDictionary intent && intent.Get(PdfName.Get("S")) is PdfName { Value: "GTS_PDFA1" }
+        && intent.Get(DestOutputProfile) is PdfStream profile && profile.Dictionary.Get(N) is PdfInteger { Value: var components } && components is 1 or 3 or 4
+            ? (int)components
+            : 0;
 }

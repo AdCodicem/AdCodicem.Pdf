@@ -19,6 +19,12 @@ internal sealed partial class PdfFileReader
     /// <summary>What loading objects took so far, first loads included.</summary>
     private long _loadingCost;
 
+    /// <summary>What decoding object streams took so far, as <see cref="ReloadingCost"/> counts it, first decodings included.</summary>
+    private long _decodingCost;
+
+    /// <summary>Gets what loading objects took so far, first loads included, counted as <see cref="ReloadingCost"/> is, whether that is counted or not.</summary>
+    internal long LoadingCost => _loadingCost + _decodingCost;
+
     /// <summary>
     /// Gets what loading again objects loaded before took, since counting began: what every filter of the object streams
     /// decoded again took and gave, the data of a stream, whose end may be searched for, and <see cref="ParsingCost"/> for each
@@ -54,6 +60,8 @@ internal sealed partial class PdfFileReader
 
     private void CountObjectStream(int number, long length)
     {
+        _decodingCost += length;
+
         if (_decodedOnce is { } decoded && !IsFirst(decoded, number))
         {
             ReloadingCost += length;
