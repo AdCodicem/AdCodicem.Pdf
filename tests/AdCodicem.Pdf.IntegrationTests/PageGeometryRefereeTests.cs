@@ -38,10 +38,37 @@ public class PageGeometryRefereeTests(PythonRefereeContainer referee, RefereeOut
         Misplaced(before, after).Should().BeEmpty(file);
     }
 
-    private async Task<(Layout[] Before, Layout[] After)> LayoutsAsync(string file, string written)
+    /// <summary>The converter gives its links the NoRotate flag, which MuPDF ignores: each stays on its text (#1383).</summary>
+    [Fact]
+    public async Task Links_that_ask_to_stay_upright_keep_their_text_on_pages_written_as_they_are_shown()
+    {
+        const string File = "vendor/eu-publications/3heights-eu-consolidated-regulation-2026.pdf";
+        var turned = GeometryOutput.Write(output, File, "turned-pymupdf", Turn);
+        var flat = GeometryOutput.Write(output, File, "turned-flat-pymupdf", pages =>
+        {
+            Turn(pages);
+            pages.FlattenRotation();
+        });
+
+        var (before, after) = await LayoutsAsync(File, flat, turned);
+
+        before.Sum(page => page.Links.Length).Should().Be(55);
+        Misplaced(before, after).Should().BeEmpty();
+
+        static void Turn(IPdfPageCollection pages)
+        {
+            for (var index = 0; index < pages.Count; index++)
+            {
+                pages.Rotate(PdfPageIndex.Create(index), PdfPageRotation.Clockwise90);
+            }
+        }
+    }
+
+    /// <summary>Gives the layouts of <paramref name="from"/>, <paramref name="file"/> itself where none is given, and of what was written from it.</summary>
+    private async Task<(Layout[] Before, Layout[] After)> LayoutsAsync(string file, string written, string? from = null)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
-        var stdout = await PyMuPdfReferee.AskAsync(referee, file, ["layout", referee.Map(file)], ["layout", referee.Map(file), referee.Map(written)]);
+        var stdout = await PyMuPdfReferee.AskAsync(referee, file, ["layout", referee.Map(file)], ["layout", referee.Map(from ?? file), referee.Map(written)]);
         var documents = JsonSerializer.Deserialize<Layout[][]>(stdout, JsonSerializerOptions.Web)!;
         return (documents[0], documents[1]);
     }
