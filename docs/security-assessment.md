@@ -94,7 +94,7 @@ Every way untrusted input reaches code that runs with someone's privileges.
   .NET's notices, `release-binaries.sh` stops the publish rather than attach one set for both.
 - **Some referees are pinned by branch, not by digest.** The `alpine:3.21` image is named by tag and its packages —
   qpdf, poppler, MuPDF, NSS, Python, Node, tzdata — by Alpine's stable branch, which takes security fixes only; the
-  Python referees' wheels by exact version, not by hash; pdf.js by exact version and by the hashes its lock records. A compromised mirror could change what judges a test, never what
+  Python referees' wheels by exact version, not by hash; the barcode referee's `python` image by digest, and zbar, poppler and MuPDF in it by Debian's stable branch; pdf.js by exact version and by the hashes its lock records. A compromised mirror could change what judges a test, never what
   ships: the referees run in the integration job, which holds no secret, and in the nightly `Remote corpus` job, whose
   cache key is in the test process's environment but never mounted or passed into a container.
 - **The defenses against hostile documents have known gaps**, each listed with its issue under its surface in the

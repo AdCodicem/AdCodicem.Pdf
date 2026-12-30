@@ -1,0 +1,72 @@
+---
+title: Draw barcodes
+description: Draw a barcode on a page as vectors, choose its size for a scanner, its colors and its text, and show one on every page.
+---
+
+# Draw barcodes
+
+The `AdCodicem.Pdf.Barcodes` package draws barcodes on the pages of `AdCodicem.Pdf`, as vectors: they stay sharp at any resolution. Add it:
+
+```bash
+dotnet add package AdCodicem.Pdf.Barcodes --prerelease
+```
+
+Make the code, then draw it:
+
+```csharp
+using AdCodicem.Pdf.Barcodes;
+using AdCodicem.Pdf.Documents;
+
+using var output = File.Create("label.pdf");
+using var document = new PdfGenerator().Begin(output);
+
+var code = Code128.Create("ABC-000123");
+document.AddPage(PdfPageSize.A4).DrawBarcode(code, x: 72, y: 700, width: code.WidthAt(1.2), height: 50);
+document.Finish();
+```
+
+`x` and `y` are its bottom left corner, in points from the page's. [Barcodes](../reference/barcodes.md) lists the codes and what each holds.
+
+`Create` refuses what the code cannot hold with an `ArgumentException`: check there what a user typed.
+
+## Choose a size a scanner reads
+
+A code is made of modules, the width of its thinnest bar. `WidthAt` gives the width of the whole code for a module of a size, in points:
+
+- 1.2 points, 0.42 mm, suits an office printer and a scan at 150 dots per inch;
+- 0.7 points, 0.25 mm, is about the smallest a handheld scanner reads from an office printer.
+
+When the room is fixed, divide its width by `code.WidthAt(1)`: that is the module the code would have. If it is too small, shorten the content.
+
+The width holds the quiet zone, the light margin a scanner needs on each side. Draw nothing in it. Give a linear code a height of 15 % of its
+width at least, so that a scanner held askew still crosses every bar.
+
+## Change its colors and its text
+
+```csharp
+page.DrawBarcode(code, 72, 600, code.WidthAt(1.2), 50, style => style
+    .Colored(new PdfRgbColor(0, 0, 0.375))
+    .OnBackground(PdfColor.White)
+    .HideText());
+```
+
+By default nothing is drawn behind a code on a page, a form or a stamp (`BackgroundAsNeeded`): ask for a white one in a stamp, and over a picture or a tint. Keep the bars dark and what is
+behind them light. Most scanners see in red light, where red bars vanish.
+
+The text under the bars is in the registry's sans-serif font. `TextInFont` takes another, and `HideText` gives its room to the bars.
+
+Where a press spreads the ink, `NarrowBars(0.1)` takes a tenth of a module off each bar. A printer that needs none is better left alone.
+
+## Show one code on many pages
+
+Draw it once in a form, and the form on each page, moved to its place. The file then holds the code once:
+
+```csharp
+var width = code.WidthAt(1.2);
+var form = document.AddForm(new PdfRectangle(0, 0, width, 50), canvas => canvas.DrawBarcode(code, 0, 0, width, 50));
+
+foreach (var size in sizes)
+{
+    document.AddPage(size).Content.Save().Transform(1, 0, 0, 1, 72, 40).DrawForm(form).Restore();
+}
+```

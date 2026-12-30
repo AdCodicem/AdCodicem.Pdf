@@ -15,6 +15,7 @@ src/
   AdCodicem.Pdf.Tool/       adpdf, the command-line tool: a .NET tool, Native AOT per platform and framework-dependent
                             elsewhere, over the core alone, with its own argument parser
   AdCodicem.Pdf.Fonts/      the Liberation fonts, compressed, and what registers them. Depends on the abstractions.
+  AdCodicem.Pdf.Barcodes/   barcodes: their encoders, and what draws them on a canvas. Depends on the abstractions.
 tests/
   AdCodicem.Pdf.Tests/              unit tests — our own behavior
   AdCodicem.Pdf.IntegrationTests/   integration tests — what independent tools say about it, in containers, and one
@@ -117,7 +118,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 - **The repository's own automation** reaches nuget.org (publishing, and the API baseline package validation
   downloads), Codecov, the OpenSSF Scorecard API, the remote corpus's publishers and its copy, and, for the integration
   tests' referees and for the remote corpus's referee verdicts `remote-corpus.yml` records on demand, Docker Hub (the
-  `alpine` and `verapdf/cli` images), Alpine's package mirrors, PyPI and npm. To link `adpdf`'s Linux executables,
+  `alpine`, `python` and `verapdf/cli` images), Alpine's and Debian's package mirrors, PyPI and npm. To link `adpdf`'s Linux executables,
   `pack-native.yml` pulls AlmaLinux 8's image from quay.io and installs its compiler from AlmaLinux's mirrors, and pulls
   the .NET SDK's Alpine image for Native AOT from mcr.microsoft.com, with packages from Alpine's mirrors. To build and
   check `adpdf`'s `.deb` and `.rpm`, `ci.yml`, `preview.yml` and `release.yml` pull nFPM's image from ghcr.io, Debian's
@@ -184,7 +185,9 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   `tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt` pins, as built wheels from PyPI; veraPDF (GPL-3.0 or
   MPL-2.0) in the consortium's `verapdf/cli` image, pinned by digest; pdf.js's `pdfjs-dist` (Apache-2.0) under Alpine's
   Node (MIT), at the exact version `Referees/pdfjs/package.json` pins and as its lock names every file, installed by
-  `npm ci` without scripts and without its optional canvas binding. Renovate updates the requirements file and the
+  `npm ci` without scripts and without its optional canvas binding; zxing-cpp (Apache-2.0), numpy and pillow, at the
+  exact versions `Referees/barcodes/requirements.txt` pins, and zbar (LGPL-2.1), poppler and MuPDF from Debian's packages, in the
+  `python` image, pinned by digest. Renovate updates the requirements file and the
   package's pin and lock, and the image's tag and digest through a regex manager that `RenovateTests` holds to each
   place they are written.
 - **The corpus build** (`tests/corpus/build/build_corpus.py`), run by a maintainer or by `remote-corpus.yml`'s

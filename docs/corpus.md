@@ -466,6 +466,7 @@ set, as in CI, a referee that cannot start fails it.
 |---|---|---|---|
 | `RefereeContainer` | qpdf; poppler's `pdfinfo`, `pdftotext`, `pdffonts`, `pdftoppm` and `pdfsig` (NSS, an empty database, `-nocert`); MuPDF's `mutool` | Alpine 3.21's packages, a stable branch | `PopplerReferee`, `PdfsigReferee`, `MutoolReferee`, and `RunAsync` for qpdf |
 | `PythonRefereeContainer` | pikepdf, pyHanko, Pillow, PyMuPDF, which reads and draws pages and compares the drawings with NumPy; pypdfium2, which draws pages with PDFium; poppler, which renders the pages Pillow compares | `Referees/requirements.txt`: every package at an exact version, built wheels only, over Alpine 3.21's Python | `PikepdfReferee`, `PyHankoReferee`, `PillowReferee` |
+| `BarcodeRefereeContainer` | zxing-cpp and zbar, which read the codes of a page; poppler's `pdftoppm` and MuPDF's `mutool`, which render it | The `python` image, by tag and digest, zxing-cpp being built for glibc alone; `Referees/barcodes/requirements.txt` at exact versions, built wheels only; Debian's packages, a stable branch | `BarcodeReferee` |
 | `VeraPdfContainer` | veraPDF | The consortium's `verapdf/cli` image, by tag and digest | `VeraPdfReferee` |
 | `PdfJsRefereeContainer` | pdf.js (`pdfjs-dist` under Node) | `Referees/pdfjs/package.json` at an exact version and its lock, `npm ci` without scripts or the optional canvas binding, over Alpine 3.21's Node | `PdfJsReferee` |
 

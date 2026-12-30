@@ -1,0 +1,5 @@
+# The barcode decoder read from Python and what hands it an image, each at an exact version, installed as built wheels only and without
+# resolving dependencies (BarcodeRefereeContainer.cs). Renovate updates it.
+numpy==2.6.0
+pillow==13.0.0
+zxing-cpp==3.2.3

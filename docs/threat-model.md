@@ -1161,6 +1161,20 @@ than that one, until they are collected; one that was cut since, or can no longe
 be read, is opened again for the next document (`SharedFontSource`). A file that can no longer be read in the middle of a run or of a text fails the document, and one found shorter than when it was opened does wherever a read finds
 it, in a drawing or in `Finish`, with a `PdfFontFormatException` (`PdfFontProgram.Read`): a short read is never taken for what the font holds. `RegisteredFontProgramTests` holds these.
 
+## Barcodes
+
+M10 opened it. The caller may give a code what a user typed, a reference or a Bates number: any string, whole or not in UTF-16. Its measures and
+its style are the application's own.
+
+- **A content is refused or encoded when the code is made**, before a page is touched: `Code128.Create` refuses a character outside ASCII and a
+  text longer than `Code128.MaximumSymbolCharacters` holds, before it allocates for its length (`Code128Encoder`).
+- **Encoding costs the content's length**: one pass over it for its symbol, whatever sets it needs, with no search that grows faster.
+- **What is drawn is numbers.** A content reaches the page as rectangles, and as a text through `DrawText`, which holds its own defenses (*Text
+  drawn on a page*). A control character is printed as a space.
+- **A measure no reader holds is refused before anything is drawn** (`Measures`).
+
+`Code128Tests` and `LinearBarcodeDrawingTests` hold these, the first over any string by a property.
+
 ## Font programs
 
 `PdfFontProgram` reads one face of a TrueType or OpenType font, alone or in a collection, or a CFF font alone: its directory and its metrics as it is
@@ -1331,7 +1345,7 @@ before it writes code.
 | Image files as pages: JPEG, JPEG 2000, TIFF, PNG | [M07] | ADR 42 | Written (*Pages and assembly*): container parsers in the core, bounded and fuzzed, under the limits of the assembler's reader options or of the document an image is inserted in. |
 | Content streams: rewriting, interpreting | [M09], [M15] | ADR 15, 34 | Reading them is written (*Content streams*), and adding around them (*Marks on received pages*), which rewrites none. Guards on operations, glyphs and graphics state depth arrive with the interpreter ([M15]). Open: received content rewritten through `PdfContentWriter`, whose state machine throws `InvalidOperationException` on sequences damaged pages hold. |
 | Font programs: Type 1, CMaps | [M15] | ADR 11, 34, 43 | The sfnt container, its outlines, CFF and web fonts are written (*Font programs*). `MaxCharstringOperations` (65,536) joins `PdfReaderLimits` (ADR 34, amended); composite glyphs walked iteratively; fonts fuzzed nightly. |
-| Barcode payloads, and `barcode:` URLs from template data | [M10], [M12] | ADR 38 | Payloads end in the typed exception or a parse error within a time and allocation budget. |
+| Barcode payloads, and `barcode:` URLs from template data | [M10], [M12] | ADR 38 | The text of a Code 128 is written (*Barcodes*). Payloads end in the typed exception or a parse error within a time and allocation budget. |
 | Annotations, rich text (`/RC`), optional content | [M11] | ADR 34, 37 | `/RC` parsed with `XmlReader`, DTDs prohibited; iterative walks with visited sets. |
 | HTML and CSS | [M12] | ADR 2, 4, 37, 38 | Scripting disabled. Guards on box depth, pages, imports, custom property expansion and selector cost. Open: the length of a `@counter-style` representation, and of a source given as one string. |
 | The resource loader and web fonts | [M12] | ADR 11, 38 | Deny by default; addresses checked after name resolution, redirects kept within an allowed origin, `file:` confined to a root; resource guards apply. Open: how `CachingResourceResolver`, keyed by URL, composes with each render's policy, and which reader options a PDF fetched as a page image opens under. |
