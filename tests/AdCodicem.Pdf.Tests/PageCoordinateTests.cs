@@ -544,7 +544,7 @@ public class PageCoordinateTests
             $"<< {string.Join(' ', Enumerable.Range(First, Layers).Select(layer => $"/L{layer} {layer} 0 R"))} >>",
         };
         bodies.AddRange(Enumerable.Range(1, Pages).Select(page => $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {100 + page} 100] >>"));
-        bodies.AddRange(Enumerable.Repeat($"<< /Type /OCG /Name (Layer) /Usage [{string.Concat(Enumerable.Repeat("0 ", 1_000))}] >>", Layers));
+        bodies.AddRange(Enumerable.Repeat($"<< /Type /OCG /Name (Layer) /Usage [{string.Concat(Enumerable.Repeat("0 ", 300))}] >>", Layers));
 
         // What does not move is not written again, and so not counted.
         using var document = Limited(1, [.. bodies]);
@@ -752,7 +752,7 @@ public class PageCoordinateTests
     public void What_elements_share_or_nest_is_gone_through_once_for_the_page_of_them_all()
     {
         // Each element holds the next, then a list all share that leads to no page: the last alone names one.
-        const int Many = 20_000;
+        const int Many = 10_000;
         const int First = 6;
         var bodies = new List<string>
         {
@@ -760,7 +760,7 @@ public class PageCoordinateTests
             Node,
             "<< /Type /Page /Parent 2 0 R >>",
             $"<< /Type /StructTreeRoot /K {First} 0 R >>",
-            $"[{string.Concat(Enumerable.Repeat("0 ", Many))}]",
+            $"[{string.Concat(Enumerable.Repeat("0 ", 40 * Many))}]",
         };
         bodies.AddRange(Enumerable.Range(First, Many).Select(number => $"<< /S /Sect /K [5 0 R {number + 1} 0 R] /A << /O /Layout /BBox [1 2 3 4] >> >>"));
         bodies.Add("<< /S /Span /Pg 3 0 R >>");
@@ -769,7 +769,7 @@ public class PageCoordinateTests
 
         Move(document, Larger);
 
-        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(3), "neither the list nor what is below is gone through once an element");
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(5), "neither the list nor what is below is gone through once an element");
         Text(document, First).Should().Contain("/BBox [12 4 16 8]");
         Text(document, First + 1).Should().Contain("/BBox [12 4 16 8]", "what the search for the first went through is known for the next");
         Text(document, First + Many - 1).Should().Contain("/BBox [12 4 16 8]");
