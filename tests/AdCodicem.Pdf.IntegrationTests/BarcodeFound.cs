@@ -4,4 +4,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// <param name="Symbology">What it names its symbology.</param>
 /// <param name="Identifier">Its AIM symbology identifier, <c>]C0</c> for a Code 128.</param>
 /// <param name="Bytes">Its content, in hexadecimal.</param>
-public sealed record BarcodeFound(string Symbology, string Identifier, string Bytes);
+/// <param name="Level">The level of correction of a QR Code, <c>M</c>, or the part of the codewords of a PDF417 that correct, <c>28%</c>; empty where the symbology has none.</param>
+/// <param name="Version">The version of a QR Code; empty where the symbology has none.</param>
+/// <param name="Mask">The mask of a QR Code; empty where the symbology has none.</param>
+public sealed record BarcodeFound(string Symbology, string Identifier, string Bytes, string Level, string Version, string Mask);

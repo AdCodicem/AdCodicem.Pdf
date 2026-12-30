@@ -92,7 +92,8 @@ namespace AdCodicem.Pdf.Barcodes
         public AdCodicem.Pdf.Barcodes.LinearBarcodeStyleBuilder WithoutBackground() { }
     }
     [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
-            typeof(AdCodicem.Pdf.Barcodes.Pdf417)})]
+            typeof(AdCodicem.Pdf.Barcodes.Pdf417),
+            typeof(AdCodicem.Pdf.Barcodes.QrCode)})]
     public abstract record MatrixBarcode : AdCodicem.Pdf.Barcodes.Barcode, System.IEquatable<AdCodicem.Pdf.Barcodes.MatrixBarcode>
     {
         public double HeightForWidth(double width) { }
@@ -294,6 +295,101 @@ namespace AdCodicem.Pdf.Barcodes
         public AdCodicem.Pdf.Barcodes.Pdf417OptionsBuilder InColumns(int columns) { }
         public AdCodicem.Pdf.Barcodes.Pdf417OptionsBuilder LeaveEncodingUndeclared() { }
     }
+    public sealed record QrCode : AdCodicem.Pdf.Barcodes.MatrixBarcode, System.IEquatable<AdCodicem.Pdf.Barcodes.QrCode>
+    {
+        public AdCodicem.Pdf.Barcodes.QrCodeCorrection Correction { get; }
+        public int Mask { get; }
+        public AdCodicem.Pdf.Barcodes.QrCodeVersion Version { get; }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Barcodes.QrCode Create(System.ReadOnlySpan<byte> content, AdCodicem.Pdf.Barcodes.QrCodeOptions? options = null) { }
+        public static AdCodicem.Pdf.Barcodes.QrCode Create(System.ReadOnlySpan<byte> content, System.Action<AdCodicem.Pdf.Barcodes.QrCodeOptionsBuilder> options) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public static AdCodicem.Pdf.Barcodes.QrCode Create(string text, AdCodicem.Pdf.Barcodes.QrCodeOptions? options = null) { }
+        public static AdCodicem.Pdf.Barcodes.QrCode Create(string text, System.Action<AdCodicem.Pdf.Barcodes.QrCodeOptionsBuilder> options) { }
+    }
+    public enum QrCodeCorrection
+    {
+        Low = 0,
+        Medium = 1,
+        Quartile = 2,
+        High = 3,
+    }
+    public sealed record QrCodeOptions : System.IEquatable<AdCodicem.Pdf.Barcodes.QrCodeOptions>
+    {
+        public QrCodeOptions() { }
+        public AdCodicem.Pdf.Barcodes.QrCodeCorrection Correction { get; init; }
+        public bool DeclareEncoding { get; init; }
+        public AdCodicem.Pdf.Barcodes.QrCodeVersion MinimumVersion { get; init; }
+        public static AdCodicem.Pdf.Barcodes.QrCodeOptions Default { get; }
+        public AdCodicem.Pdf.Barcodes.QrCodeOptionsBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Barcodes.QrCodeOptionsBuilder CreateBuilder() { }
+    }
+    public sealed class QrCodeOptionsBuilder
+    {
+        public AdCodicem.Pdf.Barcodes.QrCodeOptionsBuilder AtLeastVersion(int version) { }
+        public AdCodicem.Pdf.Barcodes.QrCodeOptions Build() { }
+        public AdCodicem.Pdf.Barcodes.QrCodeOptionsBuilder CorrectHigh() { }
+        public AdCodicem.Pdf.Barcodes.QrCodeOptionsBuilder CorrectLow() { }
+        public AdCodicem.Pdf.Barcodes.QrCodeOptionsBuilder CorrectMedium() { }
+        public AdCodicem.Pdf.Barcodes.QrCodeOptionsBuilder CorrectQuartile() { }
+        public AdCodicem.Pdf.Barcodes.QrCodeOptionsBuilder DeclareEncoding() { }
+        public AdCodicem.Pdf.Barcodes.QrCodeOptionsBuilder LeaveEncodingUndeclared() { }
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<int>(Description="The version of a QR Code, from 1, the smallest, to 40.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Barcodes.QrCodeVersion.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Barcodes.QrCodeVersion.ValueJsonConverter))]
+    public readonly struct QrCodeVersion : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectMaximum<int>, AdCodicem.ValueObjects.IValueObjectMinimum<int>, AdCodicem.ValueObjects.IValueObject<int>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Barcodes.QrCodeVersion, int>, System.IComparable, System.IComparable<AdCodicem.Pdf.Barcodes.QrCodeVersion>, System.IEquatable<AdCodicem.Pdf.Barcodes.QrCodeVersion>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Barcodes.QrCodeVersion>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Barcodes.QrCodeVersion>
+    {
+        public int Value { get; }
+        public static int Maximum { get; }
+        public static int Minimum { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Barcodes.QrCodeVersion other) { }
+        public bool Equals(AdCodicem.Pdf.Barcodes.QrCodeVersion other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.QrCodeVersion Create(int value) { }
+        public static AdCodicem.Pdf.Barcodes.QrCodeVersion CreateUnchecked(int value) { }
+        public static int Normalize(int value) { }
+        public static AdCodicem.Pdf.Barcodes.QrCodeVersion Parse(string s) { }
+        public static AdCodicem.Pdf.Barcodes.QrCodeVersion Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.QrCodeVersion Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(int value, out AdCodicem.Pdf.Barcodes.QrCodeVersion result) { }
+        public static bool TryCreate(int value, out AdCodicem.Pdf.Barcodes.QrCodeVersion result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Barcodes.QrCodeVersion result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Barcodes.QrCodeVersion result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.QrCodeVersion result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.QrCodeVersion result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.QrCodeVersion result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in int value) { }
+        public static AdCodicem.Pdf.Barcodes.QrCodeVersion op_Explicit(int value) { }
+        public static int op_Implicit(AdCodicem.Pdf.Barcodes.QrCodeVersion valueObject) { }
+        public static bool operator !=(AdCodicem.Pdf.Barcodes.QrCodeVersion left, AdCodicem.Pdf.Barcodes.QrCodeVersion right) { }
+        public static bool operator <(AdCodicem.Pdf.Barcodes.QrCodeVersion left, AdCodicem.Pdf.Barcodes.QrCodeVersion right) { }
+        public static bool operator <=(AdCodicem.Pdf.Barcodes.QrCodeVersion left, AdCodicem.Pdf.Barcodes.QrCodeVersion right) { }
+        public static bool operator ==(AdCodicem.Pdf.Barcodes.QrCodeVersion left, AdCodicem.Pdf.Barcodes.QrCodeVersion right) { }
+        public static bool operator >(AdCodicem.Pdf.Barcodes.QrCodeVersion left, AdCodicem.Pdf.Barcodes.QrCodeVersion right) { }
+        public static bool operator >=(AdCodicem.Pdf.Barcodes.QrCodeVersion left, AdCodicem.Pdf.Barcodes.QrCodeVersion right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Barcodes.QrCodeVersion>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Barcodes.QrCodeVersion Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Barcodes.QrCodeVersion ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.QrCodeVersion value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.QrCodeVersion value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
+    }
 }
 // The public methods, and the constructors of unions, the compiler generates, which the lines above leave out:
 // AdCodicem.Pdf.Barcodes.Barcode.Equals(AdCodicem.Pdf.Barcodes.Barcode other) : System.Boolean
@@ -436,3 +532,16 @@ namespace AdCodicem.Pdf.Barcodes
 // AdCodicem.Pdf.Barcodes.Pdf417Options.ToString() : System.String
 // AdCodicem.Pdf.Barcodes.Pdf417Options.op_Equality(AdCodicem.Pdf.Barcodes.Pdf417Options left, AdCodicem.Pdf.Barcodes.Pdf417Options right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.Pdf417Options.op_Inequality(AdCodicem.Pdf.Barcodes.Pdf417Options left, AdCodicem.Pdf.Barcodes.Pdf417Options right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.QrCode.Equals(AdCodicem.Pdf.Barcodes.MatrixBarcode other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.QrCode.Equals(AdCodicem.Pdf.Barcodes.QrCode other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.QrCode.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.QrCode.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.QrCode.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.QrCode.op_Equality(AdCodicem.Pdf.Barcodes.QrCode left, AdCodicem.Pdf.Barcodes.QrCode right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.QrCode.op_Inequality(AdCodicem.Pdf.Barcodes.QrCode left, AdCodicem.Pdf.Barcodes.QrCode right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.QrCodeOptions.Equals(AdCodicem.Pdf.Barcodes.QrCodeOptions other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.QrCodeOptions.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.QrCodeOptions.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.QrCodeOptions.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.QrCodeOptions.op_Equality(AdCodicem.Pdf.Barcodes.QrCodeOptions left, AdCodicem.Pdf.Barcodes.QrCodeOptions right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.QrCodeOptions.op_Inequality(AdCodicem.Pdf.Barcodes.QrCodeOptions left, AdCodicem.Pdf.Barcodes.QrCodeOptions right) : System.Boolean

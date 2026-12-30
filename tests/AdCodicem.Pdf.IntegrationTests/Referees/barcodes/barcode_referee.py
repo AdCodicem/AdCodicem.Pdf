@@ -5,7 +5,8 @@ BarcodeReferee.cs. Nothing here is the library's code.
 
     read PDF DPI...    every page rendered by poppler's pdftoppm and by MuPDF's mutool draw at each resolution, in grays with smoothed
                        edges, and read by zxing-cpp and by zbar: for each rendering its rasterizer, its resolution, its page from 1,
-                       each code zxing-cpp found, its symbology, its AIM identifier and its bytes in hexadecimal, and the bytes
+                       each code zxing-cpp found, its symbology, its AIM identifier, its bytes in hexadecimal, and the level of
+                       correction, the version and the mask it says it has, empty for a symbology without; and the bytes
                        of all zbar found, null for no code
 """
 
@@ -31,7 +32,17 @@ def mupdf(pdf, dpi, folder):
 def zxing(path):
     with Image.open(path) as image:
         found = zxingcpp.read_barcodes(image.convert("L"))
-    return [{"symbology": str(code.format), "identifier": code.symbology_identifier, "bytes": bytes(code.bytes).hex()} for code in found]
+    return [
+        {
+            "symbology": str(code.format),
+            "identifier": code.symbology_identifier,
+            "bytes": bytes(code.bytes).hex(),
+            "level": code.ec_level or "",
+            "version": str((code.extra or {}).get("Version", "")),
+            "mask": str((code.extra or {}).get("DataMask", "")),
+        }
+        for code in found
+    ]
 
 
 def zbar(path):

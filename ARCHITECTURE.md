@@ -146,7 +146,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   alone, at the version `Directory.Packages.props` sets, and `AdCodicem.Pdf`, which declares the abstractions, at exactly
   its own version, since each shows the other its internals
   ([ADR 64](docs/adr/0064-every-service-is-an-interface-and-an-implementation.md)), and the same contracts. The generator
-  and its analyzers, `AdCodicem.ValueObjects`, build the abstractions and ship in no package. The
+  and its analyzers, `AdCodicem.ValueObjects`, build the abstractions and `AdCodicem.Pdf.Barcodes`, and ship in no package. The
   `Microsoft.Extensions` abstractions its registration for dependency injection uses are part of .NET 11's shared
   framework, not packages ([ADR 64](docs/adr/0064-every-service-is-an-interface-and-an-implementation.md)). A
   satellite takes a dependency only where a decision record allows it — SkiaSharp and HarfBuzzSharp in `.Html` and
