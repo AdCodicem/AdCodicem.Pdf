@@ -199,6 +199,19 @@ public class PageCoordinateTests
         Text(document, 4).Should().Contain("/Rect [50 60 70 90]").And.Contain("/QuadPoints [50 60 70 90]").And.Contain("/N 5 0 R");
     }
 
+    [Theory]
+    [InlineData("/F 16")]
+    [InlineData("/F 28")]
+    [InlineData("")]
+    public void A_link_turns_with_its_text_whatever_its_flags(string flags)
+    {
+        using var document = Appearing($"/Subtype /Link {flags} /Rect [10 20 30 50] /QuadPoints [10 20 30 50] /AP << /N 5 0 R >>");
+
+        Move(document, Turned);
+
+        Text(document, 4).Should().Contain("/Rect [20 70 50 90]").And.Contain("/QuadPoints [20 90 50 70]").And.NotContain("/N 5 0 R");
+    }
+
     [Fact]
     public void An_appearance_shared_with_an_annotation_that_does_not_turn_is_reported()
     {

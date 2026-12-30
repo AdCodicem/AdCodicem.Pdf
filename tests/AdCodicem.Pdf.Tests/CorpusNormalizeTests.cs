@@ -100,14 +100,47 @@ public class CorpusNormalizeTests
         document.Pages.Should().Contain(page => page.Rotate != PdfPageRotation.None);
 
         document.Pages.FlattenRotation();
+
+        ShownOnceSaved(document, options).Should().Equal(before, IsWhere);
+    }
+
+    /// <summary>The converter gives its links the NoRotate flag, which moves none: each stays on its text (#1383).</summary>
+    [Theory]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    public void Flattening_rotation_leaves_the_links_that_ask_to_stay_upright_on_their_text(int degrees)
+    {
+        using var document = new PdfReader().Open(Corpus.PathOf("vendor/eu-publications/3heights-eu-consolidated-regulation-2026.pdf"));
+
+        foreach (var index in Enumerable.Range(0, document.Pages.Count))
+        {
+            document.Pages.Rotate(PdfPageIndex.Create(index), PdfPageRotation.Create(degrees));
+        }
+
+        var before = Shown(document);
+        before.Should().HaveCount(55, "every link is looked at");
+
+        document.Pages.FlattenRotation();
+
+        ShownOnceSaved(document, PdfReaderOptions.Default).Should().Equal(before, IsWhere);
+    }
+
+    /// <summary>Gives where the annotations of <paramref name="document"/> are shown once it is saved, no page of it turned.</summary>
+    private static List<(int Page, double Left, double Top, double Right, double Bottom)> ShownOnceSaved(PdfDocument document, PdfReaderOptions options)
+    {
+        var cancellation = TestContext.Current.CancellationToken;
         using var output = new MemoryStream();
         _ = document.Save(output, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: cancellation);
         using var saved = new PdfReader(options).Open(output.ToArray(), cancellationToken: cancellation);
-
         saved.Pages.Should().OnlyContain(page => page.Rotate == PdfPageRotation.None);
-        Shown(saved).Should().Equal(before, (now, was) => now.Page == was.Page &&
-            Math.Abs(now.Left - was.Left) < 0.01 && Math.Abs(now.Top - was.Top) < 0.01 && Math.Abs(now.Right - was.Right) < 0.01 && Math.Abs(now.Bottom - was.Bottom) < 0.01);
+        return Shown(saved);
     }
+
+    private static bool IsWhere(
+        (int Page, double Left, double Top, double Right, double Bottom) now, (int Page, double Left, double Top, double Right, double Bottom) was) =>
+        now.Page == was.Page &&
+        Math.Abs(now.Left - was.Left) < 0.01 && Math.Abs(now.Top - was.Top) < 0.01 && Math.Abs(now.Right - was.Right) < 0.01 && Math.Abs(now.Bottom - was.Bottom) < 0.01;
 
     /// <summary>The changes of geometry and the marks a document can be given, by turns, and in any order.</summary>
     private static readonly Action<PdfDocument, int>[] Changes =
@@ -161,8 +194,8 @@ public class CorpusNormalizeTests
     }
 
     /// <summary>
-    /// Gives the rectangle of each annotation as its page is shown, from the upper-left corner of its visible box: but for a note that
-    /// stays upright on a turned page, whose rectangle is not where it is shown.
+    /// Gives the rectangle of each annotation as its page is shown, from the upper-left corner of its visible box: but for what
+    /// stays upright on a turned page, a note or an annotation that asks for it and is no link, whose rectangle is not where it is shown.
     /// </summary>
     private static List<(int Page, double Left, double Top, double Right, double Bottom)> Shown(PdfDocument document)
     {
@@ -175,7 +208,9 @@ public class CorpusNormalizeTests
 
             foreach (var raw in page.Dictionary.GetArray(Annots) ?? [])
             {
-                if (raw.AsDictionary() is { } annotation && PdfPage.Box(annotation.GetRaw(Rect)) is { } at && ((annotation.GetInteger(PdfName.Get("F")) ?? 0) & NoRotate) == 0 && annotation.GetName(PdfName.Subtype)?.Value != "Text")
+                if (raw.AsDictionary() is { } annotation && PdfPage.Box(annotation.GetRaw(Rect)) is { } at &&
+                    annotation.GetName(PdfName.Subtype)?.Value is var subtype && subtype != "Text" &&
+                    (subtype == "Link" || ((annotation.GetInteger(PdfName.Get("F")) ?? 0) & NoRotate) == 0))
                 {
                     var (left, top, right, bottom) = (at.Left - box.Left, box.Top - at.Top, box.Right - at.Right, at.Bottom - box.Bottom);
                     shown.Add(page.Rotate.Value switch

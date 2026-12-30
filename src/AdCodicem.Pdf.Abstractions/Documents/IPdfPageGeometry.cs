@@ -98,7 +98,8 @@ public interface IPdfPageGeometry
     /// </summary>
     /// <remarks>
     /// The appearance of an annotation turns with it, in a copy that annotations turned alike share; one that stays upright, a note
-    /// (<c>/Text</c>) or one whose <c>NoRotate</c> flag asks for it, keeps its appearance, and its upper left corner alone moves. A viewer that
+    /// (<c>/Text</c>) or one whose <c>NoRotate</c> flag asks for it, keeps its appearance, and its upper left corner alone moves. A link turns with
+    /// the text it covers whatever its flags, as most viewers show it. A viewer that
     /// follows the flag alone, as Chrome does, turned a note without it with the page, and then shows it upright beside where it was. A field's <c>/MK</c> says how it is
     /// turned, so that a viewer that draws it again draws it so.
     /// </remarks>
