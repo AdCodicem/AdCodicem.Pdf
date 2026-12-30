@@ -57,9 +57,15 @@ public sealed class CorpusStampTests
 
         if (result.Report.Contains(PdfOperationCode.StampConformanceClaimRemoved))
         {
-            // Two documents claim PDF/A without the output intent any color of the device's asks for: the claim goes with the mark,
+            // Some documents claim PDF/A without the output intent any color of the device's asks for: the claim goes with the mark,
             // and the metadata with it where it does not parse, which the catalog then no longer names.
-            _ = expected.Add(((document.Catalog!.GetRaw(PdfName.Metadata) ?? document.Trailer.GetRaw(PdfName.Root)) as PdfReference)!.Id.Number);
+            _ = expected.Add(MetadataHolder(document));
+        }
+
+        if (CorpusRoundTripTests.RewritesMetadata(result))
+        {
+            // PDF 2.0 keeps what /Info said in XMP, and the two forms are kept in step: in the packet, or in one the catalog names.
+            _ = expected.Add(MetadataHolder(document));
         }
 
         // Offsets count from the header.
@@ -72,8 +78,8 @@ public sealed class CorpusStampTests
 
         var revisions = stamped.GetRevisions(cancellationToken: TestContext.Current.CancellationToken).Revisions;
 
-        // A document whose index was rebuilt has no revision to compare with.
-        if (!document.WasRepaired)
+        // A document whose index was rebuilt has no revision to compare with, nor one whose end is damaged, so that where it stops is not known.
+        if (!document.WasRepaired && revisions[^2].End is not null)
         {
             var difference = stamped.GetRevisions(cancellationToken: TestContext.Current.CancellationToken).Compare(revisions[^2], revisions[^1], cancellationToken: TestContext.Current.CancellationToken);
             difference.Changed.Select(id => id.Number).Order().Should().Equal(expected.Order(), $"M04's comparison of {entry.Name} finds the same");
@@ -292,7 +298,9 @@ public sealed class CorpusStampTests
         using (var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file)))
         {
             var intent = document.Claims.Read().IntentComponents;
-            intent.Should().Be(file.Contains("distiller10-eu", StringComparison.Ordinal) ? 4 : file.Contains("imagemagick-false", StringComparison.Ordinal) || file.Contains("pypdf2-facturx", StringComparison.Ordinal) ? 0 : 3);
+
+            // A valid PDF/A document may do without one, where all its colors are device independent.
+            intent.Should().Be(document.Catalog!.Get(PdfName.OutputIntents) is not PdfArray { Count: > 0 } ? 0 : file.Contains("distiller10-eu", StringComparison.Ordinal) ? 4 : 3);
 
             if (isFirst || intent == 0)
             {
@@ -451,6 +459,10 @@ public sealed class CorpusStampTests
         var drawn = new[] { page.Prefix, page.Suffix }.Where(content => content.Contains("/Artifact", StringComparison.Ordinal)).Should().ContainSingle().Subject;
         return drawn[drawn.IndexOf("/Artifact", StringComparison.Ordinal)..];
     }
+
+    /// <summary>Gives the number of the object that holds the document's metadata, or that a save writes again to name it.</summary>
+    private static int MetadataHolder(PdfDocument document) =>
+        ((PdfReference)(document.Catalog!.GetRaw(PdfName.Metadata) ?? document.Trailer.GetRaw(PdfName.Root))!).Id.Number;
 
     /// <summary>Marks every page of the document that is an object of its own, and gives them.</summary>
     private static List<PdfObjectId> Stamp(PdfDocument document, CorpusDocument entry)

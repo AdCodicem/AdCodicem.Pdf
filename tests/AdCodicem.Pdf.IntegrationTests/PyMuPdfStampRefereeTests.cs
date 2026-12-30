@@ -22,9 +22,7 @@ public class PyMuPdfStampRefereeTests(PythonRefereeContainer referee, RefereeOut
         // An update, whose pages' objects are the only ones replaced, where poppler is given a rewrite.
         var (path, unverified) = StampedOutput.Write(output, file, "stamp-pymupdf", PdfSaveMode.Incremental);
 
-        var (exitCode, stdout, stderr) = await referee.RunScriptAsync("pymupdf_referee.py", "words", referee.Map(file), referee.Map(path));
-        exitCode.Should().Be(0, $"PyMuPDF opens {file}, stamped and not: {stderr}");
-        var words = JsonSerializer.Deserialize<string[][][]>(stdout)!;
+        var words = JsonSerializer.Deserialize<string[][][]>(await PyMuPdfReferee.AskAsync(referee, file, ["words", referee.Map(file)], ["words", referee.Map(file), referee.Map(path)]))!;
         StampedOutput.ShouldSayTheirWordsAndTheStamp(file, words[0], words[1], unverified);
     }
 
@@ -35,10 +33,8 @@ public class PyMuPdfStampRefereeTests(PythonRefereeContainer referee, RefereeOut
     public async Task Stamps_stand_upright_in_the_corners_of_the_page_as_it_is_shown(string file)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
-        var (path, unverified) = StampedOutput.WritePlaced(output, file);
-        var (exitCode, stdout, stderr) = await referee.RunScriptAsync("pymupdf_referee.py", ["marks", referee.Map(path), .. StampedOutput.Corners]);
-        exitCode.Should().Be(0, $"PyMuPDF opens {file} stamped: {stderr}");
-
+        var (path, unverified, under) = StampedOutput.WritePlaced(output, file);
+        var stdout = await PyMuPdfReferee.AskAsync(referee, file, ["marks", referee.Map(file), .. StampedOutput.Corners], ["marks", referee.Map(path), .. StampedOutput.Corners]);
         var pages = JsonSerializer.Deserialize<Page[]>(stdout, JsonSerializerOptions.Web)!;
         using var _ = new AssertionScope();
 
@@ -68,6 +64,12 @@ public class PyMuPdfStampRefereeTests(PythonRefereeContainer referee, RefereeOut
                 (word[3] == 'L' ? mark.Box[0] : size[0] - mark.Box[2]).Should().BeApproximately(24, 0.5, $"{word} is that far from the side of {because}");
                 var middle = (mark.Box[1] + mark.Box[3]) / 2;
                 (word[2] == 'T' ? middle : size[1] - middle).Should().BeApproximately(Middle, 0.5, $"{word} is that far from the edge of {because}");
+            }
+
+            if (under.Contains(i) && magenta is null)
+            {
+                TestContext.Current.SendDiagnosticMessage($"{file}: the content of page {i} hides the square put under it");
+                continue;
             }
 
             // The lower left quarter of the square in the middle, y going down.

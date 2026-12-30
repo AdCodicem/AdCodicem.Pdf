@@ -41,8 +41,7 @@ public class PageGeometryRefereeTests(PythonRefereeContainer referee, RefereeOut
     private async Task<(Layout[] Before, Layout[] After)> LayoutsAsync(string file, string written)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
-        var (exitCode, stdout, stderr) = await referee.RunScriptAsync("pymupdf_referee.py", "layout", referee.Map(file), referee.Map(written));
-        exitCode.Should().Be(0, $"PyMuPDF opens {file}, changed and not: {stderr}");
+        var stdout = await PyMuPdfReferee.AskAsync(referee, file, ["layout", referee.Map(file)], ["layout", referee.Map(file), referee.Map(written)]);
         var documents = JsonSerializer.Deserialize<Layout[][]>(stdout, JsonSerializerOptions.Web)!;
         return (documents[0], documents[1]);
     }

@@ -40,10 +40,14 @@ internal static class StampedOutput
     /// Stamps every page of <paramref name="file"/> with a word in each corner, 24 points from both edges, and in its middle a white
     /// square of 40 points whose lower left quarter is magenta.
     /// </summary>
-    /// <returns>The path written, and the pages whose content the save could not read whole, as <see cref="Write"/> gives them.</returns>
-    public static (string Path, HashSet<int> Unverified) WritePlaced(RefereeOutput output, string file)
+    /// <returns>
+    /// The path written, the pages whose content the save could not read whole, as <see cref="Write"/> gives them, and those it put the
+    /// marks under the content of, which may hide them.
+    /// </returns>
+    public static (string Path, HashSet<int> Unverified, HashSet<int> Under) WritePlaced(RefereeOutput output, string file)
     {
-        using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file));
+        var entry = Corpus.Get(file);
+        using var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.PathOf(file));
         PdfStampBuilder[] corners =
         [
             PdfStamp.CreateBuilder().AtTopLeft(), PdfStamp.CreateBuilder().AtTopRight(), PdfStamp.CreateBuilder().AtBottomLeft(), PdfStamp.CreateBuilder().AtBottomRight(),
@@ -51,15 +55,16 @@ internal static class StampedOutput
 
         foreach (var (word, stamp) in Corners.Zip(corners))
         {
-            Stamper.Stamp(document, stamp.Line(word).KnownAs(word).Build());
+            StampEveryPage(document, entry, stamp.Line(word).KnownAs(word).Build());
         }
 
-        Stamper.Stamp(document, PdfStamp.CreateBuilder().Drawing(40, 40, static canvas => canvas.Content
+        StampEveryPage(document, entry, PdfStamp.CreateBuilder().Drawing(40, 40, static canvas => canvas.Content
             .SetFillColor(PdfColor.White).Rectangle(0, 0, 40, 40).Fill()
             .SetFillColor(new PdfRgbColor(1, 0, 1)).Rectangle(0, 0, 20, 20).Fill()).Build());
 
         var path = output.PathOf($"stamp-placed-{file.Replace('/', '_')}");
-        return (path, UnverifiedOf(document.Save(path, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures })));
+        var result = document.Save(path, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
+        return (path, PagesOf(result, PdfOperationCode.ContentUnverified), PagesOf(result, PdfOperationCode.MarkPlacedUnder));
     }
 
     /// <summary>The committed documents with a page whose content's data is damaged, where viewers stop (<c>CorpusStampTests</c> names the pages).</summary>
@@ -113,19 +118,23 @@ internal static class StampedOutput
     {
         var entry = Corpus.Get(file);
         using var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.PathOf(file));
+        StampEveryPage(document, entry, PdfStamp.CreateBuilder().Line(Said).Build());
+        var path = output.PathOf($"{prefix}-{file.Replace('/', '_')}");
+        var result = document.Save(path, new PdfSaveOptions { Mode = mode, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
+        return (path, PagesOf(result, PdfOperationCode.ContentUnverified));
+    }
 
+    /// <summary>Skips a document a page of which is no object of its own: the unit suite marks its others (<c>CorpusStampTests</c>).</summary>
+    private static void StampEveryPage(PdfDocument document, CorpusDocument entry, PdfStamp stamp)
+    {
         try
         {
-            Stamper.Stamp(document, PdfStamp.CreateBuilder().Line(Said).Build());
+            Stamper.Stamp(document, stamp);
         }
         catch (InvalidOperationException refused) when (refused.Message.Contains("no page object of its own", StringComparison.Ordinal))
         {
             Assert.Skip($"{entry.Name}: {refused.Message}");
         }
-
-        var path = output.PathOf($"{prefix}-{file.Replace('/', '_')}");
-        var result = document.Save(path, new PdfSaveOptions { Mode = mode, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
-        return (path, UnverifiedOf(result));
     }
 
     /// <summary>
@@ -179,8 +188,8 @@ internal static class StampedOutput
         return path;
     }
 
-    private static HashSet<int> UnverifiedOf(PdfSaveResult result) =>
-        [.. result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.ContentUnverified).Select(entry => entry.PageIndex!.Value.Value)];
+    private static HashSet<int> PagesOf(PdfSaveResult result, PdfOperationCode code) =>
+        [.. result.Report.Entries.Where(entry => entry.Code == code).Select(entry => entry.PageIndex!.Value.Value)];
 
     /// <summary>
     /// Holds each page's words after the stamp to its words before it and the stamp's, whatever their order; on a page of
@@ -188,6 +197,7 @@ internal static class StampedOutput
     /// </summary>
     public static void ShouldSayTheirWordsAndTheStamp(string file, IReadOnlyList<string[]> before, IReadOnlyList<string[]> after, HashSet<int> unverified)
     {
+        Assert.SkipWhen(before.Count == 0, $"the referee finds no page in {file} before it is stamped, and {after.Count} after");
         after.Count.Should().Be(before.Count, $"{file} keeps its pages");
 
         for (var page = 0; page < before.Count; page++)

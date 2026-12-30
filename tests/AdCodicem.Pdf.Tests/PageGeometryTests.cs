@@ -521,6 +521,24 @@ public class PageGeometryTests
         Prefix(page).Should().Be($"q\n{expected}\n");
     }
 
+    /// <summary>As a device writes it for a node of its page tree: <c>epson-scan-indirect-rotate.pdf</c> does, whose number is 0.</summary>
+    [Fact]
+    public void A_rotation_held_by_an_object_of_its_own_is_followed()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /Rotate 5 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /MediaBox [0 0 100 200] >>",
+            "<< /Length 0 >>\nstream\n\nendstream",
+            "90");
+
+        document.Pages.FlattenRotation();
+
+        var page = Reopened(document);
+        page.Rotate.Should().Be(PdfPageRotation.None);
+        page.MediaBox.Should().Be(new PdfRectangle(0, 0, 200, 100));
+    }
+
     [Fact]
     public void An_upright_page_is_not_written()
     {

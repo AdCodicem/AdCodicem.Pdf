@@ -66,7 +66,7 @@ public class CorpusNormalizeTests
         "documents/report/qpdf-turned-annotated-pages-fr.pdf",
         .. Corpus.PathsWhere(document => Path.GetFileName(document.File) is
             "distiller7-pscript5-census-housing-units-2005.pdf" or "distiller952-pscript5-kb-pdf-risk-inventory.pdf" or
-            "epson-scan-indirect-rotate.pdf" or "dss-signed-widget-self-parent-startxref-past-eof.pdf" or
+            "dss-signed-widget-self-parent-startxref-past-eof.pdf" or
             "ricoh-docusign-itextsharp-state-contract-amendment.pdf"),
     ];
 

@@ -32,7 +32,7 @@ public class MuPdfRenderRefereeTests(PythonRefereeContainer referee, RefereeOutp
         var (exitCode, _, stderr) = await referee.RunScriptAsync("pymupdf_referee.py", "flatten", referee.Map(file), referee.Map(qpdf));
         exitCode.Should().Be(0, stderr);
 
-        var pages = await CompareAsync($"flat-{Path.GetFileName(file)}", (file, ours, 1, true), (qpdf, ours, 1, false));
+        var pages = await CompareAsync(file, $"flat-{Path.GetFileName(file)}", (file, ours, 1, true), (qpdf, ours, 1, false));
         Differing(pages[0]).Should().BeEmpty($"{file} is shown as before");
         Differing(pages[1]).Should().BeEmpty($"{file} is shown as qpdf writes it");
     }
@@ -45,7 +45,7 @@ public class MuPdfRenderRefereeTests(PythonRefereeContainer referee, RefereeOutp
         var fitted = GeometryOutput.Write(output, File, "fit-render", pages =>
             pages.FitTo(new PdfPageSize(pages[(PdfPageIndex)0].MediaBox.Width / 2, pages[(PdfPageIndex)0].MediaBox.Height / 2)));
 
-        var pages = await CompareAsync("fit", (File, fitted, 0.5, true));
+        var pages = await CompareAsync(File, "fit", (File, fitted, 0.5, true));
         Differing(pages[0]).Should().BeEmpty();
         pages[0].Should().OnlyContain(page => !page.Blank);
     }
@@ -58,16 +58,15 @@ public class MuPdfRenderRefereeTests(PythonRefereeContainer referee, RefereeOutp
         const string File = "documents/report/chromium-activity-report-cover-fr.pdf";
         var turned = GeometryOutput.Write(output, File, "turned-render", pages => pages.Rotate((PdfPageIndex)0, PdfPageRotation.Clockwise180));
 
-        Differing((await CompareAsync("turned", (File, turned, 1, true)))[0]).Should().ContainSingle();
+        Differing((await CompareAsync(File, "turned", (File, turned, 1, true)))[0]).Should().ContainSingle();
     }
 
-    private async Task<Difference[][]> CompareAsync(string name, params (string Before, string After, double Scale, bool Annotated)[] pairs)
+    private async Task<Difference[][]> CompareAsync(string file, string name, params (string Before, string After, double Scale, bool Annotated)[] pairs)
     {
         var list = output.PathOf($"compare-{name}.txt");
         await File.WriteAllLinesAsync(
             list, pairs.Select(pair => GeometryOutput.Line($"{referee.Map(pair.Before)}\t{referee.Map(pair.After)}\t{pair.Scale}\t{(pair.Annotated ? 1 : 0)}")), TestContext.Current.CancellationToken);
-        var (exitCode, stdout, stderr) = await referee.RunScriptAsync("pymupdf_referee.py", "compare", referee.Map(list));
-        exitCode.Should().Be(0, stderr);
+        var stdout = await PyMuPdfReferee.AskAsync(referee, file, ["layout", referee.Map(file)], ["compare", referee.Map(list)]);
         var compared = JsonSerializer.Deserialize<Difference[]?[]>(stdout, JsonSerializerOptions.Web)!;
         compared.Should().NotContainNulls("the pages are as many, of the same size");
         return compared!;
