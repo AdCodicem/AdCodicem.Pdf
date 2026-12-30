@@ -7,6 +7,32 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-30 — M09: marks, page geometry and imposition
+
+- **Fourteen slices in two days**, by parallel sessions, one of which coordinated and read every difference whole; what was ready together
+  landed as one group, a commit each (ADR 71). The detail is in the pull requests: [#1328], [#1332], [#1339], [#1342], [#1345], [#1347],
+  [#1349], [#1351], [#1358], [#1360] and [#1373].
+- **Marks** never write a page's content again: a prefix and a suffix go around it, and a balance read once says what they must close. Past
+  data damaged beyond repair, poppler, MuPDF and PDFium show nothing: a mark goes under such a page, and the report says so.
+- **A caller's drawing runs at the save**, not when it is put: only the save knows which resource names a page leaves free, and what version
+  and claims it writes. A refusal met there is kept and thrown again, since a lambda could catch it.
+- **What a mark was is recorded in the page's own streams**, not in the catalog, so that a merge or a split carries it. That is what finds,
+  replaces and removes it.
+- **Numbering returns its range** and keeps no counter: a set is a loop, and stopping halfway leaves the number to go on from.
+- **Decided by the maintainer** as the slices went, in some ten series of questions: the policy on signed documents is the save's; damaged
+  pages are marked under, and reported; `adpdf bates` is all or nothing; a plan of `adpdf stamp` holds every kind of mark. ADR 74 is
+  amended.
+- **What the reviews found most** was work a hostile file could ask for without its being weighed, up to the fifth round of the wrapper. On
+  the geometry it was `/UserUnit`: the corners a page is given are now what is checked, not its matrix.
+- **Found by the remote corpus** ([#1363], in [#1372]), and older than M09: an update of a file whose index was rebuilt gave viewers a sound
+  index and left them the wrong lengths, so that MuPDF, which no longer repaired, showed blank pages. The update writes those streams again.
+- **A referee is asked about the document as it came, too**: what MuPDF, veraPDF or pikepdf cannot read there is no fault of ours. What each
+  said is kept for the run: asking again took some 18 of the 60 minutes the referees have. MuPDF 1.28.2 frees memory twice on one document,
+  which waits for a later one ([#1354]).
+- **M08's API was read again for ADR 70** ([#1329], the maintainer's request): six changes. A style says its weight, width and slope on the font
+  that has them; a language and a line of text are types.
+- **Debts**: [#1337], M08's bare nulls, is paid with the tool. What the slices found is paid under M09 before its review, or filed under M23.
+
 ## 2026-12-29 — M09 opened: its API settled
 
 - **Settled by the maintainer**, in five series of questions, then by reading the text ([ADR 74](adr/0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md)):
@@ -7377,3 +7403,19 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1309]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1309
 [#54]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/54
 [#1311]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1311
+[#1328]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1328
+[#1329]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1329
+[#1332]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1332
+[#1337]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1337
+[#1339]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1339
+[#1342]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1342
+[#1345]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1345
+[#1347]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1347
+[#1349]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1349
+[#1351]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1351
+[#1354]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1354
+[#1358]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1358
+[#1360]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1360
+[#1363]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1363
+[#1372]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1372
+[#1373]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1373
