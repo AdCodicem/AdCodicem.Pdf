@@ -89,7 +89,9 @@ internal abstract class DrawingHost(PdfGenerationOptions options, IFontProgramSo
     /// <summary>Records that a text of <paramref name="script"/> was drawn as it is written, without what shapes it.</summary>
     public void ReportUnshaped(int script) => _unshaped[script] = true;
 
-    private PdfFontRegistry Fonts => _programs as PdfFontRegistry
+    /// <summary>Gets the fonts drawn with, beside the standard ones.</summary>
+    /// <exception cref="InvalidOperationException">There are the standard ones alone.</exception>
+    public PdfFontRegistry Fonts => _programs as PdfFontRegistry
         ?? throw new InvalidOperationException("The document was given no fonts to draw a family with.");
 
     private StandardFontResource FontOf(PdfStandardFont standard)

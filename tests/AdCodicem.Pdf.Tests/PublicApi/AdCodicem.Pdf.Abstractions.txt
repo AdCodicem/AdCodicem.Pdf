@@ -769,6 +769,7 @@ namespace AdCodicem.Pdf.Documents
     public interface IPdfCanvas
     {
         AdCodicem.Pdf.Content.PdfContentWriter Content { get; }
+        AdCodicem.Pdf.Fonts.IPdfFontRegistry Fonts { get; }
         void DrawGlyphs(AdCodicem.Pdf.Content.PdfGlyphRun run, double x, double y, AdCodicem.Pdf.Content.PdfTextStyle style);
         AdCodicem.Pdf.Content.PdfTextFit DrawText(System.ReadOnlyMemory<char> text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, AdCodicem.Pdf.Content.PdfTextStyle style, AdCodicem.Pdf.Content.PdfTextBlockOptions? block = null);
         AdCodicem.Pdf.Content.PdfTextFit DrawText(string text, AdCodicem.Pdf.Documents.PdfRectangle rectangle, AdCodicem.Pdf.Content.PdfTextStyle style, AdCodicem.Pdf.Content.PdfTextBlockOptions? block = null);
