@@ -881,7 +881,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <remarks>
     /// The save says it, by what the page then shows: an annotation that a later crop hides again has no entry. Nor has one no reader sees,
     /// hidden or neither shown nor printed (<c>/F</c>), nor a comment's window. Each has its entry, up to 10,000 in a save, after which one
-    /// more, which names no page, counts the others.
+    /// more, which names no page, counts the others. One that several pages list is told by the first of them alone.
     /// </remarks>
     [KnownValue]
     public static readonly PdfOperationCode AnnotationRevealed = Known(PdfOperationCodes.AnnotationRevealed);
