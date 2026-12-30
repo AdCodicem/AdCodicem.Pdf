@@ -539,6 +539,8 @@ public sealed record PdfReaderLimits
     /// the content left is not read, which is reported as <see cref="PdfOperationCode.ContentUnverified"/> and by the guard once a save; past the second, which no
     /// page can do without, the save throws a <see cref="Diagnostics.PdfLimitExceededException"/>. A document of thousands of pages
     /// that share a heavy background, or of a hundred thousand that share one large dictionary of resources, may need it raised.
+    /// The marks and the saves of a document that claims PDF/A weigh, apart too and all together, the output intents that come before PDF/A's and what has to be loaded again to find it, each time they are read,
+    /// and throw the same past it; so does a page a stamp draws, for its own document.
     /// </para>
     /// <para>
     /// <c>adpdf fonts</c> weighs what it decodes of the embedded font programs against it: once it is spent, the programs left are not read.

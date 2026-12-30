@@ -134,6 +134,18 @@ public class ReloadCountTests
         Load(document, Enumerable.Range(5, 128)).Should().Be(0);
     }
 
+    [Fact]
+    public void What_loading_takes_holds_the_object_stream_decoded_for_it_the_first_time_too()
+    {
+        var other = $"[{string.Concat(Enumerable.Repeat("0 ", 20_000))}]";
+        using var document = new PdfReader().Open(Document().WithObject(5, "[7]").WithObject(6, other).BuildWithXRefStream(rootNumber: 1, compressedObjects: [5, 6], compressObjectStream: true));
+        var before = document.Reader.LoadingCost;
+
+        Load(document, [5]).Should().Be(0, "it is not loaded again");
+
+        (document.Reader.LoadingCost - before).Should().BeGreaterThan(other.Length);
+    }
+
     private static TestPdfBuilder Document() => new TestPdfBuilder().WithObject(1, Catalog).WithObject(2, Tree).WithObject(3, Page);
 
     private static long Load(PdfDocument document, IEnumerable<int> numbers)
