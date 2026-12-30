@@ -40,6 +40,24 @@
     },
     {
       "customType": "regex",
+      "description": "The SwissQRBill referee's image, by tag and digest, in the container the integration tests start and in the docker pull of each job running them, which RefereeImagesTests keeps equal.",
+      "managerFilePatterns": [
+        "/^tests/AdCodicem\\.Pdf\\.IntegrationTests/SwissQrBillRefereeContainer\\.cs$/",
+        "/^\\.github/workflows/(ci|remote-corpus)\\.yml$/"
+      ],
+      "matchStrings": ["(?<depName>eclipse-temurin):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "SwissQRBill, the version its referee's container fetches from Maven Central.",
+      "managerFilePatterns": ["/^tests/AdCodicem\\.Pdf\\.IntegrationTests/SwissQrBillRefereeContainer\\.cs$/"],
+      "matchStrings": ["LibraryVersion = \"(?<currentValue>[0-9.]+)\""],
+      "depNameTemplate": "net.codecrete.qrbill:qrbill-generator",
+      "datasourceTemplate": "maven"
+    },
+    {
+      "customType": "regex",
       "description": "The images pack-native.yml links adpdf's Linux Native AOT executables in, by tag and digest, in its table of platforms (#1071).",
       "managerFilePatterns": ["/^\\.github/workflows/pack-native\\.yml$/"],
       "matchStrings": ["(?<depName>[a-z0-9][a-z0-9./-]*):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"],
@@ -66,6 +84,19 @@
       "matchPackageNames": ["python"],
       "matchDatasources": ["docker"],
       "groupName": "barcode referee image",
+      "semanticCommitType": "test"
+    },
+    {
+      "description": "The SwissQRBill referee's image, in the container and in the docker pull of each job that runs it: one pull request, test(deps), which releases nothing.",
+      "matchPackageNames": ["eclipse-temurin"],
+      "matchDatasources": ["docker"],
+      "groupName": "SwissQRBill referee image",
+      "semanticCommitType": "test"
+    },
+    {
+      "description": "SwissQRBill, a referee that ships in no package: test(deps), which releases nothing.",
+      "matchPackageNames": ["net.codecrete.qrbill:qrbill-generator"],
+      "groupName": "SwissQRBill referee",
       "semanticCommitType": "test"
     },
     {

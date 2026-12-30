@@ -312,6 +312,7 @@ jobs:
           docker pull alpine:3.21
           docker pull python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
           docker pull verapdf/cli:v1.30.4@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88
+          docker pull eclipse-temurin:21-jdk-alpine@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13
 
       # These run the independent referees — qpdf, poppler, MuPDF, pikepdf, pyHanko, veraPDF — inside containers, so
       # the same versions answer here and on a developer's machine (docs/corpus.md, The referees). Docker is present on

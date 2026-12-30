@@ -1,0 +1,8 @@
+# qrbill, which draws the payment slips of Swiss QR-bills (M10), and everything it depends on, each at an exact version:
+# `pip install --no-deps --only-binary=:all: -r`. Apart from requirements.txt, which the referees' verdicts install, since
+# they need none of it.
+qrbill==1.3.1
+iso3166==3.0.0
+python-stdnum==2.2
+qrcode==8.3.1
+svgwrite==1.4.3

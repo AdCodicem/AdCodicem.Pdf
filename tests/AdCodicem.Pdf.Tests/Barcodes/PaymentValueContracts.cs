@@ -120,6 +120,7 @@ public sealed class IbanContract : ValueObjectContract<Iban, string>
         {
             Iban.ValidateValue(text).IsValid.Should().BeFalse();
             CreditorReference.ValidateValue(text).IsValid.Should().BeFalse();
+            SwissQrReference.ValidateValue(text).IsValid.Should().BeFalse();
         }
 
         static string Refusal(string value) => Iban.TryCreate(value, out _, out var validation) ? "accepted" : validation.ErrorMessage!;
@@ -198,6 +199,66 @@ public sealed class CreditorReferenceContract : ValueObjectContract<CreditorRefe
 
     [Fact]
     public void No_number_is_not_completed() => FluentActions.Invoking(() => CreditorReference.Complete(null!)).Should().Throw<ArgumentNullException>().WithParameterName("number");
+}
+
+/// <summary>What a QR reference owes as a value object, and its rule.</summary>
+public sealed class SwissQrReferenceContract : ValueObjectContract<SwissQrReference, string>
+{
+    /// <summary>The references of annexes A and B of SIX's guidelines, version 2.4, then one whose check digit is zero, which python-stdnum 2.2 agrees with.</summary>
+    protected override IEnumerable<string> AcceptedValues =>
+    [
+        "000008207791225857421286694", "210000000003139471430009017", "21 00000 00003 13947 14300 09017", "21\u00A000000\u00A000003\u00A013947\u00A014300\u00A009017",
+        "000000000000000000000000110",
+    ];
+
+    /// <inheritdoc/>
+    protected override IEnumerable<string> RejectedValues =>
+    [
+        "", " ", "000000000000000000000000000", "21000000000313947143000901", "2100000000031394714300090170", "210000000003139471430009016", "210000000003139471430009071",
+        "21000000000313947143000901A", "RF18539007547034", "21-00000-00003-13947-14300-09017", "210000000003139471430009017\n", "21000000000313947143000901\u0667",
+    ];
+
+    /// <summary>The references of the guidelines' annexes, then numbers python-stdnum 2.2 gives the same check digit.</summary>
+    [Theory]
+    [InlineData("21 00000 00003 13947 14300 0901", "210000000003139471430009017")]
+    [InlineData("00000820779122585742128669", "000008207791225857421286694")]
+    [InlineData("00000000000000000000000011", "000000000000000000000000110")]
+    [InlineData("00000000000000000002026118", "000000000000000000020261183")]
+    [InlineData("99999999999999999999999999", "999999999999999999999999992")]
+    public void Twenty_six_digits_are_given_their_check_digit(string digits, string reference) => SwissQrReference.Complete(digits).Value.Should().Be(reference);
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("2026118")]
+    [InlineData("2100000000031394714300090")]
+    [InlineData("210000000003139471430009017")]
+    [InlineData("00000000000000000000000000")]
+    [InlineData("2100000000031394714300090A")]
+    public void What_is_not_twenty_six_digits_is_not_completed(string digits) =>
+        FluentActions.Invoking(() => SwissQrReference.Complete(digits)).Should().Throw<ArgumentException>().WithParameterName(nameof(digits)).WithMessage("*first 26 digits*");
+
+    [Fact]
+    public void No_digits_are_not_completed() => FluentActions.Invoking(() => SwissQrReference.Complete(null!)).Should().Throw<ArgumentNullException>().WithParameterName("digits");
+
+    [Fact]
+    public void A_reference_with_a_digit_changed_or_two_unequal_neighbors_swapped_is_refused()
+    {
+        const string Reference = "210000000003139471430009017";
+
+        for (var index = 0; index < Reference.Length; index++)
+        {
+            for (var digit = '0'; digit <= '9'; digit++)
+            {
+                SwissQrReference.TryCreate(new StringBuilder(Reference) { [index] = digit }.ToString(), out _).Should().Be(digit == Reference[index]);
+            }
+
+            if (index > 0)
+            {
+                var swapped = new StringBuilder(Reference) { [index] = Reference[index - 1], [index - 1] = Reference[index] }.ToString();
+                SwissQrReference.TryCreate(swapped, out _).Should().Be(swapped == Reference);
+            }
+        }
+    }
 }
 
 /// <summary>What a payment's purpose owes as a value object, and its rule.</summary>

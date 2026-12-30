@@ -53,6 +53,8 @@ by git - and which the tests use when they are present.
                                                no other: needs Chromium, qpdf and requirements.txt
     python3 build_corpus.py --geometry         rebuild only the cover with gradients and the turned pages with links,
                                                markup and a form (M09): needs Chromium, qpdf and requirements.txt
+    python3 build_corpus.py --qr-bills         rebuild only the payment slips of Swiss QR-bills (M10): needs Chromium, qpdf,
+                                               requirements.txt and requirements-qrbill.txt
     python3 build_corpus.py --images           rebuild only the image files (M07, corpus_images.py), from our own
                                                drawing and a committed scan, and record what Pillow reads in every
                                                committed image: needs libtiff's tiffcp and requirements.txt
@@ -2707,6 +2709,69 @@ def refresh_geometry() -> int:
     return 0
 
 
+# M10's: the slips of Swiss QR-bills another producer draws, a page each. Every name, address and account is one SIX's guidelines print.
+QR_BILLS = "documents/invoice/chromium-swiss-qr-bills.pdf"
+QR_IBAN, OTHER_IBAN = "CH4431999123000889012", "CH5204835012345671000"
+QR_BILL_CREDITOR = {"name": "Max Muster & Söhne", "street": "Musterstrasse", "house_num": "123", "pcode": "8000", "city": "Seldwyla", "country": "CH"}
+QR_BILL_CHARITY = {"name": "Muster Stiftung", "street": "P.O. box", "pcode": "3001", "city": "Bern", "country": "CH"}
+QR_BILL_DEBTOR = {"name": "Simon Muster", "street": "Musterstrasse", "house_num": "1", "pcode": "8000", "city": "Seldwyla", "country": "CH"}
+QR_BILL_ABROAD = {"name": "Sarah Beispiel", "street": "Musterstrasse", "house_num": "1", "pcode": "78462", "city": "Konstanz", "country": "DE"}
+QR_BILL_PAGES = (
+    # A QR reference, with the billing information and two alternative procedures.
+    {"language": "de", "account": QR_IBAN, "creditor": QR_BILL_CREDITOR, "debtor": QR_BILL_DEBTOR, "amount": "1949.75",
+     "reference_number": "210000000003139471430009017", "additional_information": "Order from 15.10.2020",
+     "billing_information": "//S1/10/1234/11/201021/30/102673386/32/7.7/40/0:30",
+     "alt_procs": ("Name AV1: UV;UltraPay005;12345", "Name AV2: XY;XYService;54321")},
+    # The same reference, neither amount nor debtor.
+    {"language": "fr", "account": QR_IBAN, "creditor": QR_BILL_CREDITOR, "reference_number": "210000000003139471430009017"},
+    # A creditor reference, in euros, from a debtor abroad.
+    {"language": "it", "account": OTHER_IBAN, "creditor": QR_BILL_CREDITOR, "debtor": QR_BILL_ABROAD, "amount": "199.95", "currency": "EUR",
+     "reference_number": "RF18539007547034"},
+    # No reference: a gift, whose giver writes the amount and the name.
+    {"language": "en", "account": OTHER_IBAN, "creditor": QR_BILL_CHARITY, "additional_information": "Donation to the Winterfest campaign"},
+    # No reference and the largest amount, from a debtor written in.
+    {"language": "de", "account": OTHER_IBAN, "creditor": QR_BILL_CHARITY, "debtor": QR_BILL_DEBTOR, "amount": "999999999.99", "currency": "EUR"},
+)
+
+
+def build_qr_bill_document() -> dict:
+    """Prints the slips qrbill draws, at the foot of an A4 page each, and returns the document's manifest entry."""
+    from importlib.metadata import version
+
+    from qrbill import QRBill
+
+    target = ROOT / QR_BILLS
+    with tempfile.TemporaryDirectory() as folder:
+        slips = []
+        for bill in QR_BILL_PAGES:
+            slip = io.StringIO()
+            QRBill(**bill).as_svg(slip, full_page=True)
+            slips.append(slip.getvalue().split("?>", 1)[-1])
+        source = Path(folder) / "swiss-qr-bills.html"
+        source.write_text(
+            '<!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>Swiss QR-bills</title>'
+            "<style>@page { size: A4; margin: 0 } body { margin: 0 } svg { display: block; break-after: page } svg:last-child { break-after: auto }</style>"
+            + "".join(slips) + "</html>", encoding="utf-8")
+        build_with_chromium(source, target)
+    return make_entry(target, title="Payment slips of Swiss QR-bills: each kind of reference, both currencies, blank fields, four languages",
+                      useCase="invoice", origin="generated", license="MIT (our own source; drawn by qrbill, MIT)",
+                      # The versions that wrote this file: a partial rebuild leaves the other documents to those in `producers`.
+                      producer=f"qrbill {version('qrbill')}, {run([chromium_path(), '--version']).stdout.strip()}",
+                      table=True, features=["swiss-qr-bill", "vector-qr-code", "dashed-separator-lines", "type0-subset"],
+                      expect={"pages": page_count(target), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
+                              "textContains": ["Empfangsschein", "Récépissé", "Ricevuta", "Receipt", "RF18 5390 0754 7034"]})
+
+
+def refresh_qr_bills() -> int:
+    """
+    Rebuilds the slips of Swiss QR-bills alone (`--qr-bills`), and replaces their entry where the manifest holds it: nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    write_manifest(dict(manifest.get("producers", {})), replace_entries(
+        manifest["documents"], [build_qr_bill_document()], lambda entry: is_ours(entry) and entry["file"] == QR_BILLS))
+    return 0
+
+
 IMAGE_FOLDER = "documents/scan/"
 IMAGE_FORMATS = {".jpg": "jpeg", ".png": "png", ".tif": "tiff", ".jp2": "jp2", ".jpx": "jp2", ".j2k": "jp2"}
 
@@ -2810,6 +2875,8 @@ def main() -> int:
         return refresh_letterhead()
     if "--geometry" in sys.argv[1:]:
         return refresh_geometry()
+    if "--qr-bills" in sys.argv[1:]:
+        return refresh_qr_bills()
     if "--images" in sys.argv[1:]:
         return refresh_images()
 
@@ -2979,6 +3046,7 @@ def main() -> int:
     entries.extend(build_typography_documents(versions))
     entries.append(build_letterhead_document())
     entries.extend(build_geometry_documents(versions))
+    entries.append(build_qr_bill_document())
 
     # Every other document comes last, untouched but for the referee's verdict: it cannot be regenerated,
     # only attributed.
