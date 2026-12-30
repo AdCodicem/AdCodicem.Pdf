@@ -150,7 +150,8 @@ public sealed class PdfImposerTests
         PageContent(written.Pages[(PdfPageIndex)0]).Should().BeEmpty();
         written.Pages[(PdfPageIndex)0].Dictionary.ContainsKey(PdfName.Contents).Should().BeFalse();
         Drawn(written, 1).Should().Equal(0);
-        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.BlankPageWritten).Which.PageIndex.Should().Be((PdfPageIndex)1);
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.BlankPageWritten).Which.Should().Match<PdfOperationEntry>(entry =>
+            entry.PageIndex == (PdfPageIndex)1 && entry.Message.StartsWith("The page at index 1 ", StringComparison.Ordinal));
     }
 
     [Fact]

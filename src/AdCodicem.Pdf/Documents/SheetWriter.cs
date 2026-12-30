@@ -70,7 +70,7 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
         {
             entries.Add(new PdfOperationEntry(
                 PdfOperationCode.BlankPageWritten,
-                string.Create(CultureInfo.InvariantCulture, $"Page {page.Index.Value} is a kid the page tree names that the file lacks, or that is no page: its cell was left blank."),
+                string.Create(CultureInfo.InvariantCulture, $"The page at index {page.Index.Value} is a kid the page tree names that the file lacks, or that is no page: its cell was left blank."),
                 page.Index));
             return;
         }
