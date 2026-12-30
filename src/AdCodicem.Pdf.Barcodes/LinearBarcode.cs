@@ -1,7 +1,6 @@
 namespace AdCodicem.Pdf.Barcodes;
 
 /// <summary>A code made of bars, read across, with its text under them.</summary>
-// Ean13, Ean8, UpcA and UpcE join Code128 here, each a sealed record.
 public closed record LinearBarcode : Barcode
 {
     private protected LinearBarcode(string text, LinearPattern pattern)
@@ -21,6 +20,9 @@ public closed record LinearBarcode : Barcode
 
     /// <summary>Gets the light margin its standard asks for after the last bar, in modules.</summary>
     internal abstract int RightQuietZone { get; }
+
+    /// <summary>Gets where a retail code prints its digits; null for a code whose text is centered under it.</summary>
+    internal virtual DigitLayout? Layout => null;
 
     internal sealed override int WidthInModules => LeftQuietZone + Pattern.Width + RightQuietZone;
 }

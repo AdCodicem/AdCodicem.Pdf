@@ -1175,12 +1175,13 @@ its style are the application's own.
   QR Code, with no search that grows faster. The rest of a QR Code's cost is its size's, 177 modules a side at most, about a millisecond.
 - **Rented buffers are read where they were written alone**: what an earlier content left in one never reaches a code (`BitWriter`, `QrCodeGrid`,
   `Pdf417Compaction`).
+- **A number a person typed is checked**, its length, its digits and its check digit, by `TryCreate` without an exception; one without its check digit is refused (`RetailNumber`).
 - **What is drawn is numbers.** A content reaches the page as rectangles, and as a text through `DrawText`, which holds its own defenses (*Text
   drawn on a page*). A control character is printed as a space.
 - **A measure no reader holds is refused before anything is drawn** (`Measures`).
 
-`Code128Tests`, `Pdf417Tests`, `QrCodeTests`, `LinearBarcodeDrawingTests` and `MatrixBarcodeDrawingTests` hold these, the first three over any content by a
-property.
+`Code128Tests`, `RetailBarcodeTests`, `Pdf417Tests`, `QrCodeTests`, `LinearBarcodeDrawingTests` and `MatrixBarcodeDrawingTests` hold these, the first four over any
+content by a property.
 
 ## Font programs
 

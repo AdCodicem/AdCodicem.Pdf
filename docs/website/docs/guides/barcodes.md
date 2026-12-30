@@ -36,7 +36,24 @@ page.DrawBarcode(link, x: 72, y: 600, width: link.WidthAt(1.2));
 
 [Barcodes](../reference/barcodes.md) lists the codes and what each holds.
 
-`Create` refuses what the code cannot hold with an `ArgumentException`: check there what a user typed.
+`Create` refuses what the code cannot hold with an `ArgumentException`.
+
+## Print the number of an article
+
+An EAN or a UPC has a check digit, which tells most typing mistakes. `TryCreate` says whether the number is right:
+
+```csharp
+if (!Ean13.TryCreate(typed, out var product))
+{
+    Console.WriteLine($"{typed} is not the number of an article.");
+    return;
+}
+
+page.DrawBarcode(product, 72, 500, product.WidthAt(0.94), 65);
+```
+
+For a number stored without its check digit, `Ean13.Complete` computes it. Never give it what a person typed: a digit left out would give another
+article. The standard bounds their size, and `DrawBarcode` refuses a module under 0.75 point or over 1.87; 0.94 is the nominal one.
 
 ## Choose how much of a QR Code may be lost
 
