@@ -54,6 +54,57 @@ public sealed class ElementPagesTests
     }
 
     [Fact]
+    public void A_long_list_let_go_is_read_again_once_whatever_is_left_in_it()
+    {
+        // What its first kid leads to weighs more than it does; the others, next to nothing.
+        const int Chain = 100;
+        const int End = Chain + 300;
+        var source = new Source((id, source) => id switch
+        {
+            1 => new PdfArray(Enumerable.Repeat<PdfObject>(PdfInteger.Create(0), 4_000_000).Append(source.To(Chain)).Concat(Enumerable.Range(2, 50).Select(source.To))),
+            >= Chain and < End => Long(source.To(id + 1)),
+            _ => Element(new PdfArray([PdfInteger.Create(0)])),
+        });
+
+        Of(source).Should().BeNull();
+
+        source.ReadsOf(1).Should().Be(3, "one for the chain, one for the search and one once let go");
+    }
+
+    [Fact]
+    public void A_second_chain_holds_no_more_than_the_first()
+    {
+        const int Links = 400;
+        var source = new Source((id, source) => id == 1 ? Element(new PdfArray([source.To(2), source.To(1_002)])) : Long(id % 1_000 == Links ? null : source.To(id + 1)));
+
+        Of(source).Should().BeNull();
+
+        source.MostHeld.Should().BeLessThan(200);
+    }
+
+    [Fact]
+    public void A_search_starts_with_nothing_held_whatever_the_one_before_it_found()
+    {
+        // The first leaves off with nearly the most that is held; the second, of a few elements, lets nothing go.
+        const int Page = 9_000;
+        var source = new Source((id, source) => id switch
+        {
+            Page => new PdfDictionary(),
+            120 => Naming(source.To(Page)),
+            < 120 => Long(source.To(id + 1)),
+            1_000 => Element(new PdfArray([source.To(1_001), source.To(2_000)])),
+            < 1_020 => Long(source.To(id + 1)),
+            _ => Element(new PdfArray([PdfInteger.Create(0)])),
+        });
+        var pages = new ElementPages(new ChainEnds());
+        pages.Of(source.To(1))!.Id.Number.Should().Be(Page);
+
+        pages.Of(source.To(1_000)).Should().BeNull();
+
+        source.ReadsOf(1_000).Should().Be(2, "one for the chain and one for the search");
+    }
+
+    [Fact]
     public void What_is_known_of_an_element_in_place_is_not_what_is_known_of_the_one_beside_it()
     {
         var source = new Source((_, _) => PdfNull.Instance);
