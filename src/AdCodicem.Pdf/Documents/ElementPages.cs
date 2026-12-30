@@ -21,8 +21,11 @@ internal sealed class ElementPages(ChainEnds ends)
 
     private const int Few = 64;
 
-    /// <summary>What the objects held may weigh in any case, in bytes (<see cref="PageResources.WeightOf"/>).</summary>
+    /// <summary>What the objects held may weigh in any case, in bytes.</summary>
     private const long MostHeld = 32 << 20;
+
+    /// <summary>What a list or a dictionary weighs besides the values in it.</summary>
+    private const int ContainerWeight = 256;
 
     private readonly ChainEnds _ends = ends;
 
@@ -56,6 +59,7 @@ internal sealed class ElementPages(ChainEnds ends)
     /// <summary>Gives the page the content of <paramref name="element"/> lies on, an element or a reference to one; null where nothing says it.</summary>
     public PdfReference? Of(PdfObject element)
     {
+        // What a search left where it threw.
         _path.Clear();
         (_firstHeld, _held) = (0, 0);
         var page = Enter(element, isAtHand: true, out var current);
@@ -66,7 +70,6 @@ internal sealed class ElementPages(ChainEnds ends)
             {
                 _path.RemoveAt(_path.Count - 1);
                 _held -= place.Weight;
-                _firstHeld = Math.Min(_firstHeld, _path.Count);
                 current = null;
                 continue;
             }
@@ -84,6 +87,7 @@ internal sealed class ElementPages(ChainEnds ends)
             Keep(element, page);
         }
 
+        _path.Clear();
         return page;
     }
 
@@ -116,7 +120,8 @@ internal sealed class ElementPages(ChainEnds ends)
     /// <summary>Holds the object of a place, the last a reference leads to, and lets go of the first held where they weigh too much.</summary>
     private void Hold(int at, PdfObject value)
     {
-        var weight = PageResources.WeightOf(value);
+        var (_, containers, size) = PageResources.Measure(value, long.MaxValue);
+        var weight = size + ((containers + 1) * ContainerWeight);
         _path[at] = _path[at] with { Held = value, Weight = weight };
         _firstHeld = Math.Min(_firstHeld, at);
         _held += weight;
