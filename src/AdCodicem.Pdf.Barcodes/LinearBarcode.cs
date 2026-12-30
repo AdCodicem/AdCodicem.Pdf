@@ -21,6 +21,9 @@ public closed record LinearBarcode : Barcode
     /// <summary>Gets the light margin its standard asks for after the last bar, in modules.</summary>
     internal abstract int RightQuietZone { get; }
 
+    /// <summary>Gets the widest its standard lets it be drawn, its quiet zone included, in points.</summary>
+    internal virtual double Widest => float.MaxValue;
+
     /// <summary>Gets where a retail code prints its digits; null for a code whose text is centered under it.</summary>
     internal virtual DigitLayout? Layout => null;
 

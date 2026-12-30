@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Text;
 using System.Text.Unicode;
 
 namespace AdCodicem.Pdf.Barcodes;
@@ -11,6 +12,10 @@ internal static class QrCodeEncoder
     /// <summary>What says that the bytes are in UTF-8: the mode indicator of an ECI, then its number, 26.</summary>
     private const int Utf8Designator = (0b0111 << 8) | 26;
     private const int Utf8DesignatorBits = 12;
+
+    /// <summary>What says that the content is GS1 data: the mode indicator of FNC1 in the first position.</summary>
+    private const int Gs1Designator = 0b0101;
+    private const int Gs1DesignatorBits = 4;
 
     /// <summary>How many codewords each version has, data and correction (table 1).</summary>
     private static ReadOnlySpan<ushort> Codewords =>
@@ -81,7 +86,8 @@ internal static class QrCodeEncoder
             CheckLength(written, options.Correction, nameof(text));
 
             // A text in ASCII has the same bytes in every encoding a reader may guess.
-            return Encode(buffer.AsSpan(0, written), options.DeclareEncoding && written > text.Length, options, nameof(text));
+            var (designator, bits) = options.DeclareEncoding && written > text.Length ? (Utf8Designator, Utf8DesignatorBits) : (0, 0);
+            return Encode(buffer.AsSpan(0, written), designator, bits, options, nameof(text));
         }
         finally
         {
@@ -94,10 +100,25 @@ internal static class QrCodeEncoder
     public static QrCodeSymbol Encode(ReadOnlySpan<byte> content, QrCodeOptions options)
     {
         CheckLength(content.Length, options.Correction, nameof(content));
-        return Encode(content, declared: false, options, nameof(content));
+        return Encode(content, 0, 0, options, nameof(content));
     }
 
-    private static QrCodeSymbol Encode(ReadOnlySpan<byte> content, bool declared, QrCodeOptions options, string name)
+    /// <summary>Encodes GS1 data.</summary>
+    /// <param name="data">Its element string, in ASCII.</param>
+    /// <param name="options">How it is encoded.</param>
+    /// <exception cref="ArgumentException">It is too long.</exception>
+    public static QrCodeSymbol EncodeGs1(string data, QrCodeOptions options)
+    {
+        CheckLength(data.Length, options.Correction, nameof(data));
+        return Encode(Encoding.ASCII.GetBytes(data), Gs1Designator, Gs1DesignatorBits, options, nameof(data));
+    }
+
+    /// <param name="content">The content.</param>
+    /// <param name="designator">What comes before the first segment and says what the content is.</param>
+    /// <param name="designatorBits">How many bits it has; 0 where nothing is said.</param>
+    /// <param name="options">How it is encoded.</param>
+    /// <param name="name">The argument to name where it is too long.</param>
+    private static QrCodeSymbol Encode(ReadOnlySpan<byte> content, int designator, int designatorBits, QrCodeOptions options, string name)
     {
         var plan = ArrayPool<byte>.Shared.Rent(content.Length);
 
@@ -109,13 +130,13 @@ internal static class QrCodeEncoder
             // The segments change with the range of versions, and a wider range never takes fewer bits: the first version that holds them is the smallest.
             for (var range = Range(version); range < QrCodeSegments.Ranges; range++)
             {
-                bits = QrCodeSegments.Plan(content, range, options.InBytesAlone, plan) + (declared ? Utf8DesignatorBits : 0);
+                bits = QrCodeSegments.Plan(content, designator == Gs1Designator, range, options.InBytesAlone, plan) + designatorBits;
 
                 for (; version <= QrCodeVersion.Maximum && Range(version) == range; version++)
                 {
                     if (bits <= 8 * DataCodewords(version, options.Correction))
                     {
-                        return Build(content, declared, range, plan, version, options.Correction);
+                        return Build(content, designator, designatorBits, range, plan, version, options.Correction);
                     }
                 }
             }
@@ -129,7 +150,8 @@ internal static class QrCodeEncoder
         }
     }
 
-    private static QrCodeSymbol Build(ReadOnlySpan<byte> content, bool declared, int range, ReadOnlySpan<byte> plan, int version, QrCodeCorrection level)
+    private static QrCodeSymbol Build(
+        ReadOnlySpan<byte> content, int designator, int designatorBits, int range, ReadOnlySpan<byte> plan, int version, QrCodeCorrection level)
     {
         var data = DataCodewords(version, level);
         var total = Codewords[version - 1];
@@ -140,8 +162,8 @@ internal static class QrCodeEncoder
         {
             var message = codewords.AsSpan(0, data);
             var writer = new BitWriter(message);
-            writer.Write(Utf8Designator, declared ? Utf8DesignatorBits : 0);
-            QrCodeSegments.Write(content, range, plan, ref writer);
+            writer.Write(designator, designatorBits);
+            QrCodeSegments.Write(content, designator == Gs1Designator, range, plan, ref writer);
 
             // Four zeros end the segments, or as many as there is room for, and more fill the codeword: the buffer has them. Then 236 and 17 in turn.
             for (var place = (writer.Count + 11) / 8; place < data; place++)

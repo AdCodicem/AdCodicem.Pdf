@@ -33,6 +33,8 @@
     <!-- The generator of the standard 14 fonts' tables, held the same way. -->
     <ProjectReference Include="../../tools/AdCodicem.Pdf.StandardFonts/AdCodicem.Pdf.StandardFonts.csproj" />
     <ProjectReference Include="../../tools/AdCodicem.Pdf.UnicodeTables/AdCodicem.Pdf.UnicodeTables.csproj" />
+    <!-- The generator of the table of GS1's Application Identifiers, held the same way. -->
+    <ProjectReference Include="../../tools/AdCodicem.Pdf.Gs1Dictionary/AdCodicem.Pdf.Gs1Dictionary.csproj" />
     <!-- The inlining check, whose reading of the runtime's tiers and decisions its tests hold. -->
     <ProjectReference Include="../AdCodicem.Pdf.InliningCheck/AdCodicem.Pdf.InliningCheck.csproj" />
     <!-- The tutorials' programs, which a test runs to hold their output to what each tutorial shows. -->

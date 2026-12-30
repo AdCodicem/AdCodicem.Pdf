@@ -45,15 +45,15 @@ an embedded `PackageIcon`).
 Every package but `AdCodicem.Pdf.Fonts` is MIT — `PackageLicenseExpression`, from `Directory.Build.props`. Each carries
 `README.md` and the icon. The core package also carries data derived from someone else's work: the tables of
 `src/AdCodicem.Pdf/Validation/Arlington/ArlingtonModel.g.cs`, generated from the Arlington PDF Model, which the PDF
-Association publishes under the Apache License 2.0 (ADR 44). Section 4 of that license asks a redistribution to carry
+Association publishes under the Apache License 2.0 (ADR 44). `AdCodicem.Pdf.Barcodes` carries the table of GS1's Barcode Syntax Dictionary, under the same license. Section 4 of that license asks a redistribution to carry
 the license's text and the work's notice, and to say what was changed. So:
 
-- the root `NOTICE` names the model, the commit the tables come from and what was changed — reduced to lookup tables,
+- the root `NOTICE` names the dictionary with its commit and what was changed, and the model, the commit the tables come from and what was changed — reduced to lookup tables,
   and overridden as `tools/AdCodicem.Pdf.Arlington/overrides.tsv` records —, and quotes word for word the attribution
   notice that opens the model's `NOTICE.txt`, which is vendored whole beside its `LICENSE`;
 - `src/AdCodicem.Pdf/AdCodicem.Pdf.csproj` packs `NOTICE` at the package's root, and the model's `LICENSE` as
   `licenses/arlington-pdf-model/LICENSE`: NuGet cannot rename a file as it packs it, so the text keeps its name in a
-  folder of its own;
+  folder of its own; `AdCodicem.Pdf.Barcodes.csproj` packs `NOTICE` and `licenses/gs1-syntax-dictionary/LICENSE` in the same way;
 - the generated file's header says the same, for whoever reads the source.
 
 The license expression stays `MIT`, the maintainer's choice on 2026-09-28: the package's code is MIT, and `NOTICE`

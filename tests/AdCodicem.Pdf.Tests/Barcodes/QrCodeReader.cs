@@ -9,12 +9,13 @@ namespace AdCodicem.Pdf.Tests.Barcodes;
 /// <param name="Level">Its level: 0 for L to 3 for H.</param>
 /// <param name="Mask">Its mask.</param>
 /// <param name="DeclaresUtf8">Whether an ECI says that its bytes are in UTF-8.</param>
+/// <param name="IsGs1">Whether FNC1 in the first position says that it is GS1 data.</param>
 /// <param name="Segments">Its segments: the mode, 0 numeric, 1 alphanumeric and 2 bytes, and how many characters each has.</param>
-/// <param name="Bits">How many bits its segments take, headers included and ECI left out.</param>
+/// <param name="Bits">How many bits its segments take, headers included and ECI and FNC1 left out.</param>
 /// <param name="Content">Its content, in bytes.</param>
 /// <param name="Codewords">Its codewords in the order they are placed, data and correction.</param>
 internal sealed record QrCodeReader(
-    int Version, int Level, int Mask, bool DeclaresUtf8, IReadOnlyList<(int Mode, int Length)> Segments, int Bits, byte[] Content, byte[] Codewords)
+    int Version, int Level, int Mask, bool DeclaresUtf8, bool IsGs1, IReadOnlyList<(int Mode, int Length)> Segments, int Bits, byte[] Content, byte[] Codewords)
 {
     private const string Alphanumerics = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 
@@ -37,7 +38,7 @@ internal sealed record QrCodeReader(
         var codewords = Unmasked(modules, patterns, mask);
         var data = Data(codewords, version, level);
         var bits = string.Concat(data.Select(codeword => codeword.ToString("B8", CultureInfo.InvariantCulture)));
-        return Segmented(bits, new(version, level, mask, false, [], 0, [], codewords));
+        return Segmented(bits, new(version, level, mask, false, false, [], 0, [], codewords));
     }
 
     private static QrCodeReader Segmented(string bits, QrCodeReader read)
@@ -60,12 +61,19 @@ internal sealed record QrCodeReader(
             start = place;
         }
 
+        if (bits.StartsWith("0101", StringComparison.Ordinal))
+        {
+            read = read with { IsGs1 = true };
+            start = place = 4;
+        }
+
         while (bits.Length - place >= 4 && Take(4) is not 0 and var indicator)
         {
             var mode = indicator switch { 1 => 0, 2 => 1, 4 => 2, _ => throw new InvalidOperationException($"The mode {indicator} is none we write.") };
             var range = read.Version < 10 ? 0 : read.Version < 27 ? 1 : 2;
             var length = Take(new[,] { { 10, 12, 14 }, { 9, 11, 13 }, { 8, 16, 16 } }[mode, range]);
             segments.Add((mode, length));
+            var first = content.Count;
 
             for (var left = length; left > 0;)
             {
@@ -78,8 +86,8 @@ internal sealed record QrCodeReader(
                         content.AddRange(Encoding.ASCII.GetBytes(Take((group * 3) + 1).ToString($"D{group}", CultureInfo.InvariantCulture)));
                         break;
                     case 1 when group == 2:
-                        var (first, second) = Math.DivRem(Take(11), 45);
-                        content.AddRange([(byte)Alphanumerics[first], (byte)Alphanumerics[second]]);
+                        var (leading, trailing) = Math.DivRem(Take(11), 45);
+                        content.AddRange([(byte)Alphanumerics[leading], (byte)Alphanumerics[trailing]]);
                         break;
                     case 1:
                         content.Add((byte)Alphanumerics[Take(6)]);
@@ -88,6 +96,14 @@ internal sealed record QrCodeReader(
                         content.Add((byte)Take(8));
                         break;
                 }
+            }
+
+            if (read.IsGs1 && mode == 1)
+            {
+                // A percent sign is a separator, and two are one percent sign.
+                var characters = Encoding.ASCII.GetString([.. content[first..]]).Replace("%%", "\0", StringComparison.Ordinal).Replace('%', '\x1D').Replace('\0', '%');
+                content.RemoveRange(first, content.Count - first);
+                content.AddRange(Encoding.ASCII.GetBytes(characters));
             }
 
             read = read with { Bits = place - start };

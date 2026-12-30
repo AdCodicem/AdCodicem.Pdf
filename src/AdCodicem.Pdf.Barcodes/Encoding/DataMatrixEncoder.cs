@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Text;
 using System.Text.Unicode;
 
 namespace AdCodicem.Pdf.Barcodes;
@@ -7,9 +8,10 @@ namespace AdCodicem.Pdf.Barcodes;
 internal static class DataMatrixEncoder
 {
     /// <summary>The codewords that say the ECI of UTF-8, 26: one that announces an ECI, and its number, 1 added.</summary>
-    private const byte EciFollows = 241;
-    private const byte Utf8Designator = 27;
-    private const int DesignatorLength = 2;
+    private static ReadOnlySpan<byte> Utf8Designator => [241, 27];
+
+    /// <summary>The one that says that the content is GS1 data, FNC1.</summary>
+    private static ReadOnlySpan<byte> Gs1Designator => [DataMatrixEncodation.Function1];
 
     /// <summary>The codeword after the content, where there is room.</summary>
     private const int Pad = 129;
@@ -34,7 +36,7 @@ internal static class DataMatrixEncoder
             }
 
             CheckLength(written, options.Shape, nameof(text));
-            return Encode(buffer.AsSpan(0, written), options.DeclareEncoding && written > text.Length, options.Shape, nameof(text));
+            return Encode(buffer.AsSpan(0, written), options.DeclareEncoding && written > text.Length ? Utf8Designator : [], false, options.Shape, nameof(text));
         }
         finally
         {
@@ -47,21 +49,35 @@ internal static class DataMatrixEncoder
     public static ModuleMatrix Encode(ReadOnlySpan<byte> content, DataMatrixOptions options)
     {
         CheckLength(content.Length, options.Shape, nameof(content));
-        return Encode(content, declared: false, options.Shape, nameof(content));
+        return Encode(content, [], false, options.Shape, nameof(content));
     }
 
-    private static ModuleMatrix Encode(ReadOnlySpan<byte> content, bool declared, DataMatrixShape shape, string name)
+    /// <summary>Encodes GS1 data.</summary>
+    /// <param name="data">Its element string, in ASCII.</param>
+    /// <param name="options">How it is encoded.</param>
+    /// <exception cref="ArgumentException">It is too long.</exception>
+    public static ModuleMatrix EncodeGs1(string data, DataMatrixOptions options)
+    {
+        CheckLength(data.Length, options.Shape, nameof(data));
+        return Encode(Encoding.ASCII.GetBytes(data), Gs1Designator, true, options.Shape, nameof(data));
+    }
+
+    /// <param name="content">The content.</param>
+    /// <param name="designator">What comes before it and says what it is; none where nothing is said.</param>
+    /// <param name="gs1">Whether it is GS1 data.</param>
+    /// <param name="shape">The shape of the symbol.</param>
+    /// <param name="name">The argument to name where it is too long.</param>
+    private static ModuleMatrix Encode(ReadOnlySpan<byte> content, ReadOnlySpan<byte> designator, bool gs1, DataMatrixShape shape, string name)
     {
         var plan = ArrayPool<ushort>.Shared.Rent(content.Length);
 
         try
         {
-            var before = declared ? DesignatorLength : 0;
-            var data = before + DataMatrixEncodation.Plan(content, full: true, plan);
+            var data = designator.Length + DataMatrixEncodation.Plan(content, full: true, plan);
 
             if (data > DataMatrixSize.Largest(shape).Data)
             {
-                var says = declared ? FormattableString.Invariant($", {DesignatorLength} of them to say that it is in UTF-8") : string.Empty;
+                var says = designator.IsEmpty ? string.Empty : FormattableString.Invariant($", {designator.Length} of them to say that it is {(gs1 ? "GS1 data" : "in UTF-8")}");
                 throw new ArgumentException(
                     FormattableString.Invariant($"{Capacity(shape)}, and this content takes {data} codewords of its {DataMatrixSize.Largest(shape).Data}{says}."), name);
             }
@@ -74,7 +90,7 @@ internal static class DataMatrixEncoder
                 DataMatrixEncodation.Plan(content, full: false, plan);
             }
 
-            return Build(content, declared, plan, size);
+            return Build(content, designator, gs1, plan, size);
         }
         finally
         {
@@ -82,7 +98,7 @@ internal static class DataMatrixEncoder
         }
     }
 
-    private static ModuleMatrix Build(ReadOnlySpan<byte> content, bool declared, ReadOnlySpan<ushort> plan, DataMatrixSize size)
+    private static ModuleMatrix Build(ReadOnlySpan<byte> content, ReadOnlySpan<byte> designator, bool gs1, ReadOnlySpan<ushort> plan, DataMatrixSize size)
     {
         var words = ArrayPool<ulong>.Shared.Rent(DataMatrixGrid.Words(size));
         var total = size.Data + (size.Blocks * size.Correction);
@@ -91,15 +107,8 @@ internal static class DataMatrixEncoder
         try
         {
             var data = codewords.AsSpan(0, size.Data);
-            var used = 0;
-
-            if (declared)
-            {
-                data[used++] = EciFollows;
-                data[used++] = Utf8Designator;
-            }
-
-            used = DataMatrixEncodation.Write(content, plan, data, used);
+            designator.CopyTo(data);
+            var used = DataMatrixEncodation.Write(content, gs1, plan, data, designator.Length);
             Fill(data, used);
             Correct(codewords.AsSpan(0, total), size);
 

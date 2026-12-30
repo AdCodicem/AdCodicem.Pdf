@@ -69,8 +69,9 @@ def zbar(path):
 
 
 def dmtx(path):
-    # Exit code 1 is no code found, once the time is up: it looks no farther than the first.
-    run = subprocess.run(["dmtxread", "--stop-after=1", "--milliseconds=20000", path], stdout=subprocess.PIPE, check=False)
+    # Exit code 1 is no code found, once the time is up: it looks no farther than the first. An FNC1, which GS1
+    # data alone has, is written as a group separator: it is left out otherwise, or read as another character.
+    run = subprocess.run(["dmtxread", "--gs1=29", "--stop-after=1", "--milliseconds=20000", path], stdout=subprocess.PIPE, check=False)
     if run.returncode not in (0, 1):
         raise RuntimeError(f"dmtxread gave {run.returncode} for {path}")
     return run.stdout.hex() if run.returncode == 0 else None

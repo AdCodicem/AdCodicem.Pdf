@@ -5,10 +5,11 @@ namespace AdCodicem.Pdf.Tests.Barcodes;
 /// <summary>What the modules of a Data Matrix say, read from them alone: no image, no detection, and nothing of the encoder.</summary>
 /// <param name="Content">Its content, in bytes.</param>
 /// <param name="DeclaresUtf8">Whether an ECI says that its bytes are in UTF-8.</param>
+/// <param name="IsGs1">Whether an FNC1 before it says that it is GS1 data; each other FNC1 is a group separator in the content.</param>
 /// <param name="Encodations">The encodations it goes through, a letter each: A for ASCII, C, T, X, E and B.</param>
 /// <param name="Used">How many codewords come before the pads.</param>
 /// <param name="Data">How many codewords of data it has, the pads included.</param>
-internal sealed record DataMatrixReader(byte[] Content, bool DeclaresUtf8, string Encodations, int Used, int Data)
+internal sealed record DataMatrixReader(byte[] Content, bool DeclaresUtf8, bool IsGs1, string Encodations, int Used, int Data)
 {
     /// <summary>The sizes: rows, columns, the regions down and across, the codewords of data, those of correction in all, and the blocks.</summary>
     /// <remarks>As the documentation of the public encoders lists them; each is confirmed by the referees' decoders.</remarks>
@@ -184,7 +185,9 @@ internal sealed record DataMatrixReader(byte[] Content, bool DeclaresUtf8, strin
         var encodations = "";
         var place = 0;
         var declares = data is [241, 27, ..];
-        place += declares ? 2 : 0;
+        var gs1 = data is [232, ..];
+        var separators = 0;
+        place += declares ? 2 : gs1 ? 1 : 0;
 
         while (place < data.Length && data[place] != 129)
         {
@@ -219,7 +222,9 @@ internal sealed record DataMatrixReader(byte[] Content, bool DeclaresUtf8, strin
             Check((pad is 129 or 129 - 254) && (place != used || data[place] == 129), "its pads");
         }
 
-        return new([.. content], declares, encodations, used, data.Length);
+        // A scanner gives the character itself as it gives FNC1: only the codewords tell them apart.
+        Check(!gs1 || content.Count(static value => value == 0x1D) == separators, "a separator that is no FNC1");
+        return new([.. content], declares, gs1, encodations, used, data.Length);
 
         void Ascii(int codeword)
         {
@@ -230,6 +235,10 @@ internal sealed record DataMatrixReader(byte[] Content, bool DeclaresUtf8, strin
                     break;
                 case <= 229:
                     content.AddRange([(byte)('0' + ((codeword - 130) / 10)), (byte)('0' + ((codeword - 130) % 10))]);
+                    break;
+                case 232 when gs1:
+                    content.Add(0x1D);
+                    separators++;
                     break;
                 case 235:
                     content.Add((byte)(data[place++] + 127));
@@ -283,10 +292,12 @@ internal sealed record DataMatrixReader(byte[] Content, bool DeclaresUtf8, strin
                     return;
                 }
 
+                separators += shift == 2 && value == 27 && gs1 ? 1 : 0;
                 var (capital, small) = latch == 230 ? ('A', "`abcdefghijklmnopqrstuvwxyz{|}~\u007f") : ('a', "`ABCDEFGHIJKLMNOPQRSTUVWXYZ{|}~\u007f");
                 var character = shift switch
                 {
                     1 => value,
+                    2 when value == 27 && gs1 => 0x1D,
                     2 => "!\"#$%&'()*+,-./:;<=>?@[\\]^_"[value],
                     3 => small[value],
                     _ => value == 3 ? ' ' : value < 14 ? '0' + value - 4 : capital + value - 14,

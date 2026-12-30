@@ -158,7 +158,10 @@ namespace AdCodicem.Pdf.Barcodes
     }
     public sealed record Code128 : AdCodicem.Pdf.Barcodes.LinearBarcode, System.IEquatable<AdCodicem.Pdf.Barcodes.Code128>
     {
+        public const int MaximumGs1Characters = 48;
         public const int MaximumSymbolCharacters = 128;
+        public static AdCodicem.Pdf.Barcodes.Code128 Create(AdCodicem.Pdf.Barcodes.Gs1Data data) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public static AdCodicem.Pdf.Barcodes.Code128 Create(string text) { }
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A country, by its two letters of ISO 3166-1.", ExplicitConversionFromValue=true, MaxLength=2, MinLength=2, Unicode=false)]
@@ -279,6 +282,8 @@ namespace AdCodicem.Pdf.Barcodes
     {
         public int Columns { get; }
         public int Rows { get; }
+        public static AdCodicem.Pdf.Barcodes.DataMatrix Create(AdCodicem.Pdf.Barcodes.Gs1Data data, AdCodicem.Pdf.Barcodes.DataMatrixOptions? options = null) { }
+        public static AdCodicem.Pdf.Barcodes.DataMatrix Create(AdCodicem.Pdf.Barcodes.Gs1Data data, System.Action<AdCodicem.Pdf.Barcodes.DataMatrixOptionsBuilder> options) { }
         [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public static AdCodicem.Pdf.Barcodes.DataMatrix Create(System.ReadOnlySpan<byte> content, AdCodicem.Pdf.Barcodes.DataMatrixOptions? options = null) { }
         public static AdCodicem.Pdf.Barcodes.DataMatrix Create(System.ReadOnlySpan<byte> content, System.Action<AdCodicem.Pdf.Barcodes.DataMatrixOptionsBuilder> options) { }
@@ -319,6 +324,30 @@ namespace AdCodicem.Pdf.Barcodes
         public static AdCodicem.Pdf.Barcodes.Ean8 Complete(string digits) { }
         public static AdCodicem.Pdf.Barcodes.Ean8 Create(string digits) { }
         public static bool TryCreate(string digits, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out AdCodicem.Pdf.Barcodes.Ean8? code) { }
+    }
+    [System.Runtime.CompilerServices.Union]
+    public struct Gs1Check : System.Runtime.CompilerServices.IUnion
+    {
+        public object? Value { get; }
+    }
+    public sealed record Gs1Data : System.IEquatable<AdCodicem.Pdf.Barcodes.Gs1Data>
+    {
+        public string ElementString { get; }
+        public string Text { get; }
+        public override string ToString() { }
+        public static AdCodicem.Pdf.Barcodes.Gs1Check Check(string text) { }
+        public static AdCodicem.Pdf.Barcodes.Gs1Data Parse(string text) { }
+        public static System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Barcodes.Gs1Data> ParseLabel([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<string> texts) { }
+    }
+    public sealed class Gs1DataException : System.FormatException
+    {
+        public AdCodicem.Pdf.Barcodes.Gs1Fault Fault { get; }
+    }
+    public sealed record Gs1Fault : System.IEquatable<AdCodicem.Pdf.Barcodes.Gs1Fault>
+    {
+        public string Message { get; }
+        public int Position { get; }
+        public int TextIndex { get; }
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="An International Bank Account Number (ISO 13616), without spaces.", ExplicitConversionFromValue=true, MaxLength=33, MinLength=15, Unicode=false)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Barcodes.Iban.ValueTypeConverter))]
@@ -671,6 +700,8 @@ namespace AdCodicem.Pdf.Barcodes
         public AdCodicem.Pdf.Barcodes.QrCodeCorrection Correction { get; }
         public int Mask { get; }
         public AdCodicem.Pdf.Barcodes.QrCodeVersion Version { get; }
+        public static AdCodicem.Pdf.Barcodes.QrCode Create(AdCodicem.Pdf.Barcodes.Gs1Data data, AdCodicem.Pdf.Barcodes.QrCodeOptions? options = null) { }
+        public static AdCodicem.Pdf.Barcodes.QrCode Create(AdCodicem.Pdf.Barcodes.Gs1Data data, System.Action<AdCodicem.Pdf.Barcodes.QrCodeOptionsBuilder> options) { }
         [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
         public static AdCodicem.Pdf.Barcodes.QrCode Create(System.ReadOnlySpan<byte> content, AdCodicem.Pdf.Barcodes.QrCodeOptions? options = null) { }
         public static AdCodicem.Pdf.Barcodes.QrCode Create(System.ReadOnlySpan<byte> content, System.Action<AdCodicem.Pdf.Barcodes.QrCodeOptionsBuilder> options) { }
@@ -1096,6 +1127,19 @@ namespace AdCodicem.Pdf.Barcodes
 // AdCodicem.Pdf.Barcodes.Ean8.ToString() : System.String
 // AdCodicem.Pdf.Barcodes.Ean8.op_Equality(AdCodicem.Pdf.Barcodes.Ean8 left, AdCodicem.Pdf.Barcodes.Ean8 right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.Ean8.op_Inequality(AdCodicem.Pdf.Barcodes.Ean8 left, AdCodicem.Pdf.Barcodes.Ean8 right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Gs1Check(AdCodicem.Pdf.Barcodes.Gs1Data value)
+// AdCodicem.Pdf.Barcodes.Gs1Check(AdCodicem.Pdf.Barcodes.Gs1Fault value)
+// AdCodicem.Pdf.Barcodes.Gs1Data.Equals(AdCodicem.Pdf.Barcodes.Gs1Data other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Gs1Data.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Gs1Data.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.Gs1Data.op_Equality(AdCodicem.Pdf.Barcodes.Gs1Data left, AdCodicem.Pdf.Barcodes.Gs1Data right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Gs1Data.op_Inequality(AdCodicem.Pdf.Barcodes.Gs1Data left, AdCodicem.Pdf.Barcodes.Gs1Data right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Gs1Fault.Equals(AdCodicem.Pdf.Barcodes.Gs1Fault other) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Gs1Fault.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Gs1Fault.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Barcodes.Gs1Fault.ToString() : System.String
+// AdCodicem.Pdf.Barcodes.Gs1Fault.op_Equality(AdCodicem.Pdf.Barcodes.Gs1Fault left, AdCodicem.Pdf.Barcodes.Gs1Fault right) : System.Boolean
+// AdCodicem.Pdf.Barcodes.Gs1Fault.op_Inequality(AdCodicem.Pdf.Barcodes.Gs1Fault left, AdCodicem.Pdf.Barcodes.Gs1Fault right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.LinearBarcode.Equals(AdCodicem.Pdf.Barcodes.Barcode other) : System.Boolean
 // AdCodicem.Pdf.Barcodes.LinearBarcode.Equals(AdCodicem.Pdf.Barcodes.LinearBarcode other) : System.Boolean
 // AdCodicem.Pdf.Barcodes.LinearBarcode.Equals(System.Object obj) : System.Boolean

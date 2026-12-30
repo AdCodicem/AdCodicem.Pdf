@@ -22,7 +22,7 @@ internal static class Code128Symbol
         return values;
     }
 
-    /// <summary>Gives the text the symbol holds.</summary>
+    /// <summary>Gives the text the symbol holds, FNC1 as a group separator.</summary>
     public static string Text(LinearPattern pattern)
     {
         var values = Values(pattern);
@@ -37,6 +37,9 @@ internal static class Code128Symbol
 
             switch (value)
             {
+                case 102:
+                    text.Append('\x1D');
+                    break;
                 case 98 when set != 2:
                     shifted = true;
                     break;
@@ -76,6 +79,11 @@ internal static class Code128Symbol
             if (place == text.Length)
             {
                 return 0;
+            }
+
+            if (text[place] == '\x80')
+            {
+                return Math.Min(1 + Rest(place + 1, set, mayChange: true), mayChange ? Enumerable.Range(0, 3).Min(other => 2 + Rest(place + 1, other, mayChange: false)) : 10_000);
             }
 
             var least = 10_000;

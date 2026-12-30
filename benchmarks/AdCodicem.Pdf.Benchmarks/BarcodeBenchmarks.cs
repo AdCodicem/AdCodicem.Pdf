@@ -13,6 +13,8 @@ public class BarcodeBenchmarks
 
     private readonly string _number = "ABC-000123";
     private readonly string _article = "4006381333931";
+    private readonly string _label = "(01)09506000134352(17)201231(10)ABC123";
+    private readonly Gs1Data _data = Gs1Data.Parse("(01)09506000134352(17)201231(10)ABC123");
     private readonly string _digits = new('7', 250);
     private readonly string _address = "https://example.com/i/2026-118";
     private readonly string _bytes = new('e', 2953);
@@ -56,6 +58,22 @@ public class BarcodeBenchmarks
     /// <summary>Encodes a text in as much room as a Data Matrix has: 144 by 144.</summary>
     [Benchmark]
     public DataMatrix EncodeLargestDataMatrix() => DataMatrix.Create(_mixed);
+
+    /// <summary>Reads and checks a trade item's number, expiry date and batch.</summary>
+    [Benchmark]
+    public Gs1Data ParseGs1() => Gs1Data.Parse(_label);
+
+    /// <summary>Encodes them in a GS1-128.</summary>
+    [Benchmark]
+    public Code128 EncodeGs1Code128() => Code128.Create(_data);
+
+    /// <summary>Encodes them in a GS1 QR code.</summary>
+    [Benchmark]
+    public QrCode EncodeGs1QrCode() => QrCode.Create(_data);
+
+    /// <summary>Encodes them in a GS1 DataMatrix.</summary>
+    [Benchmark]
+    public DataMatrix EncodeGs1DataMatrix() => DataMatrix.Create(_data);
 
     /// <summary>Begins a document of a page and finishes it: what those below have beside their codes.</summary>
     [Benchmark(Baseline = true)]

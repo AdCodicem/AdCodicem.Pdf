@@ -11,8 +11,11 @@ namespace AdCodicem.Pdf.Barcodes;
 /// Where several ways cost the same, a segment goes on rather than ends, and one starts in the numeric mode before the alphanumeric before the byte
 /// mode, the order of the standard.
 /// </para>
+/// <para>
+/// In GS1 data an alphanumeric segment has a separator too, written as a percent sign, which is then written twice (7.4.9.2): it takes 11 bits, and
+/// leaves the state as it was. Three in a row are a percent sign, then a separator: the other order is not in GS1 data, where an AI follows a separator.
+/// </para>
 /// </remarks>
-// Gs1Data joins here: FNC1 is a mode indicator before the first segment, and its separator is % in an alphanumeric segment, %% being a percent sign.
 internal static class QrCodeSegments
 {
     /// <summary>How many ranges of versions there are, 1 to 9, 10 to 26 and 27 to 40: the lengths of the segments take more bits in each.</summary>
@@ -23,6 +26,9 @@ internal static class QrCodeSegments
     private const int Numeric = 0;
     private const int Alphanumeric = 1;
     private const int Byte = 2;
+
+    private const byte Percent = (byte)'%';
+    private const byte Separator = (byte)Gs1Data.Separator;
 
     /// <summary>What a bit costs, against the 1 of a segment: more than the segments of the longest content, 7,089 characters.</summary>
     private const int Bit = 1 << 13;
@@ -44,6 +50,7 @@ internal static class QrCodeSegments
 
     /// <summary>Works out the segments.</summary>
     /// <param name="content">The content, in bytes, of which there is one at least and 7,089 at most.</param>
+    /// <param name="gs1">Whether it is GS1 data.</param>
     /// <param name="range">The range of the version, from 0.</param>
     /// <param name="bytesAlone">Whether the content is one segment of bytes, whatever it is made of.</param>
     /// <param name="plan">
@@ -51,7 +58,7 @@ internal static class QrCodeSegments
     /// two, the mode it would have.
     /// </param>
     /// <returns>How many bits the segments take, with their headers.</returns>
-    public static int Plan(ReadOnlySpan<byte> content, int range, bool bytesAlone, Span<byte> plan)
+    public static int Plan(ReadOnlySpan<byte> content, bool gs1, int range, bool bytesAlone, Span<byte> plan)
     {
         Span<int> costs = stackalloc int[States];
         Span<int> after = stackalloc int[States];
@@ -63,13 +70,14 @@ internal static class QrCodeSegments
             costs.CopyTo(after);
             opening = Impossible;
             var mode = 0;
+            var doubled = gs1 && content[place] == Percent;
 
             for (var candidate = bytesAlone ? Byte : Numeric; candidate <= Byte; candidate++)
             {
-                if (Holds(candidate, content[place]))
+                if (Holds(candidate, content[place], gs1))
                 {
                     var state = FirstState[candidate];
-                    var cost = ((Headers[(range * Modes) + candidate] + Steps[state]) * Bit) + 1 + after[Next[state]];
+                    var cost = (Headers[(range * Modes) + candidate] * Bit) + 1 + Going(state, doubled, after);
                     (opening, mode) = cost < opening ? (cost, candidate) : (opening, mode);
                 }
             }
@@ -78,7 +86,7 @@ internal static class QrCodeSegments
 
             for (var state = 0; state < States; state++)
             {
-                var going = Holds(ModeOf[state], content[place]) ? (Steps[state] * Bit) + after[Next[state]] : Impossible;
+                var going = Holds(ModeOf[state], content[place], gs1) ? Going(state, doubled, after) : Impossible;
                 costs[state] = int.Min(going, opening);
                 starts |= opening < going ? 1 << state : 0;
             }
@@ -87,55 +95,77 @@ internal static class QrCodeSegments
         }
 
         return opening / Bit;
+
+        // What a character and all after it cost in a segment that is in a state.
+        static int Going(int state, bool doubled, ReadOnlySpan<int> after) =>
+            doubled && ModeOf[state] == Alphanumeric
+                ? ((Steps[state] + Steps[Next[state]]) * Bit) + after[state]
+                : (Steps[state] * Bit) + after[Next[state]];
     }
 
     /// <summary>Writes the segments.</summary>
     /// <param name="content">The content.</param>
+    /// <param name="gs1">Whether it is GS1 data.</param>
     /// <param name="range">The range of the version.</param>
     /// <param name="plan">What <see cref="Plan"/> wrote.</param>
     /// <param name="writer">Where they go.</param>
-    public static void Write(ReadOnlySpan<byte> content, int range, ReadOnlySpan<byte> plan, ref BitWriter writer)
+    public static void Write(ReadOnlySpan<byte> content, bool gs1, int range, ReadOnlySpan<byte> plan, ref BitWriter writer)
     {
         for (var start = 0; start < content.Length;)
         {
             var mode = plan[start] >> States;
-            var end = start + 1;
+            var doubles = gs1 && mode == Alphanumeric;
+            var end = start;
+            var state = FirstState[mode];
 
-            for (var state = Next[FirstState[mode]]; end < content.Length && (plan[end] >> state & 1) == 0; state = Next[state])
+            do
             {
+                state = doubles && content[end] == Percent ? state : Next[state];
                 end++;
             }
+            while (end < content.Length && (plan[end] >> state & 1) == 0);
+
+            var segment = content[start..end];
 
             // The indicators of the modes are 1, 2 and 4.
             writer.Write(1 << mode, 4);
-            writer.Write(end - start, Headers[(range * Modes) + mode] - 4);
-            Write(content[start..end], mode, ref writer);
+            writer.Write(segment.Length + (doubles ? segment.Count(Percent) : 0), Headers[(range * Modes) + mode] - 4);
+            Write(segment, mode, doubles, ref writer);
             start = end;
         }
     }
 
-    private static void Write(ReadOnlySpan<byte> segment, int mode, ref BitWriter writer)
+    private static void Write(ReadOnlySpan<byte> segment, int mode, bool doubles, ref BitWriter writer)
     {
         // Digits go by three, alphanumeric characters by two, and what is left at the end in the bits of the first ones of a group.
-        var (group, radix) = mode switch { Numeric => (3, 10), Alphanumeric => (2, 45), _ => (1, 256) };
+        var radix = mode switch { Numeric => 10, Alphanumeric => 45, _ => 256 };
+        var (value, bits, state) = (0, 0, FirstState[mode]);
 
-        for (var place = 0; place < segment.Length; place += group)
+        foreach (var character in segment)
         {
-            var (value, bits, state) = (0, 0, FirstState[mode]);
-
-            foreach (var character in segment[place..int.Min(place + group, segment.Length)])
+            for (var times = doubles && character == Percent ? 2 : 1; times > 0; times--)
             {
-                value = (value * radix) + (mode == Byte ? character : Alphanumerics(character));
+                value = (value * radix) + (mode == Byte ? character : Alphanumerics(character == Separator ? Percent : character));
                 bits += Steps[state];
                 state = Next[state];
-            }
 
-            writer.Write(value, bits);
+                if (state == FirstState[mode])
+                {
+                    writer.Write(value, bits);
+                    (value, bits) = (0, 0);
+                }
+            }
         }
+
+        writer.Write(value, bits);
     }
 
-    private static bool Holds(int mode, byte character) =>
-        mode == Byte || (mode == Numeric ? character is >= (byte)'0' and <= (byte)'9' : Alphanumerics(character) >= 0);
+    private static bool Holds(int mode, byte character, bool gs1) => mode switch
+    {
+        Byte => true,
+        Numeric => character is >= (byte)'0' and <= (byte)'9',
+        _ => Alphanumerics(character) >= 0 || (gs1 && character == Separator),
+    };
 
     /// <summary>Gives the value of an alphanumeric character (table 5), that of a digit being the digit's, or -1.</summary>
     private static int Alphanumerics(byte character) => character switch

@@ -61,6 +61,41 @@ public class Code128Tests
         }
     }
 
+    [Theory]
+    [InlineData("0109506000134352", new[] { 105, 102, 1, 9, 50, 60, 0, 13, 43, 52, 94, 106 })]   // FNC1 is of every set, C among them.
+    [InlineData("10AB\u001D2112", new[] { 104, 102, 17, 16, 33, 34, 102, 99, 21, 12, 8, 106 })]                 // As long from C, with a change more.
+    public void Gs1_data_starts_with_fnc1_and_has_it_for_each_separator(string elements, int[] values)
+    {
+        var pattern = Code128Encoder.EncodeGs1(elements);
+
+        Code128Symbol.Values(pattern).Should().Equal(values);
+        Code128Symbol.Text(pattern).Should().Be("\x1D" + elements);
+    }
+
+    [Fact]
+    public void Any_gs1_data_reads_back_and_no_choice_of_sets_is_shorter()
+    {
+        var elements = from count in Gen.Choose(1, 6)
+                       from parts in Gen.Elements("1", "23", "0000", "A", "a", "-", "\x1D").ArrayOf(count)
+                       select string.Concat(parts);
+        Prop.ForAll(elements.Where(text => text.Length <= 11).ToArbitrary(), text =>
+        {
+            var pattern = Code128Encoder.EncodeGs1(text);
+            return Code128Symbol.Text(pattern) == "\x1D" + text && Code128Symbol.Values(pattern).Length == Code128Symbol.Fewest("\x80" + text.Replace('\x1D', '\x80'));
+        }).Check(PropertyTests.Settings);
+    }
+
+    [Fact]
+    public void Gs1_data_no_code_holds_is_refused()
+    {
+        foreach (var text in new[] { "", "é", "\x80", new string('1', 251), new string('1', 250), new string('a', 125) })
+        {
+            FluentActions.Invoking(() => Code128Encoder.EncodeGs1(text)).Should().Throw<ArgumentException>().WithParameterName("text");
+        }
+
+        Code128Symbol.Values(Code128Encoder.EncodeGs1(new string('1', 248))).Should().HaveCount(Code128.MaximumSymbolCharacters);
+    }
+
     [Fact]
     public void No_choice_of_sets_is_shorter()
     {
@@ -112,6 +147,29 @@ public class Code128Tests
         };
         Allocations.Least(refuse, out var refused).Should().BeLessThan(16_000);
         refused.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Gs1_data_starts_with_fnc1_and_is_printed_with_its_identifiers_in_parentheses()
+    {
+        var data = Gs1Data.Parse("(01)09506000134352(10)ABC123(17)201231");
+        var code = Code128.Create(data);
+
+        code.Text.Should().Be("(01)09506000134352(10)ABC123(17)201231");
+        Code128Symbol.Text(code.Pattern).Should().Be("\u001D010950600013435210ABC123\u001D17201231");
+        Code128Symbol.Values(code.Pattern)[..2].Should().Equal(105, 102);
+        Code128.Create(data).Should().Be(code);
+        Code128.Create(data.ElementString).Should().NotBe(code, "a Code 128 of the same characters is not a GS1-128");
+        FluentActions.Invoking(() => Code128.Create((Gs1Data)null!)).Should().Throw<ArgumentNullException>().WithParameterName("data");
+    }
+
+    [Fact]
+    public void Gs1_data_has_48_characters_at_most_its_separators_among_them()
+    {
+        // 16 for the GTIN, 2 and 20 for the batch, its separator, 2 and 7 for the serial number.
+        Code128.Create(Gs1Data.Parse("(01)09506000134352(10)ABCDEFGHIJKLMNOPQRST(21)1234567")).Should().NotBeNull();
+        FluentActions.Invoking(() => Code128.Create(Gs1Data.Parse("(01)09506000134352(10)ABCDEFGHIJKLMNOPQRST(21)12345678"))).Should().Throw<ArgumentException>()
+            .WithParameterName("data").WithMessage("A GS1-128 holds 48 characters at most, and the data has 49.*");
     }
 
     [Fact]

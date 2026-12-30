@@ -25,6 +25,12 @@ internal static class Measures
             ? value
             : throw new ArgumentOutOfRangeException(name, value, FormattableString.Invariant($"A size is {Smallest} point or more, and a number a reader holds."));
 
+    /// <summary>Gives a width, refusing one past what the code's standard allows, but for what rounding it to a hundredth of a point adds.</summary>
+    public static double Width(double width, double widest, string name) =>
+        width > widest + 0.01
+            ? throw new ArgumentOutOfRangeException(name, width, FormattableString.Invariant($"This code is {widest:0.##} points wide at most."))
+            : width;
+
     /// <summary>Gives the size of a module of a code of a width, refusing one no reader holds or shows.</summary>
     public static double Module(double width, int modules, string name) =>
         width is <= float.MaxValue && width / modules is >= Smallest and var module
@@ -34,7 +40,7 @@ internal static class Measures
 
     /// <summary>Gives the size of a module of a linear code of a width, refusing one no reader holds or shows, or the standard of a retail code does not allow.</summary>
     public static double Module(LinearBarcode code, double width, string name) =>
-        code.Layout is null ? Module(width, code.WidthInModules, name) : RetailModule(width, code.WidthInModules, name);
+        code.Layout is null ? Module(Width(width, code.Widest, name), code.WidthInModules, name) : RetailModule(width, code.WidthInModules, name);
 
     /// <summary>Gives the size of a module of a retail code of a width, refusing one its standard does not allow.</summary>
     public static double RetailModule(double width, int modules, string name) =>

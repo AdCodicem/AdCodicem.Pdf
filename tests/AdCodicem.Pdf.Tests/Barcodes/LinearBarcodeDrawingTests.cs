@@ -72,6 +72,21 @@ public class LinearBarcodeDrawingTests
     }
 
     [Fact]
+    public void A_gs1_128_is_drawn_six_inches_and_a_half_wide_at_most_and_its_text_has_parentheses()
+    {
+        var code = Code128.Create(Gs1Data.Parse("(00)395011015300000011"));
+        var style = LinearBarcodeStyle.CreateBuilder().TextInFont(Helvetica).Build();
+
+        // 468 points; what rounding adds is let.
+        GeneratedText.Content(page => page.DrawBarcode(code, 0, 0, 468.01, 100, style)).Should().Contain(@"(\(00\)395011015300000011) Tj");
+        FluentActions.Invoking(() => GeneratedText.Content(page => page.DrawBarcode(code, 0, 0, 468.02, 100, style))).Should().Throw<ArgumentOutOfRangeException>()
+            .WithParameterName("width").WithMessage("This code is 468 points wide at most.*");
+
+        // A Code 128 has no such bound.
+        GeneratedText.Content(page => page.DrawBarcode(Code, 0, 0, 10_000, 100, style)).Should().NotBeEmpty();
+    }
+
+    [Fact]
     public void A_background_lies_under_the_whole_code()
     {
         var lines = Bars(LinearBarcodeStyle.CreateBuilder().HideText().OnBackground(PdfColor.White).Build());

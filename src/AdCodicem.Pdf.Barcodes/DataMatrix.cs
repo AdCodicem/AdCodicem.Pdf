@@ -11,6 +11,7 @@ namespace AdCodicem.Pdf.Barcodes;
 /// <para>
 /// A text is written in UTF-8, and says so where it is not in ASCII alone (<see cref="DataMatrixOptions.DeclareEncoding"/>).
 /// </para>
+/// <para>With GS1 data, it is a GS1 DataMatrix, which says so to a scanner.</para>
 /// <para>
 /// The largest size, 144 by 144, which more than 2,608 digits or 1,302 bytes take, has its correction in the order of the standard: some readers, old hand-held ones
 /// most often, read only another order there. A smaller content, or two codes, avoid it.
@@ -68,4 +69,24 @@ public sealed record DataMatrix : MatrixBarcode
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="content"/> is refused.</exception>
     public static DataMatrix Create(ReadOnlySpan<byte> content, Action<DataMatrixOptionsBuilder> options) => Create(content, DataMatrixOptionsBuilder.Apply(options));
+
+    /// <summary>Encodes GS1 data, as a GS1 DataMatrix.</summary>
+    /// <param name="data">The data. It is in ASCII, so that <see cref="DataMatrixOptions.DeclareEncoding"/> changes nothing.</param>
+    /// <param name="options">How it is encoded; <see cref="DataMatrixOptions.Default"/> when null.</param>
+    /// <returns>The code.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="data"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is longer than a code of the shape holds.</exception>
+    public static DataMatrix Create(Gs1Data data, DataMatrixOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return new(DataMatrixEncoder.EncodeGs1(data.ElementString, options ?? DataMatrixOptions.Default));
+    }
+
+    /// <summary>Encodes GS1 data as <see cref="Create(Gs1Data, DataMatrixOptions?)"/> does.</summary>
+    /// <param name="data">The data.</param>
+    /// <param name="options">Sets how it is encoded, from <see cref="DataMatrixOptions.Default"/>.</param>
+    /// <returns>The code.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="data"/> or <paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is refused.</exception>
+    public static DataMatrix Create(Gs1Data data, Action<DataMatrixOptionsBuilder> options) => Create(data, DataMatrixOptionsBuilder.Apply(options));
 }

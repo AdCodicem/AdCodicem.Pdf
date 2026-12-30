@@ -64,7 +64,7 @@ public static class BarcodeCanvasExtensions
     /// <exception cref="ArgumentNullException"><paramref name="canvas"/> or <paramref name="code"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="x"/> or <paramref name="y"/> is no finite number a reader holds; or <paramref name="width"/> leaves under 0.001 point to
-    /// a module, or is not one the standard of an EAN or a UPC allows; or <paramref name="height"/> is under 0.001 point.
+    /// a module, or is not one the standard of an EAN, a UPC or a GS1-128 allows; or <paramref name="height"/> is under 0.001 point.
     /// </exception>
     /// <exception cref="ArgumentException">The text under the bars holds a character no font given has, and the canvas refuses it.</exception>
     /// <exception cref="IOException">The file of a registered font can no longer be read.</exception>

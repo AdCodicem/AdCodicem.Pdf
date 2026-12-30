@@ -102,6 +102,7 @@ inputs=(
   NOTICE
   LICENSE
   tools/AdCodicem.Pdf.Arlington/model/LICENSE
+  tools/AdCodicem.Pdf.Gs1Dictionary/source/LICENSE
   tools/AdCodicem.Pdf.StandardFonts/source/MustRead.txt
   tools/AdCodicem.Pdf.StandardFonts/source/glyphlist.txt
   tools/AdCodicem.Pdf.UnicodeTables/source/license.txt

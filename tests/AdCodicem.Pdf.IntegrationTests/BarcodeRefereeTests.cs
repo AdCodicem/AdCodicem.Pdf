@@ -8,7 +8,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>The codes we draw, rendered by two rasterizers at two resolutions and read by the decoders there are for them, none of them ours.</summary>
 [Collection(BarcodeRefereeCollection.Name)]
-public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutput output)
+public class BarcodeRefereeTests(BarcodeRefereeContainer container, Gs1RefereeContainer engine, RefereeOutput output) : IClassFixture<Gs1RefereeContainer>
 {
     /// <summary>The size of a module, in points: 0.42 mm, two and a half pixels at the lower resolution.</summary>
     /// <remarks>
@@ -21,8 +21,36 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
     public async Task Every_reference_payload_reads_back_exactly()
     {
         Assert.SkipWhen(container.Unavailable is not null, container.Unavailable ?? string.Empty);
-        var payloads = BarcodePayload.All;
-        var path = output.PathOf("reference-payloads.pdf");
+        var payloads = BarcodePayload.All.Where(payload => !IsGs1(payload)).ToArray();
+        var readings = await ReadAsync(payloads, "reference-payloads.pdf");
+
+        string.Join('\n', readings.SelectMany(reading => Faults(payloads[reading.Page - 1], reading))).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Gs1_element_strings_read_back_and_validate()
+    {
+        Assert.SkipWhen((container.Unavailable ?? engine.Unavailable) is not null, container.Unavailable ?? engine.Unavailable ?? string.Empty);
+        var payloads = BarcodePayload.All.Where(IsGs1).ToArray();
+        var readings = await ReadAsync(payloads, "reference-gs1.pdf");
+
+        string.Join('\n', readings.SelectMany(reading => Faults(payloads[reading.Page - 1], reading))).Should().BeEmpty();
+
+        // What the scanner sends, its identifier first, is the data we were given to GS1 too.
+        var scans = readings.Select(reading => (payloads[reading.Page - 1].Text, Scan: reading.Zxing[0].Identifier + Encoding.ASCII.GetString(Convert.FromHexString(reading.Zxing[0].Bytes))))
+            .Distinct().ToArray();
+        var answers = await new Gs1Referee(engine).ReadAsync([.. scans.Select(scan => scan.Scan)]);
+
+        scans.Should().HaveCount(payloads.Length);
+        answers.Should().Equal(scans.Select(scan => new Gs1Reading(scan.Text, null)));
+    }
+
+    private static bool IsGs1(BarcodePayload payload) => payload.Symbology.StartsWith("gs1", StringComparison.Ordinal);
+
+    /// <summary>Draws a page for each payload, and has it read.</summary>
+    private async Task<IReadOnlyList<BarcodeReading>> ReadAsync(BarcodePayload[] payloads, string name)
+    {
+        var path = output.PathOf(name);
 
         await using (var file = File.Create(path))
         {
@@ -38,8 +66,8 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
 
         var readings = await new BarcodeReferee(container).ReadAsync(path);
 
-        readings.Should().HaveCount(payloads.Count * 2 * BarcodeReferee.Resolutions.Count);
-        string.Join('\n', readings.SelectMany(reading => Faults(payloads[reading.Page - 1], reading))).Should().BeEmpty();
+        readings.Should().HaveCount(payloads.Length * 2 * BarcodeReferee.Resolutions.Count);
+        return readings;
     }
 
     /// <summary>Adds a page a little larger than the code, which stands a tenth of a point off the pixels' grid.</summary>
@@ -66,10 +94,13 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
             case "pdf417":
                 DrawMatrix(document, payload, StackedRows(payload));
                 break;
-            case "qr":
+            case "gs1-128":
+                DrawLinear(document, Code128.Create(Gs1Data.Parse(payload.Content!)));
+                break;
+            case "qr" or "gs1-qr":
                 DrawMatrix(document, payload, Qr(payload));
                 break;
-            case "datamatrix":
+            case "datamatrix" or "gs1-datamatrix":
                 DrawMatrix(document, payload, Matrix(payload));
                 break;
             default:
@@ -109,13 +140,15 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
             MinimumVersion = payload.Version is { } version ? (QrCodeVersion)version : QrCodeOptions.Default.MinimumVersion,
             DeclareEncoding = payload.DeclareEncoding,
         };
-        return payload.Content is { } text ? QrCode.Create(text, options) : QrCode.Create(payload.Bytes, options);
+        return IsGs1(payload) ? QrCode.Create(Gs1Data.Parse(payload.Content!), options)
+            : payload.Content is { } text ? QrCode.Create(text, options) : QrCode.Create(payload.Bytes, options);
     }
 
     private static DataMatrix Matrix(BarcodePayload payload)
     {
         var options = new DataMatrixOptions { Shape = payload.Rectangle ? DataMatrixShape.Rectangle : DataMatrixShape.Square, DeclareEncoding = payload.DeclareEncoding };
-        return payload.Content is { } text ? DataMatrix.Create(text, options) : DataMatrix.Create(payload.Bytes, options);
+        return IsGs1(payload) ? DataMatrix.Create(Gs1Data.Parse(payload.Content!), options)
+            : payload.Content is { } text ? DataMatrix.Create(text, options) : DataMatrix.Create(payload.Bytes, options);
     }
 
     private static IEnumerable<string> Faults(BarcodePayload payload, BarcodeReading reading)
@@ -129,8 +162,9 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
         }
 
         // dmtxread knows Data Matrix alone, and no ECI: it gives the number of UTF-8's, 26, for a character.
-        var matrix = payload.Symbology == "datamatrix";
-        var designator = payload is { DeclareEncoding: true, Content: { } text } && !Ascii.IsValid(text) ? "1a" : string.Empty;
+        var matrix = payload.Symbology is "datamatrix" or "gs1-datamatrix";
+        // So it does the FNC1 that comes before GS1 data.
+        var designator = IsGs1(payload) ? "1d" : payload is { DeclareEncoding: true, Content: { } text } && !Ascii.IsValid(text) ? "1a" : string.Empty;
 
         // zbar reads no PDF417 and no Data Matrix, and a UPC-E of number system 0 alone.
         if (reading.Zbar != (matrix || payload.Symbology == "pdf417" || payload.Id == "upce-system-1" ? null : expected.Bytes))
@@ -151,13 +185,16 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
         return payload.Symbology switch
         {
             "code128" => Linear("Code 128", "]C0"),
+            "gs1-128" => Linear("Code 128", "]C1"),
             // The bars of a UPC-A are those of the EAN-13 with a 0 before it.
             "ean13" or "upca" => Linear("EAN-13", "]E0"),
             "ean8" => Linear("EAN-8", "]E4"),
             "upce" => Linear("UPC-E", "]E0"),
             "pdf417" => Stacked(StackedRows(payload)),
-            "datamatrix" => Sized(Matrix(payload)),
-            _ => Square(Qr(payload)),
+            "datamatrix" => Sized(Matrix(payload), "]d1"),
+            "gs1-datamatrix" => Sized(Matrix(payload), "]d2"),
+            "gs1-qr" => Square(Qr(payload), "]Q3"),
+            _ => Square(Qr(payload), "]Q1"),
         };
 
         BarcodeFound Linear(string symbology, string identifier) => new(symbology, identifier, bytes, string.Empty, string.Empty, string.Empty);
@@ -166,10 +203,10 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, RefereeOutpu
         BarcodeFound Stacked(Pdf417 code) => new(
             "PDF417", "]L2", bytes, string.Create(CultureInfo.InvariantCulture, $"{100 * (2 << code.CorrectionLevel) / (code.Rows * code.Columns)}%"), string.Empty, string.Empty);
 
-        BarcodeFound Sized(DataMatrix code) => new("Data Matrix", "]d1", bytes, string.Empty, string.Create(CultureInfo.InvariantCulture, $"{code.Rows}x{code.Columns}"), string.Empty);
+        BarcodeFound Sized(DataMatrix code, string identifier) => new("Data Matrix", identifier, bytes, string.Empty, string.Create(CultureInfo.InvariantCulture, $"{code.Rows}x{code.Columns}"), string.Empty);
 
         // Its Python package gives ]Q1 for a code with an ECI too, where ISO/IEC 18004 has ]Q2: QrCodeTests reads the ECI.
-        BarcodeFound Square(QrCode code) => new(
-            "QR Code", "]Q1", bytes, code.Correction.ToString()[..1], code.Version.ToString(), code.Mask.ToString(CultureInfo.InvariantCulture));
+        BarcodeFound Square(QrCode code, string identifier) => new(
+            "QR Code", identifier, bytes, code.Correction.ToString()[..1], code.Version.ToString(), code.Mask.ToString(CultureInfo.InvariantCulture));
     }
 }
