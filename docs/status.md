@@ -11,11 +11,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 - **Current milestone**: **M10 — Barcodes** (`docs/milestones/M10.md`), opened on 2026-12-30. The maintainer settled its public API
   that day (ADR 75). Its slices are the issues of the [M10 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/11).
   - **What is there**: the package `AdCodicem.Pdf.Barcodes`, with its API baseline and one pack script for both releases ([#42]); Code 128, EAN-13, EAN-8,
-    UPC-A and UPC-E ([#1398]), QR Code ([#1400]) and PDF417 ([#1402]), drawn as vectors on any canvas; in the core, the drawing that knows its page ([#1399]);
+    UPC-A and UPC-E ([#1398]), QR Code ([#1400]), Data Matrix ([#1401]) and PDF417 ([#1402]), drawn as vectors on any canvas; GS1 data, checked against GS1's
+    own dictionary, in the three codes that take it ([#1403]); in the core, the drawing that knows its page ([#1399]);
     the QR code of a SEPA transfer ([#1404]); the Swiss QR-bill's data ([#1405]) and its slip ([#1406]); codes on stamps, exhibit stamps and
-    Bates numbers ([#1407]).
-  - **What is left**: Data Matrix ([#1401]), GS1 data ([#1403]), the specification `barcode:` reads and the tool's verbs ([#1408]), then the adversarial review
-    ([#1409]).
+    Bates numbers ([#1407]); in the tool, `adpdf qrbill`, which checks a bill given as JSON and draws its slip.
+  - **What is left**: the specification `barcode:` reads, `adpdf barcode`, and the codes of `stamp` and `bates` ([#1408]), then the adversarial review ([#1409]).
   - **By the maintainer's hand**: the variants of the Swiss slip through SIX's validation portal, whose result is recorded here.
 - **Last milestone closed**: **M09 — Content on existing documents** (`docs/milestones/M09.md`), on 2026-12-30: its exit criteria ticked, the remote
   rows on `Remote corpus` run 289, green on the closing group's branch at `cdf2011a`, with all 251 remote documents, and every issue filed under
@@ -1619,8 +1619,7 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M10 — barcodes (`docs/milestones/M10.md`): Data Matrix ([#1401]) and GS1 data ([#1403]), side by side; then the specification and the tool's verbs ([#1408]),
-and the adversarial review ([#1409]).
+M10 — barcodes (`docs/milestones/M10.md`): the specification, and the tool's codes ([#1408]), then the adversarial review ([#1409]).
 
 M09 — content on existing documents (`docs/milestones/M09.md`), closed on 2026-12-30: its slices [#1313] to [#1326], the debts found on the
 way, the adversarial review [#1327] (`docs/reviews/M09.md`) and the ten issues that followed it.
