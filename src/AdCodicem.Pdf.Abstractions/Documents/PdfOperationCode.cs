@@ -861,9 +861,15 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A page moved or was scaled, and something on it keeps coordinates or a size it had: a measure of an annotation or of the page
-    /// (<c>/Measure</c>, <c>/VP</c>), the views of a 3D annotation, or the text of a field a viewer draws again
-    /// (<c>/NeedAppearances</c>). The entry names the page, and the annotation where it is one.
+    /// (<c>/Measure</c>, <c>/VP</c>), the views of a 3D annotation, the text of a field a viewer draws again (<c>/NeedAppearances</c>), or the
+    /// bounding box (<c>/BBox</c>) of an artifact, or of other marked content, that the page's content gives in place. The entry names the
+    /// page, and the annotation where it is one.
     /// </summary>
+    /// <remarks>
+    /// One entry says it for all the bounding boxes of a page's content: what is drawn is right, and only software that reads those boxes is
+    /// misled. A box given in the page's resources moves with the page. The content of the forms a page draws is not looked at, nor what of
+    /// the page's own could not be read (<see cref="ContentUnverified"/>).
+    /// </remarks>
     [KnownValue]
     public static readonly PdfOperationCode AnnotationNotTransformed = Known(PdfOperationCodes.AnnotationNotTransformed);
 

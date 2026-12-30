@@ -1,5 +1,6 @@
 using System.Buffers;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Content;
 
@@ -36,7 +37,7 @@ internal readonly record struct PdfContentBalance(
     /// <summary>Gets how many of <see cref="UnansweredRestores"/> come before the last <c>cm</c> outside every <c>q</c> of its own.</summary>
     public int RestoresBeforeTransform { get; init; }
 
-    /// <summary>Gives the balance of this content with content of balance <paramref name="next"/> after it, where this ends between two tokens and out of a text object.</summary>
+    /// <summary>Gives the balance of this content with content of balance <paramref name="next"/> after it, where this ends after an operator and out of a text object.</summary>
     public PdfContentBalance Then(PdfContentBalance next)
     {
         // A cm outside every q of the content after is outside those of this one once as many Q came before it.
@@ -53,19 +54,32 @@ internal readonly record struct PdfContentBalance(
             EndsInToken = next.EndsInToken,
             IsGuessed = IsGuessed || next.IsGuessed,
             RestoresBeforeTransform = transforms ? UnansweredRestores + next.RestoresBeforeTransform - OpenSaves : RestoresBeforeTransform,
+            HoldsBox = HoldsBox || next.HoldsBox,
+            EndsInOperands = next.EndsInOperands,
         };
     }
+
+    /// <summary>
+    /// Gets whether a property list written in the content itself gives a bounding box: an artifact's (ISO 32000-1, 14.8.2.2), in the page's own
+    /// coordinates, which nothing written before the content moves.
+    /// </summary>
+    public bool HoldsBox { get; init; }
+
+    /// <summary>Gets whether it ends after operands no operator follows (<see cref="PdfContentReader.EndsInOperands"/>): the first operator after it takes them.</summary>
+    public bool EndsInOperands { get; init; }
 
     /// <summary>Reads <paramref name="content"/>, decoded and joined, and says what it leaves open.</summary>
     public static PdfContentBalance Of(ReadOnlyMemory<byte> content, PdfDiagnostics diagnostics)
     {
         var (restores, saves, ends, marks, inTextMarks) = (0, 0, 0, 0, 0);
-        var (inText, transforms, guessed) = (false, false, false);
+        var (inText, transforms, guessed, box) = (false, false, false, false);
         var beforeTransform = 0;
         using var reader = new PdfContentReader(content, diagnostics);
 
         while (reader.Read())
         {
+            box = box || (reader.Operator is [(byte)'B', (byte)'D', (byte)'C'] or [(byte)'D', (byte)'P'] && GivesBox(reader.Operands, content.Span));
+
             switch (reader.Operator)
             {
                 case [(byte)'q']:
@@ -113,6 +127,8 @@ internal readonly record struct PdfContentBalance(
             EndsInToken = reader.EndsInToken,
             IsGuessed = guessed,
             RestoresBeforeTransform = beforeTransform,
+            HoldsBox = box,
+            EndsInOperands = reader.EndsInOperands,
         };
     }
 
@@ -129,6 +145,79 @@ internal readonly record struct PdfContentBalance(
         Repeat(into, "ET\n"u8, EndsInText ? 1 : 0);
         Repeat(into, "EMC\n"u8, OpenMarkedContent - OpenMarksInText);
         Repeat(into, "Q\n"u8, OpenSaves);
+    }
+
+    /// <summary>Whether the last of <paramref name="operands"/>, those of marked content or of a marked point, is a property list that gives a <c>/BBox</c>.</summary>
+    private static bool GivesBox(ReadOnlySpan<PdfContentOperand> operands, ReadOnlySpan<byte> content)
+    {
+        if (operands is not [.., { Kind: PdfContentOperandKind.Dictionary } list])
+        {
+            return false;
+        }
+
+        var written = content[list.Start..list.End];
+
+        // Most lists hold an identifier alone.
+        if (written.IndexOf("BBox"u8) < 0 && !written.Contains((byte)'#'))
+        {
+            return false;
+        }
+
+        var lexer = new PdfLexer(written);
+        var depth = 0;
+
+        while (lexer.Read() is { Kind: not PdfTokenKind.EndOfInput } token)
+        {
+            switch (token.Kind)
+            {
+                case PdfTokenKind.DictionaryStart or PdfTokenKind.ArrayStart:
+                    depth++;
+                    break;
+                case PdfTokenKind.DictionaryEnd or PdfTokenKind.ArrayEnd:
+                    depth--;
+                    break;
+                case PdfTokenKind.Name when depth == 1 && IsBBox(token.Text):
+                    var after = lexer.Position;
+
+                    if (IsRectangle(ref lexer))
+                    {
+                        return true;
+                    }
+
+                    lexer.Position = after;
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether a name, as it is written, is <c>BBox</c>.</summary>
+    private static bool IsBBox(ReadOnlySpan<byte> name)
+    {
+        // Each of its four bytes takes three where it is escaped.
+        Span<byte> bytes = stackalloc byte[12];
+        return name.Length <= bytes.Length && bytes[..PdfStringDecoder.UnescapeName(name, bytes, out _)].SequenceEqual("BBox"u8);
+    }
+
+    private static bool IsRectangle(ref PdfLexer lexer)
+    {
+        if (lexer.Read().Kind != PdfTokenKind.ArrayStart)
+        {
+            return false;
+        }
+
+        for (var number = 0; number < 4; number++)
+        {
+            if (lexer.Read().Kind is not (PdfTokenKind.Integer or PdfTokenKind.Real))
+            {
+                return false;
+            }
+        }
+
+        return lexer.Read().Kind == PdfTokenKind.ArrayEnd;
     }
 
     private static void Repeat(IBufferWriter<byte> into, ReadOnlySpan<byte> line, int count)

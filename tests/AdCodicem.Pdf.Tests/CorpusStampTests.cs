@@ -281,7 +281,7 @@ public sealed class CorpusStampTests
             var page = StampedPage.Of(stamped, i);
             var contents = stamped.Pages[(PdfPageIndex)i].Dictionary.Get(PdfName.Contents)!;
             var whole = PdfContentBalance.Of(PdfContentSequence.Join(contents, stamped.Reader.Guard, stamped.Reader, diagnostics), diagnostics);
-            whole.Should().Be(default(PdfContentBalance) with { UnansweredMarkEnds = whole.UnansweredMarkEnds }, $"page {i} of {entry.Name} leaves nothing open");
+            whole.Should().Be(default(PdfContentBalance) with { UnansweredMarkEnds = whole.UnansweredMarkEnds, HoldsBox = whole.HoldsBox }, $"page {i} of {entry.Name} leaves nothing open");
             MarkOf(page);
         }
     }
