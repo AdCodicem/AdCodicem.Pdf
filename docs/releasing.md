@@ -436,6 +436,10 @@ already on nuget.org is never a reason to keep one.
 
 ### The stable release is a decision, and it is taken by hand
 
+**The first one waits for the developer prefix.** The marks the library puts on a page are found again by a key under `ADCP`, a prefix
+that is not registered yet: [#54](https://github.com/AdCodicem/AdCodicem.Pdf/issues/54) is closed before the first stable release, since
+documents keep the key they were written with.
+
 **Actions → Release → Run workflow**, from `main`. The stable path tags, writes to `main` and cannot be taken
 back, so it has a workflow of its own, behind the `nuget-stable` reviewer's approval.
 

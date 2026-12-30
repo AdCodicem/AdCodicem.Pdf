@@ -31,6 +31,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   which waits for a later one ([#1354]).
 - **M08's API was read again for ADR 70** ([#1329], the maintainer's request): six changes. A style says its weight, width and slope on the font
   that has them; a language and a line of text are types.
+- **`help wanted` moved out of M09**: [#82] to M15, [#83] and [#84] to M19, [#71] to M14, [#88] to M11, [#66] and [#70] to M23. [#54], the
+  registration of the prefix `ADCP`, moves to M23 too: it holds the first stable release back, which `docs/releasing.md` now says.
 - **Debts**: [#1337], M08's bare nulls, is paid with the tool. What the slices found is paid under M09 before its review, or filed under M23.
 
 ## 2026-12-29 — M09 opened: its API settled
@@ -7419,3 +7421,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1363]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1363
 [#1372]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1372
 [#1373]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1373
+[#71]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/71
+[#82]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/82
+[#83]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/83
+[#84]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/84
