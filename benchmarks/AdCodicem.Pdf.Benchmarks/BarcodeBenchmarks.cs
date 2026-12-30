@@ -5,7 +5,6 @@ using BenchmarkDotNet.Attributes;
 namespace AdCodicem.Pdf.Benchmarks;
 
 /// <summary>What encoding a code and drawing it cost: the code's own objects to encode it, and nothing for a bar to draw it.</summary>
-// Each symbology's slice adds its own here.
 [MemoryDiagnoser]
 public class BarcodeBenchmarks
 {
@@ -19,11 +18,14 @@ public class BarcodeBenchmarks
     private readonly string _address = "https://example.com/i/2026-118";
     private readonly string _bytes = new('e', 2953);
     private readonly string _mixed = string.Concat(Enumerable.Repeat("abc 12", 389));
+    private readonly string _letters = new('A', 1850);
     private readonly Code128 _short = Code128.Create("ABC-000123");
     private readonly Code128 _long = Code128.Create(new string('7', 250));
     private readonly Ean13 _product = Ean13.Create("4006381333931");
     private readonly QrCode _link = QrCode.Create("https://example.com/i/2026-118");
     private readonly QrCode _largest = QrCode.Create(new string('e', 2953), options => options.CorrectLow());
+    private readonly DataMatrix _small = DataMatrix.Create("https://example.com/i/2026-118");
+    private readonly Pdf417 _stacked = Pdf417.Create("https://example.com/i/2026-118");
     private readonly PdfGenerator _generator = new();
     private readonly string _journal = Path.Combine(Corpus.Root, "documents", "stress", "reportlab-journal-1000-pages.pdf");
     private readonly PdfStamper _stamper = new();
@@ -58,6 +60,14 @@ public class BarcodeBenchmarks
     /// <summary>Encodes a text in as much room as a Data Matrix has: 144 by 144.</summary>
     [Benchmark]
     public DataMatrix EncodeLargestDataMatrix() => DataMatrix.Create(_mixed);
+
+    /// <summary>Encodes a link in a PDF417.</summary>
+    [Benchmark]
+    public Pdf417 EncodePdf417() => Pdf417.Create(_address);
+
+    /// <summary>Encodes as many letters as a PDF417 holds, at the lowest correction.</summary>
+    [Benchmark]
+    public Pdf417 EncodeLargestPdf417() => Pdf417.Create(_letters, options => options.CorrectAtLevel(0));
 
     /// <summary>Reads and checks a trade item's number, expiry date and batch.</summary>
     [Benchmark]
@@ -102,6 +112,14 @@ public class BarcodeBenchmarks
     /// <summary>Draws the largest QR Code a hundred times on a page.</summary>
     [Benchmark]
     public long DrawHundredLargestQrCode() => Draw((page, place) => page.DrawBarcode(_largest, 10, place * 4, 400));
+
+    /// <summary>Draws a hundred Data Matrix of a link on a page.</summary>
+    [Benchmark]
+    public long DrawHundredDataMatrix() => Draw((page, place) => page.DrawBarcode(_small, 10, place * 7, 80));
+
+    /// <summary>Draws a hundred PDF417 of a link on a page.</summary>
+    [Benchmark]
+    public long DrawHundredPdf417() => Draw((page, place) => page.DrawBarcode(_stacked, 10, place * 7, 200));
 
     /// <summary>Rewrites the corpus's journal of 1,000 pages: what those below have beside their codes.</summary>
     [Benchmark]

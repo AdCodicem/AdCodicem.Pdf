@@ -71,9 +71,8 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, Gs1RefereeCo
     }
 
     /// <summary>Adds a page a little larger than the code, which stands a tenth of a point off the pixels' grid.</summary>
-    private static void Draw(IPdfDocumentWriter document, BarcodePayload payload)
+    internal static void Draw(IPdfDocumentWriter document, BarcodePayload payload)
     {
-        // The other symbologies join here with their slices.
         switch (payload.Symbology)
         {
             case "code128":
