@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace AdCodicem.Pdf.IntegrationTests;
 
-/// <summary>zxing-cpp and zbar as referees of the codes on a document's pages (<c>Referees/barcodes/barcode_referee.py</c>).</summary>
+/// <summary>zxing-cpp and zbar as referees of the codes on a document's pages, and segno of the payment codes (<c>Referees/barcodes/barcode_referee.py</c>).</summary>
 public sealed class BarcodeReferee(BarcodeRefereeContainer container)
 {
     /// <summary>The resolutions every page is read at, in dots per inch: an office printer's, and a coarse scan's.</summary>
@@ -19,5 +19,17 @@ public sealed class BarcodeReferee(BarcodeRefereeContainer container)
         return exitCode == 0
             ? JsonSerializer.Deserialize<BarcodeReading[]>(stdout, JsonSerializerOptions.Web)!
             : throw new InvalidOperationException($"The barcode decoders could not answer:\n{stderr}");
+    }
+
+    /// <summary>Has segno make the code of each SEPA credit transfer, and zxing-cpp read it.</summary>
+    /// <param name="path">A JSON file of the output directory: an array of the arguments of segno's <c>make_epc_qr</c>.</param>
+    /// <returns>The bytes of each code, in hexadecimal.</returns>
+    public async Task<IReadOnlyList<string>> ReadSepaCodesOfSegnoAsync(string path)
+    {
+        var (exitCode, stdout, stderr) = await container.RunScriptAsync("sepa", container.Map(path)).ConfigureAwait(false);
+
+        return exitCode == 0
+            ? JsonSerializer.Deserialize<string[]>(stdout)!
+            : throw new InvalidOperationException($"segno could not answer:\n{stderr}");
     }
 }

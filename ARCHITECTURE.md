@@ -185,7 +185,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   `tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt` pins, as built wheels from PyPI; veraPDF (GPL-3.0 or
   MPL-2.0) in the consortium's `verapdf/cli` image, pinned by digest; pdf.js's `pdfjs-dist` (Apache-2.0) under Alpine's
   Node (MIT), at the exact version `Referees/pdfjs/package.json` pins and as its lock names every file, installed by
-  `npm ci` without scripts and without its optional canvas binding; zxing-cpp (Apache-2.0), numpy and pillow, at the
+  `npm ci` without scripts and without its optional canvas binding; zxing-cpp (Apache-2.0), segno (BSD-3-Clause), numpy and pillow, at the
   exact versions `Referees/barcodes/requirements.txt` pins, and zbar (LGPL-2.1), poppler and MuPDF from Debian's packages, in the
   `python` image, pinned by digest. Renovate updates the requirements file and the
   package's pin and lock, and the image's tag and digest through a regex manager that `RenovateTests` holds to each

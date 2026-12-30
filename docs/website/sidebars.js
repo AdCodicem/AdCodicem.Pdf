@@ -48,6 +48,7 @@ const sidebars = {
         'guides/page-geometry',
         'guides/generating-a-document',
         'guides/barcodes',
+        'guides/payment-codes',
         'guides/installing-the-tool',
         {
           type: 'category',
