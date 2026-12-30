@@ -1241,6 +1241,8 @@ namespace AdCodicem.Pdf.Documents
     public sealed record PdfBatesDrawing : System.IEquatable<AdCodicem.Pdf.Documents.PdfBatesDrawing>
     {
         public PdfBatesDrawing(double width, double height, System.Action<AdCodicem.Pdf.Documents.IPdfCanvas, AdCodicem.Pdf.Documents.PdfBatesPage> draw) { }
+        [System.Obsolete("A drawing is drawn at once: await the data before the save, then draw.", true)]
+        public PdfBatesDrawing(double width, double height, System.Func<AdCodicem.Pdf.Documents.IPdfCanvas, AdCodicem.Pdf.Documents.PdfBatesPage, System.Threading.Tasks.Task> draw) { }
         public System.Action<AdCodicem.Pdf.Documents.IPdfCanvas, AdCodicem.Pdf.Documents.PdfBatesPage> Draw { get; }
         public double Height { get; }
         public double Width { get; }
@@ -1707,6 +1709,8 @@ namespace AdCodicem.Pdf.Documents
     public sealed record PdfExhibitDrawing : System.IEquatable<AdCodicem.Pdf.Documents.PdfExhibitDrawing>
     {
         public PdfExhibitDrawing(double width, double height, System.Action<AdCodicem.Pdf.Documents.IPdfCanvas, AdCodicem.Pdf.Documents.PdfExhibitPage> draw) { }
+        [System.Obsolete("A drawing is drawn at once: await the data before the save, then draw.", true)]
+        public PdfExhibitDrawing(double width, double height, System.Func<AdCodicem.Pdf.Documents.IPdfCanvas, AdCodicem.Pdf.Documents.PdfExhibitPage, System.Threading.Tasks.Task> draw) { }
         public System.Action<AdCodicem.Pdf.Documents.IPdfCanvas, AdCodicem.Pdf.Documents.PdfExhibitPage> Draw { get; }
         public double Height { get; }
         public double Width { get; }
@@ -3981,6 +3985,8 @@ namespace AdCodicem.Pdf.Documents
     public sealed record PdfStampDrawing : AdCodicem.Pdf.Documents.PdfStampElement, System.IEquatable<AdCodicem.Pdf.Documents.PdfStampDrawing>
     {
         public PdfStampDrawing(double width, double height, System.Action<AdCodicem.Pdf.Documents.IPdfCanvas> draw) { }
+        [System.Obsolete("A drawing is drawn at once: await the data before the save, then draw.", true)]
+        public PdfStampDrawing(double width, double height, System.Func<AdCodicem.Pdf.Documents.IPdfCanvas, System.Threading.Tasks.Task> draw) { }
         public System.Action<AdCodicem.Pdf.Documents.IPdfCanvas> Draw { get; }
         public double Height { get; }
         public double Width { get; }
@@ -4039,6 +4045,8 @@ namespace AdCodicem.Pdf.Documents
     public sealed record PdfStampPerPageDrawing : AdCodicem.Pdf.Documents.PdfStampElement, System.IEquatable<AdCodicem.Pdf.Documents.PdfStampPerPageDrawing>
     {
         public PdfStampPerPageDrawing(double width, double height, System.Action<AdCodicem.Pdf.Documents.IPdfCanvas, AdCodicem.Pdf.Documents.PdfMarkPage> draw) { }
+        [System.Obsolete("A drawing is drawn at once: await the data before the save, then draw.", true)]
+        public PdfStampPerPageDrawing(double width, double height, System.Func<AdCodicem.Pdf.Documents.IPdfCanvas, AdCodicem.Pdf.Documents.PdfMarkPage, System.Threading.Tasks.Task> draw) { }
         public System.Action<AdCodicem.Pdf.Documents.IPdfCanvas, AdCodicem.Pdf.Documents.PdfMarkPage> Draw { get; }
         public double Height { get; }
         public double Width { get; }
