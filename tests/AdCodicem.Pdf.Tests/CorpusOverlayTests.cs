@@ -62,6 +62,38 @@ public sealed class CorpusOverlayTests
         clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20), "the corpus's budget for one operation on a document (#193)");
     }
 
+    /// <summary>The documents that have layers.</summary>
+    public static TheoryData<string> Layered => [.. Paged.Select(static row => row.Data).Where(static file =>
+    {
+        using var document = Open(file);
+        return LayersOf(document) > 0;
+    })];
+
+    [Theory]
+    [MemberData(nameof(Layered))]
+    public void The_layers_of_a_letterhead_leave_with_it(string file)
+    {
+        var stamper = new PdfStamper();
+        using var source = Open(file);
+        var stamp = PdfStamp.CreateBuilder().Page(source).KnownAs("letterhead").Build();
+
+        foreach (var mode in Enum.GetValues<PdfSaveMode>())
+        {
+            using var document = Open(Invoice);
+            stamper.Stamp(document, stamp);
+            using var once = OverlaidDocument.Save(document, mode).Written;
+            stamper.Stamp(once, stamp);
+            using var twice = OverlaidDocument.Save(once, mode).Written;
+            LayersOf(twice).Should().BeInRange(1, LayersOf(source), "those of the letterhead before are gone");
+
+            stamper.Remove(twice, stamp.Id).Should().Be(document.Pages.Count);
+            using var plain = OverlaidDocument.Save(twice, mode).Written;
+            plain.Catalog!.ContainsKey(PdfName.Get("OCProperties")).Should().BeFalse();
+        }
+    }
+
+    private static int LayersOf(PdfDocument document) => document.Catalog?.GetDictionary(PdfName.Get("OCProperties"))?.GetArray(PdfName.Get("OCGs"))?.Count ?? 0;
+
     private static PdfDocument Open(string file) =>
         new PdfReader(CorpusReadingTests.OptionsFor(Corpus.Get(file)) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
 

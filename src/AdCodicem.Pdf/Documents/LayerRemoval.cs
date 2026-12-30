@@ -1,0 +1,257 @@
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// Takes out of the document's layers (<c>/OCProperties</c>) those that came with a page of another document, once the marks that drew it are
+/// removed or replaced.
+/// </summary>
+/// <remarks>
+/// A layer another mark brought stays, and so does one that a page uses, by its resources or its annotations: another program may have drawn with it since,
+/// and what is hidden by a layer no catalog lists shows. Where a guard cuts the look for those, every layer stays.
+/// </remarks>
+internal static class LayerRemoval
+{
+    private static readonly PdfName OC = PdfName.Get("OC");
+    private static readonly PdfName AP = PdfName.Get("AP");
+
+    /// <summary>What going through an entry of a list or a dictionary weighs.</summary>
+    private const int EntryCost = 16;
+
+    /// <summary>Whether <paramref name="document"/> lists layers.</summary>
+    public static bool HasLayers(PdfDocument document) => document.Catalog?.GetDictionary(OptionalContentMerge.OCProperties) is not null;
+
+    /// <summary>Makes <paramref name="edit"/>, which leaves <paramref name="layers"/> to be taken out, and takes them out; neither where either fails.</summary>
+    public static void WithAll(PdfDocument document, HashSet<PdfObjectId> layers, Action edit)
+    {
+        if (layers.Count == 0)
+        {
+            edit();
+            return;
+        }
+
+        var before = document.MarkChanges();
+
+        try
+        {
+            edit();
+            Unlist(document, layers);
+        }
+        catch
+        {
+            document.RestoreChanges(before);
+            throw;
+        }
+    }
+
+    /// <summary>Takes <paramref name="layers"/> out of the layers of <paramref name="document"/>, but for those still used.</summary>
+    /// <exception cref="PdfLimitExceededException">A limit was reached, and the document asked to throw there.</exception>
+    public static void Unlist(PdfDocument document, HashSet<PdfObjectId> layers)
+    {
+        if (layers.Count == 0 || document.Trailer.GetRaw(PdfName.Root) is not PdfReference { Id: var id } || document.Catalog is not { } catalog
+            || catalog.GetRaw(OptionalContentMerge.OCProperties) is not { } listed)
+        {
+            return;
+        }
+
+        using var marks = new MarksInFile(document);
+        var count = layers.Count;
+        LeaveUsed(document, marks, layers);
+
+        if (layers.Count == 0)
+        {
+            return;
+        }
+
+        // As they were, where what the pages brought added is all that is to be taken out.
+        var left = layers.Count == count && document.Changes?.TryGetLayersBefore(listed, out var before) == true ? before : listed;
+        var written = catalog.Clone();
+
+        if (left is not null && new LayerLists(document, layers, marks.Weigh).Without(left) is { } others)
+        {
+            written.Set(OptionalContentMerge.OCProperties, others);
+        }
+        else
+        {
+            _ = written.Remove(OptionalContentMerge.OCProperties);
+        }
+
+        document.SetObject(id, written);
+
+        if (PdfObjectComparer.Compare(document.Reader.GetObject(id), written) == PdfObjectComparison.Identical)
+        {
+            document.Changes!.Forget(id.Number);
+        }
+    }
+
+    /// <summary>
+    /// Gives what <paramref name="reference"/> leads to, through references to references, and the last of them, which names it: what several lead to is known by that.
+    /// </summary>
+    internal static (PdfReference Last, PdfObject Value) Follow(PdfReference reference)
+    {
+        for (var link = 0; link < PdfReference.MaxChainLength; link++)
+        {
+            switch (reference.Source?.GetObject(reference.Id))
+            {
+                case PdfReference next:
+                    reference = next;
+                    break;
+                case var value:
+                    return (reference, value ?? PdfNull.Instance);
+            }
+        }
+
+        return (reference, PdfNull.Instance);
+    }
+
+    /// <summary>Takes out of <paramref name="layers"/> those that a page uses, without the marks removed or replaced.</summary>
+    private static void LeaveUsed(PdfDocument document, MarksInFile marks, HashSet<PdfObjectId> layers)
+    {
+        var reader = document.Reader;
+        var cuts = reader.WalkCuts;
+        reader.BeginWalk("look for the layers used");
+
+        try
+        {
+            var walk = new Walk(layers, marks.Weigh);
+            PdfObject? inherited = null;
+
+            // Apart from what the walk met: what a page shows may lead to another, which it does not go through.
+            var pages = new HashSet<int>(SeededComparer.Instance);
+
+            for (var i = 0; i < document.Pages.Count && layers.Count > 0; i++)
+            {
+                var page = document.Pages[(PdfPageIndex)i];
+
+                if (page.Id is { } id && !pages.Add(id.Number))
+                {
+                    continue;
+                }
+
+                var (resources, kept) = marks.Of(page);
+
+                // A dictionary written in a node of the tree is one for the pages under it.
+                if (resources is not null && !ReferenceEquals(resources, inherited))
+                {
+                    walk.Add(resources);
+                }
+
+                inherited = resources;
+
+                foreach (var mark in kept)
+                {
+                    walk.Add(mark.Layers);
+                    walk.Add(mark.Resources);
+                }
+
+                walk.AddAnnotations(page.Dictionary.GetRaw(PdfName.Annots));
+                walk.Run();
+            }
+        }
+        finally
+        {
+            reader.EndWalk();
+        }
+
+        if (reader.WalkCuts != cuts)
+        {
+            layers.Clear();
+        }
+    }
+
+    /// <summary>Goes through what pages lead to, each object once, and takes the layers met out of those looked for.</summary>
+    /// <param name="layers">The layers looked for.</param>
+    /// <param name="weigh">Weighs what is gone through: what is written in an object that is loaded again, or read as another value, is gone through again.</param>
+    private sealed class Walk(HashSet<PdfObjectId> layers, Action<long> weigh)
+    {
+        private readonly HashSet<int> _met = new(SeededComparer.Instance);
+        private readonly Stack<PdfObject> _pending = new();
+
+        /// <summary>Adds a value to go through.</summary>
+        public void Add(PdfObject? value)
+        {
+            if (value is PdfReference or PdfDictionary or PdfArray)
+            {
+                _pending.Push(value);
+            }
+        }
+
+        /// <summary>Adds what the annotations of a page show: their other entries lead to the pages.</summary>
+        public void AddAnnotations(PdfObject? annotations)
+        {
+            if (Met(annotations) is not PdfArray list)
+            {
+                return;
+            }
+
+            weigh(list.Count * (long)EntryCost);
+
+            foreach (var annotation in list)
+            {
+                if (Met(annotation) is PdfDictionary shown)
+                {
+                    Add(shown.GetRaw(OC));
+                    Add(shown.GetRaw(AP));
+                }
+            }
+        }
+
+        /// <summary>Goes through what was added.</summary>
+        public void Run()
+        {
+            while (_pending.TryPop(out var value))
+            {
+                switch (Met(value))
+                {
+                    case PdfStream stream:
+                        _pending.Push(stream.Dictionary);
+                        break;
+                    case PdfDictionary dictionary when dictionary.GetName(PdfName.Type) is var type && type != PdfName.Page && type != PdfName.Pages:
+                        weigh(dictionary.Count * (long)EntryCost);
+
+                        foreach (var (key, entry) in dictionary)
+                        {
+                            // The marks' record names the layers of those removed.
+                            if (key != PageMarks.Key)
+                            {
+                                Add(entry);
+                            }
+                        }
+
+                        break;
+                    case PdfArray array:
+                        weigh(array.Count * (long)EntryCost);
+
+                        foreach (var item in array)
+                        {
+                            Add(item);
+                        }
+
+                        break;
+                }
+            }
+        }
+
+        /// <summary>Gives what <paramref name="value"/> is, or null where it is an object met before.</summary>
+        private PdfObject? Met(PdfObject? value)
+        {
+            if (value is not PdfReference reference)
+            {
+                return value;
+            }
+
+            _ = layers.Remove(reference.Id);
+
+            if (!_met.Add(reference.Id.Number))
+            {
+                return null;
+            }
+
+            var (last, found) = Follow(reference);
+            _ = layers.Remove(last.Id);
+            return last.Id == reference.Id || _met.Add(last.Id.Number) ? found : null;
+        }
+    }
+}

@@ -1041,7 +1041,7 @@ public class PageInsertTests
         document.Pages.Insert((PdfPageIndex)1, middle);
         document.Pages.Insert((PdfPageIndex)3, middle);
 
-        document.Changes!.Sources.Should().Equal(middle, source);
+        document.Changes!.Sources().Should().Equal(middle, source);
         Texts(document.Pages).Should().Equal("A", "B", "x", "B", "x");
     }
 

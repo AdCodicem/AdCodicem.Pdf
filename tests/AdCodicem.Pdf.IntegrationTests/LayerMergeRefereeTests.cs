@@ -50,6 +50,41 @@ public class LayerMergeRefereeTests(PdfJsRefereeContainer container, RefereeOutp
         tree.Unlisted.Should().Equal(parts.SelectMany(part => part.Unlisted), "a group its part's /Order left out stays out of the tree");
     }
 
+    /// <summary>A letterhead with layers, replaced and then removed (#1353), on a document that hides and orders its own, and holds no signature a save would invalidate.</summary>
+    [Fact]
+    public async Task The_layers_of_a_letterhead_leave_the_tree_pdf_js_shows_with_it()
+    {
+        Assert.SkipWhen(container.Unavailable is not null, container.Unavailable ?? string.Empty);
+        var (replaced, removed) = (output.PathOf("layers-letterhead-replaced.pdf"), output.PathOf("layers-letterhead-removed.pdf"));
+        var stamper = new PdfStamper();
+        var cancellation = TestContext.Current.CancellationToken;
+        var id = (PdfMarkId)"letterhead";
+
+        using (var document = new PdfReader().Open(Corpus.PathOf(Files[2]), cancellationToken: cancellation))
+        using (var first = new PdfReader().Open(Corpus.PathOf(Files[1]), cancellationToken: cancellation))
+        {
+            stamper.Stamp(document, PdfStamp.CreateBuilder().Page(first).KnownAs(id.Value).Build());
+            using var stamped = new MemoryStream();
+            document.Save(stamped, cancellationToken: cancellation);
+            using var again = new PdfReader().Open(stamped.ToArray(), cancellationToken: cancellation);
+            using var second = new PdfReader().Open(Corpus.PathOf(Files[3]), cancellationToken: cancellation);
+            stamper.Stamp(again, PdfStamp.CreateBuilder().Page(second).KnownAs(id.Value).Build());
+            again.Save(replaced, cancellationToken: cancellation);
+        }
+
+        using (var document = new PdfReader().Open(replaced, cancellationToken: cancellation))
+        {
+            stamper.Remove(document, id);
+            document.Save(removed, cancellationToken: cancellation);
+        }
+
+        var answers = await new PdfJsReferee(container).LayersAsync([Files[2], Files[3], replaced, removed]);
+
+        answers[2].Groups.Should().Equal(answers[0].Groups.Concat(answers[1].Groups), "the document's own, and those of the letterhead it has now");
+        answers[3].Groups.Should().Equal(answers[0].Groups);
+        Tree(answers[3]).Should().BeEquivalentTo(Tree(answers[0]));
+    }
+
     /// <summary>A layer tree as pdf.js shows it: the entries <c>/Order</c> lists, each as compact JSON, and the names of the
     /// groups it leaves out, which pdf.js gathers last under a null label.</summary>
     private static (List<string> Listed, List<string?> Unlisted) Tree(PdfJsLayers layers)

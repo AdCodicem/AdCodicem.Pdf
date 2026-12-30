@@ -259,8 +259,9 @@ public interface IPdfStamper
     /// </summary>
     /// <remarks>
     /// A file saved by an incremental update still holds what was removed, in the revisions before: a full rewrite leaves it out. No other
-    /// program's mark is removed, nor one that <see cref="Find"/> does not give. The layers of a page of another document a stamp drew stay
-    /// listed in the document once the stamp is replaced or removed. So do the page labels Bates numbers were mirrored in (<see cref="PdfBatesPageLabels.Mirror"/>):
+    /// program's mark is removed, nor one that <see cref="Find"/> does not give. The layers of a page of another document a stamp drew leave
+    /// the document's with the last mark that brought them, but for one that a page uses otherwise; where a limit keeps the pages from being looked through, all stay.
+    /// The page labels Bates numbers were mirrored in (<see cref="PdfBatesPageLabels.Mirror"/>) stay:
     /// nothing in the file says that they came from the numbers, nor what they took the place of. A PDF/A or PDF/UA claim the mark had taken out does not come back.
     /// </remarks>
     /// <param name="document">The document, opened by the library's own reader.</param>

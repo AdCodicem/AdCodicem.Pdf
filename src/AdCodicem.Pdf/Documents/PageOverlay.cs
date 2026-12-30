@@ -48,6 +48,10 @@ internal static class PageOverlay
     private static readonly PdfImagePageOptions s_trueSize = new() { PageSize = PdfImagePageSize.TrueSize };
 
     /// <summary>Brings page <paramref name="index"/> of <paramref name="source"/> into <paramref name="document"/>.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="source">The document of the page.</param>
+    /// <param name="index">The page's index.</param>
+    /// <param name="carried">Receives what comes with it.</param>
     /// <returns>The form, named by a reference of <paramref name="document"/>'s.</returns>
     /// <exception cref="PdfEncryptedException">Either document is encrypted.</exception>
     /// <exception cref="PdfLimitExceededException">What the page holds passes a guard, and would be brought cut.</exception>
@@ -55,7 +59,7 @@ internal static class PageOverlay
     /// Either document is being read or saved, or was edited meanwhile, from a callback; or the page's document has layers, and the
     /// document's trailer names no catalog to list them; or the page's size is no page's.
     /// </exception>
-    public static PageForm Bring(PdfDocument document, PdfDocument source, int index)
+    public static PageForm Bring(PdfDocument document, PdfDocument source, int index, List<PageEdit.Carried>? carried = null)
     {
         if (document.IsEncrypted || source.IsEncrypted)
         {
@@ -74,9 +78,10 @@ internal static class PageOverlay
             known = null;
         }
 
-        if (known?.Of(source) is { } held && held.TryGetValue(index, out var form))
+        if (known?.Of(source) is { } held && held.TryGetValue(index, out var brought))
         {
-            return form;
+            carried?.Add(brought.Carried);
+            return brought.Form;
         }
 
         // What a page refused half way had copied is in no change set: only one brought whole gives back what they share.
@@ -90,6 +95,7 @@ internal static class PageOverlay
         var started = 0;
         var walked = 0;
         var reading = false;
+        PageForm form;
         (int Version, string Cause) need;
         KeyValuePair<PdfObjectId, PdfObjectId>[] layers;
         (HashSet<PdfObjectId> All, HashSet<PdfObjectId> Structural) sets;
@@ -130,16 +136,17 @@ internal static class PageOverlay
                 "The document changed while a page was brought into it: the edit was made while it was read, from a callback. Nothing was brought.");
         }
 
+        var before = document.Catalog?.GetRaw(OptionalContentMerge.OCProperties);
         sink.Commit();
-        document.ReadFrom(source);
-        document.Require(need.Version, $"in the document of a page drawn on this one, {need.Cause}");
-
-        foreach (var entry in entries)
-        {
-            document.Report(entry);
-        }
-
-        shared.Add(source, index, form, layers, sets);
+        document.Changes?.ListLayers(before, document.Catalog?.GetRaw(OptionalContentMerge.OCProperties));
+        var with = new PageEdit.Carried(
+            [.. entries],
+            (need.Version, $"in the document of a page drawn on this one, {need.Cause}"),
+            [source, .. source.Changes?.Sources() ?? []],
+            Array.ConvertAll(layers, static layer => layer.Value));
+        document.Carry(with);
+        carried?.Add(with);
+        shared.Add(source, index, (form, with), layers, sets);
         document.KeepOverlay(form.Target, shared);
         return form;
     }
@@ -153,6 +160,7 @@ internal static class PageOverlay
     /// <param name="sized">Whether the caller gives the size it is drawn at: one it was assumed to have is not reported.</param>
     /// <param name="opened">Receives what holds the image's file open, from which the saves read its data; nothing where it is refused.</param>
     /// <param name="judge">What judges it by what the document claims, before anything of it is brought; null where it claims nothing.</param>
+    /// <param name="carried">Receives what comes with it.</param>
     /// <returns>The form.</returns>
     /// <exception cref="PdfConformanceException">It breaks a claim, and the policy refuses it.</exception>
     /// <exception cref="PdfImageException">The file is no image the library makes a page of.</exception>
@@ -160,7 +168,7 @@ internal static class PageOverlay
     /// <exception cref="PdfEncryptedException">The document is encrypted.</exception>
     /// <exception cref="PdfLimitExceededException">The image passes a guard of the document's.</exception>
     /// <exception cref="InvalidOperationException">The factory gave no stream, or one that does not read and seek; or <see cref="Bring"/> throws it.</exception>
-    public static PageForm BringImage(PdfDocument document, PdfImageSource source, bool sized, List<PdfDocument> opened, ClaimJudge? judge)
+    public static PageForm BringImage(PdfDocument document, PdfImageSource source, bool sized, List<PdfDocument> opened, ClaimJudge? judge, List<PageEdit.Carried>? carried = null)
     {
         document.ThrowIfBusy(Operation);
 
@@ -169,8 +177,8 @@ internal static class PageOverlay
             judge?.Image(known.Document);
 
             // The same bytes, as a source gives each time: what was said of them is not said again.
-            Report(document, known, sized);
-            return Bring(document, known.Document, 0);
+            Report(document, known, sized, carried);
+            return Bring(document, known.Document, 0, carried);
         }
 
         var image = ImageDocument.Open(source, s_trueSize, document.Options.Limits, default, isDrawn: true);
@@ -179,7 +187,7 @@ internal static class PageOverlay
         try
         {
             judge?.Image(image.Document);
-            form = Bring(document, image.Document, 0);
+            form = Bring(document, image.Document, 0, carried);
         }
         catch
         {
@@ -188,21 +196,26 @@ internal static class PageOverlay
         }
 
         opened.Add(image.Document);
-        var held = new Shared.Image(image.Document, [.. image.Findings]);
+        var held = new Shared.Image(image.Document, Said(image, isAssumed: false), Said(image, isAssumed: true));
         document.Changes!.Overlays!.Add(source, held);
-        Report(document, held, sized);
+        Report(document, held, sized, carried);
         return form;
     }
 
-    /// <summary>Reports what was found in an image and not said yet, but the resolution assumed for one drawn at a size of the caller's.</summary>
-    private static void Report(PdfDocument document, Shared.Image image, bool sized)
-    {
-        var said = image.Unsaid.FindAll(finding => !(sized && finding.Code == PdfOperationCode.ImageResolutionAssumed));
+    /// <summary>Gives what was found in an image, but the resolution assumed for it, or that alone.</summary>
+    private static PageEdit.Carried Said(ImageDocument image, bool isAssumed) => new(
+        [.. image.Findings.Where(finding => finding.Code == PdfOperationCode.ImageResolutionAssumed == isAssumed).Select(static finding => new PdfOperationEntry(finding.Code, finding.Message, Part: Part))],
+        null,
+        [],
+        []);
 
-        foreach (var finding in said)
+    /// <summary>Reports what was found in an image, once for all the stamps that draw it, but the resolution assumed for one drawn at a size of the caller's.</summary>
+    private static void Report(PdfDocument document, Shared.Image image, bool sized, List<PageEdit.Carried>? carried)
+    {
+        foreach (var with in sized ? [image.Found] : new[] { image.Found, image.Assumed })
         {
-            document.Report(new PdfOperationEntry(finding.Code, finding.Message, Part: Part));
-            _ = image.Unsaid.Remove(finding);
+            document.Carry(with);
+            carried?.Add(with);
         }
     }
 
@@ -374,8 +387,8 @@ internal static class PageOverlay
         /// <summary>Gets the objects brought that may be shared, by what they hold.</summary>
         public Dictionary<ObjectKey, PdfObjectId> Index { get; } = new(SeededComparer.Instance);
 
-        /// <summary>Gives the forms <paramref name="source"/>'s pages became, by the page's index; null for none.</summary>
-        public Dictionary<int, PageForm>? Of(PdfDocument source) => Find(source)?.Forms;
+        /// <summary>Gives the forms <paramref name="source"/>'s pages became, with what came with each, by the page's index; null for none.</summary>
+        public Dictionary<int, (PageForm Form, PageEdit.Carried Carried)>? Of(PdfDocument source) => Find(source)?.Forms;
 
         /// <summary>Gives the object each layer of <paramref name="source"/> became; null where no page of it was brought.</summary>
         public KeyValuePair<PdfObjectId, PdfObjectId>[]? LayersOf(PdfDocument source) => Find(source)?.Layers;
@@ -384,11 +397,11 @@ internal static class PageOverlay
         public (HashSet<PdfObjectId> All, HashSet<PdfObjectId> Structural)? SetsOf(PdfDocument source) => Find(source)?.Sets;
 
         /// <summary>Adds a page brought.</summary>
-        public void Add(PdfDocument source, int index, PageForm form, KeyValuePair<PdfObjectId, PdfObjectId>[] layers, (HashSet<PdfObjectId> All, HashSet<PdfObjectId> Structural) sets)
+        public void Add(PdfDocument source, int index, (PageForm Form, PageEdit.Carried Carried) form, KeyValuePair<PdfObjectId, PdfObjectId>[] layers, (HashSet<PdfObjectId> All, HashSet<PdfObjectId> Structural) sets)
         {
             if (Find(source) is not { } held)
             {
-                _sources[source] = held = new Source(source.ChangeState, layers, sets, new Dictionary<int, PageForm>(SeededComparer.Instance));
+                _sources[source] = held = new Source(source.ChangeState, layers, sets, new Dictionary<int, (PageForm Form, PageEdit.Carried Carried)>(SeededComparer.Instance));
             }
 
             held.Forms.Add(index, form);
@@ -398,9 +411,10 @@ internal static class PageOverlay
 
         /// <summary>An image brought.</summary>
         /// <param name="Document">The document written around it, which stays open for the saves.</param>
-        /// <param name="Unsaid">What was found in it that no entry says yet.</param>
-        public sealed record Image(PdfDocument Document, List<ImageFinding> Unsaid);
+        /// <param name="Found">What was found in it.</param>
+        /// <param name="Assumed">What is said of the resolution assumed for it.</param>
+        public sealed record Image(PdfDocument Document, PageEdit.Carried Found, PageEdit.Carried Assumed);
 
-        private sealed record Source(long State, KeyValuePair<PdfObjectId, PdfObjectId>[] Layers, (HashSet<PdfObjectId> All, HashSet<PdfObjectId> Structural) Sets, Dictionary<int, PageForm> Forms);
+        private sealed record Source(long State, KeyValuePair<PdfObjectId, PdfObjectId>[] Layers, (HashSet<PdfObjectId> All, HashSet<PdfObjectId> Structural) Sets, Dictionary<int, (PageForm Form, PageEdit.Carried Carried)> Forms);
     }
 }

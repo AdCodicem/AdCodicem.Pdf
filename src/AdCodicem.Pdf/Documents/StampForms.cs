@@ -60,6 +60,7 @@ internal static class StampForms
         PdfDocument.ChangesMark? before = count > 1 ? document.MarkChanges() : null;
         var opened = new List<PdfDocument>();
         var forms = new List<PageForm>(count);
+        var carried = new List<PageEdit.Carried>(count);
 
         try
         {
@@ -69,10 +70,10 @@ internal static class StampForms
                 {
                     case PdfStampPage page:
                         judge?.Page(PdfDocument.Of(page.Document).Claims.Read());
-                        forms.Add(PageOverlay.Bring(document, PdfDocument.Of(page.Document), page.Index));
+                        forms.Add(PageOverlay.Bring(document, PdfDocument.Of(page.Document), page.Index, carried));
                         break;
                     case PdfStampImage image:
-                        forms.Add(PageOverlay.BringImage(document, image.Source, image.Size is not PdfTrueStampSize, opened, judge));
+                        forms.Add(PageOverlay.BringImage(document, image.Source, image.Size is not PdfTrueStampSize, opened, judge, carried));
                         break;
                     case PdfStampLine or PdfStampRule or PdfStampDrawing:
                         break;
@@ -106,6 +107,6 @@ internal static class StampForms
             document.Own(image);
         }
 
-        return new PageEdit.BroughtForms([.. forms]);
+        return new PageEdit.BroughtForms([.. forms], [.. carried]);
     }
 }

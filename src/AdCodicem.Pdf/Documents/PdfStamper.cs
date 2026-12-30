@@ -138,10 +138,10 @@ public sealed class PdfStamper : IPdfStamper
                     marked.Claims.Settle(judge, draws: PageEdit.Draws(mark));
                 }
 
-                marked.RequireOpacity(mark);
                 return before => new PageEdit.PlacedMark(before, mark, forms, fonts, Options.Conformance, PageNumbers.None, PiecePages.None);
             },
-            Options.ReplacesMarks ? null : mark.Id,
+            mark.Id,
+            Options.ReplacesMarks,
             skipFirst);
     }
 
@@ -150,7 +150,7 @@ public sealed class PdfStamper : IPdfStamper
     {
         var marked = PdfDocument.Of(document);
         ArgumentNullException.ThrowIfNull(numbering);
-        return marked.Pages.Number(numbering, first, _fonts.Value, Options.Conformance, Options.ReplacesMarks ? null : numbering.Id);
+        return marked.Pages.Number(numbering, first, _fonts.Value, Options.Conformance, Options.ReplacesMarks);
     }
 
     /// <inheritdoc/>

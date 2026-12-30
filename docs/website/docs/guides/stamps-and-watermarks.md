@@ -168,7 +168,7 @@ A page whose last mark goes has the content and the resources it had before the 
 was before it, the marks included.
 
 Another program's stamps are not listed, nor removed, nor is what `Draw` drew: put a drawing you may change later in a stamp. The layers of a page a stamp drew
-stay listed in the document after the stamp is replaced or removed. To have an identifier already on a page refused rather than replaced, build the stamper with
+leave the document with the last stamp that brought them, unless a page uses one. To have an identifier already on a page refused rather than replaced, build the stamper with
 `new PdfStamper(options => options.RefuseReplacement())`.
 
 ## Put the stamp under the page

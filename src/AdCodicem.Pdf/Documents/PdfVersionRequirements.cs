@@ -139,7 +139,7 @@ internal static class PdfVersionRequirements
 
         if (document.Changes is { } changes)
         {
-            if (changes.Required is { } required)
+            if (changes.Required() is { } required)
             {
                 Require(ref minimum, ref cause, required.Version, required.Cause);
             }
@@ -148,7 +148,7 @@ internal static class PdfVersionRequirements
             // repair looked through as it attached them (#849).
             var first = changes.Reattachment?.FirstUtf8;
 
-            foreach (var change in changes.Changes())
+            foreach (var change in document.WrittenChanges())
             {
                 if (first is { } page && page.Number < change.Id.Number)
                 {
