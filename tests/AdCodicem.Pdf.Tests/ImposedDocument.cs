@@ -32,6 +32,29 @@ internal static class ImposedDocument
     /// <summary>Gives a document of <paramref name="count"/> pages alike.</summary>
     public static byte[] Of(int count, string catalog = "") => Of([.. Enumerable.Repeat("", count)], catalog);
 
+    /// <summary>
+    /// Gives a document of two pages that has none once they are read: another number is where its entry says the first is, so that the index
+    /// is rebuilt, and a scan does not find the page tree, whose header follows an <c>endobj</c> with nothing between.
+    /// </summary>
+    public static byte[] LostOnceRebuilt()
+    {
+        var file = Of(2);
+        file[file.AsSpan().IndexOf("\n10 0 obj"u8) + 1] = (byte)'6';
+        file[file.AsSpan().IndexOf("\n2 0 obj"u8)] = (byte)'4';
+        return file;
+    }
+
+    /// <summary>
+    /// Gives a document of two pages that has the second alone once the content of the first is read: the index is rebuilt as that of
+    /// <see cref="LostOnceRebuilt"/>, and the scan finds another page tree, which the index does not list.
+    /// </summary>
+    public static byte[] FirstLostOnceRebuilt()
+    {
+        var file = Of(2);
+        file[file.AsSpan().IndexOf("\n11 0 obj"u8) + 1] = (byte)'6';
+        return [.. file, .. Encoding.Latin1.GetBytes($"\n2 0 obj\n<< /Type /Pages /Count 1 /MediaBox [0 0 200 300] /Kids [{PageNumber(1)} 0 R] >>\nendobj\n")];
+    }
+
     /// <summary>Imposes <paramref name="file"/>.</summary>
     public static (byte[] Output, PdfOperationReport Report, IPdfImpositionPlan Plan) Impose(byte[] file, Action<PdfImpositionOptionsBuilder> configure, PdfReaderOptions? reading = null)
     {
