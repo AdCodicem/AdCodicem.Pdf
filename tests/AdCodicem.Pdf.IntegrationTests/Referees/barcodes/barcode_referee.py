@@ -1,4 +1,4 @@
-"""Two barcode decoders as referees: what a scanner reads on each page of a document.
+"""Two barcode decoders as referees, what a scanner reads on each page of a document, and an encoder of payment codes.
 
 Run inside the barcode referee container (BarcodeRefereeContainer.cs); the answer is one JSON document on standard output, read by
 BarcodeReferee.cs. Nothing here is the library's code.
@@ -8,8 +8,11 @@ BarcodeReferee.cs. Nothing here is the library's code.
                        each code zxing-cpp found, its symbology, its AIM identifier, its bytes in hexadecimal, and the level of
                        correction, the version and the mask it says it has, empty for a symbology without; and the bytes
                        of all zbar found, null for no code
+    sepa TRANSFERS     the code segno makes of each SEPA credit transfer of a JSON file, an array of the arguments of its make_epc_qr, in
+                       UTF-8, read by zxing-cpp: its bytes in hexadecimal
 """
 
+import io
 import json
 import os
 import subprocess
@@ -17,6 +20,7 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
+import segno.helpers
 import zxingcpp
 from PIL import Image
 
@@ -69,8 +73,26 @@ def read(pdf, resolutions):
     return answers
 
 
+def sepa(path):
+    answers = []
+    with open(path, encoding="utf-8") as file:
+        transfers = json.load(file)
+    for transfer in transfers:
+        image = io.BytesIO()
+        segno.helpers.make_epc_qr(**transfer, encoding="utf-8").save(image, kind="png", scale=4)
+        with Image.open(image) as code:
+            # Of any symbology, a false linear code would be found among the modules at times.
+            [found] = zxingcpp.read_barcodes(code.convert("L"), formats=zxingcpp.BarcodeFormat.QRCode)
+        answers.append(bytes(found.bytes).hex())
+    return answers
+
+
 if __name__ == "__main__":
     command, *arguments = sys.argv[1:]
-    if command != "read":
+    if command == "read":
+        answer = read(arguments[0], arguments[1:])
+    elif command == "sepa":
+        answer = sepa(arguments[0])
+    else:
         sys.exit(f"unknown command {command}")
-    json.dump(read(arguments[0], arguments[1:]), sys.stdout)
+    json.dump(answer, sys.stdout)

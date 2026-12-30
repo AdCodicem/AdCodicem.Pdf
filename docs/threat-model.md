@@ -1183,6 +1183,10 @@ its style are the application's own.
 `Code128Tests`, `RetailBarcodeTests`, `Pdf417Tests`, `QrCodeTests`, `LinearBarcodeDrawingTests` and `MatrixBarcodeDrawingTests` hold these, the first four over any
 content by a property.
 
+A payment code tells a banking application where money goes. **A field of a SEPA transfer cannot end its line**: `SepaTransferBuilder` refuses a character
+that would, so that a name or a message taken from outside cannot write the account or the amount. What is too long is refused before it is read.
+`SepaTransferTests` holds these.
+
 ## Font programs
 
 `PdfFontProgram` reads one face of a TrueType or OpenType font, alone or in a collection, or a CFF font alone: its directory and its metrics as it is

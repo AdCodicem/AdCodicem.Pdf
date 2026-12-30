@@ -11,6 +11,7 @@ The codes of `AdCodicem.Pdf.Barcodes`. [Draw barcodes](../guides/barcodes.md) sa
 |---|---|---|---|---|
 | QR Code, ISO/IEC 18004 model 2 | `QrCode` | Any text, or bytes: 2,953 bytes at most | 4 modules | Any width; the height follows |
 | PDF417, ISO/IEC 15438 | `Pdf417` | Any text or bytes: 1,850 letters, 2,710 digits or 1,108 bytes at most | 2 modules, above and below too | Any width; the height follows |
+| QR code of a SEPA credit transfer, EPC069-12 version 3.0 | `SepaTransfer.ToQrCode` | A payment, 331 bytes at most: [draw payment codes](../guides/payment-codes.md) | 4 modules | Any width; the height follows |
 | Code 128, ISO/IEC 15417 | `Code128` | ASCII, U+0000 to U+007F: 250 digits, or 125 letters, at most | 10 modules | Any width and height |
 | EAN-13, ISO/IEC 15420 | `Ean13` | 13 digits | 11 modules on the left, 7 on the right | 80 % to 200 %: 29.8 to 74.6 mm wide |
 | EAN-8, ISO/IEC 15420 | `Ean8` | 8 digits | 7 modules | 80 % to 200 %: 21.4 to 53.5 mm wide |

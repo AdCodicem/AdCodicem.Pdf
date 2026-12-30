@@ -109,7 +109,7 @@ internal static class QrCodeEncoder
             // The segments change with the range of versions, and a wider range never takes fewer bits: the first version that holds them is the smallest.
             for (var range = Range(version); range < QrCodeSegments.Ranges; range++)
             {
-                bits = QrCodeSegments.Plan(content, range, plan) + (declared ? Utf8DesignatorBits : 0);
+                bits = QrCodeSegments.Plan(content, range, options.InBytesAlone, plan) + (declared ? Utf8DesignatorBits : 0);
 
                 for (; version <= QrCodeVersion.Maximum && Range(version) == range; version++)
                 {

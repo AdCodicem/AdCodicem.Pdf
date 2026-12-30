@@ -176,6 +176,18 @@ public class QrCodeTests
         QrCodeReader.Read(QrCode.Create(text).Modules).Segments.SelectMany(segment => new[] { segment.Mode, segment.Length }).Should().Equal(segments);
     }
 
+    [Fact]
+    public void A_payment_code_is_in_bytes_alone()
+    {
+        var bytes = new QrCodeOptions { InBytesAlone = true, DeclareEncoding = false, Correction = QrCodeCorrection.Low };
+        var read = QrCodeReader.Read(QrCode.Create("BCD\n002\n1\nSCT\nEUR1234567890.00\né", bytes).Modules);
+
+        read.Segments.Should().Equal((2, 33));
+        read.DeclaresUtf8.Should().BeFalse();
+        QrCodeReader.Read(QrCode.Create(new string('1', 2953), bytes).Modules).Segments.Should().Equal((2, 2953));
+        FluentActions.Invoking(() => QrCode.Create(new string('1', 2954), bytes)).Should().Throw<ArgumentException>();
+    }
+
     [Theory]
     [InlineData("Facture n° 2026-118", true)]
     [InlineData("\ud83d\ude00", true)]
