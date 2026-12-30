@@ -275,6 +275,7 @@ public class PageCoordinateTests
     [InlineData("/Annots [<< /Border 5 0 R >>]", "[1 2 3 [4 5]]", 23)]
     [InlineData("/Annots [<< /BS 5 0 R >>]", "<< /W 1 /D [3 1] >>", 21)]
     [InlineData("/Annots [<< /MK 5 0 R >>]", "<< /R 0 /CA (x) >>", 10)]
+    [InlineData("/Annots [<< /MK 5 0 R >>]", "<< /R 0 /CA (LONG) >>", 12)]
     [InlineData("/Annots [<< /AP 5 0 R >>]", "<< /N << /On 6 0 R /Off 6 0 R >> /D 6 0 R >>", 58)]
     [InlineData("/Resources 5 0 R", "<< /Font 9 /Properties << /P << /Type /Pagination /BBox [1 2 3 4] >> /Q 7 >> >>", 78)]
     [InlineData("/Resources 5 0 R", "<< /Font 9 /Pattern << /P << /PatternType 2 >> /Q << /PatternType 2 >> >> >>", 83)]
@@ -288,24 +289,104 @@ public class PageCoordinateTests
         var past = () => MoveApart(refused);
         past.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxGeometryCopies));
 
-        PdfDocument Two(int limit) => Limited(limit,
-            Catalog(),
-            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 100 100] >>",
-            $"<< /Type /Page /Parent 2 0 R {page} >>",
-            $"<< /Type /Page /Parent 2 0 R {page} >>",
-            shared,
-            Appearance());
+        PdfDocument Two(int limit) => Limited(limit, TwoPages(page, shared.Replace("LONG", new string('x', 600), StringComparison.Ordinal), Appearance()));
+    }
 
-        static void MoveApart(PdfDocument document)
+    [Fact]
+    public void The_data_of_a_stream_counts_each_time_it_is_copied()
+    {
+        const int Data = 10 * 256;
+        const string Shared = "<< /N 6 0 R >>";
+        var least = Enumerable.Range(1, 200).First(limit => Moves(limit, 0));
+
+        Moves(least + 9, Data).Should().BeFalse();
+        Moves(least + 10, Data).Should().BeTrue();
+
+        static bool Moves(int limit, int data)
         {
-            var pages = document.Pages;
-            var list = pages.Listed();
-            new PageCoordinateMover(document, list, new Dictionary<PdfObjectId, PageMove>
+            using var document = Limited(limit, TwoPages(
+                "/Annots [<< /AP 5 0 R >>]", Shared, $"<< /Type /XObject /Subtype /Form /BBox [0 0 9 9] /Length {data} >>\nstream\n{new string(' ', data)}\nendstream"));
+
+            try
             {
-                [new PdfObjectId(3)] = new(0, Turned.Then(PageMatrix.Scaling(2)), pages.InheritedResources(list, 0)),
-                [new PdfObjectId(4)] = new(1, PageMatrix.Turn(2).Then(PageMatrix.Scaling(3)), pages.InheritedResources(list, 1)),
-            }).Move();
+                MoveApart(document);
+                return true;
+            }
+            catch (PdfLimitExceededException)
+            {
+                return false;
+            }
         }
+    }
+
+    [Fact]
+    public void What_is_written_for_the_first_time_is_not_measured()
+    {
+        // Each list holds the one before it twice, as a caller's may: measured, they are a billion.
+        var nested = new PdfArray();
+
+        for (var level = 0; level < 30; level++)
+        {
+            nested = new PdfArray([nested, nested]);
+        }
+
+        using var document = Limited(1, Catalog(), Node, "<< /Type /Page /Parent 2 0 R >>");
+        var started = ThreadCpuTime.Used;
+
+        new SharedMoves(document).Count(nested);
+
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public void An_element_that_leads_back_to_the_list_it_is_in_moves_with_what_is_past_it()
+    {
+        const string Box = "/A << /O /Layout /BBox [1 2 3 4] >>";
+        using var document = Open(
+            Catalog("/StructTreeRoot 4 0 R"),
+            Node,
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /StructTreeRoot /K 5 0 R >>",
+            $"<< /S /Sect {Box} /K [6 0 R << /S /Span /Pg 3 0 R >>] >>",
+            $"<< /S /P {Box} /K 5 0 R >>");
+
+        Move(document, Larger);
+
+        Text(document, 5).Should().NotContain("/BBox [1 2 3 4]");
+        Text(document, 6).Should().NotContain("/BBox [1 2 3 4]");
+    }
+
+    [Fact]
+    public void What_does_not_move_alike_leaves_the_next_uncounted()
+    {
+        using var document = Limited(1, Catalog(), Node, "<< /Type /Page /Parent 2 0 R >>");
+        var moves = new SharedMoves(document);
+        var shared = new PdfObjectId(3);
+        _ = moves.Move(shared, PdfNull.Instance, SharedMoves.Shape.Points, Larger, points => points);
+        moves.Move(shared, PdfNull.Instance, SharedMoves.Shape.Points, Turned, _ => null).Should().BeNull();
+
+        moves.Invoking(next => next.Count(1_000)).Should().NotThrow("it is written for the first time");
+    }
+
+    private static string[] TwoPages(string page, string shared, string appearance) =>
+    [
+        Catalog(),
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 100 100] >>",
+        $"<< /Type /Page /Parent 2 0 R {page} >>",
+        $"<< /Type /Page /Parent 2 0 R {page} >>",
+        shared,
+        appearance,
+    ];
+
+    private static void MoveApart(PdfDocument document)
+    {
+        var pages = document.Pages;
+        var list = pages.Listed();
+        new PageCoordinateMover(document, list, new Dictionary<PdfObjectId, PageMove>
+        {
+            [new PdfObjectId(3)] = new(0, Turned.Then(PageMatrix.Scaling(2)), pages.InheritedResources(list, 0)),
+            [new PdfObjectId(4)] = new(1, PageMatrix.Turn(2).Then(PageMatrix.Scaling(3)), pages.InheritedResources(list, 1)),
+        }).Move();
     }
 
     [Fact]

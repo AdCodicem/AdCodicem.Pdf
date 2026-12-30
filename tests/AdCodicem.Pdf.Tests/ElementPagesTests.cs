@@ -72,6 +72,28 @@ public sealed class ElementPagesTests
     }
 
     [Fact]
+    public void Elements_of_next_to_nothing_weigh_the_memory_they_take()
+    {
+        // Each takes hundreds of bytes for a few written.
+        const int Links = 300_000;
+        var held = 0;
+        var source = new Source((id, source) =>
+        {
+            if (id < Links)
+            {
+                return Element(source.To(id + 1));
+            }
+
+            held = source.Alive();
+            return PdfNull.Instance;
+        });
+
+        Of(source).Should().BeNull();
+
+        held.Should().BeLessThan(Links / 2);
+    }
+
+    [Fact]
     public void A_second_chain_holds_no_more_than_the_first()
     {
         const int Links = 400;
@@ -108,7 +130,7 @@ public sealed class ElementPagesTests
     public void What_is_known_of_an_element_in_place_is_not_what_is_known_of_the_one_beside_it()
     {
         var source = new Source((_, _) => PdfNull.Instance);
-        var (first, second) = (Element(new PdfArray([PdfInteger.Create(0)])), Naming(source.To(9)));
+        var (first, second) = (Element(new PdfArray([PdfInteger.Create(0)])), Element(new PdfArray([Naming(source.To(9))])));
         var pages = new ElementPages(new ChainEnds());
 
         pages.Of(Element(new PdfArray([first, second])))!.Id.Number.Should().Be(9);
@@ -147,6 +169,68 @@ public sealed class ElementPagesTests
 
         Of(source).Should().BeNull();
         source.ReadsOf(1).Should().Be(3);
+    }
+
+    [Fact]
+    public void An_object_that_comes_back_shorter_leads_nowhere_past_its_end()
+    {
+        var reads = 0;
+        var source = new Source((id, source) => id switch
+        {
+            1 when reads++ < 2 => new PdfArray([source.To(10), source.To(3)]),
+            1 => new PdfArray([source.To(10)]),
+            3 => Naming(source.To(9)),
+            _ => id < 200 ? Long(source.To(id + 1)) : PdfNull.Instance,
+        });
+
+        Of(source).Should().BeNull();
+        source.ReadsOf(1).Should().Be(3);
+    }
+
+    [Fact]
+    public void Nothing_is_held_once_a_page_is_found()
+    {
+        const int Links = 60;
+        var source = new Source((id, source) => id == Links ? Naming(source.To(9_000)) : Long(source.To(id + 1)));
+        var pages = new ElementPages(new ChainEnds());
+
+        pages.Of(source.To(1)).Should().NotBeNull();
+
+        source.Alive().Should().BeLessThan(5, "the last read alone may still be at hand");
+        GC.KeepAlive(pages);
+    }
+
+    [Fact]
+    public void A_search_after_one_that_failed_starts_anew()
+    {
+        var source = new Source((id, source) => id switch
+        {
+            1 => new PdfArray([source.To(2), source.To(4)]),
+            2 => throw new InvalidOperationException(),
+            4 => Naming(source.To(9)),
+            _ => PdfNull.Instance,
+        });
+        var pages = new ElementPages(new ChainEnds());
+        pages.Invoking(failing => failing.Of(source.To(1))).Should().Throw<InvalidOperationException>();
+
+        pages.Of(source.To(3)).Should().BeNull("it is not what the search before it had left");
+    }
+
+    [Fact]
+    public void Letting_go_of_a_few_elements_in_place_costs_nothing_of_the_many_before_them()
+    {
+        var pages = new ElementPages(new ChainEnds());
+        pages.Of(new PdfArray(Enumerable.Range(0, 1_000_000).Select(_ => Element(PdfInteger.Create(0))))).Should().BeNull();
+        var one = Element(PdfInteger.Create(0));
+        var started = ThreadCpuTime.Used;
+
+        for (var round = 0; round < 50_000; round++)
+        {
+            pages.Begin();
+            _ = pages.Of(one);
+        }
+
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(2));
     }
 
     private static PdfReference? Of(Source source) => new ElementPages(new ChainEnds()).Of(source.To(1));
@@ -188,13 +272,21 @@ public sealed class ElementPagesTests
 
         public int MostHeld { get; private set; }
 
+        /// <summary>How many of the objects given are still held.</summary>
+        public int Alive()
+        {
+            GC.Collect();
+            return _given.Count(given => given.IsAlive);
+        }
+
         public int ReadsOf(int number) => _reads.GetValueOrDefault(number);
 
         public PdfReference To(int number) => new(new PdfObjectId(number), this);
 
         public PdfObject GetObject(PdfObjectId id)
         {
-            if (++Reads % 50 == 0)
+            // Collected no more often than a test of a few objects needs.
+            if (++Reads % 50 == 0 && Reads < 5_000)
             {
                 GC.Collect();
                 _ = _given.RemoveAll(given => !given.IsAlive);
