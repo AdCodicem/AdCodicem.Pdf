@@ -4,7 +4,8 @@ Run inside the Python referee container (PythonRefereeContainer.cs); every answe
 
     words PATH...      for each document, the words of each page, in MuPDF's order
     layout PATH...     for each document, each page as its reader sees it, in points from its upper-left corner: its size, its words
-                       with their boxes, the boxes of its links and those of its fields
+                       with their boxes, the boxes of its links, those of its fields, and those of the areas its highlights
+                       and other markups of text cover
     flatten IN OUT     has qpdf, through pikepdf, write IN to OUT with --flatten-rotation
     compare LIST       for each line of LIST - two documents, what the second is scaled by, and whether to draw their annotations, 0 or 1,
                        parted by tabs -, each page of the two drawn at the same size, the first at DPI scaled alike: the share of the pixels that differ, and how many the
@@ -49,7 +50,20 @@ def layout(page):
         # MuPDF gives a link where the page shows it, and a word or a field on the page before its rotation.
         "links": [[round(value, 4) for value in link["from"]] for link in page.get_links()],
         "fields": [shown(widget.rect) for widget in page.widgets()],
+        "areas": [shown(area) for area in areas_of(page)],
     }
+
+
+def areas_of(page):
+    """Gives the box of each quadrilateral of the markups of text, on the page before its rotation, as its words are."""
+    kinds = (pymupdf.PDF_ANNOT_HIGHLIGHT, pymupdf.PDF_ANNOT_UNDERLINE, pymupdf.PDF_ANNOT_SQUIGGLY, pymupdf.PDF_ANNOT_STRIKE_OUT)
+
+    for annotation in page.annots(types=kinds):
+        corners = annotation.vertices or []
+
+        for first in range(0, len(corners), 4):
+            across, down = zip(*corners[first : first + 4])
+            yield min(across), min(down), max(across), max(down)
 
 
 def flatten(source, target):

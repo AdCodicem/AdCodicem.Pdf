@@ -317,6 +317,12 @@ public sealed class CorpusStampTests
             {
                 broken.Add(red);
             }
+
+            if (intent == 0)
+            {
+                // The default gray is the device's too.
+                broken.Add(Mark);
+            }
         }
 
         foreach (var stamp in broken)
@@ -383,6 +389,25 @@ public sealed class CorpusStampTests
         var after = stamped.GetSignatures(cancellationToken: Token).First(signature => signature.Kind == PdfSignatureKind.Certification);
         after.ByteRange.Should().Equal(certification.ByteRange);
         stamped.ClassifyChanges(after, cancellationToken: Token).Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, entry.Name);
+    }
+
+    /// <summary>DocuSign's seal locks every field, and the page it is on is shown turned: writing it upright moves the seal's own field.</summary>
+    [Fact]
+    public void A_page_whose_signature_locks_its_fields_is_straightened_only_where_the_caller_insists()
+    {
+        var input = Corpus.Read("vendor/us-federal/docusign-pdfkit-gsa-sf30-contract-modification.pdf");
+        using var document = new PdfReader().Open(input);
+        document.Pages.FlattenRotation();
+        using var output = new MemoryStream();
+
+        var refusal = FluentActions.Invoking(() => document.Save(output, Update)).Should().Throw<PdfSignatureInvalidationException>().Which;
+        refusal.Permission.Should().Be(PdfSignaturePermissionKind.FieldLock);
+        refusal.FieldName.Should().Be(document.GetSignatures(cancellationToken: Token).Should().ContainSingle().Subject.FieldName);
+        output.Length.Should().Be(0);
+
+        var result = document.Save(output, Update with { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
+        output.ToArray().AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue("the revision signed is a byte-identical prefix of the update");
+        result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated).Should().ContainSingle();
     }
 
     [Theory]

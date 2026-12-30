@@ -4,8 +4,8 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
-/// M09's changes of geometry put to PyMuPDF: once pages are fitted to A4, or written as they are shown, every word, link and field is
-/// where the page's own size, as MuPDF shows it, says it goes, within half a point.
+/// M09's changes of geometry put to PyMuPDF: once pages are fitted to A4, or written as they are shown, every word, link, field and
+/// area a highlight covers is where the page's own size, as MuPDF shows it, says it goes, within half a point.
 /// </summary>
 [Collection(PythonRefereeCollection.Name)]
 public class PageGeometryRefereeTests(PythonRefereeContainer referee, RefereeOutput output)
@@ -65,6 +65,7 @@ public class PageGeometryRefereeTests(PythonRefereeContainer referee, RefereeOut
             Compare("word", [.. from.Words.Select(word => word.Box)], [.. to.Words.Select(word => word.Box)]);
             Compare("link", from.Links, to.Links);
             Compare("field", from.Fields, to.Fields);
+            Compare("marked area", from.Areas, to.Areas);
 
             void Compare(string what, double[][] boxes, double[][] moved)
             {
@@ -90,7 +91,7 @@ public class PageGeometryRefereeTests(PythonRefereeContainer referee, RefereeOut
         return faults;
     }
 
-    private sealed record Layout(double[] Size, Word[] Words, double[][] Links, double[][] Fields);
+    private sealed record Layout(double[] Size, Word[] Words, double[][] Links, double[][] Fields, double[][] Areas);
 
     private sealed record Word(string Text, double[] Box);
 }
