@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Unicode;
 using AdCodicem.ValueObjects;
 using AdCodicem.ValueObjects.Annotations;
 
@@ -6,8 +7,8 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>What a mark is known by in a document, so that it can be found, replaced and removed later, from another process too.</summary>
 /// <remarks>
-/// Written <c>(PdfMarkId)"draft"</c>. It is not blank and holds no control character; the white space around it is no part of it,
-/// and its case counts. The named values are the ones each kind of mark has unless it is given another.
+/// Written <c>(PdfMarkId)"draft"</c>. It is not blank and holds no control character and no lone surrogate, which no text of a file writes; the white
+/// space around it is no part of it, and its case counts. The named values are the ones each kind of mark has unless it is given another.
 /// </remarks>
 [ValueObject<string>(ExplicitConversionFromValue = true, Description = "What a mark is known by in a document, such as stamp.")]
 public readonly partial struct PdfMarkId : IValueObjectNormalizer<string>, IValueObjectValidator<string>
@@ -33,7 +34,7 @@ public readonly partial struct PdfMarkId : IValueObjectNormalizer<string>, IValu
     /// <returns>The identifier.</returns>
     public static string NormalizeValue(string value) => value.Trim();
 
-    /// <summary>Accepts an identifier that holds no control character.</summary>
+    /// <summary>Accepts an identifier that holds no control character and no lone surrogate.</summary>
     /// <param name="value">The identifier, once normalized.</param>
     /// <returns>Success, or an invalid-format failure.</returns>
     public static ValidationResult ValidateValue(in string value)
@@ -46,6 +47,9 @@ public readonly partial struct PdfMarkId : IValueObjectNormalizer<string>, IValu
             }
         }
 
-        return ValidationResult.Success;
+        // A file writes the text of one as another character, by which the mark would never be found again.
+        return Utf16.IsValid(value)
+            ? ValidationResult.Success
+            : ValidationResult.InvalidFormat("A mark's identifier holds no lone surrogate, which UTF-16 does not encode.");
     }
 }
