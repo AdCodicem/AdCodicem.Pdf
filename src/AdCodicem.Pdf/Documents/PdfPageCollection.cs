@@ -1202,6 +1202,14 @@ public sealed class PdfPageCollection : IPdfPageCollection
     internal static PdfObject Number(double value) =>
         value == Math.Floor(value) && Math.Abs(value) < 1e15 ? PdfInteger.Create((long)value) : new PdfReal(value);
 
+    /// <summary>Gives the list as the index stands: a walk that has it rebuilt half-way is made again, so that a page counted is a page there is.</summary>
+    private PageList List()
+    {
+        var rebuilt = _document.Reader.IndexRebuilt;
+        var list = Walked();
+        return _document.Reader.IndexRebuilt == rebuilt ? list : Walked();
+    }
+
     /// <summary>
     /// Gives the list of pages, walking the tree again when the document changed since it was walked, when its index was rebuilt
     /// since, which may find the pages it had none for (#1232), or when the walks' guard cut a read of that walk and the walk of
@@ -1213,7 +1221,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// known by the cuts counted when it began. Outside any walk, and within a later one, the count
     /// <see cref="PdfFileReader.WalkCutsAtBegin"/> gives has passed the cut, and is another.
     /// </remarks>
-    private PageList List()
+    private PageList Walked()
     {
         var reader = _document.Reader;
 
