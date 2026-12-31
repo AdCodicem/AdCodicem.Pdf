@@ -5217,6 +5217,16 @@
           "form1[0].#subform[0].S2A_Unit[1]",
           "form1[0].#subform[0].S2A_Unit[2]",
           "form1[0].#subform[0].S2A_StreetNumberName[0]"
+        ],
+        "layers": [
+          {
+            "name": "PrintOnly Layer",
+            "shown": false
+          },
+          {
+            "name": "ViewOnly Layer",
+            "shown": true
+          }
         ]
       }
     },
@@ -5502,6 +5512,15 @@
           "Fee Account no",
           "Claimant's address or service",
           "Details of Claim (continued)"
+        ],
+        "layers": [
+          {
+            "name": "Watermark",
+            "shown": true
+          }
+        ],
+        "findings": [
+          "layer.group-unused"
         ]
       }
     },
@@ -7425,7 +7444,17 @@
         "pageLabels": [
           "∰i"
         ],
-        "revisions": 1
+        "revisions": 1,
+        "layers": [
+          {
+            "name": "∰✴㉐入⑊",
+            "shown": false
+          },
+          {
+            "name": "入⑊∰✴㉐",
+            "shown": false
+          }
+        ]
       }
     },
     {
@@ -10016,7 +10045,13 @@
         "revisionsDisagreement": {
           "revisions": 1,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
-        }
+        },
+        "layers": [
+          {
+            "name": "Watermark",
+            "shown": true
+          }
+        ]
       }
     },
     {
@@ -23117,7 +23152,13 @@
         "revisionsDisagreement": {
           "revisions": 4,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
-        }
+        },
+        "layers": [
+          {
+            "name": "Background",
+            "shown": true
+          }
+        ]
       }
     },
     {
@@ -23278,7 +23319,13 @@
         ],
         "refereeCheckSucceeds": false,
         "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x5cca3: stream must begin with '<<'",
-        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x5cca3: stream must begin with '<<'"
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x5cca3: stream must begin with '<<'",
+        "layers": [
+          {
+            "name": "HeaderFooter",
+            "shown": true
+          }
+        ]
       }
     },
     {
@@ -23389,7 +23436,13 @@
         "revisionsDisagreement": {
           "revisions": 1,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
-        }
+        },
+        "layers": [
+          {
+            "name": "HeaderFooter",
+            "shown": true
+          }
+        ]
       }
     },
     {
@@ -23449,7 +23502,13 @@
         "revisionsDisagreement": {
           "revisions": 5,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
-        }
+        },
+        "layers": [
+          {
+            "name": "HeaderFooter",
+            "shown": true
+          }
+        ]
       }
     },
     {
@@ -23521,7 +23580,13 @@
         "revisionsDisagreement": {
           "revisions": 15,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
-        }
+        },
+        "layers": [
+          {
+            "name": "HeaderFooter",
+            "shown": true
+          }
+        ]
       }
     },
     {

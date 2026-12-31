@@ -7,6 +7,9 @@
 //
 //   optional-content  the default configuration pdf.js applies: name, creator, each group in /OCGs order with its name
 //                     and whether it is visible, and the order the layers panel shows, groups named, labels kept
+//   layers            under each of pdf.js's two intents, display and print: whether each group is visible, in /OCGs order; and
+//                     for each page, whether each content its operators mark as optional is, a form or an image that has an /OC
+//                     among them, in the order they are drawn, annotations aside
 //   pagelabels        doc.getPageLabels() as it returns it: one label per page, or null when the document has none
 //   navigation        where the bookmarks and links lead: the outline depth first — title, depth, and the page its
 //                     destination opens through getDestination and getPageIndex —, each page's links (the page, or the
@@ -19,13 +22,14 @@
 //   places            each page's size as shown, and in points from its upper-left corner as shown, the corners of each link and
 //                     the point each link and each bookmark opens on its page, a coordinate its destination leaves out null
 import { readFile } from "node:fs/promises";
-import { getDocument, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { AnnotationMode, getDocument, OPS, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 // pdf.js prints what it has to say through console.log: standard output carries the answers alone.
 console.log = (...values) => console.error(...values);
 
 const commands = {
   "optional-content": optionalContent,
+  layers: layerStates,
   pagelabels: pageLabels,
   navigation,
   outline: outlineItems,
@@ -59,6 +63,33 @@ async function optionalContent(document) {
     groups,
     order: order === null ? null : named(order, names),
   };
+}
+
+async function layerStates(document) {
+  const configs = [];
+
+  for (const intent of ["display", "print"]) {
+    configs.push(await document.getOptionalContentConfig({ intent }));
+  }
+
+  const pages = [];
+
+  for (let index = 1; index <= document.numPages; index++) {
+    const page = await document.getPage(index);
+    const { fnArray, argsArray } = await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE });
+    const contents = [];
+
+    for (let at = 0; at < fnArray.length; at++) {
+      if (fnArray[at] === OPS.beginMarkedContentProps && argsArray[at][0] === "OC") {
+        contents.push(configs.map((config) => config.isVisible(argsArray[at][1])));
+      }
+    }
+
+    pages.push(contents);
+    page.cleanup();
+  }
+
+  return { groups: configs.map((config) => [...config].map(([, group]) => group.visible)), pages };
 }
 
 function named(order, names) {

@@ -364,6 +364,19 @@ judged.
 | `destination.target-invalid` | Warning | A destination goes to no page of the page tree, or to no view ISO 32000 defines (12.3.2.2, Table 151): an empty array; a first element that is a reference to an object the tree does not list, a page number — which only a destination in another file gives —, or another value; no view, or one other than `/XYZ`, `/Fit`, `/FitH`, `/FitV`, `/FitR`, `/FitB`, `/FitBH` and `/FitBV`; fewer parameters than the view takes, or one that is neither a number nor `null`. Parameters past those the view takes are read as viewers read them, and not judged. A named destination that resolves to such a destination, or to no array or dictionary with a `/D`, is reported through its name. | Each destination the navigation reaches |
 | `destination.name-unresolved` | Warning | A named destination — a name or a string — names nothing the catalog's `/Dests` or its `/Dests` name tree defines: a viewer goes nowhere. A name is looked for among the tree's string keys, and a string among `/Dests`' names, by their bytes, as viewers look. | The named destinations the navigation reaches, and the definitions read once |
 
+### Layers
+
+These rules read the layers [`IPdfDocument.Layers`](api/AdCodicem.Pdf.Layers.IPdfLayerCollection.md) reads, their configurations, and
+what names them: the `/OC` of a drawing, an image or an annotation, and the `/Properties` of the resources, through which a page's
+content names what it waits on. A property list counts as a use though no content names it. A document without `/OCProperties` is judged by
+the first rule alone. None of them is judged where one of the reader's limits cut an object of the document.
+
+| Rule | Severity | Meaning | Reads |
+|---|---|---|---|
+| `layer.group-undeclared` | Warning | Content names a layer the document's `/OCGs` does not list, itself or through a membership (8.11.4.2): it is shown, whatever it was meant to hide. | The `/OC` entries and the property lists |
+| `layer.configuration-unknown-group` | Warning | A configuration's `/ON`, `/OFF`, `/Order`, `/RBGroups`, `/Locked` or `/AS` names something that is no layer of the document (Table 101): it sets nothing. | `/D` and `/Configs` |
+| `layer.group-unused` | Information | A layer no content waits on: showing or hiding it changes nothing. | `/OCGs`, the `/OC` entries and the property lists |
+
 ### Metadata
 
 | Rule | Severity | Meaning | Reads |

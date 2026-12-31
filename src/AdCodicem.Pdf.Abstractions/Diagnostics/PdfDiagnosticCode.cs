@@ -1137,6 +1137,21 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode OutlineItemsIgnored = Known(PdfDiagnosticCodes.OutlineItemsIgnored);
 
     /// <summary>
+    /// What a content waits on gives a visibility expression that is none — an operator other than <c>And</c>, <c>Or</c> and <c>Not</c>, too few operands or, for
+    /// <c>Not</c>, too many, an operand that is neither a layer nor an expression, but null or a dictionary, passed over as a layer the document no longer has —, or one that holds itself: the content follows the layers and the policy given
+    /// beside it, and is shown where there are none (<see cref="Layers.IPdfLayerCollection"/>). Warning, once for each such content's condition.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LayerExpressionIgnored = Known(PdfDiagnosticCodes.LayerExpressionIgnored);
+
+    /// <summary>
+    /// A configuration of the layers shows two layers of one radio set, of which a viewer shows one at a time: both are read as shown
+    /// (<see cref="Layers.PdfLayerConfiguration.RadioGroups"/>). Warning, once for each such configuration, when what it shows is asked for.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LayerRadioGroupConflict = Known(PdfDiagnosticCodes.LayerRadioGroupConflict);
+
+    /// <summary>
     /// A font program lacks a table its use needs, such as <c>head</c>, <c>hmtx</c> or <c>cmap</c>: what can be done without it is
     /// done. Warning, with no position: a font's offsets count from its own start.
     /// </summary>

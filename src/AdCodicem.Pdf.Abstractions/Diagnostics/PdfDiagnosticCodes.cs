@@ -88,6 +88,8 @@ internal static class PdfDiagnosticCodes
     internal const string AttachmentTreeEntriesIgnored = "attachment.tree-entries-ignored";
     internal const string NameTreeEntriesIgnored = "names.tree-entries-ignored";
     internal const string OutlineItemsIgnored = "outline.items-ignored";
+    internal const string LayerExpressionIgnored = "layer.expression-ignored";
+    internal const string LayerRadioGroupConflict = "layer.radio-group-conflict";
     internal const string FontProgramTableMissing = "font-program.table-missing";
     internal const string FontProgramTableTruncated = "font-program.table-truncated";
     internal const string FontProgramChecksumMismatch = "font-program.checksum-mismatch";

@@ -491,6 +491,29 @@ public readonly partial struct PdfValidationRuleId : IValueObjectValidator<strin
     public static readonly PdfValidationRuleId AnnotationWidgetFieldMissing = Known(PdfValidationRuleIds.AnnotationWidgetFieldMissing);
 
     /// <summary>
+    /// A resource of a page's content (<c>/Properties</c>), a form, an image or an annotation (<c>/OC</c>) names a layer, itself or through a membership
+    /// dictionary, that the document's <c>/OCProperties</c> does not declare: viewers show what is in it, whatever it was meant to hide.
+    /// <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfValidationRuleId LayerGroupUndeclared = Known(PdfValidationRuleIds.LayerGroupUndeclared);
+
+    /// <summary>
+    /// A list of a configuration of the layers — <c>/ON</c>, <c>/OFF</c>, <c>/Order</c>, <c>/RBGroups</c>, <c>/Locked</c>, or a usage application's
+    /// <c>/OCGs</c> — names an object that <c>/OCProperties</c> does not declare as a layer: it is passed over.
+    /// <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfValidationRuleId LayerConfigurationUnknownGroup = Known(PdfValidationRuleIds.LayerConfigurationUnknownGroup);
+
+    /// <summary>
+    /// The document declares a layer that nothing names: no resource of a content, no form, no image, no annotation. Showing or hiding it changes nothing.
+    /// <see cref="PdfValidationSeverity.Information"/>.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfValidationRuleId LayerGroupUnused = Known(PdfValidationRuleIds.LayerGroupUnused);
+
+    /// <summary>
     /// A destination an outline item, an action or a link annotation goes to names no page of the page tree, or a view ISO
     /// 32000 does not define, or gives that view parameters it does not take. <see cref="PdfValidationSeverity.Warning"/>.
     /// </summary>

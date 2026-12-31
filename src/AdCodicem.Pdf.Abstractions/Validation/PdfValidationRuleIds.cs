@@ -66,6 +66,9 @@ internal static class PdfValidationRuleIds
     internal const string StreamDataMalformed = "stream.data-malformed";
     internal const string StreamCheckedInPart = "stream.checked-in-part";
     internal const string AnnotationWidgetFieldMissing = "annotation.widget-field-missing";
+    internal const string LayerGroupUndeclared = "layer.group-undeclared";
+    internal const string LayerConfigurationUnknownGroup = "layer.configuration-unknown-group";
+    internal const string LayerGroupUnused = "layer.group-unused";
     internal const string DestinationTargetInvalid = "destination.target-invalid";
     internal const string DestinationNameUnresolved = "destination.name-unresolved";
     internal const string MetadataIdMissing = "metadata.id-missing";

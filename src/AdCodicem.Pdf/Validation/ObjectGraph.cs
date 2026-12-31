@@ -3,6 +3,7 @@ using System.Text;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.IO.XRef;
+using AdCodicem.Pdf.Layers;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Validation;
@@ -148,6 +149,19 @@ internal sealed class ObjectGraph
         MissingEndObj = new(room);
     }
 
+    /// <summary>
+    /// Gets what an <c>/OC</c> entry or an entry of a <c>/Properties</c> written in place names, itself or through a membership dictionary written there, each once, with
+    /// the object that names it first, 0 for the trailer: layers and membership dictionaries, among property lists that are neither, for the walk of the layers
+    /// (<see cref="LayerWalk"/>).
+    /// </summary>
+    public Dictionary<PdfObjectId, int> ContentNames { get; } = [];
+
+    /// <summary>Gets the <c>/Properties</c> written as objects of their own, each once, with the object that names it first.</summary>
+    public Dictionary<PdfObjectId, int> PropertyLists { get; } = [];
+
+    /// <summary>Gets a value indicating whether one of the reader's limits cut an object the walk met, or left it out of the index.</summary>
+    public bool CutByGuard { get; private set; }
+
     /// <summary>Gets the objects, one finding each, that refer to objects the file lacks.</summary>
     public ProbeFindings MissingReferences { get; }
 
@@ -213,6 +227,7 @@ internal sealed class ObjectGraph
             var number = pending.Id.Number;
             var claimedUnder = pending.Id.Generation;
             var value = _reader.GetObject(pending.Id);
+            CutByGuard |= _reader.IsLeftByGuard(number);
             _claimed.Remove(number);
 
             if (_waiting.Remove(number, out var waiting))
@@ -308,6 +323,11 @@ internal sealed class ObjectGraph
                 if (IsSectionKey(key, scope.Role))
                 {
                     continue;
+                }
+
+                if (key == LayerKeys.OC || key == LayerKeys.Properties)
+                {
+                    NoteLayer(key, entry, owner);
                 }
 
                 next = entry;
@@ -1057,6 +1077,65 @@ internal sealed class ObjectGraph
     /// the index rather than an object: the trailer's own <c>/Prev</c> or <c>/XRefStm</c>, not one written deeper in it.
     /// </summary>
     private static bool IsSectionKey(PdfName key, Role role) => (role & Role.Trailer) != 0 && IsSectionKey(key);
+
+    /// <summary>Notes what names a layer, or may: which are layers is told once the walk is done, by <see cref="LayerWalk"/>.</summary>
+    private void NoteLayer(PdfName key, PdfObject entry, int owner)
+    {
+        if (entry is PdfReference lists && key == LayerKeys.Properties)
+        {
+            _ = PropertyLists.TryAdd(lists.Id, owner);
+        }
+        else if (key == LayerKeys.OC)
+        {
+            NoteContent(entry, owner);
+        }
+        else if (entry is PdfDictionary written)
+        {
+            foreach (var (_, named) in written)
+            {
+                NoteContent(named, owner);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Notes the object <paramref name="content"/> names, or, for a membership dictionary written in place, those it names in turn: the walk of the layers never
+    /// meets a value that is no object's.
+    /// </summary>
+    private void NoteContent(PdfObject? content, int owner)
+    {
+        if (content is PdfReference one)
+        {
+            _ = ContentNames.TryAdd(one.Id, owner);
+            return;
+        }
+
+        if (content is not PdfDictionary membership || membership.GetName(PdfName.Type) != LayerKeys.OCMD)
+        {
+            return;
+        }
+
+        var pending = new Stack<PdfObject?>();
+        pending.Push(membership.GetRaw(LayerKeys.VE));
+        pending.Push(membership.GetRaw(LayerKeys.OCGs));
+
+        while (pending.TryPop(out var value))
+        {
+            switch (value)
+            {
+                case PdfReference named:
+                    _ = ContentNames.TryAdd(named.Id, owner);
+                    break;
+                case PdfArray list:
+                    foreach (var item in list)
+                    {
+                        pending.Push(item);
+                    }
+
+                    break;
+            }
+        }
+    }
 
     private static bool HasNullCharacter(PdfName name) => name.Value.Contains('\0', StringComparison.Ordinal);
 

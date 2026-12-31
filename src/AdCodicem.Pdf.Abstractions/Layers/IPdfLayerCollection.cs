@@ -1,0 +1,72 @@
+using System.Diagnostics.CodeAnalysis;
+using AdCodicem.Pdf.Diagnostics;
+
+namespace AdCodicem.Pdf.Layers;
+
+/// <summary>
+/// The layers of a document (optional content, ISO 32000-1, 8.11), in the order the document declares them, and what they show.
+/// </summary>
+/// <remarks>
+/// <para>
+/// They are read when first asked for, and again once the document has changed. A document without layers has none, and shows everything.
+/// </para>
+/// <para>
+/// <b>Faults of the file.</b> What names an object the document does not declare as a layer waits on nothing, and is shown. A visibility expression that is not
+/// one, or that holds itself, is passed over for the simpler rule beside it, and reported
+/// (<see cref="PdfDiagnosticCode.LayerExpressionIgnored"/>) when the condition that has it is read. No member gives a content's condition yet.
+/// </para>
+/// <para>
+/// <b>When they cannot be read.</b> Counting them, going through them and every member throw <see cref="InvalidOperationException"/> while a
+/// <c>SaveAsync</c> of the document has not completed, and <see cref="PdfLimitExceededException"/> where reading an object reaches one of the reader's limits and
+/// <see cref="Documents.PdfReaderOptions.ThrowOnLimit"/> is set.
+/// </para>
+/// </remarks>
+public interface IPdfLayerCollection : IReadOnlyCollection<PdfLayer>
+{
+    /// <summary>
+    /// Gets the configuration viewers open the document with (<c>/D</c>). A document that has none is read as one that shows every layer.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">A <c>SaveAsync</c> of the document has not completed.</exception>
+    /// <exception cref="PdfLimitExceededException">Reading an object reached a limit, and the document was opened to throw then.</exception>
+    [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "Default is what ISO 32000 calls this configuration; a Visual Basic caller escapes it as [Default].")]
+    PdfLayerConfiguration Default { get; }
+
+    /// <summary>Gets the other configurations of the document (<c>/Configs</c>), in its order; empty in most.</summary>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">A <c>SaveAsync</c> of the document has not completed.</exception>
+    /// <exception cref="PdfLimitExceededException">Reading an object reached a limit, and the document was opened to throw then.</exception>
+    IReadOnlyList<PdfLayerConfiguration> Configurations { get; }
+
+    /// <summary>Tells which layers, and which contents that wait on them, are shown where the document is opened for <paramref name="event"/>.</summary>
+    /// <remarks>
+    /// <para>
+    /// The configuration says first which layers are shown. Then, where it says that the usage of some layers applies to what the document is opened for
+    /// (<c>/AS</c>), each is shown or hidden as its <see cref="PdfLayer.Usage"/> says, shown only where all that applies agrees. A layer whose intents the
+    /// configuration does not have is shown, whatever else is said.
+    /// </para>
+    /// <para>
+    /// For the printer as for the export, the answer starts from the configuration, not from what a screen shows at that moment: ISO 32000 has an interactive viewer
+    /// print what its user sees, less what the print usages hide, so a layer hidden for the screen alone may be shown here and missing there.
+    /// </para>
+    /// <para>
+    /// How <see cref="PdfLayerContext"/> matches a language and a name is said there.
+    /// </para>
+    /// <para>
+    /// A usage no configuration applies changes nothing, as ISO 32000 has it: some viewers follow what it says of the screen and the printer all the same.
+    /// </para>
+    /// </remarks>
+    /// <param name="event">What the document is opened for.</param>
+    /// <param name="configuration">
+    /// One of the document's configurations; <see cref="Default"/> where it is left out. One asked for before the document changed answers as it was then.
+    /// </param>
+    /// <param name="context">Who reads the document and how; nothing is known of it where it is left out.</param>
+    /// <returns>What is shown, as the document is now.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="event"/> is not one of <see cref="PdfLayerEvent"/>'s.</exception>
+    /// <exception cref="ArgumentException"><paramref name="configuration"/> is another document's.</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">A <c>SaveAsync</c> of the document has not completed.</exception>
+    /// <exception cref="PdfLimitExceededException">Reading an object reached a limit, and the document was opened to throw then.</exception>
+    [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "event is the name ISO 32000 gives it, and that of its type; a Visual Basic caller passes it by position.")]
+    PdfLayerVisibility VisibilityFor(PdfLayerEvent @event, PdfLayerConfiguration? configuration = null, PdfLayerContext? context = null);
+}

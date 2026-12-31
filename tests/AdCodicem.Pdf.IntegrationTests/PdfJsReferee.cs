@@ -32,6 +32,23 @@ public sealed class PdfJsReferee(PdfJsRefereeContainer container)
         return layers;
     }
 
+    /// <summary>Reads what pdf.js shows of each document's layers, and of the contents of its pages that wait on them, on a screen and on paper.</summary>
+    public async Task<IReadOnlyList<PdfJsLayerStates>> LayerStatesAsync(params string[] paths)
+    {
+        var states = new List<PdfJsLayerStates>(paths.Length);
+
+        foreach (var answer in await AnswerAsync("layers", paths).ConfigureAwait(false))
+        {
+            var groups = answer.GetProperty("groups").Deserialize<bool[][]>()!;
+            var pages = answer.GetProperty("pages").Deserialize<bool[][][]>()!;
+            states.Add(new PdfJsLayerStates(
+                [.. groups[0].Zip(groups[1])],
+                [.. pages.Select(static page => (IReadOnlyList<(bool, bool)>)[.. page.Select(static content => (content[0], content[1]))])]));
+        }
+
+        return states;
+    }
+
     /// <summary>Reads each document's page labels as <c>getPageLabels()</c> returns them: one per page, or null.</summary>
     public async Task<IReadOnlyList<IReadOnlyList<string>?>> PageLabelsAsync(params string[] paths)
     {

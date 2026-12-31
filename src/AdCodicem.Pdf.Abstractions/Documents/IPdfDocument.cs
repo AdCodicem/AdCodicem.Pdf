@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Layers;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -168,6 +169,10 @@ public interface IPdfDocument : IDisposable
     /// </summary>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     IPdfAttachmentCollection Attachments { get; }
+
+    /// <summary>Gets the document's layers, and what they show on a screen and on paper.</summary>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    IPdfLayerCollection Layers { get; }
 
     /// <summary>
     /// Gets a value indicating whether the document is a revision's read-only view (<see cref="IPdfRevision.Open"/>):
