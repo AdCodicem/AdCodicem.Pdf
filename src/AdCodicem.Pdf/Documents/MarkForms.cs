@@ -50,14 +50,33 @@ internal sealed class MarkForms(PdfWriter writer, IPdfReferenceMap map, bool gro
         };
     }
 
-    /// <summary>Begins the artifact a mark is, which <paramref name="artifact"/> says more of, in a state of its own, which hides as much as <paramref name="opacity"/> says.</summary>
-    public void Begin(PdfContentWriter content, PdfDictionary artifact, PdfOpacity opacity)
+    /// <summary>
+    /// Begins a mark, or a part of one, in a state of its own, which hides as much as <paramref name="opacity"/> says: on a page, the artifact
+    /// <paramref name="artifact"/> says more of. <see cref="End"/> ends it.
+    /// </summary>
+    public void Begin(PdfContentWriter content, MarkRole role, PdfDictionary artifact, PdfOpacity opacity)
     {
-        _ = content.BeginMarkedContent(MarkArtifact.Tag, artifact).Save();
+        if (role == MarkRole.Artifact)
+        {
+            _ = content.BeginMarkedContent(MarkArtifact.Tag, artifact);
+        }
+
+        _ = content.Save();
 
         if (opacity != PdfOpacity.Opaque)
         {
             _ = content.UseSharedGraphicsState(StateOf(opacity));
+        }
+    }
+
+    /// <summary>Ends what <see cref="Begin"/> began for <paramref name="role"/>.</summary>
+    public static void End(PdfContentWriter content, MarkRole role)
+    {
+        _ = content.Restore();
+
+        if (role == MarkRole.Artifact)
+        {
+            _ = content.EndMarkedContent();
         }
     }
 

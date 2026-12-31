@@ -21,15 +21,15 @@ internal sealed class HeaderFooterLayout : IMarkLayout
     }
 
     /// <inheritdoc/>
-    public double Draw(PdfPage page, MarkFields fields, ClaimJudge judge, PdfContentWriter content)
+    public double Draw(PdfPage page, IMarkFields fields, MarkRole role, ClaimJudge judge, PdfContentWriter content)
     {
-        Draw(_header, isHeader: true, page, fields, content);
-        Draw(_footer, isHeader: false, page, fields, content);
+        Draw(_header, isHeader: true, page, fields, role, content);
+        Draw(_footer, isHeader: false, page, fields, role, content);
         _ = content.Finish();
         return 1;
     }
 
-    private void Draw(Slot[] slots, bool isHeader, PdfPage page, MarkFields fields, PdfContentWriter content)
+    private void Draw(Slot[] slots, bool isHeader, PdfPage page, IMarkFields fields, MarkRole role, PdfContentWriter content)
     {
         var said = new List<(PdfTextAlignment At, string Text, double Width)>(slots.Length);
 
@@ -63,7 +63,7 @@ internal sealed class HeaderFooterLayout : IMarkLayout
         var middle = edge + (_height * scale / 2);
         var y = isHeader ? area.Height - middle : middle;
 
-        _forms.Begin(content, MarkArtifact.Of(isHeader, _forms.Version), _mark.Opacity);
+        _forms.Begin(content, role, MarkArtifact.Of(isHeader, _forms.Version), _mark.Opacity);
         var canvas = new MarkCanvas(_fonts, content, inherits: false, ClaimJudge.None);
 
         foreach (var (at, text, width) in said)
@@ -83,7 +83,7 @@ internal sealed class HeaderFooterLayout : IMarkLayout
             _ = content.Restore();
         }
 
-        _ = content.Restore().EndMarkedContent();
+        MarkForms.End(content, role);
     }
 
     /// <summary>

@@ -6,20 +6,53 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>
-/// An appearance with text, which the save draws as it comes to its object: its fonts are embedded once for the file, with the glyphs that all it
-/// draws use.
+/// An appearance the save draws as it comes to its object: its fonts are embedded once for the file, with the glyphs that all it draws use, and
+/// what marks show alike is written once.
 /// </summary>
-/// <param name="Appearance">The appearance.</param>
-/// <param name="Fonts">The fonts it is drawn with.</param>
-internal sealed record PendingAppearance(AnnotationAppearance.Saved Appearance, PdfFontRegistry Fonts)
+internal closed record PendingAppearance
 {
-    /// <summary>Draws the appearance.</summary>
-    /// <param name="fonts">The save's fonts, of <see cref="Fonts"/>.</param>
-    /// <param name="judge">What judges what is drawn by what the document claims.</param>
-    public PdfStream Draw(MarkFonts fonts, ClaimJudge judge)
+    private PendingAppearance()
     {
-        var form = new PdfFormWriter(Appearance.Box) { Judge = judge };
-        MarkCanvas.Run(Appearance.Draw, fonts, form.Content, inherits: false, judge);
-        return form.Finish();
+    }
+
+    /// <summary>One drawn on a canvas, which has text.</summary>
+    /// <param name="Appearance">The appearance.</param>
+    /// <param name="Fonts">The fonts it is drawn with.</param>
+    internal sealed record Drawing(AnnotationAppearance.Saved Appearance, PdfFontRegistry Fonts) : PendingAppearance
+    {
+        /// <summary>Draws the appearance.</summary>
+        /// <param name="fonts">The save's fonts, of <see cref="Fonts"/>.</param>
+        /// <param name="judge">What judges what is drawn by what the document claims.</param>
+        public PdfStream Draw(MarkFonts fonts, ClaimJudge judge)
+        {
+            var form = new PdfFormWriter(Appearance.Box) { Judge = judge };
+
+            if (Appearance.Opacity != PdfOpacity.Opaque)
+            {
+                _ = form.AsTransparencyGroup();
+            }
+
+            MarkCanvas.Run(Appearance.Draw, fonts, form.Content, inherits: false, judge);
+            return form.Finish();
+        }
+    }
+
+    /// <summary>A mark, drawn as the stamper draws it on a page, where it goes on the page as that was when the annotation was put.</summary>
+    /// <param name="Box">What of the page the form shows, in the page's coordinates, which are the form's.</param>
+    /// <param name="Placed">The mark, with what its call brought.</param>
+    /// <param name="Page">The page, as it was.</param>
+    /// <param name="Fields">The mark's fields, filled already; null where the save fills them.</param>
+    internal sealed record OfMark(PdfRectangle Box, PageEdit.PlacedMark Placed, PdfPage Page, IMarkFields? Fields) : PendingAppearance
+    {
+        /// <summary>Draws the mark.</summary>
+        /// <param name="layout">The mark's layout, which the save shares between all that draw it.</param>
+        /// <param name="fields">What fills the mark's fields.</param>
+        /// <param name="judge">What judges what its drawings draw by what the document claims.</param>
+        public PdfStream Draw(IMarkLayout layout, IMarkFields fields, ClaimJudge judge)
+        {
+            var form = new PdfFormWriter(Box);
+            _ = layout.Draw(Page, fields, MarkRole.Appearance, judge, form.Content.Nest(ClaimJudge.None));
+            return form.Finish();
+        }
     }
 }

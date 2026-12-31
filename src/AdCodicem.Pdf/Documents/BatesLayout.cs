@@ -17,7 +17,7 @@ internal sealed class BatesLayout(PdfBatesNumbering numbering, PageNumbers numbe
     private readonly PdfDictionary _artifact = MarkArtifact.Of(numbering, forms.Version);
 
     /// <inheritdoc/>
-    public double Draw(PdfPage page, MarkFields fields, ClaimJudge judge, PdfContentWriter content)
+    public double Draw(PdfPage page, IMarkFields fields, MarkRole role, ClaimJudge judge, PdfContentWriter content)
     {
         // A page marked is an object of its own.
         var text = _numbers.TextOf(page.Id!.Value.Number);
@@ -29,7 +29,7 @@ internal sealed class BatesLayout(PdfBatesNumbering numbering, PageNumbers numbe
 
         // Taken as one object where there is more than the number: drawn apart, what overlaps would show through.
         var whole = drawing is not null && _numbering.Opacity != PdfOpacity.Opaque ? Whole() : null;
-        _forms.Begin(content, _artifact, _numbering.Opacity);
+        _forms.Begin(content, role, _artifact, _numbering.Opacity);
         place.ApplyTo(content);
 
         if (whole is not null)
@@ -41,7 +41,7 @@ internal sealed class BatesLayout(PdfBatesNumbering numbering, PageNumbers numbe
             DrawOn(content, inherits: false);
         }
 
-        _ = content.Restore().EndMarkedContent();
+        MarkForms.End(content, role);
         _ = content.Finish();
         return drawing is null ? 1 : scale;
 

@@ -18,6 +18,7 @@ namespace AdCodicem.Pdf.Annotations
         public PdfAnnotator(AdCodicem.Pdf.Fonts.IPdfFontRegistry? fonts = null, AdCodicem.Pdf.Annotations.PdfAnnotatorOptions? options = null) { }
         public AdCodicem.Pdf.Annotations.PdfAnnotatorOptions Options { get; }
         public AdCodicem.Pdf.Annotations.PdfAnnotation Add(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Annotations.PdfAnnotationSpec annotation) { }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Annotations.PdfStampAnnotation> Stamp(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfStamp stamp, AdCodicem.Pdf.Annotations.PdfStampAnnotationOptions? options = null) { }
     }
 }
 namespace AdCodicem.Pdf.DependencyInjection

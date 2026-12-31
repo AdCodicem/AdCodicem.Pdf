@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 
@@ -53,6 +54,28 @@ public class PopplerStampRefereeTests(RefereeContainer referee, RefereeOutput ou
         }
 
         StampedOutput.ShouldSayTheirWordsAndTheStamp(file, before!, after!, unverified);
+    }
+
+    [Theory]
+    [InlineData("documents/contract/chromium-contract-fr.pdf")]
+    [InlineData("vendor/opf-format-corpus/pdfmaker7-powerpoint-va-cancer-database-course.pdf")]
+    public async Task A_stamp_and_a_text_put_as_annotations_are_said_with_the_page(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var path = output.PathOf($"annotated-poppler-{file.Replace('/', '_')}");
+
+        using (var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken))
+        {
+            var annotator = new PdfAnnotator();
+            _ = annotator.Stamp(document, PdfStamp.CreateBuilder().Line("MARKED").OnPages(0).Build());
+            _ = annotator.Add(document, default, PdfFreeText.In(new PdfRectangle(100, 100, 300, 300), "WRITTEN"));
+            document.Save(path, cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        var (before, after) = (await WordsAsync(file), await WordsAsync(path));
+        after![0].Should().BeEquivalentTo([.. before![0], "MARKED", "WRITTEN"]);
+        after.Skip(1).Should().BeEquivalentTo(before.Skip(1));
+        (await CheckAsync(path)).Rank.Should().BeLessThanOrEqualTo((await CheckAsync(file)).Rank);
     }
 
     [Theory]

@@ -108,7 +108,7 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
     }
 
     /// <summary>Judges what an annotation says of itself: all but what its appearance draws, which is judged as it is drawn.</summary>
-    public void Judge(PdfAnnotationSpec annotation)
+    public void Judge(AnnotationSaying annotation)
     {
         if (!_isClaiming)
         {
@@ -125,19 +125,22 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
             BreakPdfA("the annotation is in a layer, and PDF/A-1 has none", "6.1.13", "", "", "put it in no layer");
         }
 
-        if (annotation is PdfMarkupAnnotationSpec markup)
+        if (annotation.Markup is { } markup)
         {
             if (markup.Opacity != PdfOpacity.Opaque)
             {
                 Transparency("the annotation's opacity");
             }
 
-            Color(markup.Color, "the annotation");
-
-            // Its /C is of the device's RGB there, whatever the number of its components.
-            if (_claims.PdfAPart == 1 && _intent != 3)
+            if (markup.Color is { } color)
             {
-                BreakPdfA($"the annotation has a color, which PDF/A-1 has only where the colors are RGB, and the document {Intent()}", "6.5.3", "", "", "put it on a document whose output intent is of RGB");
+                Color(color, "the annotation");
+
+                // Its /C is of the device's RGB there, whatever the number of its components.
+                if (_claims.PdfAPart == 1 && _intent != 3)
+                {
+                    BreakPdfA($"the annotation has a color, which PDF/A-1 has only where the colors are RGB, and the document {Intent()}", "6.5.3", "", "", "put it on a document whose output intent is of RGB");
+                }
             }
         }
 
@@ -146,20 +149,7 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
 
     private void Judge(IReadOnlyList<PdfStampElement> elements, PdfTextStyle style, PdfStampFrame around)
     {
-        switch (around)
-        {
-            case PdfNoFrame:
-                break;
-            case PdfLineFrame frame:
-                Color(frame.Color, "the stamp's frame");
-
-                if (frame.Fill is { } fill)
-                {
-                    Color(fill, "the inside of the stamp's frame");
-                }
-
-                break;
-        }
+        Frame(around, "the stamp");
 
         foreach (var element in elements)
         {
@@ -174,6 +164,25 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
                 case PdfStampPage or PdfStampImage or PdfStampDrawing or PdfStampPerPageDrawing:
                     break;
             }
+        }
+    }
+
+    /// <summary>Judges the frame around <paramref name="what"/>.</summary>
+    public void Frame(PdfStampFrame around, string what)
+    {
+        switch (around)
+        {
+            case PdfNoFrame:
+                break;
+            case PdfLineFrame frame:
+                Color(frame.Color, $"{what}'s frame");
+
+                if (frame.Fill is { } fill)
+                {
+                    Color(fill, $"the inside of {what}'s frame");
+                }
+
+                break;
         }
     }
 

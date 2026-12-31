@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Fonts;
@@ -27,6 +28,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 internal sealed class PageEditWriter : IDisposable
 {
+    private static readonly PdfName Matrix = PdfName.Get("Matrix");
     private static readonly PdfName FlateDecode = PdfName.Get("FlateDecode");
 
     private readonly PdfDocument _document;
@@ -64,6 +66,7 @@ internal sealed class PageEditWriter : IDisposable
     /// </summary>
     private readonly ClaimJudge _refusing = ClaimJudge.None;
     private readonly ClaimJudge _removing = ClaimJudge.None;
+    private readonly ClaimJudge _annotatingAnyway = ClaimJudge.None;
 
     /// <summary>What judges the appearances of annotations, whose claims were settled as each was put.</summary>
     private readonly ClaimJudge _annotating = ClaimJudge.None;
@@ -92,7 +95,7 @@ internal sealed class PageEditWriter : IDisposable
         _contents = new PageContentScan(document.Reader, diagnostics);
         _resources = new PageResources(writer, document.Reader, map, grouped);
         _forms = new MarkForms(writer, map, grouped, version);
-        _fields = new MarkFields(document, _entries, _resources);
+        _fields = new MarkFields(document, _entries, _resources.WeighText);
         _revealed = new RevealedAnnotations(_entries);
         _scaled = new ScaledMarks(_entries);
 
@@ -107,6 +110,7 @@ internal sealed class PageEditWriter : IDisposable
 
             Late = Draws(PdfConformancePolicy.RemoveBrokenClaims) ? document.Claims.Late() : null;
             _removing = new ClaimJudge(found, PdfConformancePolicy.RemoveBrokenClaims, isHeld: Late is null);
+            _annotatingAnyway = new ClaimJudge(found, PdfConformancePolicy.RemoveBrokenClaims, isHeld: Late is null, ClaimSubject.Annotation);
         }
 
         _marks = new PageMarkReader(document.Reader, _resources.Weigh);
@@ -123,7 +127,7 @@ internal sealed class PageEditWriter : IDisposable
     public PdfObjectId? Late { get; }
 
     /// <summary>Gets whether what the pages drew has the metadata written without a claim.</summary>
-    public bool ChangesLate => _removing.HasBroken;
+    public bool ChangesLate => _removing.HasBroken || _annotatingAnyway.HasBroken;
 
     /// <summary>Whether object <paramref name="number"/> is written once the pages are (<see cref="Late"/>).</summary>
     public bool IsLate(int number) => Late is { } late && late.Number == number;
@@ -179,14 +183,35 @@ internal sealed class PageEditWriter : IDisposable
         if (IsLate(number) && ChangesLate)
         {
             // The save asked for it to be parsed as it began, and wrote the pages since. The metadata it plans is the library's own.
-            var kept = _document.Claims.Without((PdfStream)value, _removing) ?? throw new InvalidOperationException("The metadata no longer reads as it did when the save began.");
-            _entries.AddRange(_removing.Entries(left: false));
+            var kept = (PdfStream)value;
+
+            foreach (var judge in (ReadOnlySpan<ClaimJudge>)[_removing, _annotatingAnyway])
+            {
+                if (judge.HasBroken)
+                {
+                    kept = _document.Claims.Without(kept, judge) ?? throw new InvalidOperationException("The metadata no longer reads as it did when the save began.");
+                    _entries.AddRange(judge.Entries(left: false));
+                }
+            }
+
             return kept;
         }
 
         if (_document.Changes!.TryGetAppearance(number, out var appearance))
         {
-            return appearance.Draw(FontsOf(appearance.Fonts), _annotating);
+            var form = appearance switch
+            {
+                PendingAppearance.Drawing drawn => drawn.Draw(FontsOf(drawn.Fonts), _annotating),
+                PendingAppearance.OfMark { Placed: var placed } mark => mark.Draw(_forms.LayoutOf(placed, FontsOf(placed.Fonts), AnnotationJudgeOf(placed.Conformance)), mark.Fields ?? _fields, AnnotationJudgeOf(placed.Conformance)),
+            };
+
+            // What stood for it may have been turned with its page since.
+            if (value.AsDictionary()?.GetRaw(Matrix) is { } matrix)
+            {
+                form.Dictionary.Set(Matrix, matrix);
+            }
+
+            return form;
         }
 
         if (!_indexes.TryGetValue(number, out var index) || value is not PdfDictionary dictionary)
@@ -487,7 +512,7 @@ internal sealed class PageEditWriter : IDisposable
                     _scaled.Look(
                         placed,
                         drawing.Page.Index,
-                        _forms.LayoutOf(placed, FontsOf(placed.Fonts), JudgeOf(placed.Conformance)).Draw(drawing.Page, _fields, JudgeOf(placed.Conformance), new PdfContentWriter(_buffer, scope)))),
+                        _forms.LayoutOf(placed, FontsOf(placed.Fonts), JudgeOf(placed.Conformance)).Draw(drawing.Page, _fields, MarkRole.Artifact, JudgeOf(placed.Conformance), new PdfContentWriter(_buffer, scope)))),
                 NewDrawing { Placed: var placed } => Draw(drawing, scope => MarkCanvas.Draw(placed, drawing.Page, FontsOf(placed.Fonts), _buffer, scope, JudgeOf(placed.Conformance))),
             };
             var (isSeparator, layers) = mark switch
@@ -537,9 +562,16 @@ internal sealed class PageEditWriter : IDisposable
     /// <summary>Gives what judges what is drawn under <paramref name="policy"/>.</summary>
     private ClaimJudge JudgeOf(PdfConformancePolicy policy) => policy == PdfConformancePolicy.RemoveBrokenClaims ? _removing : _refusing;
 
-    /// <summary>Gives whether a caller draws on a page under <paramref name="policy"/>.</summary>
+    private ClaimJudge AnnotationJudgeOf(PdfConformancePolicy policy) => policy == PdfConformancePolicy.RemoveBrokenClaims ? _annotatingAnyway : _annotating;
+
+    /// <summary>Gives whether a caller draws on a page, or in an annotation, under <paramref name="policy"/>.</summary>
     private bool Draws(PdfConformancePolicy policy)
     {
+        if (_document.Changes!.MarksOfAnnotations.Any(placed => placed.Conformance == policy && PageEdit.Draws(placed.Mark)))
+        {
+            return true;
+        }
+
         PageEdit? last = null;
 
         foreach (var number in _indexes.Keys)

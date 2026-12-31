@@ -32,17 +32,81 @@ internal static class AnnotationWriter
         }
 
         document.SettleIndex();
-        var held = document.Pages[index];
+        var (held, pageId, page) = PageAt(document, index);
+        var says = AnnotationSaying.Of(annotation);
+        var judge = document.Claims.JudgeOf(policy, ClaimSubject.Annotation);
+        judge.Judge(says);
+        return Put(document, held, pageId, page, says, AnnotationDraft.Of(annotation, document, held, fonts, judge), judge, fonts);
+    }
 
-        if (held.Id is not { } pageId || document.GetObject(pageId) is not PdfDictionary page)
+    /// <summary>
+    /// Puts a stamp on the pages it names, an annotation on each: what refuses it comes before the first edit, or has them all undone.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="stamp">The stamp, over the pages.</param>
+    /// <param name="options">What the annotations say beside.</param>
+    /// <param name="policy">What is done with a stamp that breaks a claim.</param>
+    /// <param name="fonts">The fonts its texts are drawn with.</param>
+    /// <returns>The annotations, as the document now reads them.</returns>
+    public static PdfStampAnnotation[] Stamp(PdfDocument document, PdfStamp stamp, PdfStampAnnotationOptions options, PdfConformancePolicy policy, Lazy<PdfFontRegistry> fonts)
+    {
+        StampForms.Check(document, stamp);
+        var pages = document.Pages.Named(stamp.Pages);
+
+        if (pages.Length == 0)
         {
-            throw new InvalidOperationException(string.Create(
-                CultureInfo.InvariantCulture, $"Page {index} is no page object of its own, and is given no annotation: repair the document's page tree first."));
+            return [];
         }
 
+        var says = AnnotationSaying.Of(options, stamp.Opacity);
         var judge = document.Claims.JudgeOf(policy, ClaimSubject.Annotation);
-        judge.Judge(annotation);
-        var draft = AnnotationDraft.Of(annotation, judge);
+        judge.Judge(says);
+        judge.Judge(stamp);
+
+        // One stamp that brings nothing, on one page of a document that claims nothing, is one edit, which undoes itself: a caller may put thousands.
+        PdfDocument.ChangesMark? mark = pages.Length > 1 || judge.HasBroken || stamp.Elements.Any(static element => element is PdfStampPage or PdfStampImage)
+            ? document.MarkChanges()
+            : null;
+
+        try
+        {
+            var drafts = new StampDrafts(document, stamp, options, StampForms.Bring(document, stamp, judge), fonts.Value, policy);
+            document.Claims.Settle(judge, draws: judge.Removes && PageEdit.Draws(stamp));
+
+            // All drafted before the first is put: an edit has the pages and their labels read again.
+            var drafted = Array.ConvertAll(pages, index =>
+            {
+                var (held, pageId, page) = PageAt(document, index);
+                drafts.Weigh(pageId, page);
+                return (Held: held, Id: pageId, Draft: drafts.On(held));
+            });
+            var added = Array.ConvertAll(drafted, put =>
+                (PdfStampAnnotation)Put(document, put.Held, put.Id, (PdfDictionary)document.GetObject(put.Id), says, put.Draft, judge: ClaimJudge.None, fonts));
+            drafts.Report();
+            return added;
+        }
+        catch when (mark is not null)
+        {
+            document.RestoreChanges(mark.Value);
+            throw;
+        }
+    }
+
+    /// <summary>Gives the page an annotation is put on, whose object the document has.</summary>
+    private static (PdfPage Held, PdfObjectId Id, PdfDictionary Page) PageAt(PdfDocument document, PdfPageIndex index)
+    {
+        var held = document.Pages[index];
+
+        return held.Id is { } pageId && document.GetObject(pageId) is PdfDictionary page
+            ? (held, pageId, page)
+            : throw new InvalidOperationException(string.Create(
+                CultureInfo.InvariantCulture, $"Page {index} is no page object of its own, and is given no annotation: repair the document's page tree first."));
+    }
+
+    private static PdfAnnotation Put(
+        PdfDocument document, PdfPage held, PdfObjectId pageId, PdfDictionary page, AnnotationSaying annotation, AnnotationDraft draft, ClaimJudge judge, Lazy<PdfFontRegistry> fonts)
+    {
+        var index = held.Index;
         var written = Entries(annotation, draft);
         var name = document.Annotations.NameOf(index, pageId, page, annotation.Name, written);
         written.Set(AnnotationKeys.NM, PdfString.FromText(name.Value));
@@ -79,13 +143,19 @@ internal static class AnnotationWriter
 
             document.Require(draft.Need.Version, draft.Need.Cause);
 
-            if (annotation is PdfMarkupAnnotationSpec { Date: not null })
+            if (annotation is { Markup: not null, Date: not null })
             {
                 document.Require(15, "an annotation's date of creation");
             }
 
             document.Changes!.Note(PageChanges.Annotations);
             document.Annotations.Named(pageId, name);
+
+            foreach (var entry in draft.Reports)
+            {
+                document.Report(entry);
+            }
+
             return document.Annotations.Read(index, pageId, added, annotations.Count - 1, new AnnotationValues())!;
         }
         catch when (mark is not null)
@@ -99,8 +169,22 @@ internal static class AnnotationWriter
     {
         AnnotationAppearance.None => null,
         AnnotationAppearance.Drawn(var form) => document.AddObject(form),
-        AnnotationAppearance.Saved saved => Reserved(document, new PendingAppearance(saved, fonts.Value)),
+        AnnotationAppearance.Saved saved => Faded(document, Reserved(document, new PendingAppearance.Drawing(saved, fonts.Value)), saved.Box, saved.Opacity),
+        AnnotationAppearance.OfMark mark => Reserved(document, new PendingAppearance.OfMark(mark.Box, mark.Placed, mark.Page, mark.Fields)),
     };
+
+    /// <summary>Gives a form that draws <paramref name="group"/> at an opacity, which a viewer does not take from <c>/CA</c> where it is given an appearance.</summary>
+    private static PdfReference Faded(PdfDocument document, PdfReference group, PdfRectangle box, PdfOpacity opacity)
+    {
+        if (opacity == PdfOpacity.Opaque)
+        {
+            return group;
+        }
+
+        var form = new PdfFormWriter(box);
+        _ = form.Content.UseGraphicsState(new PdfGraphicsState { FillOpacity = opacity }).DrawForm(new PdfFormReference(group));
+        return document.AddObject(form.Finish());
+    }
 
     /// <summary>Gives an object the save draws <paramref name="appearance"/> in place of.</summary>
     private static PdfReference Reserved(PdfDocument document, PendingAppearance appearance)
@@ -111,7 +195,7 @@ internal static class AnnotationWriter
     }
 
     /// <summary>Gives the entries of <paramref name="annotation"/>, but for those that name another object, and its name.</summary>
-    private static PdfDictionary Entries(PdfAnnotationSpec annotation, AnnotationDraft draft)
+    private static PdfDictionary Entries(AnnotationSaying annotation, AnnotationDraft draft)
     {
         var entries = new PdfDictionary(16);
         entries.Set(PdfName.Type, AnnotationKeys.Annot);
@@ -126,13 +210,17 @@ internal static class AnnotationWriter
             entries.Set(AnnotationKeys.M, Date(date));
         }
 
-        if (annotation is PdfMarkupAnnotationSpec markup)
+        if (annotation.Markup is { } markup)
         {
-            entries.Set(AnnotationKeys.C, ComponentsOf(markup.Color));
+            if (markup.Color is { } color)
+            {
+                entries.Set(AnnotationKeys.C, ComponentsOf(color));
+            }
+
             Text(AnnotationKeys.T, markup.Author);
             Text(AnnotationKeys.Subj, markup.Subject);
 
-            if (markup.Date is { } created)
+            if (annotation.Date is { } created)
             {
                 entries.Set(AnnotationKeys.CreationDate, Date(created));
             }
@@ -159,7 +247,7 @@ internal static class AnnotationWriter
         }
     }
 
-    private static PdfAnnotationFlags FlagsOf(PdfAnnotationSpec annotation) =>
+    private static PdfAnnotationFlags FlagsOf(AnnotationSaying annotation) =>
         (annotation.IsLocked ? PdfAnnotationFlags.Locked : PdfAnnotationFlags.None) | annotation.Visibility switch
         {
             PdfAnnotationVisibility.OnlyWhenPrinted => PdfAnnotationFlags.Print | PdfAnnotationFlags.NoView,

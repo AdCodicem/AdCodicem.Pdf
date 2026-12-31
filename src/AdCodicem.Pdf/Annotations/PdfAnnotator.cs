@@ -65,4 +65,15 @@ public sealed class PdfAnnotator : IPdfAnnotator
         ArgumentNullException.ThrowIfNull(annotation);
         return AnnotationWriter.Add(annotated, page, annotation, Options.Conformance, _fonts);
     }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<PdfStampAnnotation> Stamp(IPdfDocument document, PdfStamp stamp, PdfStampAnnotationOptions? options = null)
+    {
+        var annotated = PdfDocument.Of(document);
+        ArgumentNullException.ThrowIfNull(stamp);
+
+        return stamp.Depth == PdfMarkDepth.Over
+            ? Array.AsReadOnly(AnnotationWriter.Stamp(annotated, stamp, options ?? PdfStampAnnotationOptions.Default, Options.Conformance, _fonts))
+            : throw new ArgumentException("The stamp is asked under the page, and an annotation is always over it: ask it over, or have a stamper put it.", nameof(stamp));
+    }
 }

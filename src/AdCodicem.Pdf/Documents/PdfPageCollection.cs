@@ -424,6 +424,11 @@ public sealed class PdfPageCollection : IPdfPageCollection
         double Side(double length) => Math.Round(length / page.UserUnit, 8);
     }
 
+    /// <summary>Gives the pages <paramref name="pages"/> names, in the document's order, each once.</summary>
+    /// <exception cref="Diagnostics.PdfEncryptedException">The document is encrypted.</exception>
+    /// <exception cref="InvalidOperationException">One is no page object of its own.</exception>
+    internal PdfPageIndex[] Named(PdfPageSelection pages) => Array.ConvertAll(Markable(pages, skipFirst: false), static page => (PdfPageIndex)page.Index);
+
     /// <summary>
     /// Gives the pages <paramref name="pages"/> names, but the document's first with <paramref name="skipFirst"/>, in the order
     /// of the pages, a page the tree lists twice, or the selection names twice, once.

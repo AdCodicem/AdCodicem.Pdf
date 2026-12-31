@@ -1,0 +1,61 @@
+using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Documents;
+
+namespace AdCodicem.Pdf.Annotations;
+
+/// <summary>What an annotation we write says, whatever it draws: what a caller's annotation does, or the options of a stamp put as one.</summary>
+internal sealed record AnnotationSaying
+{
+    /// <inheritdoc cref="PdfAnnotationSpec.Name"/>
+    public PdfAnnotationName? Name { get; init; }
+
+    /// <inheritdoc cref="PdfAnnotationSpec.Contents"/>
+    public string? Contents { get; init; }
+
+    /// <inheritdoc cref="PdfAnnotationSpec.Date"/>
+    public DateTimeOffset? Date { get; init; }
+
+    /// <inheritdoc cref="PdfAnnotationSpec.IsLocked"/>
+    public bool IsLocked { get; init; }
+
+    /// <inheritdoc cref="PdfAnnotationSpec.Layer"/>
+    public string? Layer { get; init; }
+
+    /// <inheritdoc cref="PdfAnnotationSpec.Visibility"/>
+    public PdfAnnotationVisibility Visibility { get; init; }
+
+    /// <summary>Gets what it says as one someone makes; null for a link.</summary>
+    public OfMarkup? Markup { get; init; }
+
+    /// <summary>Gives what <paramref name="annotation"/> says.</summary>
+    public static AnnotationSaying Of(PdfAnnotationSpec annotation) => new()
+    {
+        Name = annotation.Name,
+        Contents = annotation.Contents,
+        Date = annotation.Date,
+        IsLocked = annotation.IsLocked,
+        Layer = annotation.Layer,
+        Visibility = annotation.Visibility,
+        Markup = annotation is PdfMarkupAnnotationSpec markup ? new OfMarkup(ColorOf(markup), markup.Author, markup.Subject, markup.Opacity) : null,
+    };
+
+    /// <summary>Gives what a stamp that hides as much as <paramref name="opacity"/> says is told by <paramref name="options"/> to say: it has colors of its own, and none as an annotation.</summary>
+    public static AnnotationSaying Of(PdfStampAnnotationOptions options, PdfOpacity opacity) => new()
+    {
+        Name = options.Name,
+        Contents = options.Contents,
+        Date = options.Date,
+        IsLocked = options.IsLocked,
+        Markup = new OfMarkup(null, options.Author, options.Subject, opacity),
+    };
+
+    /// <summary>Gives the color <c>/C</c> says: for a free text, viewers take it for that of the inside of its box.</summary>
+    private static PdfColor? ColorOf(PdfMarkupAnnotationSpec markup) => markup is PdfFreeText text ? (text.Frame as PdfLineFrame)?.Fill : markup.Color;
+
+    /// <summary>What an annotation someone makes says.</summary>
+    /// <param name="Color">Its color; null for none.</param>
+    /// <param name="Author">Who made it.</param>
+    /// <param name="Subject">What it is about.</param>
+    /// <param name="Opacity">How much it hides.</param>
+    internal sealed record OfMarkup(PdfColor? Color, string? Author, string? Subject, PdfOpacity Opacity);
+}
