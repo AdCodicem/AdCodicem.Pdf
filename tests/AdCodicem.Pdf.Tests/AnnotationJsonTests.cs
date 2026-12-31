@@ -116,6 +116,7 @@ public sealed class AnnotationJsonTests
     [InlineData("/Subtype /Square /IC [0.5]", """{"lineWidth":1,"fill":[0.5]}""")]
     [InlineData("/Subtype /Circle /IC [0 0 0 1] /BS << /W 2.5 >>", """{"lineWidth":2.5,"fill":[0,0,0,1]}""")]
     [InlineData("/Subtype /Line /L [1 2 3 4] /LE [/None /Butt] /LL 6 /Cap true", """{"lineWidth":1,"points":[[1,2],[3,4]],"endings":["None","Butt"],"captioned":true,"leaders":6}""")]
+    [InlineData("/Subtype /Line /L [1 2 3] /LE [/None /Butt]", """{"lineWidth":1,"captioned":false,"leaders":0}""")]
     [InlineData("/Subtype /Polygon /Vertices [1 2 3 4 5 6]", """{"lineWidth":1,"points":[[1,2],[3,4],[5,6]]}""")]
     [InlineData("/Subtype /PolyLine /Vertices [1 2 3 4]", """{"lineWidth":1,"points":[[1,2],[3,4]],"endings":["None","None"]}""")]
     [InlineData("/Subtype /Ink /InkList [[1 2] [3 4 5 6]]", """{"lineWidth":1,"strokes":[[[1,2]],[[3,4],[5,6]]]}""")]

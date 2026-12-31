@@ -24,7 +24,7 @@ public sealed class FreeTextTests
         var added = (PdfFreeTextAnnotation)Annotator.Add(document, default, PdfFreeText.In(Area, "À vérifier", text => text.By("Me Martin")));
         added.Contents.Should().Be("À vérifier");
         added.IsTypewritten.Should().BeFalse();
-        added.Callout.Should().BeEmpty();
+        added.Callout.Should().BeNull();
         added.Color.Should().BeNull("its /C is the color inside its frame, and it has none");
 
         var (written, result) = OverlaidDocument.Save(document, mode);
@@ -368,7 +368,7 @@ public sealed class FreeTextTests
         using var document = Open("");
         var added = (PdfFreeTextAnnotation)Annotator.Add(document, default, PdfFreeText.In(Area, "here", text => text.PointingAt(new PdfPoint(x, y), callout => callout.Colored(new PdfRgbColor(0, 0, 1)))));
 
-        added.CalloutEnding.Should().Be(PdfLineEnding.OpenArrow);
+        added.Callout!.Ending.Should().Be(PdfLineEnding.OpenArrow);
         var entries = Dictionary(document, added);
         ImposedDocument.Numbers(entries.Entry("CL")).Should().Equal(line.Split(' ').Select(double.Parse));
         entries.GetName(PdfName.Get("IT"))!.Value.Should().Be("FreeTextCallout");

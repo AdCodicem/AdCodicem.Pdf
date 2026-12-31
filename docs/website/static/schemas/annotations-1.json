@@ -176,11 +176,11 @@
           "minimum": 0
         },
         "points": {
-          "description": "The ends of a line, or the corners of a polygon or a polyline.",
+          "description": "The ends of a line, absent where the file does not give both, or the corners of a polygon or a polyline.",
           "$ref": "#/$defs/points"
         },
         "endings": {
-          "description": "How a line or a polyline starts and ends.",
+          "description": "How a line or a polyline starts and ends; absent for a line without its points.",
           "type": "array",
           "minItems": 2,
           "maxItems": 2,
