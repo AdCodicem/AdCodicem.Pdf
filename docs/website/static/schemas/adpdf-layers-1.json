@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-layers-1.json",
+  "title": "adpdf layers --json, version 1",
+  "description": "What 'adpdf layers FILE --json' writes: for list, the layers of the document and what is seen of each; for remove, how many of the name are gone, and the save. A program ignores a member it does not know.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "action",
+    "diagnostics"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-layers-1.json"
+    },
+    "action": {
+      "enum": [
+        "list",
+        "remove"
+      ]
+    },
+    "layers": {
+      "description": "list: every layer, in the order the document lists them.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "object",
+          "shown",
+          "printed",
+          "exported",
+          "locked"
+        ],
+        "properties": {
+          "name": {
+            "description": "Its name, which several may share, and which may be empty.",
+            "type": "string"
+          },
+          "object": {
+            "description": "The optional content group it is.",
+            "$ref": "#/$defs/objectId"
+          },
+          "shown": {
+            "description": "Whether a viewer that opens the document shows it.",
+            "type": "boolean"
+          },
+          "printed": {
+            "description": "Whether it is printed.",
+            "type": "boolean"
+          },
+          "exported": {
+            "description": "Whether it goes along where the document is exported to another format.",
+            "type": "boolean"
+          },
+          "locked": {
+            "description": "Whether a viewer keeps its user from showing or hiding it.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "name": {
+      "description": "remove: the name given.",
+      "type": "string"
+    },
+    "removed": {
+      "description": "remove: how many layers of that name are gone, with all they held.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "hidden": {
+      "description": "remove: how many stayed, hidden, a page that draws in them being unreadable. The exit code is then 5.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "count": {
+      "description": "remove: how many layers the document had, and has in the file written.",
+      "type": "object",
+      "required": [
+        "before",
+        "after"
+      ],
+      "properties": {
+        "before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "after": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "mode": {
+      "description": "PdfSaveResult.Mode.",
+      "enum": [
+        "fullRewrite",
+        "incremental"
+      ]
+    },
+    "version": {
+      "description": "PdfSaveResult.Version: the version the file written declares.",
+      "type": "string",
+      "pattern": "^[12]\\.[0-9]$"
+    },
+    "bytesWritten": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "report": {
+      "description": "PdfSaveResult.Report's entries, in their order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "description": "A code of PdfOperationCode: a family, such as assembly or signature, a period and a kebab-case name.",
+            "type": "string",
+            "pattern": "^[a-z]+(-[a-z]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "pageIndex": {
+            "description": "The page the entry concerns, counted from 0 in the document before the edit.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "object": {
+            "$ref": "#/$defs/objectId"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "description": "list: the reader's diagnostics; remove: the save's.",
+      "$ref": "#/$defs/diagnostics"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "list"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "layers"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "remove"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "name",
+          "removed",
+          "hidden",
+          "count",
+          "mode",
+          "version",
+          "bytesWritten",
+          "report"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "objectId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "generation"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "information",
+              "repair",
+              "warning",
+              "conformanceLoss"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "description": "The byte offset in the file the diagnostic concerns.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

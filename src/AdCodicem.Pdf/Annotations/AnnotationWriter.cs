@@ -210,9 +210,10 @@ internal static class AnnotationWriter
         written.Set(AnnotationKeys.P, document.ReferenceTo(pageId));
 
         var before = document.ChangeState;
+        var group = annotation.Layer is { } named ? document.Annotations.LayerKnownAs(named) : null;
 
         // The change set is copied to undo several edits only where there are several that change what the document has.
-        PdfDocument.ChangesMark? mark = judge.HasBroken || annotation.Layer is not null || answered is { Id: null } ? document.MarkChanges() : null;
+        PdfDocument.ChangesMark? mark = judge.HasBroken || (annotation.Layer is not null && group is null) || answered is { Id: null } ? document.MarkChanges() : null;
 
         try
         {
@@ -220,7 +221,8 @@ internal static class AnnotationWriter
 
             if (annotation.Layer is { } layer)
             {
-                written.Set(AnnotationKeys.OC, MarkLayers.Named(document, layer));
+                group ??= MarkLayers.Named(document, layer);
+                written.Set(AnnotationKeys.OC, group);
                 document.Require(15, "an annotation in a layer");
             }
 
@@ -264,7 +266,7 @@ internal static class AnnotationWriter
             }
 
             document.Changes!.Note(PageChanges.Annotations);
-            document.Annotations.Named(pageId, name, before);
+            document.Annotations.Named(pageId, name, annotation.Layer is { } known ? (known, group!) : null, before);
             _ = document.Annotations.Made.Add(added.Id);
 
             foreach (var entry in draft.Reports)

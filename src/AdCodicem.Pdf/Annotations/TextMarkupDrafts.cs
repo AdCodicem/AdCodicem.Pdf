@@ -145,8 +145,9 @@ internal static class TextMarkupDrafts
         {
             foreach (var corner in (ReadOnlySpan<PdfPoint>)[quad.UpperLeft, quad.UpperRight, quad.LowerLeft, quad.LowerRight])
             {
-                points.Add(PdfPageCollection.Number(corner.X));
-                points.Add(PdfPageCollection.Number(corner.Y));
+                // To the ten-thousandth, as what is drawn: a tiny number would be written with all its zeros.
+                points.Add(PdfPageCollection.Number(Math.Round(corner.X, 4)));
+                points.Add(PdfPageCollection.Number(Math.Round(corner.Y, 4)));
             }
         }
 

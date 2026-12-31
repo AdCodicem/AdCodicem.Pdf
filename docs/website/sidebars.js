@@ -78,6 +78,8 @@ const sidebars = {
             'guides/command-line/unpack-a-portfolio',
             'guides/command-line/edit-bookmarks',
             'guides/command-line/attach-files',
+            'guides/command-line/carry-notes',
+            'guides/command-line/remove-a-layer',
             'guides/command-line/pipe-a-document',
           ],
         },

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Cli;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -108,6 +109,15 @@ public class ToolStampTests
     [InlineData("Option '--position' goes with a stamp, not with --header: --text, --image, --pdf or --barcode.", "--header", "left=a", "--position", "center")]
     [InlineData("Option '--angle' goes with a stamp, not with --footer: --text, --image, --pdf or --barcode.", "--footer", "left=a", "--angle", "1")]
     [InlineData("Option '--angle' goes with a stamp, not with --piece: --text, --image, --pdf or --barcode.", "--piece", "1", "--firm", "a", "--angle", "1")]
+    [InlineData("Option '--by' goes with --as-annotation: a stamp drawn in the page has no author.", "--text", "a", "--by", "b")]
+    [InlineData("Option '--as-annotation' goes with one stamp, not with --plan: --text, --image, --pdf or --barcode.", "--plan", "p.json", "--as-annotation")]
+    [InlineData("Option '--as-annotation' goes with one stamp, not with --header: --text, --image, --pdf or --barcode.", "--header", "left=a", "--as-annotation")]
+    [InlineData("Option '--as-annotation' goes with one stamp, not with --footer: --text, --image, --pdf or --barcode.", "--footer", "left=a", "--as-annotation")]
+    [InlineData("Option '--as-annotation' goes with one stamp, not with --piece: --text, --image, --pdf or --barcode.", "--piece", "1", "--firm", "a", "--as-annotation")]
+    [InlineData("Option '--under' does not go with --as-annotation: an annotation is always over the page.", "--text", "a", "--as-annotation", "--under")]
+    [InlineData("Option '--id' does not go with --as-annotation: an annotation is no mark this tool finds by its ID.", "--text", "a", "--as-annotation", "--id", "b")]
+    [InlineData("Option '--refuse-replacement' does not go with --as-annotation: an annotation takes the place of none.", "--text", "a", "--as-annotation", "--refuse-replacement")]
+    [InlineData("Option '--as-annotation' does not go with --remove, which puts no mark.", "--remove", "a", "--as-annotation")]
     [InlineData("Options '--piece' and '--firm' go together: give both.", "--piece", "1")]
     [InlineData("Options '--piece' and '--firm' go together: give both.", "--firm", "a")]
     [InlineData("Option '--firm' goes with --piece, not with --plan.", "--firm", "a", "--plan", "p.json")]
@@ -567,6 +577,69 @@ public class ToolStampTests
         File.Exists(output).Should().BeFalse();
 
         string Named(string text) => text.Replace("LOST", lost, StringComparison.Ordinal).Replace("FILE", file, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Me Martin")]
+    [InlineData(null)]
+    public void A_stamp_as_an_annotation_is_what_the_annotator_puts(string? author)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        string[] options = ["stamp", input, "-o", output, "--overwrite", "--text", "RECEIVED {page}", "--position", "top-right", "--angle", "10", "--opacity", "0.5", "--pages", "1,3", "--as-annotation", .. author is null ? Array.Empty<string>() : ["--by", author]];
+
+        var text = ToolRun.Of(options);
+        var run = ToolRun.Of([.. options, "--json"]);
+
+        text.Output.Should().StartWith($"Put a stamp as an annotation{(author is null ? string.Empty : $" by {author}")} on 2 of 3 pages into {output}: full rewrite, ");
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var json = JsonDocument.Parse(run.Output);
+        CorpusToolTests.Evaluate(CorpusToolTests.StampSchema.Value, json, "annotated");
+        var annotated = json.RootElement.GetProperty("annotated");
+        annotated.GetProperty("pages").GetInt32().Should().Be(2);
+        (annotated.TryGetProperty("by", out var by) ? by.GetString() : null).Should().Be(author);
+        Written(input, _ => document => new PdfAnnotator().Stamp(
+                document,
+                PdfStamp.CreateBuilder().Line("RECEIVED {page}").AtTopRight().Turned(10).Faded(0.5).OnPages((PdfPageIndex)0, (PdfPageIndex)2).Build(),
+                new PdfStampAnnotationOptions { Author = author }))
+            .Should().Equal(File.ReadAllBytes(output));
+    }
+
+    [Fact]
+    public void A_stamp_as_an_annotation_that_cannot_be_put_says_why()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var direct = ToolRun.WriteFile(directory, new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [<< /Type /Page /MediaBox [0 0 612 792] >>] /Count 1 >>")
+            .BuildClassic(1), "direct.pdf");
+        var broken = ToolRun.WriteFile(directory, "no image"u8.ToArray(), "broken.png");
+
+        var page = ToolRun.Of("stamp", direct, "-o", output, "--text", "a", "--as-annotation");
+        var image = ToolRun.Of("stamp", input, "-o", output, "--image", broken, "--as-annotation");
+
+        (page.ExitCode, image.ExitCode).Should().Be((ToolExitCode.Unreadable, ToolExitCode.Unreadable));
+        page.Error.Should().StartWith($"adpdf: {direct}: ").And.Contain("Page 1");
+        image.Error.Should().StartWith($"adpdf: {broken}: ");
+        File.Exists(output).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("9", "Invalid pages '9': ")]
+    [InlineData("2-z,7", "Invalid pages '2-z,7': ")]
+    [InlineData("label:iv", "Invalid pages 'label:iv': ")]
+    public void A_stamp_on_pages_the_document_lacks_is_refused_alike_drawn_or_as_an_annotation(string pages, string because)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var drawn = ToolRun.Of("stamp", input, "-o", output, "--text", "a", "--pages", pages);
+        var annotated = ToolRun.Of("stamp", input, "-o", output, "--text", "a", "--pages", pages, "--as-annotation");
+
+        annotated.ExitCode.Should().Be(ToolExitCode.Usage);
+        annotated.Error.Should().StartWith($"adpdf: {because}").And.Be(drawn.Error);
+        File.Exists(output).Should().BeFalse();
     }
 
     /// <summary>A document of three pages of 200 points a side.</summary>

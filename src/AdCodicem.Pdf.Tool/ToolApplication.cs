@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.ExceptionServices;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
@@ -19,9 +20,10 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
     {
         var opener = new DocumentOpener();
         static PdfStamper Stamper(PdfStampOptions options) => new(options: options);
+        static PdfAnnotator Annotator(PdfAnnotatorOptions options) => new(options: options);
         static PdfAssembler Assembler(PdfAssemblyOptions options) => new(options);
         static PdfFontRegistry Fonts() => new(options => options.AddLiberationFonts());
-        return new ToolApplication([new InfoCommand(opener), new ValidateCommand(opener), new RepairCommand(opener), new PagesCommand(opener), new NormalizeCommand(opener), new ImposeCommand(opener, options => new PdfImposer(options)), new StampCommand(opener, Stamper), new BatesCommand(opener, Stamper), new BarcodeCommand(new PdfGenerator()), new QrBillCommand(opener, Fonts, (fonts, options) => new PdfGenerator(options, fonts), (fonts, options) => new PdfStamper(fonts, options)), new MergeCommand(opener, Assembler), new CollateCommand(opener, Assembler), new SplitCommand(opener, options => new PdfSplitter(options)), new ImagesCommand(Assembler), new OutlineCommand(opener), new UnpackCommand(opener, options => new PdfUnpacker(options)), new AttachmentsCommand(opener), new FontsCommand(opener)]);
+        return new ToolApplication([new InfoCommand(opener), new ValidateCommand(opener), new RepairCommand(opener), new PagesCommand(opener), new NormalizeCommand(opener), new ImposeCommand(opener, options => new PdfImposer(options)), new StampCommand(opener, Stamper, Annotator), new BatesCommand(opener, Stamper), new BarcodeCommand(new PdfGenerator()), new QrBillCommand(opener, Fonts, (fonts, options) => new PdfGenerator(options, fonts), (fonts, options) => new PdfStamper(fonts, options)), new MergeCommand(opener, Assembler), new CollateCommand(opener, Assembler), new SplitCommand(opener, options => new PdfSplitter(options)), new ImagesCommand(Assembler), new OutlineCommand(opener), new UnpackCommand(opener, options => new PdfUnpacker(options)), new AttachmentsCommand(opener), new AnnotationsCommand(opener, Annotator), new LayersCommand(opener), new FontsCommand(opener)]);
     }
 
     /// <summary>The tool's version, as the package carries it.</summary>
