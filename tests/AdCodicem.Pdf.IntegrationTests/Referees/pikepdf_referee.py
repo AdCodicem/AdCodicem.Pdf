@@ -45,6 +45,10 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
     annotations LIST   for each document LIST names, one path a line, every annotation of every page's /Annots: its page,
                        object, subtype, rectangle put in order, flags, author, contents, popup, what it answers and how, and
                        the name of its layer
+    tagged-annotations PATH...
+                       for each document, every annotation the pages list: its page, its subtype, its /Contents, the type of
+                       the structure element that the parent tree gives for its /StructParent, reached from the root and
+                       holding an object reference to it, null where there is none, and the page's /Tabs
     content PATH... [--page N]
                        for each document, for each page, what parse_content_stream reads its content as: how many
                        operations, a digest of them written one a line (_operation_lines), and what a walk of them leaves
@@ -859,6 +863,43 @@ def remote_links(paths):
     return {"documents": [_remote_links_of(path) for path in paths]}
 
 
+def _held_objects(root):
+    """Each object that an object reference of the structure tree names, with the element the reference is in, in a walk of its root."""
+    held, pending, seen = {}, [(root.get("/K"), None)], set()
+    while pending:
+        value, element = pending.pop()
+        if isinstance(value, pikepdf.Array):
+            pending.extend((kid, element) for kid in value)
+        elif isinstance(value, pikepdf.Dictionary):
+            if value.get("/Type") == pikepdf.Name.OBJR:
+                held.setdefault(value.Obj.objgen, []).append(element)
+            elif value.is_indirect and value.objgen not in seen:
+                seen.add(value.objgen)
+                pending.append((value.get("/K"), value.objgen))
+    return held
+
+
+def _tagged_annotations_of(path):
+    pdf, said = open_saying(path)
+    with pdf:
+        root = pdf.Root.get("/StructTreeRoot")
+        tree, held = ({}, {}) if root is None else (_parent_tree(root), _held_objects(root))
+        listed = []
+        for index, page in enumerate(pdf.pages):
+            tabs = page.obj.get("/Tabs")
+            for annotation in page.obj.get("/Annots", []):
+                element = tree.get(int(annotation.get("/StructParent", -1)))
+                holds = element is not None and held.get(annotation.objgen) == [element.objgen]
+                listed.append({"page": index, "subtype": str(annotation.Subtype)[1:], "contents": _text(annotation.get("/Contents")),
+                               "element": str(element.S)[1:] if holds else None, "tabs": None if tabs is None else str(tabs)[1:]})
+        return {"annotations": listed, "problems": pdf.check_pdf_syntax() + said + pdf.get_warnings()}
+
+
+def tagged_annotations(paths):
+    """Each document's annotations and the place each has in the logical structure."""
+    return {"documents": [_tagged_annotations_of(path) for path in paths]}
+
+
 def _bits(value):
     """A number's bits as a double's, which nothing rounds nor formats."""
     return struct.pack(">d", float(value)).hex()
@@ -995,6 +1036,8 @@ def main(arguments):
         answer = remote_links(arguments[1:])
     elif command == "annotations":
         answer = annotations(arguments[1])
+    elif command == "tagged-annotations":
+        answer = tagged_annotations(arguments[1:])
     elif command == "content":
         answer = content(arguments[1:])
     else:

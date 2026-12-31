@@ -662,7 +662,8 @@ public sealed record PdfReaderLimits
     /// too, three characters for each byte of its keys. At the default, some 300,000 items of short titles fit. Past the
     /// bound the outline is read up to the item that passes it, that item and the rest left out, and
     /// <see cref="Diagnostics.PdfDiagnosticCode.LimitOutline"/> is reported, once for each reading. A merge and a
-    /// validation walk the outline without reading it as a value, which this bound does not weigh.
+    /// validation walk the outline without reading it as a value, which this bound does not weigh. The links of the pages are bound by it too: what
+    /// those of long targets, some two thousand characters or more, hold all together, and what names the destinations.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxOutlineLength

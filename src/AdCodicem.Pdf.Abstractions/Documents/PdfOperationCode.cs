@@ -829,6 +829,24 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode AnnotateConformanceClaimRemoved = Known(PdfOperationCodes.AnnotateConformanceClaimRemoved);
 
     /// <summary>
+    /// An annotation was put on a page of a tagged document, and so was its element in the document's structure, at the end of the last element of
+    /// the page: a screen reader comes to it after what the page says, not beside what it is about. The entry names the page and the annotation.
+    /// </summary>
+    /// <remarks>
+    /// Where the last element cannot hold it — a figure, a heading, a link —, it comes after it, in the nearest element above that can. A page no
+    /// element is on has it at the end of the document.
+    /// </remarks>
+    [KnownValue]
+    public static readonly PdfOperationCode AnnotateTagAppended = Known(PdfOperationCodes.AnnotateTagAppended);
+
+    /// <summary>
+    /// An annotation was put on a page of a tagged document that is certified, and has no element in the document's structure: a certification that lets
+    /// annotations be added lets nothing else change. The entry names the page and the annotation.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode AnnotateTagOmitted = Known(PdfOperationCodes.AnnotateTagOmitted);
+
+    /// <summary>
     /// A Bates number has more digits than its numbering writes (<see cref="PdfBatesNumbering.Digits"/>), and so have those after it: they
     /// are written with the digits they need, and no longer sort as text with those before. One entry a call, which names the first page concerned
     /// as it stood then; a numbering can refuse it instead (<see cref="PdfBatesOverflow.Refuse"/>).

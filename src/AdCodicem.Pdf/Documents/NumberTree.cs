@@ -35,7 +35,7 @@ internal static class NumberTree
     /// <summary>A node's entries, keys and values in turn.</summary>
     internal static readonly PdfName Nums = PdfName.Get("Nums");
 
-    private static readonly PdfName Limits = PdfName.Get("Limits");
+    internal static readonly PdfName Limits = PdfName.Get("Limits");
 
     /// <summary>Receives the entries of a tree, in the order the file writes them.</summary>
     internal interface IVisitor

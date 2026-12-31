@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Globalization;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.Objects;
@@ -272,9 +273,13 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 $"The document {reason}: a FileAttachment annotation pinned now would break it. Add(page, spec) associates the file with the page instead, where the document admits associated files.");
         }
 
+        var tag = AnnotationTag.For(_document, id, (PdfDictionary)_document.GetObject(id));
+        var before = _document.ChangeState;
+
         return Edit(() =>
         {
-            var file = WriteFile(spec, spec.Relationship);
+            // PDF/UA-2 (ISO 14289-2, 8.9.2.4.10) asks what the file is to the document.
+            var file = WriteFile(spec, spec.Relationship ?? (tag is not null && _document.Claims.Read().Claims.PdfUAPart == 2 ? PdfAssociatedFileRelationship.Unspecified : null));
             var annotation = new PdfDictionary(5);
             annotation.Set(PdfName.Type, Annot);
             annotation.Set(PdfName.Subtype, FileAttachment);
@@ -282,6 +287,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 PdfPageCollection.Number(area.Left), PdfPageCollection.Number(area.Bottom), PdfPageCollection.Number(area.Right), PdfPageCollection.Number(area.Top)]));
             annotation.Set(FS, file);
             annotation.Set(Contents, Describe(spec));
+            tag?.Mark(annotation);
             var added = Make(annotation);
 
             // The page's own /Annots, written in it: an array another page shares would put the annotation on that page too.
@@ -290,8 +296,11 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 var annotations = held.GetArray(Annots)?.Clone() ?? new PdfArray(1);
                 annotations.Add(added);
                 held.Set(Annots, annotations);
+                tag?.Order(held);
             });
 
+            tag?.Put(page, added, isLink: false);
+            _document.Annotations.Placed(before);
             return Listed(file.Id, PdfAttachmentLevel.Page);
         });
     }
@@ -431,6 +440,12 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                     _letGo.Add(taken);
                     array.RemoveAt(place.Annotation);
                 });
+
+                if (listed.Annotation is { } pin && _made.Contains(pin))
+                {
+                    // The element the pin was given holds it, and the file with it.
+                    AnnotationTag.Take(_document, pin);
+                }
 
                 Release(listed.Annotation, taken);
             }
@@ -875,9 +890,19 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
 
         if (PdfAClaim.Part(catalog, PdfAClaim.PdfUANamespace) is > 0 and var u)
         {
-            return string.Create(
-                CultureInfo.InvariantCulture,
-                $"claims PDF/UA-{u}, which asks every annotation for a place in the logical structure, and the library gives none to one it adds");
+            if (!AnnotationTag.Places(_document))
+            {
+                return string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"claims PDF/UA-{u}, which asks every annotation for a place in the logical structure, and has no structure, or keeps it as it was certified");
+            }
+
+            if (catalog.Get(PdfName.Get("Lang")) is not PdfString { Bytes.Length: > 0 })
+            {
+                return string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"claims PDF/UA-{u}, which asks for the language of the text that describes an annotation, and its catalog states none");
+            }
         }
 
         // ISO 32000-2 (12.5.2) spares an annotation whose rectangle is a point.

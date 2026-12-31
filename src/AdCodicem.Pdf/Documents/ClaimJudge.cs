@@ -108,7 +108,9 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
     }
 
     /// <summary>Judges what an annotation says of itself: all but what its appearance draws, which is judged as it is drawn.</summary>
-    public void Judge(PdfAnnotationSpec annotation)
+    /// <param name="annotation">The annotation.</param>
+    /// <param name="isPlaced">Whether it is given a place in the document's structure.</param>
+    public void Judge(PdfAnnotationSpec annotation, bool isPlaced)
     {
         if (!_isClaiming)
         {
@@ -134,14 +136,77 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
 
             Color(markup.Color, "the annotation");
 
-            // Its /C is of the device's RGB there, whatever the number of its components.
-            if (_claims.PdfAPart == 1 && _intent != 3)
-            {
-                BreakPdfA($"the annotation has a color, which PDF/A-1 has only where the colors are RGB, and the document {Intent()}", "6.5.3", "", "", "put it on a document whose output intent is of RGB");
-            }
+            Colored();
         }
 
-        BreakPdfUA("the annotation is in no element of the document's structure", _claims.PdfUAPart == 2 ? "8.9" : "7.18.1", "put none on it");
+        Structure(isPlaced);
+    }
+
+    /// <summary>Judges where a link leads, and its frame.</summary>
+    /// <param name="link">The link.</param>
+    /// <param name="value">What it leads there with.</param>
+    /// <param name="document">The document.</param>
+    public void Link(PdfLink link, PdfObject value, PdfDocument document)
+    {
+        if (!_isClaiming)
+        {
+            return;
+        }
+
+        if (link.Frame is { } frame)
+        {
+            Color(frame.Color, "the link's frame");
+            Colored();
+        }
+
+        if (link.Target is PdfEmbeddedTarget && _claims.PdfAPart == 1)
+        {
+            BreakPdfA("the link opens an attachment, and PDF/A-1 has none", "6.6.1", "", "", "lead it elsewhere");
+        }
+
+        if (link.Target is PdfOtherTarget other && !IsAllowed(other.Action))
+        {
+            BreakPdfA("the link runs an action PDF/A forbids", "6.6.1", "6.5.1", "6.6.1", "lead it elsewhere");
+        }
+
+        if (_claims.PdfUAPart == 2
+            && (link.Target is PdfPageTarget || (link.Target is PdfNamedDestinationTarget && document.Annotations.Targets().LacksElement(value))))
+        {
+            BreakPdfUA("the link leads to a place of the document, and names no structure element there", "8.8", "lead it to a named destination that names one");
+        }
+    }
+
+    /// <summary>Tells whether PDF/A allows a link an action of <paramref name="action"/>'s type, those a target of its own says left out.</summary>
+    private bool IsAllowed(PdfDictionary action) => action.GetName(PdfName.Get("S"))?.Value switch
+    {
+        "GoTo" or "GoToR" or "URI" or "Thread" or "SubmitForm" => true,
+        "GoToE" => _claims.PdfAPart > 1,
+        "JavaScript" or "RichMediaExecute" or "GoToDp" => _claims.PdfAPart == 4,
+        "Named" => action.GetName(PdfName.Get("N"))?.Value is "NextPage" or "PrevPage" or "FirstPage" or "LastPage",
+        _ => false,
+    };
+
+    /// <summary>Judges that an annotation has a color, its <c>/C</c>: PDF/A-1 has it of the device's RGB, whatever the number of its components.</summary>
+    private void Colored()
+    {
+        if (_claims.PdfAPart == 1 && _intent != 3)
+        {
+            BreakPdfA($"the annotation has a color, which PDF/A-1 has only where the colors are RGB, and the document {Intent()}", "6.5.3", "", "", "put it on a document whose output intent is of RGB");
+        }
+    }
+
+    /// <summary>Judges an annotation by its place in the document's structure, and by the text that stands for it.</summary>
+    public void Structure(bool isPlaced)
+    {
+        if (!isPlaced)
+        {
+            BreakPdfUA("the annotation has no place in a structure, which the document lacks, or keeps as it was certified", _claims.PdfUAPart == 2 ? "8.9" : "7.18.1", "put none on it");
+        }
+
+        if (!_statesLanguage)
+        {
+            BreakPdfUA("the annotation is described by a text, and the document's catalog states no language for it", _claims.PdfUAPart == 2 ? "8.4.4" : "7.2", "give the catalog a /Lang");
+        }
     }
 
     private void Judge(IReadOnlyList<PdfStampElement> elements, PdfTextStyle style, PdfStampFrame around)
