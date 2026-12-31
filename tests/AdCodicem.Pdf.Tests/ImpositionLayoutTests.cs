@@ -120,7 +120,7 @@ public sealed class ImpositionLayoutTests
         using var writer = new PdfWriter(new MemoryStream(), "1.7");
         var tree = BalancedPageTree.Reserve(writer, 2);
 
-        var pages = new SheetPages(tree, new ImposedPages([], [0, 0, 1], [], Borders: false));
+        var pages = new SheetPages(tree, new ImposedPages([], [0, 0, 1], [], Borders: false, Flattens: false));
 
         pages.Count.Should().Be(2);
         pages.PageAt(1).Should().Be(tree.PageAt(1)).And.Be(pages.Page(2));

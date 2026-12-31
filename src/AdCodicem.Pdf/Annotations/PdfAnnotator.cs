@@ -133,4 +133,8 @@ public sealed class PdfAnnotator : IPdfAnnotator
         ArgumentNullException.ThrowIfNull(filter);
         return MissingAppearances.Draw(annotated, filter, Options.Conformance, _fonts);
     }
+
+    /// <inheritdoc/>
+    public int Flatten(IPdfDocument document, PdfFlattenOptions? options = null) =>
+        AnnotationFlattener.Flatten(PdfDocument.Of(document), options ?? PdfFlattenOptions.Default, Options.Conformance, _fonts);
 }

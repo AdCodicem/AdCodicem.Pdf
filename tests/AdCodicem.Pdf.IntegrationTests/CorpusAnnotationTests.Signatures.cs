@@ -43,7 +43,7 @@ public partial class CorpusAnnotationTests
 
             paths.Add(added);
 
-            foreach (var edit in new Func<IPdfDocument, int>[] { document => annotator.Remove(document, PdfAnnotationFilter.Default) })
+            foreach (var edit in new Func<IPdfDocument, int>[] { document => annotator.Remove(document, PdfAnnotationFilter.Default), document => annotator.Flatten(document) })
             {
                 using var document = new PdfReader().Open(added, cancellationToken: cancellation);
                 edit(document).Should().Be(1);

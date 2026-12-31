@@ -74,7 +74,7 @@ internal static class SheetLayout
             sheets[s] = new PdfImposedSheet(size, Array.AsReadOnly(cells));
         }
 
-        return new ImposedPages(Array.AsReadOnly(sheets), sheetOf, placements, options.Borders);
+        return new ImposedPages(Array.AsReadOnly(sheets), sheetOf, placements, options.Borders, options.FlattenAnnotations);
     }
 
     /// <summary>Gives a given sheet's cells, and no scale the pages are held to.</summary>

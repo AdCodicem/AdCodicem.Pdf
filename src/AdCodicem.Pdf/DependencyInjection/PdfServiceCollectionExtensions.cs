@@ -451,7 +451,7 @@ public static class PdfServiceCollectionExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="configuration">
     /// The section whose keys name properties of <see cref="PdfImpositionOptions"/>: <c>Margin</c> and <c>CellSpacing</c>, in points with a
-    /// period before their decimals, <c>Borders</c> and <c>TurnPages</c>. The layout, the sheet and the save options belong
+    /// period before their decimals, <c>Borders</c>, <c>TurnPages</c> and <c>FlattenAnnotations</c>. The layout, the sheet and the save options belong
     /// to the documents an application makes rather than to its configuration: code sets them, through
     /// <see cref="PdfServicesBuilder.ConfigureImposer"/>, a callback given to this method's overload or the options given
     /// whole. A key missing leaves its option as it was.

@@ -886,7 +886,7 @@ internal static class PageAssemblyWriter
 
                     if (built.Settings.Sheets is { } sheets)
                     {
-                        var laid = new SheetWriter(copier, document.Reader.Guard, entries, sheets);
+                        var laid = new SheetWriter(copier, document.Reader.Guard, entries, sheets, document.Annotations);
 
                         for (var s = 0; s < sheets.Sheets.Count; s++)
                         {
