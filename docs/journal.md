@@ -7,6 +7,25 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-31 — M11: annotations removed and flattened, layers added, and their verbs
+
+- **Four parallel sessions**, landed as one group: removing and flattening ([#1439], [#1440]), adding layers and marks seen on paper or on the screen alone ([#1442]), the debts of what
+  annotates ([#1460], [#1465], [#1466], [#1471], [#1473]), and the tool ([#1444]). They pay [#1448] and [#1451] too.
+- **An annotation goes with what says nothing without it**: its popup, its answers, its element of the structure, the files it pinned. Each is reported, by page and by number.
+- **Flattening draws what a viewer shows**, in the state it shows it: what is seen nowhere stays an annotation and is reported, since a page that suddenly shows it would be a
+  surprise, and a removal that hides it would be another.
+- **A certified document keeps its structure as signed**: the first version changed it with the annotation, and the save was refused. Certified at P 3, the annotation now goes and the
+  certification holds, as pyHanko confirms; what the structure still says of it is reported (`annotate.tag-kept`).
+- **Where a mark is printed only depends on the document**: an annotation where nothing reads it aloud, a layer in a tagged document or in PDF/A-4. MuPDF opens the first alternate
+  configuration rather than the default one, and is no witness of layers.
+- **A pinned file replaced and then removed is gone**: removing the pin gave the former file back, by a rule written for attachments that annotations do not have.
+- **The assembly found what no branch could**: an annotation flattened, then its layer removed before the save, left a content that names a layer no catalog lists; a mark printed only,
+  flattened, then removed by its name, took its drawing out of the page.
+- **Each listing and each verb of the tool reads what the other writes**: `annotations add` takes what `annotations list --json` gives, and says what it leaves out. A kind or an author
+  that no annotation has is named, since a file about to be sent would otherwise keep what was asked out of it.
+- **What a hostile file could still turn into cost** was found by each review: a name decoded for each configuration that shares it, a list of kids copied for each element, a
+  layer looked for again for each annotation put in it.
+
 ## 2026-12-31 — M11: annotations read and written, and layers removed
 
 - **Six parallel sessions wrote seven slices on one frame**, assembled and landed as one group: reading and marked text ([#1433], [#1434]), notes, replies and pins ([#1435]), free
@@ -7617,7 +7636,18 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1436]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1436
 [#1437]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1437
 [#1438]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1438
+[#1439]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1439
+[#1440]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1440
 [#1441]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1441
+[#1442]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1442
 [#1443]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1443
+[#1444]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1444
 [#1445]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1445
+[#1448]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1448
+[#1451]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1451
+[#1460]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1460
+[#1465]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1465
+[#1466]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1466
+[#1471]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1471
+[#1473]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1473
 [#73]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/73
