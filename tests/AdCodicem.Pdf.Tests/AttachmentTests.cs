@@ -1418,13 +1418,15 @@ public sealed class AttachmentTests
         ((PdfReference)annotation.GetRaw(PdfName.Get("FS"))!).Id.Should().Be(attachment.Id!.Value);
     }
 
-    [Fact]
-    public void A_file_pinned_without_a_description_is_described_by_its_name_and_relates_only_in_its_specification()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void A_file_pinned_without_a_description_is_described_by_its_name_and_relates_only_in_its_specification(string? description)
     {
         using var document = Open(Catalog, Pages, "<< /Type /Page /Parent 2 0 R /Annots 4 0 R >>", "[]");
 
         _ = document.Attachments.Add(
-            (PdfPageIndex)0, new PdfRectangle(0, 0, 20, 20), Spec("source.txt", "s") with { Relationship = PdfAssociatedFileRelationship.Source });
+            (PdfPageIndex)0, new PdfRectangle(0, 0, 20, 20), Spec("source.txt", "s") with { Relationship = PdfAssociatedFileRelationship.Source, Description = description });
 
         using var saved = Reopen(document, PdfSaveMode.FullRewrite);
         var page = saved.Pages[(PdfPageIndex)0].Dictionary;
@@ -1475,6 +1477,9 @@ public sealed class AttachmentTests
     [InlineData("/Contents (note.txt)", null, "y.txt", false)]
     [InlineData("/Contents (The old notes)", null, "y.txt", false)]
     [InlineData("", null, "y.txt", false)]
+    [InlineData("/Contents (Reviewer: see the signed copy) /RC (<p>Reviewer: see the signed copy</p>)", "", "Reviewer: see the signed copy", true)]
+    [InlineData("/Contents (note.txt)", "", "y.txt", false)]
+    [InlineData("/Contents ()", null, "y.txt", false)]
     [InlineData("/Contents 5", null, "5", false)]
     public void A_file_annotation_replaced_keeps_the_text_an_author_wrote_unless_a_description_replaces_it(
         string text, string? description, string contents, bool richTextKept)

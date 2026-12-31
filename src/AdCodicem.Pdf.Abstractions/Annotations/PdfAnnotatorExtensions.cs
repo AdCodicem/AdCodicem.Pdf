@@ -29,9 +29,14 @@ public static class PdfAnnotatorExtensions
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException">The answer says nothing, or <see cref="IPdfAnnotator.Reply"/> refuses <paramref name="annotation"/> or <paramref name="document"/>.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The page is no object of its own, or has an annotation of the same name; or the document is a revision's view, or is being read or saved.
+    /// The page is no object of its own, or has an annotation of the same name; or the document is a revision's view, or is being read or saved; or the
+    /// document's structure takes no element more, an object of it being the page's too or its parent tree full.
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// A guard cut what the page lists its annotations in, which those left out would be lost from: nothing changed.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfConformanceException">
     /// The answer breaks the PDF/UA claim of the document, and <see cref="PdfAnnotatorOptions.Conformance"/> refuses it: nothing changed.
     /// </exception>
@@ -51,9 +56,14 @@ public static class PdfAnnotatorExtensions
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="state"/> is none the standard names, or <see cref="IPdfAnnotator.Review"/> refuses <paramref name="annotation"/> or <paramref name="document"/>.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The page is no object of its own, or has an annotation of the same name; or the document is a revision's view, or is being read or saved.
+    /// The page is no object of its own, or has an annotation of the same name; or the document is a revision's view, or is being read or saved; or the
+    /// document's structure takes no element more, an object of it being the page's too or its parent tree full.
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// A guard cut what the page lists its annotations in, which those left out would be lost from: nothing changed.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfConformanceException">
     /// The answer breaks the PDF/UA claim of the document, and <see cref="PdfAnnotatorOptions.Conformance"/> refuses it: nothing changed.
     /// </exception>

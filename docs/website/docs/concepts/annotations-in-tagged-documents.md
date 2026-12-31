@@ -27,7 +27,7 @@ The pages annotated are also set to be tabbed through in the order of the struct
 The place and the text are what PDF/UA asks of an annotation, so a claim holds, with two conditions that are the
 document's: that it has a structure, and that its catalog states the language of its text. Without one of them, the
 annotation is refused, or the claim taken out, as `PdfAnnotatorOptions.Conformance` says. A file pinned with
-`Attachments.Add` is always refused.
+`Attachments.Add` is then refused, whatever the options.
 
 In a PDF 2.0 document, PDF/UA-2 or not, an annotation that is only printed stays out of the structure, and nothing is
 reported: no reader comes to what no screen shows.

@@ -261,13 +261,14 @@ internal sealed class AnnotationTag
     /// Takes the element <see cref="Put"/> gave <paramref name="annotation"/>, which was taken off its page, out of the structure; nothing where it has
     /// none, or where the document had it.
     /// </summary>
-    public static void Take(PdfDocument document, PdfObjectId annotation)
+    /// <returns>Whether it was taken out.</returns>
+    public static bool Take(PdfDocument document, PdfObjectId annotation)
     {
         if (document.GetObject(annotation).AsDictionary() is not { } dictionary
             || dictionary.GetRaw(StructParent).AsInteger() is not { } key
             || Root.Of(document) is not { Reference: not null } root)
         {
-            return;
+            return false;
         }
 
         var tree = new ParentTree(document, root.Dictionary.GetRaw(ParentTreeKey));
@@ -277,7 +278,7 @@ internal sealed class AnnotationTag
             || change.Value is not PdfDictionary element
             || KidsOf(element) is not [var content] || (content.AsDictionary().GetRaw(Obj) as PdfReference)?.Target() != annotation)
         {
-            return;
+            return false;
         }
 
         var changed = root.Dictionary.Clone();
@@ -317,6 +318,7 @@ internal sealed class AnnotationTag
         }
 
         document.RemoveObject(reference.Id);
+        return true;
     }
 
     private static PdfArray KidsOf(PdfDictionary element) => element.GetRaw(K) switch

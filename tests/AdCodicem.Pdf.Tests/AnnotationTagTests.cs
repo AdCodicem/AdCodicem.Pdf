@@ -655,6 +655,170 @@ public sealed class AnnotationTagTests
     }
 
     [Theory]
+    [InlineData(PdfSaveMode.FullRewrite, "/Annots [44 0 R 45 0 R]")]
+    [InlineData(PdfSaveMode.Incremental, "/Annots [44 0 R 45 0 R]")]
+    [InlineData(PdfSaveMode.FullRewrite, "/Annots 46 0 R")]
+    [InlineData(PdfSaveMode.FullRewrite, "/Annots [44 0 R << /Type /Annot /Subtype /Popup /Rect [0 0 9 9] /Parent 44 0 R >>]")]
+    public void A_pin_the_file_had_leaves_with_its_window_its_element_and_its_file(PdfSaveMode mode, string annotations)
+    {
+        using var document = Open(static file => Pinned(file).WithObject(52, PinElement).WithObject(53, "<< /Type /StructElem /S /P /P 51 0 R /Pg 10 0 R /K 1 >>"), page: annotations, entries: PinEntries);
+
+        document.Attachments.Remove(document.Attachments.Should().ContainSingle().Which);
+
+        document.Annotations.Should().BeEmpty();
+        Kinds(Get(document, 51).GetArray(PdfName.Get("K"))).Should().Equal("P");
+        Tree(document).Find(1).Should().BeNull();
+        Tree(document).Find(2).Should().BeNull();
+        Files(Rewritten(document, mode)).Should().Be(0);
+    }
+
+    [Fact]
+    public void An_element_that_holds_more_than_the_pin_removed_keeps_the_rest()
+    {
+        using var document = Open(
+            static file => Pinned(file).WithObject(52, PinElement.Replace("/K [", "/K [0 ", StringComparison.Ordinal)), page: "/Annots [44 0 R 45 0 R 47 0 R]", entries: PinEntries);
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        Get(document, 52).GetArray(PdfName.Get("K"))!.Select(static kid => kid.AsInteger()).Should().Equal(0);
+        document.Annotations.Should().ContainSingle("the window of another annotation stays").Which.Id.Should().Be(new PdfObjectId(47, 0));
+        Files(Rewritten(document, PdfSaveMode.FullRewrite)).Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("/Annots [44 0 R 45 0 R]", 2)]
+    [InlineData("/Annots [45 0 R]", 1)]
+    public void What_another_page_lists_of_a_pin_removed_stays_in_the_structure(string other, int left)
+    {
+        using var document = Open(
+            static file => Pinned(file).WithObject(51, "<< /Type /StructElem /S /Sect /P 50 0 R /K [52 0 R] >>").WithObject(52, PinElement), pages: ["/Annots [44 0 R 45 0 R]", other], entries: PinEntries);
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        Get(document, 52).GetArray(PdfName.Get("K"))!.Count.Should().Be(left);
+        document.Attachments.Should().HaveCount(left - 1);
+        document.Annotations.Should().HaveCount(left == 2 ? 3 : 1, "a pin another page shows keeps its window");
+    }
+
+    [Fact]
+    public void What_only_seems_to_be_the_window_of_a_pin_removed_stays()
+    {
+        using var document = Open(
+            static file => Pinned(file)
+                .WithObject(44, "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 9 9] /FS 48 0 R /StructParent 1 /Popup 47 0 R >>")
+                .WithObject(45, "<< /Type /Annot /Subtype /Text /Rect [0 0 9 9] /Parent 44 0 R /StructParent 2 >>")
+                .WithObject(52, PinElement.Replace("/K [", "/K [<< /Type /OBJR /Obj 47 0 R >> ", StringComparison.Ordinal)),
+            page: "/Annots [44 0 R 45 0 R]",
+            entries: PinEntries);
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        document.Annotations.Should().ContainSingle().Which.Id.Should().Be(new PdfObjectId(45, 0));
+        Get(document, 52).GetArray(PdfName.Get("K"))!.Select(static kid => ((PdfReference)kid.AsDictionary()!.GetRaw(PdfName.Get("Obj"))!).Id.Number).Should().Equal(47, 45);
+    }
+
+    [Fact]
+    public void A_window_the_caller_gave_a_pin_leaves_with_the_element_it_has_of_its_own()
+    {
+        using var document = Open(
+            static file => file.WithObject(45, "null")
+                .WithObject(51, "<< /Type /StructElem /S /P /P 50 0 R /K [0 52 0 R] >>")
+                .WithObject(52, "<< /Type /StructElem /S /Annot /P 51 0 R /K << /Type /OBJR /Obj 45 0 R >> >>"),
+            entries: "0 [51 0 R]");
+        var pinned = document.Attachments.Add((PdfPageIndex)0, Line, new PdfAttachmentSpec("a.txt", static () => new MemoryStream([1])));
+        var window = new PdfDictionary(3);
+        window.Set(PdfName.Subtype, PdfName.Get("Popup"));
+        window.Set(PdfName.Parent, document.ReferenceTo(pinned.Annotation!.Value));
+        document.SetObject(new PdfObjectId(45, 0), window);
+        var page = document.Pages[(PdfPageIndex)0];
+        var listed = page.Dictionary.Clone();
+        listed.GetArray(PdfName.Annots)!.Add(document.ReferenceTo(new PdfObjectId(45, 0)));
+        document.SetObject(page.Id!.Value, listed);
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        document.Annotations.Should().BeEmpty();
+        Get(document, 51).GetArray(PdfName.Get("K"))!.Select(static kid => kid.AsInteger()).Should().Equal(0);
+        Files(Rewritten(document, PdfSaveMode.FullRewrite)).Should().Be(0);
+    }
+
+    [Fact]
+    public void A_pin_removed_that_names_the_key_of_its_page_leaves_the_page_s()
+    {
+        using var document = Open(
+            static file => Pinned(file)
+                .WithObject(44, "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 9 9] /FS 48 0 R /StructParent 0 >>")
+                .WithObject(52, PinElement),
+            page: "/StructParents 0 /Annots [44 0 R 45 0 R]",
+            entries: PinEntries);
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        Kinds(Get(document, 51).GetArray(PdfName.Get("K"))).Should().Equal((string?)null);
+        Tree(document).Find(0).Should().BeOfType<PdfArray>("what the page's content is of");
+    }
+
+    [Fact]
+    public void A_pin_whose_element_the_caller_changed_leaves_the_structure()
+    {
+        using var document = Open(static file => file.WithObject(51, "<< /Type /StructElem /S /P /P 50 0 R /K 0 >>"), entries: "0 [51 0 R]");
+        var pinned = document.Attachments.Add((PdfPageIndex)0, Line, new PdfAttachmentSpec("a.txt", static () => new MemoryStream([1])));
+        var element = ((PdfReference)Get(document, 51).GetArray(PdfName.Get("K"))![1]).Target();
+        var changed = Get(document, element).Clone();
+        changed.GetArray(PdfName.Get("K"))!.Add(PdfInteger.Create(3));
+        document.SetObject(element, changed);
+
+        document.Attachments.Remove(pinned);
+
+        Get(document, element).GetArray(PdfName.Get("K"))!.Select(static kid => kid.AsInteger()).Should().Equal(3);
+        Files(Rewritten(document, PdfSaveMode.FullRewrite)).Should().Be(0);
+    }
+
+    [Fact]
+    public void A_removal_whose_structure_is_more_than_may_be_read_changes_nothing()
+    {
+        var kids = string.Join(' ', Enumerable.Range(100, 200).Select(static number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
+        using var document = Open(
+            file =>
+            {
+                _ = Pinned(file).WithObject(51, $"<< /Type /StructElem /S /Sect /P 50 0 R /K [52 0 R {kids}] >>").WithObject(52, PinElement)
+                    .WithObject(70, $"[{string.Join(' ', Enumerable.Repeat("7", 5_000))}]");
+
+                for (var number = 100; number < 300; number++)
+                {
+                    _ = file.WithObject(number, "<< /Type /StructElem /S /P /P 51 0 R /K 70 0 R >>");
+                }
+            },
+            page: "/Annots [44 0 R 45 0 R]",
+            entries: PinEntries,
+            options: PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1 << 20 } });
+        var remove = () => document.Attachments.Remove(document.Attachments.Single());
+
+        remove.Should().Throw<PdfLimitExceededException>().WithMessage("*structure*");
+
+        document.Attachments.Should().ContainSingle();
+        document.Annotations.Should().HaveCount(2);
+        Get(document, 52).GetArray(PdfName.Get("K"))!.Count.Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData(PdfSaveMode.FullRewrite)]
+    [InlineData(PdfSaveMode.Incremental)]
+    public void A_pin_of_an_earlier_save_leaves_a_real_document_with_its_file(PdfSaveMode mode)
+    {
+        using var document = (PdfDocument)new PdfReader().Open(Corpus.PathOf("vendor/pdf-association/indesign13-pdfua1-german-book-chapter.pdf"));
+        _ = document.Attachments.Add((PdfPageIndex)0, Line, new PdfAttachmentSpec("a.txt", static () => new MemoryStream([1])));
+        var (pinned, _) = OverlaidDocument.Save(document, mode);
+
+        using (pinned)
+        {
+            Files(pinned).Should().Be(1);
+            pinned.Attachments.Remove(pinned.Attachments.Single());
+            Files(Rewritten(pinned, mode)).Should().Be(0);
+        }
+    }
+
+    [Theory]
     [InlineData(1_023, true)]
     [InlineData(1_024, false)]
     public void What_a_page_names_that_is_nothing_is_passed_over_up_to_a_bound(int lost, bool isFound)
@@ -874,6 +1038,41 @@ public sealed class AnnotationTagTests
 
         KeyOf(document, Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line))).Should().Be(501);
     }
+
+    /// <summary>The element of the pin <see cref="Pinned"/> writes, and of its window.</summary>
+    private const string PinElement = "<< /Type /StructElem /S /Annot /P 51 0 R /Pg 10 0 R /K [<< /Type /OBJR /Obj 44 0 R >> << /Type /OBJR /Obj 45 0 R >>] >>";
+
+    private const string PinEntries = "0 [53 0 R] 1 52 0 R 2 52 0 R";
+
+    /// <summary>Writes a section, a pinned file, 44, its window, 45, and that of another annotation, 47.</summary>
+    private static TestPdfBuilder Pinned(TestPdfBuilder file) => file
+        .WithObject(44, "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 9 9] /FS 48 0 R /StructParent 1 /Popup 45 0 R >>")
+        .WithObject(45, "<< /Type /Annot /Subtype /Popup /Rect [0 0 9 9] /Parent 44 0 R /StructParent 2 >>")
+        .WithObject(46, "[44 0 R 45 0 R]")
+        .WithObject(47, "<< /Type /Annot /Subtype /Popup /Rect [0 0 9 9] /Parent 99 0 R >>")
+        .WithObject(48, "<< /Type /Filespec /F (a.txt) /EF << /F 49 0 R >> >>")
+        .Stream(49, "/Type /EmbeddedFile", "secret")
+        .WithObject(51, Section);
+
+    /// <summary>Saves the document, and gives what a full rewrite of that leaves: what an incremental update no longer names is still in its bytes.</summary>
+    private static PdfDocument Rewritten(PdfDocument document, PdfSaveMode mode)
+    {
+        var (saved, _) = OverlaidDocument.Save(document, mode);
+
+        if (mode == PdfSaveMode.FullRewrite)
+        {
+            return saved;
+        }
+
+        using (saved)
+        {
+            return OverlaidDocument.Save(saved, PdfSaveMode.FullRewrite).Item1;
+        }
+    }
+
+    /// <summary>Counts the files whose bytes a document holds, listed or not.</summary>
+    private static int Files(PdfDocument document) => Enumerable.Range(1, 5_000).Count(
+        number => document.GetObject(new PdfObjectId(number, 0)) is PdfStream stream && stream.Dictionary.GetName(PdfName.Type)?.Value == "EmbeddedFile");
 
     private static List<string?> Kinds(PdfArray? kids) => [.. kids!.Select(kid => kid.AsDictionary()?.GetName(PdfName.Get("S"))?.Value)];
 

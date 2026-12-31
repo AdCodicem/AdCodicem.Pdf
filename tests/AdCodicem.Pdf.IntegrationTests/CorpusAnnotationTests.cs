@@ -180,6 +180,46 @@ public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJs
         }
     }
 
+    /// <summary>Pins a file described by an empty text, another in its place, and takes a pin of an earlier save out, on PDF/UA-1 documents.</summary>
+    [Fact]
+    public async Task Pinning_a_file_said_nothing_of_then_removing_it_keeps_a_pdfua_document_valid()
+    {
+        Assert.SkipWhen(validator.Unavailable is not null, validator.Unavailable ?? string.Empty);
+        string[] files = [Chapter, "vendor/pdf-association/indesign15-pdfua1-form.pdf"];
+        var paths = new List<string>();
+
+        foreach (var file in files)
+        {
+            using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+            var replaced = document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(80, 300, 100, 320), Undescribed("figures.txt"));
+            _ = document.Attachments.Replace(replaced, Undescribed("totals.txt"));
+            _ = document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(120, 300, 140, 320), Undescribed("figures.txt"));
+            var pinned = Save(document, "pinned");
+
+            using var reopened = new PdfReader().Open(pinned, cancellationToken: TestContext.Current.CancellationToken);
+            var pins = reopened.Attachments.Where(static attachment => attachment.Level == PdfAttachmentLevel.Page).ToList();
+            pins.Should().HaveCount(2);
+            pins.ForEach(reopened.Attachments.Remove);
+            _ = Save(reopened, "unpinned");
+        }
+
+        var rules = await new VeraPdfReferee(validator).FailedRulesAsync("ua1", [.. files.Select(Corpus.PathOf), .. paths]);
+
+        for (var i = 0; i < paths.Count; i++)
+        {
+            rules[files.Length + i].Should().BeEquivalentTo(rules[i / 2], paths[i]);
+        }
+
+        static PdfAttachmentSpec Undescribed(string name) => new(name, static () => new MemoryStream("1"u8.ToArray())) { Description = "" };
+
+        string Save(IPdfDocument document, string step)
+        {
+            paths.Add(output.PathOf($"annotation-{step}-{paths.Count}.pdf"));
+            _ = document.Save(paths[^1], cancellationToken: TestContext.Current.CancellationToken);
+            return paths[^1];
+        }
+    }
+
     /// <summary>Puts one of each kind the PDF/UA test does not put on every page, saying nothing where the kind lets it.</summary>
     private static void PutEveryOther(IPdfDocument document)
     {
