@@ -28,6 +28,9 @@ internal static class StampPlan
 
     private static readonly (string Name, ElementReading Value)[] ElementKinds = [("text", Line), ("rule", Rule), ("image", Image), ("page", Page), ("barcode", Barcode)];
 
+    private static readonly (string Name, PdfVisibility Value)[] Visibilities =
+        [("everywhereAlike", PdfVisibility.EverywhereAlike), ("onlyWhenPrinted", PdfVisibility.OnlyWhenPrinted), ("onlyOnScreen", PdfVisibility.OnlyOnScreen)];
+
     private static readonly (string Name, PdfMarkPlace Value)[] Places = Array.ConvertAll(MarkPlaces.All, static place => (place.Name, place.Value));
 
     private static readonly (string Name, PdfMarkArea Value)[] Areas =
@@ -238,6 +241,8 @@ internal static class StampPlan
             "id" => given with { Id = reader.Made(name, reader.String(value, name), PdfMarkId.Create) },
             "under" => given with { Depth = reader.Boolean(value, name) ? PdfMarkDepth.Under : PdfMarkDepth.Over },
             "opacity" => given with { Opacity = reader.Made(name, reader.Number(value, name), PdfOpacity.Create) },
+            "layer" => reader.Made(name, reader.String(value, name), layer => given with { Layer = layer }),
+            "visibility" => given with { Visibility = reader.Choice(value, name, Visibilities) },
             _ => throw reader.Unknown(member.Name, where),
         });
     }

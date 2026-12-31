@@ -42,5 +42,6 @@ internal static partial class MarkRefusals
     public static string OfClaim(PdfConformanceException exception) =>
         exception.Message
             .Replace("have the stamper take the claim out (RemoveBrokenClaims)", RemoveBrokenClaims, StringComparison.Ordinal)
-            .Replace("have the annotator take the claim out (RemoveBrokenClaims)", RemoveBrokenClaims, StringComparison.Ordinal);
+            .Replace("have the annotator take the claim out (RemoveBrokenClaims)", RemoveBrokenClaims, StringComparison.Ordinal)
+            .Replace("seen everywhere (EverywhereAlike)", "seen everywhere", StringComparison.Ordinal);
 }

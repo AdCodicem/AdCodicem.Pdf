@@ -158,11 +158,7 @@ internal sealed class LayersCommand(IDocumentOpener opener) : IToolCommand
     private ToolExitCode Remove(string input, string name, ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
     {
         var output = arguments.Required(Output);
-        var options = new PdfSaveOptions
-        {
-            Mode = arguments.Has(Incremental.Name) ? PdfSaveMode.Incremental : PdfSaveMode.FullRewrite,
-            Signatures = arguments.Has(AllowInvalidating.Name) ? PdfSignaturePolicy.AllowInvalidatingSignatures : PdfSignaturePolicy.ProtectSignatures,
-        };
+        var options = Edits.Saving(arguments);
         using var file = OutputFile.For(output, arguments, console, input);
         RemoveResult result;
 
@@ -212,18 +208,14 @@ internal sealed class LayersCommand(IDocumentOpener opener) : IToolCommand
                 writer.WriteNumber("before", result.Before);
                 writer.WriteNumber("after", result.After);
                 writer.WriteEndObject();
-                writer.WriteString("mode", result.Saved.Mode.ToCamelCase());
-                writer.WriteString("version", result.Saved.Version.Value);
-                writer.WriteNumber("bytesWritten", result.Saved.BytesWritten);
-                writer.WriteOperationEntries("report", result.Saved.Report);
-                writer.WriteDiagnostics("diagnostics", result.Saved.Diagnostics);
+                writer.WriteSaved(result.Saved);
                 writer.WriteEndObject();
             });
         }
         else
         {
             var writer = console.Out;
-            var mode = result.Saved.Mode == PdfSaveMode.Incremental ? "incremental update" : "full rewrite";
+            var mode = result.Saved.ModeInWords;
             writer.WriteLine($"Removed {Counted(result.Removed)} named {Shown(name)} from {output.Printable()}: {Counted(result.After)} left, {mode}, {result.Saved.BytesWritten} bytes.");
 
             if (result.Hidden > 0)

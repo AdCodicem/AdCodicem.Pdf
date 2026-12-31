@@ -1,15 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-annotations-1.json",
-  "title": "adpdf annotations add --json, version 1",
-  "description": "What 'adpdf annotations FILE add NOTES.json -o OUT --json' writes: how many annotations were added, what of NOTES.json was left out, and the save. What list --json writes, and NOTES.json, follow annotations-1.json. A program ignores a member it does not know.",
+  "title": "adpdf annotations add and remove --json, version 1",
+  "description": "What 'adpdf annotations FILE add NOTES.json -o OUT --json' and 'adpdf annotations FILE remove -o OUT --json' write: how many annotations were added, and what of NOTES.json was left out, or how many were removed; and the save. What list --json writes, and NOTES.json, follow annotations-1.json. A program ignores a member it does not know.",
   "type": "object",
   "required": [
     "$schema",
     "action",
-    "annotations",
-    "replies",
-    "leftOut",
     "mode",
     "version",
     "bytesWritten",
@@ -22,21 +19,22 @@
     },
     "action": {
       "enum": [
-        "add"
+        "add",
+        "remove"
       ]
     },
     "annotations": {
-      "description": "How many annotations were added, their replies aside.",
+      "description": "add: how many annotations were added, their replies aside.",
       "type": "integer",
       "minimum": 1
     },
     "replies": {
-      "description": "How many replies were added, reviews among them.",
+      "description": "add: how many replies were added, reviews among them.",
       "type": "integer",
       "minimum": 0
     },
     "leftOut": {
-      "description": "What NOTES.json says and OUT does not have, in the order of the file; what the document itself refuses comes last.",
+      "description": "add: what NOTES.json says and OUT does not have, in the order of the file; what the document itself refuses comes last.",
       "type": "array",
       "items": {
         "type": "object",
@@ -56,6 +54,11 @@
           }
         }
       }
+    },
+    "removed": {
+      "description": "remove: how many annotations were removed, with what answers them, what is grouped with them and the windows that show their texts.",
+      "type": "integer",
+      "minimum": 0
     },
     "mode": {
       "description": "PdfSaveResult.Mode.",
@@ -106,6 +109,38 @@
       "$ref": "#/$defs/diagnostics"
     }
   },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "add"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "annotations",
+          "replies",
+          "leftOut"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "remove"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "removed"
+        ]
+      }
+    }
+  ],
   "$defs": {
     "objectId": {
       "type": "object",
