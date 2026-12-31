@@ -294,7 +294,7 @@ jobs:
         *.RevisionRefereeTests *.ShapedRunRefereeTests *.SignedPartRefereeTests *.TiffPageRefereeTests *.WebFontRefereeTests *.WriteGuardRefereeTests
       # Every class of VeraPdfCollection, held in the same way.
       VERAPDF_CLASSES: >-
-        *.AnnotationVeraPdfRefereeTests *.ConformanceClaimRefereeTests *.ExhibitVeraPdfRefereeTests *.ImpositionVeraPdfRefereeTests *.OutlineVeraPdfRefereeTests *.OverlayVeraPdfRefereeTests
+        *.AnnotationRemovalVeraPdfRefereeTests *.AnnotationVeraPdfRefereeTests *.ConformanceClaimRefereeTests *.ExhibitVeraPdfRefereeTests *.ImpositionVeraPdfRefereeTests *.OutlineVeraPdfRefereeTests *.OverlayVeraPdfRefereeTests
         *.PageInsertVeraPdfRefereeTests *.Pdf20VeraPdfRefereeTests *.SplitVeraPdfRefereeTests *.StructureVeraPdfRefereeTests
         *.VeraPdfAnnotationRefereeTests *.VeraPdfBarcodeTests *.VeraPdfFontRefereeTests *.VeraPdfRefereeTests *.VeraPdfRoundTripTests *.VeraPdfStampRefereeTests
     steps:

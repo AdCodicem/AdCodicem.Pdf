@@ -198,7 +198,7 @@ annotation the new file's description, or its name, where it held the old one's.
 
 `Replace` puts another file in an attachment's place — under its key, at its place in an `/AF` array, or as its
 annotation's file — and keeps its key and, unless the specification gives another, its relationship. `Remove` takes it out
-from where it is held; a `FileAttachment` annotation leaves its page, and the document's structure with it:
+from where it is held; a `FileAttachment` annotation leaves its page with what answers it, [as any annotation does](remove-annotations.md#know-what-goes-with-them):
 
 ```csharp
 var old = document.Attachments.Find("factur-x.xml")!;

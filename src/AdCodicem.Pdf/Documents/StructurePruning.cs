@@ -45,6 +45,12 @@ internal sealed class StructurePruning(PdfDocument document, HashSet<(long Holde
     /// <summary>The arrays of parents changed, each with the key it was changed for.</summary>
     private readonly HashSet<(long Key, int Array)> _parents = new(SeededComparer.Instance);
 
+    /// <summary>
+    /// Gets whether the parent tree keeps the list it has for a key of what is removed: it is of the content of a page or a form, whose key an annotation
+    /// brought from another document may have.
+    /// </summary>
+    public bool KeepsLists { get; init; }
+
     /// <summary>Gets how many references to content were taken out.</summary>
     public int Items { get; private set; }
 
@@ -101,9 +107,20 @@ internal sealed class StructurePruning(PdfDocument document, HashSet<(long Holde
     /// <summary>Gives what the parent tree holds for a page, a form or an annotation once what was taken out is no element's; null for nothing.</summary>
     private PdfObject? ParentOf(long? key, PdfObject value, Dictionary<long, HashSet<int>> marks)
     {
-        if (key is not { } known || keys.Contains(known))
+        if (key is not { } known)
         {
-            return key is null ? value : null;
+            return value;
+        }
+
+        if (keys.Contains(known))
+        {
+            // It is read here, once for the key.
+            weigh(EntryCost);
+
+            if (!KeepsLists || value.Resolve() is not PdfArray)
+            {
+                return null;
+            }
         }
 
         if (!marks.TryGetValue(known, out var gone) || value.Resolve() is not PdfArray parents)
@@ -184,7 +201,15 @@ internal sealed class StructurePruning(PdfDocument document, HashSet<(long Holde
                     _ = _removed.Add(removed.Number);
 
                     // What else names it, a bookmark or another element, names nothing now: what it said of the content goes with it.
-                    document.SetObject(removed, PdfNull.Instance);
+                    if (document.Changes?.TryGet(removed.Number, out var change) == true && change.Kind == PdfChangeKind.Added)
+                    {
+                        // One of the session's leaves nothing in the file.
+                        document.RemoveObject(removed);
+                    }
+                    else
+                    {
+                        document.SetObject(removed, PdfNull.Instance);
+                    }
                 }
 
                 outer.Drop();
@@ -286,7 +311,7 @@ internal sealed class StructurePruning(PdfDocument document, HashSet<(long Holde
     /// A node written in its parent's list, which ISO 32000 does not let it be but producers write, is changed there: the nodes of one object are gone through in the same order in
     /// it and in the copy that is written.
     /// </remarks>
-    private void EditTree(ObjectPlace root, PdfObject? raw, PdfName entries, Func<PdfObject, PdfObject, PdfObject?> change)
+    internal void EditTree(ObjectPlace root, PdfObject? raw, PdfName entries, Func<PdfObject, PdfObject, PdfObject?> change)
     {
         var met = new HashSet<int>(SeededComparer.Instance);
         var lists = new Dictionary<int, (PdfArray Left, bool IsSame)>(SeededComparer.Instance);

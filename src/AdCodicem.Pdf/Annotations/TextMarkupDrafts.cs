@@ -65,7 +65,7 @@ internal static class TextMarkupDrafts
         {
             var (x, y) = (quad.LowerRight.X - quad.LowerLeft.X, quad.LowerRight.Y - quad.LowerLeft.Y);
             var length = double.Hypot(x, y);
-            var strokes = (int)Math.Clamp(Math.Ceiling(length / (width * HeightsPerWidth) * StrokesPerHeight), 1, MostStrokes);
+            var strokes = StrokesOf(quad);
 
             // What takes a point of the edge a width away from it, above the text's foot and then below.
             var (acrossX, acrossY) = length > 0 ? (-y / length * width, x / length * width) : (0, 0);
@@ -79,6 +79,10 @@ internal static class TextMarkupDrafts
 
             return content;
         });
+
+    /// <summary>Gives how many strokes the zigzag along a quad has, its corners named as <see cref="Named"/> does.</summary>
+    internal static int StrokesOf(PdfQuad quad) => (int)Math.Clamp(
+        Math.Ceiling(double.Hypot(quad.LowerRight.X - quad.LowerLeft.X, quad.LowerRight.Y - quad.LowerLeft.Y) / (WidthOf(quad) * HeightsPerWidth) * StrokesPerHeight), 1, MostStrokes);
 
     /// <summary>Drafts an annotation drawn as a line for each quad, whose width follows the quad's height.</summary>
     /// <param name="markup">The annotation.</param>

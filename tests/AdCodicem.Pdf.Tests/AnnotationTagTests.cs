@@ -749,7 +749,7 @@ public sealed class AnnotationTagTests
 
         Get(document, 52).GetArray(PdfName.Get("K"))!.Count.Should().Be(left);
         document.Attachments.Should().HaveCount(left - 1);
-        document.Annotations.Should().HaveCount(left == 2 ? 3 : 1, "a pin another page shows keeps its window");
+        document.Annotations.Should().HaveCount(left, "a pin another page shows keeps its window there");
     }
 
     [Fact]

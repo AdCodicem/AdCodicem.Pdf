@@ -38,6 +38,7 @@ const sidebars = {
         'guides/stamps-and-watermarks',
         'guides/notes-and-replies',
         'guides/exhibits-and-bates-numbers',
+        'guides/remove-annotations',
         'guides/barcodes-per-page',
         'guides/crop-and-fit-pages',
         'guides/layers',
