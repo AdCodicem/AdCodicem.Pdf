@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -9,6 +10,21 @@ public sealed partial class PdfDocument
 
     /// <summary>What the document's metadata claims, made when first asked for.</summary>
     private DocumentClaims? _claims;
+
+    /// <summary>The document's annotations, made when first asked for.</summary>
+    private PdfAnnotationCollection? _annotations;
+
+    /// <inheritdoc cref="IPdfDocument.Annotations"/>
+    public PdfAnnotationCollection Annotations
+    {
+        get
+        {
+            ThrowIfDisposed();
+            return _annotations ??= new PdfAnnotationCollection(this);
+        }
+    }
+
+    IPdfAnnotationCollection IPdfDocument.Annotations => Annotations;
 
     /// <inheritdoc cref="IPdfDocument.Attachments"/>
     public PdfAttachmentCollection Attachments

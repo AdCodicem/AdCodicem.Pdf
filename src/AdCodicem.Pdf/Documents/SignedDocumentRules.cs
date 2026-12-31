@@ -113,11 +113,16 @@ internal static class SignedDocumentRules
     /// <summary>Says what of the pages changed, between parentheses; nothing where none of them did.</summary>
     private static string What(PageChanges changes)
     {
-        var parts = new List<string>(3);
+        var parts = new List<string>(4);
 
         if (changes.HasFlag(PageChanges.Marks))
         {
             parts.Add("marks on its pages");
+        }
+
+        if (changes.HasFlag(PageChanges.Annotations))
+        {
+            parts.Add("annotations on its pages");
         }
 
         if (changes.HasFlag(PageChanges.Geometry))

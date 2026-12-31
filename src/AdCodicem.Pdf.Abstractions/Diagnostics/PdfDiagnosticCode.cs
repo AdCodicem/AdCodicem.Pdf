@@ -1099,6 +1099,13 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode PagesRepeatsCut = Known(PdfDiagnosticCodes.PagesRepeatsCut);
 
     /// <summary>
+    /// A page's <c>/Annots</c> is no array, or has an entry that is no dictionary, which <see cref="Documents.IPdfDocument.Annotations"/> leaves out; or an
+    /// entry is a stream, whose dictionary is read as the annotation. Warning, with no position, reported once for each page.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode AnnotationEntryIgnored = Known(PdfDiagnosticCodes.AnnotationEntryIgnored);
+
+    /// <summary>
     /// A file specification an attachment is read from gives related files (<c>/RF</c>, ISO 32000-1, 7.11.4.2): the resource
     /// forks of Mac OS files, which the attachments read as absent (<see cref="Documents.IPdfDocument.Attachments"/>), the
     /// file's data alone being its bytes. Information, with no position, reported once for each file specification.

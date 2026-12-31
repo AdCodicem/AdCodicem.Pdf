@@ -15,4 +15,7 @@ internal enum PageChanges
 
     /// <summary>Some were moved, turned, added or removed.</summary>
     Pages = 4,
+
+    /// <summary>Annotations were put on some.</summary>
+    Annotations = 8,
 }

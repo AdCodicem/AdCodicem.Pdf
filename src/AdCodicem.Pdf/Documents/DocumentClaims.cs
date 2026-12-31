@@ -84,12 +84,12 @@ internal sealed class DocumentClaims(PdfDocument document)
     }
 
     /// <summary>
-    /// Gives what judges a mark by what the document claims, <see cref="ClaimJudge.None"/> where it claims nothing. It refuses what breaks a claim that cannot be taken out:
+    /// Gives what judges <paramref name="subject"/>, a mark where it is null, by what the document claims, <see cref="ClaimJudge.None"/> where it claims nothing. It refuses what breaks a claim that cannot be taken out:
     /// one the catalog has to be written again for, where the trailer names no object that is the catalog.
     /// </summary>
-    public ClaimJudge JudgeOf(PdfConformancePolicy policy) =>
+    public ClaimJudge JudgeOf(PdfConformancePolicy policy, ClaimSubject? subject = null) =>
         Read() is { Any: true } found
-            ? new ClaimJudge(found, policy, isHeld: policy == PdfConformancePolicy.RemoveBrokenClaims && _document.Trailer.GetRaw(PdfName.Root) is not PdfReference && Late() is null)
+            ? new ClaimJudge(found, policy, isHeld: policy == PdfConformancePolicy.RemoveBrokenClaims && _document.Trailer.GetRaw(PdfName.Root) is not PdfReference && Late() is null, subject)
             : ClaimJudge.None;
 
     /// <summary>

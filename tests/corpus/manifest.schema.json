@@ -814,6 +814,7 @@
               "revision.trailing-bytes",
               "revision.unattributed-bytes",
               "pages.repeats-cut",
+              "annotation.entry-ignored",
               "attachment.related-files-ignored",
               "attachment.tree-entries-ignored",
               "names.tree-entries-ignored",

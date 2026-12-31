@@ -1,11 +1,29 @@
 [assembly: System.Reflection.AssemblyMetadata("IsAotCompatible", "True")]
 [assembly: System.Reflection.AssemblyMetadata("IsTrimmable", "True")]
 [assembly: System.Reflection.AssemblyMetadata("RepositoryUrl", "https://github.com/adcodicem/adcodicem.pdf")]
+namespace AdCodicem.Pdf.Annotations
+{
+    public sealed class PdfAnnotationCollection : AdCodicem.Pdf.Annotations.IPdfAnnotationCollection, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Annotations.PdfAnnotation>, System.Collections.IEnumerable
+    {
+        public System.Collections.Generic.IEnumerator<AdCodicem.Pdf.Annotations.PdfAnnotation> GetEnumerator() { }
+        public System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Annotations.PdfAnnotation> OnPage(AdCodicem.Pdf.Documents.PdfPageIndex page) { }
+    }
+    public sealed class PdfAnnotator : AdCodicem.Pdf.Annotations.IPdfAnnotator
+    {
+        public PdfAnnotator(System.Action<AdCodicem.Pdf.Annotations.PdfAnnotatorOptionsBuilder> configure) { }
+        public PdfAnnotator(AdCodicem.Pdf.Fonts.IPdfFontRegistry fonts, System.Action<AdCodicem.Pdf.Annotations.PdfAnnotatorOptionsBuilder> configure) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public PdfAnnotator(AdCodicem.Pdf.Fonts.IPdfFontRegistry? fonts = null, AdCodicem.Pdf.Annotations.PdfAnnotatorOptions? options = null) { }
+        public AdCodicem.Pdf.Annotations.PdfAnnotatorOptions Options { get; }
+        public AdCodicem.Pdf.Annotations.PdfAnnotation Add(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Annotations.PdfAnnotationSpec annotation) { }
+    }
+}
 namespace AdCodicem.Pdf.DependencyInjection
 {
     public sealed class PdfServicesBuilder
     {
         public Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
+        public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureAnnotator(System.Action<AdCodicem.Pdf.Annotations.PdfAnnotatorOptionsBuilder> configure) { }
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureAssembler(System.Action<AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder> configure) { }
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureFonts(System.Action<AdCodicem.Pdf.Fonts.PdfFontRegistryOptionsBuilder> configure) { }
         public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureGenerator(System.Action<AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder> configure) { }
@@ -45,6 +63,7 @@ namespace AdCodicem.Pdf.Documents
     }
     public sealed class PdfDocument : AdCodicem.Pdf.Documents.IPdfDocument, System.IDisposable
     {
+        public AdCodicem.Pdf.Annotations.PdfAnnotationCollection Annotations { get; }
         public AdCodicem.Pdf.Documents.PdfAttachmentCollection Attachments { get; }
         public AdCodicem.Pdf.Objects.PdfDictionary? Catalog { get; }
         public AdCodicem.Pdf.Diagnostics.PdfDiagnostics Diagnostics { get; }
@@ -259,6 +278,9 @@ namespace Microsoft.Extensions.DependencyInjection
     {
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddAdCodicemPdf(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder>? configure = null) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddAdCodicemPdf(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration, System.Action<AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder>? configure = null) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfAnnotator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Annotations.PdfAnnotatorOptions? options = null) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfAnnotator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfAnnotator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Annotations.PdfAnnotatorOptionsBuilder> configure) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfAssembler(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Documents.PdfAssemblyOptions? options = null) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfAssembler(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfAssembler(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Documents.PdfAssemblyOptionsBuilder> configure) { }

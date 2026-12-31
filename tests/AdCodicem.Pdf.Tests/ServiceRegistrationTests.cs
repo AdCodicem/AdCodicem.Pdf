@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.DependencyInjection;
 using AdCodicem.Pdf.Documents;
@@ -45,7 +46,9 @@ public class ServiceRegistrationTests
         provider.GetRequiredService<IPdfGenerator>().Should().BeOfType<PdfGenerator>().And.BeSameAs(provider.GetRequiredService<IPdfGenerator>());
         provider.GetRequiredService<IPdfGenerator>().Options.Should().Be(PdfGenerationOptions.Default);
         provider.GetRequiredService<IPdfStamper>().Should().BeOfType<PdfStamper>().And.BeSameAs(provider.GetRequiredService<IPdfStamper>());
+        provider.GetRequiredService<IPdfAnnotator>().Should().BeOfType<PdfAnnotator>().And.BeSameAs(provider.GetRequiredService<IPdfAnnotator>());
         provider.GetRequiredService<IPdfStamper>().Options.Should().Be(PdfStampOptions.Default);
+        provider.GetRequiredService<IPdfAnnotator>().Options.Should().Be(PdfAnnotatorOptions.Default);
         provider.GetRequiredService<IPdfFontRegistry>().Should().BeOfType<PdfFontRegistry>().And.BeSameAs(provider.GetRequiredService<IPdfFontRegistry>());
         provider.GetRequiredService<IPdfFontRegistry>().Options.Should().Be(PdfFontRegistryOptions.Default);
     }
@@ -127,7 +130,8 @@ public class ServiceRegistrationTests
                 .ConfigureImposer(imposer => imposer.AsBooklet())
                 .ConfigureUnpacker(unpacker => unpacker.KeepCoverPages())
                 .ConfigureGenerator(generator => generator.InLanguage((PdfLanguage)"fr-FR"))
-                .ConfigureStamper(stamper => configured = stamper.Build()))
+                .ConfigureStamper(stamper => configured = stamper.Build())
+                .ConfigureAnnotator(annotator => annotator.RemoveBrokenClaims()))
             .BuildServiceProvider();
 
         provider.GetRequiredService<IPdfReader>().Options.Should().Be(new PdfReaderOptions { ThrowOnLimit = true, DiagnosticCapacity = 7 });
@@ -139,6 +143,7 @@ public class ServiceRegistrationTests
         provider.GetRequiredService<IPdfImposer>().Options.Should().Be(new PdfImpositionOptions { Layout = PdfImpositionLayout.Booklet });
         provider.GetRequiredService<IPdfGenerator>().Options.Should().Be(new PdfGenerationOptions { Language = (PdfLanguage)"fr-FR" });
         provider.GetRequiredService<IPdfStamper>().Options.Should().BeSameAs(configured);
+        provider.GetRequiredService<IPdfAnnotator>().Options.Should().Be(new PdfAnnotatorOptions { Conformance = PdfConformancePolicy.RemoveBrokenClaims });
     }
 
     [Fact]
@@ -397,6 +402,7 @@ public class ServiceRegistrationTests
             .AddSingleton<IPdfUnpacker, PdfUnpacker>()
             .AddSingleton<IPdfGenerator, PdfGenerator>()
             .AddSingleton<IPdfStamper, PdfStamper>()
+            .AddSingleton<IPdfAnnotator, PdfAnnotator>()
             .BuildServiceProvider();
         using var given = new ServiceCollection().AddSingleton(options).AddSingleton<IPdfReader, PdfReader>().BuildServiceProvider();
 
@@ -407,6 +413,7 @@ public class ServiceRegistrationTests
         defaults.GetRequiredService<IPdfUnpacker>().Options.Should().BeSameAs(PdfUnpackOptions.Default);
         defaults.GetRequiredService<IPdfGenerator>().Options.Should().BeSameAs(PdfGenerationOptions.Default);
         defaults.GetRequiredService<IPdfStamper>().Options.Should().BeSameAs(PdfStampOptions.Default);
+        defaults.GetRequiredService<IPdfAnnotator>().Options.Should().BeSameAs(PdfAnnotatorOptions.Default);
         given.GetRequiredService<IPdfReader>().Options.Should().BeSameAs(options);
         ActivatorUtilities.CreateInstance<PdfReader>(defaults).Options.Should().BeSameAs(PdfReaderOptions.Default);
         ActivatorUtilities.CreateInstance<PdfReader>(defaults, options).Options.Should().BeSameAs(options);
@@ -455,11 +462,17 @@ public class ServiceRegistrationTests
         Assert.Throws<ArgumentNullException>(() => services.AddPdfUnpacker((Action<PdfUnpackOptionsBuilder>)null!));
         Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureUnpacker(null!)));
         Assert.Throws<ArgumentNullException>(() => none.AddPdfStamper());
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfAnnotator());
         Assert.Throws<ArgumentNullException>(() => none.AddPdfStamper(configuration));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfAnnotator(configuration));
         Assert.Throws<ArgumentNullException>(() => none.AddPdfStamper(_ => { }));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfAnnotator(_ => { }));
         Assert.Throws<ArgumentNullException>(() => services.AddPdfStamper((Microsoft.Extensions.Configuration.IConfiguration)null!));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfAnnotator((Microsoft.Extensions.Configuration.IConfiguration)null!));
         Assert.Throws<ArgumentNullException>(() => services.AddPdfStamper((Action<PdfStampOptionsBuilder>)null!));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfAnnotator((Action<PdfAnnotatorOptionsBuilder>)null!));
         Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureStamper(null!)));
+        Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureAnnotator(null!)));
         Assert.Throws<ArgumentNullException>(() => none.AddPdfGenerator());
         Assert.Throws<ArgumentNullException>(() => none.AddPdfGenerator(configuration));
         Assert.Throws<ArgumentNullException>(() => none.AddPdfGenerator(_ => { }));

@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Repair;
@@ -128,6 +129,17 @@ public sealed class PdfServicesBuilder
     {
         ArgumentNullException.ThrowIfNull(configure);
         PdfServiceRegistration.AddStep<PdfStampOptions>(Services, options => PdfStampOptionsBuilder.Apply(options, configure));
+        return this;
+    }
+
+    /// <summary>Changes the options of the registered <see cref="IPdfAnnotator"/>.</summary>
+    /// <param name="configure">Changes the options, from the options so far.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
+    public PdfServicesBuilder ConfigureAnnotator(Action<PdfAnnotatorOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        PdfServiceRegistration.AddStep<PdfAnnotatorOptions>(Services, options => PdfAnnotatorOptionsBuilder.Apply(options, configure));
         return this;
     }
 

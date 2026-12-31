@@ -134,11 +134,17 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
-    /// Refuses an operation that copies the document's pages once marks were put on them, or their content moved, which the copy would lack: a save writes them, and leaves the document as it was.
+    /// Refuses an operation that copies the document's pages once marks or annotations drawn by the save were put on them, or their content moved, which the copy would lack: a save writes them, and leaves the document as it was.
     /// </summary>
-    /// <exception cref="InvalidOperationException">Marks were put on a page, or its content moved.</exception>
+    /// <exception cref="InvalidOperationException">Marks were put on a page, or annotations the save draws, or its content moved.</exception>
     internal void ThrowIfMarked()
     {
+        if (_changes is { HasAppearances: true })
+        {
+            throw new InvalidOperationException(
+                "Annotations were put on the document's pages, whose text its save draws and a copy of the pages would lack: save the document, open the file saved, and copy its pages.");
+        }
+
         if (_changes is { PageEdits.Count: > 0 })
         {
             throw new InvalidOperationException(
