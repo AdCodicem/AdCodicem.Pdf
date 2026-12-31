@@ -156,13 +156,29 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
                 break;
         }
 
-        // A drawing the annotation's rectangle does not meet would be cut away whole: it is moved there, where viewers draw such a shape.
-        var bounds = ShapeDrawing.BoundsOf(figure, source.Pen.Width);
-        var isMoved = source.Area is not { } own || own.Left >= bounds.Right || own.Right <= bounds.Left || own.Bottom >= bounds.Top || own.Top <= bounds.Bottom;
-        var area = isMoved ? bounds : source.Area!.Value;
+        // A rectangle or an ellipse is what the annotation's rectangle holds; of the others, that says only where they are.
+        var area = figure is ShapeFigure.Square or ShapeFigure.Circle ? source.Area!.Value : Holding(source.Area, ShapeDrawing.BoundsOf(figure, source.Pen.Width));
         return new Redrawn(
-            Looking(shape, area, ShapeDrafts.AppearanceOf(figure, source.Pen, area, shape.Opacity, judge), shape.Opacity), isMoved ? area : null, source.IsApproximated);
+            Looking(shape, area, ShapeDrafts.AppearanceOf(figure, source.Pen, area, shape.Opacity, judge), shape.Opacity), area == source.Area ? null : area, source.IsApproximated);
     }
+
+    /// <summary>
+    /// Gives the rectangle of a figure that is drawn within <paramref name="bounds"/>: <paramref name="own"/>, the annotation's, grown to hold it, or the bounds
+    /// alone where the two do not meet, as viewers draw such a figure where its points are.
+    /// </summary>
+    /// <remarks>
+    /// Many producers write a rectangle that holds the points alone, and leave the annotation without an appearance: cut there, a line loses half its width at
+    /// both ends, or all along, and the endings and the caption past it.
+    /// </remarks>
+    private static PdfRectangle Holding(PdfRectangle? own, PdfRectangle bounds) =>
+        own is not { } area || area.Left >= bounds.Right || area.Right <= bounds.Left || area.Bottom >= bounds.Top || area.Top <= bounds.Bottom
+            ? bounds
+            : new PdfRectangle(Least(area.Left, bounds.Left), Least(area.Bottom, bounds.Bottom), Most(area.Right, bounds.Right), Most(area.Top, bounds.Top));
+
+    /// <summary>Gives the lesser of two coordinates as they are written, the first where they are written alike: a hair more is no reason to change a file.</summary>
+    private static double Least(double own, double other) => ContentNumber.Written(own) <= ContentNumber.Written(other) ? own : other;
+
+    private static double Most(double own, double other) => ContentNumber.Written(own) >= ContentNumber.Written(other) ? own : other;
 
     /// <summary>Reads the shape <paramref name="annotation"/> is; null where nothing of it can be drawn.</summary>
     private ShapeSource? ShapeOf(PdfAnnotation annotation, PdfDictionary source)

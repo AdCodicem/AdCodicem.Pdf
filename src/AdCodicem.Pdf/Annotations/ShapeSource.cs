@@ -5,14 +5,13 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>
-/// The geometry and the pen of a shape a file has, to draw the appearance it lacks: what <see cref="ShapeDrawing"/> draws, within the annotation's
-/// <c>/Rect</c>.
+/// The geometry and the pen of a shape a file has, to draw the appearance it lacks: what <see cref="ShapeDrawing"/> draws.
 /// </summary>
 /// <param name="Figure">The geometry.</param>
 /// <param name="Pen">What it is drawn with.</param>
 /// <param name="Area">
-/// The annotation's <c>/Rect</c>, past which nothing of it shows; null where that has no width or no height, as a level line's may, and one that holds all
-/// that is drawn (<see cref="ShapeDrawing.BoundsOf"/>), its caption included, is to be written in its place.
+/// The annotation's <c>/Rect</c>; null where that has no width or no height, as a level line's may, which a rectangle's and an ellipse's always have. The others
+/// may be drawn past it (<see cref="ShapeDrawing.BoundsOf"/>), and are then to be given one that holds them.
 /// </param>
 /// <param name="Caption">What is written along a line; null for nothing.</param>
 /// <param name="IsApproximated">Whether the file asks for what is not drawn: a cloudy, beveled, inset or underlined border, or a caption moved.</param>
