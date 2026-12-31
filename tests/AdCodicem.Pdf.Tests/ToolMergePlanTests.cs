@@ -660,6 +660,17 @@ public class ToolMergePlanTests
     }
 
     [Fact]
+    public void A_plan_nests_eight_levels()
+    {
+        static int Read(int levels) => PlanFile.Read(
+            new MemoryStream([.. Enumerable.Repeat((byte)'[', levels), .. Enumerable.Repeat((byte)']', levels)]), "plan.json", "plan-1.json", static (_, root, _) => root.GetArrayLength());
+
+        Read(8).Should().Be(1);
+        var refused = () => Read(9);
+        refused.Should().Throw<ToolUsageException>().WithMessage("plan.json*is not JSON*");
+    }
+
+    [Fact]
     public void A_plan_piped_in_is_read_to_its_end_within_the_same_bound()
     {
         var small = "{}"u8.ToArray();

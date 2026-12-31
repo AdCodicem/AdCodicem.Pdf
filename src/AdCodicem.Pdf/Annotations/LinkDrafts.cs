@@ -37,7 +37,7 @@ internal static class LinkDrafts
             entries.Set(AnnotationKeys.C, AnnotationWriter.ComponentsOf(frame.Color));
         }
 
-        return new AnnotationDraft(PdfAnnotationSubtype.Link, link.Area, new AnnotationAppearance.None())
+        return new AnnotationDraft(PdfAnnotationSubtype.Link, link.Quads.Count == 0 ? link.Area : TextMarkupDrafts.Around(link.Area), new AnnotationAppearance.None())
         {
             Entries = entries,
             Description = DescriptionOf(link.Target),

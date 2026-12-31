@@ -36,6 +36,8 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `normalize` | `adpdf normalize IN -o OUT [options] [--no-limits] [--json]` | Gives pages their boxes, crops them, writes them in points, upright and from the origin, and fits them to a size, as [the geometry of `PdfDocument.Pages`](../../guides/crop-and-fit-pages.md) does, and writes the result to `OUT`, which may be `IN`. |
 | `impose` | `adpdf impose IN -o OUT --grid CxR\|--booklet [options] [--no-limits] [--json]` | Puts several pages on each sheet of a new document, as [`IPdfImposer`](../../guides/page-geometry.md) does, and writes it to `OUT`, which may be `IN`. |
 | `attachments` | `adpdf attachments FILE list\|extract\|add\|remove [ARGS] [options] [--no-limits] [--json]` | Lists the files the document carries at every level, writes them out, attaches files or removes them, as [`PdfDocument.Attachments`](../../guides/attachments.md) does. `add` and `remove` write the result to `-o OUT`, which may be `FILE`. |
+| `annotations` | `adpdf annotations FILE list [--no-limits] [--json]`<br />`adpdf annotations FILE add NOTES.json -o OUT [options] [--no-limits] [--json]` | Lists the annotations of the document, or adds those a [JSON file](#annotations-as-json) describes, as [`PdfDocument.Annotations`](../../guides/annotations.md) and `IPdfAnnotator` do. `add` writes the result to `OUT`, which may be `FILE`. |
+| `layers` | `adpdf layers FILE list [--no-limits] [--json]`<br />`adpdf layers FILE remove NAME -o OUT [options] [--no-limits] [--json]` | Lists the layers of the document with what a viewer shows of each and what is printed, or removes every layer named `NAME` with all it holds, as [`PdfDocument.Layers`](../../guides/layers.md) does. `remove` writes the result to `OUT`, which may be `FILE`. |
 | `collate` | `adpdf collate -o OUT IN[:PAGES]... [--by ORDER] [--links POLICY] [--keep-unused-resources] [--allow-invalidating-signatures] [--no-limits] [--json]` | Makes one document of the parts, as `merge` does, their pages interleaved or put back in order from the fronts and the backs of a scan, as [`PdfPageOrder`](../../guides/assemble-documents.md#collate-the-pages-of-the-parts) does. |
 | `split` | `adpdf split FILE --by STRATEGY -o OUT [--name PATTERN] [--front-matter PART] [--keep-separators] [--links POLICY] [--attachments PARTS] [--keep-unused-resources] [--allow-invalidating-signatures] [--dry-run] [--no-limits] [--json]` | Makes several documents of one, as [`IPdfSplitter`](../../guides/splitting.md) does, in a folder or a zip archive. |
 | `unpack` | `adpdf unpack FILE -o OUT [--title-field KEY] [--make-image-pages] [--keep-cover-pages] [--refuse-signed-members] [--dry-run] [--no-limits] [--json]` | Makes one document of a portfolio, a bookmark for each member, as [`IPdfUnpacker`](../../guides/portfolios.md) does; a member that gives no page stays attached. |
@@ -84,6 +86,8 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `stamp` | `--opacity N` | From 0, invisible, to 1, opaque, the default. |
 | `stamp` | `--angle DEGREES` | How far a stamp is turned, counterclockwise. Not with a header, a footer or a piece. |
 | `stamp` | `--id ID` | The name the mark is known by in the file; `stamp`, `header-footer` or `exhibit` by default. |
+| `stamp` | `--as-annotation` | Puts one stamp, of `--text`, `--image`, `--pdf` or `--barcode`, as an annotation on each page instead of drawing it in the page: a reader lists it, moves it and can take it out. Such a stamp is over the page, replaces none and is not found by `--remove`: `--under`, `--id` and `--refuse-replacement` do not go with it. |
+| `stamp` | `--by AUTHOR` | Who puts the stamp of `--as-annotation`, as a reader shows it. |
 | `stamp` | `--remove-broken-claims` | Puts a mark that breaks the PDF/A or PDF/UA conformance the document claims, and takes the claim out, which is reported; refused with exit code 4 otherwise. |
 | `stamp` | `--refuse-replacement` | Refuses, with exit code 4, a mark where a page has one of the same `ID`, whose place it otherwise takes: stamping a file again updates its marks. |
 | `stamp` | `--remove ID` | Takes out the mark known as `ID`, one this tool or the library put, from every page that has it, and puts none: only `-o`, `--overwrite`, `--incremental`, `--allow-invalidating-signatures`, `--no-limits` and `--json` go with it. Where no page has it, nothing is written, the exit code is 2, and the message names the marks there are: a script that runs over many files meets it at each one without the mark. |
@@ -131,6 +135,13 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `attachments` | `--pdfa` | `add`: vouches that the files are PDF/A themselves, which a document that claims PDF/A-2 or PDF/A-4 asks; the tool reads none of them. |
 | `attachments` | `--page N` | `add`: attaches the files to page `N`, in its `/AF`, rather than to the document; a page's files have no key, so `--key` and `--rename` go without it. |
 | `attachments` | `--incremental`, `--allow-invalidating-signatures` | `add`, `remove`: as for `pages`. |
+| `annotations` | `-o`, `--output OUT` | `add` only, and required: the file to write; it may be `FILE`, and is refused, with exit code 2, where it is `NOTES.json`. [The output](#the-output) says the rest. |
+| `annotations` | `--remove-broken-claims` | `add`: writes an annotation that breaks the PDF/A or PDF/UA conformance the document claims, and takes the claim out, which is reported; refused with exit code 4 otherwise. |
+| `annotations` | `--incremental`, `--allow-invalidating-signatures` | `add`: as for `pages`. |
+| `annotations` | `--no-limits` | As for every verb, and for `add` it also lifts the bounds of `NOTES.json`: 64 MiB, 20,000 annotations with their replies, 1,000,000 points, 1,000,000 characters a text, and 200 layers named, of 250 characters each. |
+| `layers` | `-o`, `--output OUT` | `remove` only, and required: the file to write; it may be `FILE`. [The output](#the-output) says the rest. |
+| `layers` | `--incremental`, `--allow-invalidating-signatures` | `remove`: as for `pages`. An incremental update keeps in the file what the layer held. |
+| `layers` | `--no-limits` | As for every verb, and it also lifts the bound of `list --json`, which gives names of 16 Mi characters in all. |
 | `collate` | `-o`, `--output OUT` | As for `merge`. |
 | `collate` | `--by ORDER` | `pages=N`, `N` pages of each part in turn, `pages=1` by default; `duplex`, a front then its back, of two parts, the backs scanned from the last sheet to the first; `duplex=in-order`, the same with the backs in the order of the sheets. |
 | `collate` | `--links POLICY` | As for `merge`. |
@@ -367,6 +378,54 @@ diagnostics go to the standard error. A document without bookmarks gives an outl
 the bookmarks. An import replaces every bookmark, and reports by code what the JSON names without holding it, such as a
 script.
 
+### Annotations as JSON
+
+`annotations FILE list --json` writes the annotations as [`annotations-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/annotations-1.json)
+describes, alone on the standard output, the reader's diagnostics going to the standard error; without `--json`, it writes a line for each, the windows of
+notes left out. `annotations FILE add` reads the same form, written by hand too:
+
+```json
+{
+  "annotations": [
+    {
+      "page": 1,
+      "type": "Highlight",
+      "area": [72, 700, 300, 712],
+      "by": "Me Martin",
+      "saying": "To be checked against the annex",
+      "at": "2027-03-03T10:30:00+01:00",
+      "replies": [{ "by": "Me Durand", "saying": "Checked" }, { "by": "Me Durand", "state": "Accepted" }]
+    },
+    { "page": 2, "type": "FreeText", "area": [72, 600, 300, 640], "saying": "Draft of 3 March" },
+    { "page": 2, "type": "Link", "area": [72, 500, 300, 512], "target": { "uri": "https://example.com" } }
+  ]
+}
+```
+
+An annotation gives its `page`, counted from 1, its `type` and where it lies, an answer what it says or its `state`; everything else is optional, `version` and the `page` of an answer included, and
+what it leaves out is as the library writes it by default.
+
+| `type` | Where it lies | Its own members |
+|---|---|---|
+| `Highlight`, `Underline`, `StrikeOut`, `Squiggly` | `quads`, a piece of a line each, or `area` | |
+| `Text`, a note | the upper left corner of `area` | `icon`, `open` |
+| `Caret` | `area` | `paragraph` |
+| `FreeText` | `area`; `textArea` and the first point of `callout` for a text that shows a place, whose line the library draws | `typewritten`, `calloutEnding` |
+| `Square`, `Circle` | `area` | `lineWidth`, `fill` |
+| `Line`, `PolyLine` | `points` | `lineWidth`, `endings`, `fill`; `captioned` and `leaders` for a `Line` |
+| `Polygon` | `points` | `lineWidth`, `fill` |
+| `Ink` | `strokes` | `lineWidth` |
+| `Link` | `area` or `quads` | `target`: a `page` with its `fit`, a `destination`, a `file` or an `attachment` with either, or a `uri` |
+
+- **What is not written is left out and said**, with its place in the file and the reason, and the exit code stays 0: an annotation of another type, such as a form field, a stamp or an attached file,
+  of which the list lacks what it would take; one that lies nowhere, or is neither shown nor printed; a link that leads nowhere, to a page the document lacks, or runs an
+  action; a member that says what the library does not write, such as `modified`, or the color of an answer; and, in a list made of a document, a color or a type the document does not give. Where nothing is left to write, no file is written and the exit code is 2.
+- **What the schema does not let the file say is refused**, with exit code 2 and its place, as `annotations[3].color`, before the document is opened: a member no annotation has, or not one of
+  its type, a value of another type, a date without its offset, an annotation without its `page` or its `type`, a list whose `isComplete` is `false`, which a limit of the reader cut. What an annotation that is left out, or an answer, says of where it lies is not looked into. Refused
+  too are a page the document lacks, and a `name` one of the page's annotations has:
+  a list that names its annotations is not added twice.
+- **`object`, `appearance` and the `Popup` windows** are passed over: the document gives its own. A look a list does not say, such as the font of a free text, its size or its turn, is the library's.
+
 ### Fonts
 
 `fonts` lists every font that a page, a form XObject, a tiling pattern, an annotation's appearance or a Type 3 font's glyph
@@ -399,7 +458,7 @@ A font that is not embedded does not change the exit code; `validate` reports it
 
 ## The output
 
-For `repair`, `pages`, `stamp`, the `--map` of `bates`, `normalize`, `impose`, `merge`, `collate`, `images`, `barcode`, `qrbill`, `outline`, `unpack` and the `add` and `remove` of `attachments`:
+For `repair`, `pages`, `stamp`, the `--map` of `bates`, `normalize`, `impose`, `merge`, `collate`, `images`, `barcode`, `qrbill`, `outline`, `unpack`, the `add` and `remove` of `attachments`, the `add` of `annotations` and the `remove` of `layers`:
 
 - **A file** is written beside its final place and moved into it once whole, so that a failure leaves what was there as it
   was. Where `OUT` is a link, the file takes the place of the link, and what the link leads to stays as it is.
@@ -424,10 +483,10 @@ One table for every verb. A later verb uses it and never gives a code a second m
 |---|---|
 | 0 | The verb did what it was asked, and found nothing at error severity. |
 | 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored; `qrbill` found a fault in the bill. |
-| 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder, a block device, a file that exists without `--overwrite`, or, whatever the options, a file `images`, `stamp`, `qrbill`, `outline`, `split`, `unpack` or `attachments add` reads and would destroy, the plan of `stamp`, the bill of `qrbill`, or the plan of `merge` or the packet it names, or JSON `outline import` is given that is no outline, leads to a page the document lacks, or passes a bound on its levels, items or titles, which `--no-limits` lifts. |
-| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `stamp`, `bates`, `normalize`, `impose`, `merge`, `collate`, `split`, `unpack`, `qrbill`, `outline` and `attachments`, until M16), a page tree `pages`, `stamp`, `bates`, `qrbill` or `normalize` cannot edit in place or a catalog `attachments` and `outline` cannot, an edit `pages`, `attachments` or `outline`, or a conservative `repair`, cannot number its objects in — the input naming the last number there is —, a part `merge` or the file `pages insert` takes from finds no page in, pages of that file no copy can take — one page object its tree lists twice, named twice, or a value nesting past what the document reads back —, a file to attach that does not exist, a document `stamp`, `bates`, `normalize`, `impose`, `qrbill` or `split` is given that has no page, a file `images` or `stamp --image` is given that is no image it reads or is damaged, a document `unpack` is given that is no portfolio, JSON to import that is missing or longer than its bound, or a file that reaches one of the reader's guards where the library cannot go on past it — a write that would lose what the guard cut —, which `--no-limits` lifts. |
-| 4 | Refused by policy: a repair, a page edit, a mark, a slip of `qrbill`, a change of `normalize`, an attachment edit or an import of bookmarks that would void a signature, or a merge, a collation, a split, an imposition or an insertion of a certified file's pages, without `--allow-invalidating-signatures`; or an attachment, or a removal, that would break the document's PDF/A claim; or a mark or a slip that would break its PDF/A or PDF/UA claim, without `--remove-broken-claims`; or one that would replace another, with `--refuse-replacement`; or an image that must be encoded otherwise, with `--no-rewrites`; or a signed member of a portfolio, with `--refuse-signed-members`. |
-| 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run. No verb answers it yet. |
+| 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder, a block device, a file that exists without `--overwrite`, or, whatever the options, a file `images`, `stamp`, `qrbill`, `outline`, `split`, `unpack`, `annotations add` or `attachments add` reads and would destroy, the plan of `stamp`, the bill of `qrbill`, or the plan of `merge` or the packet it names, or JSON `outline import` is given that is no outline, leads to a page the document lacks, or passes a bound on its levels, items or titles, which `--no-limits` lifts, or a list `annotations add` is given that does not follow its schema, passes the bound on its annotations or gives nothing that is written, or a name no layer has. |
+| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `stamp`, `bates`, `normalize`, `impose`, `merge`, `collate`, `split`, `unpack`, `qrbill`, `outline`, `annotations`, `layers` and `attachments`, until M16), a page tree `pages`, `stamp`, `bates`, `annotations`, `qrbill` or `normalize` cannot edit in place or a catalog `attachments`, `annotations`, `layers` and `outline` cannot, an edit `pages`, `attachments` or `outline`, or a conservative `repair`, cannot number its objects in — the input naming the last number there is —, a part `merge` or the file `pages insert` takes from finds no page in, pages of that file no copy can take — one page object its tree lists twice, named twice, or a value nesting past what the document reads back —, a file to attach that does not exist, a document `stamp`, `annotations add`, `bates`, `normalize`, `impose`, `qrbill` or `split` is given that has no page, a file `images` or `stamp --image` is given that is no image it reads or is damaged, a document `unpack` is given that is no portfolio, JSON to import or a list of annotations that is missing or longer than its bound, or a file that reaches one of the reader's guards where the library cannot go on past it — a write that would lose what the guard cut —, which `--no-limits` lifts. |
+| 4 | Refused by policy: a repair, a page edit, a mark, a slip of `qrbill`, a change of `normalize`, an attachment edit, an import of bookmarks, an annotation or the removal of a layer that would void a signature, or a merge, a collation, a split, an imposition or an insertion of a certified file's pages, without `--allow-invalidating-signatures`; or an attachment, or a removal, that would break the document's PDF/A claim; or a mark, an annotation or a slip that would break its PDF/A or PDF/UA claim, without `--remove-broken-claims`; or one that would replace another, with `--refuse-replacement`; or an image that must be encoded otherwise, with `--no-rewrites`; or a signed member of a portfolio, with `--refuse-signed-members`. |
+| 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run: `layers remove` found a page it could not read, and left the layer in the file, hidden. |
 | 6 | Done at a lower level than asked, as the caller allowed. No verb answers it yet. |
 | 7 | The output, a file, a pipe, a device or the standard output, could not be written whole, or `unpack` could not write a member to the temporary folder. |
 
@@ -450,12 +509,14 @@ meaning: a reader ignores what it does not know. Each document ends with a line 
 | `outline` | [`adpdf-outline-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-outline-1.json): how many bookmarks were exported to a file or imported and how deep they nest, the file's size and, for an import, the save's numbers and its report |
 | `split` | [`adpdf-split-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-split-1.json): the strategy, then each part's file name, title and pages, counted from 1, with its size and its report once written, and the plan's own report; `dryRun` says whether nothing was written |
 | `unpack` | [`adpdf-unpack-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-unpack-1.json): what each member becomes — `pages`, `portfolio`, whose own members it nests, or `attached`, with the reason —, the pages, then the file's size and the report, as `merge` writes them, but with `--dry-run` |
-| `stamp` | [`adpdf-stamp-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-stamp-1.json): each mark, by its kind and its identifier, how many pages it was put on, and where each piece of an exhibit now is, or, with `--remove`, the mark taken out, the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md), whose `stamp.*` codes [Page content and geometry report codes](../stamp-report-codes.md) describes |
+| `stamp` | [`adpdf-stamp-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-stamp-1.json): each mark, by its kind and its identifier, how many pages it was put on, and where each piece of an exhibit now is, or, with `--as-annotation`, the author and how many pages have the stamp, or, with `--remove`, the mark taken out, the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md), whose `stamp.*` codes [Page content and geometry report codes](../stamp-report-codes.md) describes |
 | `bates` | [`adpdf-bates-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-bates-1.json): each document's file, its first and last numbers, its save's numbers and its report, then the number that follows |
 | `barcode` | [`adpdf-barcode-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-barcode-1.json): the symbology, the code's width and height in points, then the file's size and the report, as `merge` writes them |
 | `normalize` | [`adpdf-normalize-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-normalize-1.json): the changes, in the order they were made, how many pages were named, the save's numbers and its report |
 | `impose` | [`adpdf-impose-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-impose-1.json): each sheet, its size and the pages on it, then the file's size and the report, as `merge` writes them |
 | `attachments` | [`adpdf-attachments-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-attachments-1.json): the files listed, written out or edited, and for an edit the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
+| `annotations` | `list`: [`annotations-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/annotations-1.json), what `PdfDocument.Annotations.WriteJson` writes. `add`: [`adpdf-annotations-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-annotations-1.json): how many annotations and replies were added, what was left out, each with its place and the reason, the save's numbers and its report |
+| `layers` | [`adpdf-layers-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-layers-1.json): each layer with whether it is shown, printed, exported and locked; or how many of the name were removed and how many stayed hidden, the save's numbers and its report |
 | `pages` | [`adpdf-pages-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-pages-1.json): the edit, the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
 
 An enumeration's member is written by its name in camel case: `PdfRepairRemedyKind.RebuildIndex` is `rebuildIndex`,

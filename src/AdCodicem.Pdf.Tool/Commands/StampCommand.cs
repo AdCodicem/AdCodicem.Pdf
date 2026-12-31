@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Barcodes;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
@@ -12,7 +13,7 @@ namespace AdCodicem.Pdf.Cli;
 /// <c>adpdf stamp IN -o OUT</c>: puts marks on pages through <see cref="IPdfStamper"/>, one the options give, or all those of a plan
 /// (<see cref="StampPlan"/>), and writes them in one save; or, with <c>--remove</c>, takes one out.
 /// </summary>
-internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions, IPdfStamper> stampers) : IToolCommand
+internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions, IPdfStamper> stampers, Func<PdfAnnotatorOptions, IPdfAnnotator> annotators) : IToolCommand
 {
     /// <summary>The schema the JSON follows.</summary>
     public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-stamp-1.json";
@@ -33,6 +34,8 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
     private static readonly ToolOption Opacity = new("--opacity", "How opaque the mark is, from 0 to 1, the default.", "N");
     private static readonly ToolOption Angle = new("--angle", "How far a stamp is turned, in degrees counterclockwise.", "DEGREES");
     private static readonly ToolOption Id = new("--id", "The name the mark is known by in the file; stamp, header-footer or exhibit by default.", "ID");
+    private static readonly ToolOption AsAnnotation = new("--as-annotation", "Put a stamp as an annotation, which a reader lists and can take out, instead of drawing it in the page.");
+    private static readonly ToolOption By = new("--by", "Who puts the stamp of --as-annotation, as the annotation says it.", "AUTHOR");
     private static readonly ToolOption RemoveBrokenClaims = new("--remove-broken-claims", "Put a mark that breaks the PDF/A or PDF/UA conformance the document claims, and take the claim out.");
     private static readonly ToolOption RefuseReplacement = new("--refuse-replacement", "Refuse a mark where a page has one of the same ID, instead of putting it in its place.");
     private static readonly ToolOption Remove = new("--remove", "Take out the mark known as ID, put by this tool or this library, from every page that has it; no mark is put.", "ID");
@@ -57,7 +60,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
 
     /// <inheritdoc/>
     public IReadOnlyList<ToolOption> Options { get; } =
-        [Output, OutputFile.OverwriteBut("a file the marks are drawn from is never replaced"), .. Marks, Firm, .. HowPut, RemoveBrokenClaims, RefuseReplacement, Remove, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
+        [Output, OutputFile.OverwriteBut("a file the marks are drawn from is never replaced"), .. Marks, Firm, .. HowPut, AsAnnotation, By, RemoveBrokenClaims, RefuseReplacement, Remove, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -65,6 +68,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
         var input = arguments.Single("IN");
         var output = arguments.Required(Output);
         CheckTogether(arguments);
+        CheckAnnotation(arguments);
         var result = arguments.Has(Remove.Name) ? TakeOut(arguments, console, input, output, cancellationToken) : Put(arguments, console, input, output, cancellationToken);
 
         if (arguments.Has(ToolOption.Json.Name))
@@ -90,6 +94,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
         using var sources = new StampSources(opener, unbounded);
         var plan = arguments.Value(Plan.Name);
         var marks = plan is null ? [MarkOf(arguments, sources)] : StampPlan.Read(plan, sources);
+        var annotated = arguments.Has(AsAnnotation.Name) ? ((PlannedStamp)marks[0]).Stamp : null;
 
         foreach (var read in plan is null ? sources.Paths : [plan, .. sources.Paths])
         {
@@ -105,34 +110,69 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
         using (var document = opener.Open(input, allowEncrypted: false, unbounded))
         {
             DocumentOpener.RequirePages(document, input);
-            var put = new List<PutMark>(marks.Count);
 
-            // By the numbers of their objects: the separators of a later mark move the pages.
-            var marked = new HashSet<int>(SeededComparer.Instance);
-
-            foreach (var mark in marks)
-            {
-                var where = plan is null ? string.Empty : string.Create(CultureInfo.InvariantCulture, $"{plan}: marks[{put.Count}]");
-                var done = Put(stamper, document, mark, input, where, sources);
-
-                foreach (var page in done.Pages)
-                {
-                    if (document.Pages[page].Id is { } id)
-                    {
-                        marked.Add(id.Number);
-                    }
-                }
-
-                put.Add(new PutMark(mark, done));
-            }
-
-            // Pages rather than objects: a page tree may list one object twice.
-            var count = document.Pages.Count(page => page.Id is { } id && marked.Contains(id.Number));
-            result = new StampResult(new MarksPut(put, count), document.Pages.Count, DocumentSaver.Save(document, file, SavingOf(arguments), input, cancellationToken));
+            StampChange change = annotated is null ? PutMarks(stamper, document, marks, plan, input, sources) : Annotate(arguments, document, annotated, input, sources);
+            result = new StampResult(change, document.Pages.Count, DocumentSaver.Save(document, file, SavingOf(arguments), input, cancellationToken));
         }
 
         file.Commit();
         return result;
+    }
+
+    private static MarksPut PutMarks(IPdfStamper stamper, IPdfDocument document, IReadOnlyList<PlannedMark> marks, string? plan, string input, StampSources sources)
+    {
+        var put = new List<PutMark>(marks.Count);
+
+        // By the numbers of their objects: the separators of a later mark move the pages.
+        var marked = new HashSet<int>(SeededComparer.Instance);
+
+        foreach (var mark in marks)
+        {
+            var where = plan is null ? string.Empty : string.Create(CultureInfo.InvariantCulture, $"{plan}: marks[{put.Count}]");
+            var done = Put(stamper, document, mark, input, where, sources);
+
+            foreach (var page in done.Pages)
+            {
+                if (document.Pages[page].Id is { } id)
+                {
+                    marked.Add(id.Number);
+                }
+            }
+
+            put.Add(new PutMark(mark, done));
+        }
+
+        // Pages rather than objects: a page tree may list one object twice.
+        var count = document.Pages.Count(page => page.Id is { } id && marked.Contains(id.Number));
+        return new MarksPut(put, count);
+    }
+
+    private StampAnnotated Annotate(ToolArguments arguments, IPdfDocument document, PdfStamp stamp, string input, StampSources sources)
+    {
+        var annotator = annotators(new PdfAnnotatorOptions
+        {
+            Conformance = arguments.Has(RemoveBrokenClaims.Name) ? PdfConformancePolicy.RemoveBrokenClaims : PdfConformancePolicy.RefuseConformanceLoss,
+        });
+        var author = arguments.Value(By.Name);
+        var options = author is null ? PdfStampAnnotationOptions.Default : arguments.Made(By, string.Empty, static text => PdfStampAnnotationOptions.Default with { Author = text });
+
+        // Said as for a mark, before the library refuses it as the caller of an API.
+        _ = stamp.Pages.ResolveIn(document);
+
+        try
+        {
+            return new StampAnnotated(author, annotator.Stamp(document, stamp, options).Count);
+        }
+        catch (Exception exception) when (IsOfImage(exception, sources))
+        {
+            throw new ToolInputException($"{sources.LastImage}: {exception.Message}", exception);
+        }
+
+        // A page that cannot be edited, which the library says how to repair.
+        catch (InvalidOperationException exception)
+        {
+            throw new ToolInputException($"{input}: {MarkRefusals.PagesFromOne(exception.Message)}", exception);
+        }
     }
 
     private StampResult TakeOut(ToolArguments arguments, ToolConsole console, string input, string output, CancellationToken cancellationToken)
@@ -182,7 +222,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
     {
         if (arguments.Has(Remove.Name))
         {
-            foreach (var option in (ReadOnlySpan<ToolOption>)[.. Marks, Firm, .. HowPut, RemoveBrokenClaims, RefuseReplacement])
+            foreach (var option in (ReadOnlySpan<ToolOption>)[.. Marks, Firm, .. HowPut, AsAnnotation, By, RemoveBrokenClaims, RefuseReplacement])
             {
                 if (arguments.Has(option.Name))
                 {
@@ -232,6 +272,39 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
                 throw new ToolUsageException(given[0] == Plan
                     ? $"Option '{option.Name}' does not go with {Plan.Name}: the plan says it of each mark."
                     : $"Option '{option.Name}' goes with a stamp, not with {given[0].Name}: {Text.Name}, {Image.Name}, {Page.Name} or {Barcode.Name}.");
+            }
+        }
+    }
+
+    /// <summary>Refuses what a stamp put as an annotation is not, or does not have.</summary>
+    private static void CheckAnnotation(ToolArguments arguments)
+    {
+        if (!arguments.Has(AsAnnotation.Name))
+        {
+            if (arguments.Has(By.Name))
+            {
+                throw new ToolUsageException($"Option '{By.Name}' goes with {AsAnnotation.Name}: a stamp drawn in the page has no author.");
+            }
+
+            return;
+        }
+
+        foreach (var option in (ReadOnlySpan<ToolOption>)[Header, Footer, Piece, Plan])
+        {
+            if (arguments.Has(option.Name))
+            {
+                throw new ToolUsageException($"Option '{AsAnnotation.Name}' goes with one stamp, not with {option.Name}: {Text.Name}, {Image.Name}, {Page.Name} or {Barcode.Name}.");
+            }
+        }
+
+        foreach (var (option, reason) in (ReadOnlySpan<(ToolOption, string)>)[
+            (Under, "an annotation is always over the page"),
+            (Id, "an annotation is no mark this tool finds by its ID"),
+            (RefuseReplacement, "an annotation takes the place of none")])
+        {
+            if (arguments.Has(option.Name))
+            {
+                throw new ToolUsageException($"Option '{option.Name}' does not go with {AsAnnotation.Name}: {reason}.");
             }
         }
     }
@@ -331,6 +404,10 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
     private static PdfPageSelection Selected(ToolArguments arguments) =>
         arguments.Value(Pages.Name) is { } named ? PageSelections.Parse(named) : PdfPageSelection.EveryPage;
 
+    /// <summary>Tells whether <paramref name="exception"/> is of the image last read for a mark.</summary>
+    private static bool IsOfImage(Exception exception, StampSources sources) =>
+        exception is PdfImageException or IOException or UnauthorizedAccessException && sources.LastImage is not null;
+
     private static MarkPut Put(IPdfStamper stamper, IPdfDocument document, PlannedMark mark, string input, string where, StampSources sources)
     {
         try
@@ -338,7 +415,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
             return mark.PutOn(document, stamper, where);
         }
         // An image is read once its stamp is put, after the pages of documents: opened already, they are read no further.
-        catch (Exception exception) when (exception is PdfImageException or IOException or UnauthorizedAccessException && sources.LastImage is not null)
+        catch (Exception exception) when (IsOfImage(exception, sources))
         {
             throw new ToolInputException($"{sources.LastImage}: {exception.Message}", exception);
         }
@@ -364,6 +441,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
         var change = result.Change switch
         {
             MarksPut { Marks.Count: var marks } put => $"Put {marks} {(marks == 1 ? "mark" : "marks")} on {put.Marked}",
+            StampAnnotated stamped => $"Put a stamp as an annotation{(stamped.Author is { } author ? $" by {author.Printable()}" : string.Empty)} on {stamped.Pages}",
             MarkTakenOut taken => $"Took '{taken.Id.Value}' out of {taken.Pages}",
         };
         writer.WriteLine($"{change} of {result.Count} {(result.Count == 1 ? "page" : "pages")} into {output.Printable()}: {mode}, {result.Saved.BytesWritten} bytes.");
@@ -392,6 +470,17 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
 
                 writer.WriteEndArray();
                 writer.WriteNumber("marked", put.Marked);
+                break;
+            case StampAnnotated stamped:
+                writer.WriteStartObject("annotated");
+
+                if (stamped.Author is { } author)
+                {
+                    writer.WriteString("by", author);
+                }
+
+                writer.WriteNumber("pages", stamped.Pages);
+                writer.WriteEndObject();
                 break;
             case MarkTakenOut taken:
                 writer.WriteStartObject("removed");
@@ -463,6 +552,9 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
 
     /// <summary>The marks put, and how many pages have one at least.</summary>
     private sealed record MarksPut(IReadOnlyList<PutMark> Marks, int Marked) : StampChange;
+
+    /// <summary>A stamp put as an annotation: who by, null where the caller does not say, and on how many pages.</summary>
+    private sealed record StampAnnotated(string? Author, int Pages) : StampChange;
 
     /// <summary>The mark taken out, and how many pages had it.</summary>
     private sealed record MarkTakenOut(PdfMarkId Id, int Pages) : StampChange;

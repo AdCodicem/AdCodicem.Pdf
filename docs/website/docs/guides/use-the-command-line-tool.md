@@ -25,6 +25,8 @@ description: What adpdf, the command-line tool, does with a PDF today, a guide f
 | [Unpack a portfolio](command-line/unpack-a-portfolio.md) | `unpack` |
 | [Edit bookmarks](command-line/edit-bookmarks.md) | `outline` |
 | [Take out or attach files](command-line/attach-files.md) | `attachments` |
+| [List and add notes](command-line/carry-notes.md) | `annotations` |
+| [Remove a layer](command-line/remove-a-layer.md) | `layers` |
 | [Pass a document to another program](command-line/pipe-a-document.md) | `-o /dev/stdout` |
 
 A verb that writes one file refuses one that exists unless you add `--overwrite`, but for the document it edits; `split` replaces

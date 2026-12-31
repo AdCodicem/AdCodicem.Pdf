@@ -22,7 +22,7 @@ internal static class TextMarkupDrafts
     public static AnnotationDraft Of(PdfHighlight highlight, ClaimJudge judge)
     {
         var quads = Named(highlight.Quads);
-        var area = PdfTextMarkup.BoundsOf(quads);
+        var area = Around(PdfTextMarkup.BoundsOf(quads));
         var form = new PdfFormWriter(area) { Judge = judge };
         _ = form.Content
             .UseGraphicsState(new PdfGraphicsState { BlendMode = PdfBlendMode.Multiply, FillOpacity = highlight.Opacity })
@@ -98,7 +98,7 @@ internal static class TextMarkupDrafts
         var widest = quads.Max(WidthOf);
         var bounds = PdfTextMarkup.BoundsOf(quads);
         var reach = widest * overhang;
-        var area = new PdfRectangle(bounds.Left - reach, bounds.Bottom - reach, bounds.Right + reach, bounds.Top + reach);
+        var area = Around(new PdfRectangle(bounds.Left - reach, bounds.Bottom - reach, bounds.Right + reach, bounds.Top + reach));
         var form = new PdfFormWriter(area) { Judge = judge };
 
         if (markup.Opacity != PdfOpacity.Opaque)
@@ -136,6 +136,21 @@ internal static class TextMarkupDrafts
         return quads;
     }
 
+    /// <summary>
+    /// Gives <paramref name="area"/> out to the ten-thousandth, which its quads are written to and may be read finer than:
+    /// where one goes past the rectangle of its annotation, however little, pdf.js reads none of them.
+    /// </summary>
+    internal static PdfRectangle Around(PdfRectangle area)
+    {
+        return new PdfRectangle(Under(area.Left), Under(area.Bottom), -Under(-area.Right), -Under(-area.Top));
+
+        static double Under(double value)
+        {
+            var near = Math.Round(value, 4);
+            return near <= value ? near : Math.Round(near - 0.0001, 4);
+        }
+    }
+
     /// <summary>Gives the entries of the annotation: its quads row by row, the upper one first, as viewers read them, not around as ISO 32000 says.</summary>
     internal static PdfDictionary EntriesOf(PdfQuad[] quads)
     {
@@ -145,8 +160,9 @@ internal static class TextMarkupDrafts
         {
             foreach (var corner in (ReadOnlySpan<PdfPoint>)[quad.UpperLeft, quad.UpperRight, quad.LowerLeft, quad.LowerRight])
             {
-                points.Add(PdfPageCollection.Number(corner.X));
-                points.Add(PdfPageCollection.Number(corner.Y));
+                // To the ten-thousandth, as what is drawn: a tiny number would be written with all its zeros.
+                points.Add(PdfPageCollection.Number(Math.Round(corner.X, 4)));
+                points.Add(PdfPageCollection.Number(Math.Round(corner.Y, 4)));
             }
         }
 

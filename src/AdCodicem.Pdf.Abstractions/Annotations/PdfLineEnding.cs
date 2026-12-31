@@ -50,7 +50,7 @@ public readonly partial struct PdfLineEnding : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfLineEnding Slash = Known("Slash");
 
-    /// <summary>Accepts a name of one character at least, without a null character, which a PDF name cannot hold.</summary>
+    /// <summary>Accepts a name of one character at least, each from U+0001 to U+00FF: a byte of the name, never the null one.</summary>
     /// <param name="value">The name, without its slash.</param>
     /// <returns>Success, or an invalid-format failure.</returns>
     public static ValidationResult ValidateValue(in string value) => PdfNameRule.Validate(value, "A line's ending");

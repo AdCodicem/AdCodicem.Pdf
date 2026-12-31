@@ -14,6 +14,9 @@ internal readonly partial struct PlanReader(string path, string schema)
     /// <summary>The largest number <see cref="Measure"/> reads. A page has 14,400 units a side.</summary>
     public const int MaxMeasure = 1_000_000;
 
+    /// <summary>How much of a text of the file an error quotes.</summary>
+    public const int Shown = 200;
+
     // Decimal holds 28 digits exactly.
     private const int MaxMoneyLength = 28;
 
@@ -121,7 +124,7 @@ internal readonly partial struct PlanReader(string path, string schema)
 
         if (text.Length is 0 or > 127 || text.AsSpan().ContainsAnyExceptInRange('\u0001', '\u00FF'))
         {
-            throw Invalid(where, $"is '{text.Printable()}', which is no PDF name.");
+            throw Invalid(where, $"is '{text.Shortened(Shown).Printable()}', which is no PDF name.");
         }
 
         return PdfName.Get(text);
@@ -160,7 +163,7 @@ internal readonly partial struct PlanReader(string path, string schema)
             names[index] = choices[index].Name;
         }
 
-        throw Invalid(where, $"is '{text.Printable()}', none of {string.Join(", ", names)}.");
+        throw Invalid(where, $"is '{text.Shortened(Shown).Printable()}', none of {string.Join(", ", names)}.");
     }
 
     public T Name<T>(JsonElement value, string where, TryCreate<T> create)
@@ -169,7 +172,7 @@ internal readonly partial struct PlanReader(string path, string schema)
 
         if (!create(text, out var name))
         {
-            throw Invalid(where, $"is '{text.Printable()}', which is no PDF name.");
+            throw Invalid(where, $"is '{text.Shortened(Shown).Printable()}', which is no PDF name.");
         }
 
         return name;
@@ -185,13 +188,13 @@ internal readonly partial struct PlanReader(string path, string schema)
 
         if (!DateShape().IsMatch(text))
         {
-            throw Invalid(where, $"is '{text.Printable()}', which is no date and time with its offset as RFC 3339 writes one: 2026-12-18T10:30:00+01:00.");
+            throw Invalid(where, $"is '{text.Shortened(Shown).Printable()}', which is no date and time with its offset as RFC 3339 writes one: 2026-12-18T10:30:00+01:00.");
         }
 
         // RFC 3339 lets the T and the Z be written in lower case.
         if (!DateTimeOffset.TryParseExact(text.ToUpperInvariant(), DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date))
         {
-            throw Invalid(where, $"is '{text.Printable()}', which names no moment a date can hold: a month, day, hour, minute or second past its range — a leap second included —, an offset past ±14:00, or a moment outside years 1 to 9999 once the offset is applied.");
+            throw Invalid(where, $"is '{text.Shortened(Shown).Printable()}', which names no moment a date can hold: a month, day, hour, minute or second past its range — a leap second included —, an offset past ±14:00, or a moment outside years 1 to 9999 once the offset is applied.");
         }
 
         return date;
@@ -226,7 +229,7 @@ internal readonly partial struct PlanReader(string path, string schema)
         var file = String(value, where);
         return file.Length == 0 ? throw Invalid(where, "is empty: it names a file.")
             // What no system lets a path hold, and .NET answers with an exception of its own wherever the path is looked at.
-            : file.Contains('\0', StringComparison.Ordinal) ? throw Invalid(where, $"is '{file.Printable()}', which names no file.")
+            : file.Contains('\0', StringComparison.Ordinal) ? throw Invalid(where, $"is '{file.Shortened(Shown).Printable()}', which names no file.")
             : folder is null ? file
             : Path.Combine(folder, file);
     }
@@ -249,7 +252,7 @@ internal readonly partial struct PlanReader(string path, string schema)
     public ToolUsageException Rejected(string where, string message) => new($"{path}: {where}: {message}");
 
     public ToolUsageException Unknown(string member, string where) =>
-        new($"{path}: {where} has a member '{member.Printable()}' that {schema} does not name.");
+        new($"{path}: {where} has a member '{member.Shortened(Shown).Printable()}' that {schema} does not name.");
 
     private static string Article(JsonValueKind kind) => kind switch
     {

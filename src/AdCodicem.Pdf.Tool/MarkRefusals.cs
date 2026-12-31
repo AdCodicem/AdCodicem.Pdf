@@ -7,6 +7,8 @@ namespace AdCodicem.Pdf.Cli;
 /// <summary>Turns what a stamper refuses into what the tool's user asked for.</summary>
 internal static partial class MarkRefusals
 {
+    private const string RemoveBrokenClaims = "pass --remove-broken-claims";
+
     /// <summary>
     /// Gives the refusal of a mark where a page of <paramref name="input"/> has one of its identifier, which <c>--refuse-replacement</c>
     /// asks; null where <paramref name="exception"/> says something else.
@@ -34,9 +36,11 @@ internal static partial class MarkRefusals
     private static partial Regex PageNumber();
 
     /// <summary>
-    /// Gives <paramref name="exception"/>'s message, where it says that a mark breaks a claim, with the option that puts it all the same in
-    /// place of the stamper's, which the tool's user does not have.
+    /// Gives <paramref name="exception"/>'s message, where it says that a mark or an annotation breaks a claim, with the option that puts it all the same in
+    /// place of the stamper's or the annotator's, which the tool's user does not have.
     /// </summary>
     public static string OfClaim(PdfConformanceException exception) =>
-        exception.Message.Replace("have the stamper take the claim out (RemoveBrokenClaims)", "pass --remove-broken-claims", StringComparison.Ordinal);
+        exception.Message
+            .Replace("have the stamper take the claim out (RemoveBrokenClaims)", RemoveBrokenClaims, StringComparison.Ordinal)
+            .Replace("have the annotator take the claim out (RemoveBrokenClaims)", RemoveBrokenClaims, StringComparison.Ordinal);
 }
