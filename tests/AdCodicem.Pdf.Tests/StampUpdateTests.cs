@@ -485,7 +485,7 @@ public sealed class StampUpdateTests
 
         document.Pages.Count.Should().Be(0);
         using var counted = new PdfReader().Open(ImposedDocument.LostOnceRebuilt());
-        counted.Pages.Count.Should().Be(2, "the pages are lost only once one is read");
+        counted.Pages.Count.Should().Be(0, "the walk that has the index rebuilt is made again: no page is counted that cannot be read");
     }
 
     [Fact]
