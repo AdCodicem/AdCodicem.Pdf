@@ -70,8 +70,8 @@ internal sealed class OutlineReader
     /// <summary>The objects a link was not read for, past what the long links may hold: none is read again to be weighed.</summary>
     private readonly HashSet<PdfObjectId>? _tooLong;
 
-    /// <summary>Where the links that weigh more than <see cref="LightLink"/> lead: each by its object, at -1, or by its page and its place there.</summary>
-    private readonly Dictionary<(PdfObjectId Holder, int At), PdfLinkTarget?>? _longLinks;
+    /// <summary>Where the links that weigh more than <see cref="LightLink"/> lead: each by its object's number, at -1, or by its page's and its place there.</summary>
+    private readonly Dictionary<(long Holder, int At), PdfLinkTarget?>? _longLinks;
 
     /// <summary>What says that the long links hold too much, once they do.</summary>
     private string? _longSaid;
@@ -123,7 +123,7 @@ internal sealed class OutlineReader
         _document = document;
         _bound = long.MaxValue;
         _tooLong = [];
-        _longLinks = [];
+        _longLinks = new(SeededComparer.Instance);
         _destinations = new DestinationReader(document, AdmitOfLinks);
     }
 
@@ -201,7 +201,7 @@ internal sealed class OutlineReader
     /// <exception cref="PdfLimitExceededException">It is left without a target, or the first past the bound, and the document was opened to throw on a guard.</exception>
     public PdfLinkTarget? TargetOf(PdfDictionary source, PdfObjectId? id, (PdfObjectId Page, int At)? place, bool isAdded = false)
     {
-        var link = id is { } own ? (own, -1) : place;
+        (long Holder, int At)? link = id is { } own ? (own.Number, -1) : place is { } listed ? (listed.Page.Number, listed.At) : null;
 
         if (link is { } known && _longLinks!.TryGetValue(known, out var kept))
         {
