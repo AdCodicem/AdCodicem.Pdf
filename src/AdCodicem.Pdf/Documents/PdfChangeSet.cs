@@ -85,6 +85,68 @@ internal sealed class PdfChangeSet
     /// <summary>Whether adding a layer wrote object <paramref name="number"/>.</summary>
     internal bool HasWrittenOrder(int number) => _orders?.Contains(number) == true;
 
+    /// <summary>What the marks that are annotations changed of the document's structure; null for nothing.</summary>
+    private MarkedStructure? _markedStructure;
+
+    /// <summary>The pages such marks gave the order of the structure to, by number, each with the order it had, null for none; null for no page.</summary>
+    private Dictionary<int, PdfObject?>? _orderedByMarks;
+
+    /// <summary>Makes <paramref name="edit"/>, which gives <paramref name="mark"/>, an annotation, its place in the document's structure.</summary>
+    internal void PutInStructure(PdfObjectId mark, Action edit) => (_markedStructure ??= new MarkedStructure()).Put(mark, edit);
+
+    /// <summary>Has object <paramref name="root"/>, the root of the structure a mark was just put in, null where it is no object, followed with what the mark changed.</summary>
+    /// <remarks>It is not written where it gives no next key: what replaces all it leads to, as an insertion does, is known by it alone.</remarks>
+    internal void FollowStructure(int? root) => _markedStructure!.Under(root, root is { } number ? ChangeOf(number) : null);
+
+    /// <summary>
+    /// Takes <paramref name="marks"/>, annotations, out of the document's structure: by <paramref name="edit"/>, unless no other was put there since the document was opened
+    /// and nothing else changed what they did, which is then put back.
+    /// </summary>
+    internal void TakeOutOfStructure(HashSet<PdfObjectId> marks, int? root, Action edit)
+    {
+        if (_markedStructure is not { } structure)
+        {
+            edit();
+            return;
+        }
+
+        if (!structure.IsAllOf(marks, root))
+        {
+            structure.Take(marks, edit);
+            return;
+        }
+
+        foreach (var (number, before) in structure.Release())
+        {
+            if (before is { } change)
+            {
+                _changes[number] = change;
+            }
+            else
+            {
+                _ = _changes.Remove(number);
+            }
+        }
+    }
+
+    /// <summary>Notes that a mark gave the page whose object <paramref name="page"/> numbers the order of the structure, in place of <paramref name="before"/>, null for none.</summary>
+    internal void OrderByMark(int page, PdfObject? before) => (_orderedByMarks ??= new(SeededComparer.Instance))[page] = before;
+
+    /// <summary>Whether a mark gave the page whose object <paramref name="page"/> numbers the order of the structure, which is to be taken back, and the one it had, null for none: that is said once.</summary>
+    internal bool TakeOrderByMark(int page, out PdfObject? before)
+    {
+        before = null;
+        return _orderedByMarks?.Remove(page, out before) == true;
+    }
+
+    /// <summary>Takes back what was reported of <paramref name="annotation"/>, which is gone.</summary>
+    internal void Unreport(PdfObjectId annotation) => _ = _reported.RemoveAll(said => said.Entry.ObjectId == annotation);
+
+    /// <summary>Notes that object <paramref name="number"/> is about to be recorded otherwise, or not at all.</summary>
+    private void NoteStructure(int number) => _markedStructure?.Note(number, ChangeOf(number));
+
+    private PdfChange? ChangeOf(int number) => _changes.TryGetValue(number, out var change) ? change : null;
+
     /// <summary>Whether marks put since the document was opened are all that <see cref="PageChanges"/> says of annotations.</summary>
     private bool _annotatedByMarks;
 
@@ -217,7 +279,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, PageChanges = PageChanges, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _saidOnce = _saidOnce is null ? null : new(_saidOnce, SeededComparer.Instance), _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), _required = _required, _annotatedByMarks = _annotatedByMarks, CopiedLists = CopiedLists, _orders = _orders is null ? null : new(_orders, SeededComparer.Instance), _carried = [.. _carried], _layers = _layers, _pageEdits = _pageEdits is null ? null : new(_pageEdits, SeededComparer.Instance), _forms = _forms is null ? null : new(_forms, SeededComparer.Instance), _appearances = _appearances is null ? null : new(_appearances, SeededComparer.Instance) };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, PageChanges = PageChanges, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _saidOnce = _saidOnce is null ? null : new(_saidOnce, SeededComparer.Instance), _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), _required = _required, _annotatedByMarks = _annotatedByMarks, CopiedLists = CopiedLists, _orders = _orders is null ? null : new(_orders, SeededComparer.Instance), _markedStructure = _markedStructure?.Clone(), _orderedByMarks = _orderedByMarks is null ? null : new(_orderedByMarks, SeededComparer.Instance), _carried = [.. _carried], _layers = _layers, _pageEdits = _pageEdits is null ? null : new(_pageEdits, SeededComparer.Instance), _forms = _forms is null ? null : new(_forms, SeededComparer.Instance), _appearances = _appearances is null ? null : new(_appearances, SeededComparer.Instance) };
 
         foreach (var (number, change) in _changes)
         {
@@ -463,7 +525,17 @@ internal sealed class PdfChangeSet
         var reached = Reached(_forms);
 
         // Each number an insertion gave that nothing reached is forgotten, and no other.
-        _ = copied.RemoveWhere(number => !reached.Contains(number) && among?.Contains(number) != false && _changes.Remove(number));
+        _ = copied.RemoveWhere(number =>
+        {
+            var isForgotten = !reached.Contains(number) && among?.Contains(number) != false && _changes.ContainsKey(number);
+
+            if (isForgotten)
+            {
+                Forget(number);
+            }
+
+            return isForgotten;
+        });
         _ = _items?.RemoveWhere(number => !copied.Contains(number));
     }
 
@@ -562,12 +634,17 @@ internal sealed class PdfChangeSet
             _appearances = null;
         }
 
+        NoteStructure(change.Id.Number);
         _changes[change.Id.Number] = change;
         HighestNumber = Math.Max(HighestNumber, change.Id.Number);
     }
 
     /// <summary>Forgets the change recorded for object <paramref name="number"/>, whose value is what the file holds again.</summary>
-    internal void Forget(int number) => _ = _changes.Remove(number);
+    internal void Forget(int number)
+    {
+        NoteStructure(number);
+        _ = _changes.Remove(number);
+    }
 
     /// <summary>Records the pages <paramref name="reattachment"/> attaches again, in place of any recorded before.</summary>
     internal void Reattach(PageReattachment reattachment)
@@ -605,9 +682,9 @@ internal sealed class PdfChangeSet
 
                 if (after.Marks is PageEdit.PlacedMark placed && placed.Annotations != MarkAnnotations.None)
                 {
-                    var isFirst = !PageChanges.HasFlag(PageChanges.Annotations);
+                    var isByMarks = _annotatedByMarks || !PageChanges.HasFlag(PageChanges.Annotations);
                     Note(PageChanges.Annotations);
-                    _annotatedByMarks |= isFirst;
+                    _annotatedByMarks = isByMarks;
                 }
                 else
                 {

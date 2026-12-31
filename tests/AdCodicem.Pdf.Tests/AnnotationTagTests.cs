@@ -448,6 +448,7 @@ public sealed class AnnotationTagTests
         var added = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line));
 
         Dictionary(document, added).ContainsKey(PdfName.Get("StructParent")).Should().BeFalse();
+        document.Pages[(PdfPageIndex)0].Dictionary.ContainsKey(PdfName.Get("Tabs")).Should().BeFalse();
     }
 
     [Fact]
