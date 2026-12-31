@@ -16,6 +16,7 @@ to refute it, its verdict and what became of it, and what each axis examined and
 | [M07 — Case-file completion](M07.md) | 2026-12-24 | 29 | 15 | 13, in 13 issues: 8 under M07, 5 under M23; 1 more recorded on an open issue | [#1123] |
 | [M08 — Fonts, text and content streams](M08.md) | 2026-12-29 | 29 | 21 | 8, in 8 issues under M08; 1 more recorded on an open issue | [#1252] |
 | [M09 — Content on existing documents](M09.md) | 2026-12-30 | 48 | 27 | 20, in 10 issues: 19 in 9 under M09, 1 under M23; 1 more recorded on an open issue | [#1327] |
+| [M10 — Barcodes](M10.md) | 2026-12-31 | 35 | 24, and the texts of one more | 11, in 6 issues under M10 | [#1409] |
 
 M01's review was done after the fact, under M02, which waited on the nine issues it filed there. M02's own review
 filed four more under it, [#574] to [#577], and the maintainer's answer to its R-03 a fifth, [#591]; the milestone
@@ -40,3 +41,4 @@ waits on. M05's review filed twelve under M05, [#817] to [#828], five majors amo
 [#1123]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1123
 [#1252]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1252
 [#1327]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1327
+[#1409]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1409
