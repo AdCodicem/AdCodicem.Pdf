@@ -428,6 +428,23 @@ public sealed class LayerEditTests
     }
 
     [Fact]
+    public void The_window_of_an_annotation_taken_out_goes_from_another_page_that_lists_it()
+    {
+        using var document = Open(
+            Declared,
+            (2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
+            (3, "<< /Type /Page /Parent 2 0 R /Annots [30 0 R 31 0 R] >>"),
+            (4, "<< /Type /Page /Parent 2 0 R /Annots [31 0 R 32 0 R] >>"),
+            (30, "<< /Subtype /Text /OC 10 0 R /Contents (a) /Popup 31 0 R >>"),
+            (31, "<< /Subtype /Popup /Parent 30 0 R /Contents (window) >>"),
+            (32, "<< /Subtype /Text /Contents (b) >>"));
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Pages[(PdfPageIndex)1].Dictionary.GetArray(PdfName.Annots)!.Select(static listed => listed.ToString()).Should().Equal("32 0 R");
+    }
+
+    [Fact]
     public void A_form_field_of_a_layer_stays_in_the_form_hidden()
     {
         using var document = Annotated("/Annots [30 0 R]", (30, "<< /Subtype /Widget /FT /Tx /T (Name) /V (Ann) /F 4 /OC 10 0 R >>"));
@@ -447,12 +464,13 @@ public sealed class LayerEditTests
 
     [Theory]
     [InlineData("damaged")]
+    [InlineData("undecoded")]
     [InlineData("guessed")]
     public void A_content_that_cannot_be_read_for_certain_stays_with_its_layer(string fault)
     {
         var content = fault == "guessed"
             ? Stream("/OC /A BDC BI /W 2 /H 2 /ID ID abcdef EI /X Do EMC")
-            : "<< /Filter /FlateDecode /Length 6 >>\nstream\nabcdef\nendstream";
+            : Stream("abcdef", fault == "damaged" ? "/Filter /FlateDecode" : "/Filter /Unknown");
         using var document = Open(
             $"{Declared} {Hidden}",
             (2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
@@ -534,6 +552,8 @@ public sealed class LayerEditTests
     [InlineData("the keys of the parent tree", 49_000)]
     [InlineData("the nodes of the parent tree", 17_000)]
     [InlineData("the kids elements share", 49_000)]
+    [InlineData("a form read again where pages disagree on it", 1_000_000)]
+    [InlineData("the condition put in place of the record of each of many streams", 1_000_000)]
     public void What_an_edit_goes_through_is_weighed(string what, int limit)
     {
         using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = limit } }).Open(SaidManyTimes(what));
@@ -581,6 +601,25 @@ public sealed class LayerEditTests
                 "/K 42 0 R",
                 "/XObject << /X 7 0 R >>",
                 (7, Stream("f", $"/Subtype /Form /Resources << /XObject << {Repeat("/N{0} 99 0 R ")} >> >>"))),
+            "a form read again where pages disagree on it" => Bytes(
+                Declared,
+                (2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
+                (3, "<< /Type /Page /Parent 2 0 R /Contents 8 0 R /Resources << /Properties << /A 10 0 R >> /XObject << /F 7 0 R >> >> >>"),
+                (4, "<< /Type /Page /Parent 2 0 R /Contents 8 0 R /Resources << /Properties << /A 11 0 R >> /XObject << /F 7 0 R >> >> >>"),
+                (7, Stream($"{Edited}{new string(' ', 1_000_000)}", "/Subtype /Form")),
+                (8, Stream("/F Do"))),
+            "the condition put in place of the record of each of many streams" => Bytes(
+                $"/OCGs [10 0 R {string.Concat(Enumerable.Range(3000, 300).Select(static layer => $"{layer} 0 R "))}]",
+                [
+                    (2, $"<< /Type /Pages /Kids [{string.Concat(Enumerable.Range(4000, 600).Select(static page => $"{page} 0 R "))}] /Count 600 >>"),
+                    form,
+                    (7, Stream("/F Do")),
+                    (9, $"[10 0 R {string.Concat(Enumerable.Range(3000, 300).Select(static layer => $"{layer} 0 R "))}]"),
+                    .. Enumerable.Range(3000, 300).Select(static layer => (layer, "<< /Type /OCG /Name (x) >>")),
+                    .. Enumerable.Range(4000, 300).Select(static page => (page, $"<< /Type /Page /Parent 2 0 R /Contents [6 0 R {page + 1000} 0 R] /Resources << /XObject << /F 6 0 R >> >> >>")),
+                    .. Enumerable.Range(4300, 300).Select(static page => (page, $"<< /Type /Page /Parent 2 0 R /Contents 7 0 R /Resources << /Properties {page + 700} 0 R >> >>")),
+                    .. Enumerable.Range(5000, 300).Select(static suffix => (suffix, Stream("", "/ADCP_Marks << /Type /OCMD /OCGs 9 0 R /P /AnyOn /Contents 6 0 R >>"))),
+                ]),
             "the parents of a page" => Structured("/OC /A BDC /P << /MCID 0 >> BDC f EMC EMC", $"/ParentTree << /Nums [0 [{Repeat("null ")}]] >>"),
             "the keys of the parent tree" => Structured("/OC /A BDC /P << /MCID 0 >> BDC f EMC EMC", $"/ParentTree << /Nums [{Repeat("7{0:D4} null ")}] >>"),
             "the nodes of the parent tree" => Structured("/OC /A BDC /P << /MCID 0 >> BDC f EMC EMC", $"/ParentTree << /Kids [{Repeat("null ")}] >>"),
@@ -687,6 +726,105 @@ public sealed class LayerEditTests
         document.Pages.Select(static page => page.Resources.GetDictionary(PdfName.XObject)!.ContainsKey(PdfName.Get("I"))).Should().AllBeEquivalentTo(true);
     }
 
+    [Fact]
+    public void A_form_without_resources_a_page_gives_a_layer_that_stays_is_not_flattened()
+    {
+        using var document = Open(
+            Declared,
+            (2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
+            (3, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Properties << /A 10 0 R >> /XObject 9 0 R >> >>"),
+            (4, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Properties << /A 11 0 R >> /XObject 9 0 R >> >>"),
+            (6, Stream("/F Do")),
+            (9, "<< /F 30 0 R >>"),
+            (30, Stream("/OC /A BDC 0 0 1 1 re f EMC", "/Subtype /Form")));
+
+        document.Layers.Flatten(document.Layers.First(), PdfLayerEvent.View);
+
+        Text(document, document.GetObject(30)).Should().Be("/OC /A BDC|0 0 1 1 re|f|EMC");
+        Report(document).Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.LayerContentUnreadable);
+    }
+
+    [Theory]
+    [InlineData("/XObject << /K 30 0 R /L 30 0 R /X 31 0 R >>", "/K Do", "(30)")]
+    [InlineData("/XObject << /X 31 0 R >> /Font << /F1 32 0 R /F2 32 0 R >>", "BT /F1 1 Tf (a) Tj ET", "(33)")]
+    public void What_names_a_stream_without_resources_twice_gives_it_the_same_once(string resources, string content, string because)
+    {
+        using var document = Open(
+            Declared,
+            (3, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Properties << /A 10 0 R >> {resources} >> >>"),
+            (6, Stream($"/OC /A BDC /X Do EMC {content}")),
+            (30, Stream("0 0 1 1 re f", "/Subtype /Form")),
+            (31, Stream("0 0 1 1 re f", "/Subtype /Form")),
+            (32, "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /FirstChar 97 /LastChar 97 /Widths [1] /Encoding << /Differences [97 /a] >> /CharProcs << /a 33 0 R >> >>"),
+            (33, Stream("1 0 d0 0 0 1 1 re f")));
+
+        document.Layers.Remove(document.Layers.First());
+
+        Resources(document).GetDictionary(PdfName.XObject)!.ContainsKey(PdfName.Get("X")).Should().BeFalse($"nothing draws it any more, and {because} has one set of resources");
+    }
+
+    [Fact]
+    public void The_names_a_page_gives_are_not_compared_for_each_form_it_alone_draws()
+    {
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1_000_000 } }).Open(Bytes(
+            Declared,
+            [
+                (3, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Properties 8 0 R /XObject 9 0 R >> >>"),
+                (6, Stream("/F0 Do")),
+                (8, $"<< {string.Concat(Enumerable.Range(0, 500).Select(static name => $"/N{name} 10 0 R "))} >>"),
+                (9, $"<< {string.Concat(Enumerable.Range(0, 500).Select(static form => $"/F{form} {form + 1000} 0 R "))} >>"),
+                .. Enumerable.Range(1000, 500).Select(static form => (form, Stream("f", "/Subtype /Form"))),
+            ]));
+
+        document.Invoking(static document => document.Layers.Remove(document.Layers.First())).Should().NotThrow();
+    }
+
+    [Fact]
+    public void Annotations_every_page_lists_are_gone_through_once()
+    {
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 200_000 } }).Open(Bytes(
+            Declared,
+            [
+                (2, $"<< /Type /Pages /Kids [{string.Concat(Enumerable.Range(1000, 300).Select(static page => $"{page} 0 R "))}] /Count 300 >>"),
+                (9, $"[20 0 R {string.Concat(Enumerable.Repeat("null ", 1000))}]"),
+                (20, "<< /Type /Annot /Subtype /Square /Rect [0 0 1 1] /OC 10 0 R >>"),
+                .. Enumerable.Range(1000, 300).Select(static page => (page, "<< /Type /Page /Parent 2 0 R /Annots 9 0 R >>")),
+            ]));
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.GetObject(9).Should().BeOfType<PdfArray>().Which.Should().HaveCount(1000);
+    }
+
+    [Fact]
+    public void Stamped_pages_that_share_their_resources_and_list_what_is_no_stream_keep_their_own_content()
+    {
+        using var opened = Open(
+            Declared,
+            (2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 99 99] >>"),
+            (3, $"<< /Type /Page /Parent 2 0 R /Contents [null 6 0 R] /Resources << {Named} >> >>"),
+            (4, $"<< /Type /Page /Parent 2 0 R /Contents [null 7 0 R] /Resources << {Named} >> >>"),
+            (6, Stream("/OC /A BDC f EMC 1 w")),
+            (7, Stream("/OC /A BDC f EMC 2 w")));
+        new PdfStamper().Stamp(opened, PdfStamp.CreateBuilder().KnownAs("mine").Line("Copy").Build());
+        using var stamped = Reopened(opened);
+        var shared = stamped.AddObject(stamped.Pages[(PdfPageIndex)0].Resources!.Clone());
+
+        foreach (var page in stamped.Pages.ToList())
+        {
+            var changed = page.Dictionary.Clone();
+            changed.Set(PdfName.Resources, shared);
+            stamped.SetObject(page.Id!.Value, changed);
+        }
+
+        using var document = Reopened(stamped);
+        document.Layers.Remove(document.Layers.First());
+
+        Report(document).Entries.Should().BeEmpty();
+        Content(document, 0).Should().Contain("|1 w|").And.NotContain("BDC|f");
+        Content(document, 1).Should().Contain("|2 w|").And.NotContain("BDC|f");
+    }
+
     [Theory]
     [InlineData("", "/Properties << /A 10 0 R >>")]
     [InlineData("/Properties << /A 10 0 R >>", "")]
@@ -729,16 +867,20 @@ public sealed class LayerEditTests
     }
 
     [Theory]
-    [InlineData("/OC /A BDC BI /W 8 /H 1 /BPC 8 /CS /Cs1 ID abcdefgh EI 0 0 1 1 re f EMC", "", "optional-content.inline-image-guessed")]
-    [InlineData("abcdef", "/Filter /FlateDecode", "optional-content.content-unreadable")]
-    public void A_form_without_resources_that_cannot_be_edited_stays_hidden_on_every_page(string unread, string filter, string code)
+    [InlineData("/OC /A BDC BI /W 8 /H 1 /BPC 8 /CS /Cs1 ID abcdefgh EI 0 0 1 1 re f EMC", "", "10 0 R", "10 0 R", "optional-content.inline-image-guessed")]
+    [InlineData("/OC /A BDC BI /W 8 /H 1 /BPC 8 /CS /Cs1 ID abcdefgh EI 0 0 1 1 re f EMC", "", "10 0 R", "11 0 R", "optional-content.inline-image-guessed")]
+    [InlineData("abcdef", "/Filter /FlateDecode", "10 0 R", "10 0 R", "optional-content.content-unreadable")]
+    [InlineData("abcdef", "/Filter /FlateDecode", "10 0 R", "11 0 R", "optional-content.content-unreadable")]
+    [InlineData("abcdef", "/Filter /FlateDecode", "11 0 R", "10 0 R", "optional-content.content-unreadable")]
+    [InlineData("abcdef", "/Filter /Unknown", "11 0 R", "10 0 R", "optional-content.content-unreadable")]
+    public void A_form_without_resources_that_cannot_be_edited_stays_hidden_on_every_page(string unread, string filter, string first, string second, string code)
     {
-        const string Own = "/Resources << /Properties << /A 10 0 R >> /XObject << /F 30 0 R >> >>";
+        const string Own = "/Resources << /Properties << /A {0} >> /XObject << /F 30 0 R >> >>";
         using var document = Open(
             Declared,
             (2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
-            (3, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R {Own} >>"),
-            (4, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R {Own} >>"),
+            (3, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R {Own.Replace("{0}", first, StringComparison.Ordinal)} >>"),
+            (4, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R {Own.Replace("{0}", second, StringComparison.Ordinal)} >>"),
             (6, Stream("/F Do")),
             (30, Stream(unread, $"/Subtype /Form {filter}")));
 
@@ -837,10 +979,77 @@ public sealed class LayerEditTests
         Resources(left).GetDictionary(PdfName.XObject)!.Select(static entry => entry.Key.Value).Should().Equal("K");
     }
 
+    [Fact]
+    public void The_record_of_the_marks_of_an_edited_page_has_what_is_left_of_its_resources()
+    {
+        using var opened = Open(
+            $"{Declared} /D << /OFF [11 0 R] >>",
+            (3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 99 99] /Contents 6 0 R /Resources << /Properties << /A 10 0 R /B 11 0 R >> /XObject << /H 30 0 R /K 31 0 R /S 32 0 R >> >> >>"),
+            (6, Stream("/OC /A BDC 1 0 0 rg EMC /OC /B BDC /S Do EMC /K Do")),
+            (30, Stream("(secret) Tj", "/Subtype /Form /OC 11 0 R")),
+            (31, Stream("0 0 1 1 re f", "/Subtype /Form /Resources << >> /OC 10 0 R")),
+            (32, Stream("(secret as well) Tj", "/Subtype /Form")));
+        new PdfStamper().Stamp(opened, PdfStamp.CreateBuilder().KnownAs("mine").Line("Copy").Build());
+        using var document = Reopened(opened);
+
+        document.Layers.Flatten(PdfLayerEvent.View);
+
+        using var saved = Reopened(document);
+        Texts(saved).Should().NotContain("secret");
+        new PdfStamper().Remove(saved, (PdfMarkId)"mine").Should().Be(1);
+        using var left = Reopened(saved);
+        Resources(left).GetDictionary(PdfName.XObject)!.Select(static entry => entry.Key.Value).Should().Equal(["K"], "the content still draws it");
+        Content(left).Should().Be("1 0 0 rg|/K Do");
+    }
+
+    [Fact]
+    public void Pages_that_name_none_of_what_is_written_stay_as_they_are()
+    {
+        using var document = Open(
+            Declared,
+            (2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
+            (3, $"<< /Type /Page /Parent 2 0 R /Contents 7 0 R /Resources << /XObject << /F 6 0 R >> >> >>"),
+            (4, "<< /Type /Page /Parent 2 0 R /Contents [8 0 R] /Resources << >> >>"),
+            (6, Stream("/OC /A BDC f EMC", $"/Subtype /Form /Resources << {Named} >>")),
+            (7, Stream("/F Do")),
+            (8, Stream("f")));
+        var page = document.Pages[(PdfPageIndex)1].Dictionary;
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Pages[(PdfPageIndex)1].Dictionary.Should().BeSameAs(page);
+    }
+
     [Theory]
-    [InlineData(100_000, true)]
-    [InlineData(1_000_000_000, false)]
-    public void A_record_of_marks_many_streams_name_is_weighed_for_each(int limit, bool isReached)
+    [InlineData(2000, "", 600_000_000)]
+    [InlineData(2000, "/Filter /FlateDecode", 600_000_000)]
+    [InlineData(1, "/Filter /FlateDecode /Resources 9 0 R", 30_000_000)]
+    public void What_thousands_of_forms_draw_with_is_gone_through_once(int pages, string entries, int allocated)
+    {
+        const int Forms = 2000;
+        using var document = Open(
+            Declared,
+            [
+                (2, $"<< /Type /Pages /Kids [{string.Concat(Enumerable.Range(1000, pages).Select(static page => $"{page} 0 R "))}] /Count {pages} >>"),
+                (6, Stream("/F1 Do")),
+                (8, $"<< {string.Concat(Enumerable.Range(0, Forms).Select(static form => $"/F{form} {form + 3000} 0 R "))} >>"),
+                (9, $"<< /Properties << /A 10 0 R {string.Concat(Enumerable.Range(0, Forms).Select(static name => $"/P{name} 10 0 R "))} >> /XObject 8 0 R >>"),
+                .. Enumerable.Range(1000, pages).Select(static page => (page, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Properties << /A 10 0 R >> /XObject 8 0 R >> >>")),
+                .. Enumerable.Range(3000, Forms).Select(form => (form, Stream("/OC /A BDC f EMC", $"/Subtype /Form {entries}"))),
+            ]);
+        var layer = document.Layers.First();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        document.Layers.Remove(layer);
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(allocated);
+    }
+
+    [Theory]
+    [InlineData(100_000, false, true)]
+    [InlineData(100_000, true, false)]
+    [InlineData(1_000_000_000, false, false)]
+    public void A_record_of_marks_many_streams_name_is_weighed_for_each(int limit, bool isOne, bool isReached)
     {
         const int Pages = 300;
         using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = limit } }).Open(Bytes(
@@ -849,7 +1058,7 @@ public sealed class LayerEditTests
                 (2, $"<< /Type /Pages /Kids [{string.Concat(Enumerable.Range(1000, Pages).Select(static page => $"{page} 0 R "))}] /Count {Pages} >>"),
                 (6, Stream("/OC /A BDC f EMC f", $"/Subtype /Form /Resources << {Named} >>")),
                 (9, $"<< /Part /Suffix /Contents 6 0 R {string.Concat(Enumerable.Range(0, 300).Select(static key => $"/K{key} 0 "))} >>"),
-                .. Enumerable.Range(1000, Pages).Select(static page => (page, $"<< /Type /Page /Parent 2 0 R /Contents [6 0 R {page + 1000} 0 R] /Resources << /XObject << /F 6 0 R >> >> >>")),
+                .. Enumerable.Range(1000, Pages).Select(page => (page, $"<< /Type /Page /Parent 2 0 R /Contents [6 0 R {(isOne ? 2000 : page + 1000)} 0 R] /Resources << /XObject << /F 6 0 R >> >> >>")),
                 .. Enumerable.Range(2000, Pages).Select(static suffix => (suffix, Stream("", "/ADCP_Marks 9 0 R"))),
             ]));
 
@@ -866,10 +1075,10 @@ public sealed class LayerEditTests
     }
 
     [Theory]
-    [InlineData("/Type /OCMD /OCGs 10 0 R", "/Properties 9 0 R", "f", "a membership no content uses")]
-    [InlineData("/Type /OCMD /OCGs [10 0 R 11 0 R] /P /AnyOn", "/Properties 9 0 R", "/OC /ADCP_Marks BDC f EMC", "one that waits on another layer now")]
-    [InlineData("/Type /OCMD /OCGs 10 0 R", "/Properties 9 0 R", "/OC /ADCP_Marks BDC f EMC", "one whose section goes")]
-    public void A_record_of_marks_that_is_a_name_of_resources_as_well_goes_with_the_layer(string record, string resources, string content, string because)
+    [InlineData("/Type /OCMD /OCGs 10 0 R", "/Properties 9 0 R", "f", false, "a membership no content uses")]
+    [InlineData("/Type /OCMD /OCGs [10 0 R 11 0 R] /P /AnyOn", "/Properties 9 0 R", "/OC /ADCP_Marks BDC f EMC", true, "one that waits on another layer now")]
+    [InlineData("/Type /OCMD /OCGs 10 0 R", "/Properties 9 0 R", "/OC /ADCP_Marks BDC f EMC", false, "one whose section goes")]
+    public void A_record_of_marks_that_is_a_name_of_resources_as_well_goes_with_the_layer(string record, string resources, string content, bool isKept, string because)
     {
         using var document = Open(
             Declared,
@@ -886,6 +1095,7 @@ public sealed class LayerEditTests
 
         using var saved = Reopened(document);
         Content(saved, 0).Should().Be("/OC /A BDC|f|EMC|f|f", because);
+        Texts(saved).Split("ADCP_Marks").Should().HaveCount(isKept ? 4 : 1, "the stream and its copy have one, which a content names, or none");
         saved.Layers.Select(static layer => layer.Name).Should().NotContain("A");
     }
 
@@ -1058,13 +1268,15 @@ public sealed class LayerEditTests
         document.GetObject(50).AsDictionary().GetArray(PdfName.Get("Limits"))!.Select(static limit => limit.AsInteger()).Should().Equal(0, 6);
     }
 
-    [Fact]
-    public void The_structure_loses_what_the_forms_a_form_taken_out_draws_held()
+    [Theory]
+    [InlineData("/OC /A BDC /X Do EMC", "")]
+    [InlineData("/X Do", "/OC 10 0 R")]
+    public void The_structure_loses_what_the_forms_a_form_taken_out_draws_held(string content, string form)
     {
         using var document = Tagged(
-            "/OC /A BDC /X Do EMC",
+            content,
             (3, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << {Named} /XObject << /X 30 0 R >> >> >>"),
-            (30, Stream("/Y Do", "/Subtype /Form /Resources << /XObject << /Y 31 0 R >> >>")),
+            (30, Stream("/Y Do", $"{form} /Subtype /Form /Resources << /XObject << /Y 31 0 R >> >>")),
             (31, Stream("/Z Do", "/Subtype /Form /Resources << /XObject << /Z 32 0 R >> >>")),
             (32, Stream("/P << /MCID 0 >> BDC f EMC", "/Subtype /Form /StructParents 1")),
             (40, "<< /Type /StructTreeRoot /K [42 0 R 43 0 R] /ParentTree << /Nums [1 [42 0 R] 2 43 0 R] >> >>"),

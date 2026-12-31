@@ -145,6 +145,28 @@ public class ShownFontTests
         given.Count(font => ReferenceEquals(fonts.Of(font), fonts.Of(font))).Should().Be(60);
     }
 
+    [Fact]
+    public void Fonts_that_weigh_all_that_is_kept_are_kept()
+    {
+        const int Widths = 121_553;
+        var weighed = new List<long>();
+        var fonts = new ShownFonts(weighed.Add);
+        var given = Enumerable.Range(0, 23).Select(font =>
+        {
+            var descendant = new PdfDictionary();
+            descendant.Set(PdfName.W, new PdfArray([PdfInteger.Create(0), new PdfArray(Enumerable.Repeat((PdfObject)PdfInteger.Create(500), font == 0 ? Widths - 7 : Widths))]));
+            var composite = Parse("/Subtype /Type0 /Encoding /Identity-H").Clone();
+            composite.Set(PdfName.Get("DescendantFonts"), new PdfArray([descendant]));
+            return (PdfObject)composite;
+        }).ToList();
+
+        given.ForEach(font => fonts.Of(font));
+        weighed.Sum().Should().Be(1L << 26);
+
+        given.ForEach(font => fonts.Of(font));
+        weighed.Should().HaveCount(23);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

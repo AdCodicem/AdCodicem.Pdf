@@ -345,6 +345,8 @@ internal sealed class LayerContents
                     return;
                 }
 
+                // Many streams may name one record, or have one put in its place, which each copy has of its own.
+                _marks.Weigh(PageResources.WeightOf(record));
                 var said = record.Clone();
                 said.Set(PdfName.Contents, contents);
                 held.Set(PageMarks.Key, said);
@@ -588,8 +590,6 @@ internal sealed class LayerContents
             {
                 if (!suffixes.TryGetValue(last.Target().Number, out var marked))
                 {
-                    // Many streams may name one record, which each copy has of its own.
-                    _marks.Weigh(PageResources.WeightOf(record));
                     marked = _document.AddObject(PatchedContent.Copy(suffix));
                     suffixes.Add(last.Target().Number, marked);
                     _suffixes.Add((last.Target(), marked.Id, contents.Resolve() is PdfArray recorded ? CopyOfAll(recorded) : IsWritten(contents) ? CopyOf(contents) : contents));
