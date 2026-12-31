@@ -441,6 +441,71 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         });
     }
 
+    /// <summary>An annotation that pins a file, taken out of its page.</summary>
+    /// <param name="Page">The page.</param>
+    /// <param name="Entry">The annotation, as the page listed it.</param>
+    internal readonly record struct Pin(PdfPageIndex Page, PdfObject Entry);
+
+    /// <summary>Tells whether <paramref name="annotation"/> pins a file, which this collection lists.</summary>
+    internal static bool IsPin(PdfDictionary annotation) =>
+        annotation.GetName(PdfName.Subtype) == FileAttachment && annotation.GetRaw(FS) is { } file && file.Resolve() is PdfDictionary;
+
+    /// <summary>
+    /// Takes annotations that pin files out of their pages, by <paramref name="edit"/>, and lets go of the files as <see cref="Remove"/> does, all or none;
+    /// reports each file the document embeds no more.
+    /// </summary>
+    /// <param name="pins">The annotations.</param>
+    /// <param name="edit">Takes them out.</param>
+    /// <exception cref="PdfConformanceException">A file would stay embedded and be associated nowhere, which the document's claim forbids.</exception>
+    internal void Unpin(List<Pin> pins, Action edit)
+    {
+        var associated = Associated();
+
+        _ = Edit(() =>
+        {
+            edit();
+
+            foreach (var (_, entry) in pins)
+            {
+                _letGo.Add(entry);
+                Release(entry is PdfReference reference ? reference.Target() : null, entry);
+            }
+
+            ThrowIfLeftUnassociated(associated);
+            Report(pins);
+            Withdraw();
+            return true;
+        });
+    }
+
+    /// <summary>Reports each file of <paramref name="pins"/> the document lists nowhere any more.</summary>
+    private void Report(List<Pin> pins)
+    {
+        var listed = new HashSet<PdfObjectId>();
+
+        foreach (var attachment in List())
+        {
+            if (attachment.Id is { } id)
+            {
+                _ = listed.Add(id);
+            }
+        }
+
+        foreach (var (page, entry) in pins)
+        {
+            var file = entry.AsDictionary().GetDictionary(FS);
+
+            if (entry.AsDictionary().GetRaw(FS) is not PdfReference reference || !listed.Contains(reference.Id))
+            {
+                _document.Report(new PdfOperationEntry(
+                    PdfOperationCode.AnnotationAttachmentRemoved,
+                    $"The file {file.GetText(UF) ?? file.GetText(F) ?? "without a name"} is no more in the document: the annotation that pinned it was taken out.",
+                    page,
+                    (entry as PdfReference)?.Target()));
+            }
+        }
+    }
+
     /// <summary>
     /// Gives the attachments, listed again when the document changed since they were, or its index was rebuilt, which may find
     /// the files it had none for.
@@ -532,7 +597,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             : null;
 
     /// <summary>Makes an edit of several objects one: undone whole when any part of it throws.</summary>
-    private PdfAttachment Edit(Func<PdfAttachment> edit)
+    private T Edit<T>(Func<T> edit)
     {
         var mark = _document.MarkChanges();
         var tree = _treeNodes;
@@ -571,8 +636,8 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             _changedNow.Clear();
         }
 
-        static void Put<T>(Dictionary<PdfObjectId, T> values, PdfObjectId id, T? value)
-            where T : class
+        static void Put<TValue>(Dictionary<PdfObjectId, TValue> values, PdfObjectId id, TValue? value)
+            where TValue : class
         {
             if (value is null)
             {

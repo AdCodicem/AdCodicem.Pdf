@@ -829,6 +829,34 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode AnnotateConformanceClaimRemoved = Known(PdfOperationCodes.AnnotateConformanceClaimRemoved);
 
     /// <summary>
+    /// Annotations that answered one taken out of a page, or were grouped with it, went with it, whoever wrote them: the entry counts those the
+    /// caller did not choose, and names the page.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode AnnotationRepliesRemoved = Known(PdfOperationCodes.AnnotationRepliesRemoved);
+
+    /// <summary>
+    /// A file a page's annotation pinned is no more in the document, since the annotation was taken out and nothing else of the document lists the
+    /// file. An entry for each file, which names it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode AnnotationAttachmentRemoved = Known(PdfOperationCodes.AnnotationAttachmentRemoved);
+
+    /// <summary>
+    /// Annotations that stay on a page, or their actions, named one taken out of it — the window that shows them, an annotation an action plays or
+    /// hides — and name it no more. An entry for each page.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode AnnotationReferenceDropped = Known(PdfOperationCodes.AnnotationReferenceDropped);
+
+    /// <summary>
+    /// Annotations without an appearance were left without one: the library draws none of their kind, or the file does not say enough of them. Each
+    /// viewer draws them in its own way, or not at all. An entry for each page and each kind.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode AnnotationNotDrawn = Known(PdfOperationCodes.AnnotationNotDrawn);
+
+    /// <summary>
     /// A Bates number has more digits than its numbering writes (<see cref="PdfBatesNumbering.Digits"/>), and so have those after it: they
     /// are written with the digits they need, and no longer sort as text with those before. One entry a call, which names the first page concerned
     /// as it stood then; a numbering can refuse it instead (<see cref="PdfBatesOverflow.Refuse"/>).

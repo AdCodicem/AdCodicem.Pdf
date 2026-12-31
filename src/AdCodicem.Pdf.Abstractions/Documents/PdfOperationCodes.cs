@@ -98,6 +98,10 @@ internal static class PdfOperationCodes
     internal const string StampDrawingNotTagged = "stamp.drawing-not-tagged";
     internal const string StampConformanceClaimRemoved = "stamp.conformance-claim-removed";
     internal const string AnnotateConformanceClaimRemoved = "annotate.conformance-claim-removed";
+    internal const string AnnotationRepliesRemoved = "annotate.replies-removed";
+    internal const string AnnotationAttachmentRemoved = "annotate.attachment-removed";
+    internal const string AnnotationReferenceDropped = "annotate.reference-dropped";
+    internal const string AnnotationNotDrawn = "annotate.appearance-not-drawn";
     internal const string BatesWidened = "stamp.bates-widened";
     internal const string PageLabelsReplaced = "stamp.page-labels-replaced";
     internal const string ContentsJoined = "geometry.contents-joined";
