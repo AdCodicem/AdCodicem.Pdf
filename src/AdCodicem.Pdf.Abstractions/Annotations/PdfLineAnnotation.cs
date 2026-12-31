@@ -9,14 +9,8 @@ public sealed record PdfLineAnnotation : PdfShapeAnnotation
     {
     }
 
-    /// <summary>Gets the two ends of the line, its <c>/L</c>; empty where the file does not give both.</summary>
-    public IReadOnlyList<PdfPoint> Points { get; internal init; } = ValueList<PdfPoint>.Empty;
-
-    /// <summary>Gets what the line is ended with at its first point; <see cref="PdfLineEnding.None"/> where the file does not say.</summary>
-    public PdfLineEnding StartEnding { get; internal init; } = PdfLineEnding.None;
-
-    /// <summary>Gets what the line is ended with at its last point; <see cref="PdfLineEnding.None"/> where the file does not say.</summary>
-    public PdfLineEnding EndEnding { get; internal init; } = PdfLineEnding.None;
+    /// <summary>Gets where the line starts and ends, its <c>/L</c>, and what it is ended with there, its <c>/LE</c>; null where the file does not give both points.</summary>
+    public PdfLineEnds? Ends { get; internal init; }
 
     /// <summary>Gets the color inside the endings, its <c>/IC</c>, each amount brought within 0 and 1; null for none.</summary>
     public PdfColor? Fill { get; internal init; }

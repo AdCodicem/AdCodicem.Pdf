@@ -43,9 +43,9 @@ public sealed class ShapeAnnotationTests
             read.Should().HaveCount(6).And.OnlyContain(annotation => annotation.HasAppearance && annotation.Color == new PdfRgbColor(1, 0, 0));
             read[0].Should().BeOfType<PdfSquareAnnotation>().Which.Should().Match<PdfSquareAnnotation>(square => square.Area == Area && square.LineWidth == 2 && square.Fill == Yellow);
             read[1].Should().BeOfType<PdfCircleAnnotation>().Which.Should().Match<PdfCircleAnnotation>(circle => circle.Area == Area && circle.LineWidth == 1 && circle.Fill == null);
-            read[2].Should().BeOfType<PdfLineAnnotation>().Which.Should().Match<PdfLineAnnotation>(line => line.StartEnding == PdfLineEnding.Circle
-                && line.EndEnding == PdfLineEnding.OpenArrow && line.IsCaptioned && line.Contents == "60" && line.LeaderLength == 12);
-            read[2].Should().BeOfType<PdfLineAnnotation>().Which.Points.Should().Equal(points[0], points[1]);
+            read[2].Should().BeOfType<PdfLineAnnotation>().Which.Should().Match<PdfLineAnnotation>(line => line.Ends!.StartEnding == PdfLineEnding.Circle
+                && line.Ends.EndEnding == PdfLineEnding.OpenArrow && line.IsCaptioned && line.Contents == "60" && line.LeaderLength == 12);
+            read[2].Should().BeOfType<PdfLineAnnotation>().Which.Ends.Should().Match<PdfLineEnds>(ends => ends.Start == points[0] && ends.End == points[1]);
             read[3].Should().BeOfType<PdfPolygonAnnotation>().Which.Should().Match<PdfPolygonAnnotation>(polygon => polygon.Fill == Yellow).And.Subject
                 .As<PdfPolygonAnnotation>().Points.Should().Equal(points);
             read[4].Should().BeOfType<PdfPolylineAnnotation>().Which.Should().Match<PdfPolylineAnnotation>(line => line.StartEnding == PdfLineEnding.None && line.EndEnding == PdfLineEnding.ClosedArrow)

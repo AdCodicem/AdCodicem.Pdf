@@ -247,10 +247,10 @@ internal static class AnnotationJson
             case PdfFreeTextAnnotation free:
                 writer.WriteBoolean("typewritten", free.IsTypewritten);
 
-                if (free.Callout.Count > 0)
+                if (free.Callout is { } callout)
                 {
-                    Points(writer, "callout", free.Callout);
-                    Text(writer, "calloutEnding", free.CalloutEnding.Value);
+                    Points(writer, "callout", callout.Points);
+                    Text(writer, "calloutEnding", callout.Ending.Value);
                 }
 
                 break;
@@ -297,8 +297,12 @@ internal static class AnnotationJson
                 Color(writer, "fill", circle.Fill);
                 break;
             case PdfLineAnnotation line:
-                Points(writer, "points", line.Points);
-                Endings(writer, line.StartEnding, line.EndEnding);
+                if (line.Ends is { } ends)
+                {
+                    Points(writer, "points", [ends.Start, ends.End]);
+                    Endings(writer, ends.StartEnding, ends.EndEnding);
+                }
+
                 Color(writer, "fill", line.Fill);
                 writer.WriteBoolean("captioned", line.IsCaptioned);
                 writer.WriteNumber("leaders", line.LeaderLength);

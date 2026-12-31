@@ -145,10 +145,11 @@ public sealed class AnnotationReadingTests
         var callout = Read<PdfFreeTextAnnotation>("/Subtype /FreeText /CL [1 2 3 4 5 6] /LE /OpenArrow /IT /FreeTextCallout");
 
         callout.IsTypewritten.Should().BeFalse();
-        callout.Callout.Should().Equal(new PdfPoint(1, 2), new PdfPoint(3, 4), new PdfPoint(5, 6));
-        callout.CalloutEnding.Should().Be(PdfLineEnding.OpenArrow);
+        callout.Callout!.Points.Should().Equal(new PdfPoint(1, 2), new PdfPoint(3, 4), new PdfPoint(5, 6));
+        callout.Callout.Ending.Should().Be(PdfLineEnding.OpenArrow);
+        Read<PdfFreeTextAnnotation>("/Subtype /FreeText /CL [1 2 3 4]").Callout!.Ending.Should().Be(PdfLineEnding.None);
         Read<PdfFreeTextAnnotation>("/Subtype /FreeText /CL [1 2] /IT /FreeTextTypeWriter").Should().Match<PdfFreeTextAnnotation>(
-            text => text.IsTypewritten && text.Callout.Count == 0 && text.CalloutEnding == PdfLineEnding.None);
+            text => text.IsTypewritten && text.Callout == null);
     }
 
     [Fact]
@@ -158,13 +159,13 @@ public sealed class AnnotationReadingTests
         Read<PdfCircleAnnotation>("/Subtype /Circle /Border [0 0 2] /IC [0 0 0 1]").Should().Match<PdfCircleAnnotation>(circle => circle.LineWidth == 2 && Equals(circle.Fill, new PdfCmykColor(0, 0, 0, 1)));
         Read<PdfCircleAnnotation>("/Subtype /Circle /BS << /W -2 >>").Should().Match<PdfCircleAnnotation>(circle => circle.LineWidth == 1 && circle.Fill == null);
         var line = Read<PdfLineAnnotation>("/Subtype /Line /L [1 2 3 4] /LE [/Circle /Butt] /Cap true /LL 5 /IC [0]");
-        line.Points.Should().Equal(new PdfPoint(1, 2), new PdfPoint(3, 4));
-        line.StartEnding.Should().Be(PdfLineEnding.Circle);
-        line.EndEnding.Should().Be(PdfLineEnding.Butt);
+        line.Ends.Should().Match<PdfLineEnds>(ends => ends.Start == new PdfPoint(1, 2) && ends.StartEnding == PdfLineEnding.Circle
+            && ends.End == new PdfPoint(3, 4) && ends.EndEnding == PdfLineEnding.Butt);
+        Read<PdfLineAnnotation>("/Subtype /Line /L [1 2 3 4]").Ends.Should().Match<PdfLineEnds>(ends => ends.StartEnding == PdfLineEnding.None && ends.EndEnding == PdfLineEnding.None);
         line.IsCaptioned.Should().BeTrue();
         line.LeaderLength.Should().Be(5);
         Read<PdfLineAnnotation>("/Subtype /Line /L [1 2 3] /LE [/Circle]").Should().Match<PdfLineAnnotation>(
-            read => read.Points.Count == 0 && read.EndEnding == PdfLineEnding.None && read.LeaderLength == 0 && !read.IsCaptioned);
+            read => read.Ends == null && read.LeaderLength == 0 && !read.IsCaptioned);
         Read<PdfPolygonAnnotation>("/Subtype /Polygon /Vertices [1 2 3 4 5 6]").Points.Should().HaveCount(3);
         Read<PdfPolylineAnnotation>("/Subtype /PolyLine /Vertices [1 2 3 4] /LE [/None /Slash]").Should().Match<PdfPolylineAnnotation>(
             read => read.Points.Count == 2 && read.StartEnding == PdfLineEnding.None && read.EndEnding == PdfLineEnding.Slash);

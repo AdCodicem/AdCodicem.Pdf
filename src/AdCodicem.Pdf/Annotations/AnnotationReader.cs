@@ -73,8 +73,7 @@ internal static class AnnotationReader
         "FreeText" => new PdfFreeTextAnnotation
         {
             IsTypewritten = string.Equals(source.GetName(IT)?.Value, "FreeTextTypeWriter", StringComparison.OrdinalIgnoreCase),
-            Callout = PointsOf(source.GetRaw(CL), values) is { Count: 2 or 3 } line ? line : ValueList<PdfPoint>.Empty,
-            CalloutEnding = EndingOf(source.Get(LE)),
+            Callout = PointsOf(source.GetRaw(CL), values) is { Count: 2 or 3 } line ? new PdfCallout(line, EndingOf(source.Get(LE))) : null,
         },
         "Square" => new PdfSquareAnnotation { LineWidth = WidthOf(source), Fill = ColorOf(source.GetArray(IC)) },
         "Circle" => new PdfCircleAnnotation { LineWidth = WidthOf(source), Fill = ColorOf(source.GetArray(IC)) },
@@ -82,9 +81,9 @@ internal static class AnnotationReader
         {
             LineWidth = WidthOf(source),
             Fill = ColorOf(source.GetArray(IC)),
-            Points = PointsOf(source.GetRaw(L), values) is { Count: 2 } ends ? ends : ValueList<PdfPoint>.Empty,
-            StartEnding = EndingOf(source.GetArray(LE), 0),
-            EndEnding = EndingOf(source.GetArray(LE), 1),
+            Ends = PointsOf(source.GetRaw(L), values) is { Count: 2 } ends
+                ? new PdfLineEnds(ends[0], EndingOf(source.GetArray(LE), 0), ends[1], EndingOf(source.GetArray(LE), 1))
+                : null,
             IsCaptioned = source.GetBoolean(Cap, false),
             LeaderLength = Finite(source.GetNumber(LL)) ?? 0,
         },
