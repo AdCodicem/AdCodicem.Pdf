@@ -1,4 +1,5 @@
 using System.Text;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -1293,6 +1294,67 @@ public sealed class StampConformanceTests
         }).Should().NotThrow();
         judge.HasBroken.Should().BeFalse();
         judge.Removes.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(A1, "PDF/A-1b")]
+    [InlineData(UA1, "PDF/UA-1")]
+    public void An_annotation_that_breaks_a_claim_is_refused_or_takes_the_claim_out(string claim, string named)
+    {
+        var highlight = PdfHighlight.Over(new PdfRectangle(20, 30, 100, 42));
+        using var document = Open(Claiming(claim, 3));
+
+        var refusal = FluentActions.Invoking(() => new PdfAnnotator().Add(document, (PdfPageIndex)0, highlight)).Should().Throw<PdfConformanceException>().Which;
+
+        refusal.Message.Should().Contain("the annotation").And.Contain("the annotator").And.NotContain("mark").And.NotContain("stamper");
+        document.Changes.Should().BeNull();
+        document.Annotations.Should().BeEmpty();
+
+        _ = new PdfAnnotator(annotator => annotator.RemoveBrokenClaims()).Add(document, (PdfPageIndex)0, highlight);
+
+        using var output = new MemoryStream();
+        document.Save(output).Report.Entries.Should().Contain(entry => entry.Code == PdfOperationCode.AnnotateConformanceClaimRemoved && entry.Message.Contains(named, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(A2, 3, true)]
+    [InlineData(A2, 0, false)]
+    public void A_highlight_keeps_a_claim_whose_output_intent_covers_its_color(string claim, int components, bool kept)
+    {
+        using var document = Open(Claiming(claim, components));
+        var add = FluentActions.Invoking(() => new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(20, 30, 100, 42))));
+
+        if (kept)
+        {
+            add.Should().NotThrow();
+            document.Changes.Should().NotBeNull();
+        }
+        else
+        {
+            add.Should().Throw<PdfConformanceException>();
+        }
+    }
+
+    [Theory]
+    [InlineData(PdfAnnotationVisibility.OnlyOnScreen)]
+    [InlineData(PdfAnnotationVisibility.OnlyWhenPrinted)]
+    public void An_annotation_of_a_pdfa_document_is_shown_everywhere_alike(PdfAnnotationVisibility visibility)
+    {
+        using var document = Open(Claiming(A2, 3));
+
+        FluentActions.Invoking(() => new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(20, 30, 100, 42)) with { Visibility = visibility }))
+            .Should().Throw<PdfConformanceException>().WithMessage("*on the screen and on paper alike*");
+    }
+
+    [Theory]
+    [InlineData(true, "*in a layer*")]
+    [InlineData(false, "*put it on a document whose output intent is of RGB*")]
+    public void What_breaks_pdfa_1_of_an_annotation_is_said(bool isInLayer, string broken)
+    {
+        using var document = Open(Claiming(A1, 4));
+        var highlight = PdfHighlight.Over(new PdfRectangle(20, 30, 100, 42)) with { Layer = isInLayer ? "Review" : null, Color = new PdfCmykColor(0, 0, 1, 0) };
+
+        FluentActions.Invoking(() => new PdfAnnotator().Add(document, (PdfPageIndex)0, highlight)).Should().Throw<PdfConformanceException>().WithMessage(broken);
     }
 
     /// <summary>A document of one page that claims <paramref name="claim"/>, whose output intent has as many components as said, none for 0.</summary>

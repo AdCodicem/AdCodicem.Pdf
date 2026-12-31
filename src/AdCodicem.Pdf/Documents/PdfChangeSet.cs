@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.IO;
@@ -71,6 +73,9 @@ internal sealed class PdfChangeSet
     /// </summary>
     public int FirstCopied { get; private set; }
 
+    /// <summary>The appearances of annotations the save draws, by the number of the object each is; null for none.</summary>
+    private Dictionary<int, PendingAppearance>? _appearances;
+
     /// <summary>What the save adds to each page, by the number of its object; null for none.</summary>
     private Dictionary<int, PageEdit>? _pageEdits;
 
@@ -79,6 +84,20 @@ internal sealed class PdfChangeSet
     /// holds nothing of it until then. The number of a page no longer listed may still be there: the caller took it out by its objects, or removed it while the mark was put.
     /// </summary>
     public IReadOnlyDictionary<int, PageEdit> PageEdits => _pageEdits ?? s_noPageEdits;
+
+    /// <summary>Gets a value indicating whether an appearance is to be drawn by the save.</summary>
+    public bool HasAppearances => _appearances is not null;
+
+    /// <summary>Gives the appearance the save draws in place of object <paramref name="number"/>, if any.</summary>
+    public bool TryGetAppearance(int number, [NotNullWhen(true)] out PendingAppearance? appearance)
+    {
+        appearance = _appearances?.GetValueOrDefault(number);
+        return appearance is not null;
+    }
+
+    /// <summary>Has the save draw <paramref name="appearance"/> in place of object <paramref name="number"/>, recorded already, until another edit records it.</summary>
+    internal void Draw(int number, PendingAppearance appearance) =>
+        (_appearances ??= new Dictionary<int, PendingAppearance>(SeededComparer.Instance))[number] = appearance;
 
     /// <summary>Gets the number of object numbers changed, added or removed, but for the pages <see cref="Reattachment"/> holds.</summary>
     public int Count => _changes.Count;
@@ -171,7 +190,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, PageChanges = PageChanges, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _saidOnce = _saidOnce is null ? null : new(_saidOnce, SeededComparer.Instance), _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), _required = _required, _carried = [.. _carried], _layers = _layers, _pageEdits = _pageEdits is null ? null : new(_pageEdits, SeededComparer.Instance), _forms = _forms is null ? null : new(_forms, SeededComparer.Instance) };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, PageChanges = PageChanges, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _saidOnce = _saidOnce is null ? null : new(_saidOnce, SeededComparer.Instance), _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), _required = _required, _carried = [.. _carried], _layers = _layers, _pageEdits = _pageEdits is null ? null : new(_pageEdits, SeededComparer.Instance), _forms = _forms is null ? null : new(_forms, SeededComparer.Instance), _appearances = _appearances is null ? null : new(_appearances, SeededComparer.Instance) };
 
         foreach (var (number, change) in _changes)
         {
@@ -470,6 +489,12 @@ internal sealed class PdfChangeSet
         }
 
         _ = _keptActions?.Remove(change.Id.Number);
+
+        if (_appearances?.Remove(change.Id.Number) == true && _appearances.Count == 0)
+        {
+            _appearances = null;
+        }
+
         _changes[change.Id.Number] = change;
         HighestNumber = Math.Max(HighestNumber, change.Id.Number);
     }

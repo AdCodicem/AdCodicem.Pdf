@@ -65,6 +65,9 @@ internal sealed class PageEditWriter : IDisposable
     private readonly ClaimJudge _refusing = ClaimJudge.None;
     private readonly ClaimJudge _removing = ClaimJudge.None;
 
+    /// <summary>What judges the appearances of annotations, whose claims were settled as each was put.</summary>
+    private readonly ClaimJudge _annotating = ClaimJudge.None;
+
     /// <summary>What reports the annotations that show again.</summary>
     private readonly RevealedAnnotations _revealed;
 
@@ -94,12 +97,13 @@ internal sealed class PageEditWriter : IDisposable
         _scaled = new ScaledMarks(_entries);
 
         // A page whose geometry alone changed has nothing to judge.
-        var found = Array.Exists(pages, page => _edits[page.Number].Marks is not PageEdit.NoMark) ? document.Claims.Read() : DocumentClaims.Found.None;
+        var found = document.Changes.HasAppearances || Array.Exists(pages, page => _edits[page.Number].Marks is not PageEdit.NoMark) ? document.Claims.Read() : DocumentClaims.Found.None;
         _embedding = PdfGenerationOptions.Default with { Target = TargetOf(found.Claims) };
 
         if (found.Any)
         {
             _refusing = new ClaimJudge(found, PdfConformancePolicy.RefuseConformanceLoss);
+            _annotating = new ClaimJudge(found, PdfConformancePolicy.RefuseConformanceLoss, subject: ClaimSubject.Annotation);
 
             Late = Draws(PdfConformancePolicy.RemoveBrokenClaims) ? document.Claims.Late() : null;
             _removing = new ClaimJudge(found, PdfConformancePolicy.RemoveBrokenClaims, isHeld: Late is null);
@@ -133,10 +137,12 @@ internal sealed class PageEditWriter : IDisposable
     /// <param name="diagnostics">The save's own.</param>
     public static PageEditWriter? For(PdfDocument document, PdfWriter writer, IPdfReferenceMap map, bool grouped, int version, PdfDiagnostics diagnostics)
     {
-        if (document.Changes is not { PageEdits: { Count: > 0 } edits })
+        if (document.Changes is not { } changes || (changes.PageEdits.Count == 0 && !changes.HasAppearances))
         {
             return null;
         }
+
+        var edits = changes.PageEdits;
 
         var list = document.Pages.Listed();
         var indexes = new Dictionary<int, int>(edits.Count, SeededComparer.Instance);
@@ -161,7 +167,7 @@ internal sealed class PageEditWriter : IDisposable
     public bool Holds(int number) => _indexes.ContainsKey(number);
 
     /// <summary>
-    /// Gives object <paramref name="number"/> as the save writes it: a page with what is added to it, any other object as it is.
+    /// Gives object <paramref name="number"/> as the save writes it: a page with what is added to it, an annotation's appearance drawn, any other object as it is.
     /// </summary>
     /// <param name="number">The object's number in the document.</param>
     /// <param name="value">The object, as the save would write it without what is added.</param>
@@ -176,6 +182,11 @@ internal sealed class PageEditWriter : IDisposable
             var kept = _document.Claims.Without((PdfStream)value, _removing) ?? throw new InvalidOperationException("The metadata no longer reads as it did when the save began.");
             _entries.AddRange(_removing.Entries(left: false));
             return kept;
+        }
+
+        if (_document.Changes!.TryGetAppearance(number, out var appearance))
+        {
+            return appearance.Draw(FontsOf(appearance.Fonts), _annotating);
         }
 
         if (!_indexes.TryGetValue(number, out var index) || value is not PdfDictionary dictionary)

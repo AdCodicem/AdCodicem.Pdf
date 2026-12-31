@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Objects;
@@ -31,6 +32,7 @@ public sealed class OptionsCallbackTests
         new PdfSplitter(splitter => splitter.SplitByLabels()).Options.Should().Be(new PdfSplitOptions { Strategy = PdfSplitStrategy.ByLabels() });
         new PdfImposer(imposer => imposer.AsBooklet()).Options.Should().Be(new PdfImpositionOptions { Layout = PdfImpositionLayout.Booklet });
         new PdfGenerator(generator => generator.WritePdf20()).Options.Should().Be(new PdfGenerationOptions { Version = PdfOutputVersion.Pdf20 });
+        new PdfAnnotator(annotator => annotator.RemoveBrokenClaims()).Options.Should().Be(new PdfAnnotatorOptions { Conformance = PdfConformancePolicy.RemoveBrokenClaims });
         new PdfStamper(_ => { }).Options.Should().Be(PdfStampOptions.Default);
         new PdfFontRegistry(fonts => fonts.EmbedRestrictedFonts()).Options.Should().Be(new PdfFontRegistryOptions { EmbedRestrictedFonts = true });
         FluentActions.Invoking(() => new PdfAssembler(assembler => assembler.CarryXmp(new byte[] { 1 }))).Should().Throw<ArgumentException>();
@@ -50,6 +52,8 @@ public sealed class OptionsCallbackTests
         new PdfFontRegistry(null).Options.Should().BeSameAs(PdfFontRegistryOptions.Default);
         new PdfFontRegistry(new() { EmbedRestrictedFonts = true }).Options.EmbedRestrictedFonts.Should().BeTrue();
         new PdfSplitter(null).Options.Should().BeSameAs(PdfSplitOptions.Default);
+        new PdfAnnotator(null).Options.Should().BeSameAs(PdfAnnotatorOptions.Default);
+        new PdfAnnotator(null, new()).Options.Should().Be(PdfAnnotatorOptions.Default);
         new PdfStamper(null).Options.Should().BeSameAs(PdfStampOptions.Default);
         new PdfStamper(null, null).Options.Should().BeSameAs(PdfStampOptions.Default);
         new PdfStamper(null, new()).Options.Should().Be(PdfStampOptions.Default);
@@ -239,6 +243,9 @@ public sealed class OptionsCallbackTests
         Refuses(() => _ = new PdfAssembler((Action<PdfAssemblyOptionsBuilder>)null!), "configure");
         Refuses(() => _ = new PdfSplitter((Action<PdfSplitOptionsBuilder>)null!), "configure");
         Refuses(() => _ = new PdfImposer((Action<PdfImpositionOptionsBuilder>)null!), "configure");
+        Refuses(() => _ = new PdfAnnotator((Action<PdfAnnotatorOptionsBuilder>)null!), "configure");
+        Refuses(() => _ = new PdfAnnotator(new PdfFontRegistry(), (Action<PdfAnnotatorOptionsBuilder>)null!), "configure");
+        Refuses(() => _ = new PdfAnnotator((IPdfFontRegistry)null!, _ => { }), "fonts");
         Refuses(() => _ = new PdfStamper((Action<PdfStampOptionsBuilder>)null!), "configure");
         Refuses(() => _ = new PdfStamper(new PdfFontRegistry(), (Action<PdfStampOptionsBuilder>)null!), "configure");
         Refuses(() => _ = new PdfGenerator((Action<PdfGenerationOptionsBuilder>)null!), "configure");

@@ -86,6 +86,10 @@ Documents/    IPdfReader and PdfReader (open), PdfDocument (save), PdfReaderOpti
               on alike, through IPdfCanvas (M08). IPdfStamper and PdfStamper, whose marks wait in the change set, kept by
               page (PageEdit), and are put around a page's content by either save as it writes the page (PageEditWriter,
               M09).
+Annotations/  IPdfAnnotator and PdfAnnotator, and the document's annotations read as values, page after page (M11). A kind of
+              annotation has a record to write, its builder, a record read, and an arm in AnnotationDraft.Of, which gives
+              its own entries and its appearance: drawn as it is added, or by the save where it has text
+              (PendingAppearance), so that a font is embedded once.
 Fonts/        The standard 14 fonts: metrics, encodings and glyph list, generated from Adobe's files by
               tools/ and committed (ADR 44), and the simple Type1 dictionaries that name them (M08). Registry/ holds
               what PdfFontRegistry reads of the fonts an application gives, and chooses a face for each cluster of a text by the
