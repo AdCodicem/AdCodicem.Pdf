@@ -215,7 +215,7 @@ public class DataMatrixTests
         FluentActions.Invoking(() => DataMatrix.Create(Gs1Data.Parse(most.Text + "11"), options => options.AsRectangle())).Should().Throw<ArgumentException>().WithParameterName("data")
             .WithMessage("*takes 50 codewords of its 49, 1 of them to say that it is GS1 data.*");
         FluentActions.Invoking(() => DataMatrix.Create(Gs1Data.Parse(most.Text + "1111"), options => options.AsRectangle())).Should().Throw<ArgumentException>().WithParameterName("data")
-            .WithMessage("*has 100 characters or bytes*");
+            .WithMessage("*has 100 characters.*");
     }
 
     [Fact]
@@ -229,12 +229,14 @@ public class DataMatrixTests
         FluentActions.Invoking(() => DataMatrix.Create("a\uD800")).Should().Throw<ArgumentException>().WithParameterName("text").WithMessage("*U+D800 at 1*");
 
         FluentActions.Invoking(() => DataMatrix.Create(new string('1', 3117))).Should().Throw<ArgumentException>().WithParameterName("text")
-            .WithMessage("*Square holds at most 3116 digits, 2335 capitals and digits, or 1556 bytes, and this content has 3117 characters or bytes*");
+            .WithMessage("*Square holds at most 3116 digits, 2335 capitals and digits, or 1556 bytes, and this content has 3117 characters.*");
         FluentActions.Invoking(() => DataMatrix.Create(new string('1', 99), options => options.AsRectangle())).Should().Throw<ArgumentException>()
-            .WithMessage("*Rectangle holds at most 98 digits, 72 capitals and digits, or 47 bytes, and this content has 99 characters or bytes*");
-        FluentActions.Invoking(() => DataMatrix.Create(new string('€', 1500))).Should().Throw<ArgumentException>().WithParameterName("text").WithMessage("*has 4500 characters or bytes*");
+            .WithMessage("*Rectangle holds at most 98 digits, 72 capitals and digits, or 47 bytes, and this content has 99 characters.*");
+        FluentActions.Invoking(() => DataMatrix.Create(new string('€', 1500))).Should().Throw<ArgumentException>().WithParameterName("text").WithMessage("*has 4500 bytes.*");
         FluentActions.Invoking(() => DataMatrix.Create(Enumerable.Repeat((byte)200, 1557).ToArray())).Should().Throw<ArgumentException>().WithParameterName("content")
             .WithMessage("*takes 1559 codewords of its 1558.*");
+
+        FluentActions.Invoking(() => DataMatrix.Create(new byte[3117])).Should().Throw<ArgumentException>().WithParameterName("content").WithMessage("*has 3117 bytes.*");
 
         // What says the encoding takes two codewords.
         var full = new string('é', 777);
@@ -243,7 +245,7 @@ public class DataMatrixTests
         DataMatrix.Create(full + "é", options => options.LeaveEncodingUndeclared()).Rows.Should().Be(144);
 
         // The length is refused before the text is read into a buffer, which would find the surrogate.
-        FluentActions.Invoking(() => DataMatrix.Create(new string('1', 10_000) + "\uD800")).Should().Throw<ArgumentException>().WithMessage("*has 10001 characters or bytes*");
+        FluentActions.Invoking(() => DataMatrix.Create(new string('1', 10_000) + "\uD800")).Should().Throw<ArgumentException>().WithMessage("*has 10001 characters.*");
 
         var huge = new string('1', 1_000_000);
         var refuse = () =>
