@@ -58,6 +58,14 @@ public sealed class PdfFontRegistry : IPdfFontRegistry, IFontProgramSource
     /// <inheritdoc/>
     public PdfFontRegistryOptions Options { get; }
 
+    /// <summary>Tells whether a font registered answers to <paramref name="family"/>, or stands for it.</summary>
+    internal bool Has(PdfFontFamily family)
+    {
+        var found = new List<List<RegisteredFont>>();
+        _fonts.Find(family, found);
+        return found.Count > 0;
+    }
+
     /// <inheritdoc/>
     public IReadOnlyList<PdfFontFace> Faces { get; }
 

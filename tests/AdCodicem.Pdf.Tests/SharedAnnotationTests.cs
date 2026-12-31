@@ -215,6 +215,20 @@ public sealed class SharedAnnotationTests
         Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(drawn);
     }
 
+    /// <summary>A default style as long as the file is read once for the texts that name it: each reading makes a text of two megabytes.</summary>
+    [Fact]
+    public void A_default_style_many_texts_share_is_read_once()
+    {
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(
+            [$"/Annots [{string.Concat(Enumerable.Repeat("<< /Subtype /FreeText /Rect [0 0 90 20] /Contents (a) /DS 1040 0 R >>", 200))}]"],
+            more: static file => file.WithObject(1040, $"({new string(';', 1_000_000)}font-size:12pt)")));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(200);
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(100_000_000);
+    }
+
     /// <summary>A shape drawn once is not weighed, however long: the file has it whole.</summary>
     [Fact]
     public void A_shape_one_annotation_names_is_drawn_whatever_the_guard()

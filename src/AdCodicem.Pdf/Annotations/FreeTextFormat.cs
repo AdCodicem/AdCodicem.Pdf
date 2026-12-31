@@ -207,7 +207,8 @@ internal static class FreeTextFormat
         return name;
     }
 
-    private static string ColorOf(PdfColor color)
+    /// <summary>Gives a color as CSS writes it, in 8 bits for each amount of a screen.</summary>
+    internal static string ColorOf(PdfColor color)
     {
         var (red, green, blue) = color switch
         {
