@@ -91,6 +91,19 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
     /// <param name="Conformance">What is done where what it draws breaks a claim of the document's.</param>
     internal sealed record PlacedDrawing(PlacedMarks Before, Action<IPdfCanvas> Draw, PdfMarkDepth Depth, PdfFontRegistry Fonts, PdfConformancePolicy Conformance) : PlacedMarks;
 
+    /// <summary>Annotations drawn into the page, over what was put on it before.</summary>
+    /// <param name="Before">What was put on it before.</param>
+    /// <param name="Appearances">What each looks like, the lowest first.</param>
+    /// <param name="Since">Where the page's content went when they were: what moves it since moves them.</param>
+    internal sealed record PlacedAppearances(PlacedMarks Before, PlacedAppearance[] Appearances, PageTransform Since) : PlacedMarks;
+
+    /// <summary>What an annotation drawn into a page looks like.</summary>
+    /// <param name="Form">The form that draws it.</param>
+    /// <param name="Placement">Where the form goes on the page.</param>
+    /// <param name="Layer">The layer, or the membership of layers, that shows or hides it, as the annotation named it; null for none.</param>
+    /// <param name="Mark">The number of the marked content it is in the page, for the element of the document's structure that holds it; null for an artifact.</param>
+    internal readonly record struct PlacedAppearance(PdfReference Form, PageMatrix Placement, PdfReference? Layer, int? Mark);
+
     /// <summary>The mark the page has in the file under an identifier removed, after what was done before.</summary>
     /// <param name="Before">What was done before.</param>
     /// <param name="Id">The identifier.</param>
@@ -124,6 +137,7 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
                 PlacedMark placed => placed.Mark.Id == id ? marks : placed with { Before = marks },
                 RemovedMark removed => removed with { Before = marks },
                 PlacedDrawing drawing => drawing with { Before = marks },
+                PlacedAppearances appearances => appearances with { Before = marks },
                 NoMark => marks,
             };
         }
@@ -140,6 +154,7 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
     {
         PlacedMark placed => placed.Before,
         PlacedDrawing drawing => drawing.Before,
+        PlacedAppearances appearances => appearances.Before,
         RemovedMark removed => removed.Before,
         NoMark none => none,
     };

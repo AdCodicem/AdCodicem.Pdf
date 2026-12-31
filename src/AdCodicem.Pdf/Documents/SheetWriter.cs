@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
@@ -21,7 +22,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="guard">The document's guards.</param>
 /// <param name="entries">Receives what the sheets do not hold.</param>
 /// <param name="pages">The sheets.</param>
-internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, List<PdfOperationEntry> entries, ImposedPages pages)
+/// <param name="annotations">The annotations of the document.</param>
+internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, List<PdfOperationEntry> entries, ImposedPages pages, PdfAnnotationCollection annotations)
 {
     /// <summary>What a coordinate of an array another link named too weighs: it is held and written for each, until the sheet is.</summary>
     private const int CoordinateCost = 512;
@@ -38,9 +40,13 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
     private static readonly PdfName ColorSpace = PdfName.Get("ColorSpace");
     private static readonly PdfName CS = PdfName.Get("CS");
     private static readonly PdfName D = PdfName.Get("D");
+    private static readonly PdfName Form = PdfName.Get("Form");
     private static readonly PdfName Gray = PdfName.Get("Gray");
     private static readonly PdfName Group = PdfName.Get("Group");
     private static readonly PdfName Link = PdfName.Get("Link");
+    private static readonly PdfName OC = PdfName.Get("OC");
+    private static readonly PdfName Popup = PdfName.Get("Popup");
+    private static readonly PdfName Properties = PdfName.Get("Properties");
     private static readonly PdfName QuadPoints = PdfName.Get("QuadPoints");
     private static readonly PdfName Rect = PdfName.Get("Rect");
     private static readonly PdfName TrimBox = PdfName.Get("TrimBox");
@@ -56,7 +62,26 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
 
     private readonly StringBuilder _content = new();
     private PdfDictionary _drawn = new();
+    private PdfDictionary _layers = new();
     private PdfArray _links = [];
+
+    /// <summary>The names on the sheet of the appearances drawn on it, by their object in the output: annotations may share one.</summary>
+    private readonly Dictionary<PdfObjectId, string> _appearances = [];
+
+    /// <summary>The appearances written with what they lacked to be drawn by a page, by their object in the document.</summary>
+    private readonly Dictionary<PdfObjectId, PdfObjectId> _made = [];
+
+    /// <summary>The layers written in annotations, by annotation, as the objects of the output they are.</summary>
+    private readonly Dictionary<PdfObjectId, PdfObject> _annotationLayers = [];
+
+    /// <summary>The annotations met on the page being laid.</summary>
+    private readonly HashSet<PdfObjectId> _seen = [];
+
+    /// <summary>What the annotations drawn of a page had that no drawing shows.</summary>
+    private (int Silenced, int Stilled) _lost;
+
+    /// <summary>The files pinned by what was drawn, each reported once.</summary>
+    private readonly HashSet<PdfObjectId> _files = [];
     private PdfObject? _group;
 
     /// <summary>Lays <paramref name="page"/> in <paramref name="cell"/> of the sheet being written.</summary>
@@ -84,6 +109,9 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
             _ = _content.Append("cm /").Append(name).Append(" Do Q\n");
         }
 
+        // Over the page and under its border.
+        Carry(page, buffer);
+
         if (pages.Borders)
         {
             var bounds = cell.Bounds;
@@ -98,18 +126,21 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
         {
             _group = page.Dictionary.GetRaw(Group);
         }
-
-        Carry(page);
     }
 
     /// <summary>Writes the sheet the pages were laid on as object <paramref name="target"/> under node <paramref name="parent"/>, and starts the next.</summary>
     public void Finish(PdfPageSize size, PdfObjectId target, PdfObjectId parent, byte[] buffer)
     {
-        var resources = new PdfDictionary(2);
+        var resources = new PdfDictionary(3);
 
         if (_drawn.Count > 0)
         {
             resources.Set(PdfName.XObject, _drawn);
+        }
+
+        if (_layers.Count > 0)
+        {
+            resources.Set(Properties, _layers);
         }
 
         if (pages.Borders)
@@ -147,7 +178,8 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
 
         copier.WriteObject(target, sheet, buffer);
         _ = _content.Clear();
-        (_drawn, _links, _group) = (new PdfDictionary(), [], null);
+        _appearances.Clear();
+        (_drawn, _layers, _links, _group) = (new PdfDictionary(), new PdfDictionary(), [], null);
     }
 
     private static PdfStream Compressed(StringBuilder content)
@@ -168,34 +200,52 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
     }
 
     /// <summary>Carries the links of <paramref name="page"/>, and reports its other annotations.</summary>
-    private void Carry(PdfPage page)
+    private void Carry(PdfPage page, byte[] buffer)
     {
-        if (page.Dictionary.GetRaw(PdfName.Annots) is not { } annotations)
+        if (page.Dictionary.GetRaw(PdfName.Annots) is not { } listed)
         {
             return;
         }
 
-        var kept = copier.Destinations!.KeptOf(annotations, page.Index.Value, out var given);
+        var kept = copier.Destinations!.KeptOf(listed, page.Index.Value, out var given);
         var dropped = 0;
 
-        if (given)
+        if (given && !pages.Flattens)
         {
             Report(page.Index, "has its annotations in an array another page has too: the sheet holds them once, where that page lies.");
             return;
         }
 
         var placement = pages.Placements[page.Index.Value];
+        var values = annotations.ValuesToEdit();
+        _lost = default;
+        _seen.Clear();
+
+        // The tree may list one page many times, as pages may one array: what is written in it is there once.
+        var isFirst = !given && (page.Id is not { } id || _files.Add(id));
+
+        if (given && listed.AsArray() is { } shared)
+        {
+            // Its links are on the sheet of the page that had it first: what is drawn is drawn on each.
+            kept = shared;
+            _ = _forms.Read(_ends.Of((PdfReference)listed), ((long)CoordinateCost * shared.Count) + PageResources.WeightOf(shared));
+        }
 
         foreach (var element in kept ?? [])
         {
             copier.Check();
-            dropped += Carry(element, page.Index, placement) ? 0 : 1;
+            dropped += (!given && Carry(element, page.Index, placement)) || (pages.Flattens && Draws(element, page, placement, values, isFirst, buffer)) ? 0 : 1;
+        }
+
+        foreach (var (code, message) in AnnotationFlattener.Losses(_lost.Silenced, _lost.Stilled))
+        {
+            entries.Add(new PdfOperationEntry(code, message, page.Index));
         }
 
         if (dropped > 0)
         {
             Report(page.Index, string.Create(
-                CultureInfo.InvariantCulture, $"has {CountText.Of(dropped, "annotation", "annotations")} the sheet does not hold: only links on what the page shows are carried, each once."));
+                CultureInfo.InvariantCulture, $"has {CountText.Of(dropped, "annotation", "annotations")} the sheet does not hold: only links on what the page shows are carried, each once{(pages.Flattens ? ", and what a printer shows is drawn" : "")}."));
         }
     }
 
@@ -276,6 +326,112 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
 
         _carried.Add(source, page);
         _links.Add(PdfObjectCopier.Own(target));
+        return true;
+    }
+
+    /// <summary>Draws annotation <paramref name="element"/> where a printer shows it, and says whether nothing of what it shows is lost.</summary>
+    private bool Draws(PdfObject element, PdfPage page, in PagePlacement placement, AnnotationValues values, bool isFirst, byte[] buffer)
+    {
+        if (element.AsDictionary() is not { } dictionary || dictionary.GetName(PdfName.Subtype) is not { } subtype)
+        {
+            return false;
+        }
+
+        // A window is the viewer's; and an annotation listed twice is drawn once.
+        if (subtype == Popup || (element is PdfReference listed && !_seen.Add(listed.Target())))
+        {
+            return true;
+        }
+
+        if (element is PdfReference again)
+        {
+            _ = _forms.Read(again.Target(), PageResources.WeightOf(dictionary));
+        }
+
+        if (annotations.Read(page.Index, page.Id, element, 0, values) is not { } annotation || annotation is PdfLinkAnnotation or PdfWidgetAnnotation
+            || !AnnotationFlattener.IsSeen(annotation, PdfFlattenMode.AsPrinted) || AnnotationFlattener.FormOf(dictionary) is not { } form
+            || !TryMapForm(form, buffer, out var target))
+        {
+            return false;
+        }
+
+        _lost = (_lost.Silenced + (AnnotationFlattener.Says(annotation) ? 1 : 0), _lost.Stilled + (AnnotationFlattener.Plays(annotation, dictionary) ? 1 : 0));
+
+        foreach (var file in (element is PdfReference shown ? _files.Add(shown.Target()) : isFirst) ? PdfAttachmentCollection.FilesOf(dictionary, _files) : [])
+        {
+            entries.Add(new PdfOperationEntry(
+                PdfOperationCode.AnnotateAttachmentRemoved,
+                $"The file {PdfAttachmentCollection.NameOf(file)} is not on the sheets: the annotation that held it is drawn.",
+                page.Index,
+                (element as PdfReference)?.Target()));
+        }
+
+        if (AnnotationFlattener.PlacementOf(annotation, dictionary, form, page.Rotate) is not { } drawing)
+        {
+            return true;
+        }
+
+        if (!_appearances.TryGetValue(target, out var name))
+        {
+            name = string.Create(CultureInfo.InvariantCulture, $"P{_drawn.Count + 1}");
+            _drawn.Set(PdfName.Get(name), PdfObjectCopier.Own(target));
+            _appearances.Add(target, name);
+        }
+
+        var bounds = placement.Bounds;
+        var layer = dictionary.GetRaw(OC).AsDictionary() is null ? null : dictionary.GetRaw(OC);
+        _ = _content.Append("q ");
+        Write(new PdfArray([
+            ContentMatrix.Number(bounds.Left, 4), ContentMatrix.Number(bounds.Bottom, 4), ContentMatrix.Number(bounds.Width, 4), ContentMatrix.Number(bounds.Height, 4)]));
+        _ = _content.Append("re W n ");
+
+        if (layer is not null)
+        {
+            var group = string.Create(CultureInfo.InvariantCulture, $"L{_layers.Count + 1}");
+            _layers.Set(PdfName.Get(group), LayerOf(annotation.Id, layer));
+            _ = _content.Append("/OC /").Append(group).Append(" BDC ");
+        }
+
+        Write(new ContentMatrix(drawing.A, drawing.B, drawing.C, drawing.D, drawing.E, drawing.F).Then(placement.Matrix).ToArray());
+        _ = _content.Append("cm /").Append(name).Append(layer is null ? " Do Q\n" : " Do EMC Q\n");
+        return true;
+    }
+
+    /// <summary>Gives the object the layer of a drawn annotation is named by: one written in the annotation is written once, however many pages list that.</summary>
+    private PdfObject LayerOf(PdfObjectId? annotation, PdfObject layer)
+    {
+        if (layer is PdfReference || annotation is not { } id)
+        {
+            return layer is PdfReference ? layer : copier.WriteOnce(layer);
+        }
+
+        if (!_annotationLayers.TryGetValue(id, out var written))
+        {
+            _annotationLayers.Add(id, written = copier.WriteOnce(layer));
+        }
+
+        return written;
+    }
+
+    /// <summary>Gives the object of the output an appearance is written as; false where it is written as nothing.</summary>
+    private bool TryMapForm(PdfReference form, byte[] buffer, out PdfObjectId target)
+    {
+        var id = form.Target();
+
+        if (form.Resolve() is not PdfStream stream || AnnotationFlattener.IsForm(stream.Dictionary))
+        {
+            return copier.TryMap(id, out target);
+        }
+
+        if (!_made.TryGetValue(id, out target))
+        {
+            // An annotation's is a form whatever it says; what a page draws is not.
+            var said = stream.Dictionary.Clone();
+            said.Set(PdfName.Subtype, Form);
+            target = copier.WriteForm(said, stream.Data, buffer);
+            _made.Add(id, target);
+        }
+
         return true;
     }
 

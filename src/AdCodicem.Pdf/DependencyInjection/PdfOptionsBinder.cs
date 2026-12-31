@@ -135,6 +135,7 @@ internal static class PdfOptionsBinder
         new(nameof(PdfImpositionOptions.CellSpacing), static (options, section) => options with { CellSpacing = Number(section) }),
         new(nameof(PdfImpositionOptions.Borders), static (options, section) => options with { Borders = Boolean(section) }),
         new(nameof(PdfImpositionOptions.TurnPages), static (options, section) => options with { TurnPages = Boolean(section) }),
+        new(nameof(PdfImpositionOptions.FlattenAnnotations), static (options, section) => options with { FlattenAnnotations = Boolean(section) }),
     ];
 
     /// <summary>

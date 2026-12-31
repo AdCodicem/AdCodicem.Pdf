@@ -63,7 +63,7 @@ content leaves something open or could not be read whole, `geometry.contents-joi
 |---|---|
 | `geometry.booklet-padded` | Blank pages were added after the last, for the booklet to fold ([`BookletPadded`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_BookletPadded)) |
 | `geometry.contents-joined` | The page's content was several streams: they were joined into one ([`ContentsJoined`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ContentsJoined)) |
-| `geometry.annotations-dropped` | Annotations of the page are not on its sheet: all but its links, and a link another page has too or its crop box hides; one entry per page ([`ImposedAnnotationsDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImposedAnnotationsDropped)) |
+| `geometry.annotations-dropped` | Annotations of the page are not on its sheet: all but its links, and those [`FlattenAnnotations`](../guides/flattening.md#lay-pages-on-sheets-with-their-comments) drew, and a link another page has too or its crop box hides; one entry per page ([`ImposedAnnotationsDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImposedAnnotationsDropped)) |
 | `geometry.structure-dropped` | The document's logical structure was left out ([`ImposedStructureDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ImposedStructureDropped)) |
 
 The sheets are a copy of the document's pages, so an imposition also reports the

@@ -254,8 +254,10 @@ public sealed class AnnotationRemovalTests
     }
 
     /// <summary>What another page, or the document, says of an annotation taken out keeps nothing of it in a full rewrite.</summary>
-    [Fact]
-    public void An_annotation_taken_out_is_not_written_whatever_still_names_it()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_annotation_taken_out_is_not_written_whatever_still_names_it(bool flattens)
     {
         using var document = Open(
             file => file
@@ -265,15 +267,17 @@ public sealed class AnnotationRemovalTests
             "/Annots [40 0 R]",
             "/Annots [41 0 R]");
 
-        Annotator.Remove(document, PdfAnnotationFilter.Default).Should().Be(1);
+        (flattens ? Annotator.Flatten(document) : Annotator.Remove(document, PdfAnnotationFilter.Default)).Should().Be(1);
 
         using var written = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
         Holds(written, "confidential").Should().BeFalse();
         written.Annotations.Should().ContainSingle();
     }
 
-    [Fact]
-    public void One_another_page_lists_stays_in_the_structure()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void One_another_page_lists_stays_in_the_structure(bool flattens)
     {
         using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(["/Annots [40 0 R]", "/Annots [40 0 R]"], "/StructTreeRoot 50 0 R", file => file
             .WithObject(40, "<< /Subtype /Stamp /StructParent 0 /Rect [0 0 9 9] /AP << /N 90 0 R >> >>")
@@ -281,7 +285,7 @@ public sealed class AnnotationRemovalTests
             .WithObject(51, "<< /Type /StructElem /S /Annot /P 50 0 R /K << /Type /OBJR /Obj 40 0 R >> >>")
             .Stream(90, "/Subtype /Form /BBox [0 0 9 9]", "")));
 
-        _ = Annotator.Remove(document, filter => filter.OnPages(0));
+        _ = flattens ? Annotator.Flatten(document, options => options.Only(filter => filter.OnPages(0))) : Annotator.Remove(document, filter => filter.OnPages(0));
 
         document.Annotations.Should().ContainSingle();
         document.Changes!.TryGet(50, out _).Should().BeFalse();
@@ -289,8 +293,10 @@ public sealed class AnnotationRemovalTests
     }
 
     /// <summary>Looked for from the root for each annotation, a key the parent tree lacks would go through all of it each time.</summary>
-    [Fact]
-    public void Keys_a_wide_parent_tree_lacks_are_looked_for_together()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Keys_a_wide_parent_tree_lacks_are_looked_for_together(bool flattens)
     {
         using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(
             [$"/Annots [{string.Concat(Enumerable.Range(1000, 1000).Select(static at => $"{at} 0 R "))}]"],
@@ -306,7 +312,7 @@ public sealed class AnnotationRemovalTests
             }));
         var before = GC.GetAllocatedBytesForCurrentThread();
 
-        Annotator.Remove(document, PdfAnnotationFilter.Default).Should().Be(1000);
+        (flattens ? Annotator.Flatten(document) : Annotator.Remove(document, PdfAnnotationFilter.Default)).Should().Be(1000);
 
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(200_000_000);
     }
@@ -553,14 +559,16 @@ public sealed class AnnotationRemovalTests
     }
 
     [Theory]
-    [InlineData(PdfSaveMode.FullRewrite)]
-    [InlineData(PdfSaveMode.Incremental)]
-    public void A_file_associated_and_let_go_with_its_annotation_is_not_written(PdfSaveMode mode)
+    [InlineData(PdfSaveMode.FullRewrite, false)]
+    [InlineData(PdfSaveMode.Incremental, false)]
+    [InlineData(PdfSaveMode.FullRewrite, true)]
+    [InlineData(PdfSaveMode.Incremental, true)]
+    public void A_file_associated_and_let_go_with_its_annotation_is_not_written(PdfSaveMode mode, bool flattens)
     {
         using var document = Open(static file => file.WithObject(40, "<< /Subtype /Square /Rect [1 1 9 9] /F 4 >>"), "/Annots [40 0 R]");
         _ = document.Attachments.Add(new PdfObjectId(40, 0), new PdfAttachmentSpec("secret.txt", new MemoryStream("confidential"u8.ToArray())) { Relationship = PdfAssociatedFileRelationship.Source });
 
-        Annotator.Remove(document, PdfAnnotationFilter.Default).Should().Be(1);
+        (flattens ? Annotator.Flatten(document) : Annotator.Remove(document, PdfAnnotationFilter.Default)).Should().Be(1);
 
         var (written, saved) = OverlaidDocument.Save(document, mode);
 

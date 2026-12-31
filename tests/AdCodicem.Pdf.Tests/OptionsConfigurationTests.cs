@@ -399,8 +399,8 @@ public class OptionsConfigurationTests
     [Fact]
     public void The_imposers_distances_borders_and_turning_come_from_configuration_and_the_rest_from_code()
     {
-        var expected = new PdfImpositionOptions { Margin = 14.17, CellSpacing = 6, Borders = true, TurnPages = false };
-        Dictionary<string, string?> keys = new() { ["Margin"] = "14.17", ["CellSpacing"] = "6", ["Borders"] = "true", ["turnpages"] = "False" };
+        var expected = new PdfImpositionOptions { Margin = 14.17, CellSpacing = 6, Borders = true, TurnPages = false, FlattenAnnotations = true };
+        Dictionary<string, string?> keys = new() { ["Margin"] = "14.17", ["CellSpacing"] = "6", ["Borders"] = "true", ["turnpages"] = "False", ["FlattenAnnotations"] = "true" };
 
         using var whole = new ServiceCollection().AddAdCodicemPdf(Configuration(keys.ToDictionary(key => "Imposer:" + key.Key, key => key.Value))).BuildServiceProvider();
         using var alone = new ServiceCollection().AddPdfImposer(Configuration(keys)).BuildServiceProvider();
@@ -412,6 +412,7 @@ public class OptionsConfigurationTests
             nameof(PdfImpositionOptions.CellSpacing),
             nameof(PdfImpositionOptions.Borders),
             nameof(PdfImpositionOptions.TurnPages),
+            nameof(PdfImpositionOptions.FlattenAnnotations),
             nameof(PdfImpositionOptions.Layout),
             nameof(PdfImpositionOptions.Sheet),
             nameof(PdfImpositionOptions.SaveOptions));
