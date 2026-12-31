@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Text;
 using AdCodicem.Pdf.Barcodes;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Tests.Barcodes;
 
@@ -86,42 +88,66 @@ public sealed class CorpusBarcodeTests
         ((apart - one) / 1000).Should().BeInRange(1, 400);
     }
 
+    public static TheoryData<string> Numbered => [.. BatesSet.Files];
+
     [Theory]
-    [InlineData("documents/contract/chromium-contract-fr.pdf")]
-    [InlineData("vendor/opf-format-corpus/pdfmaker7-powerpoint-va-cancer-database-course.pdf")]
+    [MemberData(nameof(Numbered))]
     public void Removing_the_numbers_removes_their_codes(string file)
     {
         using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: Token);
         _ = Stamper.Number(document, Numbering, PdfBatesNumber.First);
         using var numbered = OverlaidDocument.Save(document, PdfSaveMode.Incremental).Written;
-        Enumerable.Range(0, numbered.Pages.Count).Should().OnlyContain(page => StampedPage.OperatorsOf(StampedPage.Of(numbered, page).Suffix).Split(' ').Count(name => name == "re") > 20);
+
+        for (var page = 0; page < numbered.Pages.Count; page++)
+        {
+            // Under the content, in the prefix, where what the page draws leaves no other place.
+            var marked = StampedPage.Of(numbered, page);
+            var operators = StampedPage.OperatorsOf(marked.Prefix.Contains("/Artifact", StringComparison.Ordinal) ? marked.Prefix : marked.Suffix);
+            operators.Split(' ').Count(name => name == "re").Should().BeGreaterThan(20, $"page {page + 1} has the bars of its code");
+        }
+
         Stamper.Remove(numbered, PdfMarkId.Bates).Should().Be(numbered.Pages.Count);
         using var removed = OverlaidDocument.Save(numbered, PdfSaveMode.FullRewrite).Written;
         using var original = (PdfDocument)new PdfReader().Open(Corpus.PathOf(file), cancellationToken: Token);
 
         for (var page = 0; page < original.Pages.Count; page++)
         {
-            var content = ImposedDocument.PageContent(original.Pages[(PdfPageIndex)page]);
-            content.Should().NotBeEmpty();
-            ImposedDocument.PageContent(removed.Pages[(PdfPageIndex)page]).Should().Be(content, $"page {page + 1} is as it was");
+            var content = Contents(original.Pages[(PdfPageIndex)page]);
+            Contents(removed.Pages[(PdfPageIndex)page]).Should().Equal(content, $"page {page + 1} is as it was");
         }
+
+        Contents(original.Pages[(PdfPageIndex)0]).Should().NotBeEmpty();
+
+        static string[] Contents(PdfPage page) => page.Dictionary.Get(PdfName.Contents) switch
+        {
+            PdfArray streams => [.. streams.Select(stream => Decoded(stream.Resolve()))],
+            { } stream => [Decoded(stream)],
+            null => [],
+        };
+
+        static string Decoded(PdfObject stream) => Encoding.Latin1.GetString(((PdfStream)stream).Decode().Span);
     }
 
+    /// <summary>Eight kinds of code, on the set of numbered documents, the invoices to pay, the PDF/UA form, the certified document and the journal.</summary>
     [Fact]
     public void Barcodes_are_deterministic()
     {
+        string[] Files =
+        [
+            .. BatesSet.Files, .. InvoicesToPay.Files, "vendor/pdf-association/indesign15-pdfua1-form.pdf", "vendor/us-federal/itext-govinfo-us-code-certified.pdf", Journal,
+        ];
         var before = CultureInfo.CurrentCulture;
 
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-            var expected = BatesSet.Files.Select(Numbered).ToArray();
+            var expected = Files.Select(Coded).ToArray();
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
-            var again = BatesSet.Files.Select(Numbered).ToArray();
+            var again = Files.Select(Coded).ToArray();
 
             for (var file = 0; file < expected.Length; file++)
             {
-                again[file].AsSpan().SequenceEqual(expected[file]).Should().BeTrue(BatesSet.Files[file]);
+                again[file].AsSpan().SequenceEqual(expected[file]).Should().BeTrue(Files[file]);
             }
         }
         finally
@@ -129,13 +155,24 @@ public sealed class CorpusBarcodeTests
             CultureInfo.CurrentCulture = before;
         }
 
-        static byte[] Numbered(string file)
+        static byte[] Coded(string file)
         {
             using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: Token);
-            Stamper.Stamp(document, PdfStamp.CreateBuilder().Barcode(Pdf417.Create(file), 90).AtTopRight().Build());
+            MatrixBarcode[] codes =
+            [
+                Pdf417.Create(file), QrCode.Create(file), DataMatrix.Create(file), InvoicesToPay.Transfer.ToQrCode(),
+                QrCode.Create(Gs1Data.Parse("(01)09506000134352(10)ABC123")), DataMatrix.Create(Gs1Data.Parse("(01)09506000134352(10)ABC123")),
+            ];
+
+            foreach (var (place, code) in codes.Index())
+            {
+                Stamper.Stamp(document, PdfStamp.CreateBuilder().KnownAs($"code-{place}").Barcode(code, 90.5).AtTopRight().Build());
+            }
+
+            Stamper.Stamp(document, PdfStamp.CreateBuilder().KnownAs("ean").Barcode(Ean13.Create("4006381333931"), 106.5, 73.5).AtTopLeft().Build());
             _ = Stamper.Number(document, Numbering, PdfBatesNumber.First);
             using var output = new MemoryStream();
-            _ = document.Save(output, cancellationToken: Token);
+            _ = document.Save(output, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: Token);
             return output.ToArray();
         }
     }

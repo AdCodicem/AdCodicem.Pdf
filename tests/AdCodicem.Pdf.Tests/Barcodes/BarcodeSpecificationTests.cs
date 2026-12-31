@@ -35,6 +35,26 @@ public class BarcodeSpecificationTests
     };
 
     [Theory]
+    [InlineData("fr-FR")]
+    [InlineData("de-CH")]
+    [InlineData("ar-SA")]
+    public void A_size_is_read_the_same_under_any_culture(string culture)
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+
+        try
+        {
+            BarcodeSpecification.Parse("qr?data=A&width=80.5").Width.Should().Be(80.5);
+            BarcodeSpecification.Check("qr?data=A&width=80,5").Value.Should().BeOfType<BarcodeSpecificationFault>();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    [Theory]
     [MemberData(nameof(Codes))]
     public void Each_symbology_makes_the_code_its_type_does(string text, Barcode expected) => Drawn(BarcodeSpecification.Parse(text).Code).Should().Equal(Drawn(expected));
 
@@ -236,7 +256,7 @@ public class BarcodeSpecificationTests
     [Fact]
     public void The_bars_of_a_retail_code_are_as_high_as_its_width_asks_and_those_of_a_Code_128_are_not()
     {
-        Size($"ean13?data=4006381333931&text=hide&width={2 * 37.29 * Millimeter:R}").Height.Should().BeApproximately(2 * 22.85 * Millimeter, 1e-9);
+        Size(FormattableString.Invariant($"ean13?data=4006381333931&text=hide&width={2 * 37.29 * Millimeter:R}")).Height.Should().BeApproximately(2 * 22.85 * Millimeter, 1e-9);
         Size("code128?data=A&text=hide&width=132").Height.Should().Be(15 * Millimeter);
 
         // The text of wide modules is a quarter of the height at most.
@@ -250,12 +270,12 @@ public class BarcodeSpecificationTests
 
         Size("pdf417?data=A&width=100").Should().Be((100, high));
         Size("pdf417?data=A&width=100&height=1000").Should().Be((100, high));
-        Size($"pdf417?data=A&width=1000&height={high:R}").Width.Should().BeApproximately(100, 1e-9);
-        Size($"pdf417?data=A&height={high:R}").Width.Should().BeApproximately(100, 1e-9);
-        Size($"pdf417?data=A&height={high:R}").Height.Should().Be(high);
+        Size(FormattableString.Invariant($"pdf417?data=A&width=1000&height={high:R}")).Width.Should().BeApproximately(100, 1e-9);
+        Size(FormattableString.Invariant($"pdf417?data=A&height={high:R}")).Width.Should().BeApproximately(100, 1e-9);
+        Size(FormattableString.Invariant($"pdf417?data=A&height={high:R}")).Height.Should().Be(high);
         Size("pdf417?data=AAA&correct=3&width=0.09&height=0.061").Width.Should().Be(0.09);
         var least = Pdf417.Create("A").HeightForWidth(Pdf417.Create("A").WidthAt(0.001));
-        Size($"pdf417?data=A&height={least:R}").Height.Should().Be(least);
+        Size(FormattableString.Invariant($"pdf417?data=A&height={least:R}")).Height.Should().Be(least);
     }
 
     [Fact]

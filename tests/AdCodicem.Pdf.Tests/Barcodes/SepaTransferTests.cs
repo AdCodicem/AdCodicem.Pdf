@@ -4,7 +4,7 @@ using AdCodicem.Pdf.Barcodes;
 
 namespace AdCodicem.Pdf.Tests.Barcodes;
 
-/// <summary>What a SEPA transfer accepts, refuses and writes, by EPC069-12, version 3.0 of 13 September 2022, sections 2.1 to 2.3.</summary>
+/// <summary>What a SEPA transfer accepts, refuses and writes, by EPC069-12, version 3.1, effective on 19 March 2024, sections 2.1 to 2.3, whose rules are those of version 3.0.</summary>
 public class SepaTransferTests
 {
     private static readonly Iban German = (Iban)"DE71110220330123456789";

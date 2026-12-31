@@ -397,6 +397,37 @@ public class SwissQrSlipTests
         }
     }
 
+    [Fact]
+    public void A_slip_saved_twice_is_the_same_bytes_under_any_culture()
+    {
+        var before = CultureInfo.CurrentCulture;
+
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            var expected = Saved();
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+            Saved().AsSpan().SequenceEqual(expected).Should().BeTrue();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+
+        static byte[] Saved()
+        {
+            using var output = new MemoryStream();
+
+            using (var document = new PdfGenerator(fonts: Fonts).Begin(output))
+            {
+                document.AddPage(PdfPageSize.A4).DrawSwissQrBill(Full, SwissQrLanguage.French);
+                document.Finish();
+            }
+
+            return output.ToArray();
+        }
+    }
+
     private static RecordedCanvas Draw(SwissQrBill bill, SwissQrLanguage language = SwissQrLanguage.English, SwissQrBillLayout? layout = null)
     {
         var canvas = new RecordedCanvas(Fonts);

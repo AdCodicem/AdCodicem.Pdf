@@ -12,6 +12,9 @@ public class BarcodeBenchmarks
 
     private readonly string _number = "ABC-000123";
     private readonly string _article = "4006381333931";
+    private readonly string _shortArticle = "73513537";
+    private readonly string _americanArticle = "036000291452";
+    private readonly string _compressedArticle = "04252614";
     private readonly string _label = "(01)09506000134352(17)201231(10)ABC123";
     private readonly Gs1Data _data = Gs1Data.Parse("(01)09506000134352(17)201231(10)ABC123");
     private readonly string _digits = new('7', 250);
@@ -22,6 +25,9 @@ public class BarcodeBenchmarks
     private readonly Code128 _short = Code128.Create("ABC-000123");
     private readonly Code128 _long = Code128.Create(new string('7', 250));
     private readonly Ean13 _product = Ean13.Create("4006381333931");
+    private readonly Ean8 _shortProduct = Ean8.Create("73513537");
+    private readonly UpcA _american = UpcA.Create("036000291452");
+    private readonly UpcE _compressed = UpcE.Create("04252614");
     private readonly QrCode _link = QrCode.Create("https://example.com/i/2026-118");
     private readonly QrCode _largest = QrCode.Create(new string('e', 2953), options => options.CorrectLow());
     private readonly DataMatrix _small = DataMatrix.Create("https://example.com/i/2026-118");
@@ -44,6 +50,18 @@ public class BarcodeBenchmarks
     /// <summary>Encodes an EAN-13 whose check digit is given.</summary>
     [Benchmark]
     public Ean13 EncodeEan13() => Ean13.Create(_article);
+
+    /// <summary>Encodes an EAN-8.</summary>
+    [Benchmark]
+    public Ean8 EncodeEan8() => Ean8.Create(_shortArticle);
+
+    /// <summary>Encodes a UPC-A.</summary>
+    [Benchmark]
+    public UpcA EncodeUpcA() => UpcA.Create(_americanArticle);
+
+    /// <summary>Encodes a UPC-E, whose check digit is that of its UPC-A.</summary>
+    [Benchmark]
+    public UpcE EncodeUpcE() => UpcE.Create(_compressedArticle);
 
     /// <summary>Encodes a link in a QR Code: version 3.</summary>
     [Benchmark]
@@ -104,6 +122,18 @@ public class BarcodeBenchmarks
     /// <summary>Draws a hundred EAN-13 on a page, their digits under their bars: the text and its font beside the bars.</summary>
     [Benchmark]
     public long DrawHundredEan13WithDigits() => Draw((page, place) => page.DrawBarcode(_product, 10, place * 8, 106, 60));
+
+    /// <summary>Draws a hundred EAN-8 on a page, their bars alone.</summary>
+    [Benchmark]
+    public long DrawHundredEan8() => Draw((page, place) => page.DrawBarcode(_shortProduct, 10, place * 8, 76, 60, Bars));
+
+    /// <summary>Draws a hundred UPC-A on a page, their bars alone.</summary>
+    [Benchmark]
+    public long DrawHundredUpcA() => Draw((page, place) => page.DrawBarcode(_american, 10, place * 8, 106, 60, Bars));
+
+    /// <summary>Draws a hundred UPC-E on a page, their bars alone.</summary>
+    [Benchmark]
+    public long DrawHundredUpcE() => Draw((page, place) => page.DrawBarcode(_compressed, 10, place * 8, 63, 60, Bars));
 
     /// <summary>Draws a hundred QR Codes of a link on a page.</summary>
     [Benchmark]

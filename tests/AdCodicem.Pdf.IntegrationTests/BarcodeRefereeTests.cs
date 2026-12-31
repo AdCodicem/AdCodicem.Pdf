@@ -76,25 +76,25 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, Gs1RefereeCo
         switch (payload.Symbology)
         {
             case "code128":
-                DrawLinear(document, Code128.Create(payload.Content!));
+                DrawLinear(document, payload, Code128.Create(payload.Content!));
                 break;
             case "ean13":
-                DrawLinear(document, Ean13.Create(payload.Content!));
+                DrawLinear(document, payload, Ean13.Create(payload.Content!));
                 break;
             case "ean8":
-                DrawLinear(document, Ean8.Create(payload.Content!));
+                DrawLinear(document, payload, Ean8.Create(payload.Content!));
                 break;
             case "upca":
-                DrawLinear(document, UpcA.Create(payload.Content!));
+                DrawLinear(document, payload, UpcA.Create(payload.Content!));
                 break;
             case "upce":
-                DrawLinear(document, UpcE.Create(payload.Content!));
+                DrawLinear(document, payload, UpcE.Create(payload.Content!));
                 break;
             case "pdf417":
                 DrawMatrix(document, payload, StackedRows(payload));
                 break;
             case "gs1-128":
-                DrawLinear(document, Code128.Create(Gs1Data.Parse(payload.Content!)));
+                DrawLinear(document, payload, Code128.Create(Gs1Data.Parse(payload.Content!)));
                 break;
             case "qr" or "gs1-qr":
                 DrawMatrix(document, payload, Qr(payload));
@@ -107,10 +107,10 @@ public class BarcodeRefereeTests(BarcodeRefereeContainer container, Gs1RefereeCo
         }
     }
 
-    private static void DrawLinear(IPdfDocumentWriter document, LinearBarcode code)
+    private static void DrawLinear(IPdfDocumentWriter document, BarcodePayload payload, LinearBarcode code)
     {
         var width = code.WidthAt(Module);
-        document.AddPage(new PdfPageSize(width + 20, 80)).DrawBarcode(code, 10.1, 10.1, width, 60);
+        document.AddPage(new PdfPageSize(width + 20, 80)).DrawBarcode(code, 10.1, 10.1, width, 60, style => style.NarrowBars(payload.Narrowing));
     }
 
     private static void DrawMatrix(IPdfDocumentWriter document, BarcodePayload payload, MatrixBarcode code)
