@@ -179,10 +179,32 @@ public sealed class ReentryTests
     }
 
     [Fact]
+    public async Task Layers_of_a_document_disposed_while_its_save_waits_are_a_disposed_document_s()
+    {
+        var document = new PdfReader().Open(ManyPages());
+        var layers = document.Layers;
+        var configuration = layers.Default;
+        _ = configuration.Shown;
+        var output = new GatedStream();
+        var saving = document.SaveAsync(output, cancellationToken: TestContext.Current.CancellationToken).AsTask();
+        saving.IsCompleted.Should().BeFalse();
+
+        document.Dispose();
+
+        Catch(() => _ = layers.Count).Should().BeOfType<ObjectDisposedException>();
+        Catch(() => _ = configuration.Shown).Should().BeOfType<ObjectDisposedException>();
+        output.Release();
+        await saving.ContinueWith(static _ => { }, TestContext.Current.CancellationToken, TaskContinuationOptions.None, TaskScheduler.Default);
+    }
+
+    [Fact]
     public async Task A_document_whose_asynchronous_save_has_not_completed_refuses_a_read_and_its_save_reads_on()
     {
         using var document = new PdfReader().Open(ManyPages());
         _ = document.Outline;
+        var layers = document.Layers;
+        var configuration = layers.Default;
+        _ = configuration.Shown;
         var before = Saved(document);
         var page = document.GetObject(1).Should().BeOfType<PdfDictionary>().Subject.GetDictionary(PdfName.Pages)!.GetRaw(PdfName.Get("Kids"));
         using var numbers = document.ObjectNumbers.GetEnumerator();
@@ -203,6 +225,8 @@ public sealed class ReentryTests
         Catch(() => _ = document.ObjectCount).Should().BeOfType<InvalidOperationException>();
         Catch(() => _ = document.ObjectNumbers).Should().BeOfType<InvalidOperationException>();
         Catch(() => _ = document.Outline).Should().BeOfType<InvalidOperationException>();
+        Catch(() => _ = layers.Count).Should().BeOfType<InvalidOperationException>();
+        Catch(() => _ = configuration.Shown).Should().BeOfType<InvalidOperationException>();
         Catch(() => numbers.MoveNext()).Should().BeOfType<InvalidOperationException>();
         Catch(() => ((PdfArray)page!)[0].Resolve()).Should().BeOfType<InvalidOperationException>();
 

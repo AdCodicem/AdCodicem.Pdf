@@ -818,6 +818,8 @@
               "attachment.tree-entries-ignored",
               "names.tree-entries-ignored",
               "outline.items-ignored",
+              "layer.expression-ignored",
+              "layer.radio-group-conflict",
               "content.inline-image-end-guessed",
               "content.operands-dropped",
               "text.code-point-not-covered",
@@ -894,6 +896,9 @@
               "stream.data-malformed",
               "stream.checked-in-part",
               "annotation.widget-field-missing",
+              "layer.group-undeclared",
+              "layer.configuration-unknown-group",
+              "layer.group-unused",
               "destination.target-invalid",
               "destination.name-unresolved",
               "metadata.id-missing",
@@ -952,6 +957,14 @@
             "minLength": 1
           },
           "uniqueItems": true
+        },
+        "layers": {
+          "type": "array",
+          "description": "The layers of the document (/OCProperties /OCGs), in their order, as pikepdf lists them (M11); absent where it has none. Written by build_corpus.py; pdf.js's are held to it by the integration tests.",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/layer"
+          }
         },
         "pageLabels": {
           "type": "array",
@@ -1803,6 +1816,25 @@
           }
         }
       ]
+    },
+    "layer": {
+      "type": "object",
+      "description": "One layer.",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "shown"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Its name; empty where the file gives none."
+        },
+        "shown": {
+          "type": "boolean",
+          "description": "Whether the default configuration shows it when the document is opened."
+        }
+      }
     },
     "imageExpectation": {
       "type": "object",

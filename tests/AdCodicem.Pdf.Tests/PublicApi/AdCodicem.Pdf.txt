@@ -51,6 +51,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Objects.PdfDictionary? Info { get; }
         public bool IsEncrypted { get; }
         public bool IsReadOnly { get; }
+        public AdCodicem.Pdf.Layers.PdfLayerCollection Layers { get; }
         public int ObjectCount { get; }
         public System.Collections.Generic.IEnumerable<int> ObjectNumbers { get; }
         public AdCodicem.Pdf.Documents.PdfOpenAction? OpenAction { get; }
@@ -199,6 +200,17 @@ namespace AdCodicem.Pdf.Fonts
         public AdCodicem.Pdf.Fonts.PdfFontRegistryOptions Options { get; }
         public double Measure(string text, AdCodicem.Pdf.Content.PdfTextStyle style) { }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Fonts.PdfFontRun> Resolve(string text, AdCodicem.Pdf.Content.PdfFamilyTextFont font) { }
+    }
+}
+namespace AdCodicem.Pdf.Layers
+{
+    public sealed class PdfLayerCollection : AdCodicem.Pdf.Layers.IPdfLayerCollection, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Layers.PdfLayer>, System.Collections.Generic.IReadOnlyCollection<AdCodicem.Pdf.Layers.PdfLayer>, System.Collections.IEnumerable
+    {
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Layers.PdfLayerConfiguration> Configurations { get; }
+        public int Count { get; }
+        public AdCodicem.Pdf.Layers.PdfLayerConfiguration Default { get; }
+        public System.Collections.Generic.IEnumerator<AdCodicem.Pdf.Layers.PdfLayer> GetEnumerator() { }
+        public AdCodicem.Pdf.Layers.PdfLayerVisibility VisibilityFor(AdCodicem.Pdf.Layers.PdfLayerEvent @event, AdCodicem.Pdf.Layers.PdfLayerConfiguration? configuration = null, AdCodicem.Pdf.Layers.PdfLayerContext? context = null) { }
     }
 }
 namespace AdCodicem.Pdf.Objects

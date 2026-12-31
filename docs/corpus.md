@@ -268,6 +268,12 @@ page before the tree's first range has no dictionary and an empty label; a prefi
 script rather than be guessed. Left out, the document has no tree, or qpdf cannot open it. `CorpusPageLabelTests` holds
 the library's labels to it, before and after edits; the integration suite holds pdf.js's to it as well.
 
+**Layers: pikepdf's (M11).** `layers` is each layer of a document, in the order of its `/OCGs`: its `name`, and whether it is
+`shown` when the document opens, by the default configuration's `/BaseState`, `/ON` and `/OFF`, or without one, where every layer
+is. `build_corpus.py` writes it with the other verdicts. Left out, the document has none, or pikepdf cannot open it.
+`CorpusOptionalContentTests` holds the library's layers to it; its class in the integration suite holds pdf.js's to it, then the library to
+pdf.js: the panel, and what each layer and each optional content of a page is on a screen and on paper.
+
 **Revisions and signatures: pyHanko's verdicts (M04).** `build_corpus.py` writes them for every committed entry
 (`--committed-only`, which rebuilds nothing) and every fetched remote one (`--remote`) by running pyHanko, pinned in
 `build/requirements.txt` at the version the integration referee pins — never our reader. None of it needs a trust
