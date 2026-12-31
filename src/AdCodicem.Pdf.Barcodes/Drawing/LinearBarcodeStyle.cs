@@ -38,12 +38,9 @@ public sealed record LinearBarcodeStyle
         }
     } = new BarcodeBackgroundAsNeeded();
 
-    /// <summary>
-    /// Gets the part of a module each bar is narrowed by, half on each side, to make up for the ink a printer spreads; from 0, the default,
-    /// to 0.5.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not from 0 to 0.5.</exception>
-    public double Narrowing
+    /// <summary>Gets the part of a module each bar is narrowed by; <see cref="BarcodeNarrowing.None"/> by default.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value was made unchecked, and is not from 0 to 0.5.</exception>
+    public BarcodeNarrowing Narrowing
     {
         get;
         init => field = Measures.Narrowing(value, nameof(Narrowing));

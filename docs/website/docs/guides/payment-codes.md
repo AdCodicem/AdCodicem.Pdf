@@ -72,7 +72,7 @@ The slip is 210 by 105 mm, along the bottom of an A4 page: leave that room free.
 
 ## Check the data of a bill first
 
-`Build` throws a `SwissQrBillException` for a bill that breaks a rule. To show a user everything that is wrong at once, ask for a check instead.
+`Build` throws a `SwissQrBillException`, a `FormatException`, for a bill that breaks a rule. To show a user everything that is wrong at once, ask for a check instead.
 The account, the reference and the countries are apart: they are checked as they are made, and `TryCreate` says what is wrong with each.
 
 ```csharp

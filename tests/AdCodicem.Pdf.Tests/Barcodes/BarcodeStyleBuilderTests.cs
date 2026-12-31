@@ -3,6 +3,8 @@ using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Tests.OptionsBuilders;
+using AdCodicem.ValueObjects;
+using AdCodicem.ValueObjects.Testing;
 
 namespace AdCodicem.Pdf.Tests.Barcodes;
 
@@ -11,7 +13,8 @@ public sealed class MatrixBarcodeStyleBuilderTests() : OptionsBuilderTests<Matri
     new("BackgroundAsNeeded", builder => builder.OnBackground(PdfColor.White).BackgroundAsNeeded(), style => style with { Background = new BarcodeBackgroundAsNeeded() }),
     new("WithoutBackground", builder => builder.WithoutBackground(), style => style with { Background = new BarcodeNoBackground() }),
     new("OnBackground", builder => builder.OnBackground(PdfColor.White), style => style with { Background = new BarcodeColorBackground(PdfColor.White) }),
-    new("NarrowBars", builder => builder.NarrowBars(0.1), style => style with { Narrowing = 0.1 }))
+    new("NarrowBars", builder => builder.NarrowBars(0.1), style => style with { Narrowing = (BarcodeNarrowing)0.1 }),
+    new("NarrowBars", builder => builder.NarrowBars(0), style => style with { Narrowing = BarcodeNarrowing.None }))
 {
     private static readonly PdfColor Blue = new PdfRgbColor(0, 0, 1);
 
@@ -34,10 +37,11 @@ public sealed class MatrixBarcodeStyleBuilderTests() : OptionsBuilderTests<Matri
 
         foreach (var narrowing in new[] { -0.01, 0.51, double.NaN })
         {
-            FluentActions.Invoking(() => Defaults with { Narrowing = narrowing }).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("Narrowing");
+            FluentActions.Invoking(() => Defaults with { Narrowing = BarcodeNarrowing.CreateUnchecked(narrowing) }).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("Narrowing");
+            FluentActions.Invoking(() => Create().NarrowBars(narrowing)).Should().Throw<ValueObjectException>();
         }
 
-        (Defaults with { Narrowing = 0.5 }).Narrowing.Should().Be(0.5);
+        ((double)Create().NarrowBars(0.5).Build().Narrowing).Should().Be(0.5);
     }
 }
 
@@ -46,7 +50,8 @@ public sealed class LinearBarcodeStyleBuilderTests() : OptionsBuilderTests<Linea
     new("BackgroundAsNeeded", builder => builder.OnBackground(PdfColor.White).BackgroundAsNeeded(), style => style with { Background = new BarcodeBackgroundAsNeeded() }),
     new("WithoutBackground", builder => builder.WithoutBackground(), style => style with { Background = new BarcodeNoBackground() }),
     new("OnBackground", builder => builder.OnBackground(PdfColor.White), style => style with { Background = new BarcodeColorBackground(PdfColor.White) }),
-    new("NarrowBars", builder => builder.NarrowBars(0.1), style => style with { Narrowing = 0.1 }),
+    new("NarrowBars", builder => builder.NarrowBars(0.1), style => style with { Narrowing = (BarcodeNarrowing)0.1 }),
+    new("NarrowBars", builder => builder.NarrowBars(0), style => style with { Narrowing = BarcodeNarrowing.None }),
     new("ShowText", builder => builder.ShowText(), style => style with { Text = LinearBarcodeStyle.Default.Text }),
     new("HideText", builder => builder.HideText(), style => style with { Text = new BarcodeNoText() }),
     new("TextInFont", builder => builder.TextInFont(Courier), style => style with { Text = new BarcodeShownText(Courier) }))
@@ -71,8 +76,31 @@ public sealed class LinearBarcodeStyleBuilderTests() : OptionsBuilderTests<Linea
         FluentActions.Invoking(() => Defaults with { Color = null! }).Should().Throw<ArgumentNullException>().WithParameterName("Color");
         FluentActions.Invoking(() => Defaults with { Background = null! }).Should().Throw<ArgumentNullException>().WithParameterName("Background");
         FluentActions.Invoking(() => Defaults with { Text = null! }).Should().Throw<ArgumentNullException>().WithParameterName("Text");
-        FluentActions.Invoking(() => Defaults with { Narrowing = 1 }).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("Narrowing");
+        FluentActions.Invoking(() => Defaults with { Narrowing = BarcodeNarrowing.CreateUnchecked(1) }).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("Narrowing");
+        FluentActions.Invoking(() => Create().NarrowBars(1)).Should().Throw<ValueObjectException>();
         FluentActions.Invoking(() => new BarcodeShownText(null!)).Should().Throw<ArgumentNullException>().WithParameterName("font");
         FluentActions.Invoking(() => new BarcodeColorBackground(null!)).Should().Throw<ArgumentNullException>().WithParameterName("color");
+    }
+}
+
+/// <summary>What the narrowing of a code's bars owes as a value object.</summary>
+public sealed class BarcodeNarrowingContract : ValueObjectContract<BarcodeNarrowing, double>
+{
+    /// <inheritdoc/>
+    protected override bool DerivesRejectedValues => true;
+
+    /// <inheritdoc/>
+    protected override IEnumerable<double> AcceptedValues => [0, 0.1, 0.5, double.Epsilon];
+
+    /// <inheritdoc/>
+    protected override IEnumerable<double> RejectedValues => [-0.01, 0.5000001, 1, double.NaN, double.PositiveInfinity, double.NegativeInfinity];
+
+    [Fact]
+    public void The_default_narrows_nothing()
+    {
+        BarcodeNarrowing narrowing = default;
+
+        narrowing.Should().Be(BarcodeNarrowing.None);
+        (LinearBarcodeStyle.Default.Narrowing, MatrixBarcodeStyle.Default.Narrowing).Should().Be((BarcodeNarrowing.None, BarcodeNarrowing.None));
     }
 }
