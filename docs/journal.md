@@ -7,6 +7,20 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-31 — M11: the layers of a document, and the corpus of annotations
+
+- **`document.Layers` reads the layers** ([#1441]): what each configuration shows, for a screen, paper or an export, and what a content waits on. A usage counts where the
+  configuration applies it (`/AS`), as ISO 32000-1 says. pdf.js applies it always, and to hide only: the AR-11 form's print-only layer, the one real case, prints for us and not
+  for it. The test states that difference and keeps the list of the layers it reaches.
+- **Three blockers found by its review were costs a hostile file could turn**: a language list read once a layer, a cache that mixed two states of a document, lists of
+  configurations multiplied by layers. None shows on a real document.
+- **Thirty of eighty mutants survived the first tests**, and all are killed; the four classed equivalent were not, as the second agent showed.
+- **A magnification is a value object**, above 0: a file's 0 is no magnification.
+- **The corpus gains what others annotated** ([#1445]): Foxit, Okular, Acrobat and six editors on one page, from pdf.js's tests. Its repository is under Apache-2.0 and states nothing of
+  its test files: only a file added by who made it is committed, with the commit that added it; twelve others are fetched and not redistributed.
+- **A document with layers brings its expectations**: the four new ones failed five tests when the two branches met, for want of the manifest's list.
+- **What M11 holds two engines to is changed**: M09's rule refused the same outline drawn by pdf.js and by MuPDF. The milestone file has the new one and what it was measured on.
+
 ## 2026-12-31 — M11 opens: its public API and its slices
 
 - **The maintainer settled the API of annotations and layers** in four rounds of questions, then read the text of [ADR 76](adr/0076-the-api-of-annotations-and-layers-of-m11.md):
@@ -7582,5 +7596,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1428]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1428
 [#1430]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1430
 [#1432]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1432
+[#1441]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1441
 [#1445]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1445
 [#73]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/73

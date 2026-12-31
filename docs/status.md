@@ -9,7 +9,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 ## At a glance
 
 - **Current milestone**: **M11 — Annotations and optional content** (`docs/milestones/M11.md`), opened on 2026-12-31. The maintainer settled its public API
-  that day (ADR 76). Its slices are [#1433] to [#1445], written in parallel sessions, then the adversarial review, [#1446]. No code is written yet.
+  that day (ADR 76). Its slices are [#1433] to [#1445], written in parallel sessions, then the adversarial review, [#1446].
+  - **What is there**: the layers of a document read ([#1441]) — `document.Layers`, its configurations, what each shows on a screen, on paper and exported, a content that waits on
+    several, visibility expressions included —, held to pdf.js and to pikepdf over the corpus, with three validation rules; a magnification as a value object; the corpus of
+    annotated and layered documents ([#1445]), 263 remote documents with those of it that may not be redistributed.
+  - **Under way**: every annotation, and what changes layers.
 - **Last milestone closed**: **M10 — Barcodes** (`docs/milestones/M10.md`), on 2026-12-31: its exit criteria ticked, the remote
   rows on `Remote corpus` run 291, green on the closing group's branch at `2bde4265`, with all 251 remote documents, and every issue filed under the
   [M10 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/11) closed. It opened on 2026-12-30. The maintainer settled its public API
@@ -1632,8 +1636,8 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M11 — annotations and optional content (`docs/milestones/M11.md`): reading ([#1433]), the appearance frame ([#1434]), the model of layers ([#1441]), their removal ([#1443]) and the corpus
-([#1445]) first, in parallel; the other slices start from the frame.
+M11 — annotations and optional content (`docs/milestones/M11.md`): the frame of annotations ([#1433], [#1434]) lands next, then the slices written on it, [#1435] to [#1438] with the
+removal of layers ([#1443]), then removing and flattening annotations ([#1439], [#1440]) and creating layers ([#1442]); the tool ([#1444]) and the review ([#1446]) close it.
 
 M10 — barcodes (`docs/milestones/M10.md`), closed on 2026-12-31: its slices, the adversarial review [#1409] (`docs/reviews/M10.md`) and the seven issues that
 followed it.
@@ -2994,7 +2998,13 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1432]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1432
 [#1433]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1433
 [#1434]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1434
+[#1435]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1435
+[#1438]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1438
+[#1439]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1439
+[#1440]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1440
 [#1441]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1441
+[#1442]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1442
 [#1443]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1443
+[#1444]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1444
 [#1445]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1445
 [#1446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1446

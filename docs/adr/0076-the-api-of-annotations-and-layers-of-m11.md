@@ -12,6 +12,8 @@ M11 opened; what this record adds to them is listed under *Added here*. To be im
 [ADR 70](0070-an-invalid-state-is-not-written.md) (an invalid state is not written) and
 [ADR 74](0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md) (marks), to which it adds a layer and an audience.
 
+Amended the same day, by the maintainer, as the slices were written: points 12 to 15 of *Added here*, the names the first slices needed.
+
 ## Context
 
 M11's milestone file was written before those records. It drew one family of annotation types to read and to write, a filter and options of each
@@ -173,6 +175,18 @@ reported.
 10. **In a tagged document, what is added is placed in its structure, and what is removed or flattened leaves it**, without being asked: at the end of the
     page's last element, which is reported (`annotate.tag-appended`), until M13 names elements.
 11. **Signed documents** follow ADR 74: the save refuses what a signature forbids, unless it is told otherwise.
+12. **Annotations, the names of the frame**: written, `PdfMarkupAnnotationSpec` for what a reader answers and `PdfTextMarkup` for the four that mark a text, whose spec has
+    `Date`, `IsLocked`, `Layer` and `Visibility`; read, `PdfTextMarkupAnnotation` and `PdfShapeAnnotation` between `PdfMarkupAnnotation` and its cases, `Id`,
+    `PdfAnnotationFlags`, `PdfAnnotationParent` and `PdfAnnotationRelation`. The service is registered by `AddPdfAnnotator` or `ConfigureAnnotator`, from the section
+    `Annotator`. `PdfLineEnding` names the reversed arrows `OpenArrowReversed` and `ClosedArrowReversed`; what a file writes wrongly is reported as
+    `annotation.entry-ignored`.
+13. **Layers, all that a file says of one is public**: `PdfLayer.Usage` is a `PdfLayerUsage`, with its `PdfLayerCreator`, `PdfLayerLanguage`, `PdfLayerZoomRange`,
+    `PdfLayerPageElement` and `PdfLayerAudience`. `PdfLayerCondition.Rule` is a `PdfLayerRule`. `PdfLayerContext` has a builder. A viewer's panel is a list of `PdfLayerPanelItem`,
+    closed: `PdfLayerPanelLayer` and `PdfLayerPanelTitle`, each with its level. Three more value objects: `PdfLayerIntent`, `PdfLayerContentKind` and `PdfLayerPrintKind`. Two more
+    codes: `layer.expression-ignored` and `layer.radio-group-conflict`.
+14. **One enumeration for where something shows**, `PdfVisibility`, for marks and annotations alike: `EverywhereAlike`, `OnlyWhenPrinted`, `OnlyOnScreen`.
+15. **`PdfMagnification`, a value object**, wherever a zoom is read or given: a destination, a bookmark, a layer's range, the context. It is above 0; what a file writes as 0 keeps
+    the viewer's, and is read as none. A builder's verb takes the number, as ADR 74 says.
 
 ## Rejected
 
