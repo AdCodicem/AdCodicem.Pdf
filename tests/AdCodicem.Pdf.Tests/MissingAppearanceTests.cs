@@ -216,7 +216,7 @@ public sealed class MissingAppearanceTests
     [Theory]
     [InlineData("/Subtype /Square /BE << /S /C /I 1 >>", true)]
     [InlineData("/Subtype /Square /BS << /S /B >>", true)]
-    [InlineData("/Subtype /Line /L [20 50 180 50] /Cap true /Contents (a) /CO [3 3]", true)]
+    [InlineData("/Subtype /Line /L [30 50 170 50] /Cap true /Contents (a) /CO [3 3]", true)]
     [InlineData("/Subtype /FreeText /Contents (a) /BS << /W 3 >>", true)]
     [InlineData("/Subtype /FreeText /Contents (a) /BS << /W 0 /S /D >>", true)]
     [InlineData("/Subtype /FreeText /Contents (a) /BE << /S /C >>", true)]
@@ -285,23 +285,52 @@ public sealed class MissingAppearanceTests
         document.Annotations.Single().Area!.Value.Height.Should().Be(2);
     }
 
-    /// <summary>As PDFium's own tests have them: a viewer draws the figure where its points are, and the form would show nothing of it at the rectangle.</summary>
+    /// <summary>
+    /// The rule for every figure that is drawn from its points: its rectangle grows to hold it, or moves to it where the two do not meet, and is not
+    /// written again where it holds it as written.
+    /// </summary>
+    /// <remarks>
+    /// The corpus's producers that write no appearance write the rectangle of the points alone: Okular's line, of width 4, and pypdf's line, polyline and
+    /// polygon; PDFium's hand-made ink lies outside its own, where viewers draw it. Those that write one, Acrobat, Foxit, MuPDF and pdf.js, for ink as for
+    /// lines, write one that holds the line's width.
+    /// </remarks>
     [Theory]
-    [InlineData("/Subtype /Ink /InkList [[359 296 350 411]]", true)]
-    [InlineData("/Subtype /PolyLine /Vertices [200 296 350 296]", false)]
-    [InlineData("/Subtype /PolyLine /Vertices [300.5 100 300.5 90]", true)]
-    [InlineData("/Subtype /PolyLine /Vertices [99.5 100 99.5 90]", true)]
-    [InlineData("/Subtype /PolyLine /Vertices [150 420.5 190 420.5]", true)]
-    [InlineData("/Subtype /PolyLine /Vertices [150 79.5 190 79.5]", true)]
-    [InlineData("/Subtype /PolyLine /Vertices [99.6 100 99.6 90]", false)]
-    public void A_figure_its_rectangle_does_not_meet_moves_it(string said, bool isMoved)
+    [InlineData("/Subtype /Ink /InkList [[359 296 350 411]]", 349.5, 295.5, 359.5, 411.5)]
+    [InlineData("/Subtype /PolyLine /Vertices [300.5 100 300.5 90]", 300, 89.5, 301, 100.5)]
+    [InlineData("/Subtype /PolyLine /Vertices [99.5 100 99.5 90]", 99, 89.5, 100, 100.5)]
+    [InlineData("/Subtype /PolyLine /Vertices [150 420.5 190 420.5]", 149.5, 420, 190.5, 421)]
+    [InlineData("/Subtype /PolyLine /Vertices [150 79.5 190 79.5]", 149.5, 79, 190.5, 80)]
+    [InlineData("/Subtype /PolyLine /Vertices [99.6 100 99.6 90]", 99.1, 80, 300, 420)]
+    [InlineData("/Subtype /PolyLine /Vertices [200 296 350 296]", 100, 80, 350.5, 420)]
+    [InlineData("/Subtype /PolyLine /Vertices [150 80 150 420]", 100, 79.5, 300, 420.5)]
+    [InlineData("/Subtype /PolyLine /Vertices [100.49995 90 299.50004 90]", 100, 80, 300, 420)]
+    [InlineData("/Subtype /Line /L [100 200 300 200] /BS << /W 4 >>", 98, 80, 302, 420)]
+    [InlineData("/Subtype /Line /L [101 200 299 200]", 100, 80, 300, 420)]
+    [InlineData("/Subtype /Ink /InkList [[100 200 150 210] [200 420]]", 99.5, 80, 300, 420.5)]
+    [InlineData("/Subtype /Polygon /Vertices [100 80 300 80 300 420 100 420]", 99.5, 79.5, 300.5, 420.5)]
+    [InlineData("/Subtype /Square /BS << /W 500 >>", 100, 80, 300, 420)]
+    [InlineData("/Subtype /Circle /BS << /W 500 >>", 100, 80, 300, 420)]
+    public void The_rectangle_of_a_figure_holds_what_is_drawn(string said, double left, double bottom, double right, double top)
     {
-        var area = new PdfRectangle(100, 80, 300, 420);
         using var document = Open($"/Annots [<< {said} /Rect [100 80 300 420] >>]");
 
         Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(1);
 
-        (document.Annotations.Single().Area != area).Should().Be(isMoved);
+        var annotation = document.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Get("Annots"))![0].AsDictionary()!;
+        double[] area = [left, bottom, right, top];
+        annotation.GetArray(PdfName.Get("Rect"))!.Select(static side => side.AsNumber()).Should().Equal(area.Select(static side => (double?)side));
+        annotation.GetDictionary(PdfName.Get("AP")).GetStream(PdfName.Get("N"))!.Dictionary.GetArray(PdfName.Get("BBox"))!
+            .Select(static side => side.AsNumber()).Should().Equal(area.Select(static side => (double?)side), "nothing the rectangle holds is cut by the form");
+    }
+
+    [Fact]
+    public void The_rectangle_of_a_line_grows_to_hold_its_caption_and_its_endings()
+    {
+        using var document = Open("/Annots [<< /Subtype /Line /Rect [20 49 60 51] /L [20 50 60 50] /LE [/Circle /None] /Cap true /Contents (A caption longer than its line) >>]");
+
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(1);
+
+        document.Annotations.Single().Area!.Value.Should().Match<PdfRectangle>(area => area.Left < 0 && area.Right > 80 && area.Bottom < 47 && area.Top > 60);
     }
 
     [Fact]
