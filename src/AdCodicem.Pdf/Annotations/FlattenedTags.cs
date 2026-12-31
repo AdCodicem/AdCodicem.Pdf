@@ -35,10 +35,10 @@ internal sealed class FlattenedTags
     private readonly Dictionary<PdfObjectId, Drawing> _drawings = [];
 
     /// <summary>What the parent tree holds under the keys of the annotations and of their pages.</summary>
-    private readonly Dictionary<long, PdfObject> _entries = [];
+    private readonly Dictionary<long, PdfObject> _entries = new(SeededComparer.Instance);
 
     /// <summary>The elements added to the entry of each page, by its key.</summary>
-    private readonly Dictionary<long, PageEntry> _pages = [];
+    private readonly Dictionary<long, PageEntry> _pages = new(SeededComparer.Instance);
 
     /// <summary>The keys given to the pages that had none, or no entry for it.</summary>
     private readonly Dictionary<PdfObjectId, long> _keys = [];
@@ -106,8 +106,8 @@ internal sealed class FlattenedTags
         }
 
         var place = new ObjectPlace(catalog.Target(), []).EndBelow(PdfName.StructTreeRoot, raw);
-        var pruning = new StructurePruning(_document, [], [], [], _weigh);
-        var wanted = new HashSet<long>();
+        var pruning = new StructurePruning(_document, new(SeededComparer.Instance), new(SeededComparer.Instance), new(SeededComparer.Instance), _weigh);
+        var wanted = new HashSet<long>(SeededComparer.Instance);
 
         // What the file says is next is often behind what its tree has.
         _largest = (root.GetInteger(ParentTreeNextKey) ?? 0) - 1;
@@ -134,9 +134,26 @@ internal sealed class FlattenedTags
             return value;
         });
 
-        foreach (var group in _drawings.Where(drawing => _entries.GetValueOrDefault(drawing.Value.Key) is PdfReference).GroupBy(drawing => ((PdfReference)_entries[drawing.Value.Key]).Target()))
+        var elements = new Dictionary<PdfObjectId, Dictionary<PdfObjectId, Drawing>>();
+
+        foreach (var (annotation, drawing) in _drawings)
         {
-            Retag(group.Key, group.ToDictionary(static drawing => drawing.Key, static drawing => drawing.Value));
+            if (_entries.GetValueOrDefault(drawing.Key) is not PdfReference element)
+            {
+                continue;
+            }
+
+            if (!elements.TryGetValue(element.Target(), out var held))
+            {
+                elements.Add(element.Target(), held = []);
+            }
+
+            held.Add(annotation, drawing);
+        }
+
+        foreach (var (element, held) in elements)
+        {
+            Retag(element, held);
         }
 
         if (_pages.Count == 0)
@@ -144,7 +161,7 @@ internal sealed class FlattenedTags
             return;
         }
 
-        var known = new HashSet<long>();
+        var known = new HashSet<long>(SeededComparer.Instance);
 
         EditTree((key, value) =>
         {

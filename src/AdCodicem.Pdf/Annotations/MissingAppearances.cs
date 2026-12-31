@@ -1,4 +1,5 @@
 using System.Globalization;
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Objects;
@@ -35,7 +36,7 @@ internal static class MissingAppearances
         var draws = false;
         using var weighed = new MarksInFile(document);
         var pass = new AnnotationPass(document, weighed);
-        var known = new Dictionary<object, bool>(ReferenceEqualityComparer.Instance);
+        var known = new Dictionary<ValueList<PdfQuad>, bool>(ReferenceEqualityComparer.Instance);
         var shapes = new HashSet<PdfObjectId>();
 
         foreach (var page in pages)

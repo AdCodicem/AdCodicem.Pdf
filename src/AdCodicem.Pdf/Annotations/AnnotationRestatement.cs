@@ -22,21 +22,21 @@ internal static class AnnotationRestatement
     /// <summary>Tells whether <see cref="Of"/> gives anything of <paramref name="annotation"/>, without making it.</summary>
     /// <param name="annotation">The annotation.</param>
     /// <param name="known">The answers for the long lists of quads met, which any number of annotations may name.</param>
-    public static bool IsDrawn(PdfAnnotation annotation, Dictionary<object, bool> known)
+    public static bool IsDrawn(PdfAnnotation annotation, Dictionary<ValueList<PdfQuad>, bool> known)
     {
         if (annotation is not PdfHighlightAnnotation { Quads: var quads })
         {
             return false;
         }
 
-        if (quads.Count < Long)
+        if (quads is not ValueList<PdfQuad> { Count: >= Long } shared)
         {
             return quads.Any(Shows);
         }
 
-        if (!known.TryGetValue(quads, out var shows))
+        if (!known.TryGetValue(shared, out var shows))
         {
-            known.Add(quads, shows = quads.Any(Shows));
+            known.Add(shared, shows = quads.Any(Shows));
         }
 
         return shows;

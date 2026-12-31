@@ -170,8 +170,8 @@ internal static class AnnotationRemover
     /// <summary>Gives the annotations taken that a page they are not taken out of lists as well, which stay there.</summary>
     public static HashSet<PdfObjectId> ListedElsewhere(PdfDocument document, List<PageAnnotations> pages)
     {
-        var removed = pages.SelectMany(static page => page.Removed).ToHashSet();
-        var walked = pages.Select(static page => page.Id).ToHashSet();
+        HashSet<PdfObjectId> removed = [.. pages.SelectMany(static page => page.Removed)];
+        HashSet<PdfObjectId> walked = [.. pages.Select(static page => page.Id)];
         var arrays = new HashSet<PdfObjectId>();
         var listed = new HashSet<PdfObjectId>();
 

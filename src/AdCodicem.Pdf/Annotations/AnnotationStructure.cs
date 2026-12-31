@@ -28,13 +28,13 @@ internal static class AnnotationStructure
         {
             _ = objects.Add(id.Number);
 
-            if ((document.GetObject(id) as PdfDictionary).GetInteger(StructParent) is { } key)
+            if (document.GetObject(id).AsDictionary().GetInteger(StructParent) is { } key)
             {
                 _ = keys.Add(key);
             }
         }
 
         using var marks = new MarksInFile(document);
-        new StructurePruning(document, [], objects, keys, size => marks.Weigh(size, "The lists the elements of the document's structure share, gone through again for each, are more than may be read.")).Run();
+        new StructurePruning(document, new(SeededComparer.Instance), objects, keys, size => marks.Weigh(size, "The lists the elements of the document's structure share, gone through again for each, are more than may be read.")).Run();
     }
 }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.IO;
@@ -38,7 +39,7 @@ internal static class AnnotationFlattener
         return AnnotationRemover.Reading(document, () =>
         {
             var left = new SortedDictionary<(int Page, int Position), bool>();
-            var known = new Dictionary<object, bool>(ReferenceEqualityComparer.Instance);
+            var known = new Dictionary<ValueList<PdfQuad>, bool>(ReferenceEqualityComparer.Instance);
             var pages = AnnotationRemover.Chosen(document, options.Filter, annotation => Draws(annotation, options, left, known), annotation => GoesAlong(annotation, options, known), nameof(options));
 
             return AnnotationRemover.AsOne(document, () =>
@@ -75,7 +76,7 @@ internal static class AnnotationFlattener
     }
 
     /// <summary>Tells whether <paramref name="annotation"/> is drawn, and notes in <paramref name="left"/> one the filter takes that is not: true for one not seen, false for one without an appearance.</summary>
-    private static bool Draws(PdfAnnotation annotation, PdfFlattenOptions options, SortedDictionary<(int Page, int Position), bool> left, Dictionary<object, bool> known)
+    private static bool Draws(PdfAnnotation annotation, PdfFlattenOptions options, SortedDictionary<(int Page, int Position), bool> left, Dictionary<ValueList<PdfQuad>, bool> known)
     {
         // A popup is the viewer's, and goes with what it shows.
         if (annotation is PdfPopupAnnotation or PdfLinkAnnotation or PdfWidgetAnnotation || !options.Filter.Takes(annotation))
@@ -92,14 +93,14 @@ internal static class AnnotationFlattener
         return false;
     }
 
-    private static bool CanDraw(PdfAnnotation annotation, PdfFlattenOptions options, Dictionary<object, bool> known) => IsSeen(annotation, options.Mode)
+    private static bool CanDraw(PdfAnnotation annotation, PdfFlattenOptions options, Dictionary<ValueList<PdfQuad>, bool> known) => IsSeen(annotation, options.Mode)
         && (annotation.HasAppearance || (options.DrawsMissingAppearances && AnnotationRestatement.IsDrawn(annotation, known)));
 
     /// <summary>
     /// Tells whether <paramref name="annotation"/> goes with the one it is tied to: an answer does, which says nothing without it; another part of a group
     /// is a mark of its own, which stays where it is not drawn.
     /// </summary>
-    private static bool GoesAlong(PdfAnnotation annotation, PdfFlattenOptions options, Dictionary<object, bool> known) =>
+    private static bool GoesAlong(PdfAnnotation annotation, PdfFlattenOptions options, Dictionary<ValueList<PdfQuad>, bool> known) =>
         annotation is not PdfMarkupAnnotation { Parent.Relation: PdfAnnotationRelation.Group } || CanDraw(annotation, options, known);
 
     /// <summary>Reports the annotations the filter takes that stay, but for those that go with another.</summary>
@@ -110,13 +111,14 @@ internal static class AnnotationFlattener
             return;
         }
 
-        var changed = pages.ToDictionary(static page => page.Index.Value);
+        var changed = pages.ToDictionary(static page => page.Index.Value, SeededComparer.Instance);
 
-        foreach (var page in left.GroupBy(static entry => entry.Key.Page))
+        foreach (var page in left.GroupBy(static entry => entry.Key.Page, SeededComparer.Instance))
         {
-            var stay = page.Where(entry => !(changed.TryGetValue(page.Key, out var taken) && taken.IsTaken(entry.Key.Position))).ToLookup(static entry => entry.Value);
+            var stay = page.Where(entry => !(changed.TryGetValue(page.Key, out var taken) && taken.IsTaken(entry.Key.Position))).Select(static entry => entry.Value).ToArray();
             var id = document.Pages[(PdfPageIndex)page.Key].Id;
-            var (unseen, undrawn) = (stay[true].Count(), stay[false].Count());
+            var unseen = stay.Count(static isUnseen => isUnseen);
+            var undrawn = stay.Length - unseen;
 
             if (unseen > 0)
             {
