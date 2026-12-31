@@ -48,11 +48,22 @@ AngleSharp or a native dependency into it is a sign the split is wrong.
 The command-line tool, `AdCodicem.Pdf.Tool`, sits above the core: a .NET tool installing
 `adpdf`, Native AOT on the platforms `pack-native.yml` packs, with trimming and AOT warnings as errors, and
 framework-dependent elsewhere (ADR 66). Each verb is
-an `IToolCommand` over the core's services — `info`, `validate`, `repair`, `pages`, `merge` and `attachments` —, read by
+an `IToolCommand` over the services (`docs/website/docs/reference/tool` lists the verbs), read by
 an argument parser of its own, which kept the binary 0.7 MB smaller than System.CommandLine (M06). Every verb writes text
 or, with `--json`, a document under a schema published with the site (`docs/website/static/schemas`), and ends with a
 code of one table shared by every verb (`ToolExitCode`). It opens no socket, sends no telemetry, and writes no clock
 reading into its outputs.
+
+`AdCodicem.Pdf.Barcodes` sees of the core its contracts alone, and draws through `IPdfCanvas`:
+
+```
+Encoding/       The encoders, pure functions of a content and options to bars or modules, and Reed–Solomon. Nothing of PDF.
+Gs1/            GS1 data, checked against the table generated from GS1's Barcode Syntax Dictionary.
+Drawing/        The styles, and the painters that turn a code into one path of rectangles.
+Payments/       The SEPA transfer and the Swiss QR-bill: values, rules, payloads, and the slip.
+Marks/          Codes on M09's stamps, exhibit stamps and Bates numbers.
+Specification/  A code and its size read from a line of text.
+```
 
 ## 3. The core, `AdCodicem.Pdf`
 

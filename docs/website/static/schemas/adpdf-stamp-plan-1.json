@@ -19,7 +19,7 @@
       "items": {
         "oneOf": [
           {
-            "description": "Lines, rules, images and pages, one under the other (PdfStamp).",
+            "description": "Lines, rules, images, pages and barcodes, one under the other (PdfStamp).",
             "type": "object",
             "additionalProperties": false,
             "required": [

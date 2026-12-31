@@ -16,6 +16,10 @@ namespace AdCodicem.Pdf.Barcodes;
 /// <para>
 /// A color that breaks a PDF/A claim ends the save with a <see cref="Diagnostics.PdfConformanceException"/>, or takes the claim out, as any drawing's does.
 /// </para>
+/// <para>
+/// A mark larger than the room its place leaves is scaled down whole (<see cref="PdfStamp"/>), its code with it, whose modules may then be too small for a scanner: give a
+/// code a width its pages have room for.
+/// </para>
 /// </remarks>
 public static class BarcodeExhibitStampExtensions
 {

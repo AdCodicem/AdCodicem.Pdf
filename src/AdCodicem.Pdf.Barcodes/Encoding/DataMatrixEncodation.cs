@@ -5,6 +5,8 @@ namespace AdCodicem.Pdf.Barcodes;
 /// <para>
 /// The choices are worked out from the last character to the first: what the rest takes is known, in each encodation and at each place in a group of its characters, before
 /// what is in front of it. Where two choices take as many codewords, the first in the order of the standard is made: ASCII, C40, Text, X12, EDIFACT, Base 256.
+/// A pair of digits is so taken before a digit alone, an encodation is left rather than going on, and a run of bytes that says its length comes before one that goes to the
+/// end of the symbol.
 /// </para>
 /// <para>
 /// The end of a symbol saves a codeword, which a content that ends before it does not have: a group left without going back to ASCII, or bytes whose number is left out.

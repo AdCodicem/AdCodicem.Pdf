@@ -18,6 +18,7 @@ volume's exhibits alone, and the options of the four verbs are those *The comman
 
 Amended the same day, by the maintainer, as the slices opened: points 11 to 14 of *Added here*, and the tables of names the slices completed. Amended on
 2026-12-30, by the maintainer: point 15 (#1334), then points 16 and 17, after the milestone's review (`docs/reviews/M09.md`).
+Added to by [ADR 75](0075-the-barcode-and-payment-code-api-of-m10.md), points 3, 4 and 15: a drawing that knows its page.
 
 ## Context
 

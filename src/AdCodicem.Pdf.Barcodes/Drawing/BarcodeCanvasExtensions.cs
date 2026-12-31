@@ -12,7 +12,8 @@ namespace AdCodicem.Pdf.Barcodes;
 /// </para>
 /// <para>
 /// Nothing is drawn when an argument is refused. Where the canvas refuses the text under the bars, for a character no font has
-/// (<see cref="PdfGenerationOptions.MissingCharacters"/>) most often, the background alone is.
+/// (<see cref="PdfGenerationOptions.MissingCharacters"/>) most often, the background asked for is, and under an EAN or a UPC the groups of
+/// digits before the one refused; the bars are not.
 /// </para>
 /// </remarks>
 public static class BarcodeCanvasExtensions
