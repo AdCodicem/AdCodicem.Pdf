@@ -507,6 +507,96 @@ public class ToolAttachmentsTests
     }
 
     [Fact]
+    public void Remove_takes_a_pin_listed_at_two_levels_out_once()
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [4 0 R] >>")
+            .WithObject(4, "<< /Subtype /FileAttachment /Rect [0 0 9 9] /FS 5 0 R /AF [5 0 R 7 0 R] >>")
+            .WithObject(5, "<< /Type /Filespec /F (a.txt) /EF << /F 6 0 R >> >>")
+            .WithObject(6, "<< /Type /EmbeddedFile /Length 1 >>\nstream\nx\nendstream")
+            .WithObject(7, "<< /Type /Filespec /F (b.txt) /EF << /F 6 0 R >> >>")
+            .BuildClassic(rootNumber: 1));
+
+        var run = ToolRun.Of("attachments", input, "remove", "1", "2", "3", "-o", input);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var document = new PdfReader().Open(input);
+        document.Attachments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Remove_does_not_say_a_file_is_gone_that_it_no_longer_finds()
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, """
+                << /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [
+                << /Subtype /FileAttachment /Rect [0 0 9 9] /FS << /Type /Filespec /F (a.txt) /EF << /F 4 0 R >> >> >>
+                << /Subtype /FileAttachment /Rect [9 9 18 18] /FS << /Type /Filespec /F (b.txt) /EF << /F 5 0 R >> >> >>] >>
+                """)
+            .WithObject(4, "<< /Type /EmbeddedFile /Length 1 >>\nstream\nx\nendstream")
+            .WithObject(5, "<< /Type /EmbeddedFile /Length 1 >>\nstream\ny\nendstream")
+            .BuildClassic(rootNumber: 1));
+        var output = Path.Combine(directory.Path, "out.pdf");
+
+        var run = ToolRun.Of("attachments", input, "remove", "1", "2", "-o", output);
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable, run.Error);
+        run.Error.Should().Contain("attachment 2 is no longer found").And.Contain("one at a time");
+        File.Exists(output).Should().BeFalse();
+        ToolRun.Of("attachments", input, "remove", "2", "1", "-o", output).ExitCode.Should().Be(ToolExitCode.Success);
+    }
+
+    [Fact]
+    public void Remove_does_not_take_the_file_of_one_pin_for_that_of_another()
+    {
+        using var directory = new TempDirectory();
+        // The array of files of the first pin is the list of annotations of the second page: the third page shows the second pin again.
+        var input = ToolRun.WriteFile(directory, new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 7 0 R 10 0 R] /Count 3 /MediaBox [0 0 100 100] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>")
+            .WithObject(4, "<< /Subtype /FileAttachment /Rect [0 0 9 9] /FS 5 0 R /AF 11 0 R >>")
+            .WithObject(5, "<< /Type /Filespec /F (a.txt) /EF << /F 6 0 R >> >>")
+            .WithObject(6, "<< /Type /EmbeddedFile /Length 1 >>\nstream\nx\nendstream")
+            .WithObject(7, "<< /Type /Page /Parent 2 0 R /Annots 11 0 R >>")
+            .WithObject(8, "<< /Subtype /FileAttachment /Rect [0 0 9 9] /FS 9 0 R >>")
+            .WithObject(9, "<< /Type /Filespec /F (b.txt) /EF << /F 6 0 R >> >>")
+            .WithObject(10, "<< /Type /Page /Parent 2 0 R /Annots [8 0 R] >>")
+            .WithObject(11, "[8 0 R]")
+            .BuildClassic(rootNumber: 1));
+        var output = Path.Combine(directory.Path, "out.pdf");
+
+        var run = ToolRun.Of("attachments", input, "remove", "1", "3", "-o", output);
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable, run.Error);
+        File.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public void List_shows_a_file_associated_with_an_annotation_written_in_its_page()
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [<< /Subtype /Square /Rect [0 0 9 9] /AF [4 0 R] >>] >>")
+            .WithObject(4, "<< /Type /Filespec /F (a.txt) /EF << /F 5 0 R >> >>")
+            .WithObject(5, "<< /Type /EmbeddedFile /Length 1 >>\nstream\nx\nendstream")
+            .BuildClassic(rootNumber: 1));
+
+        var run = ToolRun.Of("attachments", input, "list");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        run.Output.Should().Contain("annotation on page 1: a.txt");
+    }
+
+    [Fact]
     public void Remove_reports_its_edit_in_its_json()
     {
         using var directory = new TempDirectory();

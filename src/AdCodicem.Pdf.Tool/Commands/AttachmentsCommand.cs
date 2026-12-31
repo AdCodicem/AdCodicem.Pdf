@@ -511,10 +511,35 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         {
             removed[at] = listed[named[at]];
 
-            attachments.Remove(removed[at]);
+            try
+            {
+                attachments.Remove(removed[at]);
+            }
+            catch (ArgumentException exception)
+            {
+                if (!LeftWithAnother(removed.AsSpan(0, at), removed[at]))
+                {
+                    throw new ToolInputException(
+                        $"attachment {named[at] + 1} is no longer found once those named before it are removed: remove one at a time, and list between.", exception);
+                }
+            }
         }
 
         return removed;
+    }
+
+    /// <summary>Tells whether <paramref name="attachment"/> is a file of an annotation that left its page with a file already removed, as a pin does, which PDF/A-3 has listed at two levels.</summary>
+    private static bool LeftWithAnother(ReadOnlySpan<PdfAttachment> removed, PdfAttachment attachment)
+    {
+        foreach (var other in removed)
+        {
+            if (attachment.Annotation is { } pin && other.Annotation == pin)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static PdfAttachment[] ListOf(IPdfDocument document)
@@ -624,6 +649,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         {
             PdfAttachmentLevel.Document => "document",
             PdfAttachmentLevel.Page => $"page {attachment.Page!.Value.Value + 1}",
+            _ when attachment.Annotation is null => $"annotation on page {attachment.Page!.Value.Value + 1}",
             _ => $"annotation {attachment.Annotation!.Value.Number} {attachment.Annotation.Value.Generation} on page {attachment.Page!.Value.Value + 1}",
         };
         builder.Append(place).Append(": ").Append(attachment.FileName.Printable());
