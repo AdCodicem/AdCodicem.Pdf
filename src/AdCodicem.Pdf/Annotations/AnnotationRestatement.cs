@@ -1,0 +1,309 @@
+using System.Runtime.CompilerServices;
+using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Annotations;
+
+/// <summary>
+/// Restates the annotations a file has as those we write, for what they look like alone: where they lie, their colors, their lines and their words.
+/// </summary>
+/// <remarks>
+/// What an annotation is drawn from may be shared by any number of others, and as long as the file: it is read once, and what is drawn of it again is weighed.
+/// </remarks>
+/// <param name="document">The document.</param>
+/// <param name="weighed">What is drawn again is weighed there.</param>
+internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile weighed)
+{
+    /// <summary>How many numbers or characters are long: past them, what is made of them again is weighed.</summary>
+    private const int Long = 128;
+
+    /// <summary>What a number or a character drawn again weighs: about what drawing it takes.</summary>
+    private const int DrawingCost = 128;
+
+    private const string Shared = "The shapes and the texts the document's annotations share, each drawn again for each, are more than may be drawn.";
+
+    /// <summary>The size of a text that says none, as pdf.js takes it.</summary>
+    private const double DefaultSize = 10;
+
+    private static readonly PdfName BE = PdfName.Get("BE");
+    private static readonly PdfName BS = PdfName.Get("BS");
+    private static readonly PdfName DA = PdfName.Get("DA");
+    private static readonly PdfName Q = PdfName.Get("Q");
+    private static readonly PdfName RD = PdfName.Get("RD");
+
+    private readonly AnnotationValues _values = new(document, AnnotationUse.Edited);
+
+    /// <summary>What was drawn already of the long lists and texts, as they were read.</summary>
+    private readonly HashSet<Part> _drawn = [];
+
+    /// <summary>Whether something can be drawn of the long lists of quads met.</summary>
+    private readonly Dictionary<Part, bool> _known = [];
+
+    /// <summary>A list or a text annotations share, the same where it is the one instance: neither its content nor the caller's equality tells.</summary>
+    private readonly struct Part(object value) : IEquatable<Part>
+    {
+        private readonly object _value = value;
+
+        public bool Equals(Part other) => ReferenceEquals(_value, other._value);
+
+        public override bool Equals(object? obj) => obj is Part other && Equals(other);
+
+        public override int GetHashCode() => RuntimeHelpers.GetHashCode(_value);
+    }
+
+    /// <summary>What an annotation is drawn again from.</summary>
+    /// <param name="Draft">What it looks like, and what that needs.</param>
+    /// <param name="Rect">Where it lies from now on; null for where it did.</param>
+    /// <param name="IsApproximated">Whether the file asks for more than is drawn.</param>
+    internal sealed record Redrawn(AnnotationDraft Draft, PdfRectangle? Rect, bool IsApproximated);
+
+    /// <summary>
+    /// Tells whether <see cref="Of"/> draws <paramref name="annotation"/>: false for one of a kind the library does not draw, or that says too little of
+    /// itself.
+    /// </summary>
+    public bool IsDrawn(PdfAnnotation annotation) => annotation switch
+    {
+        PdfTextMarkupAnnotation { Quads: var quads } => AnyShows(quads),
+        PdfShapeAnnotation => ShapeOf(annotation, SourceOf(annotation)) is not null,
+        PdfFreeTextAnnotation text => IsNear(text.Area) && BoxOf(text.Area!.Value, SourceOf(text)) is { } box && !ContentNumber.IsWrittenEmpty(box)
+            && (TextOf(text) is { Length: > 0 } || FrameOf(text, SourceOf(text), PdfColor.Black) is PdfLineFrame),
+        PdfNoteAnnotation => IsNear(annotation.Area) && !IsAnswer(annotation),
+        PdfCaretAnnotation => IsNear(annotation.Area) && annotation.Area!.Value.Height <= SpecNumber.Farthest && !ContentNumber.IsWrittenEmpty(annotation.Area!.Value),
+        PdfFileAttachmentAnnotation => IsNear(annotation.Area) && !ContentNumber.IsWrittenEmpty(annotation.Area!.Value),
+        _ => false,
+    };
+
+    /// <summary>Tells whether an annotation answers another in words or by a state, which no viewer draws on the page.</summary>
+    public static bool IsAnswer(PdfAnnotation annotation) => annotation is PdfNoteAnnotation { Parent.Relation: PdfAnnotationRelation.Reply };
+
+    /// <summary>Draws <paramref name="annotation"/>, which <see cref="IsDrawn"/>: with it, the one place that knows every kind drawn for a file's own.</summary>
+    /// <param name="annotation">The annotation.</param>
+    /// <param name="page">Its page.</param>
+    /// <param name="judge">What judges what is drawn by what the document claims.</param>
+    /// <param name="fonts">The fonts its texts are drawn with.</param>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">The annotations share what they are drawn from, for more than may be drawn.</exception>
+    public Redrawn Of(PdfAnnotation annotation, PdfPage page, ClaimJudge judge, Lazy<PdfFontRegistry> fonts)
+    {
+        return annotation switch
+        {
+            PdfTextMarkupAnnotation markup => Marked(markup),
+            PdfShapeAnnotation shape => Shaped(shape, judge, fonts),
+            PdfFreeTextAnnotation text => Written(text, page, judge, fonts),
+            PdfNoteAnnotation { Area: { } area } note => Moved(Colored(PdfNote.At(area.Left, area.Top) with { Icon = note.Icon }, note)),
+
+            // Where it was: a viewer brings the form's box to the whole of the annotation's rectangle.
+            PdfCaretAnnotation { Area: { } area } caret => new Redrawn(
+                Drafted(Colored(PdfCaret.At(area.Left, area.Top) with { Height = area.Height, IsParagraph = caret.IsParagraph }, caret)), null, IsApproximated: false),
+            PdfFileAttachmentAnnotation { Area: { } area } pin => new Redrawn(
+                Looking(pin, area, new AnnotationAppearance.Drawn(PinAppearance.Of(pin.Icon, area, page.Rotate)!), PdfOpacity.Opaque), null, IsApproximated: pin.Opacity != PdfOpacity.Opaque),
+            _ => throw new InvalidOperationException("Only what is drawn is asked for."),
+        };
+
+        AnnotationDraft Drafted(PdfAnnotationSpec spec) => AnnotationDraft.Of(spec, judge, document, page, fonts);
+
+        Redrawn Moved(PdfAnnotationSpec spec)
+        {
+            var draft = Drafted(spec);
+            return new Redrawn(draft, draft.Area, IsApproximated: false);
+        }
+
+        Redrawn Marked(PdfTextMarkupAnnotation markup)
+        {
+            Weigh(markup.Quads, 8L * markup.Quads.Count);
+            List<PdfQuad> quads = [.. markup.Quads.Where(Shows)];
+
+            if (markup is PdfSquigglyAnnotation)
+            {
+                // A thin quad has thousands of strokes, whoever names it.
+                Weigh(TextMarkupDrafts.Named(quads).Sum(static quad => (long)TextMarkupDrafts.StrokesOf(quad)), "The zigzags of the document's annotations have more strokes than may be drawn.");
+            }
+
+            return Moved(markup switch
+            {
+                PdfHighlightAnnotation => Colored(PdfHighlight.Over(quads), markup),
+                PdfUnderlineAnnotation => Colored(PdfUnderline.Over(quads), markup),
+                PdfStrikeOutAnnotation => Colored(PdfStrikeOut.Over(quads), markup),
+                PdfSquigglyAnnotation => Colored(PdfSquiggly.Over(quads), markup),
+            });
+        }
+    }
+
+    private Redrawn Shaped(PdfShapeAnnotation shape, ClaimJudge judge, Lazy<PdfFontRegistry> fonts)
+    {
+        var source = ShapeOf(shape, SourceOf(shape))!;
+        var figure = source.Figure;
+        Weigh(source.Pen.Dashes, source.Pen.Dashes.Count);
+
+        switch (figure)
+        {
+            case ShapeFigure.Polygon { Points: var corners }:
+                Weigh(corners, 2L * corners.Count);
+                break;
+            case ShapeFigure.Polyline { Points: var points }:
+                Weigh(points, 2L * points.Count);
+                break;
+            case ShapeFigure.Ink { Strokes: var strokes }:
+                // Together: a list of strokes that are each short is long.
+                Weigh(strokes.Where(stroke => !_drawn.Add(new Part(stroke))).Sum(static stroke => 2L * stroke.Count), Shared);
+                break;
+            case ShapeFigure.Line line when source.Caption is { } caption:
+                figure = ShapeDrafts.Captioned(line, caption, source.Pen.Color ?? PdfColor.Black, source.Pen, new AnnotationFonts(fonts));
+                break;
+            case ShapeFigure.Line or ShapeFigure.Square or ShapeFigure.Circle:
+                break;
+        }
+
+        // A drawing the annotation's rectangle does not meet would be cut away whole: it is moved there, where viewers draw such a shape.
+        var bounds = ShapeDrawing.BoundsOf(figure, source.Pen.Width);
+        var isMoved = source.Area is not { } own || own.Left >= bounds.Right || own.Right <= bounds.Left || own.Bottom >= bounds.Top || own.Top <= bounds.Bottom;
+        var area = isMoved ? bounds : source.Area!.Value;
+        return new Redrawn(
+            Looking(shape, area, ShapeDrafts.AppearanceOf(figure, source.Pen, area, shape.Opacity, judge), shape.Opacity), isMoved ? area : null, source.IsApproximated);
+    }
+
+    /// <summary>Reads the shape <paramref name="annotation"/> is; null where nothing of it can be drawn.</summary>
+    private ShapeSource? ShapeOf(PdfAnnotation annotation, PdfDictionary source)
+    {
+        if (annotation is PdfLineAnnotation { IsCaptioned: true, Contents: { } caption })
+        {
+            // It is gone through for each line it is the caption of.
+            Weigh(caption, caption.Length);
+        }
+
+        return ShapeSource.Read(source, _values);
+    }
+
+    private Redrawn Written(PdfFreeTextAnnotation text, PdfPage page, ClaimJudge judge, Lazy<PdfFontRegistry> fonts)
+    {
+        var source = SourceOf(text);
+        var area = text.Area!.Value;
+        var said = _values.Once(source.GetRaw(DA), "default appearance", static value => value?.Resolve() is PdfString appearance ? DefaultAppearance.Read(appearance) : null);
+        var words = TextOf(text) ?? string.Empty;
+        Weigh(words, words.Length);
+        var color = said?.Color ?? PdfColor.Black;
+        var frame = FrameOf(text, source, color);
+        var box = BoxOf(area, source);
+        var kind = KindOf(text, box);
+        var spec = PdfFreeText.In(box, words) with
+        {
+            Style = PdfTextStyle.Default with
+            {
+                Font = PdfTextFont.OfFamily(FamilyOf(said?.Font?.Value)),
+                Size = said?.Size is { } size && size <= SpecNumber.Farthest && !ContentNumber.IsWrittenZero(size) ? size : DefaultSize,
+                Color = color,
+            },
+            Alignment = source.GetInteger(Q) switch
+            {
+                1 => PdfTextAlignment.Center,
+                2 => PdfTextAlignment.Right,
+                _ => PdfTextAlignment.Left,
+            },
+            Frame = frame,
+            Kind = kind,
+            Color = color,
+            Opacity = text.Opacity,
+        };
+        var draft = AnnotationDraft.Of(spec, judge, document, page, fonts);
+        var isApproximated = (frame is PdfLineFrame && AnnotationReader.WidthOf(source) is not (0 or FrameDrawing.Line))
+            || source.GetDictionary(BS).GetName(PdfName.Get("S"))?.Value is not (null or "S")
+            || source.GetDictionary(BE).GetName(PdfName.Get("S"))?.Value == "C"
+            || text.Callout.Count == 3 || (text.Callout.Count > 0 && kind is not PdfCalloutFreeText);
+
+        // Within the annotation's own rectangle, whatever the line of a callout takes.
+        return new Redrawn(Looking(text, area, ((AnnotationAppearance.Saved)draft.Appearance) with { Box = area }, text.Opacity) with { Reports = draft.Reports }, null, isApproximated);
+    }
+
+    /// <summary>Gives the box of the text, within the annotation's rectangle by what <c>/RD</c> says, its sides in the order viewers read them in.</summary>
+    private static PdfRectangle BoxOf(PdfRectangle area, PdfDictionary source) =>
+        AnnotationReader.PointsOf(source.GetArray(RD)) is [var low, var high] && low is { X: >= 0, Y: >= 0 } && high is { X: >= 0, Y: >= 0 }
+        && low.X + high.X < area.Width && low.Y + high.Y < area.Height
+            ? new PdfRectangle(area.Left + low.X, area.Bottom + low.Y, area.Right - high.X, area.Top - high.Y)
+            : area;
+
+    /// <summary>Gives the words of a free text, or of its rich text where it has no other; null for what is no text.</summary>
+    private static string? TextOf(PdfFreeTextAnnotation text) => text.Contents is { Length: > 0 } said ? said : text.RichText;
+
+    /// <summary>Gives the border and the inside of a free text: its line where it has a width, and its <c>/C</c> behind it.</summary>
+    private static PdfStampFrame FrameOf(PdfFreeTextAnnotation text, PdfDictionary source, PdfColor color)
+    {
+        var isDrawn = !ContentNumber.IsWrittenZero(AnnotationReader.WidthOf(source));
+        return isDrawn || text.Color is not null
+            ? PdfLineFrame.Default with { Color = isDrawn ? color : text.Color!, Fill = text.Color, Padding = 0 }
+            : PdfStampFrame.None;
+    }
+
+    private static PdfFreeTextKind KindOf(PdfFreeTextAnnotation text, PdfRectangle box) =>
+        text.IsTypewritten ? PdfFreeTextKind.Typewritten
+            : text.Callout is [var tip, ..] && IsNear(tip) && !(tip.X >= box.Left && tip.X <= box.Right && tip.Y >= box.Bottom && tip.Y <= box.Top)
+                ? new PdfCalloutFreeText(tip) { Ending = text.CalloutEnding }
+                : PdfFreeTextKind.Plain;
+
+    /// <summary>Gives the family of a font a text names, by the names viewers give the standard ones: one without serifs for any other.</summary>
+    private static PdfFontFamily FamilyOf(string? name) =>
+        name is null ? PdfFontFamily.SansSerif
+            : name.StartsWith("Ti", StringComparison.OrdinalIgnoreCase) ? PdfFontFamily.Serif
+            : name.StartsWith("Co", StringComparison.OrdinalIgnoreCase) ? PdfFontFamily.Monospace
+            : PdfFontFamily.SansSerif;
+
+    /// <summary>Gives the dictionary of an annotation read of the document as it is.</summary>
+    public PdfDictionary SourceOf(PdfAnnotation annotation) => (annotation switch
+    {
+        { Id: { } id } => document.GetObject(id),
+        { Source: { Holder: { } page, Position: var position } } => document.GetObject(page).AsDictionary().GetArray(AnnotationKeys.Annots)![position],
+        _ => document.Pages[annotation.Page].Dictionary.GetArray(AnnotationKeys.Annots)![annotation.Source!.Position],
+    }).AsDictionary()!;
+
+    /// <summary>Drafts what an annotation of the file looks like alone: the file has its other entries.</summary>
+    private static AnnotationDraft Looking(PdfAnnotation annotation, PdfRectangle area, AnnotationAppearance appearance, PdfOpacity opacity) =>
+        new(annotation.Subtype!.Value, area, appearance)
+        {
+            Need = opacity == PdfOpacity.Opaque ? (13, "the appearance of an annotation") : (14, "the opacity of an annotation"),
+        };
+
+    /// <summary>Weighs <paramref name="part"/>, a list or a text of as many <paramref name="numbers"/> or characters, where it is drawn once more.</summary>
+    private void Weigh(object part, long numbers)
+    {
+        if (numbers >= Long && !_drawn.Add(new Part(part)))
+        {
+            Weigh(numbers, Shared);
+        }
+    }
+
+    private void Weigh(long numbers, string refusal)
+    {
+        if (numbers >= Long)
+        {
+            weighed.Weigh(numbers * DrawingCost, refusal);
+        }
+    }
+
+    /// <summary>Tells whether any of <paramref name="quads"/> shows, looked through once for all the annotations that name them where they are many.</summary>
+    private bool AnyShows(IReadOnlyList<PdfQuad> quads)
+    {
+        if (quads.Count < Long)
+        {
+            return quads.Any(Shows);
+        }
+
+        if (!_known.TryGetValue(new Part(quads), out var known))
+        {
+            _known.Add(new Part(quads), known = quads.Any(Shows));
+        }
+
+        return known;
+    }
+
+    /// <summary>Tells whether <paramref name="quad"/> covers some area, of points an annotation of ours may have.</summary>
+    private static bool Shows(PdfQuad quad) => !quad.IsEmpty && IsNear(quad.UpperLeft) && IsNear(quad.UpperRight) && IsNear(quad.LowerLeft) && IsNear(quad.LowerRight);
+
+    private static bool IsNear(PdfPoint point) => Math.Abs(point.X) <= SpecNumber.Farthest && Math.Abs(point.Y) <= SpecNumber.Farthest;
+
+    private static bool IsNear(PdfRectangle? area) => area is { } known && IsNear(new PdfPoint(known.Left, known.Bottom)) && IsNear(new PdfPoint(known.Right, known.Top));
+
+    /// <summary>Gives <paramref name="spec"/> the color and the opacity of <paramref name="read"/>, or its own color where that has none.</summary>
+    private static T Colored<T>(T spec, PdfMarkupAnnotation read)
+        where T : PdfMarkupAnnotationSpec => (T)(spec with { Color = read.Color ?? spec.Color, Opacity = read.Opacity });
+}

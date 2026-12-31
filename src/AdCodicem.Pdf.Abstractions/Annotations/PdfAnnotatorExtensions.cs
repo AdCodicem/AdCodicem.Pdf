@@ -72,4 +72,31 @@ public static class PdfAnnotatorExtensions
         ArgumentNullException.ThrowIfNull(annotator);
         return annotator.Review(document, annotation, state, PdfReplyBuilder.Apply(configure));
     }
+
+    /// <summary>Takes out of a document the annotations of a filter, as <see cref="IPdfAnnotator.Remove(IPdfDocument, PdfAnnotationFilter)"/> does.</summary>
+    /// <param name="annotator">The annotator.</param>
+    /// <param name="document">The document.</param>
+    /// <param name="configure">Sets which annotations are taken, from <see cref="PdfAnnotationFilter.Default"/>.</param>
+    /// <returns>How many annotations are taken out.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="annotator"/>, <paramref name="document"/> or <paramref name="configure"/> is null.</exception>
+    public static int Remove(this IPdfAnnotator annotator, IPdfDocument document, Action<PdfAnnotationFilterBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(annotator);
+        return annotator.Remove(document, PdfAnnotationFilterBuilder.Apply(PdfAnnotationFilter.Default, configure));
+    }
+
+    /// <summary>
+    /// Draws the annotations of a filter that have no appearance, as
+    /// <see cref="IPdfAnnotator.DrawMissingAppearances(IPdfDocument, PdfAnnotationFilter)"/> does.
+    /// </summary>
+    /// <param name="annotator">The annotator.</param>
+    /// <param name="document">The document.</param>
+    /// <param name="configure">Sets which annotations are drawn, from <see cref="PdfAnnotationFilter.Default"/>.</param>
+    /// <returns>How many annotations are given an appearance.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="annotator"/>, <paramref name="document"/> or <paramref name="configure"/> is null.</exception>
+    public static int DrawMissingAppearances(this IPdfAnnotator annotator, IPdfDocument document, Action<PdfAnnotationFilterBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(annotator);
+        return annotator.DrawMissingAppearances(document, PdfAnnotationFilterBuilder.Apply(PdfAnnotationFilter.Default, configure));
+    }
 }

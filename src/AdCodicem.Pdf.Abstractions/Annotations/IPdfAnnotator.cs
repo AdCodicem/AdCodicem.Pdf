@@ -158,4 +158,103 @@ public interface IPdfAnnotator
     /// The answer breaks the PDF/UA claim of the document, and <see cref="PdfAnnotatorOptions.Conformance"/> refuses it: nothing changed.
     /// </exception>
     PdfAnnotation Review(IPdfDocument document, PdfAnnotation annotation, PdfReviewState state, PdfReply? reply = null);
+
+    /// <summary>
+    /// Takes an annotation out of its page, with its popup, and with what answers it or is grouped with it, whoever wrote those
+    /// (<see cref="PdfOperationCode.AnnotateRepliesRemoved"/>).
+    /// </summary>
+    /// <remarks>
+    /// A file it pinned, or that was associated with it, goes with it, unless the document lists the file elsewhere (<see cref="PdfOperationCode.AnnotateAttachmentRemoved"/>), and so
+    /// does its place in the document's logical structure, with an element that held nothing else. What stays on the page names it no more
+    /// (<see cref="PdfOperationCode.AnnotateReferenceDropped"/>), but for a script, which is not read. An incremental update leaves it in the bytes
+    /// of the revisions before it, as it does anything taken out; a full rewrite does not write it, unless another page lists it too. What names it from
+    /// another page, or from the document, names nothing from then on.
+    /// </remarks>
+    /// <param name="document">The document, opened by the library's own reader.</param>
+    /// <param name="annotation">The annotation, as <see cref="IPdfDocument.Annotations"/> or <see cref="Add"/> gave it.</param>
+    /// <returns>How many annotations are taken out, those that go with it included.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="annotation"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="document"/> is not one the library's reader opened; or the annotation is another document's, is no longer in the document, or is
+    /// the face of a form field (<see cref="PdfWidgetAnnotation"/>), which the field cannot do without.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The page is no object of its own, which a repair of the document's page tree makes it (<c>IPdfRepairer</c>); or the document is a revision's view,
+    /// or is being read or saved.
+    /// </exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
+    /// <exception cref="PdfConformanceException">
+    /// The document claims PDF/A-3, and would still embed a file the annotation alone associated with it: nothing changed.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Elements of the logical structure share the same lists, for more than
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be gone through again: nothing changed.
+    /// </exception>
+    int Remove(IPdfDocument document, PdfAnnotation annotation);
+
+    /// <summary>Takes the annotations of a filter out of their pages, each as <see cref="Remove(IPdfDocument, PdfAnnotation)"/> does.</summary>
+    /// <remarks>
+    /// With <see cref="PdfAnnotationFilter.Default"/>, every annotation of the document is taken out but links and the faces of form fields. What answers an
+    /// annotation taken out goes with it even where the filter does not take it; an answer the filter takes goes alone.
+    /// </remarks>
+    /// <param name="document">The document, opened by the library's own reader.</param>
+    /// <param name="filter">Which annotations are taken out.</param>
+    /// <returns>How many annotations are taken out, those that go with one of the filter included.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="filter"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="document"/> is not one the library's reader opened; or the filter names <see cref="PdfAnnotationSubtype.Widget"/>, the faces of form
+    /// fields; or its pages name a label or a bookmark the document lacks.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The filter's pages name one the document does not have.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A page with an annotation to take out is no object of its own, which a repair of the document's page tree makes it (<c>IPdfRepairer</c>); or the
+    /// document is a revision's view, or is being read or saved, or was changed by the filter's condition.
+    /// </exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
+    /// <exception cref="PdfConformanceException">
+    /// The document claims PDF/A-3, and would still embed a file an annotation taken out alone associated with it: nothing changed.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Pages share arrays of annotations, or elements of the logical structure the same lists, for more than
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be gone through again: nothing changed.
+    /// </exception>
+    int Remove(IPdfDocument document, PdfAnnotationFilter filter);
+
+    /// <summary>
+    /// Draws the annotations of a filter that have no appearance (<see cref="PdfAnnotation.HasAppearance"/>), so that every viewer draws them the same.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Each is drawn as <see cref="Add"/> draws one of its kind, from what the file says of it, and is otherwise left as it was, but for the area of a note,
+    /// of a mark over text and of a shape drawn outside it, which becomes what the drawing covers. A border or a line the library does not draw is drawn as near to it as it does
+    /// (<see cref="PdfOperationCode.AnnotateAppearanceApproximated"/>). A free text is drawn in the annotator's fonts, whatever the font the file names; one
+    /// that does not fit is cut (<see cref="PdfOperationCode.AnnotateTextCut"/>).
+    /// </para>
+    /// <para>
+    /// A stamp, whose words the file does not hold, an annotation of a kind the library does not draw, and one the file says too little of are left without
+    /// (<see cref="PdfOperationCode.AnnotateAppearanceNotDrawn"/>). A link, a popup and an answer have none to draw, and are passed over.
+    /// </para>
+    /// </remarks>
+    /// <param name="document">The document, opened by the library's own reader.</param>
+    /// <param name="filter">Which annotations are drawn.</param>
+    /// <returns>How many annotations are given an appearance.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="filter"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="document"/> is not one the library's reader opened; or the filter names <see cref="PdfAnnotationSubtype.Widget"/>, the faces of form
+    /// fields; or its pages name a label or a bookmark the document lacks.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The filter's pages name one the document does not have.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A page with an annotation to draw is no object of its own, which a repair of the document's page tree makes it (<c>IPdfRepairer</c>); or the
+    /// document is a revision's view, or is being read or saved, or was changed by the filter's condition.
+    /// </exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
+    /// <exception cref="PdfConformanceException">
+    /// The drawing breaks the PDF/A or PDF/UA claim of the document, and <see cref="PdfAnnotatorOptions.Conformance"/> refuses it: nothing changed.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Pages share arrays of annotations, or annotations the points or the text they are drawn from, for more than
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be gone through again; or the zigzags drawn have as many strokes: nothing changed.
+    /// </exception>
+    int DrawMissingAppearances(IPdfDocument document, PdfAnnotationFilter filter);
 }

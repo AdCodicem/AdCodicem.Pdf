@@ -3,6 +3,7 @@
 Run inside the Python referee container, after pdfjs_draw.mjs drew the pages (AnnotationRendering.cs):
 
     annotation_rendering.py REQUEST
+    annotation_rendering.py farthest IMAGE OTHER
 
 REQUEST is a JSON array: of each item, `mupdf` is the document, `page` its page from 0, `drawing` what pdf.js's two images are named by, and
 `areas` the rectangles of the annotations compared, each left, bottom, right and top in the page's own space. The answer, one JSON line, gives for
@@ -12,6 +13,8 @@ compared, and how many the largest region of touching pixels drawn otherwise hol
 What is compared is what the annotations change in either engine, where the page alone is drawn alike by both. Two engines blend the edge of a
 line each in its own way, a pixel of it dark in one and two of them gray in the other: each pixel is taken as the mean of itself and of the eight
 around it, which makes of the two the same, and it differs when a channel of that mean does by more than FAR.
+
+The second gives how far apart a channel of a pixel of the two images is at most.
 """
 
 import json
@@ -111,7 +114,15 @@ def compare(item):
     return answer
 
 
+def farthest(name, other):
+    return int(numpy.abs(drawn_by_pdfjs(name) - drawn_by_pdfjs(other)).max())
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "farthest":
+        print(farthest(*sys.argv[2:]))
+        sys.exit()
+
     # What MuPDF says of a damaged file goes to standard output otherwise, which carries the answer alone.
     pymupdf.TOOLS.mupdf_display_errors(False)
     pymupdf.TOOLS.mupdf_display_warnings(False)
