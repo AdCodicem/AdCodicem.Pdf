@@ -595,6 +595,35 @@ public sealed class LayerEditTests
         Report(document).Entries.Should().ContainSingle().Which.Code.ToString().Should().Be(code);
     }
 
+    [Theory]
+    [InlineData("/XObject << /F 6 0 R >>", "/F Do", "/Resources << /Properties << /A 10 0 R >> >>", false)]
+    [InlineData("/XObject << /F 6 0 R >>", "/F Do", "/Resources << /Properties << /A 10 0 R >> >>", true)]
+    [InlineData("/Properties << /A 10 0 R >> /XObject << /F 6 0 R >>", "/F Do", "", false)]
+    [InlineData("/ExtGState << /G << /SMask << /G 6 0 R >> >> >>", "/G gs", "/OC 10 0 R", false)]
+    public void A_page_whose_content_is_also_a_form_keeps_what_the_form_loses(string resources, string content, string form, bool isListed)
+    {
+        var listed = isListed ? "9 0 R" : "6 0 R";
+        using var document = Open(
+            Declared,
+            (2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>"),
+            (3, $"<< /Type /Page /Parent 2 0 R /Contents {listed} /Resources << /Properties << /A 11 0 R >> >> >>"),
+            (4, $"<< /Type /Page /Parent 2 0 R /Contents 7 0 R /Resources << {resources} >> >>"),
+            (5, $"<< /Type /Page /Parent 2 0 R /Contents {listed} /Resources << /Properties << /A 11 0 R >> >> >>"),
+            (6, Stream("/OC /A BDC 0 0 1 1 re f EMC", $"/Subtype /Form {form}")),
+            (7, Stream(content)),
+            (8, Stream("1 w")),
+            (9, "[8 0 R 6 0 R 9 0 R]"));
+
+        document.Layers.Remove(document.Layers.First());
+
+        using var saved = Reopened(document);
+        Content(saved).Should().Be(isListed ? "1 w|/OC /A BDC|0 0 1 1 re|f|EMC" : "/OC /A BDC|0 0 1 1 re|f|EMC");
+        Content(saved, 2).Should().Be(Content(saved));
+        Text(document, document.GetObject(6)).Should().BeEmpty();
+        saved.Layers.Names().Should().Be("BCD");
+        Codes(document).Should().BeEmpty();
+    }
+
     [Fact]
     public void A_form_left_as_it_is_keeps_its_generation()
     {

@@ -86,6 +86,9 @@ internal sealed class LayerContents
     /// <summary>What was made of the content of pages, by the object that holds it and where the resources are.</summary>
     private readonly Dictionary<(PdfObjectId Contents, PdfObjectId Resources, string Path), Edited?> _pages = [];
 
+    /// <summary>What the streams that are drawn become, by number: written once every page is gone through, for a page may have one as its content.</summary>
+    private readonly Dictionary<int, (PdfObjectId Id, PdfStream Stream)> _written = [with(SeededComparer.Instance)];
+
     /// <summary>What was made of the contents the library drew around, by their streams and where the resources are.</summary>
     private readonly Dictionary<(string Streams, PdfObjectId Resources, string Path), Edited?> _marked = [];
 
@@ -312,6 +315,7 @@ internal sealed class LayerContents
         }
 
         LeaveUndecided();
+        WriteStreams(list);
         FindUsed();
 
         // Those written in one object are taken out of it at once.
@@ -493,13 +497,73 @@ internal sealed class LayerContents
 
         if (edited is { } made)
         {
-            _document.SetObject(id, PatchedContent.Stream(stream.Dictionary, stream, made.Patch, _document.Reader.Guard));
+            _written.Add(id.Number, (id, PatchedContent.Stream(stream.Dictionary, stream, made.Patch, _document.Reader.Guard)));
 
             if (heir is null)
             {
                 Empty(id.Number, made.EmptiedMarks);
             }
         }
+    }
+
+    /// <summary>Writes what the streams drawn become. A page that has one as its content, and draws it with resources of its own, has a copy of what it was.</summary>
+    private void WriteStreams(PageList pages)
+    {
+        if (_written.Count == 0)
+        {
+            return;
+        }
+
+        // By what names them: a stream, or an array of streams that pages may share.
+        var copies = new Dictionary<int, PdfReference>(SeededComparer.Instance);
+        _marks.Weigh(pages.Count * (long)EntryCost);
+
+        for (var index = 0; index < pages.Count; index++)
+        {
+            var id = pages[index].Id;
+
+            if ((_document.GetObject(id) as PdfDictionary)?.GetRaw(PdfName.Contents) is { } contents && CopyOf(contents) is var own && !ReferenceEquals(own, contents))
+            {
+                new ObjectPlace(id, []).Edit(_document, held => held.Set(PdfName.Contents, own), keepsCopy: true);
+            }
+        }
+
+        foreach (var (id, stream) in _written.Values)
+        {
+            _document.SetObject(id, stream);
+        }
+
+        PdfObject CopyOf(PdfObject contents)
+        {
+            if (contents is not PdfReference reference)
+            {
+                return contents is PdfArray written ? CopyOfAll(written) : contents;
+            }
+
+            var number = reference.Target().Number;
+
+            if (!copies.TryGetValue(number, out var copy))
+            {
+                copy = reference.Resolve() switch
+                {
+                    PdfStream stream when _written.ContainsKey(number) => _document.AddObject(new PdfStream(stream.Dictionary.Clone(), stream.Data)),
+                    PdfArray list when CopyOfAll(list) is var own && !ReferenceEquals(own, list) => _document.AddObject(own),
+                    _ => reference,
+                };
+                copies.Add(number, copy);
+            }
+
+            return copy.Target().Number == number ? contents : copy;
+        }
+
+        PdfArray CopyOfAll(PdfArray pieces)
+        {
+            _marks.Weigh(pieces.Count * (long)EntryCost);
+            return pieces.Any(IsWritten) ? new PdfArray(pieces.Select(piece => IsWritten(piece) ? CopyOf(piece) : piece)) : pieces;
+        }
+
+        // An array in the array, which may be the same one, is no content, and is not followed.
+        bool IsWritten(PdfObject piece) => piece is PdfReference reference && _written.ContainsKey(reference.Target().Number);
     }
 
     /// <summary>
@@ -520,11 +584,7 @@ internal sealed class LayerContents
 
             if (isUndecided)
             {
-                if (heir.Emptied is not null)
-                {
-                    _document.SetObject(_drawn[number].Id, heir.Original!);
-                }
-
+                _ = _written.Remove(number);
                 _page = heir.Givers[0].All[0].Page;
                 Report(
                     PdfOperationCode.LayerContentUnreadable,
@@ -901,7 +961,7 @@ internal sealed class LayerContents
             _ = dictionary.Remove(LayerKeys.OC);
             _ = dictionary.Remove(PdfName.Filter);
             _ = dictionary.Remove(PdfName.Get("DecodeParms"));
-            _document.SetObject(reference.Target(), new PdfStream(dictionary, PdfStreamData.FromMemory(default)));
+            _written[reference.Target().Number] = (reference.Target(), new PdfStream(dictionary, PdfStreamData.FromMemory(default)));
         }
     }
 
