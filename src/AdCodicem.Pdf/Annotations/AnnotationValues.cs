@@ -1,0 +1,168 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Annotations;
+
+/// <summary>
+/// Reads the values of a document's annotations, each long one that is an object of its own once a page: a file may have a million annotations name one
+/// text or one list of points as long as itself, which reading it for each would make a million times the file.
+/// </summary>
+/// <remarks>
+/// All that is read is weighed against <see cref="PdfReaderLimits.MaxContentCheckLength"/>, and, where it is written, what each annotation is given that was read
+/// for another: whatever a file shares, and however, listing it ends there, which is reported once.
+/// </remarks>
+/// <param name="document">The document.</param>
+/// <param name="use">What the values are read for.</param>
+internal sealed class AnnotationValues(PdfDocument document, AnnotationUse use)
+{
+    /// <summary>What a string is long from, in bytes: a shorter one costs about what the reference to it does.</summary>
+    private const int LongText = 64;
+
+    /// <summary>What an array is long from: its items are kept as numbers, and a million references may name it.</summary>
+    private const int LongArray = 8;
+
+    /// <summary>What an annotation weighs besides what is weighed of it, a stroke of a drawing as well: about what holds it.</summary>
+    private const int Holder = 64;
+
+    /// <summary>What a character or a number takes as JSON, which is kept until it is given, for one read.</summary>
+    private const int WritingCost = 8;
+
+    private readonly long _bound = use != AnnotationUse.Edited && document.Reader.Guard.Bound(PdfLimit.ContentCheck) is var bound and < int.MaxValue ? bound : long.MaxValue;
+
+    /// <summary>What the page read made of each long value, by the object it is and by each that leads to it, with what it weighs.</summary>
+    private readonly Dictionary<(PdfObjectId Id, string What), (object? Value, long Weight)> _read = [];
+
+    private readonly Dictionary<string, Numbers> _met = new(StringComparer.Ordinal);
+
+    private long _weight;
+
+    /// <summary>Gets a value indicating whether no more is read: what was asked last may lack some of what it has.</summary>
+    public bool IsSpent { get; private set; }
+
+    /// <summary>Lets go of what was read: another page is.</summary>
+    public void Clear() => _read.Clear();
+
+    /// <summary>Tells whether an object is met for the first time as <paramref name="what"/>.</summary>
+    public bool IsNew(PdfObjectId id, string what)
+    {
+        if (!_met.TryGetValue(what, out var met))
+        {
+            _met.Add(what, met = new Numbers());
+        }
+
+        return met.Add(id.Number);
+    }
+
+    /// <summary>Weighs an entry of a page's annotations, or a stroke of a drawing, and tells whether to go on.</summary>
+    public bool TakeEntry() => TakesWeighed(Holder);
+
+    /// <summary>Weighs an annotation, but for its long values, and tells whether to go on.</summary>
+    public bool TakeAnnotation() => Takes(Holder);
+
+    /// <summary>Weighs what the reader loaded since it had loaded <paramref name="before"/>, by the byte, and tells whether to go on.</summary>
+    public bool TakeLoaded(long before) => TakesWeighed((document.Reader.LoadingCost - before) / PdfFileReader.ParsingCost);
+
+    /// <summary>Reads the text of an entry.</summary>
+    public string? Text(PdfDictionary? holder, PdfName key) => Once(holder.GetRaw(key), "text", static value => value.AsText());
+
+    /// <summary>Reads the text of an entry of rich text.</summary>
+    public string? RichText(PdfDictionary holder, PdfName key) => Once(holder.GetRaw(key), "rich text", value =>
+    {
+        var text = AnnotationRichText.Read(value?.Resolve(), document.Diagnostics, out var decoded);
+        _ = TakesWeighed(decoded) && Takes(text?.Length ?? 0);
+        return text;
+    });
+
+    /// <summary>Gives what <paramref name="read"/> makes of <paramref name="value"/>, read once a page where it is a long object; null once there is no room for it.</summary>
+    /// <param name="value">The value, as its holder has it.</param>
+    /// <param name="what">What it is read as: one object may be read as several things.</param>
+    /// <param name="read">Reads it.</param>
+    public T? Once<T>(PdfObject? value, string what, Func<PdfObject?, T?> read)
+        where T : class
+    {
+        // By the reference as it is written first: what it leads to may have to be loaded again.
+        if (value is PdfReference named && _read.TryGetValue((named.Id, what), out var known))
+        {
+            return Again<T>(known);
+        }
+
+        var held = value?.Resolve();
+
+        if (value is not PdfReference reference || !IsLong(held))
+        {
+            return Takes(LengthOf(held)) ? read(value) : null;
+        }
+
+        var target = reference.Target();
+
+        if (!_read.TryGetValue((target, what), out known))
+        {
+            var before = _weight;
+            var made = Takes(LengthOf(held)) ? read(value) : null;
+            known = (made, _weight - before);
+            _read[(target, what)] = known;
+            _read[(reference.Id, what)] = known;
+            return made;
+        }
+
+        _read[(reference.Id, what)] = known;
+        return Again<T>(known);
+    }
+
+    /// <summary>Tells whether to keep what is made of a value; a dictionary may hold a long one, and is shared by many annotations as a layer is.</summary>
+    [SuppressMessage("Style", "IDE0072", Justification = "Every other object is as short as a number.")]
+    private static bool IsLong(PdfObject? value) => value switch
+    {
+        PdfString text => text.Length >= LongText,
+        PdfArray array => array.Count >= LongArray,
+        PdfDictionary or PdfStream => true,
+        _ => false,
+    };
+
+    /// <summary>Gives what a value weighs of its own: its bytes, or what its numbers take. What it holds is weighed as it is read.</summary>
+    [SuppressMessage("Style", "IDE0072", Justification = "Every other object is as short as a number.")]
+    private static long LengthOf(PdfObject? value) => value switch
+    {
+        PdfString text => text.Length,
+        PdfArray array => sizeof(double) * (long)array.Count,
+        _ => 1,
+    };
+
+    private T? Again<T>((object? Value, long Weight) known)
+        where T : class =>
+        use != AnnotationUse.Written || TakesWeighed(known.Weight) ? (T?)known.Value : null;
+
+    private bool Takes(long weight) => TakesWeighed(use == AnnotationUse.Written ? WritingCost * weight : weight);
+
+    private bool TakesWeighed(long weight)
+    {
+        _weight += weight;
+
+        if (_weight > _bound && !IsSpent)
+        {
+            IsSpent = true;
+            document.Reader.Guard.Reach(PdfLimit.ContentCheck, "The document's annotations are, or name again and again, more than may be read: those left are not listed.", -1);
+        }
+
+        return !IsSpent;
+    }
+
+    /// <summary>The numbers of objects, a bit each: a document may have a million annotations.</summary>
+    private sealed class Numbers
+    {
+        private readonly Dictionary<int, ulong> _bits = new(SeededComparer.Instance);
+
+        /// <summary>Adds a number; false where it is there.</summary>
+        public bool Add(int number)
+        {
+            ref var bits = ref CollectionsMarshal.GetValueRefOrAddDefault(_bits, number >> 6, out _);
+            var bit = 1UL << (number & 63);
+            var isNew = (bits & bit) == 0;
+            bits |= bit;
+            return isNew;
+        }
+    }
+}

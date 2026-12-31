@@ -68,6 +68,9 @@ public sealed record CorpusExpectation
     /// <summary>Interactive form fields the document declares (M16).</summary>
     public string[]? FormFields { get; init; }
 
+    /// <summary>How many annotations of each subtype the pages list, as pikepdf finds them (M11); null where they list none.</summary>
+    public Dictionary<string, int>? Annotations { get; init; }
+
     /// <summary>
     /// The label of each page, in page order, as qpdf's <c>--json</c> gives it (M06); null where the document has no
     /// <c>/PageLabels</c> tree.

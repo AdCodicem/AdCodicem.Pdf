@@ -53,6 +53,13 @@ public sealed class AnnotationReadingTests
     }
 
     [Fact]
+    public void An_answer_says_the_state_of_what_it_answers()
+    {
+        Read<PdfNoteAnnotation>("/Subtype /Text /IRT 31 0 R /State (Accepted) /StateModel (Review)").State.Should().Be(PdfReviewState.Accepted);
+        Read<PdfNoteAnnotation>("/Subtype /Text /State (Accepted) /StateModel (Review)").State.Should().BeNull();
+    }
+
+    [Fact]
     public void What_someone_who_annotates_says_is_read()
     {
         var annotation = Read<PdfHighlightAnnotation>($"""
@@ -67,7 +74,7 @@ public sealed class AnnotationReadingTests
         annotation.Color.Should().Be(new PdfRgbColor(1, 1, 0));
         annotation.RichText.Should().Be("To check\nTwice");
         annotation.Parent.Should().Be(new PdfAnnotationParent(new PdfObjectId(31, 0), PdfAnnotationRelation.Group));
-        annotation.State.Should().Be(PdfReviewState.Accepted);
+        annotation.State.Should().BeNull("what is grouped with another answers nothing");
         annotation.Quads.Should().Equal(new PdfQuad(new PdfRectangle(10, 20, 110, 40)));
     }
 
@@ -87,6 +94,14 @@ public sealed class AnnotationReadingTests
         Read<PdfHighlightAnnotation>("/Subtype /Highlight /IRT 31 0 R /CA 7").Should().Match<PdfHighlightAnnotation>(
             read => read.Parent!.Relation == PdfAnnotationRelation.Reply && read.Opacity == PdfOpacity.Opaque);
     }
+
+    [Theory]
+    [InlineData("110 20 10 20 10 6 110 6", 110, 6)]
+    [InlineData("34 10.001 34 110 20 110 20 10", 20, 10)]
+    [InlineData("20 110.001 20 10 34 10 34 110", 34, 110)]
+    [InlineData("34 10.001 34 110 20 10 20 110", 20, 10)]
+    public void The_foot_of_text_that_is_turned_is_told_by_the_order_of_its_points(string points, double x, double y) =>
+        Read<PdfSquigglyAnnotation>($"/Subtype /Squiggly /QuadPoints [{points}]").Quads.Should().ContainSingle().Which.UpperLeft.Should().Be(new PdfPoint(x, y));
 
     [Theory]
     [InlineData("10 40 110 40 10 20 110 20")]

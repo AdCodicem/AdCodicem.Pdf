@@ -1,0 +1,289 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/annotations-1.json",
+  "title": "AdCodicem.Pdf annotations, version 1",
+  "description": "What IPdfAnnotationCollection.WriteJson writes: the annotations of a document, page after page, each page's in the order they are drawn in. What an annotation does not say, or writes wrong, is absent. A later version of the format is a new schema, under a new name.",
+  "type": "object",
+  "required": [
+    "version",
+    "annotations"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/annotations-1.json"
+    },
+    "version": {
+      "const": 1
+    },
+    "annotations": {
+      "$ref": "#/$defs/annotations"
+    }
+  },
+  "$defs": {
+    "annotations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/annotation"
+      }
+    },
+    "annotation": {
+      "description": "An annotation.",
+      "type": "object",
+      "required": [
+        "page"
+      ],
+      "properties": {
+        "page": {
+          "description": "The page it is on, counted from 1.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "description": "Its subtype, as ISO 32000 names it, such as Highlight or Text, or any other a file gives.",
+          "type": "string"
+        },
+        "object": {
+          "description": "The object it is; absent for one written in its page.",
+          "$ref": "#/$defs/objectId"
+        },
+        "name": {
+          "description": "What it is known by on its page.",
+          "type": "string"
+        },
+        "area": {
+          "description": "Where it lies on the page: left, bottom, right and top, in default user space units.",
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number"
+          }
+        },
+        "by": {
+          "description": "Who made it.",
+          "type": "string"
+        },
+        "about": {
+          "description": "What it is about.",
+          "type": "string"
+        },
+        "saying": {
+          "description": "Its text, or what stands for it to those who do not see it.",
+          "type": "string"
+        },
+        "richText": {
+          "description": "The text of its rich text, without its looks.",
+          "type": "string"
+        },
+        "at": {
+          "description": "When it was made, or last changed where it does not say.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "modified": {
+          "description": "When it was last changed, where that is not when it was made.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "repliesTo": {
+          "description": "The annotation it answers, where it is not among the replies of that one: its page does not list that one, its thread closes in a circle, or it is more than 16 levels deep.",
+          "$ref": "#/$defs/objectId"
+        },
+        "groupedWith": {
+          "description": "The annotation at the head of the group it belongs to.",
+          "$ref": "#/$defs/objectId"
+        },
+        "state": {
+          "description": "The state of a review it gives to what it answers, such as Accepted.",
+          "type": "string"
+        },
+        "color": {
+          "description": "Its color.",
+          "$ref": "#/$defs/color"
+        },
+        "opacity": {
+          "description": "How much it hides of what is behind it; 1 where absent.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "flags": {
+          "description": "What it asks of viewers (PdfAnnotationFlags).",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "Invisible",
+              "Hidden",
+              "Print",
+              "NoZoom",
+              "NoRotate",
+              "NoView",
+              "ReadOnly",
+              "Locked",
+              "ToggleNoView",
+              "LockedContents"
+            ]
+          }
+        },
+        "layer": {
+          "description": "The layer it is in.",
+          "type": "string"
+        },
+        "appearance": {
+          "description": "Whether it has an appearance, which viewers show alike.",
+          "type": "boolean"
+        },
+        "quads": {
+          "description": "The pieces of lines it lies over, each by its upper left, upper right, lower left and lower right corners.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/$defs/point"
+            }
+          }
+        },
+        "icon": {
+          "description": "The icon of a note or of a file.",
+          "type": "string"
+        },
+        "open": {
+          "description": "Whether the window of a note, or a popup, is shown at first.",
+          "type": "boolean"
+        },
+        "paragraph": {
+          "description": "Whether a caret marks a new paragraph.",
+          "type": "boolean"
+        },
+        "typewritten": {
+          "description": "Whether a free text is written on the page with no frame, as with a typewriter.",
+          "type": "boolean"
+        },
+        "callout": {
+          "description": "The line from a free text to what it is about.",
+          "$ref": "#/$defs/points"
+        },
+        "calloutEnding": {
+          "description": "How that line ends.",
+          "type": "string"
+        },
+        "lineWidth": {
+          "description": "The width of a shape's line.",
+          "type": "number",
+          "minimum": 0
+        },
+        "points": {
+          "description": "The ends of a line, or the corners of a polygon or a polyline.",
+          "$ref": "#/$defs/points"
+        },
+        "endings": {
+          "description": "How a line or a polyline starts and ends.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "string"
+          }
+        },
+        "fill": {
+          "description": "The color inside a shape, or its endings.",
+          "$ref": "#/$defs/color"
+        },
+        "captioned": {
+          "description": "Whether a line is drawn with its text.",
+          "type": "boolean"
+        },
+        "leaders": {
+          "description": "The length of the lines that lead from what a line measures to its ends.",
+          "type": "number"
+        },
+        "strokes": {
+          "description": "The strokes of an ink annotation.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/points"
+          }
+        },
+        "stamp": {
+          "description": "What a rubber stamp says, such as Approved.",
+          "type": "string"
+        },
+        "file": {
+          "description": "The name of the file pinned on the page.",
+          "type": "string"
+        },
+        "overlay": {
+          "description": "The text to write over what is redacted.",
+          "type": "string"
+        },
+        "parent": {
+          "description": "The annotation a popup is the window of.",
+          "$ref": "#/$defs/objectId"
+        },
+        "replies": {
+          "description": "The annotations that answer it.",
+          "$ref": "#/$defs/annotations"
+        }
+      }
+    },
+    "point": {
+      "description": "Its x and its y.",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "number"
+      }
+    },
+    "points": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/point"
+      }
+    },
+    "color": {
+      "description": "One amount of gray, three of red, green and blue, or four of cyan, magenta, yellow and black.",
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "oneOf": [
+        {
+          "minItems": 1,
+          "maxItems": 1
+        },
+        {
+          "minItems": 3,
+          "maxItems": 3
+        },
+        {
+          "minItems": 4,
+          "maxItems": 4
+        }
+      ]
+    },
+    "objectId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "generation"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

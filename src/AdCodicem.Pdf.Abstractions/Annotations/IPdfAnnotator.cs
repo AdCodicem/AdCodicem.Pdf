@@ -31,13 +31,17 @@ public interface IPdfAnnotator
     /// <returns>The annotation, as the document now reads it.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="annotation"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="document"/> is not one the library's reader opened.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="page"/> names no page of the document.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="page"/> names no page of the document, or the annotation reaches farther than a file writes.</exception>
     /// <exception cref="InvalidOperationException">
     /// The page is no object of its own, which a repair of the document's page tree makes it (<c>IPdfRepairer</c>); or it has an annotation of the same
     /// name (<see cref="PdfAnnotationSpec.Name"/>); or the document is a revision's view, or is being read or saved; or a layer is named, and the
     /// document's trailer names no catalog to list it.
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// A guard cut what the page lists its annotations in, which those left out would be lost from: nothing changed.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfConformanceException">
     /// The annotation breaks the PDF/A or PDF/UA claim of the document, and <see cref="PdfAnnotatorOptions.Conformance"/> refuses it: nothing changed.
     /// </exception>

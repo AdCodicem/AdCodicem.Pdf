@@ -4,6 +4,7 @@ using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.Objects;
 
@@ -38,6 +39,12 @@ internal static class AnnotationWriter
         {
             throw new InvalidOperationException(string.Create(
                 CultureInfo.InvariantCulture, $"Page {index} is no page object of its own, and is given no annotation: repair the document's page tree first."));
+        }
+
+        if (document.Reader.IsLeftByGuard(pageId.Number) || (page.GetRaw(AnnotationKeys.Annots) is PdfReference listed && document.Reader.LeftByGuard(listed)))
+        {
+            throw document.Reader.Guard.Refusal(PdfLimit.Object, string.Create(
+                CultureInfo.InvariantCulture, $"Page {index} lists its annotations in more than was read: one added to those read would take the place of the others."));
         }
 
         var judge = document.Claims.JudgeOf(policy, ClaimSubject.Annotation);
@@ -86,7 +93,7 @@ internal static class AnnotationWriter
 
             document.Changes!.Note(PageChanges.Annotations);
             document.Annotations.Named(pageId, name);
-            return document.Annotations.Read(index, pageId, added, annotations.Count - 1)!;
+            return document.Annotations.Read(index, pageId, added, annotations.Count - 1, new AnnotationValues(document, AnnotationUse.Edited))!;
         }
         catch when (mark is not null)
         {

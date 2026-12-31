@@ -66,6 +66,8 @@ internal static class PdfValidationRuleIds
     internal const string StreamDataMalformed = "stream.data-malformed";
     internal const string StreamCheckedInPart = "stream.checked-in-part";
     internal const string AnnotationWidgetFieldMissing = "annotation.widget-field-missing";
+    internal const string AnnotationReplyCycle = "annotation.reply-cycle";
+    internal const string AnnotationPopupParentMismatch = "annotation.popup-parent-mismatch";
     internal const string DestinationTargetInvalid = "destination.target-invalid";
     internal const string DestinationNameUnresolved = "destination.name-unresolved";
     internal const string MetadataIdMissing = "metadata.id-missing";

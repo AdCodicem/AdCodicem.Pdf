@@ -90,20 +90,29 @@ internal sealed record ConformanceClaims(int PdfAPart = 0, string? PdfAConforman
     /// then.
     /// </param>
     /// <exception cref="PdfLimitExceededException">A guard was reached, the document opened to throw at one, and <paramref name="guards"/> given.</exception>
-    public static ReadOnlyMemory<byte> Decode(PdfStream stream, out bool whole, PdfDiagnostics? guards = null)
+    public static ReadOnlyMemory<byte> Decode(PdfStream stream, out bool whole, PdfDiagnostics? guards = null) => DecodeWeighed(stream, out whole, out _, guards);
+
+    /// <summary>Decodes a stream as <see cref="Decode(PdfStream, out bool, PdfDiagnostics?)"/> does, and says what it took.</summary>
+    /// <param name="stream">The stream.</param>
+    /// <param name="whole">Whether what is given is all it holds.</param>
+    /// <param name="produced">How many bytes the decoding produced, every filter's output counted.</param>
+    /// <param name="guards">Where a guard reached is reported.</param>
+    /// <exception cref="PdfLimitExceededException">A guard was reached, the document opened to throw at one, and <paramref name="guards"/> given.</exception>
+    public static ReadOnlyMemory<byte> DecodeWeighed(PdfStream stream, out bool whole, out long produced, PdfDiagnostics? guards)
     {
         var decoding = new PdfDiagnostics();
         ReadOnlyMemory<byte> bytes;
 
         try
         {
-            bytes = PdfFilterPipeline.Decode(stream, decoding, endHidden: false, reachedBefore: false, out var leftEncoded, out var cut, out var undecoded);
+            bytes = PdfFilterPipeline.Decode(stream, decoding, endHidden: false, reachedBefore: false, out var leftEncoded, out var cut, out var undecoded, out produced);
             whole = !leftEncoded && !cut && !undecoded && !Faulted(decoding);
         }
         catch (PdfLimitExceededException) when (guards is null)
         {
             // A document opened to throw at a guard: the packet is read as one that does not decode whole.
             whole = false;
+            produced = 0;
             return ReadOnlyMemory<byte>.Empty;
         }
 

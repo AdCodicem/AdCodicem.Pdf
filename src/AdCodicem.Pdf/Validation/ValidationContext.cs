@@ -55,6 +55,7 @@ internal sealed class ValidationContext
     private List<JudgedStream>? _judgedStreams;
     private FontCheck? _fonts;
     private NavigationWalk? _navigation;
+    private AnnotationThreads? _threads;
     private IReadOnlyList<PdfSignatureInfo>? _signatures;
     private Dictionary<PdfSignatureInfo, SignatureChangeSummary>? _changesAfter;
     private Dictionary<int, SignatureChangeSummary>? _changesAfterRevision;
@@ -132,6 +133,9 @@ internal sealed class ValidationContext
     /// destinations —, made the first time a rule asks for it.
     /// </summary>
     public NavigationWalk Navigation => _navigation ??= NavigationWalk.Run(Document, PageTree, Room);
+
+    /// <summary>Gets what the annotations the pages list say of one another, read the first time a rule asks for it.</summary>
+    public AnnotationThreads Threads => _threads ??= AnnotationThreads.Run(Document, PageTree, Room);
 
     /// <summary>Gets which object streams need themselves to be read, worked out the first time a rule asks for it.</summary>
     public ObjectStreamDependencies ObjectStreams => _objectStreams ??= ObjectStreamDependencies.Run(Document, Room);

@@ -280,7 +280,7 @@ jobs:
     env:
       # Every class of PythonRefereeCollection, as IntegrationShardTests holds it.
       PYTHON_CLASSES: >-
-        *.AttachmentRefereeTests *.ChangeSetRefereeTests *.ClassificationRefereeTests *.CorpusContentTests *.CorpusFontTests *.CorpusLinkTests
+        *.AttachmentRefereeTests *.ChangeSetRefereeTests *.ClassificationRefereeTests *.CorpusAnnotationTests *.CorpusContentTests *.CorpusFontTests *.CorpusLinkTests
         *.CorpusOverlayTests
         *.DestinationRefereeTests *.EmbeddedFontRefereeTests *.FontSubsetRefereeTests *.FormMergeRefereeTests *.FreeTypeRefereeTests *.GeneratedLanguagePikepdfRefereeTests
         *.GeneratedMetadataPikepdfRefereeTests

@@ -87,6 +87,17 @@ public sealed class AnnotatorTests
         state.GetNumber(PdfName.Get("ca")).Should().Be(0.25);
     }
 
+    [Fact]
+    public void Layers_no_configuration_orders_stay_unordered()
+    {
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(
+            [""], "/OCProperties << /OCGs [30 0 R] /D << /Name (A) >> >>", more: file => file.WithObject(30, "<< /Type /OCG /Name (Old) >>")));
+
+        _ = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line, highlight => highlight.InLayer("Review")));
+
+        document.Catalog!.GetDictionary(PdfName.Get("OCProperties"))!.GetDictionary(PdfName.Get("D"))!.GetArray(PdfName.Get("Order")).Should().BeNull();
+    }
+
     [Theory]
     [InlineData(PdfAnnotationVisibility.EverywhereAlike, PdfAnnotationFlags.Print)]
     [InlineData(PdfAnnotationVisibility.OnlyWhenPrinted, PdfAnnotationFlags.Print | PdfAnnotationFlags.NoView)]
@@ -168,8 +179,26 @@ public sealed class AnnotatorTests
         var configuration = properties.GetDictionary(PdfName.Get("D"))!;
         configuration.GetArray(PdfName.Get("ON"))!.Count.Should().Be(2);
         configuration.GetArray(PdfName.Get("Order"))!.Count.Should().Be(2);
+        configuration.GetText(PdfName.Get("Name")).Should().Be("Layers");
 
         PdfObjectId LayerOf(PdfAnnotation annotation) => ((PdfReference)Dictionary(document, annotation).GetRaw(PdfName.Get("OC"))!).Id;
+    }
+
+    [Fact]
+    public void A_layer_made_leaves_each_configuration_named_and_ordering_every_layer()
+    {
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(
+            [""],
+            "/OCProperties << /OCGs [30 0 R] /D << /Name () /Order [30 0 R] >> /Configs [<< /Name (Layers) /Order [30 0 R] >> << /Name (Layers 2) >> 31 0 R] >>",
+            more: file => file.WithObject(30, "<< /Type /OCG /Name (Old) >>").WithObject(31, "<< /Order [30 0 R] >>")));
+
+        _ = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line, highlight => highlight.InLayer("Review")));
+
+        var properties = document.Catalog!.GetDictionary(PdfName.Get("OCProperties"))!;
+        var configuration = properties.GetDictionary(PdfName.Get("D"))!;
+        configuration.GetText(PdfName.Get("Name")).Should().Be("Layers 3");
+        configuration.GetArray(PdfName.Get("Order"))!.Count.Should().Be(2);
+        properties.GetArray(PdfName.Get("Configs"))!.Select(other => other.AsDictionary()!.GetArray(PdfName.Get("Order"))?.Count ?? 0).Should().Equal(2, 0, 2);
     }
 
     [Fact]

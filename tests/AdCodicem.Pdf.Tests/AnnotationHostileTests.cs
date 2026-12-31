@@ -1,0 +1,583 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using AdCodicem.Pdf.Annotations;
+using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.TestSupport;
+using AdCodicem.Pdf.Validation;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>Annotations written to cost more than they weigh: each ends, in time and memory that follow the file's length.</summary>
+public sealed class AnnotationHostileTests
+{
+    /// <summary>What no test here comes near, on the slowest machine: what each would take without its defense is hours.</summary>
+    private static readonly TimeSpan Ample = TimeSpan.FromMinutes(1);
+
+    [Fact]
+    public void A_page_of_a_million_annotations_is_listed_without_keeping_them()
+    {
+        const int Count = 1_000_000;
+        var annotations = new StringBuilder("[", Count * 9);
+
+        for (var i = 0; i < Count; i++)
+        {
+            _ = annotations.Append("<</F 4>>");
+        }
+
+        using var document = Open("/Annots 40 0 R", file => file.WithObject(40, annotations.Append(']').ToString()));
+        _ = document.Annotations.OnPage((PdfPageIndex)0).First();
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        var count = 0;
+
+        foreach (var annotation in document.Annotations)
+        {
+            count++;
+
+            if (count == Count / 2)
+            {
+                (GC.GetTotalMemory(forceFullCollection: true) - before).Should().BeLessThan(16L << 20, "the annotations given are not kept");
+            }
+        }
+
+        count.Should().Be(Count);
+    }
+
+    [Theory]
+    [InlineData("/Subtype /Text /Contents 41 0 R /T 41 0 R /NM 41 0 R")]
+    [InlineData("/Subtype /Highlight /QuadPoints 42 0 R")]
+    [InlineData("/Subtype /Ink /InkList [42 0 R 42 0 R]")]
+    [InlineData("/Subtype /Polygon /Vertices 42 0 R")]
+    [InlineData("/Subtype /Text /RC 43 0 R")]
+    [InlineData("/Subtype /Text /OC 44 0 R")]
+    [InlineData("/Subtype /Text /OC << /OCGs [44 0 R] >>")]
+    [InlineData("/Subtype /FileAttachment /FS 45 0 R")]
+    [InlineData("/Subtype /Text /M 41 0 R")]
+    [InlineData("/Subtype /Text /Rect 42 0 R")]
+    [InlineData("/Subtype /Ink /InkList 46 0 R")]
+    public void A_long_value_many_annotations_share_is_read_once(string entries)
+    {
+        const int Count = 20_000;
+        var text = new string('a', 2_000_000);
+        using var document = Open($"/Annots [{string.Concat(Enumerable.Repeat($"<< {entries} >>", Count))}]", file => file
+            .WithObject(41, $"({text})")
+            .WithObject(42, $"[{string.Concat(Enumerable.Repeat("1 ", 800_000))}]")
+            .Stream(43, "", $"<p>{text}</p>")
+            .WithObject(44, $"<< /Type /OCG /Name ({text}) >>")
+            .WithObject(45, $"<< /F ({text}) >>")
+            .WithObject(46, $"[{string.Concat(Enumerable.Repeat("47 0 R ", 1000))}]")
+            .WithObject(47, $"[{string.Concat(Enumerable.Repeat("1 ", 1022))}]"));
+        var clock = Stopwatch.StartNew();
+
+        document.Annotations.Count().Should().Be(Count);
+
+        clock.Elapsed.Should().BeLessThan(Ample);
+    }
+
+    [Fact]
+    public void A_drawing_whose_million_strokes_are_one_holds_it_once()
+    {
+        const int Count = 1_000_000;
+        using var document = Open("/Annots [<< /Subtype /Ink /InkList 40 0 R >>]", file => file
+            .WithObject(40, $"[{string.Concat(Enumerable.Repeat("41 0 R ", Count))}]")
+            .WithObject(41, $"[{string.Concat(Enumerable.Repeat("1 ", 1022))}]"));
+        var before = GC.GetTotalAllocatedBytes();
+
+        document.Annotations.Single().Should().BeOfType<PdfInkAnnotation>().Which.Strokes.Should().HaveCount(Count);
+
+        (GC.GetTotalAllocatedBytes() - before).Should().BeLessThan(1L << 30, "a copy of the stroke for each is eight gigabytes");
+    }
+
+    [Theory]
+    [InlineData("<< /Type /OCMD /OCGs 41 0 R >>")]
+    [InlineData("<< /Type /OCMD /OCGs [41 0 R] >>")]
+    public void A_layer_that_names_itself_has_no_name(string layer)
+    {
+        using var document = Open("/Annots [<< /Subtype /Text /OC 41 0 R >>]", file => file.WithObject(41, layer));
+
+        document.Annotations.Single().Layer.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("[1041 0 R]", "/Subtype /Text /RC 1043 0 R")]
+    [InlineData("[1041 0 R]", "/Subtype /Text /Contents 1042 0 R")]
+    [InlineData("[<< /Subtype /Text /Contents 1042 0 R >>]", "")]
+    public void What_many_pages_name_is_read_up_to_the_guard(string annotations, string entries)
+    {
+        const int Count = 200;
+        var text = new string('a', 100_000);
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1_000_000 } };
+        using var document = OpenPages(Count, _ => $"/Annots {annotations}", options, file => file
+            .WithObject(1041, $"<< {entries} >>").WithObject(1042, $"({text})").Stream(1043, "", $"<p>{text}</p>"));
+
+        var read = document.Annotations.Cast<PdfMarkupAnnotation>().Count(annotation => (annotation.Contents ?? annotation.RichText)?.Length == text.Length);
+
+        read.Should().BeInRange(5, 11, "a text of 100,000 is read nine times or so");
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck);
+        document.Annotations.OnPage((PdfPageIndex)(Count - 1)).Should().ContainSingle("a page read on its own reads nothing again");
+    }
+
+    [Fact]
+    public void Annotations_every_page_lists_are_listed_up_to_the_guard()
+    {
+        const int Count = 100;
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 100_000 } };
+        var direct = $"[{string.Concat(Enumerable.Repeat("<<>>", Count))}]";
+        var named = $"[{string.Concat(Enumerable.Range(1100, Count).Select(number => $"{number} 0 R "))}]";
+
+        foreach (var (held, page) in new[] { (direct, "/Annots 1040 0 R"), (named, "/Annots 1040 0 R"), (named, $"/Annots {named}") })
+        {
+            using var document = OpenPages(Count, _ => page, options, file =>
+            {
+                _ = file.WithObject(1040, held);
+
+                for (var i = 0; i < Count; i++)
+                {
+                    _ = file.WithObject(1100 + i, "<< /Subtype /Text >>");
+                }
+            });
+
+            document.Annotations.Count().Should().BeInRange(500, 1000);
+            document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck);
+        }
+    }
+
+    [Theory]
+    [InlineData("/Subtype /FileAttachment /FS << /UF ({0}) >>")]
+    [InlineData("/Subtype /Text /OC << /Name ({0}) >>")]
+    [InlineData("/Subtype /Ink /InkList [[{1}] [{1}]]")]
+    [InlineData("/Subtype /Text /RC 1042 0 R")]
+    [InlineData("/Subtype /Text /Unread ({0})")]
+    public void What_an_annotation_many_pages_list_holds_is_weighed_wherever_it_is(string entries)
+    {
+        const int Count = 200;
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1_000_000 } };
+        using var document = OpenPages(Count, _ => "/Annots [1041 0 R]", options, file => file
+            .WithObject(1041, $"<< {string.Format(CultureInfo.InvariantCulture, entries, new string('a', 100_000), string.Concat(Enumerable.Repeat("1 ", 10_000)))} >>")
+
+            // Decodes to spaces, then to nothing.
+            .Stream(1042, "/Filter [/ASCIIHexDecode /ASCIIHexDecode]", string.Concat(Enumerable.Repeat("20", 100_000)) + ">"));
+
+        // What is not read weighs as it is loaded, which one the reader keeps is once.
+        document.Annotations.Count().Should().BeInRange(2, entries.Contains("Unread", StringComparison.Ordinal) ? Count : 11);
+    }
+
+    [Fact]
+    public void A_drawing_whose_strokes_are_one_is_written_up_to_the_guard()
+    {
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1_000_000 } };
+        using var document = OpenPages(1, _ => "/Annots [<< /Subtype /Text >> 40 0 R << /Subtype /Text >>]", options, file => file
+            .WithObject(40, "<< /Subtype /Ink /InkList 41 0 R >>")
+            .WithObject(41, $"[{string.Concat(Enumerable.Repeat("42 0 R ", 1_000_000))}]")
+            .WithObject(42, $"[{string.Concat(Enumerable.Repeat("0.123456789012345678 ", 62))}]"));
+
+        using var parsed = JsonDocument.Parse(document.Annotations.ToJson());
+
+        parsed.RootElement.GetProperty("annotations").GetArrayLength().Should().Be(1);
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck);
+    }
+
+    [Fact]
+    public void A_text_many_names_lead_to_is_read_once()
+    {
+        const int Count = 100;
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1_000_000 } };
+        using var document = OpenPages(1, _ => $"/Annots [{string.Concat(Enumerable.Range(0, Count).Select(i => $"<< /Subtype /Text /Contents {100 + i} 0 R >>"))}]", options, file =>
+        {
+            _ = file.WithObject(40, $"({new string('a', 100_000)})");
+
+            for (var i = 0; i < Count; i++)
+            {
+                _ = file.WithObject(100 + i, "40 0 R");
+            }
+        });
+
+        document.Annotations.Should().HaveCount(Count);
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    /// <summary>What the annotation below weighs: 64 twice, for the entry and for itself, and one for each of the entries read that it does not have.</summary>
+    [Theory]
+    [InlineData(135, 1)]
+    [InlineData(134, 0)]
+    public void The_guard_lets_through_as_much_as_it_says(int length, int count)
+    {
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = length } };
+        using var document = OpenPages(1, _ => "/Annots [<< /Subtype /Text >>]", options, static _ => { });
+
+        document.Annotations.Should().HaveCount(count);
+    }
+
+    [Theory]
+    [InlineData("[42 0 R {0}]")]
+    [InlineData("41 0 R")]
+    public void A_value_there_is_no_room_for_is_not_read(string points)
+    {
+        var numbers = string.Concat(Enumerable.Repeat("1 ", 1000));
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 4000 } };
+        using var document = OpenPages(1, _ => $"/Annots [<< /Subtype /Highlight /QuadPoints {string.Format(CultureInfo.InvariantCulture, points, numbers)} >>]", options, file => file
+            .WithObject(41, $"[42 0 R {numbers}]").WithObject(42, "<< /A ) >>"));
+
+        document.Annotations.Should().BeEmpty();
+        document.Diagnostics.Should().ContainSingle("the malformed object the value names is never loaded").Which.Code.Should().Be(PdfDiagnosticCode.LimitContentCheck);
+    }
+
+    [Fact]
+    public void What_the_annotations_of_a_page_share_is_read_once_though_it_changes_meanwhile()
+    {
+        using var document = Open("/Annots [<< /Subtype /Text /Contents 41 0 R >> << /Subtype /Text /Contents 41 0 R >>]", file => file.WithObject(41, $"({new string('a', 100)})"));
+        var read = new List<string?>();
+
+        foreach (var annotation in document.Annotations)
+        {
+            read.Add(annotation.Contents);
+            document.SetObject(new PdfObjectId(41), PdfString.FromText("short"));
+        }
+
+        read.Should().HaveCount(2).And.AllBe(new string('a', 100));
+        document.Annotations.Select(annotation => annotation.Contents).Should().AllBe("short");
+    }
+
+    [Fact]
+    public void A_stroke_weighs_though_it_has_no_point()
+    {
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 40_000 } };
+        using var document = OpenPages(1, _ => $"/Annots [<< /Subtype /Ink /InkList [{string.Concat(Enumerable.Repeat("[]", 1000))}] >>]", options, static _ => { });
+
+        document.Annotations.Should().BeEmpty();
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck);
+    }
+
+    [Fact]
+    public void An_annotation_is_added_among_more_than_would_be_listed()
+    {
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 10 } };
+        using var document = OpenPages(1, _ => "/Annots [<< /Subtype /Text /NM (mine) >>]", options, static _ => { });
+        var annotator = new PdfAnnotator();
+
+        _ = annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(1, 1, 5, 5))).Should().BeOfType<PdfHighlightAnnotation>();
+        var again = () => annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(1, 1, 5, 5), highlight => highlight.KnownAs("mine")));
+
+        again.Should().Throw<InvalidOperationException>("its name is read whatever the rest weighs");
+    }
+
+    [Fact]
+    public void A_membership_named_as_a_layer_is_read_as_each()
+    {
+        using var document = Open("/Annots [<< /Subtype /Text /OC 41 0 R >> << /Subtype /Text /OC 42 0 R >>]", file => file
+            .WithObject(41, "<< /Type /OCMD /Name (Odd) /OCGs [40 0 R] /VE [/Not 40 0 R] >>")
+            .WithObject(42, "<< /Type /OCMD /OCGs 41 0 R >>"));
+
+        document.Annotations.Select(annotation => annotation.Layer).Should().Equal(null, "Odd");
+    }
+
+    [Fact]
+    public void A_thread_the_guard_ends_is_closed()
+    {
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 10_000 } };
+        using var document = OpenPages(2, _ => $"/Annots [{string.Concat(Enumerable.Range(1040, 10).Select(number => $"{number} 0 R "))}]", options, file =>
+        {
+            for (var i = 0; i < 10; i++)
+            {
+                _ = file.WithObject(1040 + i, i == 0 ? "<< /Subtype /Text >>" : $"<< /Subtype /Text /IRT {1039 + i} 0 R /Contents ({new string('a', 200)}) >>");
+            }
+        });
+
+        using var parsed = JsonDocument.Parse(document.Annotations.ToJson());
+
+        var level = 0;
+
+        for (var at = parsed.RootElement.GetProperty("annotations")[0]; at.TryGetProperty("replies", out var replies) && replies.GetArrayLength() > 0; at = replies[0])
+        {
+            level++;
+        }
+
+        level.Should().BeInRange(1, 8);
+    }
+
+    [Fact]
+    public void What_an_annotation_a_layer_or_a_configuration_listed_many_times_holds_is_read_once_when_one_is_added()
+    {
+        const int Count = 100_000;
+        var name = new string('a', 1_000_000);
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(
+            [$"/Annots [{string.Concat(Enumerable.Repeat("30 0 R ", Count))}]"],
+            $"/OCProperties << /OCGs [{string.Concat(Enumerable.Repeat("32 0 R ", Count))}] /D << >> /Configs [{string.Concat(Enumerable.Repeat("31 0 R ", Count))}] >>",
+            more: file => file.WithObject(30, $"<< /NM ({name}) >>").WithObject(32, $"<< /Name ({name}) >>")
+                .WithObject(31, $"<< /Name ({name}) /Order [{string.Concat(Enumerable.Repeat("32 0 R ", 10_000))}] >>")));
+        var before = GC.GetTotalAllocatedBytes();
+
+        _ = new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(1, 1, 5, 5), highlight => highlight.InLayer("Review")));
+
+        (GC.GetTotalAllocatedBytes() - before).Should().BeLessThan(1L << 30, "a copy of the name for each is two hundred gigabytes");
+    }
+
+    [Fact]
+    public void Pages_that_share_annotations_each_list_them()
+    {
+        using var document = OpenPages(3, _ => "/Annots 40 0 R", PdfReaderOptions.Default, file => file
+            .WithObject(40, "[41 0 R << /Subtype /Text >>]").WithObject(41, "<< /Subtype /Text /Contents 42 0 R >>").WithObject(42, $"({new string('a', 100)})"));
+
+        document.Annotations.Select(annotation => ((int)annotation.Page, annotation.Contents?.Length)).Should().Equal((0, 100), (0, null), (1, 100), (1, null), (2, 100), (2, null));
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("/Subtype /Text /T 41 0 R", "by")]
+    [InlineData("/Subtype /Polygon /Vertices 42 0 R", "points")]
+    [InlineData("/Subtype /Highlight /QuadPoints 42 0 R", "quads")]
+    [InlineData("/Subtype /Ink /InkList 43 0 R", "strokes")]
+    public void What_many_annotations_name_is_written_up_to_the_guard(string entries, string member)
+    {
+        const int Count = 500;
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1_000_000 } };
+        using var document = OpenPages(1, _ => $"/Annots [{string.Concat(Enumerable.Repeat($"<< {entries} >>", Count))}]", options, file => file
+            .WithObject(41, $"({new string('a', 10_000)})")
+            .WithObject(42, $"[{string.Concat(Enumerable.Repeat("1 ", 2000))}]")
+            .WithObject(43, $"[{string.Concat(Enumerable.Repeat("44 0 R ", 100))}]")
+            .WithObject(44, $"[{string.Concat(Enumerable.Repeat("1 ", 64))}]"));
+
+        using var parsed = JsonDocument.Parse(document.Annotations.ToJson());
+
+        var written = parsed.RootElement.GetProperty("annotations").EnumerateArray().ToList();
+        written.Should().HaveCountGreaterThan(0).And.HaveCountLessThan(50);
+        written.Should().OnlyContain(annotation => annotation.GetProperty(member).ValueKind == JsonValueKind.String || annotation.GetProperty(member).GetArrayLength() > 0, "each is whole");
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck);
+    }
+
+    [Fact]
+    public void A_text_longer_than_the_writer_takes_at_once_is_written_whole()
+    {
+        const int Length = 170_000_000;
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = int.MaxValue } };
+        using var document = OpenPages(1, _ => "/Annots [<< /Subtype /Text /RC 41 0 R >>]", options, file => file.Stream(41, "", new string('a', Length)));
+        using var written = new CountingStream();
+
+        using (var writer = new Utf8JsonWriter(written))
+        {
+            document.Annotations.WriteJson(writer);
+        }
+
+        written.Length.Should().BeGreaterThan(Length);
+    }
+
+    [Fact]
+    public void A_guard_rich_text_reaches_is_reported()
+    {
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 1000 } };
+        using var document = OpenPages(1, _ => "/Annots [<< /Subtype /Text /RC 41 0 R >>]", options, file => file
+            .Stream(41, "/Filter /ASCIIHexDecode", Convert.ToHexString(Encoding.ASCII.GetBytes($"<p>{new string('a', 2000)}</p>"))));
+
+        document.Annotations.Single().Should().BeOfType<PdfNoteAnnotation>().Which.RichText.Should().BeNull();
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitDecodedStream);
+    }
+
+    [Fact]
+    public void A_page_whose_annotations_a_guard_cut_is_given_none()
+    {
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxObjectLength = 4096 } };
+        using var document = OpenPages(1, _ => "/Annots 40 0 R", options, file => file
+            .WithObject(40, $"[{string.Concat(Enumerable.Repeat("41 0 R ", 2000))}]").WithObject(41, "<< /Subtype /Text >>"));
+
+        FluentActions.Invoking(() => new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(1, 1, 5, 5))))
+            .Should().Throw<PdfLimitExceededException>().WithMessage("*MaxObjectLength*");
+        document.Changes.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_page_a_guard_cut_is_given_none()
+    {
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxObjectLength = 4096 } };
+        using var document = OpenPages(1, _ => $"/Annots [40 0 R] /ZZ ({new string('a', 8000)})", options, file => file.WithObject(40, "<< /Subtype /Text >>"));
+
+        FluentActions.Invoking(() => new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(1, 1, 5, 5))))
+            .Should().Throw<PdfLimitExceededException>().WithMessage("*MaxObjectLength*");
+    }
+
+    [Fact]
+    public void Nothing_is_looked_at_once_the_guard_is_reached()
+    {
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 2000 } };
+
+        foreach (var second in (string[])["7", ""])
+        {
+            // An entry, and a page, that would be reported.
+            using var document = OpenPages(2, page => page == 1 ? "/Annots 7" : $"/Annots [<< /Subtype /Text /Contents ({new string('a', 3000)}) >> {second}]", options, static _ => { });
+
+            document.Annotations.Should().BeEmpty();
+            document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitContentCheck);
+        }
+
+        using var written = OpenPages(2, page => page == 1 ? "/Annots 7" : $"/Annots [<< /Subtype /Text /Contents ({new string('a', 3000)}) >>]", options, static _ => { });
+
+        _ = written.Annotations.ToJson();
+
+        written.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitContentCheck);
+    }
+
+    [Theory]
+    [InlineData("/Subtype /Ink /InkList [{0}]", "[1 1 2 2]")]
+    [InlineData("/Subtype /Ink /InkList [{0}]", "[] [] [] []")]
+    [InlineData("/Subtype /Line /L [1 1 2 2] /QuadPoints [{0}]", "1 2 3 4 5 6 7 8")]
+    [InlineData("/Subtype /Highlight /QuadPoints [{0}]", "1 2 3 4 5 6 7 8")]
+    [InlineData("/Subtype /Polygon /Vertices [{0}]", "1 2")]
+    public void A_drawing_of_many_points_is_not_held_as_it_is_written(string entries, string point)
+    {
+        using var document = Open($"/Annots [<< {string.Format(CultureInfo.InvariantCulture, entries, string.Join(' ', Enumerable.Repeat(point, 50_000)))} >>]", static _ => { });
+        using var written = new CountingStream();
+
+        using (var writer = new Utf8JsonWriter(written))
+        {
+            document.Annotations.WriteJson(writer);
+        }
+
+        written.Largest.Should().BeLessThan(200_000);
+    }
+
+    [Fact]
+    public void A_layer_is_looked_for_once_in_each_group_and_each_name()
+    {
+        const int Count = 100_000;
+        var long1 = new string('a', 2_000_000);
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(
+            [""],
+            $"/OCProperties << /OCGs [{string.Concat(Enumerable.Repeat("30 0 R 31 0 R ", Count))}] /D << >> /Configs [{string.Concat(Enumerable.Repeat("33 0 R 34 0 R ", Count))}] >>",
+            more: file => file
+                .WithObject(30, "<< /Type /OCG /Name 32 0 R >>").WithObject(31, "<< /Type /OCG /Name 32 0 R >>").WithObject(32, $"({long1})")
+                .WithObject(33, "<< /Name 32 0 R /Order 35 0 R >>").WithObject(34, "<< /Name (Two) /Order 35 0 R >>").WithObject(35, $"[{string.Concat(Enumerable.Repeat("30 0 R ", Count))}]")));
+        var clock = Stopwatch.StartNew();
+
+        _ = new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(1, 1, 5, 5), highlight => highlight.InLayer("Review")));
+
+        clock.Elapsed.Should().BeLessThan(Ample);
+        ((PdfArray)document.GetObject(35)).Count.Should().Be(Count + 1);
+    }
+
+    [Fact]
+    public void A_long_name_many_annotations_share_is_looked_at_once_when_one_is_added()
+    {
+        using var document = Open($"/Annots [{string.Concat(Enumerable.Repeat("<< /NM 41 0 R >>", 100_000))}]", file => file.WithObject(41, $"({new string('a', 2_000_000)})"));
+        var clock = Stopwatch.StartNew();
+
+        _ = new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(1, 1, 5, 5)));
+
+        clock.Elapsed.Should().BeLessThan(Ample);
+    }
+
+    [Theory]
+    [InlineData("<!DOCTYPE p [<!ENTITY a \"aaaaaaaaaa\"><!ENTITY b \"&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;\"><!ENTITY c \"&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;\">]><p>&c;</p>")]
+    [InlineData("<!DOCTYPE p SYSTEM \"file:///etc/hostname\"><p>a</p>")]
+    [InlineData("<!DOCTYPE p [<!ENTITY a SYSTEM \"file:///etc/hostname\">]><p>&a;</p>")]
+    [InlineData("<p>&a;</p>")]
+    [InlineData("<p>")]
+    [InlineData("")]
+    public void Rich_text_that_declares_an_entity_or_is_no_xml_is_absent(string markup)
+    {
+        using var document = Open("/Annots [<< /Subtype /Text /RC 41 0 R >>]", file => file.Stream(41, "", markup));
+
+        document.Annotations.Single().Should().BeOfType<PdfNoteAnnotation>().Which.RichText.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("<p>A <b>b</b> <i>c</i></p>\n<p>D<br/>e</p>", "A b c\nD\ne")]
+    [InlineData("<?xml version=\"1.0\"?><body><!-- no --><p>A &amp; b<![CDATA[ <c>]]></p></body>", "A & b <c>")]
+    [InlineData("<p></p>", "")]
+    [InlineData("<p>\n  <span>Bonjour</span>\n  <span>monde</span>\n</p>\n<p>!</p>", "Bonjour monde\n!")]
+    [InlineData("<p>a</p><p/><p>b</p>", "a\n\nb")]
+    [InlineData("a", "a")]
+    public void Rich_text_reads_as_its_text(string markup, string text)
+    {
+        using var document = Open("/Annots [<< /Subtype /Text /RC 41 0 R >>]", file => file.Stream(41, "", markup));
+
+        document.Annotations.Single().Should().BeOfType<PdfNoteAnnotation>().Which.RichText.Should().Be(text);
+    }
+
+    [Fact]
+    public void Rich_text_of_elements_a_million_deep_ends()
+    {
+        const int Depth = 1_000_000;
+        using var document = Open("/Annots [<< /Subtype /Text /RC 41 0 R >>]", file => file
+            .Stream(41, "", string.Concat(string.Concat(Enumerable.Repeat("<b>", Depth)), "a", string.Concat(Enumerable.Repeat("</b>", Depth)))));
+
+        document.Annotations.Single().Should().BeOfType<PdfNoteAnnotation>().Which.RichText.Should().Be("a");
+    }
+
+    [Theory]
+    [InlineData("/Subtype /Popup /Parent {0} 0 R /Popup {0} 0 R")]
+    [InlineData("/Subtype /Text /IRT {0} 0 R")]
+    public void A_chain_of_annotations_that_name_one_another_is_followed_once(string entries)
+    {
+        const int Count = 100_000;
+        using var document = Open("/Annots 40 0 R", file =>
+        {
+            var annotations = new StringBuilder("[");
+
+            for (var i = 0; i < Count; i++)
+            {
+                _ = annotations.Append(CultureInfo.InvariantCulture, $"{100 + i} 0 R ");
+                _ = file.WithObject(100 + i, string.Format(CultureInfo.InvariantCulture, $"<< {entries} >>", 100 + ((i + 1) % Count)));
+            }
+
+            _ = file.WithObject(40, annotations.Append(']').ToString());
+        });
+        var clock = Stopwatch.StartNew();
+        using var output = new MemoryStream();
+
+        document.Annotations.Count().Should().Be(Count);
+        using (var writer = new Utf8JsonWriter(output))
+        {
+            document.Annotations.WriteJson(writer);
+        }
+
+        output.Position = 0;
+        using var parsed = JsonDocument.Parse(output);
+        parsed.RootElement.GetProperty("annotations").GetArrayLength().Should().BePositive();
+        new PdfValidator(new PdfValidatorOptions { IncludeContentRules = false }).Validate(document).Findings
+            .Should().Contain(finding => finding.RuleId == PdfValidationRuleId.AnnotationReplyCycle || finding.RuleId == PdfValidationRuleId.AnnotationPopupParentMismatch);
+        clock.Elapsed.Should().BeLessThan(Ample);
+    }
+
+    private static PdfDocument OpenPages(int count, Func<int, string> page, PdfReaderOptions options, Action<TestPdfBuilder> more) =>
+        (PdfDocument)new PdfReader(options).Open(ImposedDocument.Of([.. Enumerable.Range(0, count).Select(page)], more: more));
+
+    /// <summary>Counts what is written, and keeps none of it.</summary>
+    private sealed class CountingStream : Stream
+    {
+        private long _length;
+
+        /// <summary>Gets how long the longest write was.</summary>
+        public int Largest { get; private set; }
+
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => _length;
+
+        public override long Position { get => _length; set => throw new NotSupportedException(); }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            _length += count;
+            Largest = Math.Max(Largest, count);
+        }
+    }
+
+    private static PdfDocument Open(string page, Action<TestPdfBuilder> more) => (PdfDocument)new PdfReader().Open(ImposedDocument.Of([page], more: more));
+}

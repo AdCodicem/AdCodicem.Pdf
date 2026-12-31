@@ -71,6 +71,8 @@ internal static class ValidationProfileRules
         new StreamDataMalformedRule(),
         new StreamCheckedInPartRule(),
         new WidgetFieldMissingRule(),
+        new AnnotationReplyCycleRule(),
+        new AnnotationPopupParentMismatchRule(),
         new DestinationTargetInvalidRule(),
         new DestinationNameUnresolvedRule(),
         new IdMissingRule(),

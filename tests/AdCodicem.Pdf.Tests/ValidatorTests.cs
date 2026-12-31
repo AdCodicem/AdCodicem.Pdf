@@ -125,6 +125,8 @@ public class ValidatorTests
             PdfValidationRuleId.StreamDataMalformed,
             PdfValidationRuleId.StreamCheckedInPart,
             PdfValidationRuleId.AnnotationWidgetFieldMissing,
+            PdfValidationRuleId.AnnotationReplyCycle,
+            PdfValidationRuleId.AnnotationPopupParentMismatch,
             PdfValidationRuleId.DestinationTargetInvalid,
             PdfValidationRuleId.DestinationNameUnresolved,
             PdfValidationRuleId.MetadataIdMissing,

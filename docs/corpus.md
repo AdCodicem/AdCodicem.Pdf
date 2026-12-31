@@ -308,6 +308,11 @@ the unit suite's `CorpusAttachmentTests` holds every committed document to it, a
 level, key, name, MIME type, relationship and bytes to pikepdf's `attachments` command and to `pdfdetach`
 (`AttachmentRefereeTests`, `AttachmentDetachRefereeTests`).
 
+**Annotations (M11).** `annotations` counts the annotations the pages list, by subtype, as pikepdf finds them. Left out, the
+pages list none, or pikepdf cannot open the file. The unit suite's `CorpusAnnotationTests` holds every document to it, and the
+integration suite's holds each annotation's subtype, rectangle, flags, author, text, window, reply and layer to pikepdf's
+`annotations` command and to pdf.js's `getAnnotations()`.
+
 **The signed variants (M04)** live under `documents/signed/`, each a recorded transformation of `build_corpus.py` that its
 `derivedFrom` names: the signed twin of our contract, approved; certifications followed by changes — at P=2 a field
 filled and a countersignature, at P=1 a security store and a document time stamp, a comment under P=2 and under P=3, a
