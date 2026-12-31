@@ -15,8 +15,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     annotated and layered documents ([#1445]), 263 remote documents with those of it that may not be redistributed; every annotation read, listed as JSON and validated ([#1433]);
     `IPdfAnnotator`, which puts on a page a text marked four ways ([#1434]), notes with their replies and review states, carets and drawn pins ([#1435]), free texts and stamps a
     reviewer can move ([#1436]), shapes, lines and ink ([#1437]), and links ([#1438]), each drawn in the file, tagged where the document is, and refused where it would break a claim;
-    layers removed, or fixed as they show ([#1443]).
-  - **Under way**: removing and flattening annotations ([#1439], [#1440]), creating layers and marks printed only ([#1442]).
+    layers removed, or fixed as they show ([#1443]); annotations removed, by a filter or one at a time, given the appearance they lack, or flattened into their pages ([#1439],
+    [#1440]); layers added, and every mark put in a layer, on paper alone or on the screen alone ([#1442]); `adpdf annotations`, `adpdf flatten` and
+    `adpdf layers`, and what `adpdf stamp` gained: an annotation, a layer, one medium alone ([#1444]).
+  - **Left**: the adversarial review ([#1446]), and the debts [#1455], [#1456], [#1479], [#1481], [#1484] and [#1488].
 - **Last milestone closed**: **M10 — Barcodes** (`docs/milestones/M10.md`), on 2026-12-31: its exit criteria ticked, the remote
   rows on `Remote corpus` run 291, green on the closing group's branch at `2bde4265`, with all 251 remote documents, and every issue filed under the
   [M10 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/11) closed. It opened on 2026-12-30. The maintainer settled its public API
@@ -1639,8 +1641,8 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M11 — annotations and optional content (`docs/milestones/M11.md`): removing and flattening annotations ([#1439], [#1440]) and creating layers ([#1442], with the debts [#1448] and
-[#1473]) land next, on the annotations and the marked-content filter that are there; the tool ([#1444]) and the review ([#1446]) close it.
+M11 — annotations and optional content (`docs/milestones/M11.md`): its slices are written, up to the tool ([#1444]). The adversarial review ([#1446]) comes next; its findings,
+the debts [#1455], [#1456], [#1479], [#1481], [#1484] and [#1488], and the remote corpus close it.
 
 M10 — barcodes (`docs/milestones/M10.md`), closed on 2026-12-31: its slices, the adversarial review [#1409] (`docs/reviews/M10.md`) and the seven issues that
 followed it.
@@ -3014,4 +3016,10 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1445]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1445
 [#1446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1446
 [#1448]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1448
+[#1455]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1455
+[#1456]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1456
 [#1473]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1473
+[#1479]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1479
+[#1481]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1481
+[#1484]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1484
+[#1488]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1488
