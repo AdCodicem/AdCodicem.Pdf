@@ -649,11 +649,16 @@ internal sealed class PageEditWriter : IDisposable
     {
         if (!_layers.TryGetValue(forms, out var layers))
         {
-            layers = new PdfArray(new HashSet<PdfObjectId>(forms.Carried.SelectMany(static carried => carried.Layers)).Select(PdfObject (layer) => _document.ReferenceTo(layer)));
+            // One removed since the mark was put is not listed any more.
+            layers = new PdfArray(new HashSet<PdfObjectId>(forms.Carried.SelectMany(static carried => carried.Layers)).Where(LayersListed.Contains).Select(PdfObject (layer) => _document.ReferenceTo(layer)));
         }
 
         return _layers[forms] = Listed(layers);
     }
+
+    /// <summary>Gets the layers the document lists.</summary>
+    private HashSet<PdfObjectId> LayersListed => field ??=
+        [.. (_document.Catalog.GetDictionary(OptionalContentMerge.OCProperties).GetArray(OptionalContentMerge.OCGs) ?? []).OfType<PdfReference>().Select(static layer => layer.Id)];
 
     private PdfObject Listed(PdfObject layers) => layers is PdfArray { Count: 0 } ? layers : _resources.Placed(layers);
 
