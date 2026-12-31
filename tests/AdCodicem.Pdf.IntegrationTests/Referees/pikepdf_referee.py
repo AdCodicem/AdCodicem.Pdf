@@ -50,6 +50,9 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
     annotations LIST   for each document LIST names, one path a line, every annotation of every page's /Annots: its page,
                        object, subtype, rectangle put in order, flags, author, contents, popup, what it answers and how, and
                        the name of its layer
+    annotation-counts LIST
+                       for each document LIST names, how many annotations of each subtype its pages list, or why pikepdf
+                       does not read it
     tagged-annotations PATH...
                        for each document, every annotation the pages list: its page, its subtype, its /Contents, the type of
                        the structure element that the parent tree gives for its /StructParent, reached from the root and
@@ -695,6 +698,31 @@ def annotations(list_path):
         return {"documents": [_annotations_of(line.strip()) for line in listed if line.strip()]}
 
 
+def _annotation_counts_of(path):
+    counts = {}
+    try:
+        pdf, _ = open_saying(path)
+        with pdf:
+            for page in pdf.pages:
+                annotations = page.obj.get("/Annots")
+                if not isinstance(annotations, pikepdf.Array):
+                    continue
+                for annotation in annotations:
+                    if isinstance(annotation, pikepdf.Dictionary):
+                        subtype = str(annotation.get("/Subtype", "/"))[1:]
+                        counts[subtype] = counts.get(subtype, 0) + 1
+    except Exception as error:  # pylint: disable=broad-except
+        # One file qpdf cannot read, whatever it raises, leaves the others counted: the caller judges which may be one.
+        return {"unread": f"{type(error).__name__}: {error}"}
+    return {"counts": counts}
+
+
+def annotation_counts(list_path):
+    """How many annotations of each subtype each document a list file names has, as build_corpus.py records them, or why it is not read."""
+    with open(list_path, encoding="utf-8") as listed:
+        return {"documents": [_annotation_counts_of(line.strip()) for line in listed if line.strip()]}
+
+
 def _named_destinations(pdf):
     """The named destinations a document holds: name objects in the catalog's /Dests, strings in its name tree."""
     names, strings = {}, {}
@@ -1106,6 +1134,8 @@ def main(arguments):
         answer = remote_links(arguments[1:])
     elif command == "annotations":
         answer = annotations(arguments[1])
+    elif command == "annotation-counts":
+        answer = annotation_counts(arguments[1])
     elif command == "tagged-annotations":
         answer = tagged_annotations(arguments[1:])
     elif command == "content":
