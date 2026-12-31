@@ -33,8 +33,9 @@ internal static class AnnotationRemover
 
         return Reading(document, () =>
         {
+            using var weighed = new MarksInFile(document);
             var place = document.Annotations.Locate(annotation);
-            return Remove(document, [PageAnnotations.Of(document, place.Page.Index.Value, read => read.Source!.Position == place.Position, takesPopups: true, static _ => true)!]);
+            return Remove(document, [PageAnnotations.Of(document, new AnnotationPass(document, weighed), place.Page.Index.Value, read => read.Source!.Position == place.Position, takesPopups: true, static _ => true)!]);
         });
     }
 
@@ -95,7 +96,8 @@ internal static class AnnotationRemover
         var pages = new List<PageAnnotations>();
         var walked = new HashSet<PdfObjectId>();
         var arrays = new HashSet<PdfObjectId>();
-        using var marks = new MarksInFile(document);
+        using var weighed = new MarksInFile(document);
+        var pass = new AnnotationPass(document, weighed);
         var takesPopups = filter.Subtypes.Contains(PdfAnnotationSubtype.Popup);
         var state = document.ChangeState;
 
@@ -110,12 +112,12 @@ internal static class AnnotationRemover
             // Each page is given an array of its own, however many share one.
             if (document.Pages[(PdfPageIndex)index].Dictionary.GetRaw(AnnotationKeys.Annots) is PdfReference shared && !arrays.Add(shared.Target()))
             {
-                marks.Weigh(
-                    shared.AsArray() is { } array ? array.Count * (long)EntryCost : 0,
+                weighed.Weigh(
+                    shared.AsArray() is { } array ? (array.Count * (long)EntryCost) + PageResources.WeightOf(array) : 0,
                     "The arrays of annotations the document's pages share, each written again for each page, are more than may be read.");
             }
 
-            if (PageAnnotations.Of(document, index, choice, takesPopups, goesAlong) is { } taken)
+            if (PageAnnotations.Of(document, pass, index, choice, takesPopups, goesAlong) is { } taken)
             {
                 pages.Add(taken);
             }
@@ -201,6 +203,7 @@ internal static class AnnotationRemover
     public static T AsOne<T>(PdfDocument document, Func<T> edit)
     {
         var mark = document.MarkChanges();
+        PdfObjectId[] made = [.. document.Annotations.Made];
 
         try
         {
@@ -209,6 +212,7 @@ internal static class AnnotationRemover
         catch
         {
             document.RestoreChanges(mark);
+            document.Annotations.Made.UnionWith(made);
             document.Annotations.ForgetUnmade();
             throw;
         }
@@ -226,10 +230,11 @@ internal static class AnnotationRemover
 
         var references = new AnnotationReferences(document, removed);
         var letGo = new List<PdfObject>(removed.Count);
+        var read = new HashSet<PdfObjectId>();
 
         foreach (var page in pages)
         {
-            Unlist(document, page, references);
+            Unlist(document, page, references, read);
         }
 
         foreach (var id in removed)
@@ -244,8 +249,8 @@ internal static class AnnotationRemover
         document.Changes!.Note(PageChanges.Annotations);
     }
 
-    /// <summary>Writes a page without the annotations taken out of it, and those that stay without what names one.</summary>
-    private static void Unlist(PdfDocument document, PageAnnotations page, AnnotationReferences references)
+    /// <summary>Writes a page without the annotations taken out of it, and those that stay without what names one: each once, by <paramref name="read"/>, however many pages list it.</summary>
+    private static void Unlist(PdfDocument document, PageAnnotations page, AnnotationReferences references, HashSet<PdfObjectId> read)
     {
         var kept = new PdfArray(page.Array.Count - page.Count);
         var dropped = 0;
@@ -259,13 +264,13 @@ internal static class AnnotationRemover
 
             var entry = page.Array[i];
 
-            if (entry.Resolve() is PdfDictionary annotation && references.Without(annotation) is { } without)
+            if ((entry is not PdfReference listed || read.Add(listed.Target())) && entry.AsDictionary() is { } annotation && references.Without(annotation) is { } without)
             {
                 dropped++;
 
                 if (entry is PdfReference reference)
                 {
-                    document.SetObject(reference.Target(), without);
+                    Write(document, reference, without);
                 }
                 else
                 {
@@ -303,19 +308,25 @@ internal static class AnnotationRemover
         }
     }
 
+    /// <summary>Writes an annotation that is an object of its own, which stays the stream a file may have made of it.</summary>
+    public static void Write(PdfDocument document, PdfReference annotation, PdfDictionary written) =>
+        document.SetObject(annotation.Target(), annotation.Resolve() is PdfStream stream ? new PdfStream(written, stream.Data) : written);
+
     private static void Report(PdfDocument document, PageAnnotations page, PdfOperationCode code, string message) =>
         document.Report(new PdfOperationEntry(code, message, page.Index, page.Id));
 
-    /// <summary>Gives the annotations taken that pin a file, as their pages list them.</summary>
+    /// <summary>Gives the annotations taken that pin a file, each once, as their pages list them.</summary>
     private static List<PdfAttachmentCollection.Pin> PinsOf(List<PageAnnotations> pages)
     {
         var pins = new List<PdfAttachmentCollection.Pin>();
+        var met = new HashSet<PdfObjectId>();
 
         foreach (var page in pages)
         {
             for (var i = 0; i < page.Array.Count; i++)
             {
-                if (page.IsTaken(i) && page.Array[i].AsDictionary() is { } annotation && PdfAttachmentCollection.IsPin(annotation))
+                if (page.IsTaken(i) && page.Array[i].AsDictionary() is { } annotation && PdfAttachmentCollection.IsPin(annotation)
+                    && (page.Array[i] is not PdfReference pin || met.Add(pin.Target())))
                 {
                     pins.Add(new PdfAttachmentCollection.Pin(page.Index, page.Array[i]));
                 }

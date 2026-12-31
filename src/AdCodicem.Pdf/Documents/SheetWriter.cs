@@ -71,6 +71,9 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
     /// <summary>The appearances written with what they lacked to be drawn by a page, by their object in the document.</summary>
     private readonly Dictionary<PdfObjectId, PdfObjectId> _made = [];
 
+    /// <summary>The layers written in annotations, by annotation, as the objects of the output they are.</summary>
+    private readonly Dictionary<PdfObjectId, PdfObject> _annotationLayers = [];
+
     /// <summary>The annotations met on the page being laid.</summary>
     private readonly HashSet<PdfObjectId> _seen = [];
 
@@ -222,7 +225,7 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
         {
             // Its links are on the sheet of the page that had it first: what is drawn is drawn on each.
             kept = shared;
-            _ = _forms.Read(_ends.Of((PdfReference)annotations), (long)CoordinateCost * shared.Count);
+            _ = _forms.Read(_ends.Of((PdfReference)annotations), ((long)CoordinateCost * shared.Count) + PageResources.WeightOf(shared));
         }
 
         foreach (var element in kept ?? [])
@@ -337,6 +340,11 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
             return true;
         }
 
+        if (element is PdfReference again)
+        {
+            _ = _forms.Read(again.Target(), PageResources.WeightOf(dictionary));
+        }
+
         if (annotations.Read(page.Index, page.Id, element, 0, values) is not { } annotation || annotation is PdfLinkAnnotation or PdfWidgetAnnotation
             || !AnnotationFlattener.IsSeen(annotation, PdfFlattenMode.AsPrinted) || AnnotationFlattener.FormOf(dictionary) is not { } form
             || !TryMapForm(form, buffer, out var target))
@@ -377,13 +385,29 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
         if (layer is not null)
         {
             var group = string.Create(CultureInfo.InvariantCulture, $"L{_layers.Count + 1}");
-            _layers.Set(PdfName.Get(group), layer is PdfReference ? layer : copier.WriteOnce(layer));
+            _layers.Set(PdfName.Get(group), LayerOf(annotation.Id, layer));
             _ = _content.Append("/OC /").Append(group).Append(" BDC ");
         }
 
         Write(new ContentMatrix(drawing.A, drawing.B, drawing.C, drawing.D, drawing.E, drawing.F).Then(placement.Matrix).ToArray());
         _ = _content.Append("cm /").Append(name).Append(layer is null ? " Do Q\n" : " Do EMC Q\n");
         return true;
+    }
+
+    /// <summary>Gives the object the layer of a drawn annotation is named by: one written in the annotation is written once, however many pages list that.</summary>
+    private PdfObject LayerOf(PdfObjectId? annotation, PdfObject layer)
+    {
+        if (layer is PdfReference || annotation is not { } id)
+        {
+            return layer is PdfReference ? layer : copier.WriteOnce(layer);
+        }
+
+        if (!_annotationLayers.TryGetValue(id, out var written))
+        {
+            _annotationLayers.Add(id, written = copier.WriteOnce(layer));
+        }
+
+        return written;
     }
 
     /// <summary>Gives the object of the output an appearance is written as; false where it is written as nothing.</summary>

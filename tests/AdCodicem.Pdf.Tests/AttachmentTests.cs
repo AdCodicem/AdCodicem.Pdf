@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
@@ -1821,9 +1822,9 @@ public sealed class AttachmentTests
     /// <summary>
     /// Edits that leave a file of a PDF/A-3 document listed and associated nowhere: a file annotation removed whose own
     /// <c>/AF</c> associated the file the tree keeps; a page's association replaced while the tree keeps the file; a page's
-    /// association removed while a file annotation holds the file.
+    /// association removed while a file annotation holds the file; and the first by an annotator, which removes or flattens the annotation.
     /// </summary>
-    public static TheoryData<int> Unassociating => new() { 0, 1, 2 };
+    public static TheoryData<int> Unassociating => new() { 0, 1, 2, 3, 4 };
 
     [Theory]
     [MemberData(nameof(Unassociating))]
@@ -1835,19 +1836,23 @@ public sealed class AttachmentTests
             "pdfaid:part=\"3\" pdfaid:conformance=\"B\"",
             edit switch
             {
-                0 => "<< /Type /Page /Parent 2 0 R /Annots [7 0 R] >>",
+                0 or 3 or 4 => "<< /Type /Page /Parent 2 0 R /Annots [7 0 R] >>",
                 1 => "<< /Type /Page /Parent 2 0 R /AF [5 0 R] >>",
                 _ => "<< /Type /Page /Parent 2 0 R /AF [5 0 R] /Annots [7 0 R] >>",
             },
             file,
             Data("/Type /EmbeddedFile /Subtype /text#2Fplain", "a"),
             catalog: edit == 2 ? string.Empty : tree,
-            more: [$"<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R {(edit == 0 ? "/AF [5 0 R]" : string.Empty)} >>"]);
+            more: [$"<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /AP << /N 6 0 R >> {(edit is 0 or 3 or 4 ? "/AF [5 0 R]" : string.Empty)} >>"]);
         var version = document.ChangeVersion;
-        var page = document.Attachments.First(attachment => attachment.Level == PdfAttachmentLevel.Page && attachment.IsAssociated == (edit != 0));
-        Action act = edit == 1
-            ? () => document.Attachments.Replace(page, Spec("b.txt", "b") with { MimeType = "text/plain" })
-            : () => document.Attachments.Remove(page);
+        var page = document.Attachments.First(attachment => attachment.Level == PdfAttachmentLevel.Page && attachment.IsAssociated == (edit is 1 or 2));
+        Action act = edit switch
+        {
+            1 => () => document.Attachments.Replace(page, Spec("b.txt", "b") with { MimeType = "text/plain" }),
+            3 => () => new PdfAnnotator().Remove(document, PdfAnnotationFilter.Default),
+            4 => () => new PdfAnnotator().Flatten(document),
+            _ => () => document.Attachments.Remove(page),
+        };
 
         act.Should().Throw<PdfConformanceException>().WithMessage("The document claims PDF/A-3, which asks every embedded file to be associated*");
         document.ChangeVersion.Should().Be(version, "nothing changed");

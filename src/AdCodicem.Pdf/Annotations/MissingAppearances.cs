@@ -8,6 +8,9 @@ namespace AdCodicem.Pdf.Annotations;
 /// <summary>Gives the annotations of a file that have no appearance the one <see cref="AnnotationDraft"/> draws for theirs.</summary>
 internal static class MissingAppearances
 {
+    /// <summary>What a coordinate drawn again weighs: about what drawing it takes.</summary>
+    private const int CoordinateCost = 128;
+
     /// <summary>Draws those of a filter.</summary>
     /// <returns>How many are drawn.</returns>
     public static int Draw(PdfDocument document, PdfAnnotationFilter filter, PdfConformancePolicy policy, Lazy<PdfFontRegistry> fonts)
@@ -30,28 +33,37 @@ internal static class MissingAppearances
         var need = (Version: 0, Cause: string.Empty);
         var count = 0;
         var draws = false;
+        using var weighed = new MarksInFile(document);
+        var pass = new AnnotationPass(document, weighed);
+        var known = new Dictionary<object, bool>(ReferenceEqualityComparer.Instance);
+        var shapes = new HashSet<PdfObjectId>();
 
         foreach (var page in pages)
         {
             PdfArray? written = null;
-            var values = new AnnotationValues();
             var left = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
             for (var i = 0; i < page.Array.Count; i++)
             {
-                if (!page.IsTaken(i) || document.Annotations.Read(page.Index, page.Id, page.Array[i], i, values) is not { } annotation || !Lacks(annotation))
+                if (!page.IsTaken(i) || pass.Read(page.Index, page.Id, page.Array[i], i) is not { } annotation || !Lacks(annotation))
                 {
                     continue;
                 }
 
-                if (AnnotationRestatement.Of(annotation) is not { } restated || page.Array[i].Resolve() is not PdfDictionary held)
+                if (!AnnotationRestatement.IsDrawn(annotation, known) || page.Array[i].AsDictionary() is not { } held)
                 {
                     var kind = annotation is PdfOtherAnnotation ? "of another kind" : $"{annotation.Subtype}";
                     left[kind] = left.GetValueOrDefault(kind) + 1;
                     continue;
                 }
 
-                var draft = AnnotationDraft.Of(restated, judge);
+                // Any number of annotations may name one list of points as long as the file: each draws all of it.
+                if (held.GetRaw(AnnotationKeys.QuadPoints) is PdfReference shape && !shapes.Add(shape.Target()))
+                {
+                    weighed.Weigh(shape.AsArray()!.Count * (long)CoordinateCost, "The shapes the document's annotations share, each drawn again for each, are more than may be drawn.");
+                }
+
+                var draft = AnnotationDraft.Of(AnnotationRestatement.Of(annotation)!, judge);
                 var drawn = held.Clone();
                 draws |= draft.Appearance is AnnotationAppearance.Saved;
                 drawn.Set(AnnotationKeys.Rect, AnnotationWriter.CornersOf(draft.Area));
@@ -62,7 +74,7 @@ internal static class MissingAppearances
 
                 if (page.Array[i] is PdfReference reference)
                 {
-                    document.SetObject(reference.Target(), drawn);
+                    AnnotationRemover.Write(document, reference, drawn);
                 }
                 else
                 {

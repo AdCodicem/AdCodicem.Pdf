@@ -101,6 +101,81 @@ public sealed partial class AnnotationFlatteningTests
         root.GetInteger(PdfName.Get("ParentTreeNextKey")).Should().Be(first == 0 ? 6 : 3);
     }
 
+    /// <summary>What a structure lacks for the words to stay in it leaves them an artifact, and the structure without the annotation.</summary>
+    [Theory]
+    [InlineData("", "/ParentTree << /Nums [7 52 0 R] >>", "/K << /Type /OBJR /Obj 40 0 R >>")]
+    [InlineData("", "/ParentTree << /Nums [1 99 0 R] >>", "/K << /Type /OBJR /Obj 40 0 R >>")]
+    [InlineData("", "/ParentTree << /Nums [1 52 0 R] >>", "")]
+    [InlineData("", "/ParentTree << /Nums [1 52 0 R] >>", "/K << /Type /OBJR /Obj 41 0 R >>")]
+    [InlineData("/StructParents 0", "/ParentTree << /Nums [0 51 0 R 1 52 0 R] >>", "/K << /Type /OBJR /Obj 40 0 R >>")]
+    [InlineData("", "/ParentTree << /Nums [1 52 0 R 2147483647 [51 0 R]] >>", "/K << /Type /OBJR /Obj 40 0 R >>")]
+    [InlineData("", "", "/K << /Type /OBJR /Obj 40 0 R >>")]
+    public void Words_no_element_can_hold_are_an_artifact(string page, string tree, string kid)
+    {
+        using var document = Open($"{page} /Annots [40 0 R 41 0 R]", file => file
+            .WithObject(40, $"<< /Subtype /Stamp /StructParent 1 {Appearance} >>")
+            .WithObject(41, "<< /Subtype /Link /Rect [0 0 9 9] >>")
+            .WithObject(50, $"<< /Type /StructTreeRoot /K 51 0 R {tree} >>")
+            .WithObject(51, "<< /Type /StructElem /S /Document /P 50 0 R /K [52 0 R] >>")
+            .WithObject(52, $"<< /Type /StructElem /S /Annot /P 51 0 R {kid} >>"), "/StructTreeRoot 50 0 R /MarkInfo << /Marked true >>");
+
+        Annotator.Flatten(document).Should().Be(1);
+
+        using var written = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
+        Drawn(written).Should().ContainSingle().Which.Should().StartWith("/Artifact BMC");
+    }
+
+    /// <summary>Pages that had no entry in the parent tree each have one, in nodes of no more than a leaf holds.</summary>
+    [Fact]
+    public void Words_drawn_on_many_pages_have_an_entry_for_each()
+    {
+        const int Pages = 70;
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(
+            [.. Enumerable.Range(0, Pages).Select(static page => $"/Annots [{1000 + page} 0 R]")], "/StructTreeRoot 950 0 R /MarkInfo << /Marked true >>", file =>
+            {
+                _ = file.Stream(990, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]", "% first")
+                    .WithObject(950, "<< /Type /StructTreeRoot /K 951 0 R /ParentTree 960 0 R >>")
+                    .WithObject(951, $"<< /Type /StructElem /S /Document /P 950 0 R /K [{string.Concat(Enumerable.Range(1100, Pages).Select(static number => $"{number} 0 R "))}] >>")
+                    .WithObject(960, $"<< /Nums [{string.Concat(Enumerable.Range(0, Pages).Select(static page => $"{page} {1100 + page} 0 R "))}] >>");
+
+                for (var page = 0; page < Pages; page++)
+                {
+                    _ = file.WithObject(1000 + page, $"<< /Subtype /Stamp /StructParent {page} /Rect [10 20 30 60] /AP << /N 990 0 R >> >>")
+                        .WithObject(1100 + page, $"<< /Type /StructElem /S /Annot /P 951 0 R /K << /Type /OBJR /Obj {1000 + page} 0 R >> >>");
+                }
+            }));
+
+        Annotator.Flatten(document).Should().Be(Pages);
+
+        using var written = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
+        var entries = new Entries([]);
+        NumberTree.Read(written.Catalog.GetDictionary(PdfName.StructTreeRoot).GetRaw(PdfName.Get("ParentTree")), ref entries);
+        entries.Read.Select(static entry => entry.Key).Should().Equal(written.Pages.Select(static page => page.Dictionary.GetInteger(PdfName.Get("StructParents"))!.Value));
+        entries.Read.Should().HaveCount(Pages).And.OnlyContain(static entry => entry.Value.AsArray()!.Count == 1);
+    }
+
+    /// <summary>What an annotation says or plays is told by any of what holds it.</summary>
+    [Theory]
+    [InlineData("/Subtype /Square /Contents (said)", "lost")]
+    [InlineData("/Subtype /Square /Contents ()", "")]
+    [InlineData("/Subtype /Square /RC (<p>said</p>)", "lost")]
+    [InlineData("/Subtype /Text /IRT 41 0 R /State (Accepted) /StateModel (Review)", "lost")]
+    [InlineData("/Subtype /Screen", "active")]
+    [InlineData("/Subtype /Square /A << /S /Named /N /Print >>", "active")]
+    [InlineData("/Subtype /Square /AA << >>", "active")]
+    [InlineData("/Subtype /FreeText /Contents (seen)", "")]
+    public void What_a_drawing_does_not_show_is_told_by_what_the_annotation_holds(string annotation, string told)
+    {
+        using var document = Open("/Annots [40 0 R 41 0 R]", file => file
+            .WithObject(40, $"<< {annotation} {Appearance} >>")
+            .WithObject(41, "<< /Subtype /Caret /Rect [0 0 9 9] >>"));
+
+        Annotator.Flatten(document, options => options.Only(static filter => filter.Matching(static annotation => annotation.HasAppearance))).Should().Be(1);
+
+        document.PendingReport.Entries.Select(static entry => entry.Code).Should().Equal(
+            told switch { "lost" => [PdfOperationCode.FlattenContentsLost], "active" => [PdfOperationCode.FlattenActiveContentRemoved], _ => (PdfOperationCode[])[] });
+    }
+
     private static readonly PdfName K = PdfName.Get("K");
 
     private readonly struct Entries(List<(long Key, PdfObject Value)> read) : NumberTree.IVisitor
@@ -318,6 +393,35 @@ public sealed partial class AnnotationFlatteningTests
         FluentActions.Invoking(() => Annotator.Flatten(null!)).Should().Throw<ArgumentNullException>().WithParameterName("document");
         Annotator.Flatten(document).Should().Be(0);
         document.Changes?.IsEmpty.Should().NotBe(false);
+    }
+
+    /// <summary>The structure is read before the pages change: what is too much of it leaves the document as it was.</summary>
+    [Fact]
+    public void A_structure_past_the_limits_leaves_the_document_as_it_was()
+    {
+        using var document = (PdfDocument)new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1000 } }).Open(ImposedDocument.Of(
+            ["/StructParents 0 /Annots [40 0 R]"], "/StructTreeRoot 50 0 R", file => file
+                .WithObject(40, $"<< /Subtype /Stamp /StructParent 1 {Appearance} >>")
+                .WithObject(50, $"<< /Type /StructTreeRoot /K 51 0 R /ParentTree << /Nums [0 [] 1 51 0 R {string.Concat(Enumerable.Range(2, 90).Select(static key => $"{key} 51 0 R "))}] >> >>")
+                .WithObject(51, "<< /Type /StructElem /S /Annot /P 50 0 R /K << /Type /OBJR /Obj 40 0 R >> >>")
+                .Stream(90, "/Subtype /Form /BBox [0 0 10 10]", "")));
+
+        FluentActions.Invoking(() => Annotator.Flatten(document)).Should().Throw<PdfLimitExceededException>();
+
+        document.ChangeState.Should().Be(default);
+        document.Annotations.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void An_appearance_that_draws_itself_is_drawn_as_it_was()
+    {
+        using var document = Open("/Annots [<< /Subtype /Square /Rect [0 0 9 9] /AP << /N 91 0 R >> >>]", static file => file
+            .Stream(91, "/Subtype /Form /BBox [0 0 9 9] /Resources << /XObject << /F 91 0 R >> >>", "/F Do"));
+
+        Annotator.Flatten(document).Should().Be(1);
+
+        using var written = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
+        Drawn(written).Should().ContainSingle().Which.Should().Contain("/F Do");
     }
 
     [Fact]

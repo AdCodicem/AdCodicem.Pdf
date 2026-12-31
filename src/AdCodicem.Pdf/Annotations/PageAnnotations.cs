@@ -24,9 +24,10 @@ internal sealed class PageAnnotations
     private readonly Dictionary<PdfObjectId, int> _tied = [];
     private readonly int[] _nextTied;
 
-    private PageAnnotations(PdfPageIndex index, PdfObjectId id, PdfDictionary page, PdfArray array)
+    private PageAnnotations(PdfPage page, PdfArray array)
     {
-        (Index, Id, Page, Array) = (index, id, page, array);
+        // A page that is no object of its own is refused only where there is something to take out of it.
+        (Index, Id, Page, Rotation, Array) = (page.Index, page.Id ?? default, page.Dictionary, page.Rotate, array);
         _listed = new Listed[array.Count];
         _nextTied = new int[array.Count];
     }
@@ -47,6 +48,9 @@ internal sealed class PageAnnotations
     /// <summary>Gets the page, as it was when the annotations were chosen.</summary>
     public PdfDictionary Page { get; }
 
+    /// <summary>Gets how the page is turned.</summary>
+    public PdfPageRotation Rotation { get; }
+
     /// <summary>Gets the page's <c>/Annots</c>.</summary>
     public PdfArray Array { get; }
 
@@ -66,13 +70,14 @@ internal sealed class PageAnnotations
     /// Chooses among the annotations of a page.
     /// </summary>
     /// <param name="document">The document.</param>
+    /// <param name="pass">Reads them.</param>
     /// <param name="index">The page.</param>
     /// <param name="choice">Says whether an annotation is chosen. A popup it chooses that shows another annotation of the page goes with that one alone, unless <paramref name="takesPopups"/>.</param>
     /// <param name="takesPopups">Whether a popup is chosen as any other annotation.</param>
     /// <param name="goesAlong">Says whether what answers an annotation taken, or is grouped with it, is taken along, as its popup is; null where nothing is.</param>
     /// <returns>The page's annotations; null where none is taken.</returns>
     /// <exception cref="InvalidOperationException">One is taken, and the page is no object of its own.</exception>
-    public static PageAnnotations? Of(PdfDocument document, int index, Func<PdfAnnotation, bool> choice, bool takesPopups, Func<PdfAnnotation, bool>? goesAlong)
+    public static PageAnnotations? Of(PdfDocument document, AnnotationPass pass, int index, Func<PdfAnnotation, bool> choice, bool takesPopups, Func<PdfAnnotation, bool>? goesAlong)
     {
         var page = document.Pages[(PdfPageIndex)index];
 
@@ -81,9 +86,8 @@ internal sealed class PageAnnotations
             return null;
         }
 
-        // A page that is no object of its own is refused only where there is something to take out of it.
-        var annotations = new PageAnnotations((PdfPageIndex)index, page.Id ?? default, page.Dictionary, array);
-        annotations.Choose(document, page.Id, choice, takesPopups, goesAlong);
+        var annotations = new PageAnnotations(page, array);
+        annotations.Choose(pass, page.Id, choice, takesPopups, goesAlong);
 
         return annotations.Count == 0 ? null
             : page.Id is null || document.GetObject(annotations.Id) is not PdfDictionary ? throw new InvalidOperationException(string.Create(
@@ -91,14 +95,20 @@ internal sealed class PageAnnotations
             : annotations;
     }
 
-    private void Choose(PdfDocument document, PdfObjectId? holder, Func<PdfAnnotation, bool> choice, bool takesPopups, Func<PdfAnnotation, bool>? goesAlong)
+    private void Choose(AnnotationPass pass, PdfObjectId? holder, Func<PdfAnnotation, bool> choice, bool takesPopups, Func<PdfAnnotation, bool>? goesAlong)
     {
         List<int>? popups = null;
-        var values = new AnnotationValues();
 
         for (var i = 0; i < _listed.Length; i++)
         {
-            if (document.Annotations.Read(Index, holder, Array[i], i, values) is not { } annotation)
+            // One listed twice is one annotation, known by its first place, and leaves both.
+            if (Array[i] is PdfReference listed && _byId.ContainsKey(listed.Target()))
+            {
+                _listed[i] = new Listed(listed.Target(), null, false, false);
+                continue;
+            }
+
+            if (pass.Read(Index, holder, Array[i], i) is not { } annotation)
             {
                 continue;
             }
@@ -112,10 +122,9 @@ internal sealed class PageAnnotations
             };
             _listed[i] = new Listed(annotation.Id, tiedTo, isPopup, false);
 
-            // One listed twice is one annotation, known by its first place, and leaves both.
             if (annotation.Id is { } id)
             {
-                _ = _byId.TryAdd(id, i);
+                _byId.Add(id, i);
             }
 
             if (tiedTo is { } other && (isPopup || goesAlong?.Invoke(annotation) == true))
@@ -199,13 +208,9 @@ internal sealed class PageAnnotations
 
     private bool IsGone(int at) => _listed[at].IsTaken || (_listed[at].Id is { } id && _removed.Contains(id));
 
+    /// <summary>Takes one that is not gone.</summary>
     private void Take(int at)
     {
-        if (IsGone(at))
-        {
-            return;
-        }
-
         _listed[at].IsTaken = true;
         Count++;
         _pending.Push(at);

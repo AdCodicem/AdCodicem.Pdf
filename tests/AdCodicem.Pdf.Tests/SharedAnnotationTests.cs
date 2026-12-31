@@ -1,0 +1,218 @@
+using System.Globalization;
+using System.Text;
+using AdCodicem.Pdf.Annotations;
+using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.TestSupport;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>Annotations, and what they are made of, that a file names again and again: read once where they can be, and within the reader's guard where not.</summary>
+public sealed class SharedAnnotationTests
+{
+    private const string Drawn = "/F 4 /Rect [10 20 30 60] /AP << /N 1090 0 R >>";
+
+    private static readonly PdfAnnotator Annotator = new();
+
+    [Fact]
+    public void An_annotation_a_page_lists_again_is_read_once()
+    {
+        using var document = Open(["/Annots [1040 0 R 1040 0 R 1040 0 R]"], file => file.WithObject(1040, "<< /Subtype /Text >>"));
+        var read = 0;
+
+        Annotator.Remove(document, filter => filter.Matching(_ => ++read < 0)).Should().Be(0);
+
+        read.Should().Be(1);
+    }
+
+    /// <summary>An annotation of a hundred names in it, which fifty pages list, each in an array of its own or all in one.</summary>
+    [Theory]
+    [InlineData("[1040 0 R]", "flatten")]
+    [InlineData("[1040 0 R]", "remove")]
+    [InlineData("[1040 0 R]", "impose")]
+    [InlineData("1041 0 R", "flatten")]
+    [InlineData("1041 0 R", "remove")]
+    [InlineData("1041 0 R", "impose")]
+    public void An_annotation_many_pages_list_is_read_within_the_reader_s_guard(string annotations, string operation)
+    {
+        var annotation = $"<< /Subtype /Square {Drawn} /OC << /Type /OCMD /OCGs [{string.Concat(Enumerable.Repeat("1080 0 R ", 100))}] >> >>";
+        byte[] file = ImposedDocument.Of([.. Enumerable.Repeat($"/Annots {annotations}", 50)], more: file => Layer(file).WithObject(1040, annotation).WithObject(1041, $"[{annotation}]"));
+
+        Act(200_000).Should().Be(50);
+        FluentActions.Invoking(() => Act(50_000)).Should().Throw<PdfLimitExceededException>().Which.Message.Should().Contain("MaxContentCheckLength");
+
+        int Act(int limit)
+        {
+            using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = limit } }).Open(file);
+
+            switch (operation)
+            {
+                case "flatten":
+                    return Annotator.Flatten(document);
+                case "remove":
+                    return Annotator.Remove(document, PdfAnnotationFilter.Default);
+                default:
+                    var imposer = new PdfImposer(options => options.AsGrid(1, 1).FlattenAnnotations());
+                    _ = imposer.Write(imposer.Analyze(document), Stream.Null);
+                    return document.Pages.Count;
+            }
+        }
+    }
+
+    [Fact]
+    public void The_layer_written_in_an_annotation_many_pages_list_is_written_once()
+    {
+        byte[] file = ImposedDocument.Of(
+            ["/Annots [1040 0 R]", "/Annots [1040 0 R]"],
+            more: file => Layer(file).WithObject(1040, $"<< /Subtype /Square {Drawn} /OC << /Type /OCMD /OCGs 1080 0 R >> >>"));
+        using var document = (PdfDocument)new PdfReader().Open(file);
+        Annotator.Flatten(document).Should().Be(2);
+        using var flattened = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
+        using var source = new PdfReader().Open(file);
+        using var output = new MemoryStream();
+        var imposer = new PdfImposer(options => options.AsGrid(1, 1).FlattenAnnotations());
+        _ = imposer.Write(imposer.Analyze(source), output);
+        using var imposed = (PdfDocument)new PdfReader().Open(output.ToArray());
+
+        foreach (var written in new[] { flattened, imposed })
+        {
+            written.Pages.Select(static page => page.Resources.GetDictionary(PdfName.Get("Properties"))!.Single().Value.Should().BeOfType<PdfReference>().Which.Id)
+                .Distinct().Should().ContainSingle();
+        }
+    }
+
+    /// <summary>Two hundred highlights of one list of two hundred areas: two hundred long drawings.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Shapes_many_annotations_share_are_drawn_within_the_reader_s_guard(bool flattens)
+    {
+        var areas = string.Concat(Enumerable.Range(0, 200).Select(static at => string.Create(CultureInfo.InvariantCulture, $"0 {at + 1} 9 {at + 1} 0 {at} 9 {at} ")));
+        byte[] file = ImposedDocument.Of(
+            [$"/Annots [{string.Concat(Enumerable.Repeat("<< /Subtype /Highlight /QuadPoints 1040 0 R >> ", 200))}]"],
+            more: file => file.WithObject(1040, $"[{areas}]"));
+
+        Act(PdfReaderLimits.Default.MaxContentCheckLength).Should().Be(200);
+        FluentActions.Invoking(() => Act(30_000_000)).Should().Throw<PdfLimitExceededException>().WithMessage("The shapes the document's annotations share*");
+
+        int Act(int limit)
+        {
+            using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = limit } }).Open(file);
+            return flattens ? Annotator.Flatten(document) : Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default);
+        }
+    }
+
+    [Theory]
+    [InlineData(127)]
+    [InlineData(128)]
+    public void Areas_that_cover_nothing_are_not_drawn_however_many_they_are(int count)
+    {
+        using var document = Open(
+            ["/Annots [<< /Subtype /Highlight /QuadPoints 1040 0 R >> << /Subtype /Highlight /QuadPoints 1040 0 R >>]"],
+            file => file.WithObject(1040, $"[{string.Concat(Enumerable.Repeat("0 0 0 0 0 0 0 0 ", count))}]"));
+
+        Annotator.Flatten(document).Should().Be(0);
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(0);
+        document.Annotations.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData("0 1E300 9 1E300 0 0 9 0", 0)]
+    [InlineData("0 1E300 9 1E300 0 0 9 0 0 9 9 9 0 0 9 0", 1)]
+    public void An_area_no_page_can_write_is_not_drawn(string areas, int drawn)
+    {
+        areas = areas.Replace("1E300", $"1{new string('0', 300)}", StringComparison.Ordinal);
+        using var document = Open([$"/Annots [<< /Subtype /Highlight /QuadPoints [{areas}] >>]"]);
+
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(drawn);
+    }
+
+    [Fact]
+    public void A_file_pinned_twice_by_one_annotation_is_reported_once_and_its_name_cut_where_it_is_long()
+    {
+        using var document = Open(["/Annots [1040 0 R 1040 0 R]", "/Annots [1040 0 R]"], file => file
+            .WithObject(1040, $"<< /Subtype /FileAttachment {Drawn} /FS << /Type /Filespec /F ({new string('a', 257)}) /EF << /F 61 0 R >> >> >>")
+            .Stream(61, "/Type /EmbeddedFile", "text"));
+
+        Annotator.Remove(document, PdfAnnotationFilter.Default).Should().Be(2);
+
+        document.PendingReport.Entries.Should().ContainSingle().Which.Message.Should().StartWith($"The file {new string('a', 256)}… is no more");
+    }
+
+    /// <summary>A file may write an annotation as a stream: it is read as one, and is treated as one.</summary>
+    [Fact]
+    public void An_annotation_written_as_a_stream_is_drawn_and_stays_a_stream_where_it_stays()
+    {
+        static void Write(TestPdfBuilder file) => file
+            .Stream(1040, $"/Subtype /Square {Drawn} /Popup 1042 0 R", "x")
+            .Stream(1041, "/Subtype /Highlight /QuadPoints [0 9 9 9 0 0 9 0]", "x")
+            .WithObject(1042, "<< /Subtype /Popup >>");
+        using var flattened = Open(["/Annots [1040 0 R 1041 0 R]"], Write);
+        using var kept = Open(["/Annots [1040 0 R 1041 0 R 1042 0 R]"], Write);
+
+        Annotator.Flatten(flattened).Should().Be(2);
+        Annotator.DrawMissingAppearances(kept, PdfAnnotationFilter.Default).Should().Be(1);
+        Annotator.Remove(kept, filter => filter.OfSubtype(PdfAnnotationSubtype.Popup)).Should().Be(1);
+
+        flattened.Annotations.Should().BeEmpty();
+        kept.GetObject(1040).Should().BeOfType<PdfStream>().Which.Dictionary.ContainsKey(PdfName.Get("Popup")).Should().BeFalse();
+        kept.GetObject(1041).Should().BeOfType<PdfStream>().Which.Dictionary.ContainsKey(PdfName.Get("AP")).Should().BeTrue();
+    }
+
+    /// <summary>What another page lists too is rid of what names an annotation taken out once, and counted once.</summary>
+    [Fact]
+    public void An_annotation_two_pages_keep_loses_what_it_names_once()
+    {
+        using var document = Open(["/Annots [1040 0 R 1042 0 R]", "/Annots [1040 0 R 1042 0 R]"], file => file
+            .WithObject(1040, "<< /Subtype /Square /Popup 1042 0 R >>")
+            .WithObject(1042, "<< /Subtype /Popup >>"));
+
+        Annotator.Remove(document, filter => filter.OfSubtype(PdfAnnotationSubtype.Popup)).Should().Be(2);
+
+        document.PendingReport.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.AnnotationReferenceDropped);
+    }
+
+    /// <summary>An edit refused half way leaves what the annotator added known as its own: taken out later, it is not written.</summary>
+    [Fact]
+    public void An_annotation_added_before_a_refused_edit_is_still_withdrawn_whole()
+    {
+        byte[] file = ImposedDocument.Of(["/Annots [1040 0 R]"], "/StructTreeRoot 50 0 R", static file =>
+        {
+            _ = file.Stream(1090, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]", "% first")
+                .WithObject(1040, $"<< /Subtype /Square /StructParent 0 {Drawn} >>")
+                .WithObject(50, $"<< /Type /StructTreeRoot /K [{string.Concat(Enumerable.Range(300, 50).Select(static number => $"{number} 0 R "))}] /ParentTree << /Nums [0 300 0 R] >> >>")
+                .WithObject(60, $"[{string.Concat(Enumerable.Repeat("1 ", 5000))}]");
+
+            for (var number = 300; number < 350; number++)
+            {
+                _ = file.WithObject(number, "<< /S /P /P 50 0 R /K 60 0 R >>");
+            }
+        });
+        using var document = (PdfDocument)new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1000 } }).Open(file);
+        _ = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(20, 200, 120, 212)));
+        var made = document.Annotations.Made.ToArray();
+
+        FluentActions.Invoking(() => Annotator.Flatten(document)).Should().Throw<PdfLimitExceededException>();
+
+        document.Annotations.Made.Should().BeEquivalentTo(made);
+        var catalog = document.Catalog!.Clone();
+        _ = catalog.Remove(PdfName.Get("StructTreeRoot"));
+        document.SetObject(((PdfReference)document.Trailer.GetRaw(PdfName.Root)!).Id, catalog);
+        Annotator.Remove(document, document.Annotations.Last()).Should().Be(1);
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        Encoding.Latin1.GetString(output.ToArray().AsSpan(file.Length)).Should().NotContain("/BBox");
+    }
+
+    private static TestPdfBuilder Layer(TestPdfBuilder file) => file
+        .WithObject(1080, "<< /Type /OCG /Name (Layer) >>")
+        .Stream(1090, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]", "% first");
+
+    private static PdfDocument Open(string[] pages, Action<TestPdfBuilder>? more = null) => (PdfDocument)new PdfReader().Open(ImposedDocument.Of(pages, more: file =>
+    {
+        _ = file.Stream(1090, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]", "% first");
+        more?.Invoke(file);
+    }));
+}

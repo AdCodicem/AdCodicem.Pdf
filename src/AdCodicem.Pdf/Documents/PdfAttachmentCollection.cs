@@ -31,6 +31,9 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     private static readonly PdfName Rect = PdfName.Get("Rect");
     private static readonly PdfName RC = PdfName.Get("RC");
     private static readonly PdfName RF = PdfName.Get("RF");
+    /// <summary>How many bytes of the name of a file a report shows.</summary>
+    private const int ShownName = 256;
+
     private static readonly PdfName UF = PdfName.Get("UF");
     private static readonly PdfName Unix = PdfName.Get("Unix");
 
@@ -478,8 +481,18 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         });
     }
 
-    /// <summary>Gives the name of the file <paramref name="pin"/>, an annotation, pins, for a message.</summary>
-    internal static string NameOf(PdfDictionary pin) => pin.GetDictionary(FS).GetText(UF) ?? pin.GetDictionary(FS).GetText(F) ?? "without a name";
+    /// <summary>Gives the name of the file <paramref name="pin"/>, an annotation, pins, for a message, cut where it is long: any number of pins may name one text.</summary>
+    internal static string NameOf(PdfDictionary pin)
+    {
+        var file = pin.GetDictionary(FS);
+
+        return (file.Get(UF) as PdfString ?? file.Get(F) as PdfString) switch
+        {
+            null => "without a name",
+            { Length: > ShownName } name => $"{new PdfString(name.Bytes[..ShownName]).ToText()}…",
+            var name => name.ToText(),
+        };
+    }
 
     /// <summary>Reports each file of <paramref name="pins"/> the document lists nowhere any more.</summary>
     private void Report(List<Pin> pins)

@@ -21,4 +21,5 @@ operation ran. The codes are named values of [`PdfOperationCode`](api/AdCodicem.
 | `flatten.contents-lost` | Annotations drawn into a page had a text, or answers, no drawing shows ([`FlattenContentsLost`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_FlattenContentsLost)) |
 | `flatten.active-content-removed` | Annotations drawn into a page played something, or acted when used ([`FlattenActiveContentRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_FlattenActiveContentRemoved)) |
 
-[Remove annotations](../guides/remove-annotations.md) and [Flatten annotations](../guides/flattening.md) show the operations that report them.
+[Remove annotations](../guides/remove-annotations.md) and [Flatten annotations](../guides/flattening.md) show the operations that report them. An imposition
+that draws the annotations of its pages reports the `flatten.` codes too.
