@@ -626,6 +626,41 @@ public sealed class AnnotationHostileTests
         clock.Elapsed.Should().BeLessThan(Ample);
     }
 
+    /// <summary>One byte of each changed, the first walk of the page tree rebuilds the index, which has fewer pages.</summary>
+    [Theory]
+    [InlineData("documents/contract/pypdf-contract-fr-annotated-without-appearances.pdf", 281, '1')]
+    [InlineData("vendor/verapdf/pdfa1b-annotations-pass.pdf", 3840, '\0')]
+    [InlineData("vendor/pdfjs/acrobat24-image-stamp-locked.pdf", 4015, '\0')]
+    public void Annotations_are_listed_where_walking_the_pages_rebuilds_the_index(string file, int offset, char damage)
+    {
+        var bytes = Corpus.Read(file);
+        bytes[offset] = (byte)damage;
+
+        using (var document = new PdfReader().Open(bytes))
+        {
+            FluentActions.Invoking(() => document.Annotations.Count()).Should().NotThrow();
+        }
+
+        using (var document = new PdfReader().Open(bytes))
+        {
+            FluentActions.Invoking(() => JsonDocument.Parse(document.Annotations.ToJson()).Dispose()).Should().NotThrow();
+        }
+
+        using (var document = new PdfReader().Open(bytes))
+        {
+            for (var i = 0; i < document.Pages.Count; i++)
+            {
+                var page = (PdfPageIndex)i;
+                FluentActions.Invoking(() => document.Annotations.OnPage(page).Count()).Should().NotThrow("the count is of the pages the index rebuilt has");
+            }
+        }
+
+        using (var document = new PdfReader().Open(bytes))
+        {
+            FluentActions.Invoking(() => new PdfAnnotator().Remove(document, PdfAnnotationFilter.Default)).Should().NotThrow();
+        }
+    }
+
     [Theory]
     [InlineData("<!DOCTYPE p [<!ENTITY a \"aaaaaaaaaa\"><!ENTITY b \"&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;\"><!ENTITY c \"&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;\">]><p>&c;</p>")]
     [InlineData("<!DOCTYPE p SYSTEM \"file:///etc/hostname\"><p>a</p>")]
