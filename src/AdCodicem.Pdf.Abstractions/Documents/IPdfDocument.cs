@@ -757,7 +757,7 @@ public interface IPdfDocument : IDisposable
     /// Read from the catalog's <c>/Outlines</c> when first asked for, whole, and again after the document changes, or its index is
     /// rebuilt. The items are walked by <c>/First</c> and <c>/Next</c>, to any depth, each kept where it is met first: a loop ends, and what the
     /// walk leaves out is reported (<see cref="PdfDiagnosticCode.OutlineItemsIgnored"/>). An item leads where its <c>/Dest</c>
-    /// says, or its <c>/A</c> where it has none (<see cref="PdfOutlineTarget"/>); a destination is read as
+    /// says, or its <c>/A</c> where it has none (<see cref="PdfLinkTarget"/>); a destination is read as
     /// <see cref="OpenAction"/>'s is, its page an index as the outline is read, which a later edit of the pages does not
     /// change. A <c>/C</c> past 0 to 1 is brought into it, and one that is no color is none. An item's structure element, its
     /// <c>/SE</c>, is not given, nor, but for a <see cref="PdfOtherTarget"/>, what its action holds beside where it leads: the

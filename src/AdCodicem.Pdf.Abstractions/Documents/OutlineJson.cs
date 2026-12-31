@@ -471,7 +471,7 @@ internal static class OutlineJson
             };
         }
 
-        private PdfOutlineTarget? Target(ref Utf8JsonReader reader, Item item)
+        private PdfLinkTarget? Target(ref Utf8JsonReader reader, Item item)
         {
             var opened = Opened(ref reader, item);
 

@@ -1,10 +1,10 @@
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// An outline item that opens a destination its document names (ISO 32000-1, 12.3.2.3), made with
-/// <see cref="PdfOutlineTarget.ToNamedDestination"/>.
+/// The opening of a destination the document names (ISO 32000-1, 12.3.2.3), made with
+/// <see cref="PdfLinkTarget.ToNamedDestination"/>.
 /// </summary>
-public sealed record PdfNamedDestinationTarget : PdfOutlineTarget
+public sealed record PdfNamedDestinationTarget : PdfLinkTarget
 {
     internal PdfNamedDestinationTarget(string name) => Name = name;
 
@@ -12,7 +12,7 @@ public sealed record PdfNamedDestinationTarget : PdfOutlineTarget
     public string Name { get; }
 
     /// <summary>
-    /// Gets where the document said the name led when its outline was read; null where it leads to no page of it, and for a
+    /// Gets where the document said the name led when the target was read; null where it leads to no page of it, and for a
     /// target a caller makes.
     /// </summary>
     public PdfDestination? Destination { get; internal init; }

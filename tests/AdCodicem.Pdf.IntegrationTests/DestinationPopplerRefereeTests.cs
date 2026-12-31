@@ -45,9 +45,9 @@ public class DestinationPopplerRefereeTests(RefereeContainer referee, RefereeOut
         listed.Repairs.Should().BeEmpty();
         listed.Value.Should().BeEquivalentTo("2 [ XYZ 10 20 null ] \"0\"", "2 [ FitH 10 ] \"1\"", "1 [ FitR 0 10 20 30] \"2\"", "1 [ Fit ] \"3\"");
         document.Outline.Items.Select(item => item.Target).Should().Equal(
-            PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.XYZ, Left = 10, Top = 20, Zoom = 0 }),
-            PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.FitH, Top = 10 }),
-            PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.FitR, Left = 0, Bottom = 10, Right = 20, Top = 30 }),
-            PdfOutlineTarget.ToPage((PdfPageIndex)0));
+            PdfLinkTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.XYZ, Left = 10, Top = 20, Zoom = 0 }),
+            PdfLinkTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.FitH, Top = 10 }),
+            PdfLinkTarget.ToPage(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.FitR, Left = 0, Bottom = 10, Right = 20, Top = 30 }),
+            PdfLinkTarget.ToPage((PdfPageIndex)0));
     }
 }

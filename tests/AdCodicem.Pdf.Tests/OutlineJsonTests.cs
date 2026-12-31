@@ -25,19 +25,19 @@ public class OutlineJsonTests
     {
         var outline = new PdfOutline(
         [
-            new PdfOutlineItem("Été", PdfOutlineTarget.ToPage((PdfPageIndex)0))
+            new PdfOutlineItem("Été", PdfLinkTarget.ToPage((PdfPageIndex)0))
             {
                 IsOpen = true,
                 IsBold = true,
                 IsItalic = true,
                 Color = new PdfRgbColor(1, 0.5, 0),
-                Children = [new PdfOutlineItem("Below", PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.XYZ, Left = 1.5, Top = 2, Zoom = 0 }))],
+                Children = [new PdfOutlineItem("Below", PdfLinkTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.XYZ, Left = 1.5, Top = 2, Zoom = 0 }))],
             },
             new PdfOutlineItem("Group"),
-            new PdfOutlineItem("Named", PdfOutlineTarget.ToNamedDestination("chapter")),
-            new PdfOutlineItem("File", PdfOutlineTarget.ToRemote("b.pdf", new PdfDestination((PdfPageIndex)2))),
-            new PdfOutlineItem("Attached", PdfOutlineTarget.ToEmbedded("c.pdf", "end")),
-            new PdfOutlineItem("Site", PdfOutlineTarget.ToUri("https://example.org/")),
+            new PdfOutlineItem("Named", PdfLinkTarget.ToNamedDestination("chapter")),
+            new PdfOutlineItem("File", PdfLinkTarget.ToRemote("b.pdf", new PdfDestination((PdfPageIndex)2))),
+            new PdfOutlineItem("Attached", PdfLinkTarget.ToEmbedded("c.pdf", "end")),
+            new PdfOutlineItem("Site", PdfLinkTarget.ToUri("https://example.org/")),
         ]);
         var labels = new PdfPageLabels([new PdfPageLabelRange((PdfPageIndex)0, PdfPageLabelStyle.LowerRoman, null, 1)]);
 
@@ -136,12 +136,12 @@ public class OutlineJsonTests
             select new PdfDestination((PdfPageIndex)page) { Fit = PdfDestinationFit.Create(fit), Left = left, Top = top, Right = right, Bottom = bottom, Zoom = zoom is { } z ? Math.Abs(z) : null };
         var remote = Gen.OneOf(Gen.Constant(default(PdfRemoteDestination)), destination.Select(static page => (PdfRemoteDestination)page), filled.Select(static name => (PdfRemoteDestination)name));
         var target = Gen.OneOf(
-            Gen.Constant((PdfOutlineTarget?)null),
-            destination.Select(static page => (PdfOutlineTarget?)PdfOutlineTarget.ToPage(page)),
-            filled.Select(static name => (PdfOutlineTarget?)PdfOutlineTarget.ToNamedDestination(name)),
-            Gen.Elements("https://example.org/?a=\"b\"", "x").Select(static uri => (PdfOutlineTarget?)PdfOutlineTarget.ToUri(uri)),
-            from file in filled from opened in remote select (PdfOutlineTarget?)PdfOutlineTarget.ToRemote(file, opened),
-            from attachment in filled from opened in remote select (PdfOutlineTarget?)PdfOutlineTarget.ToEmbedded(attachment, opened));
+            Gen.Constant((PdfLinkTarget?)null),
+            destination.Select(static page => (PdfLinkTarget?)PdfLinkTarget.ToPage(page)),
+            filled.Select(static name => (PdfLinkTarget?)PdfLinkTarget.ToNamedDestination(name)),
+            Gen.Elements("https://example.org/?a=\"b\"", "x").Select(static uri => (PdfLinkTarget?)PdfLinkTarget.ToUri(uri)),
+            from file in filled from opened in remote select (PdfLinkTarget?)PdfLinkTarget.ToRemote(file, opened),
+            from attachment in filled from opened in remote select (PdfLinkTarget?)PdfLinkTarget.ToEmbedded(attachment, opened));
         var amount = Gen.Choose(0, 3).Select(static third => third / 3d);
         var color = Gen.OneOf(Gen.Constant((PdfRgbColor?)null), from red in amount from green in amount from blue in amount select (PdfRgbColor?)new PdfRgbColor(red, green, blue));
         var item =
@@ -306,7 +306,7 @@ public class OutlineJsonTests
     {
         byte[] json = [0xEF, 0xBB, 0xBF, .. """{"by":{"items":[1]},"items":[{"x":[{"title":"No"}],"title":"A","label":"iv","page":4,"children":[]}],"version":1}"""u8];
 
-        PdfOutline.FromJson(json, out var report).Should().Be(new PdfOutline([new PdfOutlineItem("A", PdfOutlineTarget.ToPage((PdfPageIndex)3))]));
+        PdfOutline.FromJson(json, out var report).Should().Be(new PdfOutline([new PdfOutlineItem("A", PdfLinkTarget.ToPage((PdfPageIndex)3))]));
         report.IsEmpty.Should().BeTrue();
     }
 
@@ -323,7 +323,7 @@ public class OutlineJsonTests
 
         json.Should().Contain("\"action\": \"JavaScript\"").And.Contain("\"partial\": true").And.Contain("\"action\": \"\"").And.NotContain("alert");
         Follows(json).Should().BeTrue();
-        read.Items.Select(item => item.Target).Should().Equal(null, PdfOutlineTarget.ToPage((PdfPageIndex)1), null);
+        read.Items.Select(item => item.Target).Should().Equal(null, PdfLinkTarget.ToPage((PdfPageIndex)1), null);
         report.Entries.Select(entry => entry.Code).Should().Equal(PdfOperationCode.OutlineActionDropped, PdfOperationCode.OutlineActionShortened, PdfOperationCode.OutlineActionDropped);
         report.Entries[0].Message.Should().StartWith("Item 1 of the JSON, in its order, runs an action of type JavaScript,");
         report.Entries[2].Message.Should().StartWith("Item 3 of the JSON, in its order, runs an action, which");
@@ -345,7 +345,7 @@ public class OutlineJsonTests
 
         json.Split("\"action\": \"GoTo\"").Should().HaveCount(4, "three of them");
         Follows(json).Should().BeTrue();
-        read.Items.Select(item => item.Target).Should().Equal(null, null, null, PdfOutlineTarget.ToNamedDestination("nowhere"), null, null);
+        read.Items.Select(item => item.Target).Should().Equal(null, null, null, PdfLinkTarget.ToNamedDestination("nowhere"), null, null);
         report.Entries.Select(entry => entry.Code).Should().Equal(Enumerable.Repeat(PdfOperationCode.OutlineActionDropped, 3));
         report.Entries[0].Message.Should().StartWith("Item 1 of the JSON, in its order, runs an action of type GoTo,");
     }
@@ -372,7 +372,7 @@ public class OutlineJsonTests
     {
         using var document = SetOutlineTests.Document("<< /Title (No view) /Parent 6 0 R /Dest [4 0 R] >>");
 
-        var json = new PdfOutline([document.Outline.Items[0] with { Target = PdfOutlineTarget.ToPage((PdfPageIndex)1) }]).ToJson();
+        var json = new PdfOutline([document.Outline.Items[0] with { Target = PdfLinkTarget.ToPage((PdfPageIndex)1) }]).ToJson();
 
         json.Should().Contain("\"page\": 2").And.NotContain("action").And.NotContain("partial");
     }
@@ -430,7 +430,7 @@ public class OutlineJsonTests
     [InlineData(126, 128, "\U0001F600")]
     public void A_long_label_is_cut(int length, int written, string end = "")
     {
-        var outline = new PdfOutline([new PdfOutlineItem("T", PdfOutlineTarget.ToPage((PdfPageIndex)0))]);
+        var outline = new PdfOutline([new PdfOutlineItem("T", PdfLinkTarget.ToPage((PdfPageIndex)0))]);
         var labels = new PdfPageLabels([new PdfPageLabelRange((PdfPageIndex)0, PdfPageLabelStyle.None, new string('p', length) + end)]);
 
         using var json = JsonDocument.Parse(outline.ToJson(labels));

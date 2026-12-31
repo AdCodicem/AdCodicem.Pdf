@@ -85,11 +85,11 @@ public class CorpusOutlineTests(PdfJsRefereeContainer referee, RefereeOutput out
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var outline = new PdfOutline(
         [
-            new PdfOutlineItem("Open é") { IsOpen = true, Children = [new PdfOutlineItem("Смета", PdfOutlineTarget.ToPage((PdfPageIndex)1)) { IsBold = true }] },
-            new PdfOutlineItem("Closed") { Children = [new PdfOutlineItem("Rectangle", PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.FitR, Left = 1, Bottom = 2.5, Right = 3, Top = 4 })) { IsItalic = true }] },
-            new PdfOutlineItem("Color", PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.XYZ, Top = 700 })) { Color = new PdfRgbColor(1, 0.2, 0) },
-            new PdfOutlineItem("Site", PdfOutlineTarget.ToUri("https://example.org/a%20b")),
-            new PdfOutlineItem("File", PdfOutlineTarget.ToRemote("b.pdf", new PdfDestination((PdfPageIndex)2))),
+            new PdfOutlineItem("Open é") { IsOpen = true, Children = [new PdfOutlineItem("Смета", PdfLinkTarget.ToPage((PdfPageIndex)1)) { IsBold = true }] },
+            new PdfOutlineItem("Closed") { Children = [new PdfOutlineItem("Rectangle", PdfLinkTarget.ToPage(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.FitR, Left = 1, Bottom = 2.5, Right = 3, Top = 4 })) { IsItalic = true }] },
+            new PdfOutlineItem("Color", PdfLinkTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.XYZ, Top = 700 })) { Color = new PdfRgbColor(1, 0.2, 0) },
+            new PdfOutlineItem("Site", PdfLinkTarget.ToUri("https://example.org/a%20b")),
+            new PdfOutlineItem("File", PdfLinkTarget.ToRemote("b.pdf", new PdfDestination((PdfPageIndex)2))),
         ]);
         string[] expected =
         [

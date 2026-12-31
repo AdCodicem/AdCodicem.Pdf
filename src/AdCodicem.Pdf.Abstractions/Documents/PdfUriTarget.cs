@@ -1,9 +1,9 @@
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// An outline item that follows a URI (ISO 32000-1, 12.6.4.7), made with <see cref="PdfOutlineTarget.ToUri"/>.
+/// The following of a URI (ISO 32000-1, 12.6.4.7), made with <see cref="PdfLinkTarget.ToUri"/>.
 /// </summary>
-public sealed record PdfUriTarget : PdfOutlineTarget
+public sealed record PdfUriTarget : PdfLinkTarget
 {
     internal PdfUriTarget(string uri) => Uri = uri;
 

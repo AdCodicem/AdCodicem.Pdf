@@ -118,7 +118,7 @@ internal sealed class PageSelectionOutline
         }
     }
 
-    private static int? PageOf(PdfOutlineTarget? target) => target switch
+    private static int? PageOf(PdfLinkTarget? target) => target switch
     {
         PdfPageTarget page => (int)page.Destination.Page,
         PdfNamedDestinationTarget { Destination: { } named } => (int)named.Page,

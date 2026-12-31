@@ -42,7 +42,7 @@ public class OutlineVeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutput 
 
         using (var document = new PdfReader().Open(PdfUA2Document.Build(catalog: Names), cancellationToken: token))
         {
-            PdfOutlineTarget written = leads.Contains('(') ? PdfOutlineTarget.ToNamedDestination(held ? "structured" : "bare") : PdfOutlineTarget.ToPage((PdfPageIndex)1);
+            PdfLinkTarget written = leads.Contains('(') ? PdfLinkTarget.ToNamedDestination(held ? "structured" : "bare") : PdfLinkTarget.ToPage((PdfPageIndex)1);
             document.SetOutline(new PdfOutline([new PdfOutlineItem("Second", written)]));
             var claimed = !document.Save(put, cancellationToken: token).Report.Entries.Any(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved);
             claimed.Should().Be(held && leads.Contains('('));

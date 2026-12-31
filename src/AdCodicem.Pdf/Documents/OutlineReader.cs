@@ -75,8 +75,8 @@ internal sealed class OutlineReader
     private readonly Dictionary<PdfObjectId, PdfObject?> _scalars = [];
     private readonly Dictionary<PdfObjectId, bool> _present = [];
     private readonly Dictionary<PdfObjectId, PdfRgbColor?> _colors = [];
-    private readonly Dictionary<PdfObjectId, PdfOutlineTarget?> _destinationTargets = [];
-    private readonly Dictionary<PdfObjectId, (PdfOutlineTarget? Target, bool HoldsMore)> _actionTargets = [];
+    private readonly Dictionary<PdfObjectId, PdfLinkTarget?> _destinationTargets = [];
+    private readonly Dictionary<PdfObjectId, (PdfLinkTarget? Target, bool HoldsMore)> _actionTargets = [];
     private readonly Dictionary<PdfObjectId, (PdfDestination? Destination, string? Name)> _local = [];
     private readonly Dictionary<PdfObjectId, PdfRemoteDestination> _remote = [];
     private readonly Dictionary<PdfObjectId, string?> _files = [];
@@ -272,7 +272,7 @@ internal sealed class OutlineReader
     /// (<see cref="PdfOutlineOrigin.HoldsMore"/>), or its <c>/Dest</c> is one that is not read
     /// (<see cref="PdfOutlineOrigin.IsUnread"/>).
     /// </summary>
-    private (PdfOutlineTarget? Target, bool HoldsMore, bool IsUnread) Target(PdfDictionary item)
+    private (PdfLinkTarget? Target, bool HoldsMore, bool IsUnread) Target(PdfDictionary item)
     {
         if (IsPresent(item, Dest))
         {
@@ -286,7 +286,7 @@ internal sealed class OutlineReader
     }
 
     /// <summary>Gives where <paramref name="action"/> leads, and whether it holds more than that.</summary>
-    private (PdfOutlineTarget Target, bool HoldsMore) Led(PdfDictionary action)
+    private (PdfLinkTarget Target, bool HoldsMore) Led(PdfDictionary action)
     {
         var target = ActionTarget(action);
         return (target, action.GetRaw(Next) is not (null or PdfNull) || action.GetRaw(NewWindow) is not (null or PdfNull)
@@ -295,7 +295,7 @@ internal sealed class OutlineReader
     }
 
     /// <summary>Gives how many characters the texts of <paramref name="target"/> hold.</summary>
-    private long TextLength(PdfOutlineTarget? target = null) => target switch
+    private long TextLength(PdfLinkTarget? target = null) => target switch
     {
         PdfNamedDestinationTarget named => named.Name.Length,
         PdfRemoteTarget remote => remote.File.Length + NameLength(remote.Destination),
@@ -307,16 +307,16 @@ internal sealed class OutlineReader
 
     private static long NameLength(PdfRemoteDestination destination) => destination.Value is string name ? name.Length : 0;
 
-    private PdfOutlineTarget? DestinationTarget(PdfObject value) => TargetOf(Local(value));
+    private PdfLinkTarget? DestinationTarget(PdfObject value) => TargetOf(Local(value));
 
-    private static PdfOutlineTarget? TargetOf((PdfDestination? Destination, string? Name) local) => local switch
+    private static PdfLinkTarget? TargetOf((PdfDestination? Destination, string? Name) local) => local switch
     {
         { Name: { } name, Destination: var destination } => new PdfNamedDestinationTarget(name) { Destination = destination },
         { Destination: { } destination } => new PdfPageTarget(destination),
         _ => null,
     };
 
-    private PdfOutlineTarget ActionTarget(PdfDictionary action) => ((Scalar(action, S) as PdfName)?.Value switch
+    private PdfLinkTarget ActionTarget(PdfDictionary action) => ((Scalar(action, S) as PdfName)?.Value switch
     {
         "GoTo" => TargetOf(Memoized(action, D, _local, static (reader, value) => reader.Local(value))),
         "GoToR" when File(action) is { } file => new PdfRemoteTarget(file, Remote(action)),
@@ -573,7 +573,7 @@ internal sealed class OutlineReader
 
         public string Title { get; init; } = string.Empty;
 
-        public PdfOutlineTarget? Target { get; init; }
+        public PdfLinkTarget? Target { get; init; }
 
         public bool IsOpen { get; init; }
 
