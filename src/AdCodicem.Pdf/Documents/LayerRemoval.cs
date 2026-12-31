@@ -27,9 +27,21 @@ internal static class LayerRemoval
     /// <param name="document">The document.</param>
     /// <param name="layers">The layers.</param>
     /// <param name="near">The first page the edit marks, from which the layers still used are looked for.</param>
+    /// <param name="edited">The numbers of the objects of the pages the edit takes marks off.</param>
     /// <param name="edit">The edit.</param>
-    public static void WithAll(PdfDocument document, HashSet<PdfObjectId> layers, int near, Action edit)
+    /// <remarks>
+    /// The change set is copied, to be put back where the edit fails, once no mark put on a page and no page but those edited uses a layer: a caller that marks
+    /// each page by a call of its own would otherwise have it copied at each.
+    /// </remarks>
+    public static void WithAll(PdfDocument document, HashSet<PdfObjectId> layers, int near, HashSet<int> edited, Action edit)
     {
+        if (layers.Count > 0)
+        {
+            using var marks = new MarksInFile(document);
+            LeaveUsed(document, marks, layers, near, edited);
+            document.Changes?.LeaveMarked(layers);
+        }
+
         if (layers.Count == 0)
         {
             edit();
@@ -60,15 +72,11 @@ internal static class LayerRemoval
         }
 
         var count = layers.Count;
-        document.Changes?.LeaveMarked(layers);
-
-        if (layers.Count == 0)
-        {
-            return;
-        }
-
         using var marks = new MarksInFile(document);
         LeaveUsed(document, marks, layers, near);
+
+        // Last, since it goes through every page marked: those of pages removed, and those that annotations are.
+        document.Changes?.LeaveMarked(layers);
 
         if (layers.Count > 0)
         {
@@ -135,7 +143,12 @@ internal static class LayerRemoval
     /// From the page <paramref name="near"/> out, the pages after it and those before in turn: where each page is marked by a call of its own, in either
     /// order, one beside it most often has the mark replaced still, and the look ends there rather than read every page at each call.
     /// </remarks>
-    public static void LeaveUsed(PdfDocument document, MarksInFile marks, HashSet<PdfObjectId> layers, int near)
+    /// <param name="document">The document.</param>
+    /// <param name="marks">What reads the marks of a page.</param>
+    /// <param name="layers">The layers.</param>
+    /// <param name="near">The page the look starts from.</param>
+    /// <param name="apart">The numbers of the objects of the pages of which the marks put on them alone are looked at; null for none.</param>
+    public static void LeaveUsed(PdfDocument document, MarksInFile marks, HashSet<PdfObjectId> layers, int near, HashSet<int>? apart = null)
     {
         var reader = document.Reader;
         var cuts = reader.WalkCuts;
@@ -159,9 +172,22 @@ internal static class LayerRemoval
                 var isAfter = before < 0 || (after < document.Pages.Count && after - near < near - before);
                 var page = document.Pages[(PdfPageIndex)(isAfter ? after++ : before--)];
 
-                if (page.Id is { } id && !pages.Add(id.Number))
+                if (page.Id is { } id)
                 {
-                    continue;
+                    if (!pages.Add(id.Number))
+                    {
+                        continue;
+                    }
+
+                    foreach (var placed in document.Changes?.PageEdits.GetValueOrDefault(id.Number)?.InOrder().OfType<PageEdit.PlacedMark>() ?? [])
+                    {
+                        layers.ExceptWith(placed.Forms.Groups);
+                    }
+
+                    if (apart?.Contains(id.Number) == true || layers.Count == 0)
+                    {
+                        continue;
+                    }
                 }
 
                 var (resources, kept) = marks.Of(page);

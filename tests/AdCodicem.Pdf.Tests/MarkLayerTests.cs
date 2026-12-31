@@ -180,6 +180,72 @@ public sealed class MarkLayerTests
         document.Dispose();
     }
 
+    /// <summary>A page that needs a limit of its own to be gone through is not, where a page marked before has the layer.</summary>
+    [Theory]
+    [InlineData(2, 0, 1, 2)]
+    [InlineData(1, 1, 0, 2)]
+    public void A_page_is_not_gone_through_for_a_layer_a_mark_was_put_in(int heavy, params int[] order)
+    {
+        var entries = Enumerable.Repeat("", 3).ToArray();
+        entries[heavy] = $"/Resources << /Pattern << /Z << /Q [{string.Concat(Enumerable.Repeat("0 ", 5000))}] >> >> >>";
+        using var stamped = Open(ImposedDocument.Of(entries));
+        Replacing.Stamp(stamped, Stamp("Old", PdfVisibility.EverywhereAlike));
+        using var output = new MemoryStream();
+        _ = stamped.Save(output);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 150_000 } }).Open(output.ToArray());
+
+        foreach (var page in order)
+        {
+            Replacing.Stamp(document, Stamp("Old", PdfVisibility.EverywhereAlike).ToBuilder().OnPages(page).Build());
+        }
+
+        document.Layers.Should().ContainSingle();
+    }
+
+    /// <summary>A layer goes with the last mark in it, however the pages are gone through, at a cost that follows the pages.</summary>
+    [Theory]
+    [InlineData("in its layer", false)]
+    [InlineData("in its layer", true)]
+    [InlineData("in another layer", false)]
+    [InlineData("in another layer", true)]
+    [InlineData("printed only", false)]
+    [InlineData("printed only", true)]
+    [InlineData("printed only, in a layer", false)]
+    [InlineData("in no layer", true)]
+    public void Marks_in_a_layer_are_replaced_page_by_page_at_the_cost_of_each(string kind, bool isLastFirst)
+    {
+        const int Pages = 2000;
+        var (had, becomes) = kind switch
+        {
+            "in its layer" => (Stamp("Old", PdfVisibility.EverywhereAlike), Stamp("Old", PdfVisibility.EverywhereAlike)),
+            "in another layer" => (Stamp("Old", PdfVisibility.EverywhereAlike), Stamp("New", PdfVisibility.EverywhereAlike)),
+            "printed only" => (Stamp("Old", PdfVisibility.OnlyWhenPrinted), Stamp("Old", PdfVisibility.OnlyWhenPrinted)),
+            "printed only, in a layer" => (Stamp("Old", PdfVisibility.EverywhereAlike), Stamp("Old", PdfVisibility.OnlyWhenPrinted)),
+            _ => (Stamp("Old", PdfVisibility.EverywhereAlike), Stamp(null, PdfVisibility.EverywhereAlike)),
+        };
+        using var stamped = Open(ImposedDocument.Of(Pages));
+        Replacing.Stamp(stamped, had);
+        using var document = Reopened(stamped);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (var page = 0; page < Pages; page++)
+        {
+            Replacing.Stamp(document, becomes.ToBuilder().OnPages(isLastFirst ? Pages - 1 - page : page).Build());
+
+            if (page == Pages - 2)
+            {
+                document.Layers.Should().ContainSingle(static layer => layer.Name == "Old", "a page has a mark in it still");
+            }
+        }
+
+        // The edits made were copied at each call: 400 MB at least, and four times that for twice the pages.
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(200_000_000);
+        Named(document).Should().Be(becomes.Layer?.Value ?? "");
+        using var saved = Reopened(document);
+        saved.Layers.Select(static layer => layer.Name).Should().Equal(document.Layers.Select(static layer => layer.Name));
+        Stamper.Find(saved).Should().ContainSingle().Which.Pages.Should().HaveCount(Pages);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
