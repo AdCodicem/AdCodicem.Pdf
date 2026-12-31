@@ -23,6 +23,9 @@ internal sealed class LayerReduction(PdfDocument document, LayerReader reader, I
     /// <summary>How many values an expression has at most in one object: what several conditions share is then written again for each at no more than that.</summary>
     private const int MostWritten = 64;
 
+    /// <summary>What going through an operand weighs.</summary>
+    private const int OperandCost = 16;
+
     private readonly bool _areAllDecided = reader.Layers.All(layer => decided.ContainsKey(layer.Id));
     private readonly List<Said> _said = [];
     private readonly LayerExpressions _left = new();
@@ -30,7 +33,17 @@ internal sealed class LayerReduction(PdfDocument document, LayerReader reader, I
     private readonly Dictionary<int, PdfReference> _conditions = new(SeededComparer.Instance);
     private readonly Dictionary<int, Part> _parts = new(SeededComparer.Instance);
 
+    /// <summary>The lists of layers written, by their node: null for what joins something else.</summary>
+    private readonly Dictionary<int, PdfObject?> _lists = new(SeededComparer.Instance);
+
+    /// <summary>The nodes gone through for the layers that stay, and those to go through.</summary>
+    private readonly HashSet<int> _kept = new(SeededComparer.Instance);
+    private readonly Stack<int> _toKeep = new();
+
     private readonly HashSet<int> _reduced = new(SeededComparer.Instance);
+
+    /// <summary>Gets the layers decided that stay all the same, for what still waits on them.</summary>
+    public HashSet<PdfObjectId> Kept { get; } = [];
 
     /// <summary>Gets how many conditions wait on fewer layers than they did.</summary>
     public int Reduced => _reduced.Count;
@@ -79,9 +92,46 @@ internal sealed class LayerReduction(PdfDocument document, LayerReader reader, I
             : LayerVerdict.Hidden.Instance;
     }
 
-    /// <summary>Gives the layers decided that <paramref name="content"/> waits on.</summary>
-    public IEnumerable<PdfObjectId> DecidedIn(PdfObject content) =>
-        reader.ConditionOf(content) is { } condition ? condition.Expressions.LayersOf(condition.Root).Select(static layer => layer.Id).Where(decided.ContainsKey) : [];
+    /// <summary>Has the layers decided that <paramref name="content"/> waits on stay, which <see cref="Kept"/> then holds.</summary>
+    /// <remarks>What conditions share is gone through once for them all.</remarks>
+    /// <param name="content">What a content, or an XObject, names.</param>
+    /// <param name="weigh">Weighs what is gone through.</param>
+    public void Keep(PdfObject content, Action<long> weigh)
+    {
+        if (reader.ConditionOf(content) is not { Root: not LayerExpressions.Nothing } condition)
+        {
+            return;
+        }
+
+        var expressions = condition.Expressions;
+        _toKeep.Push(condition.Root);
+
+        while (_toKeep.TryPop(out var node))
+        {
+            if (!_kept.Add(node))
+            {
+                continue;
+            }
+
+            if (expressions.OperatorOf(node) == LayerOperator.Layer)
+            {
+                if (expressions.LayerOf(node).Id is var layer && decided.ContainsKey(layer))
+                {
+                    _ = Kept.Add(layer);
+                }
+
+                continue;
+            }
+
+            var operands = expressions.OperandsOf(node);
+            weigh(operands.Length * (long)OperandCost);
+
+            foreach (var operand in operands)
+            {
+                _toKeep.Push(operand);
+            }
+        }
+    }
 
     private Said Say(LayerExpressions expressions, int node)
     {
@@ -163,8 +213,21 @@ internal sealed class LayerReduction(PdfDocument document, LayerReader reader, I
         return condition;
     }
 
-    /// <summary>Gives the layers <paramref name="node"/> joins, or the one it is; null where it joins something else.</summary>
-    private PdfArray? LayersIn(int node)
+    /// <summary>
+    /// Gives the layers <paramref name="node"/> joins, or the one it is; null where it joins something else. A list is made once, however many memberships share it: a long one is an object they name.
+    /// </summary>
+    private PdfObject? LayersIn(int node)
+    {
+        if (!_lists.TryGetValue(node, out var layers))
+        {
+            layers = MakeList(node);
+            _lists.Add(node, layers = layers is PdfArray { Count: > MostWritten } ? document.AddObject(layers) : layers);
+        }
+
+        return layers;
+    }
+
+    private PdfArray? MakeList(int node)
     {
         if (_left.OperatorOf(node) == LayerOperator.Layer)
         {

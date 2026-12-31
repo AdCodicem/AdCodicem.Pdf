@@ -54,7 +54,7 @@ internal static class LayerEdits
         if (isCut)
         {
             // Something was not read: the layers stay, for what may still wait on them.
-            LayerStates.Fix(document, decided);
+            LayerStates.Fix(document, decided, marks.Weigh);
             document.Report(new PdfOperationEntry(PdfOperationCode.LayerContentUnreadable, "A limit cut what was read of the document: something may still be in the layers taken out, which stay."));
             return;
         }
@@ -63,7 +63,7 @@ internal static class LayerEdits
 
         if (contents.Unread.Count > 0)
         {
-            LayerStates.Fix(document, new Dictionary<PdfObjectId, bool>(decided.Where(layer => contents.Unread.Contains(layer.Key))));
+            LayerStates.Fix(document, new Dictionary<PdfObjectId, bool>(decided.Where(layer => contents.Unread.Contains(layer.Key))), marks.Weigh);
         }
 
         if (unlisted.Count == reader.Layers.Count)
