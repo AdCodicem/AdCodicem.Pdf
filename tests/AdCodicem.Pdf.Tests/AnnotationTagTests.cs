@@ -503,6 +503,75 @@ public sealed class AnnotationTagTests
         written.ClassifyChanges(written.GetSignatures()[0]).Verdict.Should().Be(PdfChangeVerdict.AllowedChanges);
     }
 
+    [Theory]
+    [InlineData("pdfaid:part=\"1\" pdfaid:conformance=\"A\"", "Note")]
+    [InlineData("pdfaid:part=\"1\" pdfaid:conformance=\"B\"", "Annot")]
+    [InlineData("pdfaid:part=\"2\" pdfaid:conformance=\"A\"", "Annot")]
+    public void An_annotation_is_a_note_where_the_document_claims_a_level_that_has_no_other_type_for_it(string claim, string type)
+    {
+        // The second page first: what is put on the first then comes after an element of a page that follows it.
+        using var document = Claiming(claim);
+
+        foreach (var page in (int[])[1, 0, 0])
+        {
+            _ = Annotator.Add(document, (PdfPageIndex)page, PdfUnderline.Over(Line, Green));
+            _ = Annotator.Add(document, (PdfPageIndex)page, PdfLink.In(Line, PdfLinkTarget.ToUri("https://example.com/")));
+        }
+
+        Kinds(Root(document).GetArray(PdfName.Get("K"))!).Should().Equal(type, "Link", type, "Link", type, "Link");
+    }
+
+    [Fact]
+    public void An_annotation_put_after_a_note_of_the_page_that_holds_text_is_in_it()
+    {
+        using var document = Open(
+            file => file.WithObject(51, "<< /Type /StructElem /S /Sect /P 50 0 R /K [52 0 R] >>").WithObject(52, "<< /Type /StructElem /S /Note /P 51 0 R /K 0 >>"), entries: "0 [52 0 R]");
+
+        _ = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line));
+
+        Kinds(Get(document, 52).GetArray(PdfName.Get("K"))!).Should().Equal(null, "Annot");
+    }
+
+    [Fact]
+    public void An_annotation_breaks_the_claim_that_asks_for_a_type_another_claim_lacks()
+    {
+        const string both = "pdfaid:part=\"1\" pdfaid:conformance=\"A\" pdfuaid:part=\"1\"";
+        using var document = Claiming(both);
+
+        FluentActions.Invoking(() => Annotator.Add(document, (PdfPageIndex)0, PdfUnderline.Over(Line, Green))).Should().Throw<PdfConformanceException>().WithMessage("*ISO 14289-1, 7.18.1*");
+        FluentActions.Invoking(() => Annotator.Add(document, (PdfPageIndex)0, PdfLink.In(Line, PdfLinkTarget.ToUri("https://example.com/")))).Should().NotThrow();
+
+        _ = new PdfAnnotator(annotator => annotator.RemoveBrokenClaims()).Add(document, (PdfPageIndex)0, PdfUnderline.Over(Line, Green));
+
+        Kinds(Root(document).GetArray(PdfName.Get("K"))!).Should().Equal("Link", "Note");
+        document.Claims.Read().Claims.Should().Be(new ConformanceClaims(1, "A"));
+    }
+
+    [Fact]
+    public void An_annotation_that_has_the_level_taken_out_is_no_note()
+    {
+        using var document = Claiming("pdfaid:part=\"1\" pdfaid:conformance=\"A\"");
+
+        _ = new PdfAnnotator(annotator => annotator.RemoveBrokenClaims()).Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line));
+
+        Kinds(Root(document).GetArray(PdfName.Get("K"))!).Should().Equal("Annot");
+    }
+
+    private static void Green(PdfUnderlineBuilder underline) => underline.Colored(new PdfRgbColor(0, 0.5, 0));
+
+    /// <summary>Gives a document of two pages whose metadata makes <paramref name="claim"/>, its structure empty and its colors RGB.</summary>
+    private static PdfDocument Claiming(string claim) =>
+        (PdfDocument)new PdfReader().Open(ImposedDocument.Of(
+            ["", ""],
+            "/Metadata 41 0 R /Lang (en) /StructTreeRoot 50 0 R /OutputIntents [<< /Type /OutputIntent /S /GTS_PDFA1 /DestOutputProfile 43 0 R >>]",
+            file => file
+                .Stream(41, "/Type /Metadata /Subtype /XML", $"""
+                    <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                    <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/" {claim}/></rdf:RDF></x:xmpmeta>
+                    """)
+                .Stream(43, "/N 3", "profile")
+                .WithObject(50, "<< /Type /StructTreeRoot >>")));
+
     [Fact]
     public void What_the_caller_says_stands_for_the_annotation()
     {

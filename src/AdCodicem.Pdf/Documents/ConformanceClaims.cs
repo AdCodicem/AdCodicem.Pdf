@@ -27,6 +27,9 @@ internal sealed record ConformanceClaims(int PdfAPart = 0, string? PdfAConforman
     /// <summary>Gets a value indicating whether the PDF/A claim asks for a tagged document: level <c>a</c>.</summary>
     public bool PdfANeedsTags => PdfAConformance == "A";
 
+    /// <summary>Gets a value indicating whether the PDF/A claim allows no <c>Annot</c> element: PDF/A-1a has the structure types of PDF 1.4 (ISO 19005-1, 6.8.3.4).</summary>
+    public bool LacksAnnot => PdfAPart == 1 && PdfANeedsTags;
+
     /// <summary>Reads the claims a packet makes: the first value of each property, a part that is no positive number none.</summary>
     public static ConformanceClaims Of(XmpPacket packet)
     {

@@ -140,6 +140,11 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
         }
 
         Structure(isPlaced);
+
+        if (isPlaced && _claims.LacksAnnot && annotation is not PdfLink)
+        {
+            BreakPdfUA("the annotation is to be in an element of a type PDF/A-1a, which the document claims too, does not have", "7.18.1", "put none on it");
+        }
     }
 
     /// <summary>Judges where a link leads, and its frame.</summary>

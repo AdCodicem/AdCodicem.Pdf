@@ -218,6 +218,7 @@ public class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJsRefereeC
             kept.Add(static quads => PdfUnderline.Over(quads, underline => underline.InLayer("Review")));
         }
 
+        kept.Add(static quads => PdfLink.Over(quads, PdfLinkTarget.ToPage((PdfPageIndex)0)));
         var path = Annotate(file, "pdfa", [((PdfPageIndex)0, quads)], isEmptied: false, [.. kept]);
         (await new VeraPdfReferee(validator).VerdictAsync(path)).Should().Be(new VeraPdfVerdict(claim, true), file);
     }
