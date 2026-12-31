@@ -282,7 +282,7 @@ internal sealed class CrossPartTargets
     /// <summary>Gives a text no two destinations share.</summary>
     private static string KeyOf(PdfDestination destination) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{destination.Page.Value} {destination.Fit.Value} {destination.Left:R} {destination.Top:R} {destination.Right:R} {destination.Bottom:R} {destination.Zoom:R}");
+        $"{destination.Page.Value} {destination.Fit.Value} {destination.Left:R} {destination.Top:R} {destination.Right:R} {destination.Bottom:R} {destination.Zoom?.Value:R}");
 
     /// <summary>Tells whether a part holds page <paramref name="page"/>, as an object a destination can name.</summary>
     private bool IsHeld(int page) => _holders[page] >= 0 && _document.Pages.Listed()[page].Id.Number > 0;

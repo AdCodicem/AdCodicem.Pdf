@@ -84,7 +84,7 @@ public class ToolMergePlanTests
                 NumCopies = 2,
                 Enforce = [PdfName.Get("PrintScaling")],
             },
-            OpenAction = new PdfOpenAction(new PdfDestination((PdfPageIndex)3) { Fit = PdfDestinationFit.XYZ, Left = 10, Top = 700.5, Zoom = 1.25 }),
+            OpenAction = new PdfOpenAction(new PdfDestination((PdfPageIndex)3) { Fit = PdfDestinationFit.XYZ, Left = 10, Top = 700.5, Zoom = (PdfMagnification)1.25 }),
             BasePart = 1,
             Deduplicate = false,
         };
@@ -510,7 +510,7 @@ public class ToolMergePlanTests
         var bounds = Read(directory, """{ "basePart": 2147483647, "deduplicate": true }""").Options;
 
         opening.Page.Should().Be((PdfPageIndex)int.MaxValue);
-        opening.Zoom.Should().Be(0);
+        opening.Zoom.Should().BeNull();
         opening.Left.Should().Be(-1e300);
         bounds.BasePart.Should().Be(int.MaxValue);
         bounds.Deduplicate.Should().BeTrue();

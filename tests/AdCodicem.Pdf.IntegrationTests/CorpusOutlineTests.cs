@@ -122,6 +122,19 @@ public class CorpusOutlineTests(PdfJsRefereeContainer referee, RefereeOutput out
         }
     }
 
+    /// <summary>
+    /// Gives the operands of an item's place. A zoom of 0 keeps the viewer's as null does (ISO 32000-1, 12.3.2.2, Table 151): a
+    /// file says it either way, and we write null.
+    /// </summary>
+    private static string Operands(JsonElement item)
+    {
+        var operands = item.GetProperty("operands");
+
+        return item.GetProperty("fit").GetString() == "XYZ" && operands.GetArrayLength() == 3 && operands[2].ValueKind == JsonValueKind.Number && operands[2].GetDouble() == 0
+            ? $"[{operands[0].GetRawText()},{operands[1].GetRawText()},null]"
+            : operands.GetRawText();
+    }
+
     /// <summary>Gives each item pdf.js lists as a line that says all it shows of it.</summary>
     private static List<string> Listed(JsonElement answer)
     {
@@ -130,7 +143,7 @@ public class CorpusOutlineTests(PdfJsRefereeContainer referee, RefereeOutput out
         foreach (var item in answer.GetProperty("outline").EnumerateArray())
         {
             var shown = new StringBuilder();
-            _ = shown.Append(CultureInfo.InvariantCulture, $"{item.GetProperty("depth")} {item.GetProperty("title").GetString()}: page {item.GetProperty("page")}, {item.GetProperty("fit").GetString()}{item.GetProperty("operands").GetRawText()}");
+            _ = shown.Append(CultureInfo.InvariantCulture, $"{item.GetProperty("depth")} {item.GetProperty("title").GetString()}: page {item.GetProperty("page")}, {item.GetProperty("fit").GetString()}{Operands(item)}");
             _ = shown.Append(CultureInfo.InvariantCulture, $", color {string.Join(' ', item.GetProperty("color").EnumerateArray())}");
 
             foreach (var look in (string[])["bold", "italic", "open"])

@@ -83,7 +83,7 @@ public class OpenActionPdfJsRefereeTests(PdfJsRefereeContainer referee, RefereeO
         PdfOpenAction[] given =
         [
             new(new PdfDestination((PdfPageIndex)3) { Fit = PdfDestinationFit.FitH, Top = 612.5 }),
-            new(new PdfDestination((PdfPageIndex)4) { Fit = PdfDestinationFit.XYZ, Left = 20, Zoom = 2 }),
+            new(new PdfDestination((PdfPageIndex)4) { Fit = PdfDestinationFit.XYZ, Left = 20, Zoom = (PdfMagnification)2 }),
             new(new PdfDestination((PdfPageIndex)2) { Fit = PdfDestinationFit.FitR, Left = 10, Bottom = 20, Right = 300, Top = 400 }),
         ];
         var paths = new List<string>();
@@ -148,7 +148,9 @@ public class OpenActionPdfJsRefereeTests(PdfJsRefereeContainer referee, RefereeO
 
         var written = OpenActionReader.Written(destination, PdfInteger.Create(0));
         var operands = answer.GetProperty("operands").EnumerateArray().Select(value => value.ValueKind == JsonValueKind.Null ? (double?)null : value.GetDouble()).ToList();
-        operands.Should().Equal([.. written.Skip(2).Select(value => value.AsNumber())], path);
+        // The magnification of 0 a file writes to keep the viewer's is read as none.
+        var isMagnified = (written[1].Resolve() as PdfName)?.Value == "XYZ" ? 2 : -1;
+        operands.Select((value, at) => at == isMagnified && value == 0 ? null : value).Should().Equal([.. written.Skip(2).Select(value => value.AsNumber())], path);
     }
 
     /// <summary>A document of three pages whose catalog opens as <paramref name="openAction"/> says.</summary>

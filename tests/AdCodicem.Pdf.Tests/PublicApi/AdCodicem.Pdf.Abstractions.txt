@@ -1508,7 +1508,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfPageIndex Page { get; init; }
         public double? Right { get; init; }
         public double? Top { get; init; }
-        public double? Zoom { get; init; }
+        public AdCodicem.Pdf.Documents.PdfMagnification? Zoom { get; init; }
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A destination\'s fit: the name of how it shows its page, such as FitH.", MaxLength=5, MinLength=1)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfDestinationFit.ValueTypeConverter))]
@@ -2160,6 +2160,60 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfLineFrameBuilder SingleLined() { }
         public AdCodicem.Pdf.Documents.PdfLineFrameBuilder Squared() { }
         public AdCodicem.Pdf.Documents.PdfLineFrameBuilder Unfilled() { }
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<double>(Description="How large a viewer shows a page: a number above 0, 1 for 100 %.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfMagnification.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Documents.PdfMagnification.ValueJsonConverter))]
+    public readonly struct PdfMagnification : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectValidator<double>, AdCodicem.ValueObjects.IValueObject<double>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Documents.PdfMagnification, double>, System.IComparable, System.IComparable<AdCodicem.Pdf.Documents.PdfMagnification>, System.IEquatable<AdCodicem.Pdf.Documents.PdfMagnification>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Documents.PdfMagnification>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Documents.PdfMagnification>
+    {
+        public double Value { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Documents.PdfMagnification other) { }
+        public bool Equals(AdCodicem.Pdf.Documents.PdfMagnification other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Documents.PdfMagnification Create(double value) { }
+        public static AdCodicem.Pdf.Documents.PdfMagnification CreateUnchecked(double value) { }
+        public static double Normalize(double value) { }
+        public static AdCodicem.Pdf.Documents.PdfMagnification Parse(string s) { }
+        public static AdCodicem.Pdf.Documents.PdfMagnification Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Documents.PdfMagnification Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(double value, out AdCodicem.Pdf.Documents.PdfMagnification result) { }
+        public static bool TryCreate(double value, out AdCodicem.Pdf.Documents.PdfMagnification result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Documents.PdfMagnification result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Documents.PdfMagnification result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfMagnification result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfMagnification result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfMagnification result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in double value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in double value) { }
+        public static AdCodicem.Pdf.Documents.PdfMagnification op_Explicit(double value) { }
+        public static double op_Implicit(AdCodicem.Pdf.Documents.PdfMagnification valueObject) { }
+        public static bool operator !=(AdCodicem.Pdf.Documents.PdfMagnification left, AdCodicem.Pdf.Documents.PdfMagnification right) { }
+        public static bool operator <(AdCodicem.Pdf.Documents.PdfMagnification left, AdCodicem.Pdf.Documents.PdfMagnification right) { }
+        public static bool operator <=(AdCodicem.Pdf.Documents.PdfMagnification left, AdCodicem.Pdf.Documents.PdfMagnification right) { }
+        public static bool operator ==(AdCodicem.Pdf.Documents.PdfMagnification left, AdCodicem.Pdf.Documents.PdfMagnification right) { }
+        public static bool operator >(AdCodicem.Pdf.Documents.PdfMagnification left, AdCodicem.Pdf.Documents.PdfMagnification right) { }
+        public static bool operator >=(AdCodicem.Pdf.Documents.PdfMagnification left, AdCodicem.Pdf.Documents.PdfMagnification right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Documents.PdfMagnification>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Documents.PdfMagnification Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Documents.PdfMagnification ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Documents.PdfMagnification value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Documents.PdfMagnification value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
     }
     [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
             typeof(AdCodicem.Pdf.Documents.PdfBatesNumbering),
@@ -4384,7 +4438,7 @@ namespace AdCodicem.Pdf.Documents
     {
         public double? Left { get; }
         public double? Top { get; }
-        public double Zoom { get; }
+        public AdCodicem.Pdf.Documents.PdfMagnification Zoom { get; }
     }
 }
 namespace AdCodicem.Pdf.Fonts

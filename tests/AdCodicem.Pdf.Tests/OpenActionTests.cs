@@ -23,7 +23,7 @@ public class OpenActionTests
 
     [Theory]
     [InlineData("[4 0 R /XYZ 10 700 1.5]", 1, "XYZ", 10d, 700d, null, null, 1.5d)]
-    [InlineData("[4 0 R /XYZ null 700 0]", 1, "XYZ", null, 700d, null, null, 0d)]
+    [InlineData("[4 0 R /XYZ null 700 0]", 1, "XYZ", null, 700d, null, null, null)]
     [InlineData("[3 0 R /Fit]", 0, "Fit", null, null, null, null, null)]
     [InlineData("[5 0 R /FitH 620]", 2, "FitH", null, 620d, null, null, null)]
     [InlineData("[5 0 R /FitBH 620]", 2, "FitBH", null, 620d, null, null, null)]
@@ -48,7 +48,7 @@ public class OpenActionTests
             Top = top,
             Right = right,
             Bottom = bottom,
-            Zoom = zoom,
+            Zoom = (PdfMagnification?)zoom,
         }));
     }
 
@@ -252,7 +252,7 @@ public class OpenActionTests
 
         document.OpenAction.Should().BeEquivalentTo(
             new PdfOpenAction(new PdfDestination((PdfPageIndex)2) { Fit = PdfDestinationFit.XYZ }),
-            "a number that is not finite, and a negative magnification, keep what the viewer shows");
+            "a number that is not finite, and a magnification not above 0, keep what the viewer shows");
     }
 
     [Fact]
@@ -285,7 +285,7 @@ public class OpenActionTests
         script.OpenAction!.ActionType.Should().Be(PdfName.Get("JavaScript"));
         script.OpenAction!.Destination.Should().BeNull();
         fitted.OpenAction.Should().BeEquivalentTo(new PdfOpenAction(new PdfDestination((PdfPageIndex)0)));
-        report.OpenAction.Should().BeEquivalentTo(new PdfOpenAction(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.XYZ, Zoom = 0 }));
+        report.OpenAction.Should().BeEquivalentTo(new PdfOpenAction(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.XYZ }));
 
         // A volume whose base runs a script opens where the caller says instead, and runs none.
         var (_, carried) = Assemble(PdfAssemblyOptions.Default, script, report);
@@ -311,7 +311,7 @@ public class OpenActionTests
     public void A_destination_given_is_written_with_the_numbers_its_fit_takes(string fit, string expected)
     {
         var destination = new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.Create(fit), Left = 1, Top = 2, Right = 4, Bottom = 3 };
-        destination = fit == "XYZ" ? destination with { Top = null, Zoom = 0.5 } : destination;
+        destination = fit == "XYZ" ? destination with { Top = null, Zoom = (PdfMagnification)0.5 } : destination;
         var page = new PdfReference(new PdfObjectId(8, 0));
 
         var written = OpenActionReader.Written(destination, page);
@@ -389,8 +389,7 @@ public class OpenActionTests
         ((Action)(() => _ = destination with { Top = double.PositiveInfinity })).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("Top");
         ((Action)(() => _ = destination with { Right = double.NegativeInfinity })).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("Right");
         ((Action)(() => _ = destination with { Bottom = double.NaN })).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("Bottom");
-        ((Action)(() => _ = destination with { Zoom = -0.5 })).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("Zoom");
-        ((Action)(() => _ = destination with { Zoom = double.NaN })).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("Zoom");
+        ((Action)(() => _ = destination with { Zoom = default(PdfMagnification) })).Should().Throw<ArgumentException>().WithParameterName("Zoom");
         ((Action)(() => _ = new PdfOpenAction(null!))).Should().Throw<ArgumentNullException>();
     }
 

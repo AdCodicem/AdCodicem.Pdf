@@ -163,8 +163,8 @@ public sealed record PdfOpenParameters
         Span<double> numbers = stackalloc double[3];
         return Numbers(value, numbers) switch
         {
-            1 when numbers[0] > 0 => new PdfZoomView(numbers[0] / 100),
-            3 when numbers[0] > 0 => new PdfZoomView(numbers[0] / 100, (numbers[1], numbers[2])),
+            1 when PdfMagnification.TryCreate(numbers[0] / 100, out var zoom) => new PdfZoomView(zoom),
+            3 when PdfMagnification.TryCreate(numbers[0] / 100, out var zoom) => new PdfZoomView(zoom, (numbers[1], numbers[2])),
             _ => null,
         };
     }

@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.ValueObjects;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -51,8 +52,6 @@ public class PdfOpenParametersTests
     {
         foreach (var refused in new Action[]
         {
-            () => PdfOpenView.Magnified(0),
-            () => PdfOpenView.Magnified(double.PositiveInfinity),
             () => PdfOpenView.Magnified(1, double.NaN, 0),
             () => PdfOpenView.Magnified(1, 0, double.NaN),
             () => PdfOpenView.Fitted(PdfDestinationFit.XYZ),
@@ -69,5 +68,8 @@ public class PdfOpenParametersTests
         {
             refused.Should().Throw<ArgumentException>();
         }
+
+        FluentActions.Invoking(() => PdfOpenView.Magnified(0)).Should().Throw<ValueObjectException>();
+        FluentActions.Invoking(() => PdfOpenView.Magnified(double.PositiveInfinity, 0, 0)).Should().Throw<ValueObjectException>();
     }
 }
