@@ -121,7 +121,7 @@ internal static class AnnotationWriter
         }
     }
 
-    /// <summary>Lists <paramref name="added"/> last of the annotations of a page, and gives its place there.</summary>
+    /// <summary>Lists <paramref name="added"/>, which a mark is, last of the annotations of a page, and gives its place there.</summary>
     /// <param name="document">The document.</param>
     /// <param name="pageId">The page.</param>
     /// <param name="added">The annotation.</param>
@@ -134,7 +134,7 @@ internal static class AnnotationWriter
         var annotations = ListOf(document, standing);
         annotations.Add(added);
         changed.Set(AnnotationKeys.Annots, annotations);
-        tag?.Order(changed);
+        tag?.OrderForMark(changed);
         document.SetObject(pageId, changed);
         return annotations.Count - 1;
     }

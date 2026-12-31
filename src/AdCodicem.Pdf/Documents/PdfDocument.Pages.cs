@@ -40,6 +40,24 @@ public sealed partial class PdfDocument
     /// <summary>Records what came with a page or an image brought for a mark.</summary>
     internal void Carry(PageEdit.Carried carried) => StartEdit().Carry(carried);
 
+    /// <summary>Makes <paramref name="edit"/>, which gives <paramref name="mark"/>, an annotation that a mark is, its place in the structure (<see cref="PdfChangeSet.PutInStructure"/>).</summary>
+    internal void PutInStructure(PdfObjectId mark, Action edit)
+    {
+        var changes = StartEdit();
+        changes.PutInStructure(mark, edit);
+        changes.FollowStructure(StructureRoot);
+    }
+
+    /// <summary>Gets the number of the object the structure's root is; null where it is none.</summary>
+    private int? StructureRoot => (Catalog.GetRaw(PdfName.StructTreeRoot) as PdfReference)?.Target().Number;
+
+    /// <summary>Takes <paramref name="marks"/>, annotations that marks are, out of the structure (<see cref="PdfChangeSet.TakeOutOfStructure"/>).</summary>
+    internal void TakeOutOfStructure(HashSet<PdfObjectId> marks, Action edit)
+    {
+        StartEdit().TakeOutOfStructure(marks, StructureRoot, edit);
+        Changed();
+    }
+
     /// <summary>Records a mark put on the pages whose objects <paramref name="pages"/> numbers, each once.</summary>
     internal void Mark(ReadOnlySpan<int> pages, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks> put)
     {
@@ -201,6 +219,7 @@ public sealed partial class PdfDocument
             // Added since the document was opened, and named by nothing: no save has to say they are free.
             _changes!.Forget(pair.Annotation.Number);
             _changes.Forget(pair.Appearance.Number);
+            _changes.Unreport(pair.Annotation);
         }
 
         if (put.Count > 0)
