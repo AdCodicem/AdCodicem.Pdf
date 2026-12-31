@@ -21,7 +21,6 @@ internal static class AnnotationReader
     private static readonly PdfName LE = PdfName.Get("LE");
     private static readonly PdfName LL = PdfName.Get("LL");
     private static readonly PdfName OCGs = PdfName.Get("OCGs");
-    private static readonly PdfName Open = PdfName.Get("Open");
     private static readonly PdfName OverlayText = PdfName.Get("OverlayText");
     private static readonly PdfName QuadPoints = PdfName.Get("QuadPoints");
     private static readonly PdfName Sy = PdfName.Get("Sy");
@@ -68,7 +67,7 @@ internal static class AnnotationReader
         "Text" => new PdfNoteAnnotation
         {
             Icon = source.GetName(AnnotationKeys.Name) is { } icon && PdfNoteIcon.TryCreate(icon.Value, out var known) ? known : PdfNoteIcon.Note,
-            IsOpen = source.GetBoolean(Open, false),
+            IsOpen = source.GetBoolean(AnnotationKeys.Open, false),
         },
         "Caret" => new PdfCaretAnnotation { IsParagraph = source.GetName(Sy)?.Value == "P" },
         "FreeText" => new PdfFreeTextAnnotation
@@ -110,7 +109,7 @@ internal static class AnnotationReader
         },
         "Redact" => new PdfRedactAnnotation { Quads = QuadsOf(source, values), OverlayText = values.Text(source, OverlayText) },
         "Link" => new PdfLinkAnnotation { Quads = QuadsOf(source, values) },
-        "Popup" => new PdfPopupAnnotation { Parent = source.GetRaw(PdfName.Parent) is PdfReference parent ? parent.Target() : null, IsOpen = source.GetBoolean(Open, false) },
+        "Popup" => new PdfPopupAnnotation { Parent = source.GetRaw(PdfName.Parent) is PdfReference parent ? parent.Target() : null, IsOpen = source.GetBoolean(AnnotationKeys.Open, false) },
         "Widget" => new PdfWidgetAnnotation(),
         "Watermark" => new PdfWatermarkAnnotation(),
         _ => new PdfOtherAnnotation(),

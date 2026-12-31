@@ -26,6 +26,33 @@ internal static class AnnotationWriter
     /// <returns>The annotation, as the document now reads it.</returns>
     public static PdfAnnotation Add(PdfDocument document, PdfPageIndex index, PdfAnnotationSpec annotation, PdfConformancePolicy policy, Lazy<PdfFontRegistry> fonts)
     {
+        var (held, pageId, page) = Settled(document, index);
+        var judge = document.Claims.JudgeOf(policy, ClaimSubject.Annotation);
+        judge.Judge(annotation);
+        return Put(document, held, pageId, page, annotation, AnnotationDraft.Of(annotation, judge), judge, null, fonts);
+    }
+
+    /// <summary>Puts <paramref name="annotation"/>, which answers <paramref name="answered"/>, on the page that one is on, and in its layer.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="answered">The annotation answered, as the document gave it.</param>
+    /// <param name="annotation">What the answer says.</param>
+    /// <param name="draft">What it is written with.</param>
+    /// <param name="policy">What is done with one that breaks a claim.</param>
+    /// <param name="fonts">The fonts its text is drawn with.</param>
+    /// <returns>The answer, as the document now reads it.</returns>
+    public static PdfAnnotation Answer(
+        PdfDocument document, PdfAnnotation answered, PdfAnnotationSpec annotation, Func<ClaimJudge, AnnotationDraft> draft, PdfConformancePolicy policy, Lazy<PdfFontRegistry> fonts)
+    {
+        var place = document.Annotations.Locate(answered);
+        var (held, pageId, page) = Settled(document, place.Page.Index);
+        var judge = document.Claims.JudgeOf(policy, ClaimSubject.Annotation);
+        judge.Judge(annotation);
+        return Put(document, held, pageId, page, annotation, draft(judge), judge, place, fonts);
+    }
+
+    /// <summary>Gives the page an annotation is put on, whose object the document has.</summary>
+    private static (PdfPage Held, PdfObjectId Id, PdfDictionary Page) Settled(PdfDocument document, PdfPageIndex index)
+    {
         if (document.IsEncrypted)
         {
             throw new PdfEncryptedException("The document is encrypted: no annotation is put on it, since the library cannot save it yet.");
@@ -34,22 +61,30 @@ internal static class AnnotationWriter
         document.SettleIndex();
         var held = document.Pages[index];
 
-        if (held.Id is not { } pageId || document.GetObject(pageId) is not PdfDictionary page)
-        {
-            throw new InvalidOperationException(string.Create(
+        return held.Id is { } pageId && document.GetObject(pageId) is PdfDictionary page
+            ? (held, pageId, page)
+            : throw new InvalidOperationException(string.Create(
                 CultureInfo.InvariantCulture, $"Page {index} is no page object of its own, and is given no annotation: repair the document's page tree first."));
-        }
+    }
 
-        var judge = document.Claims.JudgeOf(policy, ClaimSubject.Annotation);
-        judge.Judge(annotation);
-        var draft = AnnotationDraft.Of(annotation, judge);
+    private static PdfAnnotation Put(
+        PdfDocument document,
+        PdfPage held,
+        PdfObjectId pageId,
+        PdfDictionary page,
+        PdfAnnotationSpec annotation,
+        AnnotationDraft draft,
+        ClaimJudge judge,
+        AnnotationPlace? answered,
+        Lazy<PdfFontRegistry> fonts)
+    {
         var written = Entries(annotation, draft);
-        var name = document.Annotations.NameOf(index, pageId, page, annotation.Name, written);
+        var name = document.Annotations.NameOf(held.Index, pageId, page, annotation.Name, written);
         written.Set(AnnotationKeys.NM, PdfString.FromText(name.Value));
         written.Set(AnnotationKeys.P, document.ReferenceTo(pageId));
 
         // The change set is copied to undo several edits only where there are several that change what the document has.
-        PdfDocument.ChangesMark? mark = judge.HasBroken || annotation.Layer is not null ? document.MarkChanges() : null;
+        PdfDocument.ChangesMark? mark = judge.HasBroken || annotation.Layer is not null || answered is { Id: null } ? document.MarkChanges() : null;
 
         try
         {
@@ -61,6 +96,15 @@ internal static class AnnotationWriter
                 document.Require(15, "an annotation in a layer");
             }
 
+            // The page as the edits so far leave it, with an array written in it: one another page shares would put the annotation on that page too.
+            var changed = ((PdfDictionary)document.GetObject(pageId)).Clone();
+            var annotations = changed.GetArray(AnnotationKeys.Annots)?.Clone() ?? new PdfArray(1);
+
+            if (answered is not null)
+            {
+                Tie(document, written, answered, annotations);
+            }
+
             if (AppearanceOf(document, draft.Appearance, fonts) is { } appearance)
             {
                 var appearances = new PdfDictionary(1);
@@ -69,11 +113,16 @@ internal static class AnnotationWriter
             }
 
             var added = document.AddObject(written);
-
-            // The page as the edits so far leave it, with an array written in it: one another page shares would put the annotation on that page too.
-            var changed = ((PdfDictionary)document.GetObject(pageId)).Clone();
-            var annotations = changed.GetArray(AnnotationKeys.Annots)?.Clone() ?? new PdfArray(1);
             annotations.Add(added);
+
+            if (draft.Window is { } window)
+            {
+                var opened = document.AddObject(WindowOf(window, added, written, AnnotationWindow.Beside(draft.Area, held.CropBox)));
+                written.Set(AnnotationKeys.Popup, opened);
+                document.SetObject(added.Id, written);
+                annotations.Add(opened);
+            }
+
             changed.Set(AnnotationKeys.Annots, annotations);
             document.SetObject(pageId, changed);
 
@@ -86,13 +135,60 @@ internal static class AnnotationWriter
 
             document.Changes!.Note(PageChanges.Annotations);
             document.Annotations.Named(pageId, name);
-            return document.Annotations.Read(index, pageId, added, annotations.Count - 1, new AnnotationValues())!;
+            return document.Annotations.Read(held.Index, pageId, added, annotations.Count - (draft.Window is null ? 1 : 2), new AnnotationValues())!;
         }
         catch when (mark is not null)
         {
             document.RestoreChanges(mark.Value);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Has <paramref name="written"/> name the annotation it answers, which is made an object where the page holds it, and be in its layer: an answer
+    /// shown where what it answers is not would be read alone.
+    /// </summary>
+    private static void Tie(PdfDocument document, PdfDictionary written, AnnotationPlace answered, PdfArray annotations)
+    {
+        var parent = answered.Id is { } id ? document.ReferenceTo(id) : null;
+
+        if (parent is null)
+        {
+            parent = document.AddObject(annotations[answered.Position]);
+            annotations.Set(answered.Position, parent);
+        }
+
+        written.Set(AnnotationKeys.IRT, parent);
+        written.Set(AnnotationKeys.RT, AnnotationKeys.R);
+
+        if (parent.AsDictionary().GetRaw(AnnotationKeys.OC) is { } layer)
+        {
+            written.Set(AnnotationKeys.OC, layer);
+        }
+
+        document.Require(16, "an answer to an annotation");
+    }
+
+    /// <summary>Gives the popup <paramref name="annotation"/>, written as <paramref name="written"/>, is given: seen where it is, and drawn by the viewer.</summary>
+    private static PdfDictionary WindowOf(AnnotationWindow window, PdfReference annotation, PdfDictionary written, PdfRectangle area)
+    {
+        const PdfAnnotationFlags Seen = PdfAnnotationFlags.Print | PdfAnnotationFlags.NoView;
+        var flags = ((PdfAnnotationFlags)written.GetInteger(AnnotationKeys.F, 0) & Seen) | PdfAnnotationFlags.NoZoom | PdfAnnotationFlags.NoRotate;
+        var popup = new PdfDictionary(8);
+        popup.Set(PdfName.Type, AnnotationKeys.Annot);
+        popup.Set(PdfName.Subtype, AnnotationKeys.Popup);
+        popup.Set(AnnotationKeys.Rect, CornersOf(area));
+        popup.Set(AnnotationKeys.F, PdfInteger.Create((int)flags));
+        popup.Set(PdfName.Parent, annotation);
+        popup.Set(AnnotationKeys.Open, PdfBoolean.Get(window.IsOpen));
+        popup.Set(AnnotationKeys.P, written.GetRaw(AnnotationKeys.P)!);
+
+        if (written.GetRaw(AnnotationKeys.OC) is { } layer)
+        {
+            popup.Set(AnnotationKeys.OC, layer);
+        }
+
+        return popup;
     }
 
     private static PdfReference? AppearanceOf(PdfDocument document, AnnotationAppearance appearance, Lazy<PdfFontRegistry> fonts) => appearance switch
@@ -116,8 +212,7 @@ internal static class AnnotationWriter
         var entries = new PdfDictionary(16);
         entries.Set(PdfName.Type, AnnotationKeys.Annot);
         entries.Set(PdfName.Subtype, PdfName.Get(draft.Subtype.Value));
-        entries.Set(AnnotationKeys.Rect, new PdfArray([
-            PdfPageCollection.Number(draft.Area.Left), PdfPageCollection.Number(draft.Area.Bottom), PdfPageCollection.Number(draft.Area.Right), PdfPageCollection.Number(draft.Area.Top)]));
+        entries.Set(AnnotationKeys.Rect, CornersOf(draft.Area));
         entries.Set(AnnotationKeys.F, PdfInteger.Create((int)(draft.Flags | FlagsOf(annotation))));
         Text(AnnotationKeys.Contents, annotation.Contents);
 
@@ -158,6 +253,9 @@ internal static class AnnotationWriter
             }
         }
     }
+
+    private static PdfArray CornersOf(PdfRectangle area) => new([
+        PdfPageCollection.Number(area.Left), PdfPageCollection.Number(area.Bottom), PdfPageCollection.Number(area.Right), PdfPageCollection.Number(area.Top)]);
 
     private static PdfAnnotationFlags FlagsOf(PdfAnnotationSpec annotation) =>
         (annotation.IsLocked ? PdfAnnotationFlags.Locked : PdfAnnotationFlags.None) | annotation.Visibility switch
