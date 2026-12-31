@@ -323,13 +323,21 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
         var (info, packet) = _options.Information is { } information
             ? MetadataPlanner.New(information, _options.Version == PdfOutputVersion.Pdf20)
             : default;
-        var catalog = new PdfDictionary(4);
+        var catalog = new PdfDictionary(5);
         catalog.Set(PdfName.Type, PdfName.Catalog);
         catalog.Set(PdfName.Pages, Own(_tree.Finish()));
 
         if (_options.Language is { } language)
         {
             catalog.Set(PdfName.Lang, PdfString.FromText(language.Value));
+        }
+
+        var preferences = new PdfDictionary(1);
+        ViewerPreferencesEntries.Apply(preferences, _options.ViewerPreferences);
+
+        if (preferences.Count > 0)
+        {
+            catalog.Set(ViewerPreferencesEntries.Key, preferences);
         }
 
         if (packet is not null)

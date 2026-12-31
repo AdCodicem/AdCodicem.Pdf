@@ -13,6 +13,8 @@ public sealed class PdfGenerationOptionsBuilderTests() : OptionsBuilderTests<Pdf
     new("WithoutInformation", builder => builder.WithoutInformation(), options => options with { Information = null }),
     new("InLanguage", builder => builder.InLanguage((PdfLanguage)"fr-FR"), options => options with { Language = (PdfLanguage)"fr-FR" }),
     new("WithoutLanguage", builder => builder.WithoutLanguage(), options => options with { Language = null }),
+    new("ViewedWith", builder => builder.ViewedWith(viewer => viewer.PrintUnscaled()), options => options with { ViewerPreferences = options.ViewerPreferences with { PrintScaling = PdfPrintScaling.None } }),
+    new("WithoutViewerPreferences", builder => builder.WithoutViewerPreferences(), options => options with { ViewerPreferences = PdfViewerPreferences.None }),
     new("SetDocumentId", builder => builder.SetDocumentId(Id), options => options with { DocumentId = Id }),
     new("DeriveDocumentId", builder => builder.DeriveDocumentId(), options => options with { DocumentId = null }),
     new("Compress", builder => builder.Compress(), options => options with { Compress = true }),

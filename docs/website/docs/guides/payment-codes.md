@@ -51,7 +51,9 @@ var bill = SwissQrBill.CreateBuilder()
     .Message("Order from 15.10.2020")
     .Build();
 
-var generator = new PdfGenerator(fonts: new PdfFontRegistry(options => options.AddLiberationFonts()));
+var generator = new PdfGenerator(
+    options => options.ViewedWith(viewer => viewer.PrintUnscaled()),
+    new PdfFontRegistry(options => options.AddLiberationFonts()));
 using var output = File.Create("invoice.pdf");
 using var document = generator.Begin(output);
 document.AddPage(PdfPageSize.A4).DrawSwissQrBill(bill, SwissQrLanguage.German);
@@ -111,7 +113,8 @@ without those lines, and what is wrong with them. `SwissQrBill.FromPayload(text)
 
 ## Print it at its size
 
-- Print at 100 %. "Fit to page" shrinks the code of a QR-bill below the 46 mm the guidelines ask for.
+- Print at 100 %. "Fit to page" shrinks the code of a QR-bill below the 46 mm the guidelines ask for. `ViewedWith(viewer => viewer.PrintUnscaled())`, as above, has a viewer's print
+  dialog start without scaling; whoever prints can still change it.
 - Print in black on white paper, with nothing over a slip, and the white margin of a SEPA code, which `DrawBarcode` counts in the width, left empty.
 - Say in plain text beside a SEPA code what it does, the account, the amount and the reference: the guideline asks for it, so that whoever pays can compare.
 - Scan your first invoice with a bank's app before you send it, and have your first QR-bill checked in the validation portal SIX offers.

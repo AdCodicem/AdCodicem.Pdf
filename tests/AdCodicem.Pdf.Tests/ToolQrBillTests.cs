@@ -126,6 +126,43 @@ public class ToolQrBillTests
         document.Pages[(PdfPageIndex)1].MediaBox.Should().Be(PageSizes.A4);
     }
 
+    [Theory]
+    [InlineData("a4")]
+    [InlineData("slip")]
+    public void A_slip_of_its_own_asks_to_be_printed_at_its_size(string page)
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "out.pdf");
+
+        ToolRun.Of("qrbill", Write(directory, Full), "--language", "de", "--page", page, "-o", output).ExitCode.Should().Be(ToolExitCode.Success);
+
+        using var document = new PdfReader().Open(output);
+        document.ViewerPreferences.Should().Be(new PdfViewerPreferences { PrintScaling = PdfPrintScaling.None });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_document_a_slip_is_added_to_keeps_what_it_asks_of_a_viewer(bool asks)
+    {
+        using var directory = new TempDirectory();
+        var given = asks ? PdfViewerPreferences.CreateBuilder().PrintScaled().ShowDocumentTitle().Build() : PdfViewerPreferences.None;
+        using var received = new MemoryStream();
+        using (var document = new PdfGenerator(new PdfGenerationOptions { ViewerPreferences = given }).Begin(received))
+        {
+            document.AddPage(PdfPageSize.A4);
+            _ = document.Finish(cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        var input = ToolRun.WriteFile(directory, received.ToArray());
+
+        ToolRun.Of("qrbill", Write(directory, Full), "--language", "de", "--append-to", input, "-o", input).ExitCode.Should().Be(ToolExitCode.Success);
+
+        using var read = new PdfReader().Open(input);
+        read.Pages.Count.Should().Be(2);
+        read.ViewerPreferences.Should().Be(given);
+    }
+
     [Fact]
     public void The_JSON_gives_the_slip_drawn_and_the_file_written()
     {
@@ -449,7 +486,7 @@ public class ToolQrBillTests
     private static byte[] Alone(SwissQrBill bill, string name, SwissQrLanguage language, PdfPageSize size, SwissQrBillLayout layout)
     {
         using var stream = new MemoryStream();
-        using var document = new PdfGenerator(new PdfGenerationOptions { Language = PdfLanguage.Create(name) }, Fonts).Begin(stream);
+        using var document = new PdfGenerator(options => options.InLanguage(PdfLanguage.Create(name)).ViewedWith(viewer => viewer.PrintUnscaled()), Fonts).Begin(stream);
         document.AddPage(size).DrawSwissQrBill(bill, language, layout);
         _ = document.Finish(cancellationToken: TestContext.Current.CancellationToken);
         return stream.ToArray();

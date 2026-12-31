@@ -121,7 +121,8 @@ internal sealed class QrBillCommand(
 
     private DrawnAlone Alone(PdfPageSize size, PdfLanguage language, Action<IPdfCanvas> slip, OutputFile file, CancellationToken cancellationToken) => file.Write(stream =>
     {
-        using var document = generators(fonts(), new PdfGenerationOptions { Language = language }).Begin(stream);
+        // Scaled to the paper, the code would be smaller than the 46 mm the guidelines ask for.
+        using var document = generators(fonts(), PdfGenerationOptions.CreateBuilder().InLanguage(language).ViewedWith(viewer => viewer.PrintUnscaled()).Build()).Begin(stream);
         slip(document.AddPage(size));
         var report = document.Finish(cancellationToken: cancellationToken);
         return new DrawnAlone(stream.Length, report);
