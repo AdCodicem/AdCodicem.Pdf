@@ -934,6 +934,8 @@ internal static class PageAssemblyWriter
                         await copier.Settle(buffer, async, cancellationToken).ConfigureAwait(false);
                     }
 
+                    copier.WritePopups(buffer);
+                    await copier.Settle(buffer, async, cancellationToken).ConfigureAwait(false);
                     await signatures.Finish(document, p, several ? p : null, built.Tree.Position(firstPage), built, buffer, attachments, async, cancellationToken).ConfigureAwait(false);
                     // The merges write a part's catalog — its structure most, an element a step — between flushes, so that a writer
                     // that is deferred holds no more than a piece of it.

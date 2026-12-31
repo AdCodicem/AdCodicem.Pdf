@@ -354,6 +354,9 @@ internal static class PageInsertion
             Settle(copier, buffer);
         }
 
+        copier.WritePopups(buffer);
+        Settle(copier, buffer);
+
         var finishing = signatures.Finish(source, 1, 1, output.Position(count), built, buffer, attachments, flush: false, default);
         Debug.Assert(finishing.IsCompleted, "Nothing written into a change set waits.");
         finishing.GetAwaiter().GetResult();
