@@ -263,10 +263,11 @@ jobs:
       - name: Build without runtime async
         run: dotnet build AdCodicem.Pdf.slnx -c Release -p:UseRuntimeAsync=false
 
-  # Three shards on three runners, each under the same bounds: the Python referees' collection (pikepdf, pyHanko),
-  # veraPDF's, and every other class — qpdf, poppler, MuPDF, pdfsig, pdf.js and what has no collection —, so that a
-  # class added lands in a shard whatever its collection. The step had reached its 15 minutes as one job (#940), and
-  # its 20 as two (#1317): a collection's tests run one after another, and each of veraPDF's starts a JVM.
+  # Four shards on four runners, each under the same bounds: the Python referees' collection in two — pikepdf, then
+  # pyHanko, PyMuPDF and the rest —, veraPDF's, and every other class — qpdf, poppler, MuPDF, pdfsig, pdf.js and what
+  # has no collection —, so that a class added lands in a shard whatever its collection. The step had reached its 15
+  # minutes as one job (#940), its 20 as two (#1317), and as three on a runner a third slower (#1475): a collection's
+  # tests run one after another, and each of veraPDF's starts a JVM.
   integration:
     name: Integration tests (${{ matrix.shard }})
     runs-on: ubuntu-latest
@@ -276,20 +277,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [python, verapdf, others]
+        shard: [pikepdf, python, verapdf, others]
     env:
-      # Every class of PythonRefereeCollection, as IntegrationShardTests holds it.
+      # Every class of PythonRefereeCollection, in the two lists together, as IntegrationShardTests holds it: those that ask
+      # pikepdf alone, most of the calls, and those that ask another tool, or several.
+      PIKEPDF_CLASSES: >-
+        *.ChangeSetRefereeTests *.CorpusContentTests *.DestinationRefereeTests *.FormMergeRefereeTests *.GeneratedLanguagePikepdfRefereeTests
+        *.GeneratedMetadataPikepdfRefereeTests *.InheritedPageRefereeTests *.OutputVersionRefereeTests *.PageEditRefereeTests *.PikepdfContentRefereeTests
+        *.PageInsertPikepdfRefereeTests *.PageTreeRefereeTests *.Pdf20MetadataRefereeTests *.PikepdfRefereeTests *.PikepdfRoundTripTests
+        *.PikepdfStampRefereeTests *.ResourceUsageRefereeTests *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests *.SplitPikepdfRefereeTests
+        *.StructurePikepdfRefereeTests
       PYTHON_CLASSES: >-
-        *.AttachmentRefereeTests *.ChangeSetRefereeTests *.ClassificationRefereeTests *.CorpusAnnotationTests *.CorpusContentTests *.CorpusFontTests *.CorpusLinkTests
-        *.CorpusOverlayTests
-        *.DestinationRefereeTests *.EmbeddedFontRefereeTests *.FontSubsetRefereeTests *.FormMergeRefereeTests *.FreeTypeRefereeTests *.GeneratedLanguagePikepdfRefereeTests
-        *.GeneratedMetadataPikepdfRefereeTests
-        *.InheritedPageRefereeTests *.OutputVersionRefereeTests *.MuPdfRenderRefereeTests *.PageEditRefereeTests *.PageGeometryRefereeTests *.PikepdfContentRefereeTests
-        *.PageInsertPikepdfRefereeTests *.PageTreeRefereeTests *.PngPageRefereeTests
-        *.Pdf20MetadataRefereeTests *.PikepdfRefereeTests *.PikepdfRoundTripTests *.PikepdfStampRefereeTests *.PillowRefereeTests *.PyHankoRefereeTests *.PyHankoStampRefereeTests
-        *.PyHankoRepairRefereeTests *.PyMuPdfStampRefereeTests *.PyMuPdfUpdateRefereeTests *.ResourceUsageRefereeTests *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests *.RevisionRefereeTests
-        *.ShapedRunRefereeTests
-        *.SignedPartRefereeTests *.SplitPikepdfRefereeTests *.StructurePikepdfRefereeTests *.TiffPageRefereeTests *.WebFontRefereeTests *.WriteGuardRefereeTests
+        *.AttachmentRefereeTests *.ClassificationRefereeTests *.CorpusAnnotationTests *.CorpusFontTests *.CorpusLinkTests *.CorpusOverlayTests
+        *.EmbeddedFontRefereeTests *.FontSubsetRefereeTests *.FreeTypeRefereeTests *.MuPdfRenderRefereeTests *.PageGeometryRefereeTests *.PngPageRefereeTests
+        *.PillowRefereeTests *.PyHankoRefereeTests *.PyHankoStampRefereeTests *.PyHankoRepairRefereeTests *.PyMuPdfStampRefereeTests *.PyMuPdfUpdateRefereeTests
+        *.RevisionRefereeTests *.ShapedRunRefereeTests *.SignedPartRefereeTests *.TiffPageRefereeTests *.WebFontRefereeTests *.WriteGuardRefereeTests
       # Every class of VeraPdfCollection, held in the same way.
       VERAPDF_CLASSES: >-
         *.AnnotationVeraPdfRefereeTests *.ConformanceClaimRefereeTests *.ExhibitVeraPdfRefereeTests *.ImpositionVeraPdfRefereeTests *.OutlineVeraPdfRefereeTests *.OverlayVeraPdfRefereeTests
@@ -327,9 +329,10 @@ jobs:
         run: |
           option=--filter-class
           case "$SHARD" in
+            pikepdf) list="$PIKEPDF_CLASSES" ;;
             python) list="$PYTHON_CLASSES" ;;
             verapdf) list="$VERAPDF_CLASSES" ;;
-            others) list="$PYTHON_CLASSES $VERAPDF_CLASSES"; option=--filter-not-class ;;
+            others) list="$PIKEPDF_CLASSES $PYTHON_CLASSES $VERAPDF_CLASSES"; option=--filter-not-class ;;
           esac
           read -ra classes <<< "$list"
           filters=()
