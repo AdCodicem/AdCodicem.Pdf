@@ -191,28 +191,28 @@ public sealed class OptionsCallbackTests
 
         _attachments.Add("a.txt", open, file => file.DescribedAs("d"));
         _attachments.Add(page, "a.txt", open, file => file.DescribedAs("d"));
-        _attachments.Add(page, area, "a.txt", open, file => file.DescribedAs("d"));
+        _attachments.Add(page, area, "a.txt", open, file => file.DescribedAs("d"), PdfAttachmentIcon.Graph);
         _attachments.Add(annotation, "a.txt", open, file => file.DescribedAs("d"));
         _attachments.Replace(replaced, "a.txt", open, file => file.DescribedAs("d"));
 
-        Received(spec => spec == new PdfAttachmentSpec("a.txt", open) { Description = "d" });
+        Received(spec => spec == new PdfAttachmentSpec("a.txt", open) { Description = "d" }, PdfAttachmentIcon.Graph);
         _attachments.ClearReceivedCalls();
 
         using var content = new MemoryStream([7]);
         _attachments.Add("b.txt", content, file => file.DescribedAs("d"));
         _attachments.Add(page, "b.txt", content, file => file.DescribedAs("d"));
-        _attachments.Add(page, area, "b.txt", content, file => file.DescribedAs("d"));
+        _attachments.Add(page, area, "b.txt", content, file => file.DescribedAs("d"), PdfAttachmentIcon.Tag);
         _attachments.Add(annotation, "b.txt", content, file => file.DescribedAs("d"));
         _attachments.Replace(replaced, "b.txt", content, file => file.DescribedAs("d"));
 
-        Received(spec => spec.FileName == "b.txt" && spec.Description == "d" && FirstByte(spec) == 7);
+        Received(spec => spec.FileName == "b.txt" && spec.Description == "d" && FirstByte(spec) == 7, PdfAttachmentIcon.Tag);
 
-        void Received(System.Linq.Expressions.Expression<Predicate<PdfAttachmentSpec>> file)
+        void Received(System.Linq.Expressions.Expression<Predicate<PdfAttachmentSpec>> file, PdfAttachmentIcon? icon)
         {
             _attachments.ReceivedCalls().Should().HaveCount(5);
             _attachments.Received(1).Add(Arg.Is(file));
             _attachments.Received(1).Add(page, Arg.Is(file));
-            _attachments.Received(1).Add(page, area, Arg.Is(file));
+            _attachments.Received(1).Add(page, area, Arg.Is(file), icon);
             _attachments.Received(1).Add(annotation, Arg.Is(file));
             _attachments.Received(1).Replace(replaced, Arg.Is(file));
         }

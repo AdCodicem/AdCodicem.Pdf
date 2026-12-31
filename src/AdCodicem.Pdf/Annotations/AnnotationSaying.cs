@@ -49,6 +49,15 @@ internal sealed record AnnotationSaying
         Markup = new OfMarkup(null, options.Author, options.Subject, opacity),
     };
 
+    /// <summary>Gives what <paramref name="reply"/> says: nothing shows it on the page, and it has no color.</summary>
+    public static AnnotationSaying Of(PdfReply reply) => new()
+    {
+        Name = reply.Name,
+        Contents = reply.Contents,
+        Date = reply.Date,
+        Markup = new OfMarkup(null, reply.Author, reply.Subject, PdfOpacity.Opaque),
+    };
+
     /// <summary>Gives the color <c>/C</c> says: for a free text, viewers take it for that of the inside of its box.</summary>
     private static PdfColor? ColorOf(PdfMarkupAnnotationSpec markup) => markup is PdfFreeText text ? (text.Frame as PdfLineFrame)?.Fill : markup.Color;
 

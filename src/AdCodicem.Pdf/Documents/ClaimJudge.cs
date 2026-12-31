@@ -144,12 +144,14 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
         Structure(isPlaced);
     }
 
-    /// <summary>Judges a polygon or a polyline, kinds PDF/A-1 does not have.</summary>
-    public void Polygon()
+    /// <summary>Judges an annotation of a kind PDF/A-1 does not have.</summary>
+    /// <param name="what">What it is, and that it is newer.</param>
+    /// <param name="instead">What to do instead.</param>
+    public void Newer(string what, string instead)
     {
         if (_isClaiming && _claims.PdfAPart == 1)
         {
-            BreakPdfA("the annotation is a polygon or a polyline, kinds PDF 1.5 brought, and PDF/A-1 is PDF 1.4", "6.5.2", "", "", "draw it as lines or as ink");
+            BreakPdfA($"the annotation is {what}, and PDF/A-1 is PDF 1.4", "6.5.2", "", "", instead);
         }
     }
 

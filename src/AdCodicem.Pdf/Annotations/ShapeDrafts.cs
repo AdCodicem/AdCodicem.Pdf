@@ -26,7 +26,7 @@ internal static class ShapeDrafts
 
         if (shape is PdfPolygon or PdfPolyline)
         {
-            judge.Polygon();
+            judge.Newer("a polygon or a polyline, kinds PDF 1.5 brought", "draw it as lines or as ink");
         }
 
         var pen = PenOf(shape);

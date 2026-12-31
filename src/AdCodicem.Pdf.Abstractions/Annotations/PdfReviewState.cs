@@ -39,6 +39,14 @@ public readonly partial struct PdfReviewState : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfReviewState Unmarked = Known("Unmarked");
 
+    /// <summary>Gets the model the state is of, its <c>/StateModel</c>; null for a state the standard does not name.</summary>
+    internal string? Model => Value switch
+    {
+        "Marked" or "Unmarked" => "Marked",
+        "Accepted" or "Rejected" or "Cancelled" or "Completed" or "None" => "Review",
+        _ => null,
+    };
+
     /// <summary>Accepts a name of one character at least, without a null character, which a PDF name cannot hold.</summary>
     /// <param name="value">The name, without its slash.</param>
     /// <returns>Success, or an invalid-format failure.</returns>

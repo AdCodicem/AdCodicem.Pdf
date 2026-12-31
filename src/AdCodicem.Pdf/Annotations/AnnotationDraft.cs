@@ -19,6 +19,9 @@ internal sealed record AnnotationDraft(PdfAnnotationSubtype Subtype, PdfRectangl
     /// <summary>Gets what stands for it where it is read aloud, written as its <c>/Contents</c> in a tagged document where the caller says nothing.</summary>
     public string Description { get; init; } = Subtype.Value;
 
+    /// <summary>Gets the window its text is shown in; null for none.</summary>
+    public AnnotationWindow? Window { get; init; }
+
     /// <summary>Gets what putting it reports.</summary>
     public IReadOnlyList<PdfOperationEntry> Reports { get; init; } = [];
 
@@ -39,5 +42,7 @@ internal sealed record AnnotationDraft(PdfAnnotationSubtype Subtype, PdfRectangl
         PdfLink link => LinkDrafts.Of(link, judge, document),
         PdfShape shape => ShapeDrafts.Of(shape, judge, new AnnotationFonts(fonts)),
         PdfFreeText text => FreeTextDrafts.Of(text, document, page, fonts.Value, judge),
+        PdfNote note => NoteDrafts.Of(note, judge),
+        PdfCaret caret => NoteDrafts.Of(caret, judge),
     };
 }

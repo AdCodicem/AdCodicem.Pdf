@@ -25,6 +25,8 @@
 //                     what it answers and how, each null where pdf.js says nothing of it
 //   links             each page's links: the page each opens, or its URL as written, and its quadrilaterals' corners as pdf.js has
 //                     them, null where the link has none it reads
+//   replies           every note of every page: its page, its object, its text, what it answers and how, the
+//                     state it gives and the model the state belongs to, each null where pdf.js says nothing of it
 import { readFile } from "node:fs/promises";
 import { AnnotationMode, getDocument, OPS, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
 
@@ -41,6 +43,7 @@ const commands = {
   places,
   annotations,
   links,
+  replies,
 };
 
 async function optionalContent(document) {
@@ -178,6 +181,29 @@ async function annotations(document) {
   }
 
   return { annotations: listed };
+}
+
+async function replies(document) {
+  const notes = [];
+  const number = (id) => (/^\d+R/.test(id ?? "") ? Number.parseInt(id, 10) : null);
+
+  for (let page = 0; page < document.numPages; page++) {
+    for (const annotation of await (await document.getPage(page + 1)).getAnnotations({ intent: "any" })) {
+      if (annotation.subtype === "Text") {
+        notes.push({
+          page,
+          object: number(annotation.id),
+          text: annotation.contentsObj?.str ?? "",
+          answers: number(annotation.inReplyTo),
+          relation: annotation.replyType ?? null,
+          state: annotation.state ?? null,
+          model: annotation.stateModel ?? null,
+        });
+      }
+    }
+  }
+
+  return { notes };
 }
 
 // What places a point of a page where its viewer shows it, unscaled.

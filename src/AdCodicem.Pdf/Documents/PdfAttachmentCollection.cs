@@ -261,17 +261,23 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     }
 
     /// <inheritdoc/>
-    public PdfAttachment Add(PdfPageIndex page, PdfRectangle area, PdfAttachmentSpec spec)
+    public PdfAttachment Add(PdfPageIndex page, PdfRectangle area, PdfAttachmentSpec spec, PdfAttachmentIcon? icon = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
-        var id = PageId(page);
 
-        // An annotation without appearance breaks what PDF 2.0, PDF/A and PDF/UA ask of it: refused before anything changes.
-        if (Unpinnable(area) is { } reason)
+        if (icon is { } given && string.IsNullOrEmpty(given.Value))
         {
-            throw new PdfConformanceException(
-                $"The document {reason}: a FileAttachment annotation pinned now would break it. Add(page, spec) associates the file with the page instead, where the document admits associated files.");
+            throw new ArgumentException("The value names no icon.", nameof(icon));
         }
+
+        var id = PageId(page);
+        ThrowIfPinBreaks();
+
+        // PDF/A-3 asks of an embedded file that something say what it is associated with: the annotation does, which leaves its page with it.
+        var associates = PdfAClaimed().PdfAPart == 3;
+        ThrowIfClaimBroken(spec, spec.Relationship, associated: true);
+        var shown = icon ?? PdfAttachmentIcon.PushPin;
+        var appearance = PinAppearance.Of(shown, area, _document.Pages[page].Rotate);
 
         var tag = AnnotationTag.For(_document, id, (PdfDictionary)_document.GetObject(id));
         var before = _document.ChangeState;
@@ -280,14 +286,29 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         {
             // PDF/UA-2 (ISO 14289-2, 8.9.2.4.10) asks what the file is to the document.
             var file = WriteFile(spec, spec.Relationship ?? (tag is not null && _document.Claims.Read().Claims.PdfUAPart == 2 ? PdfAssociatedFileRelationship.Unspecified : null));
-            var annotation = new PdfDictionary(5);
+            var annotation = new PdfDictionary(10);
             annotation.Set(PdfName.Type, Annot);
             annotation.Set(PdfName.Subtype, FileAttachment);
             annotation.Set(Rect, new PdfArray([
                 PdfPageCollection.Number(area.Left), PdfPageCollection.Number(area.Bottom), PdfPageCollection.Number(area.Right), PdfPageCollection.Number(area.Top)]));
+            annotation.Set(AnnotationKeys.F, PdfInteger.Create((int)PdfAnnotationFlags.Print));
+            annotation.Set(AnnotationKeys.Name, PdfName.Get(shown.Value));
             annotation.Set(FS, file);
             annotation.Set(Contents, Describe(spec));
             tag?.Mark(annotation);
+
+            if (associates)
+            {
+                annotation.Set(AF, new PdfArray([file]));
+            }
+
+            if (appearance is not null)
+            {
+                var appearances = new PdfDictionary(1);
+                appearances.Set(AnnotationKeys.N, Make(appearance));
+                annotation.Set(AnnotationKeys.AP, appearances);
+            }
+
             var added = Make(annotation);
 
             // The page's own /Annots, written in it: an array another page shares would put the annotation on that page too.
@@ -874,41 +895,31 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         new("The attachment written is not listed: the document's structure keeps it out of reach.");
 
     /// <summary>
-    /// Says what a <c>FileAttachment</c> annotation over <paramref name="area"/>, without appearance, would break — the version
-    /// of PDF the document declares, or what its metadata claims —, or gives null where it breaks nothing.
+    /// Refuses, before anything changes, a <c>FileAttachment</c> annotation on a document that claims what it breaks: PDF/UA, where it has no place in
+    /// the structure or no language to be described in, and PDF/A without the output intent that says how to show the icon's gray.
     /// </summary>
-    private string? Unpinnable(PdfRectangle area)
+    /// <exception cref="PdfConformanceException">It does.</exception>
+    private void ThrowIfPinBreaks()
     {
-        var catalog = Catalog();
-
-        if (PdfAClaim.Part(catalog) is > 0 and var a)
+        var claimed = _document.Claims.Read();
+        var reason = claimed.Claims switch
         {
-            return string.Create(
-                CultureInfo.InvariantCulture,
-                $"claims PDF/A-{a}, which asks every annotation for an appearance, or forbids this one, and the library draws none before M11");
-        }
+            { PdfUA: { } u } when !AnnotationTag.Places(_document) =>
+                $"claims {u}, which asks every annotation for a place in the logical structure, and has no structure, or keeps it as it was certified",
+            { PdfUA: { } u } when _document.Catalog.Get(PdfName.Get("Lang")) is not PdfString { Bytes.Length: > 0 } =>
+                $"claims {u}, which asks for the language of the text that describes an annotation, and its catalog states none",
+            { PdfA: { } a, PdfAPart: 4, PdfAConformance: not "F" } =>
+                $"claims {a}, which has a file pinned on a page at conformance level F alone (ISO 19005-4, 6.3.1)",
+            { PdfA: { } a, PdfAPart: > 1 } when claimed.IntentComponents == 0 =>
+                $"claims {a}, which asks for an output intent that says how to show the icon's gray, and has none",
+            _ => null,
+        };
 
-        if (PdfAClaim.Part(catalog, PdfAClaim.PdfUANamespace) is > 0 and var u)
+        if (reason is not null)
         {
-            if (!AnnotationTag.Places(_document))
-            {
-                return string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"claims PDF/UA-{u}, which asks every annotation for a place in the logical structure, and has no structure, or keeps it as it was certified");
-            }
-
-            if (catalog.Get(PdfName.Get("Lang")) is not PdfString { Bytes.Length: > 0 })
-            {
-                return string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"claims PDF/UA-{u}, which asks for the language of the text that describes an annotation, and its catalog states none");
-            }
+            throw new PdfConformanceException(
+                $"The document {reason}: a file pinned on a page would break the claim. Add(page, spec) associates the file with the page instead, where the document admits associated files.");
         }
-
-        // ISO 32000-2 (12.5.2) spares an annotation whose rectangle is a point.
-        return _document.Version is { } version && version.CompareTo(PdfVersion.Pdf20) >= 0 && (area.Width > 0 || area.Height > 0)
-            ? $"is PDF {version}, which asks every annotation over an area for an appearance, and the library draws none before M11"
-            : null;
     }
 
     /// <summary>
