@@ -34,6 +34,9 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
     private static readonly ToolOption Opacity = new("--opacity", "How opaque the mark is, from 0 to 1, the default.", "N");
     private static readonly ToolOption Angle = new("--angle", "How far a stamp is turned, in degrees counterclockwise.", "DEGREES");
     private static readonly ToolOption Id = new("--id", "The name the mark is known by in the file; stamp, header-footer or exhibit by default.", "ID");
+    private static readonly ToolOption PrintOnly = new("--print-only", "Have the mark printed, and not shown on a screen.");
+    private static readonly ToolOption ScreenOnly = new("--screen-only", "Have the mark shown on a screen, and not printed.");
+    private static readonly ToolOption Layer = new("--layer", "Put the mark in the layer of that name, made where the document has none; layers lists and removes it.", "NAME");
     private static readonly ToolOption AsAnnotation = new("--as-annotation", "Put a stamp as an annotation, which a reader lists and can take out, instead of drawing it in the page.");
     private static readonly ToolOption By = new("--by", "Who puts the stamp of --as-annotation, as the annotation says it.", "AUTHOR");
     private static readonly ToolOption RemoveBrokenClaims = new("--remove-broken-claims", "Put a mark that breaks the PDF/A or PDF/UA conformance the document claims, and take the claim out.");
@@ -47,7 +50,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
     private static readonly ToolOption[] Marks = [Text, Image, Page, Barcode, Header, Footer, Piece, Plan];
 
     /// <summary>What says how a mark is put.</summary>
-    private static readonly ToolOption[] HowPut = [Position, Pages, Under, Opacity, Angle, Id];
+    private static readonly ToolOption[] HowPut = [Position, Pages, Under, Opacity, Angle, Id, PrintOnly, ScreenOnly, Layer];
 
     /// <inheritdoc/>
     public string Name => "stamp";
@@ -112,7 +115,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
             DocumentOpener.RequirePages(document, input);
 
             StampChange change = annotated is null ? PutMarks(stamper, document, marks, plan, input, sources) : Annotate(arguments, document, annotated, input, sources);
-            result = new StampResult(change, document.Pages.Count, DocumentSaver.Save(document, file, SavingOf(arguments), input, cancellationToken));
+            result = new StampResult(change, document.Pages.Count, DocumentSaver.Save(document, file, Edits.Saving(arguments), input, cancellationToken));
         }
 
         file.Commit();
@@ -149,10 +152,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
 
     private StampAnnotated Annotate(ToolArguments arguments, IPdfDocument document, PdfStamp stamp, string input, StampSources sources)
     {
-        var annotator = annotators(new PdfAnnotatorOptions
-        {
-            Conformance = arguments.Has(RemoveBrokenClaims.Name) ? PdfConformancePolicy.RemoveBrokenClaims : PdfConformancePolicy.RefuseConformanceLoss,
-        });
+        var annotator = annotators(Edits.Annotating(arguments));
         var author = arguments.Value(By.Name);
         var options = author is null ? PdfStampAnnotationOptions.Default : arguments.Made(By, string.Empty, static text => PdfStampAnnotationOptions.Default with { Author = text });
 
@@ -204,18 +204,12 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
                     : $"{input}: no page has a mark known as '{id.Value}'; the document has: {string.Join(", ", known.Select(static mark => mark.Id.Value))}.");
             }
 
-            result = new StampResult(new MarkTakenOut(id, pages), document.Pages.Count, DocumentSaver.Save(document, file, SavingOf(arguments), input, cancellationToken));
+            result = new StampResult(new MarkTakenOut(id, pages), document.Pages.Count, DocumentSaver.Save(document, file, Edits.Saving(arguments), input, cancellationToken));
         }
 
         file.Commit();
         return result;
     }
-
-    private static PdfSaveOptions SavingOf(ToolArguments arguments) => new()
-    {
-        Mode = arguments.Has(Incremental.Name) ? PdfSaveMode.Incremental : PdfSaveMode.FullRewrite,
-        Signatures = arguments.Has(AllowInvalidating.Name) ? PdfSignaturePolicy.AllowInvalidatingSignatures : PdfSignaturePolicy.ProtectSignatures,
-    };
 
     /// <summary>Refuses options that say nothing of the mark asked, or no mark, or several.</summary>
     private static void CheckTogether(ToolArguments arguments)
@@ -231,6 +225,11 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
             }
 
             return;
+        }
+
+        if (arguments.Has(PrintOnly.Name) && arguments.Has(ScreenOnly.Name))
+        {
+            throw new ToolUsageException($"Options '{PrintOnly.Name}' and '{ScreenOnly.Name}' leave the mark nowhere: give one, or none for both.");
         }
 
         var given = Array.FindAll(Marks, option => arguments.Has(option.Name));
@@ -332,9 +331,11 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
     private static TMark Common<TMark>(ToolArguments arguments, TMark mark)
         where TMark : PdfMark
     {
-        PdfMark given = mark;
+        var layer = arguments.Value(Layer.Name);
+        PdfMark given = layer is null ? mark : arguments.Made(Layer, string.Empty, name => mark with { Layer = name });
         return (TMark)(given with
         {
+            Visibility = arguments.Has(PrintOnly.Name) ? PdfVisibility.OnlyWhenPrinted : arguments.Has(ScreenOnly.Name) ? PdfVisibility.OnlyOnScreen : PdfVisibility.EverywhereAlike,
             Id = arguments.Made(Id, mark.Id.Value, PdfMarkId.Create),
             Depth = arguments.Has(Under.Name) ? PdfMarkDepth.Under : PdfMarkDepth.Over,
             Opacity = arguments.Made(Opacity, "1", static text => PdfOpacity.Create(Points.Distance(text) ?? throw new ArgumentException("It is no number from 0 to 1."))),
@@ -437,7 +438,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
 
     private static void WriteText(TextWriter writer, StampResult result, string output)
     {
-        var mode = result.Saved.Mode == PdfSaveMode.Incremental ? "incremental update" : "full rewrite";
+        var mode = result.Saved.ModeInWords;
         var change = result.Change switch
         {
             MarksPut { Marks.Count: var marks } put => $"Put {marks} {(marks == 1 ? "mark" : "marks")} on {put.Marked}",
@@ -491,11 +492,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
         }
 
         writer.WriteNumber("pages", result.Count);
-        writer.WriteString("mode", result.Saved.Mode.ToCamelCase());
-        writer.WriteString("version", result.Saved.Version.Value);
-        writer.WriteNumber("bytesWritten", result.Saved.BytesWritten);
-        writer.WriteOperationEntries("report", result.Saved.Report);
-        writer.WriteDiagnostics("diagnostics", result.Saved.Diagnostics);
+        writer.WriteSaved(result.Saved);
         writer.WriteEndObject();
     }
 

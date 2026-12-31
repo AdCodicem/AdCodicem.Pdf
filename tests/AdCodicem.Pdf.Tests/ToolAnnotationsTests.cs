@@ -489,10 +489,19 @@ public class ToolAnnotationsTests
     }
 
     [Fact]
+    public void A_date_without_end_is_refused_briefly()
+    {
+        var run = ToolRun.Of("annotations", "a.pdf", "remove", "--before", new string('2', 100_000), "-o", "b.pdf");
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Length.Should().BeLessThan(500);
+    }
+
+    [Fact]
     public void The_help_names_what_the_verb_does()
     {
-        ToolRun.Of("--help").Output.Should().Contain("  annotations ").And.Contain("List the annotations of a document, or add those a JSON file describes.");
-        ToolRun.Of("annotations", "--help").Output.Should().StartWith("Usage: adpdf annotations FILE list | add NOTES.json -o OUT [options]\n");
+        ToolRun.Of("--help").Output.Should().Contain("  annotations ").And.Contain("List the annotations of a document, add those a JSON file describes, or remove some.");
+        ToolRun.Of("annotations", "--help").Output.Should().StartWith("Usage: adpdf annotations FILE list | add NOTES.json -o OUT | remove -o OUT [options]\n");
     }
 
     [Fact]
@@ -653,12 +662,17 @@ public class ToolAnnotationsTests
 
     [Theory]
     [InlineData("Missing arguments: FILE, then the action.")]
-    [InlineData("Missing argument: the action, list or add.", "a.pdf")]
-    [InlineData("Unknown action 'show': list or add.", "a.pdf", "show")]
+    [InlineData("Missing argument: the action, list, add or remove.", "a.pdf")]
+    [InlineData("Unknown action 'show': list, add or remove.", "a.pdf", "show")]
     [InlineData("Unexpected argument 'b'.", "a.pdf", "list", "b")]
     [InlineData("Unexpected argument 'c'.", "a.pdf", "add", "b", "c")]
     [InlineData("Missing argument: the JSON file of the annotations to add.", "a.pdf", "add")]
-    [InlineData("Option '--output' goes with add only.", "a.pdf", "list", "-o", "b.pdf")]
+    [InlineData("Unexpected argument 'x'.", "a.pdf", "remove", "x", "-o", "b.pdf")]
+    [InlineData("Missing option: -o OUT.", "a.pdf", "remove")]
+    [InlineData("Option '--remove-broken-claims' goes with add only.", "a.pdf", "remove", "--remove-broken-claims", "-o", "b.pdf")]
+    [InlineData("Option '--type' goes with remove only.", "a.pdf", "list", "--type", "Text")]
+    [InlineData("Option '--pages' goes with remove only.", "a.pdf", "add", "n.json", "-o", "b.pdf", "--pages", "1")]
+    [InlineData("Option '--output' goes with add and remove only.", "a.pdf", "list", "-o", "b.pdf")]
     [InlineData("Option '--remove-broken-claims' goes with add only.", "a.pdf", "list", "--remove-broken-claims")]
     [InlineData("Missing option: -o OUT.", "a.pdf", "add", "b.json")]
     public void A_wrong_command_line_is_refused(string because, params string[] arguments)
@@ -684,6 +698,101 @@ public class ToolAnnotationsTests
     }
 
     private const string Letter = "/MediaBox [0 0 612 792]";
+
+    /// <summary>Notes of two authors, on two pages, at four moments: one is answered, and has a window, and one does not say when.</summary>
+    private const string Notes = """
+        { "annotations": [
+          { "page": 1, "type": "Highlight", "area": [10, 10, 90, 20], "by": "A", "saying": "one", "at": "2026-12-01T09:00:00Z", "replies": [{ "by": "B", "saying": "answer", "at": "2026-12-09T09:00:00Z" }] },
+          { "page": 1, "type": "Square", "area": [10, 40, 90, 60], "by": "B", "saying": "two", "at": "2026-12-18T00:00:00Z" },
+          { "page": 2, "type": "Highlight", "area": [10, 10, 90, 20], "by": "B", "saying": "three", "at": "2026-12-18T10:30:00+01:00" },
+          { "page": 3, "type": "Circle", "area": [10, 10, 90, 20], "saying": "four" },
+          { "page": 3, "type": "Link", "area": [10, 40, 90, 60], "saying": "five", "target": { "page": 1 } } ] }
+        """;
+
+    [Theory]
+    [InlineData(6, "five")]
+    [InlineData(4, "two four five", "--type", "highlight")]
+    [InlineData(1, "one answer three four five", "--type", "Square")]
+    [InlineData(5, "four five", "--type", "Highlight", "--type", "SQUARE")]
+    [InlineData(1, "one answer two three four", "--type", "Link")]
+    [InlineData(3, "two three four five", "--by", "A")]
+    [InlineData(5, "four five", "--by", "A", "--by", "B")]
+    [InlineData(0, "one answer two three four five", "--by", "a")]
+    [InlineData(3, "two three four five", "--before", "2026-12-08")]
+    [InlineData(1, "one answer two four five", "--after", "2026-12-18")]
+    [InlineData(2, "one answer four five", "--after", "2026-12-17")]
+    [InlineData(4, "three four five", "--before", "2026-12-18T09:30:00z")]
+    [InlineData(1, "one answer three four five", "--after", "2026-12-17T23:59:59Z", "--before", "2026-12-18T00:00:01Z")]
+    [InlineData(1, "one answer two four five", "--pages", "2")]
+    [InlineData(0, "one answer two three four five", "--pages", "3", "--type", "Square")]
+    [InlineData(0, "one answer two three four five", "--type", "OfOurOwn")]
+    public void The_annotations_every_condition_takes_are_removed(int removed, string left, params string[] conditions)
+    {
+        using var directory = new TempDirectory();
+        var (input, noted) = Files(directory);
+        var output = Path.Combine(directory.Path, "removed.pdf");
+        Add(directory, input, noted, Notes).ExitCode.Should().Be(ToolExitCode.Success);
+
+        var run = ToolRun.Of(["annotations", noted, "remove", "-o", output, "--json", .. conditions]);
+        var text = ToolRun.Of(["annotations", noted, "remove", "-o", output, "--overwrite", .. conditions]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var json = JsonDocument.Parse(run.Output);
+        CorpusToolTests.Evaluate(CorpusToolTests.AnnotationsSchema.Value, json, left);
+        json.RootElement.GetProperty("removed").GetInt32().Should().Be(removed);
+        text.Output.Should().StartWith($"Removed {(removed == 0 ? "no annotation" : removed == 1 ? "1 annotation" : $"{removed} annotations")} from {output}: full rewrite, ");
+        text.Error.TrimEnd().Should().Be(conditions switch
+        {
+            [_, "OfOurOwn"] => "No annotation of the document is of the kind OfOurOwn.",
+            [_, "a"] => "No annotation of the document is by a.",
+            _ => string.Empty,
+        }).And.Be(run.Error.TrimEnd());
+        using var document = new PdfReader().Open(output);
+        string.Join(' ', document.Annotations.Where(static annotation => annotation is not PdfPopupAnnotation).Select(static annotation => annotation.Contents)).Should().Be(left);
+    }
+
+    [Theory]
+    [InlineData("Invalid value 'widget' of --type: the face of a form field stays, or the field would have none.", "--type", "widget")]
+    [InlineData("Invalid value '\u0100' of --type: no kind of annotation has that name.", "--type", "\u0100")]
+    [InlineData("Invalid value '18/12/2026' of --before: a day, 2026-12-18, or a moment with its offset, 2026-12-18T10:30:00+01:00.", "--before", "18/12/2026")]
+    [InlineData("Invalid value '2026-02-30T00:00:00Z' of --after: a day, ", "--after", "2026-02-30T00:00:00Z")]
+    [InlineData("Invalid value '2026-12-18T10:30:00' of --after: a day, ", "--after", "2026-12-18T10:30:00")]
+    [InlineData("Invalid value '2026-12-18T10:30:00+0100' of --before: ", "--before", "2026-12-18T10:30:00+0100")]
+    [InlineData("Options '--after' and '--before' leave no moment between them.", "--after", "2026-12-18", "--before", "2026-12-18")]
+    [InlineData("Invalid pages '4': ", "--pages", "4")]
+    [InlineData("Invalid pages 'x-', at character ", "--pages", "x-")]
+    public void A_condition_that_is_none_is_refused(string because, params string[] conditions)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of(["annotations", input, "remove", "-o", output, .. conditions]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith($"adpdf: {because}");
+        File.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_annotation_a_page_cannot_lose_leaves_the_document_to_a_repair()
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [30 0 R] >>] /Count 1 >>")
+            .WithObject(30, "<< /Subtype /Square /Rect [0 0 9 9] >>")
+            .BuildClassic(1));
+        var output = Path.Combine(directory.Path, "out.pdf");
+
+        foreach (string[] verb in (string[][])[["annotations", input, "remove"], ["flatten", input]])
+        {
+            var run = ToolRun.Of([.. verb, "-o", output]);
+
+            run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+            run.Error.Should().StartWith($"adpdf: {input}: ").And.Contain("age 1 ").And.Contain("repair");
+            File.Exists(output).Should().BeFalse();
+        }
+    }
 
     private static (string Input, string Output) Files(TempDirectory directory) => (ToolRun.WriteFile(directory, ImposedDocument.Of([Letter, Letter, Letter])), Path.Combine(directory.Path, "out.pdf"));
 

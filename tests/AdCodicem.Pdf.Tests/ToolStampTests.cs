@@ -118,6 +118,10 @@ public class ToolStampTests
     [InlineData("Option '--id' does not go with --as-annotation: an annotation is no mark this tool finds by its ID.", "--text", "a", "--as-annotation", "--id", "b")]
     [InlineData("Option '--refuse-replacement' does not go with --as-annotation: an annotation takes the place of none.", "--text", "a", "--as-annotation", "--refuse-replacement")]
     [InlineData("Option '--as-annotation' does not go with --remove, which puts no mark.", "--remove", "a", "--as-annotation")]
+    [InlineData("Option '--layer' does not go with --remove, which puts no mark.", "--remove", "a", "--layer", "b")]
+    [InlineData("Option '--print-only' does not go with --plan: the plan says it of each mark.", "--plan", "p.json", "--print-only")]
+    [InlineData("Options '--print-only' and '--screen-only' leave the mark nowhere: give one, or none for both.", "--text", "a", "--screen-only", "--print-only")]
+    [InlineData("Option '--layer' is given empty: ", "--text", "a", "--layer", "")]
     [InlineData("Options '--piece' and '--firm' go together: give both.", "--piece", "1")]
     [InlineData("Options '--piece' and '--firm' go together: give both.", "--firm", "a")]
     [InlineData("Option '--firm' goes with --piece, not with --plan.", "--firm", "a", "--plan", "p.json")]
@@ -603,6 +607,48 @@ public class ToolStampTests
                 PdfStamp.CreateBuilder().Line("RECEIVED {page}").AtTopRight().Turned(10).Faded(0.5).OnPages((PdfPageIndex)0, (PdfPageIndex)2).Build(),
                 new PdfStampAnnotationOptions { Author = author }))
             .Should().Equal(File.ReadAllBytes(output));
+    }
+
+    [Theory]
+    [InlineData(PdfVisibility.OnlyWhenPrinted, null, "--print-only")]
+    [InlineData(PdfVisibility.OnlyOnScreen, null, "--screen-only")]
+    [InlineData(PdfVisibility.EverywhereAlike, "Office use", "--layer", "Office use")]
+    [InlineData(PdfVisibility.OnlyWhenPrinted, "Office use", "--print-only", "--layer", "Office use")]
+    public void A_mark_is_seen_where_it_is_asked_and_in_the_layer_named(PdfVisibility visibility, string? layer, params string[] options)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var stamp = PdfStamp.CreateBuilder().Line("COPY").Build() with { Visibility = visibility, Layer = layer };
+        var footer = PdfHeaderFooter.CreateBuilder().Footer(static footer => footer.Center("COPY")).Build() with { Visibility = visibility, Layer = layer };
+
+        ToolRun.Of(["stamp", input, "-o", output, "--text", "COPY", .. options]).ExitCode.Should().Be(ToolExitCode.Success);
+        Written(input, stamper => document => stamper.Stamp(document, stamp)).Should().Equal(File.ReadAllBytes(output));
+        ToolRun.Of(["stamp", input, "-o", output, "--overwrite", "--footer", "center=COPY", .. options]).ExitCode.Should().Be(ToolExitCode.Success);
+        Written(input, stamper => document => stamper.Stamp(document, footer)).Should().Equal(File.ReadAllBytes(output));
+        ToolRun.Of(["stamp", input, "-o", output, "--overwrite", "--text", "COPY", "--as-annotation", .. options]).ExitCode.Should().Be(ToolExitCode.Success);
+        Written(input, _ => document => new PdfAnnotator().Stamp(document, stamp)).Should().Equal(File.ReadAllBytes(output));
+        using var annotated = new PdfReader().Open(output);
+        annotated.Annotations.Select(static annotation => annotation.Layer).Distinct().Should().Equal(layer);
+    }
+
+    [Fact]
+    public void A_claim_a_mark_seen_in_one_place_breaks_is_said_without_the_names_of_the_library()
+    {
+        using var directory = new TempDirectory();
+
+        var run = ToolRun.Of("stamp", Corpus.PathOf("vendor/verapdf/pdfa2b-content-pass.pdf"), "--image", Corpus.PathOf("vendor/pngsuite/basn2c08.png"), "--print-only", "-o", Path.Combine(directory.Path, "out.pdf"));
+
+        run.ExitCode.Should().Be(ToolExitCode.Refused);
+        run.Error.Should().Contain("have the mark seen everywhere").And.NotContain("EverywhereAlike");
+    }
+
+    [Fact]
+    public void A_layer_no_file_can_name_is_refused()
+    {
+        var run = ToolRun.Of("stamp", "a.pdf", "-o", "b.pdf", "--text", "a", "--layer", "a\ud800");
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().Contain(" of --layer: ").And.NotContain("Parameter");
     }
 
     [Fact]

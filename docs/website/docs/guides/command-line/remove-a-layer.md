@@ -14,4 +14,4 @@ adpdf layers plan.pdf remove "Internal remarks" -o plan-public.pdf
 name, all of them go.
 
 Do not add `--incremental` to a file you are about to send: an incremental update keeps in the file what the layer held. Check the exit code too: it is 5 where a page could not be read, and the
-layer then stays in the file, hidden. [Layers](../layers.md) says more on what a removal reads.
+layer then stays in the file, hidden. To keep what the layers show and drop the rest, [flatten them](flatten-annotations.md). [Layers](../layers.md) says more on what a removal reads.

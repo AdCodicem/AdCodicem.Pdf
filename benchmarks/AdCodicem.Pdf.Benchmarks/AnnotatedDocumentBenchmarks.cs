@@ -1,13 +1,15 @@
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 using BenchmarkDotNet.Attributes;
 
 namespace AdCodicem.Pdf.Benchmarks;
 
 /// <summary>
 /// Measures annotations and layers (M11) on the corpus's largest document, 1,000 pages: a note and a highlight written on every page, a stamp on every page as an annotation, a
-/// thousand notes on one page, and a layer that has an annotation on every page taken out, each in the save given; and their listing, walked and as JSON. The same save with no
+/// thousand notes on one page, and, from a document that has the note and the highlight, the layer of the highlights taken out, every annotation taken out, and every annotation drawn into its page, the
+/// layers applied or not, each in the save given; and their listing, walked and as JSON. The same save with no
 /// edit is the baseline. <c>AnnotationMemoryTests</c> holds what these saves retain.
 /// </summary>
 [MemoryDiagnoser]
@@ -50,12 +52,20 @@ public class AnnotatedDocumentBenchmarks
     });
 
     [Benchmark]
-    public long RemoveLayer()
+    public long RemoveLayer() => Annotated(static document => document.Layers.Remove(document.Layers.First()));
+
+    [Benchmark]
+    public long RemoveAnnotations() => Annotated(document => _ = _annotator.Remove(document, PdfAnnotationFilter.Default));
+
+    [Benchmark]
+    public long Flatten() => Annotated(document => _ = _annotator.Flatten(document));
+
+    [Benchmark]
+    public long FlattenWithLayers() => Annotated(document =>
     {
-        using var document = new PdfReader().Open(new MemoryStream(_annotated, writable: false));
-        document.Layers.Remove(document.Layers.First());
-        return document.Save(Stream.Null, new PdfSaveOptions { Mode = Mode }).BytesWritten;
-    }
+        _ = _annotator.Flatten(document, static options => options.ApplyLayers());
+        document.Layers.Flatten(PdfLayerEvent.View);
+    });
 
     [Benchmark]
     public int List()
@@ -78,6 +88,13 @@ public class AnnotatedDocumentBenchmarks
             _ = _annotator.Add(document, (PdfPageIndex)page, PdfNote.At(20, 800) with { Contents = "To be checked", Author = "A reviewer" });
             _ = _annotator.Add(document, (PdfPageIndex)page, PdfHighlight.Over(new PdfRectangle(72, 700, 300, 712)) with { Contents = "This clause", Layer = "Review" });
         }
+    }
+
+    private long Annotated(Action<PdfDocument> edit)
+    {
+        using var document = new PdfReader().Open(new MemoryStream(_annotated, writable: false));
+        edit(document);
+        return document.Save(Stream.Null, new PdfSaveOptions { Mode = Mode }).BytesWritten;
     }
 
     private long Saved(string file, Action<PdfDocument> edit)

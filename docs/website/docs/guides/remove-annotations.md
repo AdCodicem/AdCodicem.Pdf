@@ -76,6 +76,8 @@ In a tagged document, the structure no longer names what was taken out, unless t
 `annotate.tag-kept`](../concepts/annotations-in-tagged-documents.md#certified-documents). On a signed document, the save refuses the edit where the signature forbids it, as
 [for any other](save-a-document.md).
 
+From a shell, [`adpdf annotations remove`](command-line/flatten-annotations.md) does the same.
+
 ## Give annotations the appearance they lack
 
 Some programs write an annotation without saying what it looks like. Each viewer then draws it in its own way, and some draw nothing. Draw them once
