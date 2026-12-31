@@ -83,6 +83,170 @@ public sealed class LayerEditTests
         document.Diagnostics.Should().BeEmpty();
     }
 
+    /// <summary>A list of layers that thousands of memberships share is written once, and gone through once, whether the page is edited or left with its layers.</summary>
+    [Theory]
+    [InlineData("AllOff", "AnyOff", true)]
+    [InlineData("AllOff", "AllOff", true)]
+    [InlineData("AnyOn", "AllOn", true)]
+    [InlineData("AllOff", "AnyOff", false)]
+    [InlineData("AnyOn", "AllOn", false)]
+    public void A_list_of_layers_many_memberships_share_is_written_once(string rule, string other, bool isReadable)
+    {
+        const int Count = 6000;
+        var layers = string.Concat(Enumerable.Range(1000, Count).Select(static number => $"{number} 0 R "));
+        using var document = Page(
+            "/OCGs 70 0 R",
+            $"/Properties << {string.Concat(Enumerable.Range(0, Count).Select(static at => $"/M{at} {10_000 + at} 0 R "))} >>",
+            isReadable ? string.Concat(Enumerable.Range(0, Count).Select(static at => $"/OC /M{at} BDC 0 0 1 1 re f EMC\n")) : "/OC /M0 BDC EMC",
+            [
+                .. isReadable ? Array.Empty<(int, string)>() : [(6, Stream("abcdef", "/Filter /FlateDecode"))],
+                (70, $"[{layers}]"),
+                .. Enumerable.Range(1000, Count).Select(static number => (number, "<< /Type /OCG /Name (L) >>")),
+                .. Enumerable.Range(10_000, Count).Select(number => (number, $"<< /Type /OCMD /P /{(number % 2 == 0 ? rule : other)} /OCGs 70 0 R >>")),
+            ]);
+        document.Layers.Should().HaveCount(Count);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        document.Layers.Remove(document.Layers.First());
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(100_000_000);
+        document.Layers.Should().HaveCount(isReadable ? Count - 1 : Count);
+        var output = new MemoryStream();
+        document.Save(output);
+        output.Length.Should().BeLessThan(2_000_000);
+
+        if (isReadable)
+        {
+            using var saved = new PdfReader().Open(output.ToArray());
+            var properties = saved.Pages[default].Resources.GetDictionary(PdfName.Get("Properties"))!;
+            properties.Should().HaveCount(rule == other ? Count : Count / 2, "the layer hidden decides for the others");
+            properties.Select(entry => saved.Layers.ConditionOf(entry.Value)!).Should().AllSatisfy(condition => condition.Rule.Should().BeOneOf(
+                rule == "AllOff" ? [PdfLayerRule.AllHidden, PdfLayerRule.AnyHidden] : [PdfLayerRule.AnyShown, PdfLayerRule.AllShown]));
+            saved.Layers.ConditionOf(properties.First().Value)!.Layers.Should().HaveCount(Count - 1);
+        }
+    }
+
+    /// <summary>A layer that stays is taken out of the usages once for what shares them: each application is written once, and so is each list, which the document's own stays apart from.</summary>
+    [Theory]
+    [InlineData("80 0 R ", "70 0 R")]
+    [InlineData("<< /Event /View /Category [/View] /OCGs 70 0 R >> ", "70 0 R")]
+    [InlineData("80 0 R ", "71 0 R")]
+    public void A_list_of_layers_many_usages_share_is_written_once(string application, string listed)
+    {
+        const int Count = 6000;
+        var layers = string.Concat(Enumerable.Range(1000, Count).Select(static number => $"{number} 0 R "));
+        using var document = Page(
+            $"/OCGs {listed} /D << /BaseState /OFF /AS [{string.Concat(Enumerable.Repeat(application, Count))}] >>",
+            "/Properties << /A 1000 0 R >>",
+            "",
+            [
+                (6, Stream("abcdef", "/Filter /FlateDecode")),
+                (70, $"[{layers}]"),
+                (71, $"[{layers}]"),
+                (80, "<< /Event /View /Category [/View] /OCGs 70 0 R >>"),
+                .. Enumerable.Range(1000, Count).Select(static number => (number, "<< /Type /OCG /Name (L) /Usage << /View << /ViewState /ON >> >> >>")),
+            ]);
+        document.Layers.VisibilityFor(PdfLayerEvent.View).Shows(document.Layers.First()).Should().BeTrue();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        document.Layers.Remove(document.Layers.First());
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(60_000_000);
+        var output = new MemoryStream();
+        document.Save(output);
+        output.Length.Should().BeLessThan(2_000_000);
+        using var saved = new PdfReader().Open(output.ToArray());
+        saved.Layers.Should().HaveCount(Count);
+        var visibility = saved.Layers.VisibilityFor(PdfLayerEvent.View);
+        saved.Layers.Where(layer => !visibility.Shows(layer)).Should().Equal(saved.Layers.First());
+    }
+
+    /// <summary>A usage of a layer that stays goes, however it is named, and the others' stay; one that names it alone, or nothing, is no fault.</summary>
+    [Fact]
+    public void A_layer_left_behind_leaves_the_usages_and_the_others_do_not()
+    {
+        using var document = Page(
+            $"{Declared} /D << /AS [<< /Event /View /Category /View /OCGs [72 0 R 11 0 R] >> << /Event /Print /Category /View /OCGs 11 0 R >> << /Event /Print >> 7 73 0 R 99 0 R] >>",
+            Named,
+            "",
+            (6, Stream("abcdef", "/Filter /FlateDecode")),
+            (10, "<< /Type /OCG /Name (A) /Usage << /View << /ViewState /ON >> >> >>"),
+            (11, "<< /Type /OCG /Name (B) /Usage << /View << /ViewState /OFF >> >> >>"),
+            (72, "10 0 R"),
+            (73, "<< /Event /View /Category /View /OCGs [12 0 R] >>"));
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Shown().Should().NotContain("A").And.NotContain("B").And.Contain("C");
+        var usages = document.Catalog.GetDictionary(LayerKeys.OCProperties).GetDictionary(LayerKeys.D).GetArray(LayerKeys.AS)!;
+        usages.Count.Should().Be(6);
+        ((PdfDictionary)usages[0]).GetArray(LayerKeys.OCGs)!.Should().ContainSingle();
+        usages[4].Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(73);
+    }
+
+    [Fact]
+    public void Usages_that_share_a_list_without_the_layer_stay_as_they_are()
+    {
+        using var document = Page(
+            $"{Declared} /D << /AS [80 0 R 81 0 R 80 0 R] >>",
+            Named,
+            "",
+            (6, Stream("abcdef", "/Filter /FlateDecode")),
+            (70, "[11 0 R]"),
+            (80, "<< /Event /View /Category [/View] /OCGs 70 0 R >>"),
+            (81, "<< /Event /Print /Category [/Print] /OCGs 70 0 R >>"));
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Catalog.GetDictionary(LayerKeys.OCProperties).GetDictionary(LayerKeys.D).GetArray(LayerKeys.AS)!.Select(static usage => ((PdfReference)usage).Id.Number)
+            .Should().Equal(80, 81, 80);
+    }
+
+    /// <summary>What a usage application names as its list may be itself, or what another list of applications names as one: each is read as what it is named for.</summary>
+    [Theory]
+    [InlineData("80 0 R", "80 0 R", 0)]
+    [InlineData("80 0 R", "81 0 R", 0, "80 0 R")]
+    [InlineData("81 0 R 80 0 R", "81 0 R", 1, "[10 0 R 11 0 R]")]
+    [InlineData("80 0 R 81 0 R", "81 0 R", 1, "[10 0 R 11 0 R]")]
+    public void A_usage_that_is_its_own_list_is_no_fault(string usages, string list, int left, string other = "null")
+    {
+        using var document = Page(
+            $"{Declared} /D << /AS [{usages}] >>",
+            Named,
+            "",
+            (6, Stream("abcdef", "/Filter /FlateDecode")),
+            (80, $"<< /Event /View /Category [/View] /OCGs {list} >>"),
+            (81, other));
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Shown().Should().Be("BCD");
+        var written = document.Catalog.GetDictionary(LayerKeys.OCProperties).GetDictionary(LayerKeys.D).GetArray(LayerKeys.AS)!;
+        (written.Select(static usage => usage.AsDictionary()).OfType<PdfDictionary>().Single().GetArray(LayerKeys.OCGs)?.Count ?? 0).Should().Be(left);
+    }
+
+    /// <summary>A dictionary of names that thousands of pages have among resources of their own is looked into once for what stays.</summary>
+    [Fact]
+    public void Names_many_unreadable_pages_share_are_looked_into_once()
+    {
+        const int Pages = 2000;
+        using var document = Bytesless(
+            [
+                (2, $"<< /Type /Pages /Count {Pages} /Kids [{string.Concat(Enumerable.Range(1000, Pages).Select(static number => $"{number} 0 R "))}] >>"),
+                (6, Stream("abcdef", "/Filter /FlateDecode")),
+                (50, $"<< /M << /Type /OCMD /P /AllOn /OCGs [10 0 R {string.Concat(Enumerable.Repeat("11 0 R ", 20_000))}] >> >>"),
+                .. Enumerable.Range(1000, Pages).Select(static number => (number, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Properties 50 0 R >> >>")),
+            ],
+            5_000_000);
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Layers.Names().Should().Be("ABCD");
+
+        static PdfDocument Bytesless((int Number, string Body)[] objects, int limit) =>
+            new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = limit } }).Open(Bytes(Declared, objects));
+    }
+
     [Fact]
     public void A_deep_expression_is_written_in_several_objects()
     {
@@ -565,7 +729,11 @@ public sealed class LayerEditTests
     [InlineData("the nodes of the parent tree", 17_000)]
     [InlineData("the kids elements share", 49_000)]
     [InlineData("a form read again where pages disagree on it", 1_000_000)]
-    [InlineData("the condition put in place of the record of each of many streams", 1_000_000)]
+    [InlineData("the layers a content left as it is waits on", 30_000)]
+    [InlineData("the usages of the layers", 17_000)]
+    [InlineData("the layers of a usage", 17_000)]
+    [InlineData("the layers shown", 17_000)]
+    [InlineData("the condition put in place of the record of each of many streams", 800_000)]
     public void What_an_edit_goes_through_is_weighed(string what, int limit)
     {
         using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = limit } }).Open(SaidManyTimes(what));
@@ -583,6 +751,10 @@ public sealed class LayerEditTests
         return what switch
         {
             "the streams of a page" => Drawn("", $"[8 0 R {Repeat("null ")}]"),
+            "the layers a content left as it is waits on" => Unread("", $"/Type /OCMD /OCGs [10 0 R {Repeat("11 0 R ")}]"),
+            "the usages of the layers" => Unread($"/AS [{Repeat("null ")}]"),
+            "the layers of a usage" => Unread($"/AS [<< /OCGs [{Repeat("null ")}] >>]"),
+            "the layers shown" => Unread($"/ON [{Repeat("null ")}]"),
             "the annotations of a page" => Drawn($"/Annots [{Repeat("<<>> ")}]", "8 0 R"),
             "the names of resources" => Drawn($"/Resources << /Properties << /A 10 0 R {Repeat("/N{0} 99 0 R ")} >> >>", "8 0 R"),
             "the names a content uses" => Drawn($"/Resources << /Properties << /A 10 0 R >> /Font << {Repeat("/N{0} 99 0 R ")} >> >>", "7 0 R", (7, Stream(Edited + Repeat(" /N{0} 1 Tf")))),
@@ -621,13 +793,13 @@ public sealed class LayerEditTests
                 (7, Stream($"{Edited}{new string(' ', 1_000_000)}", "/Subtype /Form")),
                 (8, Stream("/F Do"))),
             "the condition put in place of the record of each of many streams" => Bytes(
-                $"/OCGs [10 0 R {string.Concat(Enumerable.Range(3000, 300).Select(static layer => $"{layer} 0 R "))}]",
+                $"/OCGs [10 0 R {string.Concat(Enumerable.Range(3000, 60).Select(static layer => $"{layer} 0 R "))}]",
                 [
                     (2, $"<< /Type /Pages /Kids [{string.Concat(Enumerable.Range(4000, 600).Select(static page => $"{page} 0 R "))}] /Count 600 >>"),
                     form,
                     (7, Stream("/F Do")),
-                    (9, $"[10 0 R {string.Concat(Enumerable.Range(3000, 300).Select(static layer => $"{layer} 0 R "))}]"),
-                    .. Enumerable.Range(3000, 300).Select(static layer => (layer, "<< /Type /OCG /Name (x) >>")),
+                    (9, $"[10 0 R {string.Concat(Enumerable.Range(3000, 60).Select(static layer => $"{layer} 0 R "))}]"),
+                    .. Enumerable.Range(3000, 60).Select(static layer => (layer, "<< /Type /OCG /Name (x) >>")),
                     .. Enumerable.Range(4000, 300).Select(static page => (page, $"<< /Type /Page /Parent 2 0 R /Contents [6 0 R {page + 1000} 0 R] /Resources << /XObject << /F 6 0 R >> >> >>")),
                     .. Enumerable.Range(4300, 300).Select(static page => (page, $"<< /Type /Page /Parent 2 0 R /Contents 7 0 R /Resources << /Properties {page + 700} 0 R >> >>")),
                     .. Enumerable.Range(5000, 300).Select(static suffix => (suffix, Stream("", "/ADCP_Marks << /Type /OCMD /OCGs 9 0 R /P /AnyOn /Contents 6 0 R >>"))),
@@ -640,6 +812,14 @@ public sealed class LayerEditTests
         };
 
         static string Repeat(string said) => string.Concat(Enumerable.Range(0, Many).Select(at => string.Format(System.Globalization.CultureInfo.InvariantCulture, said, at)));
+
+        static byte[] Unread(string configuration, string named = "/Type /OCG /Name (x)") => Bytes(
+            $"{Declared} /D << {configuration} >>",
+            [
+                (3, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Properties << /A 10 0 R /M 20 0 R >> >> >>"),
+                (6, Stream("abcdef", "/Filter /FlateDecode")),
+                (20, $"<< {named} >>"),
+            ]);
 
         static byte[] Drawn(string page, string contents, params (int Number, string Body)[] objects) => Bytes(
             Declared,
@@ -1569,6 +1749,214 @@ public sealed class LayerEditTests
 
         Written(document, document.GetObject(new PdfObjectId(70))).Should().Be("<S SetOCGState State [ON B] Next [71 0 R 70 0 R]>");
         Written(document, document.GetObject(new PdfObjectId(71))).Should().Be("<S SetOCGState State [] Next 70 0 R>");
+    }
+
+    /// <summary>A part that two others share is gone through once for the layers that stay, however many times over.</summary>
+    [Fact]
+    public void Parts_an_expression_shares_are_gone_through_once_for_the_layers_that_stay()
+    {
+        const int Depth = 40;
+        using var document = Page(
+            Declared,
+            "/Properties << /M << /Type /OCMD /VE 100 0 R >> >>",
+            "",
+            [
+                (6, Stream("abcdef", "/Filter /FlateDecode")),
+                .. Enumerable.Range(100, Depth).Select(static number => (number, $"[/Or {number + 1} 0 R [/Not {number + 1} 0 R]]")),
+                (100 + Depth, "[/And 10 0 R 11 0 R]"),
+            ]);
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Layers.Names().Should().Be("ABCD");
+        document.Shown().Should().Be("BCD");
+    }
+
+    /// <summary>What an unread content names keeps the layers taken out alone, and only where it names them.</summary>
+    [Theory]
+    [InlineData("11 0 R")]
+    [InlineData("99 0 R")]
+    public void An_unread_content_that_names_none_of_the_layers_keeps_none(string named)
+    {
+        using var document = Page($"{Declared} /D << /Name (x) >>", $"/Properties << /M {named} >>", "", (6, Stream("abcdef", "/Filter /FlateDecode")), (99, "<< /Type /OCG /Name (E) >>"));
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Layers.Names().Should().Be("BCD");
+        Written(document, document.Catalog.GetDictionary(LayerKeys.OCProperties).GetDictionary(LayerKeys.D)!).Should().Be("<Name \"x\">");
+    }
+
+    /// <summary>An unread content that waits on no layer at all keeps none.</summary>
+    [Fact]
+    public void An_unread_content_whose_condition_names_no_layer_keeps_none()
+    {
+        using var document = Page(Declared, "/Properties << /A 10 0 R /M << /Type /OCMD >> >>", "", (6, Stream("abcdef", "/Filter /FlateDecode")));
+
+        document.Layers.Flatten(PdfLayerEvent.View);
+
+        document.Layers.Names().Should().BeEmpty();
+    }
+
+    /// <summary>The data of an image that ends on the byte a marker starts with says nothing of its end, and is not read past it.</summary>
+    [Fact]
+    public void An_image_that_ends_where_a_marker_starts_is_left()
+    {
+        using var document = Page(Declared, Named, "/OC /A BDC BI /W 1 /H 1 /BPC 8 /CS /G /F /DCT ID \u00FF\u00D8\u00FF\u00FFEI\nEMC 0 0 1 1 re f");
+
+        document.Layers.Remove(document.Layers.First());
+
+        Codes(document).Should().Contain(PdfOperationCode.LayerInlineImageGuessed);
+        document.Layers.Names().Should().Be("ABCD");
+    }
+
+    /// <summary>What an unread content draws is looked into once, however many pages have it in resources of their own.</summary>
+    [Fact]
+    public void What_unread_contents_draw_is_looked_into_once()
+    {
+        const int Pages = 20;
+        using var document = Open(
+            Declared,
+            [
+                (2, $"<< /Type /Pages /Count {Pages} /MediaBox [0 0 9 9] /Kids [{string.Concat(Enumerable.Range(100, Pages).Select(static number => $"{number} 0 R "))}] >>"),
+                (6, Stream("abcdef", "/Filter /FlateDecode")),
+                (20, "<< /F 21 0 R >>"),
+                (21, Stream("0 0 1 1 re f", "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << >> /OC << /Type /OCMD /VE [/Foo] /OCGs [10 0 R] >>")),
+                .. Enumerable.Range(100, Pages).Select(static number => (number, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /XObject 20 0 R >> >>")),
+            ]);
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Diagnostics.Count(static each => each.Code == PdfDiagnosticCode.LayerExpressionIgnored).Should().BeLessThan(Pages, "its condition, written in it, is read again each time");
+    }
+
+    /// <summary>A reference a caller wrote names the layer, though what answers it is not the document.</summary>
+    [Theory]
+    [InlineData("abcdef", "ABCD", 3)]
+    [InlineData("", "BCD", 2)]
+    public void A_reference_that_names_a_layer_is_one_whatever_answers_it(string content, string left, int states)
+    {
+        using var document = Annotated(
+            "", (1, $"<< /Type /Catalog /Pages 2 0 R /OCProperties << {Declared} /D << >> >> /OpenAction 70 0 R >>"), (70, "<< /S /GoTo >>"), (80, "<< >>"),
+            (3, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /XObject << /X 30 0 R >> >> >>"), (6, content.Length == 0 ? Stream("") : Stream(content, "/Filter /FlateDecode")), (30, Stream("", "/Subtype /Form /OC 10 0 R")));
+        var source = Substitute.For<IPdfObjectSource>();
+        source.GetObject(Arg.Any<PdfObjectId>()).Returns(document.ReferenceTo(new PdfObjectId(80)));
+        var named = new PdfReference(new PdfObjectId(10), source);
+        var action = new PdfDictionary();
+        action.Set(PdfName.Get("S"), PdfName.Get("SetOCGState"));
+        action.Set(PdfName.Get("State"), new PdfArray([PdfName.Get("ON"), named, document.ReferenceTo(new PdfObjectId(11))]));
+        document.SetObject(new PdfObjectId(70), action);
+        var catalog = document.Catalog!.Clone();
+        var properties = catalog.GetDictionary(LayerKeys.OCProperties)!.Clone();
+        var configuration = new PdfDictionary();
+        configuration.Set(LayerKeys.On, new PdfArray([named]));
+        properties.Set(LayerKeys.D, configuration);
+        catalog.Set(LayerKeys.OCProperties, properties);
+        document.SetObject(new PdfObjectId(1), catalog);
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Layers.Names().Should().Be(left, "a content that cannot be read may draw in it");
+        document.Catalog.GetDictionary(LayerKeys.OCProperties).GetDictionary(LayerKeys.D).GetArray(LayerKeys.On).Should().BeNullOrEmpty();
+        ((PdfDictionary)document.GetObject(new PdfObjectId(70))).GetArray(PdfName.Get("State")).Should().HaveCount(states, "it is the action of a layer that stays, or of one that is gone");
+    }
+
+    /// <summary>A list left with sixty-four layers is written where it is named, and a longer one is an object.</summary>
+    [Theory]
+    [InlineData(64, false)]
+    [InlineData(65, true)]
+    public void A_long_list_of_layers_is_an_object(int left, bool isObject)
+    {
+        var layers = Enumerable.Range(100, left + 1).ToArray();
+        var listed = string.Concat(layers.Select(static number => $"{number} 0 R "));
+        using var document = Page($"/OCGs [{listed}]", "/Properties << /M 20 0 R >>", "/OC /M BDC /Im Do EMC", [(20, $"<< /Type /OCMD /P /AnyOn /OCGs [{listed}] >>"), .. layers.Select(static number => (number, "<< /Type /OCG /Name (L) >>"))]);
+
+        document.Layers.Remove(document.Layers.First());
+
+        (Resources(document).GetDictionary(PdfName.Get("Properties")).GetDictionary(PdfName.Get("M")).GetRaw(LayerKeys.OCGs) is PdfReference).Should().Be(isObject);
+    }
+
+    /// <summary>An object that is an action where one names it, and an annotation where another does, is gone through as both.</summary>
+    [Fact]
+    public void An_object_held_as_two_things_is_gone_through_as_each()
+    {
+        using var document = Annotated(
+            "/Annots [70 0 R]",
+            (1, $"<< /Type /Catalog /Pages 2 0 R /OCProperties << {Declared} >> /OpenAction 70 0 R >>"),
+            (70, "<< /Subtype /Link /A << /S /SetOCGState /State [/ON 10 0 R] >> >>"));
+
+        document.Layers.Remove(document.Layers.First());
+
+        Written(document, document.GetObject(new PdfObjectId(70))).Should().Be("<Subtype Link>");
+    }
+
+    /// <summary>An action a caller has follow itself, written in itself, is gone through once.</summary>
+    [Fact]
+    public void An_action_written_in_itself_is_gone_through_once()
+    {
+        using var document = Annotated("");
+        var action = new PdfDictionary();
+        action.Set(PdfName.Get("Next"), new PdfArray([action]));
+        var page = document.Pages.First();
+        var changed = page.Dictionary.Clone();
+        var events = new PdfDictionary();
+        events.Set(PdfName.Get("O"), action);
+        changed.Set(PdfName.Get("AA"), events);
+        document.SetObject(page.Id!.Value, changed);
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Layers.Names().Should().Be("BCD");
+    }
+
+    /// <summary>What an action did before it was changed says whether all that name it drop it.</summary>
+    [Fact]
+    public void An_action_many_name_is_dropped_by_all_or_by_none()
+    {
+        using var document = Annotated(
+            "/S /SetOCGState /State [/ON 10 0 R] /Annots [<< /A 70 0 R >> << /A << /S /SetOCGState /State 72 0 R >> >>]",
+            (1, $"<< /Type /Catalog /Pages 2 0 R /OCProperties << {Declared} >> /OpenAction 70 0 R /AA << /WC << /S /SetOCGState /State 72 0 R /Next 73 0 R >> /WS 74 0 R >> >>"),
+            (70, "<< /S /SetOCGState /State [/ON 10 0 R] /Next 71 0 R >>"),
+            (71, "<< /S /SetOCGState /State [/OFF 10 0 R] >>"),
+            (72, "[/ON 75 0 R]"),
+            (75, "10 0 R"),
+            (73, "<< /S /GoTo /D [3 0 R /Fit] >>"),
+            (74, "<< /S /GoTo /D [3 0 R /Fit] >>"));
+
+        document.Layers.Remove(document.Layers.First());
+
+        Written(document, document.GetObject(new PdfObjectId(70))).Should().Be("<S SetOCGState State []>");
+        Written(document, document.Pages.First().Dictionary.GetArray(PdfName.Annots)!).Should().Be("[<A 70 0 R> <>]");
+    }
+
+    [Fact]
+    public void The_page_a_document_opens_at_is_no_action()
+    {
+        using var document = Annotated(
+            "/S /SetOCGState /State [/ON 10 0 R]",
+            (1, $"<< /Type /Catalog /Pages 2 0 R /OCProperties << {Declared} >> /OpenAction [3 0 R /Fit] >>"));
+
+        document.Layers.Remove(document.Layers.First());
+
+        Written(document, document.Catalog!.GetArray(PdfName.Get("OpenAction"))!).Should().Be("[3 0 R Fit]");
+        Written(document, document.Pages.First().Dictionary.GetArray(PdfName.Get("State"))!).Should().Be("[ON A]");
+    }
+
+    /// <summary>Actions of a page are judged together, then gone through: each of these is read again, the cache having let it go.</summary>
+    [Fact]
+    public void Actions_read_again_are_weighed()
+    {
+        const int Many = 200;
+        var destination = string.Concat(Enumerable.Repeat("0 ", 10_000));
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1_000_000 } }).Open(Bytes(
+            Declared,
+            [
+                (3, $"<< /Type /Page /Parent 2 0 R /Annots [{string.Concat(Enumerable.Range(0, Many).Select(static at => $"<< /A {100 + at} 0 R >> "))}] >>"),
+                .. Enumerable.Range(0, Many).Select(at => (100 + at, $"<< /S /GoTo /D [{destination}] >>")),
+            ]));
+
+        document.Invoking(static document => document.Layers.Remove(document.Layers.First())).Should().Throw<PdfLimitExceededException>()
+            .Which.Code.Should().Be(PdfDiagnosticCode.LimitContentCheck);
+        document.Changes.Should().BeNull();
     }
 
     /// <summary>The steps of the presentation of a page set the layers left.</summary>

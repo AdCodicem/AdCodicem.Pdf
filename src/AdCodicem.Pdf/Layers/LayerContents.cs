@@ -129,7 +129,7 @@ internal sealed class LayerContents
     }
 
     /// <summary>Gets the layers a content left as it is waits on.</summary>
-    public HashSet<PdfObjectId> Unread { get; } = [];
+    public HashSet<PdfObjectId> Unread => _reduction.Kept;
 
     /// <summary>Gets the marked content nothing is left of, in a tagged document: the number of the page's object, or of the form's, and that of the content.</summary>
     public HashSet<(long Holder, int Mark)> Emptied { get; } = new(SeededComparer.Instance);
@@ -881,33 +881,48 @@ internal sealed class LayerContents
     /// <summary>Has all that <paramref name="sources"/> name stay, and the layers that waits on.</summary>
     private void Keep(List<Source> sources)
     {
-        if (sources.All(static source => source.Scope.Properties.IsUnread && source.Scope.XObjects.IsUnread))
+        foreach (var source in sources)
         {
-            // What they name was seen to for another content.
-            return;
+            // Once for each dictionary of names, however many pages have it among resources of their own.
+            var (named, drawn) = (source.Scope.Properties, source.Scope.XObjects);
+            var (isNamedKnown, isDrawnKnown) = (named.IsUnread, drawn.IsUnread);
+
+            foreach (var names in source.Scope.All)
+            {
+                names.IsUnread = true;
+            }
+
+            if (!isNamedKnown)
+            {
+                KeepNamed(named);
+            }
+
+            if (!isDrawnKnown)
+            {
+                KeepDrawn(drawn);
+            }
         }
+    }
 
-        foreach (var names in sources.SelectMany(static source => source.Scope.All))
-        {
-            names.IsUnread = true;
-        }
-
-        var (named, drawn) = (sources[0].Scope.Properties, sources[0].Scope.XObjects);
-
+    private void KeepNamed(Names named)
+    {
         foreach (var (name, verdict) in named.Verdicts)
         {
             // What a layer shows is shown without it as well; viewers do not agree on a rule that names one the document has not.
             if (ValueAt(named.Place).GetRaw(name) is { } property && !(verdict is LayerVerdict.Shown && property.AsDictionary().GetName(PdfName.Type) == LayerKeys.OCG))
             {
-                Unread.UnionWith(_reduction.DecidedIn(property));
+                _reduction.Keep(property, _marks.Weigh);
             }
         }
+    }
 
+    private void KeepDrawn(Names drawn)
+    {
         foreach (var name in drawn.Verdicts.Keys)
         {
             if ((ValueAt(drawn.Place).Get(name) as PdfStream)?.Dictionary.GetRaw(LayerKeys.OC) is { } condition)
             {
-                Unread.UnionWith(_reduction.DecidedIn(condition));
+                _reduction.Keep(condition, _marks.Weigh);
             }
         }
     }
