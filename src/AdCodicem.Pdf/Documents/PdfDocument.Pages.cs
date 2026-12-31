@@ -92,6 +92,23 @@ public sealed partial class PdfDocument
         }
     }
 
+    /// <summary>Removes the mark the file has under <paramref name="id"/> on the pages whose objects <paramref name="pages"/> numbers, none of which was given one since.</summary>
+    internal void UnmarkInFile(IEnumerable<int> pages, PdfMarkId id)
+    {
+        var edit = StartEdit();
+
+        foreach (var page in pages)
+        {
+            edit.Unmark(page, id, isInFile: true);
+        }
+
+        var before = ChangeState;
+        Changed();
+
+        // No annotation is another for it.
+        Annotations.Placed(before);
+    }
+
     /// <summary>
     /// Forgets the marks put on the pages whose objects are <paramref name="removed"/>, which the document no longer lists, and lets go of what only they
     /// brought (<see cref="Unmark"/>).
