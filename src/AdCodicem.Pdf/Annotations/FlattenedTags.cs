@@ -34,6 +34,9 @@ internal sealed class FlattenedTags
     private readonly Action<long> _weigh;
     private readonly Dictionary<PdfObjectId, Drawing> _drawings = [];
 
+    /// <summary>The lists of kids that are objects of their own, given to an element already.</summary>
+    private readonly HashSet<PdfObjectId> _lists = [];
+
     /// <summary>What the parent tree holds under the keys of the annotations and of their pages.</summary>
     private readonly Dictionary<long, PdfObject> _entries = new(SeededComparer.Instance);
 
@@ -82,8 +85,9 @@ internal sealed class FlattenedTags
         }
     }
 
-    /// <summary>Gives the number of the marked content the drawing of <paramref name="entry"/> is; null for an artifact.</summary>
-    public int? MarkOf(PdfObject entry) => entry is PdfReference reference && _drawings.TryGetValue(reference.Target(), out var drawing) ? drawing.Mark : null;
+    /// <summary>Gives the number of the marked content the drawing of <paramref name="entry"/> is; null for an artifact, as on every page but the first that lists it.</summary>
+    public int? MarkOf(PdfObjectId page, PdfObject entry) =>
+        entry is PdfReference reference && _drawings.TryGetValue(reference.Target(), out var drawing) && drawing.Page == page ? drawing.Mark : null;
 
     /// <summary>Gives the pages that had no key in the parent tree the one their drawings are under, once the annotations are taken out of them.</summary>
     public void WriteKeys()
@@ -195,8 +199,10 @@ internal sealed class FlattenedTags
     /// <summary>Has an element hold the marked content the annotations it held become, and gives each its number.</summary>
     private void Retag(PdfObjectId id, Dictionary<PdfObjectId, Drawing> drawings)
     {
-        if (_document.GetObject(id) is not PdfDictionary element || element.GetRaw(K) is not { } held)
+        if (_document.GetObject(id) is not PdfDictionary element || element.GetRaw(K) is not { } held
+            || (held is PdfReference shared && held.AsArray() is not null && !_lists.Add(shared.Target())))
         {
+            // Of the elements that share a list of kids, however long, the first alone is given one of its own.
             return;
         }
 
@@ -229,7 +235,8 @@ internal sealed class FlattenedTags
         var changed = element.Clone();
         changed.Set(K, written);
 
-        if (changed.GetName(S) == AnnotationKeys.Annot)
+        // One that still holds an annotation stays the element of that.
+        if (changed.GetName(S) == AnnotationKeys.Annot && !written.Any(static kid => kid.AsDictionary().GetName(PdfName.Type) == Objr))
         {
             changed.Set(S, Span);
         }
@@ -286,6 +293,8 @@ internal sealed class FlattenedTags
                 kids.Add(_document.AddObject(leaf));
             }
 
+            // A root has none; one that wrongly has would hide the keys added.
+            _ = below.Remove(NumberTree.Limits);
             _ = below.Remove(NumberTree.Nums);
             kids.Add(_document.AddObject(added));
             below.Set(PdfName.Kids, kids);

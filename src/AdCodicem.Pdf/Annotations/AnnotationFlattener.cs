@@ -141,7 +141,7 @@ internal static class AnnotationFlattener
 
         var count = 0;
         var listed = AnnotationRemover.ListedElsewhere(document, pages);
-        var placed = new List<(int Page, (PageEdit.PlacedAppearance Appearance, PdfObject Entry)[] Appearances)>(pages.Count);
+        var placed = new List<(PdfObjectId Page, (PageEdit.PlacedAppearance Appearance, PdfObject Entry)[] Appearances)>(pages.Count);
         using var weighed = new MarksInFile(document);
         var pass = new AnnotationPass(document, weighed);
         var layers = new Dictionary<PdfObjectId, PdfReference>();
@@ -154,7 +154,7 @@ internal static class AnnotationFlattener
 
             if (appearances.Length > 0)
             {
-                placed.Add((page.Id.Number, appearances));
+                placed.Add((page.Id, appearances));
             }
         }
 
@@ -164,9 +164,9 @@ internal static class AnnotationFlattener
 
         foreach (var (page, appearances) in placed)
         {
-            var since = document.Changes!.PageEdits.GetValueOrDefault(page, PageEdit.None).Transform;
-            var drawn = Array.ConvertAll(appearances, one => one.Appearance with { Mark = tags.MarkOf(one.Entry) });
-            document.Mark([page], before => new PageEdit.PlacedAppearances(before, drawn, since));
+            var since = document.Changes!.PageEdits.GetValueOrDefault(page.Number, PageEdit.None).Transform;
+            var drawn = Array.ConvertAll(appearances, one => one.Appearance with { Mark = tags.MarkOf(page, one.Entry) });
+            document.Mark([page.Number], before => new PageEdit.PlacedAppearances(before, drawn, since));
         }
 
         return count;
@@ -281,7 +281,7 @@ internal static class AnnotationFlattener
     public static PageMatrix? PlacementOf(PdfAnnotation annotation, PdfDictionary dictionary, PdfReference form, PdfPageRotation rotation, PdfRectangle? pending = null)
     {
         var said = ((PdfStream)form.Resolve()).Dictionary;
-        var (box, matrix) = pending is not null ? (pending, PageMatrix.Identity) : (AnnotationReader.AreaOf(said.GetArray(BBox)), MatrixOf(said.GetArray(Matrix)));
+        var (box, matrix) = pending is not null ? (pending, PageMatrix.Identity) : (said.GetArray(BBox) is { Count: 4 } sides ? AnnotationReader.AreaOf(sides) : null, MatrixOf(said.GetArray(Matrix)));
         return box is { } drawn && annotation.Area is { } area
             ? AnnotationPlacement.Of(drawn, matrix, area, UprightAnnotation.Is(dictionary) ? rotation : PdfPageRotation.None)
             : null;

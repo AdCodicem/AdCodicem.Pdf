@@ -144,7 +144,7 @@ internal static class AnnotationRemover
     /// <param name="listed">What <see cref="ListedElsewhere"/> gives of them.</param>
     public static void TakeOut(PdfDocument document, List<PageAnnotations> pages, HashSet<PdfObjectId> listed)
     {
-        var pins = PinsOf(pages);
+        var pins = PinsOf(pages, listed);
 
         _ = AsOne(document, () =>
         {
@@ -158,7 +158,7 @@ internal static class AnnotationRemover
             }
 
             // Once nothing reads them any more: what still names one, from another page or from the catalog, names nothing, and no full rewrite writes it.
-            foreach (var id in pages.SelectMany(static page => page.Removed).Where(id => !listed.Contains(id)))
+            foreach (var id in pages.SelectMany(static page => page.Removed).Where(id => !listed.Contains(id) && IsAnnotation(document.GetObject(id))))
             {
                 document.RemoveObject(id);
             }
@@ -166,6 +166,10 @@ internal static class AnnotationRemover
             return true;
         });
     }
+
+    /// <summary>Tells whether an object a page lists is an annotation: a damaged file may list its catalog, which the rest of it needs.</summary>
+    private static bool IsAnnotation(PdfObject listed) => listed.AsDictionary() is { } held && held.GetName(PdfName.Subtype) is not null
+        && (held.GetRaw(PdfName.Type) is null || held.GetName(PdfName.Type) == AnnotationKeys.Annot);
 
     /// <summary>Gives the annotations taken that a page they are not taken out of lists as well, which stay there.</summary>
     public static HashSet<PdfObjectId> ListedElsewhere(PdfDocument document, List<PageAnnotations> pages)
@@ -315,8 +319,8 @@ internal static class AnnotationRemover
     private static void Report(PdfDocument document, PageAnnotations page, PdfOperationCode code, string message) =>
         document.Report(new PdfOperationEntry(code, message, page.Index, page.Id));
 
-    /// <summary>Gives the annotations taken that pin a file, each once, as their pages list them.</summary>
-    private static List<PdfAttachmentCollection.Pin> PinsOf(List<PageAnnotations> pages)
+    /// <summary>Gives the annotations taken that pin a file, but those another page still lists, each once, as their pages list them.</summary>
+    private static List<PdfAttachmentCollection.Pin> PinsOf(List<PageAnnotations> pages, HashSet<PdfObjectId> listed)
     {
         var pins = new List<PdfAttachmentCollection.Pin>();
         var met = new HashSet<PdfObjectId>();
@@ -326,7 +330,7 @@ internal static class AnnotationRemover
             for (var i = 0; i < page.Array.Count; i++)
             {
                 if (page.IsTaken(i) && page.Array[i].AsDictionary() is { } annotation && PdfAttachmentCollection.IsPin(annotation)
-                    && (page.Array[i] is not PdfReference pin || met.Add(pin.Target())))
+                    && (page.Array[i] is not PdfReference pin || (!listed.Contains(pin.Target()) && met.Add(pin.Target()))))
                 {
                     pins.Add(new PdfAttachmentCollection.Pin(page.Index, page.Array[i]));
                 }

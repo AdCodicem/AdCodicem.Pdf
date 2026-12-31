@@ -125,6 +125,28 @@ public sealed partial class AnnotationFlatteningTests
         Drawn(written).Should().ContainSingle().Which.Should().StartWith("/Artifact BMC");
     }
 
+    /// <summary>A stamp two pages list is in the structure where the first draws it, and an element that keeps another annotation stays the element of that.</summary>
+    [Fact]
+    public void A_stamp_two_pages_list_is_marked_on_the_first_and_an_element_that_keeps_an_annotation_stays_one()
+    {
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(
+            ["/StructParents 0 /Annots [940 0 R 941 0 R]", "/StructParents 5 /Annots [940 0 R]"], "/StructTreeRoot 950 0 R", static file => file
+                .Stream(990, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]", "% first")
+                .WithObject(940, "<< /Subtype /Stamp /StructParent 1 /Rect [10 20 30 60] /AP << /N 990 0 R >> >>")
+                .WithObject(941, "<< /Subtype /Link /StructParent 2 /Rect [0 0 9 9] >>")
+                .WithObject(950, "<< /Type /StructTreeRoot /K 952 0 R /ParentTree << /Nums [0 [952 0 R] 1 952 0 R 2 952 0 R 5 [952 0 R 952 0 R 952 0 R]] >> >>")
+                .WithObject(952, "<< /Type /StructElem /S /Annot /P 950 0 R /K [<< /Type /OBJR /Obj 940 0 R >> << /Type /OBJR /Obj 941 0 R >>] >>")));
+
+        Annotator.Flatten(document).Should().Be(2);
+
+        using var written = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
+        written.Pages.Select(static page => string.Concat(page.Dictionary.GetArray(PdfName.Contents)!.Select(static piece => Encoding.Latin1.GetString(((PdfStream)piece.Resolve()).Decode().Span))).Contains("/MCID", StringComparison.Ordinal))
+            .Should().Equal(true, false);
+        var element = written.Catalog.GetDictionary(PdfName.StructTreeRoot).GetDictionary(K)!;
+        element.GetName(PdfName.Get("S"))!.Value.Should().Be("Annot");
+        element.GetArray(K)!.Select(static kid => kid.AsDictionary().GetName(PdfName.Type)!.Value).Should().Equal("MCR", "OBJR");
+    }
+
     /// <summary>Pages that had no entry in the parent tree each have one, in nodes of no more than a leaf holds.</summary>
     [Fact]
     public void Words_drawn_on_many_pages_have_an_entry_for_each()

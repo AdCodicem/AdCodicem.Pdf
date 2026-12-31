@@ -174,6 +174,58 @@ public sealed class SharedAnnotationTests
         document.PendingReport.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.AnnotationReferenceDropped);
     }
 
+    /// <summary>A file pinned by an annotation another page still lists is still there, and is not told gone.</summary>
+    [Fact]
+    public void A_file_pinned_on_another_page_too_is_told_gone_with_the_last()
+    {
+        using var document = Open(["/Annots [1040 0 R]", "/Annots [1040 0 R]"], static file => file
+            .WithObject(1040, $"<< /Subtype /FileAttachment {Drawn} /FS << /Type /Filespec /F (a.txt) /EF << /F 1061 0 R >> >> >>")
+            .Stream(1061, "/Type /EmbeddedFile", "text"));
+
+        Annotator.Remove(document, static filter => filter.OnPages(0)).Should().Be(1);
+        document.PendingReport.Entries.Should().BeEmpty();
+
+        Annotator.Remove(document, PdfAnnotationFilter.Default).Should().Be(1);
+        document.PendingReport.Entries.Should().ContainSingle();
+    }
+
+    /// <summary>A page may wrongly list what is no annotation: it is no longer listed, and what needs it still has it.</summary>
+    [Theory]
+    [InlineData("1 0 R")]
+    [InlineData("2 0 R")]
+    [InlineData("1040 0 R")]
+    public void What_a_page_lists_that_is_no_annotation_stays_in_the_document(string listed)
+    {
+        using var document = Open([$"/Annots [{listed} << /Subtype /Square >>]", string.Empty], static file => file.WithObject(1040, "<< /Type /Font /Subtype /Type1 >>"));
+
+        Annotator.Remove(document, PdfAnnotationFilter.Default).Should().Be(2);
+
+        document.GetObject(int.Parse(listed.Split(' ')[0], CultureInfo.InvariantCulture)).Should().BeOfType<PdfDictionary>();
+        using var written = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
+        written.Pages.Should().HaveCount(2);
+        written.Annotations.Should().BeEmpty();
+    }
+
+    /// <summary>Any number of elements may name one list of kids: the first alone is given its own.</summary>
+    [Fact]
+    public void A_list_of_kids_several_elements_share_is_copied_once()
+    {
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(["/Annots [1040 0 R 1041 0 R]"], "/StructTreeRoot 1050 0 R", static file => file
+            .Stream(1090, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]", "% first")
+            .WithObject(1040, $"<< /Subtype /Stamp /StructParent 1 {Drawn} >>")
+            .WithObject(1041, $"<< /Subtype /Stamp /StructParent 2 {Drawn} >>")
+            .WithObject(1050, "<< /Type /StructTreeRoot /K [1052 0 R 1053 0 R] /ParentTree << /Nums [1 1052 0 R 2 1053 0 R] >> >>")
+            .WithObject(1052, "<< /Type /StructElem /S /Annot /P 1050 0 R /K 1060 0 R >>")
+            .WithObject(1053, "<< /Type /StructElem /S /Annot /P 1050 0 R /K 1060 0 R >>")
+            .WithObject(1060, "[<< /Type /OBJR /Obj 1040 0 R >> << /Type /OBJR /Obj 1041 0 R >>]")));
+
+        Annotator.Flatten(document).Should().Be(2);
+
+        using var written = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
+        var content = string.Concat(written.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Contents)!.Select(static piece => Encoding.Latin1.GetString(((PdfStream)piece.Resolve()).Decode().Span)));
+        content.Split("/MCID").Should().HaveCount(2);
+    }
+
     /// <summary>An edit refused half way leaves what the annotator added known as its own: taken out later, it is not written.</summary>
     [Fact]
     public void An_annotation_added_before_a_refused_edit_is_still_withdrawn_whole()
