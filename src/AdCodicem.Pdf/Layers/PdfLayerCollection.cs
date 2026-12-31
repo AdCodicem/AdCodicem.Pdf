@@ -127,6 +127,32 @@ public sealed class PdfLayerCollection : IPdfLayerCollection
         LayerEdits.Decide(_document, reader, new() { [Listed(reader, layer)] = false });
     }
 
+    /// <summary>
+    /// Removes every layer of a name, as <see cref="Remove"/> does one: the document is read once, however many there are. A layer that may still be waited on stays, hidden.
+    /// </summary>
+    /// <param name="name">The name, whole and with its case.</param>
+    /// <returns>How many layers have the name; none is removed where it is zero.</returns>
+    internal int RemoveNamed(string name)
+    {
+        var reader = Editable();
+        var named = new Dictionary<PdfObjectId, bool>();
+
+        foreach (var layer in reader.Layers)
+        {
+            if (string.Equals(layer.Name, name, StringComparison.Ordinal))
+            {
+                named[layer.Id] = false;
+            }
+        }
+
+        if (named.Count > 0)
+        {
+            LayerEdits.Decide(_document, reader, named);
+        }
+
+        return named.Count;
+    }
+
     /// <inheritdoc/>
     public void Flatten(PdfLayerEvent @event)
     {

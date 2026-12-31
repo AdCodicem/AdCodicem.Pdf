@@ -56,6 +56,7 @@ public sealed class AnnotationReadingTests
     public void An_answer_says_the_state_of_what_it_answers()
     {
         Read<PdfNoteAnnotation>("/Subtype /Text /IRT 31 0 R /State (Accepted) /StateModel (Review)").State.Should().Be(PdfReviewState.Accepted);
+        Read<PdfNoteAnnotation>("/Subtype /Text /IRT 31 0 R /State <FEFF627F8A8D> /StateModel (Mine)").State.Should().Be(PdfReviewState.Create("承認"), "a state is a text, not a name");
         Read<PdfNoteAnnotation>("/Subtype /Text /State (Accepted) /StateModel (Review)").State.Should().BeNull();
     }
 
@@ -147,7 +148,8 @@ public sealed class AnnotationReadingTests
         callout.IsTypewritten.Should().BeFalse();
         callout.Callout!.Points.Should().Equal(new PdfPoint(1, 2), new PdfPoint(3, 4), new PdfPoint(5, 6));
         callout.Callout.Ending.Should().Be(PdfLineEnding.OpenArrow);
-        Read<PdfFreeTextAnnotation>("/Subtype /FreeText /CL [1 2 3 4]").Callout!.Ending.Should().Be(PdfLineEnding.None);
+        Read<PdfFreeTextAnnotation>("/Subtype /FreeText /CL [1 2 3 4] /IT /FreeTextCallout").Callout!.Ending.Should().Be(PdfLineEnding.None);
+        Read<PdfFreeTextAnnotation>("/Subtype /FreeText /CL [1 2 3 4]").Callout.Should().BeNull("PyMuPDF writes one on every free text, which no viewer draws");
         Read<PdfFreeTextAnnotation>("/Subtype /FreeText /CL [1 2] /IT /FreeTextTypeWriter").Should().Match<PdfFreeTextAnnotation>(
             text => text.IsTypewritten && text.Callout == null);
     }

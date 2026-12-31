@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-annotations-1.json",
+  "title": "adpdf annotations add --json, version 1",
+  "description": "What 'adpdf annotations FILE add NOTES.json -o OUT --json' writes: how many annotations were added, what of NOTES.json was left out, and the save. What list --json writes, and NOTES.json, follow annotations-1.json. A program ignores a member it does not know.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "action",
+    "annotations",
+    "replies",
+    "leftOut",
+    "mode",
+    "version",
+    "bytesWritten",
+    "report",
+    "diagnostics"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-annotations-1.json"
+    },
+    "action": {
+      "enum": [
+        "add"
+      ]
+    },
+    "annotations": {
+      "description": "How many annotations were added, their replies aside.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "replies": {
+      "description": "How many replies were added, reviews among them.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "leftOut": {
+      "description": "What NOTES.json says and OUT does not have, in the order of the file; what the document itself refuses comes last.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "where",
+          "reason"
+        ],
+        "properties": {
+          "where": {
+            "description": "The annotation left out with its replies, or the member of one that is: annotations[3], annotations[3].replies[0] or annotations[3].flags.",
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "mode": {
+      "description": "PdfSaveResult.Mode.",
+      "enum": [
+        "fullRewrite",
+        "incremental"
+      ]
+    },
+    "version": {
+      "description": "PdfSaveResult.Version: the version the file written declares.",
+      "type": "string",
+      "pattern": "^[12]\\.[0-9]$"
+    },
+    "bytesWritten": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "report": {
+      "description": "PdfSaveResult.Report's entries, in their order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "description": "A code of PdfOperationCode: a family, such as assembly or signature, a period and a kebab-case name.",
+            "type": "string",
+            "pattern": "^[a-z]+(-[a-z]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "pageIndex": {
+            "description": "The page the entry concerns, counted from 0 in the document before the edit.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "object": {
+            "$ref": "#/$defs/objectId"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "$ref": "#/$defs/diagnostics"
+    }
+  },
+  "$defs": {
+    "objectId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "generation"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "information",
+              "repair",
+              "warning",
+              "conformanceLoss"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "description": "The byte offset in the file the diagnostic concerns.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

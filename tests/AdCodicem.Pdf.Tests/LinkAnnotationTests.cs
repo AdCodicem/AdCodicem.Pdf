@@ -80,6 +80,29 @@ public sealed class LinkAnnotationTests
         Encoding.ASCII.GetString(output.ToArray(), 0, 8).Should().Be("%PDF-1.6");
     }
 
+    /// <summary>pdf.js reads no quad of an annotation where one goes past its rectangle, by however little.</summary>
+    [Fact]
+    public void No_quad_goes_past_the_rectangle_it_is_written_with()
+    {
+        using var document = Open("", "");
+        PdfQuad[] quads = [new(new PdfRectangle(20.12346, 200.98764, 120.45674, 212.34563)), new(new PdfRectangle(20.12349, 186.00006, 60, 198))];
+        var link = Annotator.Add(document, (PdfPageIndex)0, PdfLink.Over(quads, PdfLinkTarget.ToPage((PdfPageIndex)0)));
+        var highlight = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(quads));
+
+        foreach (var added in (PdfAnnotation[])[link, highlight])
+        {
+            Numbers(added, "Rect").Should().Equal(20.1234, 186, 120.4568, 212.3457);
+            Numbers(added, "QuadPoints").Should().Equal(
+                20.1235, 212.3456, 120.4567, 212.3456, 20.1235, 200.9876, 120.4567, 200.9876, 20.1235, 198, 60, 198, 20.1235, 186.0001, 60, 186.0001);
+        }
+
+        // A viewer brings the box of what is drawn to the rectangle, which moves nothing where they are the same.
+        ((PdfStream)Dictionary(document, highlight).GetDictionary(PdfName.Get("AP"))!.Get(PdfName.Get("N"))!).Dictionary.GetArray(PdfName.Get("BBox"))!
+            .Select(static entry => entry.AsNumber()!.Value).Should().Equal(Numbers(highlight, "Rect"));
+
+        IEnumerable<double> Numbers(PdfAnnotation added, string key) => Dictionary(document, added).GetArray(PdfName.Get(key))!.Select(static entry => entry.AsNumber()!.Value);
+    }
+
     [Fact]
     public void An_action_the_document_runs_is_run_by_another_link_and_no_other_document_s_is()
     {

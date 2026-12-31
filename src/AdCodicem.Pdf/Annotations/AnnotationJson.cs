@@ -182,15 +182,7 @@ internal static class AnnotationJson
 
         Text(writer, "name", annotation.Name?.Value);
 
-        if (annotation.Area is { } area)
-        {
-            writer.WriteStartArray("area");
-            writer.WriteNumberValue(area.Left);
-            writer.WriteNumberValue(area.Bottom);
-            writer.WriteNumberValue(area.Right);
-            writer.WriteNumberValue(area.Top);
-            writer.WriteEndArray();
-        }
+        Area(writer, "area", annotation.Area);
 
         var markup = annotation as PdfMarkupAnnotation;
         Text(writer, "by", markup?.Author);
@@ -255,6 +247,7 @@ internal static class AnnotationJson
                 {
                     Points(writer, "callout", callout.Points);
                     Text(writer, "calloutEnding", callout.Ending.Value);
+                    Area(writer, "textArea", free.TextArea);
                 }
 
                 break;
@@ -340,6 +333,21 @@ internal static class AnnotationJson
                 writer.WriteEndArray();
                 break;
         }
+    }
+
+    private static void Area(Utf8JsonWriter writer, string name, PdfRectangle? area)
+    {
+        if (area is not { } given)
+        {
+            return;
+        }
+
+        writer.WriteStartArray(name);
+        writer.WriteNumberValue(given.Left);
+        writer.WriteNumberValue(given.Bottom);
+        writer.WriteNumberValue(given.Right);
+        writer.WriteNumberValue(given.Top);
+        writer.WriteEndArray();
     }
 
     private static void Flush(Utf8JsonWriter writer)

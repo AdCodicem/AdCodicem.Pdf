@@ -1,8 +1,11 @@
 using System.Text.Json;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Barcodes;
 using AdCodicem.Pdf.Cli;
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
 using Json.Schema;
@@ -23,6 +26,8 @@ public class CorpusToolTests
     private static readonly Lazy<JsonSchema> NormalizeSchema = new(() => LoadSchema("adpdf-normalize-1.json"));
     private static readonly Lazy<JsonSchema> ImposeSchema = new(() => LoadSchema("adpdf-impose-1.json"));
     internal static readonly Lazy<JsonSchema> StampSchema = new(() => LoadSchema("adpdf-stamp-1.json"));
+    internal static readonly Lazy<JsonSchema> AnnotationsSchema = new(() => LoadSchema("adpdf-annotations-1.json"));
+    internal static readonly Lazy<JsonSchema> LayersSchema = new(() => LoadSchema("adpdf-layers-1.json"));
     internal static readonly Lazy<JsonSchema> BarcodeSchema = new(() => LoadSchema("adpdf-barcode-1.json"));
     internal static readonly Lazy<JsonSchema> BatesSchema = new(() => LoadSchema("adpdf-bates-1.json"));
     private static readonly Lazy<JsonSchema> FontsSchema = new(() => LoadSchema("adpdf-fonts-1.json"));
@@ -500,6 +505,184 @@ public class CorpusToolTests
 
     [Theory]
     [MemberData(nameof(WritableDocuments))]
+    public void Annotations_and_layers_match_the_api(string file)
+    {
+        using var directory = new TempDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var input = Corpus.PathOf(file);
+        var output = Path.Combine(directory.Path, "out.pdf");
+        var notes = Path.Combine(directory.Path, "notes.json");
+        File.WriteAllText(notes, """
+            { "annotations": [
+              { "page": 1, "type": "Highlight", "area": [100, 600, 300, 612], "by": "Me Martin", "saying": "À voir", "at": "2026-12-31T12:00:00Z", "replies": [{ "by": "Me Durand", "saying": "Vu", "at": "2027-01-01T12:00:00Z" }] },
+              { "page": 1, "type": "FreeText", "area": [100, 500, 300, 540], "saying": "To be signed" },
+              { "page": 1, "type": "Link", "area": [100, 400, 300, 412], "saying": "Site", "target": { "uri": "https://example.com" } } ] }
+            """);
+        using var document = new PdfReader().Open(input, cancellationToken: token);
+        var annotations = ToolRun.Of("annotations", input, "list", "--json");
+        annotations.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {annotations.Error}");
+        annotations.Output.TrimEnd().Should().Be(document.Annotations.ToJson(), file);
+        var layers = ToolRun.Of("layers", input, "list", "--json");
+        layers.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {layers.Error}");
+
+        using (var json = JsonDocument.Parse(layers.Output))
+        {
+            Evaluate(LayersSchema.Value, json, file);
+            var (view, print) = (document.Layers.VisibilityFor(PdfLayerEvent.View), document.Layers.VisibilityFor(PdfLayerEvent.Print));
+            json.RootElement.GetProperty("layers").EnumerateArray().Select(static layer => (layer.GetProperty("name").GetString(), layer.GetProperty("shown").GetBoolean(), layer.GetProperty("printed").GetBoolean()))
+                .Should().Equal(document.Layers.Select(layer => ((string?)layer.Name, view.Shows(layer), print.Shows(layer))), file);
+        }
+
+        var add = ToolRun.Of("annotations", input, "add", notes, "-o", output, "--remove-broken-claims", "--allow-invalidating-signatures", "--json");
+
+        if (document.Pages.Count == 0)
+        {
+            add.ExitCode.Should().Be(ToolExitCode.Unreadable, file);
+            return;
+        }
+
+        var annotator = new PdfAnnotator(options => options.RemoveBrokenClaims());
+        Same(add, AnnotationsSchema.Value, edited =>
+        {
+            var highlight = annotator.Add(edited, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(100, 600, 300, 612)) with { Author = "Me Martin", Contents = "À voir", Date = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero) });
+            annotator.Reply(edited, highlight, PdfReply.CreateBuilder().Build() with { Author = "Me Durand", Contents = "Vu", Date = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero) });
+            annotator.Add(edited, (PdfPageIndex)0, PdfFreeText.In(new PdfRectangle(100, 500, 300, 540), "To be signed"));
+            annotator.Add(edited, (PdfPageIndex)0, PdfLink.In(new PdfRectangle(100, 400, 300, 412), PdfLinkTarget.ToUri("https://example.com")) with { Contents = "Site" });
+        });
+
+        if (document.Layers.Count == 0)
+        {
+            return;
+        }
+
+        var name = document.Layers.First().Name;
+        Same(ToolRun.Of("layers", input, "remove", name, "-o", output, "--overwrite", "--allow-invalidating-signatures", "--json"), LayersSchema.Value, edited =>
+        {
+            foreach (var layer in edited.Layers.Where(layer => layer.Name == name).ToList())
+            {
+                edited.Layers.Remove(layer);
+            }
+        });
+
+        void Same(ToolRun run, JsonSchema schema, Action<IPdfDocument> edit)
+        {
+            using var edited = new PdfReader().Open(input, cancellationToken: token);
+            var written = new MemoryStream();
+            PdfSaveResult result;
+
+            try
+            {
+                edit(edited);
+                result = edited.Save(written, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: token);
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or PdfException)
+            {
+                run.ExitCode.Should().Be(ToolExitCode.Unreadable, $"{file}: {exception.Message}");
+                return;
+            }
+
+            run.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {run.Error}");
+            File.ReadAllBytes(output).AsSpan().SequenceEqual(written.ToArray()).Should().BeTrue($"{file}: the tool writes what the library writes");
+            using var json = JsonDocument.Parse(run.Output);
+            Evaluate(schema, json, file);
+            using var expected = JsonDocument.Parse(result.Report.ToJson());
+            ToolRun.Compact(json.RootElement.GetProperty("report")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("entries")), file);
+        }
+    }
+
+    /// <summary>What a person does with the notes on one copy of a document: the list, put on a copy without them, says the same.</summary>
+    [Theory]
+    [MemberData(nameof(CommittedWritableDocuments))]
+    public void What_the_list_of_every_document_says_is_written_or_left_out_with_a_reason(string file)
+    {
+        using var directory = new TempDirectory();
+        var list = ToolRun.Of("annotations", Corpus.PathOf(file), "list", "--json").Output;
+        using var given = JsonDocument.Parse(list);
+        var annotations = given.RootElement.GetProperty("annotations").EnumerateArray().ToList();
+
+        if (annotations.Count == 0)
+        {
+            return;
+        }
+
+        var notes = Path.Combine(directory.Path, "notes.json");
+        File.WriteAllText(notes, list);
+        using var document = new PdfReader().Open(Corpus.PathOf(file));
+        var bare = ToolRun.WriteFile(directory, ImposedDocument.Of([.. document.Pages.Select(static page => $"/MediaBox [{page.MediaBox.Left:0.##} {page.MediaBox.Bottom:0.##} {page.MediaBox.Right:0.##} {page.MediaBox.Top:0.##}]")]));
+        var output = Path.Combine(directory.Path, "out.pdf");
+
+        var run = ToolRun.Of("annotations", bare, "add", notes, "-o", output, "--json");
+
+        if (run.ExitCode == ToolExitCode.Usage)
+        {
+            run.Error.Should().Contain("holds no annotation that is written", file);
+            return;
+        }
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {run.Error}");
+        using var said = JsonDocument.Parse(run.Output);
+        var leftOut = said.RootElement.GetProperty("leftOut").EnumerateArray().Select(static left => left.GetProperty("where").GetString()!).ToHashSet(StringComparer.Ordinal);
+        using var again = JsonDocument.Parse(ToolRun.Of("annotations", output, "list", "--json").Output);
+        var written = new Queue<JsonElement>(again.RootElement.GetProperty("annotations").EnumerateArray().Where(static annotation => annotation.GetProperty("type").GetString() != "Popup"));
+
+        for (var at = 0; at < annotations.Count; at++)
+        {
+            if (!leftOut.Contains($"annotations[{at}]") && annotations[at].GetProperty("type").GetString() != "Popup")
+            {
+                Kept(annotations[at], written.Dequeue(), $"annotations[{at}]");
+            }
+        }
+
+        written.Should().BeEmpty(file);
+
+        void Kept(JsonElement one, JsonElement other, string where)
+        {
+            foreach (var member in (ReadOnlySpan<string>)[
+                "page", "type", "name", "by", "about", "saying", "color", "opacity", "layer", "state", "icon", "open", "paragraph", "typewritten", "callout", "calloutEnding", "lineWidth", "points",
+                "endings", "fill", "captioned", "leaders", "strokes", "quads", "target"])
+            {
+                (member == "color" && !one.TryGetProperty(member, out _) && other.TryGetProperty(member, out _) && !leftOut.Contains($"{where}.color")).Should().BeFalse($"{file}: {where} got a color in silence");
+
+                if (leftOut.Contains($"{where}.{member}") || !one.TryGetProperty(member, out var value) || (member == "color" && value.GetArrayLength() == 0))
+                {
+                    continue;
+                }
+
+                other.TryGetProperty(member, out var kept).Should().BeTrue($"{file}: {where}.{member}: {other.GetRawText()}");
+
+                // A callout is drawn again from the point it shows to the text, by a bend of the library's own.
+                (member == "callout" ? Close(value[0], kept[0]) : Close(value, kept)).Should().BeTrue($"{file}: {where}.{member}: {ToolRun.Compact(value)} is written as {ToolRun.Compact(kept)}");
+            }
+
+            var replies = one.TryGetProperty("replies", out var given) ? given.EnumerateArray().Select(static (reply, i) => (reply, i)).Where(reply => !leftOut.Contains($"{where}.replies[{reply.i}]")).ToList() : [];
+            var answered = other.TryGetProperty("replies", out var all) ? all.EnumerateArray().ToList() : [];
+            answered.Should().HaveCount(replies.Count, $"{file}: {where}");
+
+            foreach (var ((reply, i), answer) in replies.Zip(answered))
+            {
+                (reply.GetProperty("type").GetString() == "Text" || leftOut.Contains($"{where}.replies[{i}].type")).Should().BeTrue($"{file}: {where}.replies[{i}]");
+
+                foreach (var member in (ReadOnlySpan<string>)["by", "about", "saying", "state"])
+                {
+                    if (reply.TryGetProperty(member, out var value))
+                    {
+                        answer.GetProperty(member).GetString().Should().Be(value.GetString(), $"{file}: {where}.replies[{i}].{member}");
+                    }
+                }
+            }
+        }
+
+        static bool Close(JsonElement one, JsonElement other) => one.ValueKind == other.ValueKind && one.ValueKind switch
+        {
+            JsonValueKind.Number => Math.Abs(one.GetDouble() - other.GetDouble()) < 0.01,
+            JsonValueKind.Array => one.GetArrayLength() == other.GetArrayLength() && one.EnumerateArray().Zip(other.EnumerateArray()).All(static pair => Close(pair.First, pair.Second)),
+            JsonValueKind.Object => one.EnumerateObject().All(member => other.TryGetProperty(member.Name, out var kept) && Close(member.Value, kept)),
+            _ => one.ToString() == other.ToString(),
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(WritableDocuments))]
     public void Bates_writes_what_the_api_writes_of_every_document(string file)
     {
         // Two documents, so that each is numbered after another: the same bytes and the same numbers, or the same refusal and no file.
@@ -822,12 +1005,14 @@ public class CorpusToolTests
     }
 
     [Theory]
+    [InlineData("adpdf-annotations-1.json", AnnotationsCommand.SchemaUri)]
     [InlineData("adpdf-attachments-1.json", AttachmentsCommand.SchemaUri)]
     [InlineData("adpdf-barcode-1.json", BarcodeCommand.SchemaUri)]
     [InlineData("adpdf-collate-1.json", CollateCommand.SchemaUri)]
     [InlineData("adpdf-fonts-1.json", FontsCommand.SchemaUri)]
     [InlineData("adpdf-images-1.json", ImagesCommand.SchemaUri)]
     [InlineData("adpdf-impose-1.json", ImposeCommand.SchemaUri)]
+    [InlineData("adpdf-layers-1.json", LayersCommand.SchemaUri)]
     [InlineData("adpdf-normalize-1.json", NormalizeCommand.SchemaUri)]
     [InlineData("adpdf-stamp-1.json", StampCommand.SchemaUri)]
     [InlineData("adpdf-stamp-plan-1.json", StampPlan.SchemaUri)]
@@ -868,7 +1053,7 @@ public class CorpusToolTests
         json.RootElement.GetProperty("suppressedDiagnostics").GetInt32().Should().Be(report.SuppressedCount);
     }
 
-    private static void Evaluate(JsonSchema schema, JsonDocument json, string name)
+    internal static void Evaluate(JsonSchema schema, JsonDocument json, string name)
     {
         var results = schema.Evaluate(json.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
         results.IsValid.Should().BeTrue($"{name}: " + string.Join("; ", (results.Details ?? []).Where(detail => detail.Errors is not null).SelectMany(detail => detail.Errors!.Select(error => $"{detail.InstanceLocation}: {error.Value}"))));

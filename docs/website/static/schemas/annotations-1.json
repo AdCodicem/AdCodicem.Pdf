@@ -178,6 +178,15 @@
           "description": "How that line ends.",
           "type": "string"
         },
+        "textArea": {
+          "description": "Where the text of a free text with such a line lies within its area, which holds the line too: left, bottom, right and top. Absent where the file does not say.",
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number"
+          }
+        },
         "lineWidth": {
           "description": "The width of a shape's line.",
           "type": "number",

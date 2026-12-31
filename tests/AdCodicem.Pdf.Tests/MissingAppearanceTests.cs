@@ -44,6 +44,19 @@ public sealed class MissingAppearanceTests
         }
     }
 
+    /// <summary>pdf.js reads no quad of an annotation where one goes past its rectangle, by however little.</summary>
+    [Fact]
+    public void The_rectangle_of_what_is_drawn_holds_the_quads_the_file_has()
+    {
+        const string quads = "[20.12344 212.34566 120.45676 212.34566 20.12344 200.98764 120.45676 200.98764]";
+        using var document = Open($"/Annots [<< /Subtype /Highlight /QuadPoints {quads} >> << /Subtype /Highlight /QuadPoints [20.12346 212.34564 120.45674 212.34564 20.12346 200.98766 120.45674 200.98766] >>]");
+
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(2);
+
+        document.Annotations.Select(annotation => annotation.Area).Should().AllBeEquivalentTo(new PdfRectangle(20.1234, 200.9876, 120.4568, 212.3457));
+        document.Annotations.Cast<PdfHighlightAnnotation>().First().Quads.Single().Bounds.Left.Should().Be(20.12344, "what the file says stays");
+    }
+
     [Fact]
     public void What_the_filter_leaves_or_has_an_appearance_or_has_none_to_have_is_passed_over()
     {
@@ -197,10 +210,10 @@ public sealed class MissingAppearanceTests
     [InlineData("/Subtype /FreeText /Contents (a) /BS << /W 0 /S /D >>", true)]
     [InlineData("/Subtype /FreeText /Contents (a) /BE << /S /C >>", true)]
     [InlineData("/Subtype /FreeText /Contents (a) /BE << /S /S >> /BS << /S /S >>", false)]
-    [InlineData("/Subtype /FreeText /Contents (a) /CL [0 0 10 10 20 50] /RD [20 20 0 0]", true)]
-    [InlineData("/Subtype /FreeText /Contents (a) /CL [0 0 20 20] /RD [20 20 0 0]", false)]
-    [InlineData("/Subtype /FreeText /Contents (a) /CL [-2000000000 0 50 50]", true)]
-    [InlineData("/Subtype /FreeText /Contents (a) /CL [50 50 20 20]", true)]
+    [InlineData("/Subtype /FreeText /IT /FreeTextCallout /Contents (a) /CL [0 0 10 10 20 50] /RD [20 20 0 0]", true)]
+    [InlineData("/Subtype /FreeText /IT /FreeTextCallout /Contents (a) /CL [0 0 20 20] /RD [20 20 0 0]", false)]
+    [InlineData("/Subtype /FreeText /IT /FreeTextCallout /Contents (a) /CL [-2000000000 0 50 50]", true)]
+    [InlineData("/Subtype /FreeText /IT /FreeTextCallout /Contents (a) /CL [50 50 20 20]", true)]
     [InlineData("/Subtype /FileAttachment /FS << /F (a) >> /CA 0.5", true)]
     [InlineData("/Subtype /FileAttachment /FS << /F (a) >>", false)]
     public void What_is_drawn_otherwise_than_the_file_asks_is_reported(string said, bool isApproximated)

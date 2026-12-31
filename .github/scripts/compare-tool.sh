@@ -18,7 +18,7 @@ trap 'rm -rf "$work"' EXIT
 
 compared=0
 while IFS= read -r -d '' file; do
-  for verb in info validate repair pages merge attachments outline stamp normalize impose; do
+  for verb in info validate repair pages merge attachments annotations layers outline stamp normalize impose; do
     extra=()
     [[ "$verb" == repair ]] && extra=(-o "$work/aot.pdf" --overwrite)
     [[ "$verb" == pages ]] && extra=(-o "$work/aot.pdf" --overwrite select "z,1" --incremental)
@@ -26,7 +26,7 @@ while IFS= read -r -d '' file; do
     [[ "$verb" == stamp ]] && extra=(-o "$work/aot.pdf" --overwrite --text "Page {page}" --position bottom-right --remove-broken-claims)
     [[ "$verb" == normalize ]] && extra=(-o "$work/aot.pdf" --overwrite --flatten-rotation --fit a4 --margins 20)
     [[ "$verb" == impose ]] && extra=(-o "$work/aot.pdf" --overwrite --grid 2x1 --sheet a4)
-    [[ "$verb" == attachments ]] && extra=(list)
+    [[ "$verb" == attachments || "$verb" == annotations || "$verb" == layers ]] && extra=(list)
     [[ "$verb" == outline ]] && extra=(export)
     set +e
     "$aot" "$verb" "$file" --json ${extra[@]+"${extra[@]}"} >"$work/aot.out" 2>"$work/aot.err"; aot_code=$?
@@ -36,7 +36,7 @@ while IFS= read -r -d '' file; do
     [[ "$verb" == stamp ]] && extra=(-o "$work/dll.pdf" --overwrite --text "Page {page}" --position bottom-right --remove-broken-claims)
     [[ "$verb" == normalize ]] && extra=(-o "$work/dll.pdf" --overwrite --flatten-rotation --fit a4 --margins 20)
     [[ "$verb" == impose ]] && extra=(-o "$work/dll.pdf" --overwrite --grid 2x1 --sheet a4)
-    [[ "$verb" == attachments ]] && extra=(list)
+    [[ "$verb" == attachments || "$verb" == annotations || "$verb" == layers ]] && extra=(list)
     [[ "$verb" == outline ]] && extra=(export)
     dotnet "$dll" "$verb" "$file" --json ${extra[@]+"${extra[@]}"} >"$work/dll.out" 2>"$work/dll.err"; dll_code=$?
     set -e
@@ -158,6 +158,25 @@ same qrbill "$work/bill.json" --language de -o @.pdf --overwrite --json
 same qrbill "$work/bill.json" --language it -o @.pdf --overwrite --page slip --json
 for file in "${contract[@]}"; do
   same qrbill "$work/bill.json" --language en -o @.pdf --overwrite --append-to "$file" --remove-broken-claims --json
+done
+# M11's verbs: notes written by hand, those of a reviewed copy carried to another, a stamp as an annotation, and layers.
+cat >"$work/notes.json" <<NOTES
+{ "annotations": [
+  { "page": 1, "type": "Highlight", "area": [100, 600, 300, 612], "by": "Me Martin", "saying": "À voir", "at": "2026-12-31T12:00:00Z", "layer": "Review", "replies": [{ "by": "Me Durand", "state": "Accepted" }] },
+  { "page": 1, "type": "FreeText", "area": [100, 500, 300, 540], "saying": "To be signed", "callout": [[20, 20]] },
+  { "page": 1, "type": "Link", "area": [100, 400, 300, 412], "saying": "Site", "target": { "uri": "https://example.com" } },
+  { "page": 1, "type": "Widget" } ] }
+NOTES
+echo '{ "annotations": [{ "page": 1, "type": "Text", "strokes": [] }] }' >"$work/wrong.json"
+for file in "${contract[@]}"; do
+  same annotations "$file" add "$work/notes.json" -o @.pdf --overwrite --remove-broken-claims --json
+  same stamp "$file" -o @.pdf --overwrite --text "RECEIVED {page}" --as-annotation --by "Me Martin" --remove-broken-claims --json
+done
+same annotations "${contract[0]}" add "$work/wrong.json" -o @.pdf --overwrite
+"$aot" annotations "$corpus/documents/contract/pdfjs-contract-fr-annotated-in-editor.pdf" list --json >"$work/reviewed.json"
+same annotations "${contract[0]}" add "$work/reviewed.json" -o @.pdf --overwrite --json
+for file in "$corpus/documents/contract/pikepdf-contract-fr-layers.pdf" "$corpus/vendor/uk-ogl/pdfmaker21-ozev-sample-invoice.pdf"; do
+  same layers "$file" remove "$("$aot" layers "$file" list --json | sed -n 's/^ *"name": "\([^"\\]*\)",$/\1/p' | tail -1)" -o @.pdf --overwrite --json
 done
 # A mark put, then taken out.
 "$aot" stamp "${contract[0]}" -o "$work/marked.pdf" --overwrite --text COPY >/dev/null

@@ -42,6 +42,9 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     /// </summary>
     internal HashSet<PdfObjectId> Made { get; } = [];
 
+    /// <summary>The layers annotations were put in, by name, while nothing but annotations changes.</summary>
+    private (Dictionary<string, PdfReference> Named, long State, bool Rebuilt)? _layers;
+
     internal PdfAnnotationCollection(PdfDocument document) => _document = document;
 
     /// <summary>Gives what reads the values that annotations share, for an edit that reads several annotations.</summary>
@@ -161,6 +164,13 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     }
 
     /// <summary>
+    /// Gives the layer known as <paramref name="name"/> where an annotation was put in it and nothing but annotations changed since; null where it is to be looked for. Many are put
+    /// in one layer in a row, and a document may have any number of layers.
+    /// </summary>
+    internal PdfReference? LayerKnownAs(string name) =>
+        _layers is { } known && known.State == _document.ChangeState && known.Rebuilt == _document.Reader.IndexRebuilt ? known.Named.GetValueOrDefault(name) : null;
+
+    /// <summary>
     /// Finds <paramref name="annotation"/>, which this collection gave, on its page as the edits made since leave it: by its object, or, for one written
     /// in its page, by all it says, the place it was read at first.
     /// </summary>
@@ -253,10 +263,28 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
         }
     }
 
-    /// <summary>Notes that the page was given an annotation known as <paramref name="name"/>, the only edit made since the document was at <paramref name="before"/>.</summary>
-    internal void Named(PdfObjectId id, PdfAnnotationName name, long before)
+    /// <summary>
+    /// Notes that the page was given an annotation known as <paramref name="name"/>, in <paramref name="layer"/> where it is in one: the only edit made since the document was at
+    /// <paramref name="before"/>.
+    /// </summary>
+    internal void Named(PdfObjectId id, PdfAnnotationName name, (string Name, PdfReference Group)? layer, long before)
     {
         Placed(before);
+        var rebuilt = _document.Reader.IndexRebuilt;
+
+        if (_layers is { } layers && layers.State == before && layers.Rebuilt == rebuilt)
+        {
+            _layers = layers with { State = _document.ChangeState };
+        }
+        else
+        {
+            _layers = layer is null ? null : (new Dictionary<string, PdfReference>(StringComparer.Ordinal), _document.ChangeState, rebuilt);
+        }
+
+        if (layer is { } put)
+        {
+            _layers!.Value.Named[put.Name] = put.Group;
+        }
 
         if (_targets is { } targets && targets.State == before)
         {

@@ -543,6 +543,79 @@ public sealed class AnnotationHostileTests
     }
 
     [Fact]
+    public void A_layer_many_annotations_are_put_in_is_looked_for_once()
+    {
+        const int Layers = 50_000;
+        var groups = Enumerable.Range(30, Layers).ToArray();
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(
+            [""],
+            $"/OCProperties << /OCGs [{string.Join(' ', groups.Select(static group => $"{group} 0 R"))}] /D << >> >>",
+            more: file => _ = groups.Aggregate(file, static (builder, group) => builder.WithObject(group, $"<< /Type /OCG /Name (Layer {group}) >>"))));
+        var annotator = new PdfAnnotator();
+        var clock = Stopwatch.StartNew();
+
+        for (var i = 0; i < 4_000; i++)
+        {
+            var layer = i % 2 == 0 ? "Review" : $"Layer {29 + Layers}";
+            _ = annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(1, 1, 5, 5), highlight => highlight.InLayer(layer)));
+        }
+
+        clock.Elapsed.Should().BeLessThan(Ample);
+        document.Layers.Count.Should().Be(Layers + 1);
+        document.Annotations.Select(static annotation => annotation.Layer).Distinct().Should().Equal("Review", $"Layer {29 + Layers}");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_layer_removed_since_an_annotation_was_put_in_it_is_made_again(bool isAnotherFirst)
+    {
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of([""]));
+        var annotator = new PdfAnnotator();
+        var highlight = PdfHighlight.Over(new PdfRectangle(1, 1, 5, 5), static highlight => highlight.InLayer("Review"));
+        _ = annotator.Add(document, (PdfPageIndex)0, highlight);
+        document.Layers.Remove(document.Layers.Single());
+        document.Annotations.Should().BeEmpty();
+
+        if (isAnotherFirst)
+        {
+            _ = annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(1, 1, 5, 5), static highlight => highlight.InLayer("Other")));
+        }
+
+        _ = annotator.Add(document, (PdfPageIndex)0, highlight);
+
+        string[] layers = isAnotherFirst ? ["Other", "Review"] : ["Review"];
+        document.Layers.Select(static layer => layer.Name).Should().Equal(layers);
+        document.Annotations.Select(static annotation => annotation.Layer).Should().Equal(layers);
+    }
+
+    [Fact]
+    public void A_layer_brought_by_an_annotation_that_cannot_be_added_goes_with_it()
+    {
+        // One number is left, which the layer takes.
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of([""]));
+        document.SetObject(new PdfObjectId(int.MaxValue - 1, 0), new PdfDictionary());
+        var add = () => new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(1, 1, 5, 5), static highlight => highlight.InLayer("Review")));
+
+        add.Should().Throw<InvalidOperationException>().WithMessage("No object number is left*");
+
+        document.Layers.Should().BeEmpty();
+        document.Annotations.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_corner_too_near_zero_to_be_seen_is_written_as_zero()
+    {
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of([""]));
+        var quad = new PdfQuad(new(1e-320, 12.34567), new(5, 1e-320), new(1, 1), new(5, 1));
+
+        var added = new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfHighlight.Over([quad]));
+
+        var points = ((PdfDictionary)document.GetObject(added.Id!.Value)).GetArray(PdfName.Get("QuadPoints"))!;
+        points.Select(static point => point.AsNumber()).Should().StartWith([0, 12.3457, 5, 0]);
+    }
+
+    [Fact]
     public void A_long_name_many_annotations_share_is_looked_at_once_when_one_is_added()
     {
         using var document = Open($"/Annots [{string.Concat(Enumerable.Repeat("<< /NM 41 0 R >>", 100_000))}]", file => file.WithObject(41, $"({new string('a', 2_000_000)})"));

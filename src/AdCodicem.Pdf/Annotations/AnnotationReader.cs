@@ -23,6 +23,7 @@ internal static class AnnotationReader
     private static readonly PdfName LL = PdfName.Get("LL");
     private static readonly PdfName OCGs = PdfName.Get("OCGs");
     private static readonly PdfName OverlayText = PdfName.Get("OverlayText");
+    private static readonly PdfName RD = PdfName.Get("RD");
     private static readonly PdfName QuadPoints = PdfName.Get("QuadPoints");
     private static readonly PdfName UF = PdfName.Get("UF");
     private static readonly PdfName VE = PdfName.Get("VE");
@@ -70,12 +71,7 @@ internal static class AnnotationReader
             IsOpen = source.GetBoolean(AnnotationKeys.Open, false),
         },
         "Caret" => new PdfCaretAnnotation { IsParagraph = source.GetName(AnnotationKeys.Sy)?.Value == "P" },
-        // ISO 32000 writes FreeTextTypeWriter, and some producers Typewriter.
-        "FreeText" => new PdfFreeTextAnnotation
-        {
-            IsTypewritten = string.Equals(source.GetName(IT)?.Value, "FreeTextTypeWriter", StringComparison.OrdinalIgnoreCase),
-            Callout = PointsOf(source.GetRaw(CL), values) is { Count: 2 or 3 } line ? new PdfCallout(line, EndingOf(source.Get(LE))) : null,
-        },
+        "FreeText" => FreeText(source, values),
         "Square" => new PdfSquareAnnotation { LineWidth = LineOf(source), Fill = ColorOf(source.GetArray(IC)) },
         "Circle" => new PdfCircleAnnotation { LineWidth = LineOf(source), Fill = ColorOf(source.GetArray(IC)) },
         "Line" => new PdfLineAnnotation
@@ -115,6 +111,18 @@ internal static class AnnotationReader
         _ => new PdfOtherAnnotation(),
     };
 
+    /// <summary>Reads a free text. Its line is one where its intent is to show a place alone: ISO 32000 gives <c>/CL</c> a meaning there only, and MuPDF writes one on any.</summary>
+    private static PdfFreeTextAnnotation FreeText(PdfDictionary source, AnnotationValues values)
+    {
+        // ISO 32000 writes FreeTextTypeWriter, and some producers Typewriter.
+        var intent = source.GetName(IT)?.Value;
+        var text = new PdfFreeTextAnnotation { IsTypewritten = string.Equals(intent, "FreeTextTypeWriter", StringComparison.OrdinalIgnoreCase) };
+
+        return intent == "FreeTextCallout" && PointsOf(source.GetRaw(CL), values) is { Count: 2 or 3 } line
+            ? text with { Callout = new PdfCallout(line, EndingOf(source.Get(LE))), TextArea = TextAreaOf(source) }
+            : text;
+    }
+
     private static PdfMarkupAnnotation Markup(PdfDictionary source, PdfMarkupAnnotation annotation, AnnotationValues values) => annotation with
     {
         Author = values.Text(source, AnnotationKeys.T),
@@ -137,6 +145,18 @@ internal static class AnnotationReader
     /// <summary>Gives the rectangle four numbers write; null for anything else.</summary>
     internal static PdfRectangle? AreaOf(PdfArray? corners) =>
         corners is { Count: 4 } && PointsOf(corners) is { Count: 2 } points ? new PdfRectangle(points[0].X, points[0].Y, points[1].X, points[1].Y) : null;
+
+    /// <summary>
+    /// Gives what the <c>/RD</c> of <paramref name="source"/> leaves of its <c>/Rect</c>; null where it says none, or leaves nothing. Its numbers are read as viewers read them,
+    /// from the left, the bottom, the right and the top, where ISO 32000 lists the top before the right and the bottom.
+    /// </summary>
+    private static PdfRectangle? TextAreaOf(PdfDictionary source) =>
+        AreaOf(source.GetArray(AnnotationKeys.Rect)) is { } area && source.GetArray(RD) is { Count: 4 } sides
+            && Finite(sides[0].AsNumber()) is >= 0 and var left && Finite(sides[1].AsNumber()) is >= 0 and var bottom
+            && Finite(sides[2].AsNumber()) is >= 0 and var right && Finite(sides[3].AsNumber()) is >= 0 and var top
+            && left + right < area.Width && bottom + top < area.Height
+            ? new PdfRectangle(area.Left + left, area.Bottom + bottom, area.Right - right, area.Top - top)
+            : null;
 
     private static DateTimeOffset? DateOf(PdfDictionary source, PdfName key) => source.Get(key) is PdfString { Length: <= LongestDate } text ? PdfAttachmentCollection.DateOf(text.ToText()) : null;
 

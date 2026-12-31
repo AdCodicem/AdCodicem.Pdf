@@ -18,12 +18,12 @@ internal static class PlanFile
     public const int MaxLength = 1024 * 1024;
 
     // A merge's plan nests four levels deep at most; a stamp's eight: the plan, its marks, a mark, its elements, one, its style, its font, the families.
-    private static readonly JsonDocumentOptions Parsing = new() { MaxDepth = 8, AllowDuplicateProperties = false };
+    private static readonly PlanBounds Bounds = new(MaxLength, 8);
 
-    /// <summary>Reads the plan at <paramref name="path"/>, as <see cref="Read{TPlan}(Stream, string, string, Reading{TPlan}, string)"/> does.</summary>
-    /// <exception cref="ToolInputException">The plan cannot be read: missing, unreadable, or past <see cref="MaxLength"/>.</exception>
+    /// <summary>Reads the plan at <paramref name="path"/>, as <see cref="Read{TPlan}(Stream, string, string, Reading{TPlan}, string, PlanBounds?)"/> does.</summary>
+    /// <exception cref="ToolInputException">The plan cannot be read: missing, unreadable, or longer than its bounds let it be.</exception>
     /// <exception cref="ToolUsageException">The plan is not JSON, holds a string that is no text, or does not follow its schema.</exception>
-    public static TPlan Read<TPlan>(string path, string schema, Reading<TPlan> read, string what = "plan")
+    public static TPlan Read<TPlan>(string path, string schema, Reading<TPlan> read, string what = "plan", PlanBounds? bounds = null)
     {
         FileStream file;
 
@@ -38,7 +38,7 @@ internal static class PlanFile
 
         using (file)
         {
-            return Read(file, path, schema, read, what);
+            return Read(file, path, schema, read, what, bounds);
         }
     }
 
@@ -47,15 +47,22 @@ internal static class PlanFile
     /// path is found from the plan's folder; a plan piped in — <c>--plan &lt;(jq …)</c>, <c>--plan /dev/stdin</c> — has none,
     /// and its parts are found from the working directory, as the command line's are.
     /// </summary>
-    /// <exception cref="ToolInputException">The plan cannot be read: unreadable, or past <see cref="MaxLength"/>.</exception>
+    /// <param name="file">The plan's file, opened.</param>
+    /// <param name="path">Its path, which a refusal names.</param>
+    /// <param name="schema">The file name of the schema it follows.</param>
+    /// <param name="read">What reads the plan out of its JSON.</param>
+    /// <param name="what">What it is, as a refusal names it.</param>
+    /// <param name="bounds">How long it may be and how deep it may nest; <see cref="MaxLength"/> and eight levels by default.</param>
+    /// <exception cref="ToolInputException">The plan cannot be read: unreadable, or longer than its bounds let it be.</exception>
     /// <exception cref="ToolUsageException">The plan is not JSON, holds a string that is no text, or does not follow its schema.</exception>
-    public static TPlan Read<TPlan>(Stream file, string path, string schema, Reading<TPlan> read, string what = "plan")
+    public static TPlan Read<TPlan>(Stream file, string path, string schema, Reading<TPlan> read, string what = "plan", PlanBounds? bounds = null)
     {
+        var held = bounds ?? Bounds;
         ReadOnlyMemory<byte> bytes;
 
         try
         {
-            bytes = ReadAll(file, path, MaxLength, what);
+            bytes = ReadAll(file, path, held.MaxLength, what, held.Remedy);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -74,7 +81,7 @@ internal static class PlanFile
 
         try
         {
-            json = JsonDocument.Parse(bytes, Parsing);
+            json = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = held.MaxDepth, AllowDuplicateProperties = false });
             return read(new PlanReader(path, schema), json.RootElement, folder);
         }
         catch (JsonException exception)

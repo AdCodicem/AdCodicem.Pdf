@@ -47,8 +47,10 @@ public readonly partial struct PdfReviewState : IValueObjectValidator<string>
         _ => null,
     };
 
-    /// <summary>Accepts a name of one character at least, without a null character, which a PDF name cannot hold.</summary>
-    /// <param name="value">The name, without its slash.</param>
+    /// <summary>Accepts a text of one character at least, without a null character: a file writes a state as a text, in any language.</summary>
+    /// <param name="value">The text.</param>
     /// <returns>Success, or an invalid-format failure.</returns>
-    public static ValidationResult ValidateValue(in string value) => PdfNameRule.Validate(value, "A review state");
+    public static ValidationResult ValidateValue(in string value) => value.Length > 0 && !value.Contains('\0', StringComparison.Ordinal)
+        ? ValidationResult.Success
+        : ValidationResult.InvalidFormat("A review state is a text of one character at least, without a null character.");
 }
