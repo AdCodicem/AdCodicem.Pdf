@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Annotations;
@@ -27,7 +28,7 @@ public sealed class SharedAnnotationTests
         read.Should().Be(1);
     }
 
-    /// <summary>An annotation of a hundred names in it, which fifty pages list, each in an array of its own or all in one.</summary>
+    /// <summary>An annotation of a thousand names in it, which fifty pages list, each in an array of its own or all in one; or a short one, a hundred times in the array they share.</summary>
     [Theory]
     [InlineData("[1040 0 R]", "flatten")]
     [InlineData("[1040 0 R]", "remove")]
@@ -35,13 +36,17 @@ public sealed class SharedAnnotationTests
     [InlineData("1041 0 R", "flatten")]
     [InlineData("1041 0 R", "remove")]
     [InlineData("1041 0 R", "impose")]
+    [InlineData("1042 0 R", "flatten")]
+    [InlineData("1042 0 R", "remove")]
+    [InlineData("1042 0 R", "impose")]
     public void An_annotation_many_pages_list_is_read_within_the_reader_s_guard(string annotations, string operation)
     {
-        var annotation = $"<< /Subtype /Square {Drawn} /OC << /Type /OCMD /OCGs [{string.Concat(Enumerable.Repeat("1080 0 R ", 100))}] >> >>";
-        byte[] file = ImposedDocument.Of([.. Enumerable.Repeat($"/Annots {annotations}", 50)], more: file => Layer(file).WithObject(1040, annotation).WithObject(1041, $"[{annotation}]"));
+        var annotation = $"<< /Subtype /Square {Drawn} /OC << /Type /OCMD /OCGs [{string.Concat(Enumerable.Repeat("1080 0 R ", 1000))}] >> >>";
+        byte[] file = ImposedDocument.Of([.. Enumerable.Repeat($"/Annots {annotations}", 50)], more: file => Layer(file).WithObject(1040, annotation).WithObject(1041, $"[{annotation}]")
+            .WithObject(1042, $"[{string.Concat(Enumerable.Repeat("1043 0 R ", 100))}]").WithObject(1043, $"<< /Subtype /Square {Drawn} >>"));
 
-        Act(200_000).Should().Be(50);
-        FluentActions.Invoking(() => Act(50_000)).Should().Throw<PdfLimitExceededException>().Which.Message.Should().Contain("MaxContentCheckLength");
+        Act(5_000_000).Should().Be(50);
+        FluentActions.Invoking(() => Act(400_000)).Should().Throw<PdfLimitExceededException>().Which.Message.Should().Contain("MaxContentCheckLength");
 
         int Act(int limit)
         {
@@ -119,7 +124,14 @@ public sealed class SharedAnnotationTests
     }
 
     [Theory]
-    [InlineData("0 1E300 9 1E300 0 0 9 0", 0)]
+    [InlineData("1E300 9 9 9 0 0 9 0", 0)]
+    [InlineData("0 1E300 9 9 0 0 9 0", 0)]
+    [InlineData("0 9 1E300 9 0 0 9 0", 0)]
+    [InlineData("0 9 9 1E300 0 0 9 0", 0)]
+    [InlineData("0 9 9 9 1E300 0 9 0", 0)]
+    [InlineData("0 9 9 9 0 1E300 9 0", 0)]
+    [InlineData("0 9 9 9 0 0 1E300 0", 0)]
+    [InlineData("0 9 9 9 0 0 9 1E300", 0)]
     [InlineData("0 1E300 9 1E300 0 0 9 0 0 9 9 9 0 0 9 0", 1)]
     public void An_area_no_page_can_write_is_not_drawn(string areas, int drawn)
     {
@@ -127,6 +139,54 @@ public sealed class SharedAnnotationTests
         using var document = Open([$"/Annots [<< /Subtype /Highlight /QuadPoints [{areas}] >>]"]);
 
         Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(drawn);
+    }
+
+    /// <summary>A shape drawn once is not weighed, however long: the file has it whole.</summary>
+    [Fact]
+    public void A_shape_one_annotation_names_is_drawn_whatever_the_guard()
+    {
+        byte[] file = ImposedDocument.Of(
+            ["/Annots [<< /Subtype /Highlight /QuadPoints 1040 0 R >>]"],
+            more: static file => file.WithObject(1040, $"[{string.Concat(Enumerable.Repeat("0 9 9 9 0 0 9 0 ", 100))}]"));
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 10_000 } }).Open(file);
+
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(1);
+    }
+
+    /// <summary>What costs the length of the file for each page, or for each annotation, would take minutes here.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_long_list_everything_shares_is_gone_through_once(bool isShape)
+    {
+        const int Many = 200_000;
+        byte[] file = isShape
+            ? ImposedDocument.Of(
+                [$"/Annots [{string.Concat(Enumerable.Repeat("<< /Subtype /Highlight /QuadPoints 90000 0 R >>", Many / 4))}]"],
+                more: static file => file.WithObject(90_000, $"[{string.Concat(Enumerable.Repeat("0 0 0 0 0 0 0 0 ", Many))}]"))
+            : ImposedDocument.Of(
+                ["/Annots [90001 0 R]", .. Enumerable.Repeat("/Annots 90000 0 R", 20_000)],
+                more: static file => file.WithObject(90_000, $"[{string.Concat(Enumerable.Repeat("90002 0 R ", Many))}]")
+                    .WithObject(90_001, "<< /Subtype /Square >>").WithObject(90_002, "<< /Subtype /Square >>"));
+        using var document = new PdfReader().Open(file);
+        var clock = Stopwatch.StartNew();
+
+        (isShape ? Annotator.Flatten(document) : Annotator.Remove(document, static filter => filter.OnPages(0))).Should().Be(isShape ? 0 : 1);
+
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20));
+    }
+
+    [Theory]
+    [InlineData(256, "")]
+    [InlineData(257, "…")]
+    public void The_name_of_a_file_is_told_whole_up_to_256_bytes(int length, string cut)
+    {
+        using var document = Open([$"/Annots [<< /Subtype /FileAttachment {Drawn} /FS << /Type /Filespec /F ({new string('a', length)}) /EF << /F 1061 0 R >> >> >>]"], static file => file
+            .Stream(1061, "/Type /EmbeddedFile", "text"));
+
+        Annotator.Remove(document, PdfAnnotationFilter.Default).Should().Be(1);
+
+        document.PendingReport.Entries.Should().ContainSingle().Which.Message.Should().StartWith($"The file {new string('a', 256)}{cut} is no more");
     }
 
     [Fact]
@@ -245,7 +305,7 @@ public sealed class SharedAnnotationTests
     [Fact]
     public void An_annotation_added_before_a_refused_edit_is_still_withdrawn_whole()
     {
-        byte[] file = ImposedDocument.Of(["/Annots [1040 0 R]"], "/StructTreeRoot 50 0 R", static file =>
+        byte[] file = ImposedDocument.Of(["/Annots [1040 0 R << /Subtype /Highlight /QuadPoints [0 9 9 9 0 0 9 0] >>]"], "/StructTreeRoot 50 0 R", static file =>
         {
             _ = file.Stream(1090, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]", "% first")
                 .WithObject(1040, $"<< /Subtype /Square /StructParent 0 {Drawn} >>")

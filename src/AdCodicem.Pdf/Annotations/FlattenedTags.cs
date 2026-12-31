@@ -207,7 +207,6 @@ internal sealed class FlattenedTags
         }
 
         var kids = held.AsArray() ?? new PdfArray([held]);
-        _weigh(kids.Count * (long)EntryCost);
         PdfArray? written = null;
 
         for (var at = 0; at < kids.Count; at++)

@@ -407,6 +407,45 @@ public sealed class AnnotationRemovalTests
         }
     }
 
+    /// <summary>Two annotations may name one window, which says neither.</summary>
+    [Fact]
+    public void A_window_two_annotations_share_goes_once()
+    {
+        using var document = Open(static file => file.WithObject(40, "<< /Subtype /Popup >>"), "/Annots [<< /Subtype /Text /Popup 40 0 R >> << /Subtype /Text /Popup 40 0 R >> 40 0 R]");
+
+        Annotator.Remove(document, static filter => filter.OfSubtype(PdfAnnotationSubtype.Text)).Should().Be(3);
+
+        document.Annotations.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_page_the_tree_lists_twice_has_its_annotations_once()
+    {
+        using var document = (PdfDocument)new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Count 2 /Kids [3 0 R 3 0 R] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Annots [<< /Subtype /Text >>] >>")
+            .BuildClassic(1));
+
+        Annotator.Remove(document, PdfAnnotationFilter.Default).Should().Be(1);
+    }
+
+    /// <summary>An action a caller made, which leads back to itself with no reference, is followed once.</summary>
+    [Fact]
+    public void An_action_that_holds_itself_ends()
+    {
+        using var document = Open("/Annots [40 0 R << /Subtype /Text >>]");
+        var action = new PdfDictionary();
+        action.Set(PdfName.Get("S"), PdfName.Get("Hide"));
+        action.Set(PdfName.Get("Next"), action);
+        var kept = new PdfDictionary();
+        kept.Set(PdfName.Subtype, PdfName.Get("Square"));
+        kept.Set(PdfName.Get("A"), action);
+        document.SetObject(new PdfObjectId(40, 0), kept);
+
+        Annotator.Remove(document, static filter => filter.OfSubtype(PdfAnnotationSubtype.Text)).Should().Be(1);
+    }
+
     [Fact]
     public void What_cannot_be_taken_out_is_refused_and_nothing_is_edited()
     {

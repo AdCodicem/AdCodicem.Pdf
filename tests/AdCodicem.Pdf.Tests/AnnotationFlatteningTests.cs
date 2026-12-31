@@ -65,6 +65,7 @@ public sealed partial class AnnotationFlatteningTests
     [InlineData("/StructParents 9", "/Nums [1 52 0 R 2 52 0 R 3 53 0 R 4 53 0 R]", 0)]
     [InlineData("", "/Nums 61 0 R", 0)]
     [InlineData("", "/Kids [62 0 R]", 0)]
+    [InlineData("", "/Limits [1 4] /Nums 61 0 R", 0)]
     public void Words_drawn_stay_in_the_structure_of_a_tagged_document(string page, string tree, int first)
     {
         const string Nums = "[1 52 0 R 2 52 0 R 3 53 0 R 4 53 0 R]";
@@ -98,6 +99,7 @@ public sealed partial class AnnotationFlatteningTests
         var (held, value) = entries.Read.Should().ContainSingle("the annotations' are gone").Which;
         held.Should().Be(key!.Value);
         value.AsArray()!.Skip(first).Select(parent => parent.AsDictionary()!.GetName(PdfName.Get("S"))!.Value).Should().Equal("Span", "Span");
+        (first == 0 && root.GetDictionary(PdfName.Get("ParentTree"))!.ContainsKey(NumberTree.Limits)).Should().BeFalse("a root says no limits, which hid the key added");
         root.GetInteger(PdfName.Get("ParentTreeNextKey")).Should().Be(first == 0 ? 6 : 3);
     }
 
@@ -108,6 +110,7 @@ public sealed partial class AnnotationFlatteningTests
     [InlineData("", "/ParentTree << /Nums [1 52 0 R] >>", "")]
     [InlineData("", "/ParentTree << /Nums [1 52 0 R] >>", "/K << /Type /OBJR /Obj 41 0 R >>")]
     [InlineData("/StructParents 0", "/ParentTree << /Nums [0 51 0 R 1 52 0 R] >>", "/K << /Type /OBJR /Obj 40 0 R >>")]
+    [InlineData("", "/ParentTree << /Nums [1 52 0 R 2147483646 [51 0 R]] >>", "/K << /Type /OBJR /Obj 40 0 R >>")]
     [InlineData("", "/ParentTree << /Nums [1 52 0 R 2147483647 [51 0 R]] >>", "/K << /Type /OBJR /Obj 40 0 R >>")]
     [InlineData("", "", "/K << /Type /OBJR /Obj 40 0 R >>")]
     public void Words_no_element_can_hold_are_an_artifact(string page, string tree, string kid)
@@ -163,6 +166,53 @@ public sealed partial class AnnotationFlatteningTests
         var element = written.Catalog.GetDictionary(PdfName.StructTreeRoot).GetDictionary(K)!;
         element.GetName(PdfName.Get("S"))!.Value.Should().Be("Span");
         (element.Get(K) as PdfArray ?? new PdfArray([element.Get(K)!])).Should().ContainSingle().Which.AsDictionary().GetName(PdfName.Type)!.Value.Should().Be("MCR");
+    }
+
+    /// <summary>A tree may say a page's key twice, and an element hold an annotation twice: the first of each is the one written.</summary>
+    [Fact]
+    public void What_the_structure_says_twice_is_written_once()
+    {
+        using var document = Open("/StructParents 0 /Annots [40 0 R]", file => file
+            .WithObject(40, $"<< /Subtype /Stamp /StructParent 1 {Appearance} >>")
+            .WithObject(50, "<< /Type /StructTreeRoot /K 52 0 R /ParentTree << /Nums [0 [52 0 R] 0 [52 0 R] 1 52 0 R] >> >>")
+            .WithObject(52, "<< /Type /StructElem /S /Annot /P 50 0 R /K [<< /Type /OBJR /Obj 40 0 R >> << /Type /OBJR /Obj 40 0 R >>] >>"), "/StructTreeRoot 50 0 R");
+
+        Annotator.Flatten(document).Should().Be(1);
+
+        var root = document.Catalog.GetDictionary(PdfName.StructTreeRoot)!;
+        var entries = new Entries([]);
+        NumberTree.Read(root.GetRaw(PdfName.Get("ParentTree")), ref entries);
+        document.GetObject(52).AsDictionary()!.Get(K).AsArray()!.Should().ContainSingle();
+        root.GetDictionary(PdfName.Get("ParentTree")).GetArray(NumberTree.Nums)!.OfType<PdfArray>().Select(static parents => parents.Count).Should().Equal(2, 1);
+    }
+
+    /// <summary>Fifty pages that name one entry of five thousand elements are each given their own.</summary>
+    [Fact]
+    public void An_entry_of_the_parent_tree_many_pages_share_is_copied_within_the_reader_s_guard()
+    {
+        const int Pages = 50;
+        byte[] file = ImposedDocument.Of(
+            [.. Enumerable.Range(0, Pages).Select(static page => $"/StructParents {1000 + page} /Annots [{1000 + page} 0 R]")], "/StructTreeRoot 950 0 R", file =>
+            {
+                _ = file.Stream(990, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]", "% first")
+                    .WithObject(950, $"<< /Type /StructTreeRoot /K [{string.Concat(Enumerable.Range(1100, Pages).Select(static number => $"{number} 0 R "))}] /ParentTree << /Nums [{string.Concat(Enumerable.Range(0, Pages).Select(static page => $"{page} {1100 + page} 0 R "))}{string.Concat(Enumerable.Range(1000, Pages).Select(static key => $"{key} 960 0 R "))}] >> >>")
+                    .WithObject(960, $"[{string.Concat(Enumerable.Repeat("1100 0 R ", 5000))}]");
+
+                for (var page = 0; page < Pages; page++)
+                {
+                    _ = file.WithObject(1000 + page, $"<< /Subtype /Stamp /StructParent {page} /Rect [10 20 30 60] /AP << /N 990 0 R >> >>")
+                        .WithObject(1100 + page, $"<< /Type /StructElem /S /Annot /P 950 0 R /K << /Type /OBJR /Obj {1000 + page} 0 R >> >>");
+                }
+            });
+
+        Act(10_000_000).Should().Be(Pages);
+        FluentActions.Invoking(() => Act(1_000_000)).Should().Throw<PdfLimitExceededException>();
+
+        int Act(int limit)
+        {
+            using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = limit } }).Open(file);
+            return Annotator.Flatten(document);
+        }
     }
 
     /// <summary>Pages that had no entry in the parent tree each have one, in nodes of no more than a leaf holds.</summary>

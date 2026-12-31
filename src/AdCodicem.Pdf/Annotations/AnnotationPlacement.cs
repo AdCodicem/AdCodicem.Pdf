@@ -33,8 +33,8 @@ internal static class AnnotationPlacement
         var (across, up) = (area.Width / (right - left), area.Height / (top - bottom));
         var placed = new PageMatrix(across, 0, 0, up, area.Left - (left * across), area.Bottom - (bottom * up));
 
-        // Neither infinite, nor none, nor no number: the box has a surface, and so has the area.
-        if (!(across > 0 && up > 0 && double.IsFinite(across) && double.IsFinite(up) && double.IsFinite(placed.E) && double.IsFinite(placed.F)))
+        // Neither infinite, which its place is then too, nor none, nor no number: the box has a surface, and so has the area.
+        if (!(across > 0 && up > 0 && double.IsFinite(placed.E) && double.IsFinite(placed.F)))
         {
             return null;
         }
