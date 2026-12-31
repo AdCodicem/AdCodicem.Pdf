@@ -20,7 +20,10 @@ internal static class AnnotationKeys
     public static readonly PdfName Name = PdfName.Get("Name");
     public static readonly PdfName NM = PdfName.Get("NM");
     public static readonly PdfName OC = PdfName.Get("OC");
+    public static readonly PdfName Open = PdfName.Get("Open");
     public static readonly PdfName P = PdfName.Get("P");
+    public static readonly PdfName Popup = PdfName.Get("Popup");
+    public static readonly PdfName R = PdfName.Get("R");
     public static readonly PdfName RC = PdfName.Get("RC");
     public static readonly PdfName Rect = PdfName.Get("Rect");
     public static readonly PdfName RT = PdfName.Get("RT");

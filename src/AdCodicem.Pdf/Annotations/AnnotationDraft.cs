@@ -15,6 +15,9 @@ internal sealed record AnnotationDraft(PdfAnnotationSubtype Subtype, PdfRectangl
     /// <summary>Gets the flags of its own, beside those of where it is seen and of its lock.</summary>
     public PdfAnnotationFlags Flags { get; init; }
 
+    /// <summary>Gets the window its text is shown in; null for none.</summary>
+    public AnnotationWindow? Window { get; init; }
+
     /// <summary>Gets the version it needs, ten times its value, and what needs it, as a report says it: <c>a highlight annotation</c>.</summary>
     public required (int Version, string Cause) Need { get; init; }
 
