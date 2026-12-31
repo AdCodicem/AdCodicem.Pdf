@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Collections;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -142,6 +143,38 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     }
 
     /// <summary>
+    /// Finds <paramref name="annotation"/>, which this collection gave, on its page as the edits made since leave it: by its object, or, for one written
+    /// in its page, by all it says, the place it was read at first.
+    /// </summary>
+    /// <exception cref="ArgumentException">Another document gave it, or its page has it no more.</exception>
+    internal AnnotationPlace Locate(PdfAnnotation annotation, [CallerArgumentExpression(nameof(annotation))] string? name = null)
+    {
+        ThrowIfUnreadable();
+
+        if (annotation.Source is not { } source || !ReferenceEquals(source.Collection, this))
+        {
+            throw new ArgumentException("The annotation is not one this document gave: take it from the document's annotations, or from what added it.", name);
+        }
+
+        if (PageOf(annotation.Page, source.Holder) is { } page && page.Dictionary.GetArray(AnnotationKeys.Annots) is { } annotations)
+        {
+            var values = new AnnotationValues();
+
+            for (var i = -1; i < annotations.Count; i++)
+            {
+                var position = i < 0 ? source.Position : i;
+
+                if (position < annotations.Count && Is(annotation, page, annotations[position], position, values, out var id))
+                {
+                    return new AnnotationPlace(page, position, id);
+                }
+            }
+        }
+
+        throw new ArgumentException("The document no longer has the annotation: read its annotations again.", name);
+    }
+
+    /// <summary>
     /// Gives what an annotation about to be added is known by: <paramref name="asked"/>, or a name derived from the page and from
     /// <paramref name="entries"/>, what the annotation is, that no other of the page has.
     /// </summary>
@@ -202,6 +235,39 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
             _ = known.Names.Add(name.Value);
             _names = known with { State = _document.ChangeState };
         }
+    }
+
+    /// <summary>Gives the page whose object is <paramref name="holder"/>, looked for first where it was; null where the document has it no more.</summary>
+    private PdfPage? PageOf(PdfPageIndex index, PdfObjectId? holder)
+    {
+        var pages = _document.Pages;
+
+        if (index.Value < pages.Count && pages[index] is var there && there.Id == holder)
+        {
+            return there;
+        }
+
+        for (var i = 0; holder is not null && i < pages.Count; i++)
+        {
+            if (pages[(PdfPageIndex)i] is var page && page.Id == holder)
+            {
+                return page;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Says whether <paramref name="entry"/> of a page's <c>/Annots</c> is <paramref name="annotation"/>. One that was written in its page is it once made
+    /// an object too, which an answer makes it.
+    /// </summary>
+    private bool Is(PdfAnnotation annotation, PdfPage page, PdfObject entry, int position, AnnotationValues values, out PdfObjectId? id)
+    {
+        id = entry is PdfReference reference ? reference.Target() : null;
+        return annotation.Id is { } known
+            ? id == known && entry.AsDictionary() is not null
+            : Read(annotation.Page, page.Id, entry, position, values) is { } read && read with { Id = null, Source = annotation.Source } == annotation;
     }
 
     /// <summary>Hashes what the writer made of an annotation: a few levels of its own, that name no object.</summary>
