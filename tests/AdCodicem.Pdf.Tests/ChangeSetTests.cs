@@ -221,6 +221,55 @@ public class ChangeSetTests
     }
 
     [Fact]
+    public void A_copy_to_extend_costs_its_references_and_leaves_what_it_copies_as_it_was()
+    {
+        var held = new PdfDictionary();
+        var original = new PdfArray(Enumerable.Range(0, 1_000).Select(PdfObject (_) => PdfInteger.Create(1)).Append(held)) { IsCut = true };
+        var item = PdfInteger.Create(2);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var copy = original.CloneToExtend();
+        copy.Add(item);
+        copy.Insert(0, item);
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(10_000, "eight bytes a reference, and nothing for what they lead to");
+        copy.Should().HaveCount(1_003);
+        copy[^2].Should().BeSameAs(held);
+        copy.IsCut.Should().BeTrue();
+        original.Should().HaveCount(1_001);
+        original[0].Should().NotBeSameAs(item);
+    }
+
+    [Fact]
+    public void A_copy_to_extend_of_a_read_array_is_writable_down_to_what_it_holds()
+    {
+        var read = PdfArray.CreateReadOnly();
+        read.AddEntry(PdfDictionary.CreateReadOnly());
+
+        var copy = read.CloneToExtend();
+
+        copy.IsReadOnly.Should().BeFalse();
+        copy[0].Should().BeOfType<PdfDictionary>().Which.IsReadOnly.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_clone_without_an_entry_has_every_other_those_below_included()
+    {
+        var name = PdfName.Get("Without");
+        var below = new PdfDictionary();
+        below.Set(name, PdfBoolean.True);
+        var original = new PdfDictionary();
+        original.Set(name, new PdfArray());
+        original.Set(PdfName.Kids, below);
+
+        var clone = original.CloneWithout(name);
+
+        clone.Keys.Should().Equal(PdfName.Kids);
+        clone.GetDictionary(PdfName.Kids)!.ContainsKey(name).Should().BeTrue();
+        original.ContainsKey(name).Should().BeTrue();
+    }
+
+    [Fact]
     public void A_clone_keeps_a_container_held_twice_held_twice_and_one_that_holds_itself_holding_itself()
     {
         var shared = new PdfArray([PdfInteger.Create(1)]);

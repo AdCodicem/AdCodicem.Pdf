@@ -56,6 +56,21 @@ public sealed class AnnotationTagTests
     }
 
     [Fact]
+    public void The_one_piece_an_element_held_in_itself_can_be_changed_once_it_has_two()
+    {
+        using var document = Open(static file => file
+            .WithObject(51, Section)
+            .WithObject(52, "<< /Type /StructElem /S /P /P 51 0 R /Pg 10 0 R /K 0 >>")
+            .WithObject(53, "<< /Type /StructElem /S /P /P 51 0 R /Pg 10 0 R /K << /Type /MCR /MCID 1 >> >>"));
+
+        _ = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line));
+
+        var kids = Get(document, new PdfObjectId(53, 0)).GetArray(PdfName.Get("K"))!;
+        kids.Should().HaveCount(2);
+        kids[0].Should().BeOfType<PdfDictionary>().Which.IsReadOnly.Should().BeFalse();
+    }
+
+    [Fact]
     public void A_review_state_that_says_nothing_is_read_aloud_as_its_state()
     {
         using var document = Open(static file => file

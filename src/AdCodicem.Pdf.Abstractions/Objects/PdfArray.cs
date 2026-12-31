@@ -11,6 +11,9 @@ namespace AdCodicem.Pdf.Objects;
 /// </remarks>
 public sealed class PdfArray : PdfObject, IReadOnlyList<PdfObject>
 {
+    /// <summary>How many entries <see cref="CloneToExtend"/> leaves room for: those one annotation adds, or a few.</summary>
+    private const int Room = 4;
+
     private readonly List<PdfObject> _items;
 
     /// <summary>Initializes an empty array.</summary>
@@ -119,6 +122,23 @@ public sealed class PdfArray : PdfObject, IReadOnlyList<PdfObject>
     /// one that holds itself — only a caller can build one — gives a copy that holds itself.
     /// </remarks>
     public PdfArray Clone() => (PdfArray)PdfContainerCopier.Copy(this);
+
+    /// <summary>
+    /// Returns a writable copy to add entries to, with room for some: what <see cref="Clone"/> gives, but that the containers a
+    /// writable array holds directly, which are ours or a caller's, are the same instances. It costs a copy of the references, so
+    /// that an array added to again and again is not gone through, entry by entry, each time (#1465).
+    /// </summary>
+    internal PdfArray CloneToExtend()
+    {
+        if (IsReadOnly)
+        {
+            return Clone();
+        }
+
+        var copy = new PdfArray(_items.Count + Room) { IsCut = IsCut };
+        copy._items.AddRange(_items);
+        return copy;
+    }
 
     /// <summary>Creates an empty array that refuses a caller's change: the reader's, which fills it through
     /// <see cref="AddEntry"/>.</summary>

@@ -28,7 +28,9 @@ internal static class PdfContainerCopier
         + "PdfDocument.SetInfo or RemoveInfo; a save writes its other entries.";
 
     /// <summary>Copies <paramref name="root"/>, a dictionary or an array, and every container it holds directly.</summary>
-    public static PdfObject Copy(PdfObject root)
+    /// <param name="root">The container.</param>
+    /// <param name="without">The key of the root's entry that is left out, and not gone through; null for none.</param>
+    public static PdfObject Copy(PdfObject root, PdfName? without = null)
     {
         var copies = new Dictionary<PdfObject, PdfObject>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<(PdfObject Source, PdfObject Copy)>();
@@ -42,6 +44,11 @@ internal static class PdfContainerCopier
 
                 foreach (var (key, value) in dictionary)
                 {
+                    if (key == without && ReferenceEquals(dictionary, root))
+                    {
+                        continue;
+                    }
+
                     target.Set(key, CopyOf(value, copies, pending));
                 }
             }

@@ -489,6 +489,22 @@ public sealed class AnnotatorTests
         document.Changes!.HasAppearances.Should().BeFalse();
     }
 
+    [Fact]
+    public void What_a_page_was_before_an_annotation_stays_as_it_was()
+    {
+        using var document = Open("");
+        var page = document.Pages[(PdfPageIndex)0].Id!.Value;
+        _ = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line));
+        var (held, before) = ((PdfDictionary)document.GetObject(page), document.MarkChanges());
+
+        _ = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line));
+
+        held.GetArray(PdfName.Get("Annots")).Should().ContainSingle();
+        document.Annotations.Should().HaveCount(2);
+        document.RestoreChanges(before);
+        document.Annotations.Should().ContainSingle();
+    }
+
     private static PdfDictionary Dictionary(PdfDocument document, PdfAnnotation annotation) => (PdfDictionary)document.GetObject(annotation.Id!.Value);
 
     private static PdfDocument Open(params string[] pages) => (PdfDocument)new PdfReader().Open(ImposedDocument.Of(pages));

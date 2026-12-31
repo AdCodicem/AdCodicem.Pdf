@@ -196,9 +196,9 @@ internal sealed class AnnotationTag
         }
 
         var added = _document.AddObject(element);
-        var kids = KidsOf(holder).Clone();
+        var kids = KidsOf(holder).CloneToExtend();
         kids.Insert(_place.At, added);
-        var root = _root.Dictionary.Clone();
+        var root = _place.Holder is null ? _root.Dictionary.CloneWithout(K) : _root.Dictionary.Clone();
 
         if (_place.After is { } before)
         {
@@ -207,7 +207,7 @@ internal sealed class AnnotationTag
 
         if (_place.Holder is { } changed)
         {
-            var held = holder.Clone();
+            var held = holder.CloneWithout(K);
             held.Set(K, kids);
             _document.SetObject(changed, held);
         }
@@ -328,6 +328,7 @@ internal sealed class AnnotationTag
         {
             PdfNull => new PdfArray(1),
             PdfArray kids => kids,
+            PdfDictionary own when held is not PdfReference => new PdfArray([own.Clone()]),
             _ => new PdfArray([held]),
         },
     };
