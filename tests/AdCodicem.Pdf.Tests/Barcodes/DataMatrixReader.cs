@@ -11,6 +11,9 @@ namespace AdCodicem.Pdf.Tests.Barcodes;
 /// <param name="Data">How many codewords of data it has, the pads included.</param>
 internal sealed record DataMatrixReader(byte[] Content, bool DeclaresUtf8, bool IsGs1, string Encodations, int Used, int Data)
 {
+    /// <summary>The codewords, those of correction after those of data.</summary>
+    public byte[] Codewords { get; private init; } = [];
+
     /// <summary>The sizes: rows, columns, the regions down and across, the codewords of data, those of correction in all, and the blocks.</summary>
     /// <remarks>As the documentation of the public encoders lists them; each is confirmed by the referees' decoders.</remarks>
     public static IReadOnlyList<(int Rows, int Columns, int Down, int Across, int Data, int Correction, int Blocks)> Sizes { get; } =
@@ -60,7 +63,7 @@ internal sealed record DataMatrixReader(byte[] Content, bool DeclaresUtf8, bool 
 
         var codewords = ReadCodewords([.. inside.Select(line => line.ToArray())], size.Data + size.Correction);
         CheckCorrection(codewords, size.Data, size.Blocks);
-        return Decode(codewords[..size.Data]);
+        return Decode(codewords[..size.Data]) with { Codewords = codewords };
     }
 
     /// <summary>Reads the codewords from where the standard's figure has each: a map of the bits is drawn first, one codeword after the other.</summary>

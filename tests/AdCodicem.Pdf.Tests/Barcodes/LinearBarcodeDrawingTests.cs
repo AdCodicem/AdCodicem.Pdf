@@ -69,6 +69,8 @@ public class LinearBarcodeDrawingTests
 
         lines = GeneratedText.Content(page => page.DrawBarcode(Code128.Create("a\n\x7F" + "b"), 0, 0, 200, 60, style));
         lines.Should().Contain("(a  b) Tj");
+        lines = GeneratedText.Content(page => page.DrawBarcode(Code128.Create("a\x7F" + "b"), 0, 0, 200, 60, style));
+        lines.Should().Contain("(a b) Tj");
     }
 
     [Fact]

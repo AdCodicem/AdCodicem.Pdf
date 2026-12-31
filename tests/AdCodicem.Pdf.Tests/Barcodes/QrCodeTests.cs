@@ -171,6 +171,8 @@ public class QrCodeTests
     [InlineData("ABCDEF01234567890123", new[] { 1, 6, 0, 14 })]
     [InlineData("a123", new[] { 2, 4 })]           // 24 bits either way, the digits in the byte segment or in their own: one segment.
     [InlineData("a1234", new[] { 2, 1, 0, 4 })]    // 28 against 32.
+    [InlineData("2026ABCi/118", new[] { 0, 4, 2, 8 })]  // As many bits and segments as seven capitals and digits, then five bytes: numeric comes first.
+    [InlineData("abc42A2026", new[] { 2, 6, 0, 4 })]    // As many as three bytes, then seven capitals and digits: a segment goes on rather than ending.
     public void A_text_is_cut_where_the_rule_says(string text, int[] segments)
     {
         QrCodeReader.Read(QrCode.Create(text).Modules).Segments.SelectMany(segment => new[] { segment.Mode, segment.Length }).Should().Equal(segments);

@@ -61,6 +61,30 @@ public class DataMatrixTests
         read.Content.Should().Equal(Encoding.Latin1.GetBytes(text));
     }
 
+    [Fact]
+    public void The_example_of_the_standard_is_encoded_as_published()
+    {
+        // ISO/IEC 16022, annex O: three pairs of digits in the smallest symbol, then five codewords of correction.
+        var code = DataMatrix.Create("123456");
+
+        (code.Rows, code.Columns).Should().Be((10, 10));
+        DataMatrixReader.Read(code.Modules).Codewords.Should().Equal(142, 164, 186, 114, 25, 5, 88, 102);
+    }
+
+    /// <summary>Contents that two choices write in as many codewords: which one is made decides the bytes of a code, from one version of the library to the next.</summary>
+    [Theory]
+    [InlineData("123", new byte[] { 0x8E, 0x34 })] // A pair of digits comes before a digit alone.
+    [InlineData("https://example.com/i/2026-118", new byte[] { 0x69, 0x75, 0x75, 0x71, 0x74, 0x3B, 0x30, 0x30, 0xEF, 0x76, 0x57, 0xA7, 0x22, 0x70, 0xB6, 0x68, 0x7B, 0xFE, 0x30, 0x6A, 0x30, 0x96, 0x9C, 0x2E, 0x8D, 0x39 })] // An encodation is left rather than going on.
+    [InlineData("R\u00e9f. \u00e0 c\u00f4t\u00e9", new byte[] { 0x53, 0xE7, 0xCB, 0x40, 0x52, 0xB0, 0x38, 0x8D, 0x63, 0x3B, 0x62, 0x78, 0x82 })] // ASCII comes before a run of bytes,
+    [InlineData("12\u0080\u0081\u0082\u0083\u0084", new byte[] { 0x8E, 0xE7, 0xC6, 0xD7, 0x6D, 0x04, 0x9B, 0x31 })] // and a run that says its length before one to the end of the symbol.
+    public void Of_two_choices_that_take_as_many_codewords_the_same_one_is_always_made(string text, byte[] codewords)
+    {
+        var read = DataMatrixReader.Read(DataMatrix.Create(Encoding.Latin1.GetBytes(text)).Modules);
+
+        read.Codewords.Take(read.Used).Should().Equal(codewords);
+        read.Content.Should().Equal(Encoding.Latin1.GetBytes(text));
+    }
+
     /// <summary>The ends of an encodation at the last codewords of a symbol, which each of these fills.</summary>
     [Theory]
     [InlineData("12AAAAAAAA", "AC", 8)] // Two letters that make no group of three.
@@ -125,6 +149,9 @@ public class DataMatrixTests
         var read = DataMatrixReader.Read(DataMatrix.Create(mixed).Modules);
         (read.Encodations, read.Used).Should().Be(("BA", 1 + 2 + 300 + 8));
         read.Content.Should().Equal(mixed);
+
+        // The longest run whose length takes one codeword: with another, this content would need the next size, 72 by 72.
+        DataMatrix.Create([.. Enumerable.Repeat((byte)200, 249), .. Enumerable.Repeat((byte)'1', 58)]).Rows.Should().Be(64);
     }
 
     [Theory]
@@ -217,6 +244,33 @@ public class DataMatrixTests
 
         // The length is refused before the text is read into a buffer, which would find the surrogate.
         FluentActions.Invoking(() => DataMatrix.Create(new string('1', 10_000) + "\uD800")).Should().Throw<ArgumentException>().WithMessage("*has 10001 characters or bytes*");
+
+        var huge = new string('1', 1_000_000);
+        var refuse = () =>
+        {
+            try
+            {
+                DataMatrix.Create(huge);
+                return false;
+            }
+            catch (ArgumentException)
+            {
+                return true;
+            }
+        };
+        Allocations.Least(refuse, out var refused).Should().BeLessThan(16_000);
+        refused.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("https://example.com/i/2026-118", 22)]
+    [InlineData("Facture n° 2026-118", 20)]
+    public void Encoding_allocates_the_code_alone(string text, int size)
+    {
+        DataMatrix.Create(text).Modules.Rows.Should().Be(size);
+
+        // The record, its matrix and the array of its rows, a word each.
+        Allocations.Least(() => DataMatrix.Create(text), out _).Should().BeLessThanOrEqualTo(40 + 32 + 24 + (8 * size));
     }
 
     [Fact]
