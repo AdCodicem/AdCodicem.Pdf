@@ -31,6 +31,14 @@ public class ToolFontsRefereeTests(RefereeContainer referee)
         ["word365-acrobat-opm-of306-form.pdf"] = [133],
     };
 
+    /// <summary>
+    /// The documents whose free text has no appearance: poppler draws one, and <c>pdffonts</c> lists the font it chose, which the file does not hold.
+    /// </summary>
+    private static readonly HashSet<string> DrawnByPoppler = new(StringComparer.Ordinal)
+    {
+        "pypdf-contract-fr-annotated-without-appearances.pdf",
+    };
+
     /// <summary>The fonts whose name is a subset's tag and nothing after it, which <c>pdffonts</c> takes for no tag, by the document's name.</summary>
     private static readonly Dictionary<string, int[]> TagAlone = new(StringComparer.Ordinal)
     {
@@ -72,6 +80,12 @@ public class ToolFontsRefereeTests(RefereeContainer referee)
 
         var others = NotListed.GetValueOrDefault(name, []);
         var tagged = TagAlone.GetValueOrDefault(name, []);
+
+        if (DrawnByPoppler.Contains(name))
+        {
+            theirs.RemoveAll(font => font.Number == 0).Should().Be(1, "{0}", said);
+        }
+
         var listed = ours.Where(font => !others.Contains(font.Number)).Select(font => tagged.Contains(font.Number) ? font with { Subset = !font.Subset } : font).ToList();
         Less(listed, theirs).Select(font => $"adpdf alone: {font}").Concat(Less(theirs, listed).Select(font => $"pdffonts alone: {font}")).Should().BeEmpty("{0}", said);
         others.Except(ours.Select(font => font.Number)).Should().BeEmpty($"the fonts pdffonts leaves out of {file} are listed");

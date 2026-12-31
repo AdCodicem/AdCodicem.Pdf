@@ -55,6 +55,8 @@ by git - and which the tests use when they are present.
                                                markup and a form (M09): needs Chromium, qpdf and requirements.txt
     python3 build_corpus.py --qr-bills         rebuild only the payment slips of Swiss QR-bills (M10): needs Chromium, qpdf,
                                                requirements.txt and requirements-qrbill.txt
+    python3 build_corpus.py --annotations      rebuild only the annotated documents (M11), from the committed ones: needs qpdf,
+                                               requirements.txt and requirements-annotations.txt
     python3 build_corpus.py --images           rebuild only the image files (M07, corpus_images.py), from our own
                                                drawing and a committed scan, and record what Pillow reads in every
                                                committed image: needs libtiff's tiffcp and requirements.txt
@@ -957,6 +959,11 @@ def certify_p2_then_annotate(source: Path, pki: dict) -> bytes:
     return update(data, "annotate", SIGNING_DAY + datetime.timedelta(days=1), annotate)
 
 
+def certify_p3(source: Path, pki: dict) -> bytes:
+    """Certified at P=3 by Alice, and nothing after: what a comment may be added to."""
+    return sign(contract_with_fields(source), pki, "alice", "Certification", SIGNING_DAY, certify_with=3)
+
+
 def certify_p3_then_annotate(source: Path, pki: dict) -> bytes:
     """Certified at P=3 by Alice; a comment added — which P=3 allows."""
     data = sign(contract_with_fields(source), pki, "alice", "Certification", SIGNING_DAY, certify_with=3)
@@ -1267,6 +1274,10 @@ SIGNED_DOCUMENTS = (
      "The contract certified at DocMDP P=2, then a comment added, which P=2 forbids",
      ["incremental-updates", "acroform", "signed-adbe-pkcs7-detached", "certification-signature", "docmdp",
       "docmdp-p2", "annotation-after-certification", "invisible-signature"]),
+    ("pyhanko-contract-certified-p3.pdf", certify_p3, "contract",
+     "The contract certified at DocMDP P=3, nothing added since",
+     ["incremental-update", "acroform", "signed-adbe-pkcs7-detached", "certification-signature", "docmdp",
+      "docmdp-p3", "invisible-signature"]),
     ("pyhanko-contract-certified-p3-annotated.pdf", certify_p3_then_annotate, "contract",
      "The contract certified at DocMDP P=3, then a comment added, which P=3 allows",
      ["incremental-updates", "acroform", "signed-adbe-pkcs7-detached", "certification-signature", "docmdp",
@@ -2709,6 +2720,156 @@ def refresh_geometry() -> int:
     return 0
 
 
+# M11's: annotations no producer drew, and the layers of a form its encryption hid.
+READER_ANNOTATED = "vendor/opf-format-corpus/reader10-openoffice32-annotated-object-streams.pdf"
+WORD_ATTACHMENT = "vendor/opf-format-corpus/pdfmaker10-word-file-attachment-annotation.pdf"
+AR11 = "vendor/us-federal/livecycle-uscis-ar11-xfa-form.pdf"
+PYPDF_ANNOTATED = "documents/contract/pypdf-contract-fr-annotated-without-appearances.pdf"
+READER_WITHOUT_APPEARANCES = "documents/report/qpdf-reader10-annotated-without-appearances.pdf"
+ATTACHMENT_WITHOUT_APPEARANCE = "documents/contract/qpdf-word-file-attachment-without-appearance.pdf"
+AR11_DECRYPTED = "documents/form/qpdf-uscis-ar11-xfa-form-decrypted.pdf"
+ANNOTATED_FILES = (PYPDF_ANNOTATED, READER_WITHOUT_APPEARANCES, ATTACHMENT_WITHOUT_APPEARANCE, AR11_DECRYPTED)
+
+
+def derive_decrypted(source: Path, target: Path) -> None:
+    """
+    What `qpdf --decrypt` does, through pikepdf's pinned libqpdf: the document as it is, in the clear, its usage rights kept
+    though their byte range names other bytes now.
+    """
+    import pikepdf
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    with pikepdf.open(source) as pdf:
+        pdf.save(target, encryption=False, deterministic_id=True)
+
+
+def derive_without_appearances(source: Path, target: Path) -> None:
+    """Takes `/AP` and `/AS` out of every annotation but the widgets, as a tool that draws none would have left them."""
+    import pikepdf
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    with pikepdf.open(source) as pdf:
+        for page in pdf.pages:
+            for annotation in page.obj.get("/Annots", []):
+                if annotation.get("/Subtype") != pikepdf.Name.Widget:
+                    for key in ("/AP", "/AS"):
+                        if key in annotation:
+                            del annotation[key]
+        pdf.save(target, deterministic_id=True)
+
+
+def derive_annotated_with_pypdf(source: Path, target: Path) -> None:
+    """
+    One annotation of each class pypdf has on the contract's first page, with what each class writes and nothing added:
+    none has an appearance. The names of the replies are given, since pypdf would draw them at random.
+    """
+    from pypdf import PdfWriter
+    from pypdf.annotations import Ellipse, FreeText, Highlight, Line, Link, Polygon, PolyLine, Popup, Rectangle, Text
+    from pypdf.generic import ArrayObject, FloatObject
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    def quads(left: float, bottom: float, right: float, top: float) -> ArrayObject:
+        return ArrayObject([FloatObject(value) for value in (left, top, right, top, left, bottom, right, bottom)])
+
+    writer = PdfWriter(clone_from=source)
+    # Over "Contrat de prestation de services" and "AdCodicem SAS", where poppler finds them.
+    writer.add_annotation(0, Highlight(rect=(192.9, 750.2, 403.4, 766.8), quad_points=quads(192.9, 750.2, 403.4, 766.8),
+                                       highlight_color="ffff00", printing=True, title_bar="Me Martin"))
+    writer.add_annotation(0, Highlight(rect=(63, 682, 141.9, 694.2), quad_points=quads(63, 682, 141.9, 694.2),
+                                       title_bar="Me Durand"))
+    note = writer.add_annotation(0, Text(rect=(545, 680, 565, 700), text="Capital à vérifier au registre.",
+                                         title_bar="Me Martin"))
+    writer.add_annotation(0, Popup(rect=(400, 560, 560, 660), parent=note, open=False))
+    writer.add_annotation(0, Text(rect=(545, 680, 565, 700), text="Vérifié le 2 mars.", title_bar="Me Durand",
+                                  in_reply_to=note, annotation_name="reponse-1"))
+    writer.add_annotation(0, Text(rect=(545, 680, 565, 700), text="", title_bar="Me Martin",
+                                  in_reply_to=note, reply_type="Group", annotation_name="groupe-1"))
+    writer.add_annotation(0, FreeText(text="Projet — ne pas diffuser", rect=(60, 795, 260, 820), font="Arial", bold=True,
+                                      italic=True, font_size="12pt", font_color="c00000", border_color="0000ff",
+                                      background_color="cdcdcd", title_bar="Me Martin"))
+    writer.add_annotation(0, FreeText(text="Sans cadre ni fond", rect=(300, 795, 460, 820), border_color=None,
+                                      background_color=None))
+    writer.add_annotation(0, Line(p1=(63, 640), p2=(300, 640), rect=(63, 635, 300, 645), text="Ligne"))
+    writer.add_annotation(0, PolyLine(vertices=[(320, 40), (360, 80), (400, 40), (440, 80)]))
+    writer.add_annotation(0, Rectangle(rect=(60, 30, 140, 80), interior_color="ddeeff", border_color="003366"))
+    writer.add_annotation(0, Ellipse(rect=(160, 30, 240, 80), interior_color="ffeedd"))
+    writer.add_annotation(0, Polygon(vertices=[(460, 40), (500, 80), (540, 40)]))
+    writer.add_annotation(0, Link(rect=(60, 10, 200, 24), url="https://example.org/", border=[0, 0, 1]))
+    writer.add_annotation(0, Link(rect=(220, 10, 360, 24), target_page_index=1))
+    writer.write(target)
+
+
+def build_annotated_documents(versions: dict[str, str]) -> list[dict]:
+    """Writes the annotated documents of M11 and returns their manifest entries."""
+    import importlib.metadata
+
+    contract = DOCUMENTS / "contract" / "chromium-contract-fr.pdf"
+    derive_annotated_with_pypdf(contract, ROOT / PYPDF_ANNOTATED)
+    derive_without_appearances(ROOT / READER_ANNOTATED, ROOT / READER_WITHOUT_APPEARANCES)
+    derive_without_appearances(ROOT / WORD_ATTACHMENT, ROOT / ATTACHMENT_WITHOUT_APPEARANCE)
+    derive_decrypted(ROOT / AR11, ROOT / AR11_DECRYPTED)
+
+    def expect(name: str, **more) -> dict:
+        return {"pages": page_count(ROOT / name), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [], **more}
+
+    return [
+        make_entry(ROOT / PYPDF_ANNOTATED,
+                   title="The contract annotated through each of pypdf's annotation classes, none with an appearance: two highlights, "
+                         "a note with its popup, a reply and a grouped note, two free texts, a line, a polyline, a square, a circle, a polygon, two links",
+                   useCase="contract", producer=f"pypdf {importlib.metadata.version('pypdf')} over Chromium's contract", origin="derived",
+                   license="MIT (derived from our own document)", derivedFrom=derivation(contract, derive_annotated_with_pypdf),
+                   features=["annotations-without-appearance", "highlight-annotation-quadpoints", "text-annotation-with-popup",
+                             "reply-annotation", "group-annotation", "freetext-annotation", "line-annotation", "polyline-annotation",
+                             "square-annotation", "circle-annotation", "polygon-annotation-cloud-intent", "link-annotations"],
+                   expect=expect(PYPDF_ANNOTATED, textContains=["Article 1", "Droit applicable"])),
+        make_entry(ROOT / READER_WITHOUT_APPEARANCES,
+                   title="The page annotated in Reader X, its note and its highlight without their appearances", useCase="report",
+                   producer=versions["qpdf"], origin="derived",
+                   license="CC0 1.0 (derived from a document of the Open Preservation Foundation format-corpus)",
+                   derivedFrom=derivation(ROOT / READER_ANNOTATED, derive_without_appearances),
+                   features=["annotations-without-appearance", "text-annotation-with-popup", "highlight-annotation-quadpoints",
+                             "annotation-rich-text-rc"],
+                   expect=expect(READER_WITHOUT_APPEARANCES, textContains=["This is simple document"])),
+        make_entry(ROOT / ATTACHMENT_WITHOUT_APPEARANCE,
+                   title="The Word document with a worksheet pinned on its page, the pin without its appearance", useCase="contract",
+                   producer=versions["qpdf"], origin="derived",
+                   license="CC0 1.0 (derived from a document of the Open Preservation Foundation format-corpus)",
+                   derivedFrom=derivation(ROOT / WORD_ATTACHMENT, derive_without_appearances),
+                   features=["annotations-without-appearance", "fileattachment-annotation", "attachment-in-annotation-only", "tagged-structure"],
+                   expect=expect(ATTACHMENT_WITHOUT_APPEARANCE, attachments=["PF.WK1"],
+                                 textContains=["file attachment that is attached to this"])),
+        make_entry(ROOT / AR11_DECRYPTED,
+                   title="USCIS Form AR-11 in the clear: a layer only printed and one only viewed, off by /BaseState, and two links on the latter",
+                   useCase="form", producer=f"{versions['qpdf']}, over Designer 6.5's form", origin="derived",
+                   license="Public domain (derived from a US federal government work, 17 U.S.C. 105)",
+                   derivedFrom=derivation(ROOT / AR11, derive_decrypted),
+                   features=["optional-content", "layers-print-and-view-usage", "layer-base-state-off", "annotation-on-layer",
+                             "link-annotations", "xfa", "acroform", "ur3-usage-rights", "tagged"],
+                   # Seen in the file through pikepdf and pdffonts: 54 structure elements the parent tree alone holds, without
+                   # /P; the /Subtype of each group's /CreatorInfo a string; four fonts of the form not embedded; and the
+                   # usage rights' byte range, written for the encrypted file, ends 10,028 bytes after this one does.
+                   expect=expect(AR11_DECRYPTED, textContains=["Alien's Change of Address Card", "Form AR-11 Edition 11/02/22"],
+                                 findings=["object.key-missing", "object.value-type-wrong", "font.not-embedded",
+                                           "signature.byte-range-malformed"])),
+    ]
+
+
+def refresh_annotations() -> int:
+    """
+    Rebuilds the annotated documents alone (`--annotations`), from the committed ones, and replaces their entries where the
+    manifest holds them: nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    versions = dict(manifest.get("producers", {}))
+    write_manifest(versions, replace_entries(
+        manifest["documents"], build_annotated_documents(versions),
+        lambda entry: is_ours(entry) and entry["file"] in ANNOTATED_FILES))
+    return 0
+
+
 # M10's: the slips of Swiss QR-bills another producer draws, a page each. Every name, address and account is one SIX's guidelines print.
 QR_BILLS = "documents/invoice/chromium-swiss-qr-bills.pdf"
 QR_IBAN, OTHER_IBAN = "CH4431999123000889012", "CH5204835012345671000"
@@ -2877,6 +3038,8 @@ def main() -> int:
         return refresh_geometry()
     if "--qr-bills" in sys.argv[1:]:
         return refresh_qr_bills()
+    if "--annotations" in sys.argv[1:]:
+        return refresh_annotations()
     if "--images" in sys.argv[1:]:
         return refresh_images()
 
@@ -3047,6 +3210,7 @@ def main() -> int:
     entries.append(build_letterhead_document())
     entries.extend(build_geometry_documents(versions))
     entries.append(build_qr_bill_document())
+    entries.extend(build_annotated_documents(versions))
 
     # Every other document comes last, untouched but for the referee's verdict: it cannot be regenerated,
     # only attributed.

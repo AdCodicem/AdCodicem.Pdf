@@ -1,0 +1,4 @@
+# pypdf, whose annotation classes write no appearance (M11), at an exact version; it depends on nothing:
+# `pip install --no-deps --only-binary=:all: -r`. Apart from requirements.txt, which the referees' verdicts install, since
+# they need none of it.
+pypdf==7.4.2

@@ -422,6 +422,15 @@ with neither amount nor debtor, a creditor reference in euros, a gift without re
 German, French, Italian and English, not Romansh, and does not print the billing information its code holds. Its packages are pinned in
 `build/requirements-qrbill.txt`, apart from what the referees need. The names, addresses and accounts are those SIX's guidelines print.
 
+**The annotated documents of M11**, which `build_corpus.py --annotations` rebuilds alone:
+
+- `documents/contract/pypdf-contract-fr-annotated-without-appearances.pdf` holds an annotation of each class pypdf has, as pypdf
+  writes them: none has an appearance, and a note's flags are under `/Flags`, which no reader knows, not `/F`.
+- `documents/report/qpdf-reader10-annotated-without-appearances.pdf` and `documents/contract/qpdf-word-file-attachment-without-appearance.pdf`
+  are two annotated documents of Reader and of Acrobat without their appearances.
+- `documents/form/qpdf-uscis-ar11-xfa-form-decrypted.pdf` is the USCIS form in the clear, for its two layers, one printed and one viewed.
+  Its usage rights were signed over the encrypted bytes: their byte range ends after the file does.
+
 ## Use-case categories
 
 The corpus is organized by what the document *is*, not by which feature it exercises, so that coverage
