@@ -12,7 +12,8 @@ M11 opened; what this record adds to them is listed under *Added here*. To be im
 [ADR 70](0070-an-invalid-state-is-not-written.md) (an invalid state is not written) and
 [ADR 74](0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md) (marks), to which it adds a layer and an audience.
 
-Amended the same day, by the maintainer, as the slices were written: points 12 to 15 of *Added here*, the names the first slices needed.
+Amended the same day, by the maintainer, as the slices were written: points 12 to 15 of *Added here*, the names the first slices needed; then points 16 to 18,
+the names of what the next ones write, the color of a free text and the lines a file gives.
 
 ## Context
 
@@ -57,16 +58,17 @@ write is always valid. `PdfX` is written, `PdfXAnnotation` is read, under ISO 32
 | `PdfHighlight`, `PdfUnderline`, `PdfStrikeOut`, `PdfSquiggly` | `Over(quads)`, `Over(area)` | |
 | `PdfNote` | `At(x, y)` | `Showing(icon)`, `Closed`* / `Open` |
 | `PdfCaret` | `At(x, y)` | `OfHeight(points)`, `NewParagraph` / `WithoutSymbol`* |
-| `PdfFreeText` | `In(area, text)` | `StyledAs`, `AlignedLeft`* and the others, `Framed` / `Unframed`, `Plain`* / `PointingAt(tip)` / `Typewritten` |
+| `PdfFreeText` | `In(area, text)` | `StyledAs`, `AlignedLeft`* and the others, `Framed` / `Unframed`, `Plain`* / `PointingAt(tip, …)` / `Typewritten`; the callout `EndedBy(ending)`, `Colored(color)` |
 | `PdfSquare`, `PdfCircle` | `In(area)` | `Outlined(width)`, `Solid`* / `Dashed(on, off)`, `Unfilled`* / `Filled(color)` |
-| `PdfLine` | `Between(start, end)` | These, `StartingIn(ending)`, `EndingIn(ending)`, `Captioned(text)`, `WithLeaders(length)` |
+| `PdfLine` | `Between(start, end)` | These, `StartingIn(ending)`, `EndingIn(ending)`, `Uncaptioned`* / `Captioned(text)`, `WithoutLeaders`* / `WithLeaders(length)` |
 | `PdfPolygon`, `PdfPolyline` | `Through(points)` | As `PdfSquare`, and the endings for a polyline |
 | `PdfInk` | `Along(strokes)` | `Outlined(width)` |
 | `PdfLink` | `Over(quads, target)`, `In(area, target)` | `Unframed`* / `Framed(width, color)` |
 
 - **The geometry is asked first**: an annotation with no place cannot be written. Each has `ToBuilder`.
 - **Every one takes** `KnownAs(name)`, `Saying(text)`, `At(date)`, `Colored(color)`, `Unlocked`* / `Locked`, `InLayer(name)`, and `EverywhereAlike`* /
-  `OnlyWhenPrinted` / `OnlyOnScreen`; all but a link take `By(author)`, `About(subject)` and `Faded(opacity)` as well.
+  `OnlyWhenPrinted` / `OnlyOnScreen`; all but a link take `By(author)`, `About(subject)` and `Faded(opacity)` as well. A free text
+  has no `Colored` (point 17).
 - **No date and no name comes from a clock or from chance**: a date not given is left out, a name not given is derived from the page, the subtype and
   the content.
 - **Every one is written with its appearance**, so that each viewer draws the same.
@@ -187,6 +189,24 @@ reported.
 14. **One enumeration for where something shows**, `PdfVisibility`, for marks and annotations alike: `EverywhereAlike`, `OnlyWhenPrinted`, `OnlyOnScreen`.
 15. **`PdfMagnification`, a value object**, wherever a zoom is read or given: a destination, a bookmark, a layer's range, the context. It is above 0; what a file writes as 0 keeps
     the viewer's, and is read as none. A builder's verb takes the number, as ADR 74 says.
+16. **What is written, the names of the next slices** (2026-12-31):
+
+    | Type | Names |
+    |---|---|
+    | `PdfReply`, what a reply and a review are written with | `By`, `About`, `Saying`, `At`, `KnownAs` |
+    | `PdfStampAnnotationOptions` | The same, `Unlocked`* / `Locked`, and `Meaning(name)`, the `PdfStampName` the stamp stands for |
+    | `PdfShape`, over all that is drawn with a line | `LineWidth`; the verb `Outlined(width)` |
+    | `PdfFilledShape`, over all of them but `PdfInk` | `Fill`, `LineStyle`: `PdfLineStyle.Solid`* or `PdfLineStyle.Dashed(on, off)` |
+    | `PdfLine` | `StartEnding`, `EndEnding`, `LeaderLength`; the verbs `Uncaptioned` and `WithoutLeaders` |
+    | `PdfPolyline` | `StartEnding`, `EndEnding` |
+    | `PdfFreeTextKind` | `PdfPlainFreeText`, `PdfCalloutFreeText`, `PdfTypewrittenFreeText` |
+
+    The default colors of point 6 are confirmed for the marks of a text: yellow for a highlight, red for the three others.
+17. **A free text has no color but its letters'** (2026-12-31), `StyledAs(s => s.Colored(red))`. The line of a callout is colored with the callout, red by
+    default: `PointingAt(tip, c => c.EndedBy(PdfLineEnding.OpenArrow).Colored(red))`, by a builder of its own.
+18. **What a file does not give is null, once** (2026-12-31): `PdfFreeTextAnnotation.Callout` is a `PdfCallout`, its `Points` and `Ending`, and `PdfLineAnnotation.Ends` a
+    `PdfLineEnds`, `Start`, `StartEnding`, `End` and `EndEnding`. The JSON ends with `"isComplete": false` where a limit of the reader left annotations out, known
+    once they are written, and says nothing otherwise.
 
 ## Rejected
 
