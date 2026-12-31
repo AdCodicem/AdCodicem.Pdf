@@ -1472,6 +1472,159 @@ public sealed class LayerEditTests
         document.Layers.Names().Should().Be("BCD");
     }
 
+    /// <summary>What sets the layer A alone goes, what sets others sets them still, wherever the document holds it and however it is written.</summary>
+    [Theory]
+    [InlineData("[/OFF 10 0 R]", "", null)]
+    [InlineData("[10 0 R]", "", null)]
+    [InlineData("[/OFF 10 0 R /ON 10 0 R 10 0 R]", "", null)]
+    [InlineData("[/OFF 10 0 R 11 0 R /Toggle 12 0 R]", "", "<S SetOCGState State [OFF B Toggle C]>")]
+    [InlineData("[/ON 10 0 R /OFF 11 0 R]", "", "<S SetOCGState State [OFF B]>")]
+    [InlineData("[/ON 11 0 R /OFF 10 0 R]", "", "<S SetOCGState State [ON B]>")]
+    [InlineData("[/ON 11 0 R /OFF]", "", "<S SetOCGState State [ON B OFF]>")]
+    [InlineData("[]", "", "<S SetOCGState State []>")]
+    [InlineData("[/OFF 10 0 R]", "/Next << /S /URI /URI (a) >>", "<S SetOCGState State [] Next <S URI URI (a)>>")]
+    [InlineData("[/OFF 10 0 R]", "/Next << /S /SetOCGState /State [/ON 10 0 R] >>", "<S SetOCGState State []>")]
+    [InlineData("[/OFF 11 0 R]", "/Next [<< /S /URI /URI (a) >> << /S /SetOCGState /State [/ON 10 0 R] >>]", "<S SetOCGState State [OFF B] Next [<S URI URI (a)>]>")]
+    public void An_action_that_sets_a_layer_removed_sets_the_others(string states, string next, string? expected)
+    {
+        var action = $"<< /S /SetOCGState /State {states} {next} >>";
+
+        foreach (var isUnused in (bool[])[false, true])
+        {
+            foreach (var (written, list) in ((string, string)[])[(action, states), ("70 0 R", states), ($"<< /S /SetOCGState /State 71 0 R {next} >>", states)])
+            {
+                using var document = Open(
+                    Declared,
+                    (1, $"<< /Type /Catalog /Pages 2 0 R /OCProperties << {Declared} >> /Outlines 60 0 R /OpenAction {written} /AA << /WC {written} >> /AcroForm << /Fields [32 0 R] >> >>"),
+                    (3, $"<< /Type /Page /Parent 2 0 R /AA << /O {written} >> /Annots [30 0 R << /Subtype /Link /A {written} >>] /Resources << /Properties << /B 11 0 R /C 12 0 R /D 13 0 R >> >> >>"),
+                    (30, $"<< /Subtype /Link /A {written} >>"),
+                    (32, "<< /T (group) /Kids [33 0 R] >>"),
+                    (33, $"<< /Parent 32 0 R /AA << /K {written} >> >>"),
+                    (60, "<< /First 61 0 R /Last 62 0 R /Count 2 >>"),
+                    (61, "<< /Title (One) /Parent 60 0 R /Next 62 0 R >>"),
+                    (62, $"<< /Title (Two) /Parent 60 0 R /Prev 61 0 R /A {written} >>"),
+                    (70, action),
+                    (71, list));
+
+                if (isUnused)
+                {
+                    document.Layers.RemoveUnused();
+                }
+                else
+                {
+                    document.Layers.Remove(document.Layers.First());
+                }
+
+                document.Layers.Names().Should().Be("BCD");
+                Texts(document).Should().NotContain("OCG Name \"A\"").And.Contain("OCG Name \"B\"");
+                using var saved = Reopened(document);
+                var page = saved.Pages[default].Dictionary;
+                PdfDictionary?[] holders =
+                [
+                    saved.Catalog, saved.Catalog.GetDictionary(PdfName.Get("AA")), page.GetDictionary(PdfName.Get("AA")), page.GetArray(PdfName.Annots)![0].AsDictionary(), page.GetArray(PdfName.Annots)![1].AsDictionary(),
+                    saved.Catalog.GetDictionary(PdfName.Outlines).GetDictionary(PdfName.Get("Last")),
+                    saved.Catalog.GetDictionary(PdfName.Get("AcroForm")).GetArray(PdfName.Get("Fields"))![0].AsDictionary().GetArray(PdfName.Kids)![0].AsDictionary().GetDictionary(PdfName.Get("AA")),
+                ];
+                holders.Zip(["OpenAction", "WC", "O", "A", "A", "A", "K"], (holder, key) => holder.Get(PdfName.Get(key)) is { } left and not PdfNull ? Whole(left) : null)
+                    .Should().AllSatisfy(left => left.Should().Be(expected));
+            }
+        }
+
+        // The layers are renumbered by the save: they are told by their names.
+        static string Whole(PdfObject value) => value.Resolve() switch
+        {
+            PdfDictionary layer when layer.Get(PdfName.Get("Name")) is PdfString name => name.ToText(),
+            PdfDictionary dictionary => $"<{string.Join(' ', dictionary.Select(static entry => $"{entry.Key.Value} {Whole(entry.Value)}"))}>",
+            PdfArray list => $"[{string.Join(' ', list.Select(Whole))}]",
+            PdfName name => name.Value,
+            PdfString text => $"({text.ToText()})",
+            var other => other.ToString()!,
+        };
+    }
+
+    /// <summary>Actions that follow one another in a circle, and an outline that does, are gone through once.</summary>
+    [Fact]
+    public void Actions_that_follow_themselves_are_gone_through_once()
+    {
+        using var document = Annotated(
+            "/Annots [<< /Subtype /Link /A 70 0 R >>] /AA 3 0 R",
+            (1, $"<< /Type /Catalog /Pages 2 0 R /OCProperties << {Declared} >> /Outlines 60 0 R /OpenAction [3 0 R /Fit] >>"),
+            (60, "<< /First 60 0 R /Next 60 0 R /A 71 0 R >>"),
+            (70, "<< /S /SetOCGState /State [/ON 10 0 R 11 0 R] /Next [71 0 R 70 0 R] >>"),
+            (71, "<< /S /SetOCGState /State [/ON 10 0 R] /Next 70 0 R >>"));
+
+        document.Layers.Remove(document.Layers.First());
+
+        Written(document, document.GetObject(new PdfObjectId(70))).Should().Be("<S SetOCGState State [ON B] Next [71 0 R 70 0 R]>");
+        Written(document, document.GetObject(new PdfObjectId(71))).Should().Be("<S SetOCGState State [] Next 70 0 R>");
+    }
+
+    /// <summary>The steps of the presentation of a page set the layers left.</summary>
+    [Fact]
+    public void The_steps_of_a_presentation_forget_a_layer_removed()
+    {
+        using var document = Annotated(
+            "/PresSteps 70 0 R /Contents []",
+            (70, "<< /Type /NavNode /NA << /S /SetOCGState /State [/ON 10 0 R] >> /PA << /S /SetOCGState /State [/OFF 10 0 R 11 0 R] >> /Next 71 0 R >>"),
+            (71, "<< /Type /NavNode /PA << /S /SetOCGState /State [/OFF 10 0 R] >> /Prev 72 0 R >>"),
+            (72, "<< /Type /NavNode /NA << /S /SetOCGState /State [/OFF 10 0 R] >> /Next 71 0 R >>"));
+
+        document.Layers.Remove(document.Layers.First());
+
+        Written(document, document.GetObject(new PdfObjectId(70))).Should().Be("<Type NavNode PA <S SetOCGState State [OFF B]> Next 71 0 R>");
+        Written(document, document.GetObject(new PdfObjectId(71))).Should().Be("<Type NavNode Prev 72 0 R>");
+        Written(document, document.GetObject(new PdfObjectId(72))).Should().Be("<Type NavNode Next 71 0 R>");
+    }
+
+    /// <summary>A document whose actions set none of the layers has none of them written again.</summary>
+    [Fact]
+    public void What_names_none_of_the_layers_removed_is_not_written_again()
+    {
+        using var document = Annotated("/Annots [30 0 R]", (30, "<< /Subtype /Link /A 70 0 R >>"), (70, "<< /S /SetOCGState /State 71 0 R /Next 72 0 R >>"), (71, "[/ON 11 0 R]"), (72, "<< /S /GoTo /D [3 0 R /Fit] /State [10 0 R] >>"));
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Changes!.Recorded.Select(static change => change.Id.Number).Should().Equal(1);
+    }
+
+    /// <summary>A mark says no more that it brought a layer removed since, saved already or not, in the page's content or an annotation: the group leaves the file.</summary>
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, false, false)]
+    public void A_mark_forgets_the_layers_removed(bool isSaved, bool isAnnotation, bool isStampedAgain)
+    {
+        using var letterhead = Page($"{Declared}", Named, "/OC /A BDC 7 7 1 1 re f EMC 1 1 1 1 re f");
+        var written = new PdfReader().Open(ImposedDocument.Of(3));
+        var stamp = PdfStamp.CreateBuilder().KnownAs("mine").Page(letterhead, (PdfPageIndex)0);
+        new PdfStamper().Stamp(written, (isAnnotation ? stamp.OnlyWhenPrinted() : stamp).Build());
+
+        if (isSaved)
+        {
+            var before = written;
+            written = Reopened(before);
+            before.Dispose();
+        }
+
+        using var document = written;
+        document.Layers.Remove(document.Layers.First(static layer => layer.Name == "A"));
+
+        if (isStampedAgain)
+        {
+            new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().KnownAs("other").Drawing(1, 1, static canvas => canvas.Content.Rectangle(0, 0, 1, 1).Fill()).Build());
+        }
+
+        Texts(document).Should().NotContain("OCG Name \"A\"").And.Contain("OCG Name \"B\"").And.NotContain("7 7 1 1 re");
+        using var saved = Reopened(document);
+        new PdfStamper().Remove(saved, (PdfMarkId)"mine").Should().Be(3);
+        saved.Layers.Should().BeEmpty("they came with the mark");
+    }
+
     [Fact]
     public void Layers_nothing_is_in_are_removed_when_asked()
     {

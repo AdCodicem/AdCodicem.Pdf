@@ -98,6 +98,7 @@ public interface IPdfLayerCollection : IReadOnlyCollection<PdfLayer>
     /// <b>What goes.</b> The text, the images and the drawings of the layer, wherever pages draw them; the annotations in it, with their windows and their replies; and what the
     /// logical structure said of them. A content that waits on several layers follows its rule, this one hidden: it goes, stays, or waits on the others. What is around stays where
     /// it was. What only that content drew with, an image or a pattern, and the thumbnail of a page changed go too. A form field stays in the form, hidden (<see cref="Documents.PdfOperationCode.LayerFieldHidden"/>).
+    /// An action that shows or hides the layer, that of a link or of a bookmark, sets the others it names, and goes where it names none.
     /// </para>
     /// <para>
     /// <b>What cannot be read stays</b>, and the layer with it, hidden when the document opens, whatever for: <see cref="Documents.PdfOperationCode.LayerContentUnreadable"/> and

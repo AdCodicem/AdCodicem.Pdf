@@ -48,17 +48,21 @@ internal sealed record PageMarks(PdfObject? Contents, PdfObject? Resources, bool
     private static readonly PdfName Inherited = PdfName.Get("Inherited");
     private static readonly PdfName Matrix = PdfName.Get("Matrix");
     private static readonly PdfName Clip = PdfName.Get("Clip");
-    private static readonly PdfName MarksKey = PdfName.Get("Marks");
     private static readonly PdfName Id = PdfName.Get("Id");
     private static readonly PdfName Depth = PdfName.Get("Depth");
     private static readonly PdfName Under = PdfName.Get("Under");
     private static readonly PdfName Over = PdfName.Get("Over");
     private static readonly PdfName Span = PdfName.Get("Span");
     private static readonly PdfName Separator = PdfName.Get("Separator");
-    private static readonly PdfName LayersKey = PdfName.Get("Layers");
 
     /// <summary>The entry of a stream's dictionary that says it is ours, of an annotation's that it is a mark, and of a page's that some of its annotations are.</summary>
     public static PdfName Key { get; } = PdfName.Get("ADCP_Marks");
+
+    /// <summary>The entry of the suffix's record that lists what is said of each mark.</summary>
+    public static PdfName MarksKey { get; } = PdfName.Get("Marks");
+
+    /// <summary>The entry of what is said of a mark that lists the layers it brought.</summary>
+    public static PdfName LayersKey { get; } = PdfName.Get("Layers");
 
     /// <summary>A mark a page has.</summary>
     /// <param name="Id">What it is known by; null for what a caller drew, which nothing names.</param>
