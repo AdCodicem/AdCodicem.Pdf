@@ -29,7 +29,8 @@ extensions in the order `/Extensions` names them, the sections written, the chan
 | The version the document declares | as declared | ISO 32000-2, 7.5.2 and 7.7.2 |
 | A developer extension its catalog's `/Extensions` names | its `/BaseVersion` | 7.12 |
 | A cross-reference stream or an object stream the save writes | 1.5 | 7.5.7, 7.5.8 |
-| A layer added, or a mark put in one | 1.5 | 8.11 |
+| A layer added, or a mark or an annotation put in one | 1.5 | 8.11 |
+| An annotation an `IPdfAnnotator` adds, which has a name | 1.4, or the later version its kind or what it says came with, such as 1.5 for a caret, a polygon, a subject or a date, 1.6 for a free text, an answer or a link over pieces of lines, 1.7 for a caption over a line | 12.5.2, 12.5.6 |
 | A mark seen on paper only, or on the screen only | 1.6 as an annotation, 1.5 in a layer | 12.5.6.22, 8.11 |
 | A developer extension under the `ISO_` prefix (ISO/TS 32001 to 32004) | 2.0 | 7.12 |
 | A UTF-8 text string — a string whose bytes begin `EF BB BF` — in a value of the change set, whether the save then writes the object or not | 2.0 | 7.9.2.2 |

@@ -386,8 +386,9 @@ public sealed class AnnotatorTests
         Version(PdfHighlight.Over(Line)).Should().Be("%PDF-1.4");
         Version(PdfHighlight.Over(Line, highlight => highlight.At(Noon))).Should().Be("%PDF-1.5");
         Version(PdfHighlight.Over(Line, highlight => highlight.InLayer("Review"))).Should().Be("%PDF-1.5");
-        Version(PdfUnderline.Over(Line)).Should().Be("%PDF-1.3");
-        Version(PdfStrikeOut.Over(Line)).Should().Be("%PDF-1.3");
+        Version(PdfUnderline.Over(Line)).Should().Be("%PDF-1.4", "it has a name");
+        Version(PdfUnderline.Over(Line, underline => underline.About("Clause 4"))).Should().Be("%PDF-1.5");
+        Version(PdfStrikeOut.Over(Line)).Should().Be("%PDF-1.4");
         Version(PdfStrikeOut.Over(Line, strikeOut => strikeOut.Faded(0.5))).Should().Be("%PDF-1.4");
         Version(PdfSquiggly.Over(Line)).Should().Be("%PDF-1.4");
         Version(PdfNote.At(50, 50)).Should().Be("%PDF-1.4");
