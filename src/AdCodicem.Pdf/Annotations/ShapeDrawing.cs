@@ -112,6 +112,18 @@ internal static class ShapeDrawing
         return (laid.Middle, laid.Along);
     }
 
+    /// <summary>
+    /// Gives how far the caption of <paramref name="line"/> may go from its middle, either way, before it meets a line that leads to it, and how far those go
+    /// past it; without end, and 0, where there is none.
+    /// </summary>
+    public static (double Beside, double Past) LeadersOf(ShapeFigure.Line line, double width)
+    {
+        var laid = new LaidLine(line, width);
+        return laid.Leaders.Length == 0
+            ? (double.PositiveInfinity, 0)
+            : (Math.Min(Distance(laid.Middle, laid.Start), Distance(laid.Middle, laid.End)) - (width / 2), Distance(laid.End, laid.Leaders[1].To));
+    }
+
     /// <summary>Gives how much of a line shows between its endings, which its caption takes some of.</summary>
     public static double RoomOf(ShapeFigure.Line line, double width)
     {

@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
@@ -142,6 +144,29 @@ public sealed class ShapeAnnotationTests
         roomy.ContainsKey(ShapeKeys.CP).Should().BeFalse();
         tightDrawn.Should().Contain("1 0 0 1 30 50 cm").And.Contain(" 3.65 Td").And.Contain("20 50 m\n40 50 l");
         tight.GetName(ShapeKeys.CP)!.Value.Should().Be("Top");
+    }
+
+    [Theory]
+    [InlineData(100, 110, 12, true)]
+    [InlineData(100, 110, -12, false)]
+    [InlineData(110, 100, 12, false)]
+    [InlineData(110, 100, -12, true)]
+    [InlineData(100, 134, 12, true)]
+    [InlineData(100, 134, -12, true)]
+    [InlineData(100, 110, 0, true)]
+    public void The_lines_that_lead_to_a_short_one_do_not_strike_its_caption(double from, double to, double leaders, bool isAbove)
+    {
+        var line = PdfLine.Between(new(from, 50), new(to, 50), line => line.Captioned("Width"));
+        line = leaders == 0 ? line : line.ToBuilder().WithLeaders(leaders).Build();
+
+        var (entries, drawn) = Captioned(line);
+
+        // The line is 12 points above what it measures or under it, and its caption beyond.
+        var at = 50 + (from < to ? leaders : -leaders);
+        var baseline = double.Parse(Regex.Match(drawn, @"[-\d.]+ ([-\d.]+) Td").Groups[1].Value, CultureInfo.InvariantCulture);
+        baseline.Should().BeInRange(isAbove ? 3 : -11, isAbove ? 6 : -9);
+        var area = entries.GetArray(PdfName.Get("Rect"))!;
+        (isAbove ? area[3].AsNumber()!.Value - at : at - area[1].AsNumber()!.Value).Should().BeInRange(12, 16, "the caption is held");
     }
 
     [Fact]

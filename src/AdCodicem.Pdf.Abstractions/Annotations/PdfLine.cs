@@ -39,7 +39,8 @@ public sealed record PdfLine : PdfFilledShape
 
     /// <summary>
     /// Gets a value indicating whether what the annotation says (<see cref="PdfAnnotationSpec.Contents"/>) is written along the line, in its color: in its
-    /// middle, where the line leaves it room, and above it where the line is too short; false by default.
+    /// middle, where the line leaves it room, and above it where the line is too short, or
+    /// under it where the lines that lead to it would cross the caption there; false by default.
     /// </summary>
     /// <remarks>A line break in it is drawn as a space, and nothing is written of an annotation that says nothing.</remarks>
     public bool IsCaptioned { get; init; }
