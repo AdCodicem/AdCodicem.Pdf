@@ -276,6 +276,9 @@ internal abstract class SimpleText
     /// <summary>Sets what the lines are drawn with.</summary>
     protected abstract void Set(PdfContentWriter content, DrawingHost document, bool shared);
 
+    /// <summary>Gives the font the lines start with, which are not blank.</summary>
+    public abstract PdfFontReference FontOf(DrawingHost document);
+
     /// <summary>Draws a line from where it starts.</summary>
     protected abstract void Draw(PdfContentWriter content, DrawingHost document, Line line, double x, double y);
 

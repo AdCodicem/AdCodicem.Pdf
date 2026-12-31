@@ -39,6 +39,14 @@ public partial class MuPdfRenderRefereeTests
         }
 
         compared[^1].Should().NotContain(drawn => drawn.IsAlike, "each is drawn 3 points away");
+
+        // The size and the color its editor opens each text with, the faded one's drawn in a form of its own among them.
+        foreach (var read in await new PdfJsReferee(viewer).AnswerAsync("annotations", [.. pages[..Displayed.Length].Select(page => page.Path)]))
+        {
+            read.GetProperty("annotations").EnumerateArray().Where(annotation => annotation.GetProperty("subtype").GetString() == "FreeText" && annotation.GetProperty("page").GetInt32() == 0)
+                .Select(annotation => (annotation.GetProperty("size").GetDouble(), string.Join(' ', annotation.GetProperty("color").EnumerateArray())))
+                .Should().BeEquivalentTo([(12d, "0 0 0"), (12d, "0 0 0"), (12d, "0 0 255"), (14d, "255 0 0")]);
+        }
     }
 
     private AnnotatedPage Written(string file, double away = 0)
@@ -66,7 +74,7 @@ public partial class MuPdfRenderRefereeTests
         Add(PdfFreeText.In(Part(0.55, 0.75, 0.95, 0.95), "Typewritten", text => text
             .Typewritten().StyledAs(style => style.Colored(new PdfRgbColor(0, 0, 1)))));
         Add(PdfFreeText.In(Part(0.05, 0.05, 0.45, 0.25), "Faded", text => text
-            .Framed(Framed).Faded(0.5).StyledAs(style => style.Bold())));
+            .Framed(Framed).Faded(0.5).StyledAs(style => style.Bold().OfSize(14).Colored(new PdfRgbColor(1, 0, 0)))));
         areas.AddRange(annotator.Stamp(document, PdfStamp.CreateBuilder().Line("APPROVED").AtCenter(away, 0).Framed(PdfLineFrame.Default).OnPages(0).Build()).Select(static stamp => stamp.Area!.Value));
         var path = output.PathOf($"texts-{away}-{file.Replace('/', '_')}");
 

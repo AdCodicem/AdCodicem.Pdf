@@ -296,7 +296,7 @@ internal static class AnnotationWriter
     {
         AnnotationAppearance.None => null,
         AnnotationAppearance.Drawn drawn => Faded(document, document.AddObject(drawn.Form), PdfPage.Box(drawn.Form.Dictionary.Get(BBox))!.Value, drawn.Opacity),
-        AnnotationAppearance.Saved saved => Faded(document, Reserved(document, new PendingAppearance.Drawing(saved, fonts.Value)), saved.Box, saved.Opacity),
+        AnnotationAppearance.Saved saved => Faded(document, saved, fonts.Value),
         AnnotationAppearance.OfMark mark => Reserved(document, new PendingAppearance.OfMark(mark.Box, mark.Placed, mark.Page, mark.Fields)),
     };
 
@@ -314,6 +314,22 @@ internal static class AnnotationWriter
         var form = new PdfFormWriter(box);
         _ = form.Content.UseGraphicsState(new PdfGraphicsState { FillOpacity = opacity }).DrawForm(new PdfFormReference(group));
         return document.AddObject(form.Finish());
+    }
+
+    /// <summary>Does the same for what the save draws, by a form it draws as well where that sets something beside.</summary>
+    private static PdfReference Faded(PdfDocument document, AnnotationAppearance.Saved saved, PdfFontRegistry fonts)
+    {
+        var group = Reserved(document, new PendingAppearance.Drawing(saved, fonts));
+        return saved is { Settings: { } set } && saved.Opacity != PdfOpacity.Opaque
+            ? Reserved(document, new PendingAppearance.Drawing(new AnnotationAppearance.Saved(saved.Box, Around), fonts))
+            : Faded(document, group, saved.Box, saved.Opacity);
+
+        void Around(IPdfCanvas canvas)
+        {
+            // Set last: a form starts with what is set where it is drawn.
+            _ = canvas.Content.UseGraphicsState(new PdfGraphicsState { FillOpacity = saved.Opacity }).DrawForm(new PdfFormReference(group));
+            set((GeneratedCanvas)canvas);
+        }
     }
 
     /// <summary>Gives an object the save draws <paramref name="appearance"/> in place of.</summary>

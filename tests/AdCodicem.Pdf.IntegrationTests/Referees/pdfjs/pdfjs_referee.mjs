@@ -24,7 +24,8 @@
 //   places            each page's size as shown, and in points from its upper-left corner as shown, the corners of each link and
 //                     the point each link and each bookmark opens on its page, a coordinate its destination leaves out null
 //   annotations       every annotation of every page: its page, object, subtype, rectangle, flags, author, contents, popup, and
-//                     what it answers and how, each null where pdf.js says nothing of it
+//                     what it answers and how, then the size and the color its editor opens a free text with, each null where
+//                     pdf.js says nothing of it
 //   links             each page's links: the page each opens, or its URL as written, and its quadrilaterals' corners as pdf.js has
 //                     them, null where the link has none it reads
 //   replies           every note of every page: its page, its object, its text, what it answers and how, the
@@ -228,6 +229,9 @@ async function annotations(document) {
         popup: number(annotation.popupRef),
         answers: number(annotation.inReplyTo),
         relation: annotation.replyType ?? "R",
+        // What its editor opens a free text with.
+        size: annotation.defaultAppearanceData?.fontSize ?? null,
+        color: annotation.defaultAppearanceData ? [...annotation.defaultAppearanceData.fontColor] : null,
       });
     }
   }

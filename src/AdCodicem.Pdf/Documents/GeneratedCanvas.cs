@@ -104,6 +104,21 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
         return new PdfTextFit(layout.LineCount * step, text[layout.Position..]);
     }
 
+    /// <summary>
+    /// Sets the color and the font <see cref="DrawText(ReadOnlyMemory{char}, PdfRectangle, PdfTextStyle, PdfTextBlockOptions)"/> would draw the text with first,
+    /// and draws nothing.
+    /// </summary>
+    internal void SetText(string text, PdfRectangle rectangle, PdfTextStyle style, PdfTextBlockOptions block)
+    {
+        var layout = _document.TextOf(text.AsMemory(), style);
+        AddLines(layout, rectangle.Width, rectangle.Height, style.Size * block.LineSpacing);
+
+        if (!layout.IsBlank)
+        {
+            _ = Writer.SetFillColor(style.Color).SetFont(layout.FontOf(_document), style.Size);
+        }
+    }
+
     /// <summary>Wraps a text to <paramref name="width"/>, as many whole lines, <paramref name="step"/> high each, as <paramref name="height"/> holds.</summary>
     internal static void AddLines(SimpleText layout, double width, double height, double step)
     {
