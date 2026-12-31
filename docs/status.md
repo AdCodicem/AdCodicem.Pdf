@@ -12,8 +12,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   that day (ADR 76). Its slices are [#1433] to [#1445], written in parallel sessions, then the adversarial review, [#1446].
   - **What is there**: the layers of a document read ([#1441]) — `document.Layers`, its configurations, what each shows on a screen, on paper and exported, a content that waits on
     several, visibility expressions included —, held to pdf.js and to pikepdf over the corpus, with three validation rules; a magnification as a value object; the corpus of
-    annotated and layered documents ([#1445]), 263 remote documents with those of it that may not be redistributed.
-  - **Under way**: every annotation, and what changes layers.
+    annotated and layered documents ([#1445]), 263 remote documents with those of it that may not be redistributed; every annotation read, listed as JSON and validated ([#1433]);
+    `IPdfAnnotator`, which puts on a page a text marked four ways ([#1434]), notes with their replies and review states, carets and drawn pins ([#1435]), free texts and stamps a
+    reviewer can move ([#1436]), shapes, lines and ink ([#1437]), and links ([#1438]), each drawn in the file, tagged where the document is, and refused where it would break a claim;
+    layers removed, or fixed as they show ([#1443]).
+  - **Under way**: removing and flattening annotations ([#1439], [#1440]), creating layers and marks printed only ([#1442]).
 - **Last milestone closed**: **M10 — Barcodes** (`docs/milestones/M10.md`), on 2026-12-31: its exit criteria ticked, the remote
   rows on `Remote corpus` run 291, green on the closing group's branch at `2bde4265`, with all 251 remote documents, and every issue filed under the
   [M10 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/11) closed. It opened on 2026-12-30. The maintainer settled its public API
@@ -332,8 +335,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     Then, on Clément's two answers, in a follow-up pull request: a file's content is a `Func<Stream>` or a `Stream` the
     caller holds, read from where it stood when given and left open, sought back for each read, a second read refused
     where it does not seek; and a file is pinned on a page as a `FileAttachment` annotation, without appearance until
-    M11, refused on a document that claims PDF/A or PDF/UA, or that is PDF 2.0 and the area more than a point. Debts
-    [#956] and [#959] wait for M11. [#932], [#957] and [#958] are paid (2026-12-17): a Remove or a Replace takes out of
+    M11, refused on a document that claims PDF/A or PDF/UA, or that is PDF 2.0 and the area more than a point; M11 draws
+    and tags it, which pays [#956] and [#959]. [#932], [#957] and [#958] are paid (2026-12-17): a Remove or a Replace takes out of
     the session's change set the objects the collection added for the file it takes out, which nothing else holds, and
     out of an annotation the collection changed last, so an incremental update writes none of the file's bytes; an edit whose file the document's PDF/A claim does not admit, or a removal that breaks it, throws
     `PdfConformanceException` before anything changes (Clément's choice; `PdfAttachmentSpec.IsPdfA`, the tool's `--pdfa`
@@ -396,7 +399,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     an attached original goes a buffer at a time. Its acceptance rows left without a test are written ([#973]): pages
     extracted alone, moved or turned keep the boxes and resources they inherited, qpdf agreeing through pikepdf; every
     page of every committed document extracted alone and joined back shows what it showed, qpdf `--check` and pdftotext
-    agreeing; popups keep their markup (but where it lies on a later page only, [#974]) and multimedia annotations are
+    agreeing; popups keep their markup (where it lies on a later page too, since [#974]) and multimedia annotations are
     reported as active content carried; only a document's latest revision is copied, pdftotext showing none of the text
     an earlier one held; a field tree that loops, or a widget that is its own parent, is repaired and reported
     (`assembly.field-tree-repaired`); `adpdf info` gives the manifest's pages and `adpdf merge` the service's bytes and
@@ -1636,8 +1639,8 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M11 — annotations and optional content (`docs/milestones/M11.md`): the frame of annotations ([#1433], [#1434]) lands next, then the slices written on it, [#1435] to [#1438] with the
-removal of layers ([#1443]), then removing and flattening annotations ([#1439], [#1440]) and creating layers ([#1442]); the tool ([#1444]) and the review ([#1446]) close it.
+M11 — annotations and optional content (`docs/milestones/M11.md`): removing and flattening annotations ([#1439], [#1440]) and creating layers ([#1442], with the debts [#1448] and
+[#1473]) land next, on the annotations and the marked-content filter that are there; the tool ([#1444]) and the review ([#1446]) close it.
 
 M10 — barcodes (`docs/milestones/M10.md`), closed on 2026-12-31: its slices, the adversarial review [#1409] (`docs/reviews/M10.md`) and the seven issues that
 followed it.
@@ -2999,6 +3002,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1433]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1433
 [#1434]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1434
 [#1435]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1435
+[#1436]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1436
+[#1437]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1437
 [#1438]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1438
 [#1439]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1439
 [#1440]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1440
@@ -3008,3 +3013,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1444]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1444
 [#1445]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1445
 [#1446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1446
+[#1448]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1448
+[#1473]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1473
