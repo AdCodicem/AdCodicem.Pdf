@@ -495,6 +495,18 @@ public sealed class LayerEditTests
     }
 
     [Fact]
+    public void An_image_written_in_a_layer_goes_where_its_data_says_that_it_ends()
+    {
+        using var document = Page(Declared, Named, "/OC /A BDC BI /W 2 /H 2 /BPC 8 /CS /G /F /RL ID \u0003abcd\u0080 EI EMC 1 1 1 1 re f");
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Layers.Names().Should().Be("BCD");
+        Report(document).Entries.Should().BeEmpty();
+        Content(document).Should().NotContain("BI").And.Contain("1 1 1 1 re");
+    }
+
+    [Fact]
     public void An_XObject_hidden_on_a_page_that_cannot_be_read_keeps_its_layer()
     {
         using var document = Page(
