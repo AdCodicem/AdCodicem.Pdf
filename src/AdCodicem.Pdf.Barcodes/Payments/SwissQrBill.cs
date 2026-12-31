@@ -8,7 +8,8 @@ namespace AdCodicem.Pdf.Barcodes;
 /// </summary>
 /// <remarks>
 /// A bill that exists follows every rule of the guidelines: what does not is no bill, and <see cref="SwissQrBillBuilder.Check"/> and
-/// <see cref="CheckPayload"/> say all that keeps it from being one. Nothing is cut or replaced to make it fit.
+/// <see cref="CheckPayload"/> say all that keeps it from being one. Nothing is cut or replaced to make it fit; the additional lines of a code that are
+/// faulty are left out by <see cref="CheckPayload"/> alone, which says so.
 /// </remarks>
 /// <example>
 /// <code>
@@ -86,15 +87,20 @@ public sealed record SwissQrBill
     /// <param name="text">The text.</param>
     /// <returns>The bill.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
-    /// <exception cref="SwissQrBillException">The text is not that of a QR-bill, or the bill breaks a rule: the exception has every fault.</exception>
+    /// <exception cref="SwissQrBillException">The text is not that of a QR-bill, or the bill breaks a rule: the exception has every fault. It is thrown too where only the
+    /// billing information or the alternative schemes are faulty: <see cref="CheckPayload"/> then gives the bill without them.</exception>
     public static SwissQrBill FromPayload(string text) => Given(CheckPayload(text));
 
     /// <summary>Reads the bill back from the text of its code, as <see cref="FromPayload"/> does, giving its faults rather than throwing them.</summary>
     /// <param name="text">The text, its lines ended by line feeds, or by carriage returns and line feeds. One more line end after the last, as a scanner may add, is left out.</param>
-    /// <returns>The bill, or all its faults.</returns>
+    /// <returns>The bill; the bill without its faulty additional lines, and their faults; or all the faults.</returns>
     /// <remarks>
     /// <para>
-    /// The rules are those of a bill that is built. A code written under an earlier version of the guidelines can break one: with a combined address, which
+    /// The rules are those of a bill that is built. Where they are broken by the billing information or the alternative schemes alone, lines 32 and after, the
+    /// bill can be paid all the same, and a <see cref="SwissQrBillWithFaults"/> has it. A fault anywhere else gives no bill.
+    /// </para>
+    /// <para>
+    /// A code written under an earlier version of the guidelines can break one: with a combined address, which
     /// version 2.3 withdrew, or in euros with a QR-IBAN, which version 2.4 did.
     /// </para>
     /// <para>The text may come from anywhere: one longer than the 997 characters a code holds is refused before it is read.</para>
@@ -123,6 +129,7 @@ public sealed record SwissQrBill
     {
         SwissQrBill bill => bill,
         SwissQrBillFaults faults => throw new SwissQrBillException(faults),
+        SwissQrBillWithFaults read => throw new SwissQrBillException(read.Faults),
         null => throw new System.Diagnostics.UnreachableException(),
     };
 

@@ -318,7 +318,7 @@ public sealed class SwissQrBillTests
         var exception = FluentActions.Invoking(builder.Build).Should().Throw<SwissQrBillException>().Which;
         exception.Should().BeAssignableTo<PdfException>();
         exception.Faults.Items.Should().Equal(Faults(builder));
-        exception.Message.Should().StartWith("This is not a Swiss QR-bill. CreditorName: The name is blank. CreditorStreet: The street is blank.");
+        exception.Message.Should().StartWith("The Swiss QR-bill has faults. CreditorName: The name is blank. CreditorStreet: The street is blank.");
     }
 
     [Fact]
@@ -411,14 +411,98 @@ public sealed class SwissQrBillTests
     [InlineData(29, "", SwissQrBillField.Reference, "*")]
     [InlineData(30, " ", SwissQrBillField.Message, "The message is blank.")]
     [InlineData(31, "", SwissQrBillField.Payload, "Line 31 is not EPD*")]
-    [InlineData(32, "S1", SwissQrBillField.BillingInformation, "*starts with //*")]
-    [InlineData(33, " ", SwissQrBillField.AlternativeSchemes, "The alternative scheme is blank.")]
     public void A_line_that_is_not_as_it_should_be_is_the_one_fault_of_its_field(int line, string text, SwissQrBillField field, string message)
     {
         var fault = ReadFaults(With(line, text)).Should().ContainSingle().Which;
 
         fault.Field.Should().Be(field);
         fault.Message.Should().Match(message);
+    }
+
+    [Fact]
+    public void A_code_whose_additional_lines_alone_are_faulty_gives_the_bill_without_them_and_their_faults()
+    {
+        const string Billing = "//S1/10/1234/11/201021/30/102673386/32/7.7/40/0:30";
+        const string Scheme = "eBill/B/simon.muster@example.com";
+        var bill = SwissQrBill.FromPayload(Lines("2"));
+        var bare = bill.ToBuilder().WithoutBillingInformation().WithoutAlternativeSchemes().Build();
+
+        Read(With(32, "KdNr 4711"), [Scheme], null, (SwissQrBillField.BillingInformation, "*starts with //*"));
+        Read(With(33, new('a', 101)), [], Billing, (SwissQrBillField.AlternativeSchemes, "*100 characters at most, and this one 101."));
+        Read(With(33, "it\u2019s"), [], Billing, (SwissQrBillField.AlternativeSchemes, "*U+2019*"));
+        Read(With(33, " "), [], Billing, (SwissQrBillField.AlternativeSchemes, "The alternative scheme is blank."));
+
+        // Of two schemes the one that is right stays, whichever it is.
+        Read(With(33, " ") + "\nXY;1", ["XY;1"], Billing, (SwissQrBillField.AlternativeSchemes, "*is blank."));
+        Read(Lines("2") + "\n ", [Scheme], Billing, (SwissQrBillField.AlternativeSchemes, "*is blank."));
+
+        // A third is left out, right or wrong, and so is any line after it.
+        foreach (var more in (string[])["\nb\nc", "\nb\n\u2019", "\nb\n"])
+        {
+            Read(Lines("2") + more + "\n", [Scheme, "b"], Billing, (SwissQrBillField.AlternativeSchemes, "The code of a QR-bill has 34 lines at most, the last two its alternative schemes, and this text 35."));
+        }
+
+        // Every one of them at once, in the order of the code.
+        Read(
+            With(32, "\u2019") + "\n \nc", [Scheme], null,
+            (SwissQrBillField.BillingInformation, "*U+2019*"), (SwissQrBillField.BillingInformation, "*starts with //*"),
+            (SwissQrBillField.AlternativeSchemes, "*is blank."), (SwissQrBillField.AlternativeSchemes, "*this text 35."));
+
+        void Read(string text, string[] schemes, string? billing, params (SwissQrBillField Field, string Message)[] faults)
+        {
+            var read = SwissQrBill.CheckPayload(text).Value.Should().BeOfType<SwissQrBillWithFaults>(text).Subject;
+            var expected = billing is null ? bare.ToBuilder() : bare.ToBuilder().BillingInformation(billing);
+
+            read.Bill.Should().Be(schemes.Aggregate(expected, (builder, scheme) => builder.AlternativeScheme(scheme)).Build());
+            read.Faults.Items.Select(fault => fault.Field).Should().Equal(faults.Select(fault => fault.Field));
+
+            foreach (var (fault, (_, message)) in read.Faults.Items.Zip(faults))
+            {
+                fault.Message.Should().Match(message);
+            }
+
+            FluentActions.Invoking(() => SwissQrBill.FromPayload(text)).Should().Throw<SwissQrBillException>().Which.Faults.Items.Should().Equal(read.Faults.Items);
+        }
+    }
+
+    [Fact]
+    public void A_message_too_long_with_the_billing_information_stays_without_it()
+    {
+        var read = SwissQrBill.CheckPayload(With(30, new('m', 100))).Value.Should().BeOfType<SwissQrBillWithFaults>().Subject;
+
+        (read.Bill.Message, read.Bill.BillingInformation).Should().Be((new string('m', 100), null));
+        read.Faults.Items.Should().ContainSingle().Which.Should().Match<SwissQrBillFault>(
+            fault => fault.Field == SwissQrBillField.Message && fault.Message.EndsWith("140 characters at most together, and these have 150."));
+
+        // Too long by itself, it is a fault of its own, and there is no bill.
+        ReadFaults(With(30, new('m', 141))).Should().ContainSingle().Which.Field.Should().Be(SwissQrBillField.Message);
+    }
+
+    [Fact]
+    public void A_fault_in_any_other_line_leaves_no_bill_whatever_is_wrong_with_the_additional_ones()
+    {
+        foreach (var (line, text, field) in ((int, string, SwissQrBillField)[])
+        [
+            (4, "CH", SwissQrBillField.Account), (6, "", SwissQrBillField.CreditorName), (12, "S", SwissQrBillField.UltimateCreditor), (19, "x", SwissQrBillField.Amount),
+            (20, "USD", SwissQrBillField.Currency), (22, "", SwissQrBillField.DebtorName), (29, "", SwissQrBillField.Reference), (30, " ", SwissQrBillField.Message),
+        ])
+        {
+            var lines = With(line, text).Split('\n');
+            (lines[31], lines[32]) = ("S1", " ");
+
+            ReadFaults(string.Join('\n', lines)).Select(fault => fault.Field).Should().Equal(field, SwissQrBillField.BillingInformation, SwissQrBillField.AlternativeSchemes);
+        }
+    }
+
+    [Fact]
+    public void A_bill_too_large_for_its_code_without_its_faulty_lines_is_none()
+    {
+        // 997 characters at most, and more bytes: no code holds it.
+        var full = Party(new('é', 70), new('é', 70), new('é', 16), new('é', 16), new('é', 35));
+        var lines = Start.PaidTo(OtherIban, full).OwedBy(full).Build().Payload.Split('\n');
+        lines[29] = new('é', 100);
+
+        ReadFaults(string.Join('\n', lines) + "\nS1").Select(fault => fault.Field).Should().Equal(SwissQrBillField.Payload, SwissQrBillField.BillingInformation);
     }
 
     [Theory]
@@ -562,7 +646,6 @@ public sealed class SwissQrBillTests
     {
         var text = Lines("2");
 
-        ReadFaults(text + "\nb\nc").Should().ContainSingle().Which.Message.Should().EndWith("31 to 34 lines, and this text 35.");
         ReadFaults(Lines("3")[..^4]).Should().ContainSingle().Which.Message.Should().EndWith("31 to 34 lines, and this text 29.");
         ReadFaults(text.Replace("\n", "\r", StringComparison.Ordinal)).Should().ContainSingle().Which.Field.Should().Be(SwissQrBillField.Payload);
         ReadFaults("").Should().ContainSingle().Which.Field.Should().Be(SwissQrBillField.Payload);
@@ -623,7 +706,7 @@ public sealed class SwissQrBillTests
                 SwissQrBill bill => SwissQrBill.FromPayload(bill.Payload).Equals(bill)
                     && SwissQrBill.FromPayload(bill.Payload.Replace("\n", "\r\n", StringComparison.Ordinal)).Equals(bill),
                 SwissQrBillFaults faults => faults.Items is [{ Field: SwissQrBillField.Payload }],
-                null => false,
+                SwissQrBillWithFaults or null => false,
             }));
 
         static SwissQrBillBuilder Bill(SwissQrParty creditor, SwissQrParty? debtor, int cents, int kind, string? message, string? billing, string[] schemes)
@@ -666,6 +749,8 @@ public sealed class SwissQrBillTests
                 {
                     SwissQrBill bill => SwissQrBill.FromPayload(bill.Payload).Equals(bill),
                     SwissQrBillFaults faults => faults.Items.Count > 0,
+                    SwissQrBillWithFaults read => SwissQrBill.FromPayload(read.Bill.Payload).Equals(read.Bill)
+                        && read.Faults.Items is [_, ..] items && items.All(fault => fault.Field >= SwissQrBillField.Message),
                     null => false,
                 };
             }));
@@ -710,6 +795,6 @@ public sealed class SwissQrBillTests
     {
         SwissQrBill => [],
         SwissQrBillFaults faults => faults.Items,
-        null => throw new InvalidOperationException("A check gives a bill or its faults."),
+        SwissQrBillWithFaults or null => throw new InvalidOperationException("The check gives a bill or its faults."),
     };
 }

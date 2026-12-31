@@ -191,14 +191,27 @@ public sealed class SwissQrBillBuilder
     }
 
     /// <summary>Checks the bill as this builder holds it, without an exception.</summary>
-    /// <returns>The bill, which a later call on the builder does not change, or all its faults.</returns>
+    /// <returns>The bill, which a later call on the builder does not change, or all its faults; never a <see cref="SwissQrBillWithFaults"/>, for a bill that is built leaves nothing out.</returns>
     public SwissQrBillCheck Check()
     {
         var rules = new SwissQrBillRules();
 
         rules.CheckAmount(_amount, _message);
-        rules.CheckAdditionalInformation(_message, _billingInformation);
-        rules.CheckAlternativeSchemes(_alternativeSchemes);
+        rules.CheckMessage(_message);
+        rules.CheckBillingInformation(_billingInformation, _message);
+
+        if (_alternativeSchemes.Count > SwissQrGuidelines.MaximumAlternativeSchemes)
+        {
+            rules.Add(
+                SwissQrBillField.AlternativeSchemes,
+                "4.2.2",
+                FormattableString.Invariant($"A bill has two alternative schemes at most, and this one {_alternativeSchemes.Count}."));
+        }
+
+        foreach (var scheme in _alternativeSchemes)
+        {
+            rules.CheckAlternativeScheme(scheme);
+        }
 
         if (_debtor is { } debtor)
         {
@@ -216,8 +229,10 @@ public sealed class SwissQrBillBuilder
         rules.CheckCurrency(creditor.Account, _currency);
         rules.CheckReference(creditor.Account, _reference);
 
-        return rules.Conclude(() =>
-            new(creditor.Account, creditor.Party, _debtor, _amount, _currency, _reference, _message, _billingInformation, Array.AsReadOnly(_alternativeSchemes.ToArray())));
+        return rules.HasFaults
+            ? rules.Conclude()
+            : rules.Conclude(new SwissQrBill(
+                creditor.Account, creditor.Party, _debtor, _amount, _currency, _reference, _message, _billingInformation, Array.AsReadOnly(_alternativeSchemes.ToArray())));
 
         void Check(SwissQrBillField field, SwissQrParty party) =>
             rules.CheckParty(field, party.Name, party.Street, party.BuildingNumber, party.PostalCode, party.Town);

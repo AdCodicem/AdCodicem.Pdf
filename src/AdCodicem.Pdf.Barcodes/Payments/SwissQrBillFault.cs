@@ -1,6 +1,6 @@
 namespace AdCodicem.Pdf.Barcodes;
 
-/// <summary>One thing that keeps a <see cref="SwissQrBill"/> from being one.</summary>
+/// <summary>One thing that keeps a <see cref="SwissQrBill"/> from being one, or a line of a code from being in it.</summary>
 public sealed record SwissQrBillFault
 {
     internal SwissQrBillFault(SwissQrBillField field, string message, string section) => (Field, Message, Section) = (field, message, section);
