@@ -92,6 +92,7 @@ internal static class PdfOperationCodes
     internal const string ContentClosed = "stamp.content-closed";
     internal const string ContentUnverified = "stamp.content-unverified";
     internal const string MarkPlacedUnder = "stamp.placed-under";
+    internal const string MarkScaledDown = "stamp.scaled-down";
     internal const string ForeignMark = "stamp.foreign-mark";
     internal const string StampFieldEmpty = "stamp.field-empty";
     internal const string StampDrawingNotTagged = "stamp.drawing-not-tagged";

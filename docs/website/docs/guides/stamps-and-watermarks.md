@@ -61,7 +61,7 @@ stamper.Stamp(document, PdfStamp.CreateBuilder()
 Places are those of the page as its reader sees it: "top right" is at the top right of a page shown turned too, and the stamp
 reads upright there. Distances are in points on paper. `FromTrimBox()` and `FromMediaBox()` measure them from another of the page's boxes.
 
-`Turned(-8)` turns the stamp, counterclockwise where the angle is positive. A stamp larger than the room its place leaves it is scaled down to stay whole on the page.
+`Turned(-8)` turns the stamp, counterclockwise where the angle is positive. A stamp larger than the room its place leaves it is scaled down to stay whole on the page. Where it holds a drawing, the save's report [says so](#read-what-the-save-met).
 
 ## Frame it, rule it, draw in it
 
@@ -295,6 +295,8 @@ foreach (var entry in result.Report.Entries.Where(entry =>
     Console.WriteLine($"Look at page {entry.PageIndex}: {entry.Message}");
 }
 ```
+
+A drawing scaled down with its mark is reported once, however many pages are concerned, under `PdfOperationCode.MarkScaledDown`: look for it where you stamp a code.
 
 An entry whose `Part` is 1 is about a page or an image a stamp draws, and its index is in that document.
 [Page content and geometry report codes](../reference/stamp-report-codes.md) lists the others. A character none of the fonts has is drawn as a box, and said

@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// It stands and reads upright as the page's reader sees it, whatever the page's rotation, unit and origin; its sizes are in points
-/// on paper. A stamp larger, once turned, than the room its place leaves it in the area is scaled down to fit there. What it says the same on every
+/// on paper. A stamp larger, once turned, than the room its place leaves it in the area is scaled down to fit there, which the save reports where it holds a drawing (<see cref="PdfOperationCode.MarkScaledDown"/>). What it says the same on every
 /// page is written once in the document.
 /// </remarks>
 /// <example>

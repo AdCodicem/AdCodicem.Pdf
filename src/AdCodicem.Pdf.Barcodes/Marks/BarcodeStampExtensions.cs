@@ -18,7 +18,7 @@ namespace AdCodicem.Pdf.Barcodes;
 /// </para>
 /// <para>
 /// A mark larger than the room its place leaves is scaled down whole (<see cref="PdfStamp"/>), its code with it, whose modules may then be too small for a scanner: give a
-/// code a width its pages have room for.
+/// code a width its pages have room for. The save reports it (<see cref="PdfOperationCode.MarkScaledDown"/>).
 /// </para>
 /// </remarks>
 public static class BarcodeStampExtensions

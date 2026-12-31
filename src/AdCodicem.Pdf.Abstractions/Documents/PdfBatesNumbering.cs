@@ -8,7 +8,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// The number stands and reads upright as the page's reader sees it, whatever the page's rotation, unit and origin; its size is in points
-/// on paper. One larger than the room its place leaves it is scaled down to fit there.
+/// on paper. One larger than the room its place leaves it is scaled down to fit there, which the save reports where it has a drawing (<see cref="PdfOperationCode.MarkScaledDown"/>).
 /// </remarks>
 /// <example>
 /// <code>

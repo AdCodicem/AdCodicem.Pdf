@@ -49,6 +49,9 @@ internal sealed class StampLayout : IMarkLayout
 
     /// <summary>Whether something in it is drawn for each page, whatever its size.</summary>
     private readonly bool _isDrawnByPage;
+
+    /// <summary>Whether something in it is drawn by the caller, for each page or once.</summary>
+    private readonly bool _hasDrawing;
     private readonly PdfFormReference? _fixed;
 
     /// <summary>Lays <paramref name="stamp"/>, and writes what every page shows of it.</summary>
@@ -70,6 +73,7 @@ internal sealed class StampLayout : IMarkLayout
             hasFields |= row.IsFilled;
             _isFitted |= row.IsFitted;
             _isDrawnByPage |= row.IsDrawnByPage;
+            _hasDrawing |= row.IsDrawnByPage || stamp.Parts[i] is PdfStampDrawing;
             _reach = Math.Max(_reach, stamp.Parts[i] is PdfStampLine ? row.Height : 0);
         }
 
@@ -101,10 +105,11 @@ internal sealed class StampLayout : IMarkLayout
     }
 
     /// <inheritdoc/>
-    public void Draw(PdfPage page, MarkFields fields, ClaimJudge judge, PdfContentWriter content) => Draw(page, fields, PiecePlace.None, judge, content);
+    public double Draw(PdfPage page, MarkFields fields, ClaimJudge judge, PdfContentWriter content) => Draw(page, fields, PiecePlace.None, judge, content);
 
     /// <summary>Draws it on <paramref name="page"/>, whose place in a piece <paramref name="piece"/> is.</summary>
-    public void Draw(PdfPage page, MarkFields fields, PiecePlace piece, ClaimJudge judge, PdfContentWriter content)
+    /// <returns>As <see cref="IMarkLayout.Draw"/>.</returns>
+    public double Draw(PdfPage page, MarkFields fields, PiecePlace piece, ClaimJudge judge, PdfContentWriter content)
     {
         var laid = _isFitted ? _laid.FittedTo(page, _stamp.Angle) : _laid;
         var texts = new string?[laid.Rows.Length];
@@ -125,7 +130,8 @@ internal sealed class StampLayout : IMarkLayout
         var whole = isFaded && (_isSizedByPage || _isDrawnByPage) ? Write(laid, canvas => DrawOn(canvas.On, canvas.Drawn, laid, texts, drawings, inherits: true)) : null;
         _forms.Begin(content, _artifact, _stamp.Opacity);
 
-        MatrixOn(page, _stamp.Place, _stamp.Angle, laid.Width + (2 * _border), laid.Height + (2 * _border)).ApplyTo(content);
+        var (place, scale) = MatrixOn(page, _stamp.Place, _stamp.Angle, laid.Width + (2 * _border), laid.Height + (2 * _border));
+        place.ApplyTo(content);
 
         if (whole is not null)
         {
@@ -138,13 +144,14 @@ internal sealed class StampLayout : IMarkLayout
 
         _ = content.Restore().EndMarkedContent();
         _ = content.Finish();
+        return _hasDrawing ? scale : 1;
     }
 
     /// <summary>
     /// Gives what takes a mark, <paramref name="width"/> by <paramref name="height"/> around the origin, turned by <paramref name="angle"/>, to
-    /// its <paramref name="place"/> on <paramref name="page"/>.
+    /// its <paramref name="place"/> on <paramref name="page"/>, and what that scales it by, 1 at most, to fit there.
     /// </summary>
-    internal static PageMatrix MatrixOn(PdfPage page, PdfMarkPlace place, PdfMarkAngle angle, double width, double height)
+    internal static (PageMatrix Matrix, double Scale) MatrixOn(PdfPage page, PdfMarkPlace place, PdfMarkAngle angle, double width, double height)
     {
         var box = place.Area switch
         {
@@ -175,7 +182,7 @@ internal sealed class StampLayout : IMarkLayout
             _ => (area.Height / 2) + place.VerticalOffset,
         };
 
-        return new PageMatrix(scale * cosine, scale * sine, -scale * sine, scale * cosine, x, y).Then(PageMatrix.FromDisplay(box, page.Rotate, page.UserUnit));
+        return (new PageMatrix(scale * cosine, scale * sine, -scale * sine, scale * cosine, x, y).Then(PageMatrix.FromDisplay(box, page.Rotate, page.UserUnit)), scale);
     }
 
     /// <summary>Gives the size of the upright box that holds one of <paramref name="width"/> by <paramref name="height"/> turned by <paramref name="angle"/>.</summary>
