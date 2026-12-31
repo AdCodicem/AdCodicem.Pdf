@@ -20,6 +20,7 @@ public sealed class PdfHeaderFooterBuilderTests() : OptionsBuilderTests<PdfHeade
     new("Over", builder => builder.Over(), mark => mark with { Depth = PdfMarkDepth.Over }),
     new("Under", builder => builder.Under(), mark => mark with { Depth = PdfMarkDepth.Under }),
     new("InLayer", builder => builder.InLayer("Mentions"), mark => mark with { Layer = (PdfLayerName)"Mentions" }),
+    new("WithoutLayer", builder => builder.WithoutLayer(), mark => mark with { Layer = null }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), mark => mark with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), mark => mark with { Visibility = PdfVisibility.OnlyOnScreen }),
     new("EverywhereAlike", builder => builder.EverywhereAlike(), mark => mark with { Visibility = PdfVisibility.EverywhereAlike }),

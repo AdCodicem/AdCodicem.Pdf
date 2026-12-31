@@ -15,11 +15,15 @@ public abstract class ShapeBuilderTests<TShape, TBuilder>(params OptionsBuilderT
     private static Verb[] Common =>
     [
         Of("KnownAs", builder => builder.KnownAs("a"), shape => shape with { Name = PdfAnnotationName.Create("a") }),
+        Of("WithoutName", builder => builder.WithoutName(), shape => shape with { Name = null }),
         Of("Saying", builder => builder.Saying("To check"), shape => shape with { Contents = "To check" }),
+        Of("WithoutContents", builder => builder.WithoutContents(), shape => shape with { Contents = null }),
         Of("At", builder => builder.At(Noon), shape => shape with { Date = Noon }),
+        Of("WithoutDate", builder => builder.WithoutDate(), shape => shape with { Date = null }),
         Of("Unlocked", builder => builder.Unlocked(), shape => shape with { IsLocked = false }),
         Of("Locked", builder => builder.Locked(), shape => shape with { IsLocked = true }),
         Of("InLayer", builder => builder.InLayer("Review"), shape => shape with { Layer = (PdfLayerName)"Review" }),
+        Of("WithoutLayer", builder => builder.WithoutLayer(), shape => shape with { Layer = null }),
         Of("EverywhereAlike", builder => builder.EverywhereAlike(), shape => shape with { Visibility = PdfVisibility.EverywhereAlike }),
         Of("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), shape => shape with { Visibility = PdfVisibility.OnlyWhenPrinted }),
         Of("OnlyOnScreen", builder => builder.OnlyOnScreen(), shape => shape with { Visibility = PdfVisibility.OnlyOnScreen }),
@@ -27,7 +31,9 @@ public abstract class ShapeBuilderTests<TShape, TBuilder>(params OptionsBuilderT
         Of("Colored", builder => builder.Colored(new PdfRgbColor(0, 0, 1)), shape => shape with { Color = new PdfRgbColor(0, 0, 1) }),
         Of("Colored", builder => builder.Colored(new PdfCmykColor(1, 0, 0, 0)), shape => shape with { Color = new PdfCmykColor(1, 0, 0, 0) }),
         Of("By", builder => builder.By("Me Martin"), shape => shape with { Author = "Me Martin" }),
+        Of("WithoutAuthor", builder => builder.WithoutAuthor(), shape => shape with { Author = null }),
         Of("About", builder => builder.About("Clause 4"), shape => shape with { Subject = "Clause 4" }),
+        Of("WithoutSubject", builder => builder.WithoutSubject(), shape => shape with { Subject = null }),
         Of("Faded", builder => builder.Faded(0.5), shape => shape with { Opacity = PdfOpacity.Create(0.5) }),
         Of("Outlined", builder => builder.Outlined(2.5), shape => shape with { LineWidth = (PdfLength)2.5 }),
     ];

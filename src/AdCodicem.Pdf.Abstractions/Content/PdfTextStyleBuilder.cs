@@ -56,7 +56,7 @@ public sealed class PdfTextStyleBuilder
     /// <summary>Sets <see cref="PdfTextStyle.Size"/>.</summary>
     /// <param name="points">The size, in points.</param>
     /// <returns>This builder, to chain another call.</returns>
-    /// <exception cref="ValueObjectException"><paramref name="points"/> is not a length: not above 0, or past a billion.</exception>
+    /// <exception cref="ValueObjectException"><paramref name="points"/> is no <see cref="PdfLength"/>: not above 0 as it is written, or past a billion points.</exception>
     public PdfTextStyleBuilder OfSize(double points)
     {
         _options = _options with { Size = PdfLength.Create(points) };

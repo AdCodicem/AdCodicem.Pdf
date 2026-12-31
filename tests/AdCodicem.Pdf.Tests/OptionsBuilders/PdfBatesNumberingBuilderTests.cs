@@ -22,6 +22,7 @@ public sealed class PdfBatesNumberingBuilderTests() : OptionsBuilderTests<PdfBat
     new("Over", builder => builder.Over(), numbering => numbering with { Depth = PdfMarkDepth.Over }),
     new("Under", builder => builder.Under(), numbering => numbering with { Depth = PdfMarkDepth.Under }),
     new("InLayer", builder => builder.InLayer("Mentions"), numbering => numbering with { Layer = (PdfLayerName)"Mentions" }),
+    new("WithoutLayer", builder => builder.WithoutLayer(), numbering => numbering with { Layer = null }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), numbering => numbering with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), numbering => numbering with { Visibility = PdfVisibility.OnlyOnScreen }),
     new("EverywhereAlike", builder => builder.EverywhereAlike(), numbering => numbering with { Visibility = PdfVisibility.EverywhereAlike }),

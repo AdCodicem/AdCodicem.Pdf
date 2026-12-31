@@ -13,8 +13,9 @@ M11 opened; what this record adds to them is listed under *Added here*. To be im
 [ADR 74](0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md) (marks), to which it adds a layer and an audience.
 
 Amended the same day, by the maintainer, as the slices were written: points 12 to 15 of *Added here*, the names the first slices needed; then points 16 to 20,
-the names of what the next ones write, the color of a free text, the lines a file gives, the lengths and what a certified document keeps; then points 21 to 24,
-the names and the codes of removal, flattening and layers, what they do, the name of a layer and the size of a text as value objects, and the command line.
+the names of what the next ones write, the color of a free text, the lines a file gives, the lengths and what a certified document keeps; then points 21 to 25,
+the names and the codes of removal, flattening and layers, what they do, the name of a layer and the size of a text as value objects, the command line, and the
+verbs that take an option back.
 
 ## Context
 
@@ -146,7 +147,7 @@ tree: a file may write one that holds itself.
 | `PdfReviewState` | `Accepted`, `Rejected`, `Cancelled`, `Completed`, `None`, `Marked`, `Unmarked` |
 | `PdfLineEnding` | The ten of table 179 |
 
-`PdfPoint` and `PdfQuad` are structures. An author and a subject stay text: they have no rule. A layer's name has one, and is the eighth (point 23).
+`PdfPoint` and `PdfQuad` are structures. An author and a subject stay text: they have no rule. A layer's name has one (point 23).
 
 **The command line.**
 
@@ -241,6 +242,9 @@ reported.
     on the standard error. `flatten --layers` flattens the annotations and the layers; with it, as with `layers remove`, the exit code is 5 where a layer stays. In JSON:
     `flattened`, `removed` and `layers`, with its `before`, `after` and `annotationsRemoved`; in a plan of stamps, `layer` and `visibility`, one of
     `everywhereAlike`, `onlyWhenPrinted` and `onlyOnScreen`.
+25. **What may be left out has a verb that takes it back** (2026-12-31), as ADR 69 asks: `WithoutName`, `WithoutContents`, `WithoutDate` and `WithoutLayer` for every
+    annotation, `WithoutAuthor` and `WithoutSubject` for those a reader answers, `WithoutMeaning` for a stamp put as one, and `WithoutLayer` for every mark. An answer
+    has the same, but for the layer.
 
 ## Rejected
 

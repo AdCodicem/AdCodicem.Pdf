@@ -54,6 +54,10 @@ namespace AdCodicem.Pdf.Annotations
         public TBuilder OnlyWhenPrinted() { }
         public TBuilder Saying(string text) { }
         public TBuilder Unlocked() { }
+        public TBuilder WithoutContents() { }
+        public TBuilder WithoutDate() { }
+        public TBuilder WithoutLayer() { }
+        public TBuilder WithoutName() { }
     }
     public sealed record PdfAnnotationFilter : System.IEquatable<AdCodicem.Pdf.Annotations.PdfAnnotationFilter>
     {
@@ -748,6 +752,8 @@ namespace AdCodicem.Pdf.Annotations
         public TBuilder About(string subject) { }
         public TBuilder By(string author) { }
         public TBuilder Faded(double opacity) { }
+        public TBuilder WithoutAuthor() { }
+        public TBuilder WithoutSubject() { }
     }
     [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type?[]?[] {
             typeof(AdCodicem.Pdf.Annotations.PdfColoredAnnotationSpec?),
@@ -948,6 +954,11 @@ namespace AdCodicem.Pdf.Annotations
         public AdCodicem.Pdf.Annotations.PdfReplyBuilder By(string author) { }
         public AdCodicem.Pdf.Annotations.PdfReplyBuilder KnownAs(string name) { }
         public AdCodicem.Pdf.Annotations.PdfReplyBuilder Saying(string text) { }
+        public AdCodicem.Pdf.Annotations.PdfReplyBuilder WithoutAuthor() { }
+        public AdCodicem.Pdf.Annotations.PdfReplyBuilder WithoutContents() { }
+        public AdCodicem.Pdf.Annotations.PdfReplyBuilder WithoutDate() { }
+        public AdCodicem.Pdf.Annotations.PdfReplyBuilder WithoutName() { }
+        public AdCodicem.Pdf.Annotations.PdfReplyBuilder WithoutSubject() { }
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="What someone says of an annotation, such as Accepted.", ExplicitConversionFromValue=true, MaxLength=127)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Annotations.PdfReviewState.ValueTypeConverter))]
@@ -1100,6 +1111,12 @@ namespace AdCodicem.Pdf.Annotations
         public AdCodicem.Pdf.Annotations.PdfStampAnnotationOptionsBuilder Meaning(AdCodicem.Pdf.Annotations.PdfStampName name) { }
         public AdCodicem.Pdf.Annotations.PdfStampAnnotationOptionsBuilder Saying(string text) { }
         public AdCodicem.Pdf.Annotations.PdfStampAnnotationOptionsBuilder Unlocked() { }
+        public AdCodicem.Pdf.Annotations.PdfStampAnnotationOptionsBuilder WithoutAuthor() { }
+        public AdCodicem.Pdf.Annotations.PdfStampAnnotationOptionsBuilder WithoutContents() { }
+        public AdCodicem.Pdf.Annotations.PdfStampAnnotationOptionsBuilder WithoutDate() { }
+        public AdCodicem.Pdf.Annotations.PdfStampAnnotationOptionsBuilder WithoutMeaning() { }
+        public AdCodicem.Pdf.Annotations.PdfStampAnnotationOptionsBuilder WithoutName() { }
+        public AdCodicem.Pdf.Annotations.PdfStampAnnotationOptionsBuilder WithoutSubject() { }
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="What a stamp annotation says it is, such as Approved.", ExplicitConversionFromValue=true, MaxLength=127)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Annotations.PdfStampName.ValueTypeConverter))]
@@ -3628,6 +3645,7 @@ namespace AdCodicem.Pdf.Documents
         public TBuilder OnlyWhenPrinted() { }
         public TBuilder Over() { }
         public TBuilder Under() { }
+        public TBuilder WithoutLayer() { }
     }
     public enum PdfMarkDepth
     {

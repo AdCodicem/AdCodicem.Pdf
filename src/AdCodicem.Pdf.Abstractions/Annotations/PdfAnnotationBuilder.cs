@@ -31,6 +31,14 @@ public abstract class PdfAnnotationBuilder<TBuilder>
         return Self;
     }
 
+    /// <summary>Sets <see cref="PdfAnnotationSpec.Name"/> to null: the annotator derives one.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public TBuilder WithoutName()
+    {
+        Spec = Spec with { Name = null };
+        return Self;
+    }
+
     /// <summary>Sets <see cref="PdfAnnotationSpec.Contents"/>.</summary>
     /// <param name="text">What the annotation says.</param>
     /// <returns>This builder, to chain another call.</returns>
@@ -43,12 +51,28 @@ public abstract class PdfAnnotationBuilder<TBuilder>
         return Self;
     }
 
+    /// <summary>Sets <see cref="PdfAnnotationSpec.Contents"/> to null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public TBuilder WithoutContents()
+    {
+        Spec = Spec with { Contents = null };
+        return Self;
+    }
+
     /// <summary>Sets <see cref="PdfAnnotationSpec.Date"/>.</summary>
     /// <param name="date">When the annotation was made.</param>
     /// <returns>This builder, to chain another call.</returns>
     public TBuilder At(DateTimeOffset date)
     {
         Spec = Spec with { Date = date };
+        return Self;
+    }
+
+    /// <summary>Sets <see cref="PdfAnnotationSpec.Date"/> to null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public TBuilder WithoutDate()
+    {
+        Spec = Spec with { Date = null };
         return Self;
     }
 
@@ -77,6 +101,14 @@ public abstract class PdfAnnotationBuilder<TBuilder>
     {
         ArgumentNullException.ThrowIfNull(name);
         Spec = Spec with { Layer = PdfLayerName.Create(name) };
+        return Self;
+    }
+
+    /// <summary>Sets <see cref="PdfAnnotationSpec.Layer"/> to null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public TBuilder WithoutLayer()
+    {
+        Spec = Spec with { Layer = null };
         return Self;
     }
 

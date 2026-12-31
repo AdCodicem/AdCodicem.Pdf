@@ -80,6 +80,14 @@ public abstract class PdfMarkBuilder<TBuilder>
         return Self;
     }
 
+    /// <summary>Sets <see cref="PdfMark.Layer"/> to null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public TBuilder WithoutLayer()
+    {
+        Layer = null;
+        return Self;
+    }
+
     /// <summary>Sets <see cref="PdfMark.Visibility"/> to <see cref="PdfVisibility.EverywhereAlike"/>.</summary>
     /// <returns>This builder, to chain another call.</returns>
     public TBuilder EverywhereAlike()

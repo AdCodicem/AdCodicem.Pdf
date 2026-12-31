@@ -25,6 +25,14 @@ public sealed class PdfReplyBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfReply.Contents"/> to null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfReplyBuilder WithoutContents()
+    {
+        _reply = _reply with { Contents = null };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfReply.Author"/>.</summary>
     /// <param name="author">Who answers.</param>
     /// <returns>This builder, to chain another call.</returns>
@@ -34,6 +42,14 @@ public sealed class PdfReplyBuilder
     {
         ArgumentNullException.ThrowIfNull(author);
         _reply = _reply with { Author = author };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfReply.Author"/> to null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfReplyBuilder WithoutAuthor()
+    {
+        _reply = _reply with { Author = null };
         return this;
     }
 
@@ -49,12 +65,28 @@ public sealed class PdfReplyBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfReply.Subject"/> to null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfReplyBuilder WithoutSubject()
+    {
+        _reply = _reply with { Subject = null };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfReply.Date"/>.</summary>
     /// <param name="date">When the answer was made.</param>
     /// <returns>This builder, to chain another call.</returns>
     public PdfReplyBuilder At(DateTimeOffset date)
     {
         _reply = _reply with { Date = date };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfReply.Date"/> to null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfReplyBuilder WithoutDate()
+    {
+        _reply = _reply with { Date = null };
         return this;
     }
 
@@ -67,6 +99,14 @@ public sealed class PdfReplyBuilder
     {
         ArgumentNullException.ThrowIfNull(name);
         _reply = _reply with { Name = PdfAnnotationName.Create(name) };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfReply.Name"/> to null: the annotator derives one.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfReplyBuilder WithoutName()
+    {
+        _reply = _reply with { Name = null };
         return this;
     }
 
