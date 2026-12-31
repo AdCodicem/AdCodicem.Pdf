@@ -131,12 +131,12 @@ internal static class AnnotationReader
 
     private static double? Finite(double? value) => value is { } number && double.IsFinite(number) ? number : null;
 
-    private static PdfRectangle? AreaOf(PdfArray? corners) =>
-        PointsOf(corners) is { Count: 2 } points && corners!.Count == 4 ? new PdfRectangle(points[0].X, points[0].Y, points[1].X, points[1].Y) : null;
+    internal static PdfRectangle? AreaOf(PdfArray? corners) =>
+        corners is { Count: 4 } && PointsOf(corners) is { Count: 2 } points ? new PdfRectangle(points[0].X, points[0].Y, points[1].X, points[1].Y) : null;
 
     private static DateTimeOffset? DateOf(PdfDictionary source, PdfName key) => source.Get(key) is PdfString { Length: <= LongestDate } text ? PdfAttachmentCollection.DateOf(text.ToText()) : null;
 
-    private static PdfColor? ColorOf(PdfArray? components)
+    internal static PdfColor? ColorOf(PdfArray? components)
     {
         if (components is not { Count: 1 or 3 or 4 })
         {
@@ -190,7 +190,7 @@ internal static class AnnotationReader
         _ => false,
     };
 
-    private static double WidthOf(PdfDictionary source)
+    internal static double WidthOf(PdfDictionary source)
     {
         var width = source.GetDictionary(BS) is { } style ? style.GetNumber(W)
             : source.GetArray(Border) is { Count: >= 3 } border ? border[2].AsNumber()
@@ -198,13 +198,13 @@ internal static class AnnotationReader
         return Finite(width) is >= 0 and var given ? given : 1;
     }
 
-    private static PdfLineEnding EndingOf(PdfArray? endings, int at) => endings?.Count > at ? EndingOf(endings[at]) : PdfLineEnding.None;
+    internal static PdfLineEnding EndingOf(PdfArray? endings, int at) => endings?.Count > at ? EndingOf(endings[at]) : PdfLineEnding.None;
 
     private static PdfLineEnding EndingOf(PdfObject? ending) =>
         ending.AsName() is { } name && PdfLineEnding.TryCreate(name.Value, out var known) ? known : PdfLineEnding.None;
 
     /// <summary>Gives the points <paramref name="numbers"/> pairs; none where one is no number, a number left over ignored.</summary>
-    private static ValueList<PdfPoint> PointsOf(PdfArray? numbers)
+    internal static ValueList<PdfPoint> PointsOf(PdfArray? numbers)
     {
         var points = new PdfPoint[(numbers?.Count ?? 0) / 2];
 
@@ -221,7 +221,7 @@ internal static class AnnotationReader
         return new ValueList<PdfPoint>(points);
     }
 
-    private static ValueList<PdfPoint> PointsOf(PdfObject? numbers, AnnotationValues values) =>
+    internal static ValueList<PdfPoint> PointsOf(PdfObject? numbers, AnnotationValues values) =>
         values.Once(numbers, "points", static value => PointsOf(value.AsArray()))!;
 
     private static ValueList<PdfQuad> QuadsOf(PdfDictionary source, AnnotationValues values) => values.Once(source.GetRaw(QuadPoints), "quads", static value =>

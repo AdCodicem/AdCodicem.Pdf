@@ -19,6 +19,12 @@ internal sealed record PendingAppearance(AnnotationAppearance.Saved Appearance, 
     public PdfStream Draw(MarkFonts fonts, ClaimJudge judge)
     {
         var form = new PdfFormWriter(Appearance.Box) { Judge = judge };
+
+        if (Appearance.Opacity != PdfOpacity.Opaque)
+        {
+            _ = form.AsTransparencyGroup();
+        }
+
         MarkCanvas.Run(Appearance.Draw, fonts, form.Content, inherits: false, judge);
         return form.Finish();
     }

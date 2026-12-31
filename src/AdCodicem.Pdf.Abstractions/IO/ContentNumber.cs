@@ -1,4 +1,6 @@
 using System.Globalization;
+using AdCodicem.Pdf.Annotations;
+using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.IO;
 
@@ -47,6 +49,16 @@ internal static class ContentNumber
 
     /// <summary>Tells whether <paramref name="value"/>, which is not negative, is written <c>0</c>.</summary>
     public static bool IsWrittenZero(double value) => value * 10_000 < 0.5;
+
+    /// <summary>Gives <paramref name="value"/> as a reader has it, rounded to the four decimals it is written with.</summary>
+    public static double Written(double value) => Math.Round(value * 10_000, MidpointRounding.AwayFromZero) / 10_000;
+
+    /// <summary>Gives <paramref name="point"/> as a reader has it: two points a computation leaves a hair apart are one there.</summary>
+    public static PdfPoint Written(PdfPoint point) => new(Written(point.X), Written(point.Y));
+
+    /// <summary>Tells whether <paramref name="area"/> has no width or no height once written.</summary>
+    public static bool IsWrittenEmpty(PdfRectangle area) =>
+        new PdfRectangle(Written(area.Left), Written(area.Bottom), Written(area.Right), Written(area.Top)).IsEmpty;
 
     private static int Format(double value, long scale, Span<byte> destination)
     {
