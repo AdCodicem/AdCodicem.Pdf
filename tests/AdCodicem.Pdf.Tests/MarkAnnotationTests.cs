@@ -501,6 +501,386 @@ public sealed class MarkAnnotationTests
         saved.Annotations.Should().HaveCount(2);
     }
 
+    /// <summary>What tagged documents write of their structure, and what a page of theirs says of its order.</summary>
+    public static TheoryData<string, string, string> Structures
+    {
+        get
+        {
+            const string Element = "<< /Type /StructElem /S /P /P 50 0 R /K 0 /Pg 10 0 R >>";
+            var many = string.Concat(Enumerable.Range(0, 200).Select(static key => $"{key} 51 0 R "));
+            return new()
+            {
+                { "a kid alone", "<< /Type /StructTreeRoot /K 51 0 R /ParentTree 52 0 R /ParentTreeNextKey 1 >>|" + Element + "|<< /Nums [0 [51 0 R]] >>", "" },
+                { "no next key", "<< /Type /StructTreeRoot /K [51 0 R] /ParentTree 52 0 R >>|" + Element + "|<< /Nums [0 [51 0 R]] >>", "" },
+                { "a next key behind", "<< /Type /StructTreeRoot /K [51 0 R] /ParentTree << /Nums [7 [51 0 R]] >> /ParentTreeNextKey 1 >>|" + Element + "|null", "" },
+                { "a list that is an object", "<< /Type /StructTreeRoot /K 52 0 R /ParentTree << /Nums [0 [51 0 R]] >> >>|" + Element + "|[51 0 R]", "" },
+                { "a document", "<< /Type /StructTreeRoot /K 51 0 R /ParentTree << /Kids [52 0 R] >> >>|<< /Type /StructElem /S /Document /P 50 0 R >>|<< /Limits [0 0] /Nums [0 [51 0 R]] >>", "" },
+                { "a leaf that is full", "<< /Type /StructTreeRoot /K 51 0 R /ParentTree 52 0 R >>|" + Element + "|<< /Nums [" + many + "] >>", "" },
+                { "a full leaf below", "<< /Type /StructTreeRoot /K 51 0 R /ParentTree << /Kids [52 0 R] >> >>|" + Element + "|<< /Limits [0 199] /Nums [" + many + "] >>", "" },
+                { "nothing", "<< /Type /StructTreeRoot >>|null|null", "" },
+                { "an order", "<< /Type /StructTreeRoot >>|null|null", "/Tabs /R" },
+                { "annotations", "<< /Type /StructTreeRoot >>|null|null", "/Annots 53 0 R" },
+            };
+        }
+    }
+
+    /// <summary>A mark taken back before a save leaves nothing in the structure, however its file writes it, nor in the page, the report or the version.</summary>
+    [Theory]
+    [MemberData(nameof(Structures))]
+    public void Marks_of_a_tagged_document_taken_back_before_a_save_leave_nothing(string shape, string objects, string page)
+    {
+        _ = shape;
+        var parts = objects.Split('|');
+        var file = Tagged(parts, page);
+
+        foreach (var order in (string[][])[["a"], ["a", "b"], ["b", "a"]])
+        {
+            using var document = Open(file);
+
+            foreach (var id in order.Order(StringComparer.Ordinal))
+            {
+                Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").StyledAs(Embedded).KnownAs(id).OnlyWhenPrinted().Build());
+            }
+
+            document.Changes!.Recorded.Should().Contain(static change => change.Id.Number == 50 || change.Id.Number == 51, "the structure has them");
+            document.PendingReport.Entries.Should().NotBeEmpty();
+
+            foreach (var id in order)
+            {
+                Stamper.Remove(document, (PdfMarkId)id).Should().Be(2);
+            }
+
+            document.Changes!.Recorded.Should().BeEmpty();
+            document.Changes.IsEmpty.Should().BeTrue();
+            document.Changes.Required().Should().BeNull();
+            document.Changes.PageChanges.Should().Be(PageChanges.None);
+            document.PendingReport.Entries.Should().BeEmpty();
+        }
+    }
+
+    /// <summary>What another edit built on the place of a mark stays when the mark goes, in the structure and on the page.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_annotation_put_beside_a_mark_keeps_its_place_once_the_mark_is_taken_back(bool isLast)
+    {
+        using var document = Open(Tagged(["<< /Type /StructTreeRoot /K [51 0 R] /ParentTree 52 0 R /ParentTreeNextKey 1 >>", "<< /Type /StructElem /S /P /P 50 0 R /K 0 /Pg 10 0 R >>", "<< /Nums [0 [51 0 R]] >>"], ""));
+
+        if (!isLast)
+        {
+            Highlight();
+        }
+
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").StyledAs(Embedded).KnownAs("a").OnlyWhenPrinted().Build());
+
+        if (isLast)
+        {
+            Highlight();
+        }
+
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").StyledAs(Embedded).KnownAs("b").OnlyWhenPrinted().Build());
+        Stamper.Remove(document, (PdfMarkId)"b").Should().Be(2);
+        Stamper.Remove(document, (PdfMarkId)"a").Should().Be(2);
+
+        using var saved = Reopened(document, PdfSaveMode.Incremental);
+        ElementsOf(saved).Should().Equal("P", "Annot");
+        var annotation = saved.Annotations.Should().ContainSingle().Subject;
+        var key = ((PdfDictionary)saved.GetObject(annotation.Id!.Value)).GetInteger(PdfName.Get("StructParent"))!.Value;
+        var root = saved.Catalog.GetDictionary(PdfName.StructTreeRoot)!;
+        new ParentTree(saved, root.GetRaw(PdfName.Get("ParentTree"))).Find(key).AsDictionary().GetName(PdfName.Get("S"))!.Value.Should().Be("Annot");
+        root.GetInteger(PdfName.Get("ParentTreeNextKey")).Should().BeGreaterThan((int)key);
+        saved.Pages[default].Dictionary.GetName(PdfName.Get("Tabs"))!.Value.Should().Be("S");
+        saved.Pages[(PdfPageIndex)1].Dictionary.ContainsKey(PdfName.Get("Tabs")).Should().BeFalse("the page has no annotation left");
+        saved.Version!.Value.CompareTo(PdfVersion.Pdf14).Should().BePositive("an order of the annotations of a page is of PDF 1.5");
+        document.PendingReport.Entries.Should().ContainSingle(static entry => entry.Code == PdfOperationCode.AnnotateTagAppended);
+
+        void Highlight() => new PdfAnnotator().Add(document, default, PdfHighlight.Over(new PdfRectangle(1, 1, 5, 5)));
+    }
+
+    /// <summary>An order the caller gives a page, before a mark or after it, stays when the mark goes.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_order_given_by_the_caller_stays_once_the_mark_is_taken_back(bool isBefore)
+    {
+        using var document = Open(Tagged(["<< /Type /StructTreeRoot >>", "null", "null"], ""));
+
+        if (isBefore)
+        {
+            Order();
+        }
+
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").StyledAs(Embedded).KnownAs("a").OnlyWhenPrinted().Build());
+
+        if (!isBefore)
+        {
+            Order();
+        }
+
+        Stamper.Remove(document, (PdfMarkId)"a").Should().Be(2);
+
+        using var saved = Reopened(document, PdfSaveMode.Incremental);
+        saved.Pages[default].Dictionary.GetName(PdfName.Get("Tabs"))!.Value.Should().Be("W");
+        saved.Pages[(PdfPageIndex)1].Dictionary.ContainsKey(PdfName.Get("Tabs")).Should().BeFalse();
+
+        void Order()
+        {
+            var page = document.Pages[default];
+            var changed = page.Dictionary.Clone();
+            changed.Set(PdfName.Get("Tabs"), PdfName.Get("W"));
+            document.SetObject(page.Id!.Value, changed);
+        }
+    }
+
+    /// <summary>The order the page had comes back with the last mark, whatever became of its other annotations; one the caller replaced does not.</summary>
+    [Theory]
+    [InlineData(false, "W")]
+    [InlineData(true, "S")]
+    public void The_order_a_page_had_comes_back_though_its_annotations_changed(bool isReplaced, string expected)
+    {
+        using var document = Open(Tagged(["<< /Type /StructTreeRoot >>", "<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] >>", "null"], "/Annots [51 0 R] /Tabs /W"));
+        var tabs = PdfName.Get("Tabs");
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").StyledAs(Embedded).KnownAs("a").OnlyWhenPrinted().Build());
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").StyledAs(Embedded).KnownAs("b").OnlyWhenPrinted().Build());
+
+        if (isReplaced)
+        {
+            Change(page => page.Set(tabs, PdfName.Get("R")));
+            new PdfAnnotator().Add(document, default, PdfHighlight.Over(new PdfRectangle(1, 1, 5, 5)));
+        }
+        else
+        {
+            Change(page => page.Set(PdfName.Get("Annots"), new PdfArray(page.GetArray(PdfName.Get("Annots"))!.Skip(1))));
+        }
+
+        Stamper.Remove(document, (PdfMarkId)"a");
+        document.Pages[default].Dictionary.GetName(tabs)!.Value.Should().Be("S", "a mark is left");
+        Stamper.Remove(document, (PdfMarkId)"b");
+
+        document.Pages[default].Dictionary.GetName(tabs)!.Value.Should().Be(expected);
+
+        void Change(Action<PdfDictionary> change)
+        {
+            var page = document.Pages[default];
+            var changed = page.Dictionary.Clone();
+            change(changed);
+            document.SetObject(page.Id!.Value, changed);
+        }
+    }
+
+    /// <summary>Of several marks, the one removed leaves the structure, and those put before it, by the file or since, or after it, keep their places.</summary>
+    [Fact]
+    public void A_mark_taken_back_leaves_the_places_of_the_others()
+    {
+        using var first = Open(Tagged(["<< /Type /StructTreeRoot >>", "null", "null"], ""));
+        Put(first, "file");
+        using var document = Reopened(first, PdfSaveMode.FullRewrite);
+        var before = Places(document);
+        before.Should().HaveCount(2);
+
+        Put(document, "a");
+        Put(document, "b");
+        Stamper.Remove(document, (PdfMarkId)"b");
+        Places(document).Should().HaveCount(4, "two marks are left on each of the two pages");
+        Stamper.Remove(document, (PdfMarkId)"file");
+        Places(document).Should().HaveCount(2).And.NotIntersectWith(before);
+        Stamper.Remove(document, (PdfMarkId)"a");
+
+        Places(document).Should().BeEmpty();
+
+        static void Put(PdfDocument document, string id) =>
+            Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").StyledAs(Embedded).KnownAs(id).OnlyWhenPrinted().Build());
+
+        // The annotations the structure leads to that are still there.
+        static int[] Places(PdfDocument document) =>
+        [
+            .. document.Catalog.GetDictionary(PdfName.StructTreeRoot).GetArray(PdfName.Get("K"))!.Select(static kid => kid.AsDictionary().Get(PdfName.Get("K")))
+                .SelectMany(static held => held is PdfArray list ? [.. list] : new[] { held }).Select(static held => (held.AsDictionary().GetRaw(PdfName.Get("Obj")) as PdfReference)?.Id.Number)
+                .OfType<int>(),
+        ];
+    }
+
+    /// <summary>A mark put again once all were taken back leaves as little when it goes in its turn.</summary>
+    [Fact]
+    public void A_mark_put_again_and_taken_back_again_leaves_nothing()
+    {
+        using var document = Open(Tagged(["<< /Type /StructTreeRoot >>", "null", "null"], ""));
+
+        for (var times = 0; times < 2; times++)
+        {
+            Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").StyledAs(Embedded).KnownAs("a").OnlyWhenPrinted().Build());
+            Stamper.Remove(document, (PdfMarkId)"a");
+            document.Changes!.Recorded.Should().BeEmpty();
+        }
+    }
+
+    /// <summary>A page inserted while a mark is there has the structure written anew, its root with it: what the mark did is then taken out, not put back.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("/ParentTreeNextKey 1")]
+    public void A_mark_taken_back_after_a_page_came_leaves_no_place_in_the_structure(string next)
+    {
+        var parts = Apart(next);
+        using var document = Open(Tagged(parts, "/StructParents 0"));
+        using var other = Open(Tagged(parts, "/StructParents 0"));
+        Stamper.Stamp(document, Mark("a"));
+
+        document.Pages.Insert((PdfPageIndex)1, other);
+        Stamper.Remove(document, (PdfMarkId)"a");
+
+        using var saved = Reopened(document, PdfSaveMode.FullRewrite);
+        Places(saved).Should().NotBeEmpty().And.NotContain(static place => place is PdfNull);
+    }
+
+    /// <summary>The root of a structure is not written by a mark where it gives no next key and its tree is an object of its own: it stays as it was.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("/ParentTreeNextKey 1")]
+    public void A_mark_taken_back_leaves_the_root_of_the_structure_as_it_was(string next)
+    {
+        using var document = Open(Tagged(Apart(next), "/StructParents 0"));
+
+        for (var i = 0; i < 2; i++)
+        {
+            Stamper.Stamp(document, Mark("a"));
+            Stamper.Remove(document, (PdfMarkId)"a");
+
+            document.Changes!.Recorded.Should().BeEmpty();
+            document.Catalog.GetDictionary(PdfName.StructTreeRoot).GetRaw(PdfName.Get("K")).Should().BeOfType<PdfReference>();
+        }
+
+        foreach (var mode in (ReadOnlySpan<PdfSaveMode>)[PdfSaveMode.FullRewrite, PdfSaveMode.Incremental])
+        {
+            using var saved = Reopened(document, mode);
+            Places(saved).Should().ContainSingle().Which.Should().BeOfType<PdfArray>();
+        }
+    }
+
+    /// <summary>A caller who gives the document another root builds on what the marks made: those before it, and after it, are taken out of it, not put back.</summary>
+    [Theory]
+    [InlineData(new[] { "a" }, new string[0], new[] { "a" })]
+    [InlineData(new[] { "a" }, new[] { "b" }, new[] { "a", "b" })]
+    [InlineData(new[] { "a" }, new[] { "b" }, new[] { "b", "a" })]
+    [InlineData(new[] { "a", "b" }, new[] { "c" }, new[] { "c", "b", "a" })]
+    public void Marks_are_taken_out_of_the_root_a_caller_gave(string[] before, string[] after, string[] removed)
+    {
+        foreach (var next in (ReadOnlySpan<string>)["", "/ParentTreeNextKey 1"])
+        {
+            foreach (var tree in (ReadOnlySpan<string>)["52 0 R", "<< /Nums [0 [60 0 R]] >>"])
+            {
+                foreach (var isTakenFirst in (ReadOnlySpan<bool>)[false, true])
+                {
+                    var parts = Apart(next);
+                    parts[0] = parts[0].Replace("52 0 R", tree, StringComparison.Ordinal);
+                    using var document = Open(Tagged(parts, "/StructParents 0"));
+
+                    foreach (var mark in before)
+                    {
+                        Stamper.Stamp(document, Mark(mark));
+                    }
+
+                    var catalog = document.Catalog!.Clone();
+                    catalog.Set(PdfName.StructTreeRoot, document.AddObject(catalog.GetDictionary(PdfName.StructTreeRoot)!.Clone()));
+                    document.SetObject(new PdfObjectId(1), catalog);
+
+                    if (isTakenFirst)
+                    {
+                        Stamper.Remove(document, (PdfMarkId)before[0]);
+                    }
+
+                    foreach (var mark in after)
+                    {
+                        Stamper.Stamp(document, Mark(mark));
+                    }
+
+                    foreach (var mark in removed.Where(mark => !isTakenFirst || mark != before[0]))
+                    {
+                        Stamper.Remove(document, (PdfMarkId)mark);
+                    }
+
+                    using var saved = Reopened(document, PdfSaveMode.FullRewrite);
+                    Places(saved).Should().NotBeEmpty().And.NotContain(static place => place is PdfNull);
+                    saved.Catalog.GetDictionary(PdfName.StructTreeRoot).GetDictionary(PdfName.Get("K")).GetArray(PdfName.Get("K")).Should().ContainSingle().Which.Resolve().Should().BeOfType<PdfDictionary>();
+                }
+            }
+        }
+    }
+
+    /// <summary>A root an insertion made an object of, and that the document let go of, is not brought back by a mark taken out, though a caller names it again.</summary>
+    [Fact]
+    public void A_root_let_go_of_is_not_brought_back()
+    {
+        var file = Tagged(Apart(""), "/StructParents 0", Structured.Replace("50 0 R", "<< /Type /StructTreeRoot /K 51 0 R /ParentTree 52 0 R >>", StringComparison.Ordinal));
+        using var document = Open(file);
+        using var tagged = Open(file);
+        using var plain = Open(ImposedDocument.Of(1));
+        document.Pages.Insert((PdfPageIndex)1, tagged);
+        Stamper.Stamp(document, Mark("a"));
+        var root = document.Catalog!.GetRaw(PdfName.StructTreeRoot)!;
+        root.Should().BeOfType<PdfReference>();
+
+        Name(PdfNull.Instance);
+        document.Pages.Insert((PdfPageIndex)document.Pages.Count, plain);
+        Name(root);
+        document.Catalog.GetDictionary(PdfName.StructTreeRoot).Should().BeNull("nothing named it any longer");
+        Stamper.Remove(document, (PdfMarkId)"a");
+
+        document.Catalog.GetDictionary(PdfName.StructTreeRoot).Should().BeNull();
+
+        void Name(PdfObject named)
+        {
+            var catalog = document.Catalog!.Clone();
+            catalog.Set(PdfName.StructTreeRoot, named);
+            document.SetObject(new PdfObjectId(1), catalog);
+        }
+    }
+
+    private static PdfStamp Mark(string id) => PdfStamp.CreateBuilder().Line("COPY").StyledAs(Embedded).KnownAs(id).OnPages(0).OnlyWhenPrinted().Build();
+
+    /// <summary>A structure whose root, what it holds and its tree are objects apart: a mark changes those alone it has to.</summary>
+    private static string[] Apart(string next) =>
+    [
+        $"<< /Type /StructTreeRoot /K 51 0 R /ParentTree 52 0 R {next} >>", "<< /Type /StructElem /S /Document /P 50 0 R /K [60 0 R] >>", "<< /Nums [0 [60 0 R]] >>",
+        "<< /Type /StructElem /S /P /P 51 0 R /K 0 /Pg 10 0 R >>",
+    ];
+
+    /// <summary>What each place of the parent tree holds.</summary>
+    private static List<PdfObject> Places(PdfDocument document)
+    {
+        var pending = new Stack<PdfDictionary>([document.Catalog.GetDictionary(PdfName.StructTreeRoot).GetDictionary(PdfName.Get("ParentTree"))!]);
+        var places = new List<PdfObject>();
+
+        while (pending.TryPop(out var node))
+        {
+            places.AddRange((node.GetArray(PdfName.Get("Nums")) ?? []).Where(static (_, at) => at % 2 == 1).Select(static place => place.Resolve()));
+
+            foreach (var kid in node.GetArray(PdfName.Kids) ?? [])
+            {
+                pending.Push(kid.AsDictionary()!);
+            }
+        }
+
+        return places;
+    }
+
+    /// <summary>The order a mark gave its page is asked for by the annotation put beside it, whose own version it raises.</summary>
+    [Fact]
+    public void An_order_an_annotation_needs_is_of_its_version()
+    {
+        using var document = Open(Tagged(["<< /Type /StructTreeRoot >>", "null", "null"], ""));
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").StyledAs(Embedded).KnownAs("a").OnlyWhenPrinted().Build());
+        new PdfAnnotator().Add(document, default, PdfLink.In(new PdfRectangle(1, 1, 5, 5), PdfLinkTarget.ToUri("https://example.com/")));
+        Stamper.Remove(document, (PdfMarkId)"a");
+
+        document.Changes!.Required()!.Value.Version.Should().Be(15);
+    }
+
+    private static byte[] Tagged(string[] objects, string page, string structured = Structured) => ImposedDocument.Of(
+        [page, page],
+        structured + " /Metadata 4 0 R",
+        file => objects.Skip(3).Index().Aggregate(file, static (file, more) => file.WithObject(60 + more.Index, more.Item)).WithObject(50, objects[0]).WithObject(51, objects[1]).WithObject(52, objects[2]).WithObject(53, "[54 0 R]").WithObject(54, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] >>")
+            .Stream(4, "/Type /Metadata /Subtype /XML", """<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/" pdfuaid:part="1"/></rdf:RDF></x:xmpmeta>"""));
+
     /// <summary>A certified document that lets its reader annotate takes such a mark, and no other: what was signed stays as it is, the page's content included.</summary>
     [Theory]
     [InlineData(3, PdfVisibility.OnlyWhenPrinted, "", true)]

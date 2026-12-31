@@ -67,7 +67,12 @@ internal sealed class MarkAnnotations
             annotation.Set(AnnotationKeys.AP, AppearanceOf(appearance));
             var added = document.AddObject(annotation);
             _ = AnnotationWriter.List(document, id, added, tag);
-            tag?.Put(index, added, isLink: false);
+
+            if (tag is not null)
+            {
+                document.PutInStructure(added.Id, () => tag.Put(index, added, isLink: false));
+            }
+
             document.Annotations.Placed(before);
             put._byPage.Add(id.Number, new Pair(id, added.Id, appearance.Id));
         }
@@ -86,7 +91,7 @@ internal sealed class MarkAnnotations
         }
 
         HashSet<PdfObjectId> removed = [.. annotations.Select(static taken => taken.Annotation)];
-        TakeOutOfStructure(document, removed);
+        document.TakeOutOfStructure(removed, () => TakeOutOfStructure(document, removed));
         HashSet<PdfObjectId> pages = [.. annotations.Select(static taken => taken.Page)];
 
         foreach (var id in pages)
@@ -107,18 +112,30 @@ internal sealed class MarkAnnotations
             if (!kept.Any(static entry => entry.AsDictionary() is { } left && PageMarks.IsAnnotation(left)))
             {
                 _ = page.Remove(PageMarks.Key);
+
+                // One put since the document was opened says so once it is saved; those removed are not of these any more.
+                var isMarked = document.Changes?.PageEdits.GetValueOrDefault(id.Number)?.InOrder().OfType<PageEdit.PlacedMark>()
+                    .Any(placed => placed.Annotations.TryGet(id.Number, out _)) == true;
+
+                if (!isMarked && document.Changes!.TakeOrderByMark(id.Number, out var order))
+                {
+                    AnnotationTag.GiveBackOrder(page, order);
+                }
             }
 
-            if (document.Reader.GetObject(id) is PdfDictionary file && file.GetRaw(AnnotationKeys.Annots) is PdfReference list && list.Resolve() is PdfArray had
+            if (document.Reader.GetObject(id) is PdfDictionary file && (file.GetArray(AnnotationKeys.Annots) ?? []) is var had
                 && PdfObjectComparer.Compare(had, kept) == PdfObjectComparison.Identical)
             {
-                // The list other pages may share, which adding to it had written in the page.
-                if (!isListed)
+                if (file.GetRaw(AnnotationKeys.Annots) is PdfReference list)
                 {
-                    document.Changes!.GiveBackList(had);
-                }
+                    // The list other pages may share, which adding to it had written in the page.
+                    if (!isListed)
+                    {
+                        document.Changes!.GiveBackList(had);
+                    }
 
-                page.Set(AnnotationKeys.Annots, list);
+                    page.Set(AnnotationKeys.Annots, list);
+                }
             }
 
             document.SetObject(id, page);

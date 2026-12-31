@@ -154,10 +154,44 @@ internal sealed class AnnotationTag
     /// <summary>Has <paramref name="page"/>, being changed, give its annotations in the order of the structure.</summary>
     public void Order(PdfDictionary page)
     {
-        if (!_isHeld && page.GetName(Tabs) != S)
+        if (_isHeld)
+        {
+            return;
+        }
+
+        // One a mark gave it goes with the mark, and what the mark needs does.
+        if (_document.Changes?.TakeOrderByMark(_page.Number, out _) == true || page.GetName(Tabs) != S)
         {
             page.Set(Tabs, S);
             _document.Require(15, "the tab order of a tagged page");
+        }
+    }
+
+    /// <summary>Has <paramref name="page"/>, being given a mark, give its annotations in the order of the structure, until the mark is taken back: the version a mark needs has it.</summary>
+    public void OrderForMark(PdfDictionary page)
+    {
+        if (!_isHeld && page.GetName(Tabs) != S)
+        {
+            _document.Changes!.OrderByMark(_page.Number, page.GetRaw(Tabs));
+            page.Set(Tabs, S);
+        }
+    }
+
+    /// <summary>Has <paramref name="page"/>, whose order a mark gave it, give its annotations in <paramref name="order"/>, null for none, unless it was given another since.</summary>
+    public static void GiveBackOrder(PdfDictionary page, PdfObject? order)
+    {
+        if (page.GetName(Tabs) != S)
+        {
+            return;
+        }
+
+        if (order is not null)
+        {
+            page.Set(Tabs, order);
+        }
+        else
+        {
+            _ = page.Remove(Tabs);
         }
     }
 
