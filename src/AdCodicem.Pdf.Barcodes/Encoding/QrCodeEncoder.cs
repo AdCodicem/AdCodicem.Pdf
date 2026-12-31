@@ -72,7 +72,7 @@ internal static class QrCodeEncoder
     public static QrCodeSymbol Encode(string text, QrCodeOptions options)
     {
         // Before a buffer is sized by it. No character of a text is less than a byte.
-        CheckLength(text.Length, options.Correction, nameof(text));
+        CheckLength(text.Length, "characters", options.Correction, nameof(text));
         var buffer = ArrayPool<byte>.Shared.Rent(3 * text.Length);
 
         try
@@ -83,7 +83,7 @@ internal static class QrCodeEncoder
                     FormattableString.Invariant($"A QR Code holds a text in UTF-8, which has no lone surrogate, and the text has U+{(int)text[read]:X4} at {read}."), nameof(text));
             }
 
-            CheckLength(written, options.Correction, nameof(text));
+            CheckLength(written, "bytes", options.Correction, nameof(text));
 
             // A text in ASCII has the same bytes in every encoding a reader may guess.
             var (designator, bits) = options.DeclareEncoding && written > text.Length ? (Utf8Designator, Utf8DesignatorBits) : (0, 0);
@@ -99,7 +99,7 @@ internal static class QrCodeEncoder
     /// <exception cref="ArgumentException">There are none, or too many.</exception>
     public static QrCodeSymbol Encode(ReadOnlySpan<byte> content, QrCodeOptions options)
     {
-        CheckLength(content.Length, options.Correction, nameof(content));
+        CheckLength(content.Length, "bytes", options.Correction, nameof(content));
         return Encode(content, 0, 0, options, nameof(content));
     }
 
@@ -109,7 +109,7 @@ internal static class QrCodeEncoder
     /// <exception cref="ArgumentException">It is too long.</exception>
     public static QrCodeSymbol EncodeGs1(string data, QrCodeOptions options)
     {
-        CheckLength(data.Length, options.Correction, nameof(data));
+        CheckLength(data.Length, "characters", options.Correction, nameof(data));
         return Encode(Encoding.ASCII.GetBytes(data), Gs1Designator, Gs1DesignatorBits, options, nameof(data));
     }
 
@@ -229,7 +229,7 @@ internal static class QrCodeEncoder
     }
 
     /// <summary>Refuses a content none of the codes of a level holds whatever it is made of, for its length alone.</summary>
-    private static void CheckLength(int length, QrCodeCorrection level, string name)
+    private static void CheckLength(int length, string unit, QrCodeCorrection level, string name)
     {
         if (length == 0)
         {
@@ -238,7 +238,7 @@ internal static class QrCodeEncoder
 
         if (length > DigitCapacity(QrCodeVersion.Maximum, level))
         {
-            throw new ArgumentException(FormattableString.Invariant($"{Capacity(level)}, and this content has {length} characters or bytes."), name);
+            throw new ArgumentException(FormattableString.Invariant($"{Capacity(level)}, and this content has {length} {unit}."), name);
         }
     }
 

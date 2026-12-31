@@ -58,7 +58,7 @@ smaller to fit the page, and one wider than it is cut at its edge, which no scan
 
 A text that names no code is refused with what is wrong and its place in the text, counted from 0: a symbology or an option there is not, an option given twice or that does
 not go with the symbology, an escape that gives no character, and a content or a size the code does not take. An EAN or a UPC without its check digit is
-refused too, and the message gives the digit.
+refused too, and the message gives the digit; it also says where twelve digits given as an EAN-13 can be a whole UPC-A.
 
 `BarcodeSpecification.Parse` throws a [`BarcodeSpecificationException`](api/AdCodicem.Pdf.Barcodes.BarcodeSpecificationException.md); `Check` gives the specification or the
 [`BarcodeSpecificationFault`](api/AdCodicem.Pdf.Barcodes.BarcodeSpecificationFault.md), whatever the text.

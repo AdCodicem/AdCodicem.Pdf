@@ -38,7 +38,7 @@ internal static class Pdf417Encoder
 
         if (content.Length > Pdf417Compaction.MaximumLength)
         {
-            throw TooLong(content.Length, name);
+            throw TooLong(content.Length, "bytes", name);
         }
 
         Span<ushort> codewords = stackalloc ushort[MaximumCodewords];
@@ -79,8 +79,8 @@ internal static class Pdf417Encoder
     }
 
     /// <summary>Refuses a content longer than any symbol holds.</summary>
-    public static ArgumentException TooLong(int length, string name) =>
-        new(FormattableString.Invariant($"A PDF417 holds {Pdf417Compaction.MaximumLength} digits at most, fewer of anything else, and the content is {length} long."), name);
+    public static ArgumentException TooLong(int length, string unit, string name) =>
+        new(FormattableString.Invariant($"A PDF417 holds {Pdf417Compaction.MaximumLength} digits at most, fewer of anything else, and this content has {length} {unit}."), name);
 
     /// <summary>Gives how many codewords a symbol has at most, in so many columns.</summary>
     private static int Room(int columns) => int.Min(MaximumRows, MaximumCodewords / columns) * columns;

@@ -61,7 +61,7 @@ public sealed record Pdf417 : MatrixBarcode
         // Before the text is encoded, whose bytes are as many or more.
         if (text.Length > Pdf417Compaction.MaximumLength)
         {
-            throw Pdf417Encoder.TooLong(text.Length, nameof(text));
+            throw Pdf417Encoder.TooLong(text.Length, "characters", nameof(text));
         }
 
         var rented = ArrayPool<byte>.Shared.Rent(text.Length * 3);

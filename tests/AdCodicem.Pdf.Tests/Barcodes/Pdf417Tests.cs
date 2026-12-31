@@ -306,13 +306,13 @@ public class Pdf417Tests
         FluentActions.Invoking(() => Pdf417.Create(string.Empty)).Should().Throw<ArgumentException>().WithParameterName("text").WithMessage("*none was given*");
         FluentActions.Invoking(() => Pdf417.Create([])).Should().Throw<ArgumentException>().WithParameterName("content").WithMessage("*none was given*");
         FluentActions.Invoking(() => Pdf417.Create("ab\uD800c")).Should().Throw<ArgumentException>().WithParameterName("text").WithMessage("*U+D800 at 2*");
-        FluentActions.Invoking(() => Pdf417.Create(new string('é', 1400))).Should().Throw<ArgumentException>().WithParameterName("text").WithMessage("*2710 digits at most*2800 long*");
+        FluentActions.Invoking(() => Pdf417.Create(new string('é', 1400))).Should().Throw<ArgumentException>().WithParameterName("text").WithMessage("*2710 digits at most*2800 bytes.*");
 
         Pdf417.Create(new string('1', 2710)).CorrectionLevel.Value.Should().Be(0);
-        FluentActions.Invoking(() => Pdf417.Create(Encoding.ASCII.GetBytes(new string('1', 2711)))).Should().Throw<ArgumentException>().WithMessage("*2710 digits at most*2711 long*");
+        FluentActions.Invoking(() => Pdf417.Create(Encoding.ASCII.GetBytes(new string('1', 2711)))).Should().Throw<ArgumentException>().WithMessage("*2710 digits at most*2711 bytes.*");
 
         // Told by its own length, before its bytes are written: twice as many.
-        FluentActions.Invoking(() => Pdf417.Create(new string('é', 2711))).Should().Throw<ArgumentException>().WithMessage("*2711 long*");
+        FluentActions.Invoking(() => Pdf417.Create(new string('é', 2711))).Should().Throw<ArgumentException>().WithMessage("*2711 characters.*");
 
         var text = new string('1', 1_000_000);
         var bytes = Encoding.ASCII.GetBytes(text);

@@ -24,7 +24,7 @@ internal static class DataMatrixEncoder
     public static ModuleMatrix Encode(string text, DataMatrixOptions options)
     {
         // Before a buffer is sized by it. No character of a text is less than a byte.
-        CheckLength(text.Length, options.Shape, nameof(text));
+        CheckLength(text.Length, "characters", options.Shape, nameof(text));
         var buffer = ArrayPool<byte>.Shared.Rent(3 * text.Length);
 
         try
@@ -35,7 +35,7 @@ internal static class DataMatrixEncoder
                     FormattableString.Invariant($"A Data Matrix holds a text in UTF-8, which has no lone surrogate, and the text has U+{(int)text[read]:X4} at {read}."), nameof(text));
             }
 
-            CheckLength(written, options.Shape, nameof(text));
+            CheckLength(written, "bytes", options.Shape, nameof(text));
             return Encode(buffer.AsSpan(0, written), options.DeclareEncoding && written > text.Length ? Utf8Designator : [], false, options.Shape, nameof(text));
         }
         finally
@@ -48,7 +48,7 @@ internal static class DataMatrixEncoder
     /// <exception cref="ArgumentException">There are none, or too many.</exception>
     public static ModuleMatrix Encode(ReadOnlySpan<byte> content, DataMatrixOptions options)
     {
-        CheckLength(content.Length, options.Shape, nameof(content));
+        CheckLength(content.Length, "bytes", options.Shape, nameof(content));
         return Encode(content, [], false, options.Shape, nameof(content));
     }
 
@@ -58,7 +58,7 @@ internal static class DataMatrixEncoder
     /// <exception cref="ArgumentException">It is too long.</exception>
     public static ModuleMatrix EncodeGs1(string data, DataMatrixOptions options)
     {
-        CheckLength(data.Length, options.Shape, nameof(data));
+        CheckLength(data.Length, "characters", options.Shape, nameof(data));
         return Encode(Encoding.ASCII.GetBytes(data), Gs1Designator, true, options.Shape, nameof(data));
     }
 
@@ -163,7 +163,7 @@ internal static class DataMatrixEncoder
     }
 
     /// <summary>Refuses a content no code of a shape holds whatever it is made of, for its length alone: two digits a codeword.</summary>
-    private static void CheckLength(int length, DataMatrixShape shape, string name)
+    private static void CheckLength(int length, string unit, DataMatrixShape shape, string name)
     {
         if (length == 0)
         {
@@ -172,7 +172,7 @@ internal static class DataMatrixEncoder
 
         if (length > 2 * DataMatrixSize.Largest(shape).Data)
         {
-            throw new ArgumentException(FormattableString.Invariant($"{Capacity(shape)}, and this content has {length} characters or bytes."), name);
+            throw new ArgumentException(FormattableString.Invariant($"{Capacity(shape)}, and this content has {length} {unit}."), name);
         }
     }
 

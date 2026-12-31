@@ -284,12 +284,12 @@ public class QrCodeTests
         FluentActions.Invoking(() => QrCode.Create("\uDC00é")).Should().Throw<ArgumentException>().WithMessage("*U+DC00 at 0*");
 
         // Few enough characters, too many bytes; bytes past the capacity, then past any.
-        FluentActions.Invoking(() => QrCode.Create(new string('€', 2000))).Should().Throw<ArgumentException>().WithParameterName("text").WithMessage("*has 6000 characters or bytes*");
+        FluentActions.Invoking(() => QrCode.Create(new string('€', 2000))).Should().Throw<ArgumentException>().WithParameterName("text").WithMessage("*has 6000 bytes.*");
         FluentActions.Invoking(() => QrCode.Create(new byte[2332])).Should().Throw<ArgumentException>().WithParameterName("content").WithMessage("*takes 18676 bits of its 18672*");
-        FluentActions.Invoking(() => QrCode.Create(new byte[5597])).Should().Throw<ArgumentException>().WithParameterName("content").WithMessage("*has 5597 characters or bytes*");
+        FluentActions.Invoking(() => QrCode.Create(new byte[5597])).Should().Throw<ArgumentException>().WithParameterName("content").WithMessage("*has 5597 bytes.*");
 
         // The length is refused before the text is read into a buffer, which would find the surrogate.
-        FluentActions.Invoking(() => QrCode.Create(new string('1', 10_000) + "\uD800")).Should().Throw<ArgumentException>().WithMessage("*has 10001 characters or bytes*");
+        FluentActions.Invoking(() => QrCode.Create(new string('1', 10_000) + "\uD800")).Should().Throw<ArgumentException>().WithMessage("*has 10001 characters.*");
 
         var huge = new string('1', 1_000_000);
         var refuse = () =>
