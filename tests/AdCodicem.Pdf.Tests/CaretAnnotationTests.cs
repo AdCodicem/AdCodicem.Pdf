@@ -3,6 +3,7 @@ using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
+using AdCodicem.ValueObjects;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -55,7 +56,7 @@ public sealed class CaretAnnotationTests
     [InlineData(1e10)]
     [InlineData(0.00001)]
     public void A_caret_has_a_height(double height) =>
-        FluentActions.Invoking(() => PdfCaret.At(0, 0, caret => caret.OfHeight(height))).Should().Throw<ArgumentOutOfRangeException>().WithParameterName(nameof(PdfCaret.Height));
+        FluentActions.Invoking(() => PdfCaret.At(0, 0, caret => caret.OfHeight(height))).Should().Throw<ValueObjectException>();
 
     [Fact]
     public void A_caret_is_told_of_by_a_callback_that_is_there() =>

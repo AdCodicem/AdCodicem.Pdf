@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.ValueObjects;
 
 namespace AdCodicem.Pdf.Annotations;
 
@@ -23,11 +24,11 @@ public sealed class PdfLinkBuilder : PdfAnnotationBuilder<PdfLinkBuilder>
     /// <param name="width">How wide its line is, in default user space units.</param>
     /// <param name="color">Its color.</param>
     /// <returns>This builder, to chain another call.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is no positive number.</exception>
+    /// <exception cref="ValueObjectException"><paramref name="width"/> is no length (<see cref="PdfLength"/>).</exception>
     /// <exception cref="ArgumentNullException"><paramref name="color"/> is null.</exception>
     public PdfLinkBuilder Framed(double width, PdfColor color)
     {
-        Spec = (PdfLink)Spec with { Frame = new PdfLinkFrame(width, color) };
+        Spec = (PdfLink)Spec with { Frame = new PdfLinkFrame((PdfLength)width, color) };
         return this;
     }
 

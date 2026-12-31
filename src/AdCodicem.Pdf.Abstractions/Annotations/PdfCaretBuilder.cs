@@ -1,3 +1,6 @@
+using AdCodicem.Pdf.Documents;
+using AdCodicem.ValueObjects;
+
 namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>Builds a <see cref="PdfCaret"/> a call at a time (<see cref="PdfCaret.CreateBuilder"/>), or from an instance (<see cref="PdfCaret.ToBuilder"/>).</summary>
@@ -14,10 +17,10 @@ public sealed class PdfCaretBuilder : PdfColoredAnnotationBuilder<PdfCaretBuilde
     /// <summary>Sets <see cref="PdfCaret.Height"/>.</summary>
     /// <param name="points">How high the caret is, in default user space units.</param>
     /// <returns>This builder, to chain another call.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="points"/> is not above 0, or is over a billion.</exception>
+    /// <exception cref="ValueObjectException"><paramref name="points"/> is no length (<see cref="PdfLength"/>).</exception>
     public PdfCaretBuilder OfHeight(double points)
     {
-        Spec = Caret with { Height = points };
+        Spec = Caret with { Height = (PdfLength)points };
         return this;
     }
 

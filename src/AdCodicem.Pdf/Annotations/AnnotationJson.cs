@@ -293,7 +293,7 @@ internal static class AnnotationJson
 
     private static void Shape(PdfShapeAnnotation shape, Utf8JsonWriter writer)
     {
-        writer.WriteNumber("lineWidth", shape.LineWidth);
+        writer.WriteNumber("lineWidth", shape.LineWidth?.Value ?? 0);
 
         switch (shape)
         {

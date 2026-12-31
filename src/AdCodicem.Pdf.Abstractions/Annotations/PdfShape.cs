@@ -13,15 +13,13 @@ public closed record PdfShape : PdfColoredAnnotationSpec
     {
     }
 
-    /// <summary>Gets how thick the line is, in points; 1 by default.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not above 0, once written with four decimals, or is no finite number a reader holds.</exception>
-    public double LineWidth
+    /// <summary>Gets how thick the line is; 1 by default.</summary>
+    /// <exception cref="ArgumentException">The value is the default one, which is no length.</exception>
+    public PdfLength LineWidth
     {
         get;
-        init => field = ContentNumber.IsWritable(value) && !ContentNumber.IsWrittenZero(value)
-            ? value
-            : throw new ArgumentOutOfRangeException(nameof(LineWidth), value, "A line's width is above 0.");
-    } = 1;
+        init => field = value.Made(nameof(LineWidth));
+    } = (PdfLength)1;
 
     /// <summary>Gives back an ending the standard lists.</summary>
     private protected static PdfLineEnding Checked(PdfLineEnding ending, string name) => PdfLineEnding.KnownValues.Contains(ending)

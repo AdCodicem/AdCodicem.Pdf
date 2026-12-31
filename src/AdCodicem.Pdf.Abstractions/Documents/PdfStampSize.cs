@@ -1,3 +1,5 @@
+using AdCodicem.ValueObjects;
+
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
@@ -29,16 +31,12 @@ public closed record PdfStampSize
     /// <summary>Gives a size by its width.</summary>
     /// <param name="points">The width, in points of 1/72 inch on paper.</param>
     /// <returns>The size.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="points"/> is not above 0, or is past 1,000,000,000,000.</exception>
-    public static PdfStampSize Wide(double points) => new PdfWideStampSize(Checked(points));
+    /// <exception cref="ValueObjectException"><paramref name="points"/> is no length (<see cref="PdfLength"/>).</exception>
+    public static PdfStampSize Wide(double points) => new PdfWideStampSize((PdfLength)points);
 
     /// <summary>Gives a size by its height.</summary>
     /// <param name="points">The height, in points of 1/72 inch on paper.</param>
     /// <returns>The size.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="points"/> is not above 0, or is past 1,000,000,000,000.</exception>
-    public static PdfStampSize High(double points) => new PdfHighStampSize(Checked(points));
-
-    private static double Checked(double points) => points is > 0 and <= 1e12
-        ? points
-        : throw new ArgumentOutOfRangeException(nameof(points), points, "A size is a number of points above 0, and no more than 1,000,000,000,000.");
+    /// <exception cref="ValueObjectException"><paramref name="points"/> is no length (<see cref="PdfLength"/>).</exception>
+    public static PdfStampSize High(double points) => new PdfHighStampSize((PdfLength)points);
 }

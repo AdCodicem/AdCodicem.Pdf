@@ -1,5 +1,6 @@
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Annotations;
@@ -75,11 +76,11 @@ internal static class AnnotationReader
             IsTypewritten = string.Equals(source.GetName(IT)?.Value, "FreeTextTypeWriter", StringComparison.OrdinalIgnoreCase),
             Callout = PointsOf(source.GetRaw(CL), values) is { Count: 2 or 3 } line ? new PdfCallout(line, EndingOf(source.Get(LE))) : null,
         },
-        "Square" => new PdfSquareAnnotation { LineWidth = WidthOf(source), Fill = ColorOf(source.GetArray(IC)) },
-        "Circle" => new PdfCircleAnnotation { LineWidth = WidthOf(source), Fill = ColorOf(source.GetArray(IC)) },
+        "Square" => new PdfSquareAnnotation { LineWidth = LineOf(source), Fill = ColorOf(source.GetArray(IC)) },
+        "Circle" => new PdfCircleAnnotation { LineWidth = LineOf(source), Fill = ColorOf(source.GetArray(IC)) },
         "Line" => new PdfLineAnnotation
         {
-            LineWidth = WidthOf(source),
+            LineWidth = LineOf(source),
             Fill = ColorOf(source.GetArray(IC)),
             Ends = PointsOf(source.GetRaw(L), values) is { Count: 2 } ends
                 ? new PdfLineEnds(ends[0], EndingOf(source.GetArray(LE), 0), ends[1], EndingOf(source.GetArray(LE), 1))
@@ -87,16 +88,16 @@ internal static class AnnotationReader
             IsCaptioned = source.GetBoolean(Cap, false),
             LeaderLength = Finite(source.GetNumber(LL)) ?? 0,
         },
-        "Polygon" => new PdfPolygonAnnotation { LineWidth = WidthOf(source), Fill = ColorOf(source.GetArray(IC)), Points = PointsOf(source.GetRaw(Vertices), values) },
+        "Polygon" => new PdfPolygonAnnotation { LineWidth = LineOf(source), Fill = ColorOf(source.GetArray(IC)), Points = PointsOf(source.GetRaw(Vertices), values) },
         "PolyLine" => new PdfPolylineAnnotation
         {
-            LineWidth = WidthOf(source),
+            LineWidth = LineOf(source),
             Fill = ColorOf(source.GetArray(IC)),
             Points = PointsOf(source.GetRaw(Vertices), values),
             StartEnding = EndingOf(source.GetArray(LE), 0),
             EndEnding = EndingOf(source.GetArray(LE), 1),
         },
-        "Ink" => new PdfInkAnnotation { LineWidth = WidthOf(source), Strokes = StrokesOf(source.GetRaw(InkList), values) },
+        "Ink" => new PdfInkAnnotation { LineWidth = LineOf(source), Strokes = StrokesOf(source.GetRaw(InkList), values) },
         "Stamp" => new PdfStampAnnotation
         {
             StampName = source.GetName(AnnotationKeys.Name) is { } stamp && PdfStampName.TryCreate(stamp.Value, out var known) ? known : PdfStampName.Draft,
@@ -191,6 +192,12 @@ internal static class AnnotationReader
         PdfDictionary states => source.GetName(AnnotationKeys.AS) is { } state && states.GetStream(state) is not null,
         _ => false,
     };
+
+    private static PdfLength? LineOf(PdfDictionary source)
+    {
+        var width = WidthOf(source);
+        return ContentNumber.IsWrittenZero(width) ? null : PdfLength.TryCreate(width, out var given) ? given : (PdfLength)1;
+    }
 
     internal static double WidthOf(PdfDictionary source)
     {

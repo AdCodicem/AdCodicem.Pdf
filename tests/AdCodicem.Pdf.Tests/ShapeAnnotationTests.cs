@@ -5,6 +5,7 @@ using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
+using AdCodicem.ValueObjects;
 using FsCheck;
 using FsCheck.Fluent;
 
@@ -248,7 +249,7 @@ public sealed class ShapeAnnotationTests
     public void A_captioned_line_no_reader_holds_is_refused_when_added()
     {
         using var document = Open();
-        var line = PdfLine.Between(new(0, 0), new(9, 0), line => line.Outlined(1e38).EndingIn(PdfLineEnding.ClosedArrow).Captioned("Width"));
+        var line = PdfLine.Between(new(0, 3e38), new(9, 3e38), line => line.WithLeaders(3e38).EndingIn(PdfLineEnding.ClosedArrow).Captioned("Width"));
 
         FluentActions.Invoking(() => Annotator.Add(document, (PdfPageIndex)0, line)).Should().Throw<ArgumentException>();
         document.Changes.Should().BeNull();
@@ -358,11 +359,10 @@ public sealed class ShapeAnnotationTests
         FluentActions.Invoking(() => PdfInk.Along([null!])).Should().Throw<ArgumentException>().WithParameterName("strokes");
         FluentActions.Invoking(() => PdfInk.Along(null!)).Should().Throw<ArgumentNullException>().WithParameterName("strokes");
         var square = PdfSquare.In(Area);
-        FluentActions.Invoking(() => square with { LineWidth = 0 }).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("LineWidth");
-        FluentActions.Invoking(() => square with { LineWidth = double.NaN }).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => square.ToBuilder().Outlined(0)).Should().Throw<ValueObjectException>();
         FluentActions.Invoking(() => square with { LineStyle = null! }).Should().Throw<ArgumentNullException>().WithParameterName("LineStyle");
-        FluentActions.Invoking(() => PdfLineStyle.Dashed(0, 2)).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("on");
-        FluentActions.Invoking(() => PdfLineStyle.Dashed(2, double.PositiveInfinity)).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("off");
+        FluentActions.Invoking(() => PdfLineStyle.Dashed(0, 2)).Should().Throw<ValueObjectException>();
+        FluentActions.Invoking(() => PdfLineStyle.Dashed(2, 0)).Should().Throw<ValueObjectException>();
         var line = PdfLine.Between(here, new(1, 1));
         FluentActions.Invoking(() => line with { EndEnding = PdfLineEnding.Create("Star") }).Should().Throw<ArgumentException>().WithParameterName("EndEnding").WithMessage("*Star*");
         FluentActions.Invoking(() => line.ToBuilder().Captioned(" \n")).Should().Throw<ArgumentException>().WithParameterName("text");

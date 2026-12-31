@@ -15,7 +15,7 @@ public sealed class PdfLinkBuilderTests() : OptionsBuilderTests<PdfLink, PdfLink
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), link => link with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), link => link with { Visibility = PdfVisibility.OnlyOnScreen }),
     new("Unframed", builder => builder.Unframed(), link => link with { Frame = null }),
-    new("Framed", builder => builder.Framed(2, new PdfRgbColor(1, 0, 0)), link => link with { Frame = new PdfLinkFrame(2, new PdfRgbColor(1, 0, 0)) }))
+    new("Framed", builder => builder.Framed(2, new PdfRgbColor(1, 0, 0)), link => link with { Frame = new PdfLinkFrame((PdfLength)2, new PdfRgbColor(1, 0, 0)) }))
 {
     private static readonly DateTimeOffset Noon = new(2026, 12, 31, 12, 0, 0, TimeSpan.FromHours(1));
     private static readonly PdfRectangle Area = new(10, 20, 110, 32);

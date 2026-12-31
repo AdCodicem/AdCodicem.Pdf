@@ -196,6 +196,7 @@ reported.
     | `PdfReply`, what a reply and a review are written with | `By`, `About`, `Saying`, `At`, `KnownAs` |
     | `PdfStampAnnotationOptions` | The same, `Unlocked`* / `Locked`, and `Meaning(name)`, the `PdfStampName` the stamp stands for |
     | `PdfShape`, over all that is drawn with a line | `LineWidth`; the verb `Outlined(width)` |
+    | `PdfShapeAnnotation`, as it is read | `LineWidth`, null where no line is drawn: the file gives a width of 0 |
     | `PdfFilledShape`, over all of them but `PdfInk` | `Fill`, `LineStyle`: `PdfLineStyle.Solid`* or `PdfLineStyle.Dashed(on, off)` |
     | `PdfLine` | `StartEnding`, `EndEnding`, `LeaderLength`; the verbs `Uncaptioned` and `WithoutLeaders` |
     | `PdfPolyline` | `StartEnding`, `EndEnding` |
@@ -207,6 +208,10 @@ reported.
 18. **What a file does not give is null, once** (2026-12-31): `PdfFreeTextAnnotation.Callout` is a `PdfCallout`, its `Points` and `Ending`, and `PdfLineAnnotation.Ends` a
     `PdfLineEnds`, `Start`, `StartEnding`, `End` and `EndEnding`. The JSON ends with `"isComplete": false` where a limit of the reader left annotations out, known
     once they are written, and says nothing otherwise.
+19. **`PdfLength`, a value object** (2026-12-31), wherever something drawn has a length: the `LineWidth` of a shape, written or read, the width of a link's frame, the
+    height of a caret, `On` and `Off` of a dashed line, and M09's `PdfWideStampSize.Width` and `PdfHighStampSize.Height`. It is above 0 as it is written and a billion
+    points at most, the farthest an annotation is placed. The verbs take the number, as ADR 74 says. A page's size and a rectangle keep their own rules; a leader's
+    length stays a number, which has a sign and is 0 for none. A line's width a file gives as 0 is read as none.
 
 ## Rejected
 

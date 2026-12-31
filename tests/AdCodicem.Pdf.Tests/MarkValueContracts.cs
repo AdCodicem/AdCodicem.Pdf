@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.ValueObjects.Testing;
@@ -59,6 +60,33 @@ public sealed class PdfMagnificationContract : ValueObjectContract<PdfMagnificat
 
     /// <inheritdoc/>
     protected override IEnumerable<double> RejectedValues => [0, -1, double.NaN, double.PositiveInfinity, double.NegativeInfinity];
+}
+
+/// <summary>What a length owes as a value object.</summary>
+public sealed class PdfLengthContract : ValueObjectContract<PdfLength, double>
+{
+    /// <inheritdoc/>
+    protected override IEnumerable<double> AcceptedValues => [0.00005, 0.5, 72, 1e9];
+
+    /// <inheritdoc/>
+    protected override IEnumerable<double> RejectedValues =>
+        [0, 0.00004, double.Epsilon, -1, Math.BitIncrement(1e9), double.MaxValue, double.NaN, double.PositiveInfinity, double.NegativeInfinity];
+}
+
+/// <summary>What takes a length refuses the one made without a number, which no check saw.</summary>
+public sealed class DefaultLengthTests
+{
+    [Fact]
+    public void A_length_that_was_not_made_is_refused_where_it_is_given()
+    {
+#pragma warning disable VO0010 // What a caller without the analyzer may write is what is tested.
+        PdfLength none = default;
+#pragma warning restore VO0010
+
+        FluentActions.Invoking(() => PdfSquare.In(new PdfRectangle(0, 0, 9, 9)) with { LineWidth = none }).Should().Throw<ArgumentException>().WithParameterName("LineWidth");
+        FluentActions.Invoking(() => PdfCaret.At(0, 0) with { Height = none }).Should().Throw<ArgumentException>().WithParameterName("Height");
+        FluentActions.Invoking(() => new PdfLinkFrame(none, PdfColor.Black)).Should().Throw<ArgumentException>().WithParameterName("width");
+    }
 }
 
 /// <summary>What a mark's angle owes as a value object.</summary>

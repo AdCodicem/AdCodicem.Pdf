@@ -78,8 +78,8 @@ public sealed class StampPageTests
     public void A_page_with_no_content_or_too_small_to_be_drawn_shows_nothing()
     {
         using var document = Open(ImposedDocument.Of(1));
-        using var source = Open(ImposedDocument.Of(["/Contents null", ""]));
-        Stamper.Stamp(document, PdfStamp.CreateBuilder().Page(source).Page(source, (PdfPageIndex)1, PdfStampSize.Wide(1e-9)).Build());
+        using var source = Open(ImposedDocument.Of(["/Contents null", "/MediaBox [0 0 1000000 1000000]"]));
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Page(source).Page(source, (PdfPageIndex)1, PdfStampSize.Wide(0.0001)).Build());
 
         using var saved = OverlaidDocument.Save(document, PdfSaveMode.Incremental).Written;
 

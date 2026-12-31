@@ -158,6 +158,9 @@ public sealed class AnnotationReadingTests
         Read<PdfSquareAnnotation>("/Subtype /Square /BS << /W 3 >> /IC [1 0 0]").Should().Match<PdfSquareAnnotation>(square => square.LineWidth == 3 && Equals(square.Fill, new PdfRgbColor(1, 0, 0)));
         Read<PdfCircleAnnotation>("/Subtype /Circle /Border [0 0 2] /IC [0 0 0 1]").Should().Match<PdfCircleAnnotation>(circle => circle.LineWidth == 2 && Equals(circle.Fill, new PdfCmykColor(0, 0, 0, 1)));
         Read<PdfCircleAnnotation>("/Subtype /Circle /BS << /W -2 >>").Should().Match<PdfCircleAnnotation>(circle => circle.LineWidth == 1 && circle.Fill == null);
+        Read<PdfCircleAnnotation>("/Subtype /Circle /BS << /W 2000000000 >>").LineWidth.Should().Be((PdfLength)1, "no line is so thick");
+        Read<PdfCircleAnnotation>("/Subtype /Circle /BS << /W 0 >>").LineWidth.Should().BeNull();
+        Read<PdfCircleAnnotation>("/Subtype /Circle /Border [0 0 0.00001]").LineWidth.Should().BeNull("it would be written 0");
         var line = Read<PdfLineAnnotation>("/Subtype /Line /L [1 2 3 4] /LE [/Circle /Butt] /Cap true /LL 5 /IC [0]");
         line.Ends.Should().Match<PdfLineEnds>(ends => ends.Start == new PdfPoint(1, 2) && ends.StartEnding == PdfLineEnding.Circle
             && ends.End == new PdfPoint(3, 4) && ends.EndEnding == PdfLineEnding.Butt);

@@ -14,13 +14,13 @@ public sealed record PdfCaret : PdfColoredAnnotationSpec
     /// <summary>Gets where the caret points at: its tip, which is its highest point.</summary>
     public PdfPoint Position { get; }
 
-    /// <summary>Gets how high the caret is, and how wide, in default user space units: 8 by default.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not above 0, or is over a billion.</exception>
-    public double Height
+    /// <summary>Gets how high the caret is, and how wide: 8 by default.</summary>
+    /// <exception cref="ArgumentException">The value is the default one, which is no length.</exception>
+    public PdfLength Height
     {
         get;
-        init => field = SpecNumber.Length(value, nameof(Height));
-    } = 8;
+        init => field = value.Made(nameof(Height));
+    } = (PdfLength)8;
 
     /// <summary>Gets a value indicating whether a new paragraph is to be inserted, whose mark is drawn beside the caret; false by default.</summary>
     public bool IsParagraph { get; init; }
