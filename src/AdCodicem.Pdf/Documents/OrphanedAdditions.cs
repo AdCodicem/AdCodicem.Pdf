@@ -153,6 +153,40 @@ internal static class OrphanedAdditions
         }
     }
 
+    /// <summary>Gives those of <paramref name="objects"/> that the changes of <paramref name="document"/> name once.</summary>
+    /// <remarks>A caller may have given another object what an edit made for one: what is named again is not that one's to take back.</remarks>
+    public static HashSet<PdfObjectId> NamedOnce(PdfDocument document, HashSet<PdfObjectId> objects)
+    {
+        var once = new HashSet<PdfObjectId>();
+
+        if (objects.Count == 0 || document.Changes is not { } changes)
+        {
+            return once;
+        }
+
+        var walk = new ContainerWalk();
+        var found = new List<PdfObjectId>();
+        var again = new HashSet<PdfObjectId>();
+
+        foreach (var change in changes.Recorded)
+        {
+            References(walk, change.Value, found);
+
+            foreach (var id in found)
+            {
+                if (objects.Contains(id) && !once.Add(id))
+                {
+                    _ = again.Add(id);
+                }
+            }
+
+            found.Clear();
+        }
+
+        once.ExceptWith(again);
+        return once;
+    }
+
     /// <summary>Adds to <paramref name="found"/> the identifier of each reference <paramref name="value"/> is or holds.</summary>
     private static void References(ContainerWalk walk, PdfObject? value, List<PdfObjectId> found)
     {

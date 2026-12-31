@@ -117,12 +117,16 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
     /// <param name="Placement">Where the form goes on the page.</param>
     /// <param name="Layer">The layer, or the membership of layers, that shows or hides it, as the annotation named it; null for none.</param>
     /// <param name="Mark">The number of the marked content it is in the page, for the element of the document's structure that holds it; null for an artifact.</param>
-    internal readonly record struct PlacedAppearance(PdfReference Form, PageMatrix Placement, PdfReference? Layer, int? Mark);
+    /// <param name="IsOwn">Whether an edit made the form for this drawing, and nothing else names it: it goes with it.</param>
+    internal readonly record struct PlacedAppearance(PdfReference Form, PageMatrix Placement, PdfReference? Layer, int? Mark, bool IsOwn);
 
     /// <summary>The mark the page has in the file under an identifier removed, after what was done before.</summary>
     /// <param name="Before">What was done before.</param>
     /// <param name="Id">The identifier.</param>
     internal sealed record RemovedMark(PlacedMarks Before, PdfMarkId Id) : PlacedMarks;
+
+    /// <summary>Gives the annotations drawn into the page, the lowest first.</summary>
+    public IEnumerable<PlacedAppearance> Drawn => InOrder().OfType<PlacedAppearances>().SelectMany(static drawn => drawn.Appearances);
 
     /// <summary>Gives what was done, the first first.</summary>
     public PlacedMarks[] InOrder()
@@ -143,46 +147,43 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
     /// <param name="isInFile">Whether the page has one in the file, which the edit then removes.</param>
     public PageEdit? Without(PdfMarkId id, bool isInFile)
     {
-        PlacedMarks marks = new NoMark();
-
-        foreach (var done in InOrder())
-        {
-            marks = done switch
-            {
-                PlacedMark placed => placed.Mark.Id == id ? marks : placed with { Before = marks },
-                RemovedMark removed => removed with { Before = marks },
-                PlacedDrawing drawing => drawing with { Before = marks },
-                PlacedAppearances appearances => appearances with { Before = marks },
-                NoMark => marks,
-            };
-        }
-
-        if (isInFile)
-        {
-            marks = new RemovedMark(marks, id);
-        }
-
-        return marks is NoMark && Transform == PageTransform.None ? null : this with { Marks = marks };
+        var marks = Each(done => done is PlacedMark placed && placed.Mark.Id == id ? null : done);
+        return LeftWith(isInFile ? new RemovedMark(marks, id) : marks);
     }
 
     /// <summary>Gives this edit with what each mark brought as <paramref name="become"/> makes of it.</summary>
-    public PageEdit WithForms(Func<BroughtForms, BroughtForms> become)
+    public PageEdit WithForms(Func<BroughtForms, BroughtForms> become) =>
+        this with { Marks = Each(done => done is PlacedMark placed ? placed with { Forms = become(placed.Forms) } : done) };
+
+    /// <summary>
+    /// Gives this edit with each annotation drawn into the page as <paramref name="become"/> makes of it, or without it where that gives null; nothing where the edit adds
+    /// nothing else.
+    /// </summary>
+    public PageEdit? WithAppearances(Func<PlacedAppearance, PlacedAppearance?> become) => LeftWith(Each(done =>
+        done is not PlacedAppearances drawn ? done
+        : Array.ConvertAll(drawn.Appearances, one => become(one)).OfType<PlacedAppearance>().ToArray() is { Length: > 0 } left ? drawn with { Appearances = left }
+        : null));
+
+    private PageEdit? LeftWith(PlacedMarks marks) => marks is NoMark && Transform == PageTransform.None ? null : this with { Marks = marks };
+
+    /// <summary>Gives what was done as <paramref name="become"/> makes of it, without what it gives null for.</summary>
+    private PlacedMarks Each(Func<PlacedMarks, PlacedMarks?> become)
     {
         PlacedMarks marks = new NoMark();
 
         foreach (var done in InOrder())
         {
-            marks = done switch
+            marks = become(done) switch
             {
-                PlacedMark placed => placed with { Before = marks, Forms = become(placed.Forms) },
+                PlacedMark placed => placed with { Before = marks },
                 RemovedMark removed => removed with { Before = marks },
                 PlacedDrawing drawing => drawing with { Before = marks },
                 PlacedAppearances appearances => appearances with { Before = marks },
-                NoMark => marks,
+                NoMark or null => marks,
             };
         }
 
-        return this with { Marks = marks };
+        return marks;
     }
 
     private static PlacedMarks Before(PlacedMarks marks) => marks switch

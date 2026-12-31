@@ -237,6 +237,7 @@ internal sealed class PageEditWriter : IDisposable
             {
                 PendingAppearance.Drawing drawn => drawn.Draw(FontsOf(drawn.Fonts), _annotating),
                 PendingAppearance.OfMark { Placed: var placed } mark => mark.Draw(_forms.LayoutOf(placed, FontsOf(placed.Fonts), AnnotationJudgeOf(placed.Conformance)), mark.Fields ?? _fields, AnnotationJudgeOf(placed.Conformance)).Form,
+                PendingAppearance.OfPageMark mark => Draw(mark),
             };
 
             // What stood for it may have been turned with its page since.
@@ -415,6 +416,16 @@ internal sealed class PageEditWriter : IDisposable
         }
 
         return written;
+    }
+
+    /// <summary>Draws a mark that was an annotation of a page, which the page's content draws now.</summary>
+    private PdfStream Draw(PendingAppearance.OfPageMark drawn)
+    {
+        var mark = drawn.At(_indexes.GetValueOrDefault(drawn.Page.Id!.Value.Number, drawn.Page.Index));
+        var judge = JudgeOf(mark.Placed.Conformance);
+        var (form, scale) = mark.Draw(_forms.LayoutOf(mark.Placed, FontsOf(mark.Placed.Fonts), judge), _fields, judge);
+        _scaled.Look(mark.Placed, mark.Page.Index, scale);
+        return form;
     }
 
     /// <summary>Writes what the pages share, once the last is written.</summary>
@@ -674,7 +685,7 @@ internal sealed class PageEditWriter : IDisposable
         _ = content.Save();
         Move(moved.Since(placed.Since));
 
-        foreach (var (form, placement, layer, mark) in placed.Appearances)
+        foreach (var (form, placement, layer, mark, _) in placed.Appearances)
         {
             if (layer is not null)
             {

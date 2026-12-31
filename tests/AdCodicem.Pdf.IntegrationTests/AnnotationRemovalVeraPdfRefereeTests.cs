@@ -37,7 +37,9 @@ public class AnnotationRemovalVeraPdfRefereeTests(VeraPdfContainer referee, Refe
             _ = annotator.Add(document, page, PdfFreeText.In(new PdfRectangle(left + 80, bottom, left + 200, bottom + 40), "Approved"));
             _ = annotator.Add(document, page, PdfNote.At(left + 220, bottom + 30, static note => note.Saying("See the next page")));
 
-            annotator.Flatten(document).Should().BeGreaterThanOrEqualTo(3, file);
+            new PdfStamper(static options => options.RemoveBrokenClaims()).Stamp(document, PdfStamp.CreateBuilder().Drawing(40, 40, static canvas => canvas.Content.Rectangle(0, 0, 40, 40).Fill()).OnlyWhenPrinted().OnPages(0).Build());
+
+            annotator.Flatten(document).Should().BeGreaterThanOrEqualTo(4, file);
             paths.Add(output.PathOf($"annotations-removed-ua-{paths.Count}.pdf"));
             _ = document.Save(paths[^1], cancellationToken: TestContext.Current.CancellationToken);
         }

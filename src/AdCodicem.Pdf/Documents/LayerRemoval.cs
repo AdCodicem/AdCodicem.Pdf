@@ -182,6 +182,13 @@ internal static class LayerRemoval
                     walk.Add(mark.Resources);
                 }
 
+                // No resources name them before the save.
+                foreach (var drawn in page.Id is { } own ? document.Changes?.PageEdits.GetValueOrDefault(own.Number)?.Drawn ?? [] : [])
+                {
+                    walk.Add(drawn.Layer);
+                    walk.Add(drawn.Form);
+                }
+
                 walk.AddAnnotations(page.Dictionary.GetRaw(PdfName.Annots));
                 walk.Run();
             }

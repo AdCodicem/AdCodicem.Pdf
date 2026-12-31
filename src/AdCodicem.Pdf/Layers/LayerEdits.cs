@@ -39,6 +39,7 @@ internal static class LayerEdits
         }
 
         document.TakeOffLayers(hidden, decided);
+        document.LetGo(contents.Undrawn);
         Leave(document, reader, decided, contents, marks, isCut: file.WalkCuts != cuts);
 
         // Last: a mark taken out may have brought other layers.
@@ -111,7 +112,7 @@ internal static class LayerEdits
 
         document.Changes?.LeaveMarked(unused);
 
-        foreach (var mark in (document.Changes?.PageEdits.Values ?? []).SelectMany(static edit => edit.InOrder().OfType<PageEdit.PlacedMark>()))
+        foreach (var mark in (document.Changes?.PageEdits.Values ?? []).SelectMany(static edit => edit.InOrder().OfType<PageEdit.PlacedMark>()).Concat(document.Changes?.MarksOfAnnotations ?? []))
         {
             unused.ExceptWith(mark.Forms.Carried.SelectMany(static carried => carried.Layers));
         }

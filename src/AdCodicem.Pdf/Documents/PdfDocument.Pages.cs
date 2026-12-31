@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Fonts;
@@ -99,9 +100,16 @@ public sealed partial class PdfDocument
     /// <exception cref="PdfLimitExceededException">A limit was reached, and the document was opened to throw on one: the layers stay listed.</exception>
     internal void ForgetMarks(ReadOnlySpan<PdfObjectId> removed)
     {
-        var put = AnnotationsOf([.. removed.ToArray().Select(static page => page.Number)], id: null);
+        int[] numbers = [.. removed.ToArray().Select(static page => page.Number)];
+        var put = AnnotationsOf(numbers, id: null);
+        PageEdit.PlacedAppearance[] drawn = [.. numbers.SelectMany(page => _changes?.PageEdits.GetValueOrDefault(page)?.Drawn ?? [])];
 
-        if (_changes is not { } edit || !edit.ForgetEdits(removed))
+        // A mark, or an annotation that is a stamp, drawn into a page for good may have brought something too.
+        var brought = Array.Exists(drawn, one => _changes!.TryGetAppearance(one.Form.Id.Number, out var appearance)
+            && appearance is PendingAppearance.OfPageMark { Placed.Forms.Carried.Length: > 0 } or PendingAppearance.OfMark { Placed.Forms.Carried.Length: > 0 });
+        LetGo(drawn);
+
+        if (_changes is not { } edit || !(edit.ForgetEdits(removed) | brought))
         {
             return;
         }
@@ -115,6 +123,35 @@ public sealed partial class PdfDocument
         catch (PdfLimitExceededException) when (!_reader.Guard.ThrowsOnLimit)
         {
             _reader.Guard.Reach(PdfLimit.ContentCheck, "The document's pages hold more than may be read to find the layers still used: those that the marks of pages removed brought stay listed.", 0);
+        }
+    }
+
+    /// <summary>Has pages have no more the marks <paramref name="put"/> on them, whose annotations are gone from them, and lets go of what only they brought.</summary>
+    /// <param name="put">What each mark is known by, and the annotation it was.</param>
+    /// <param name="layers">The layers the file says that marks taken out with them brought.</param>
+    /// <exception cref="PdfLimitExceededException">A limit was reached: the caller undoes the edit.</exception>
+    internal void LetGoOfMarks(List<(PdfMarkId Id, MarkAnnotations.Pair Pair)> put, HashSet<PdfObjectId> layers)
+    {
+        var edit = StartEdit();
+
+        foreach (var (id, pair) in put)
+        {
+            edit.Unmark(pair.Page.Number, id, isInFile: false);
+        }
+
+        Withdraw(put.ConvertAll(static mark => mark.Pair));
+        LetGoUndrawn(edit, layers);
+    }
+
+    /// <summary>Takes back the forms only annotations <paramref name="drawn"/> into pages had, which no page draws any longer.</summary>
+    internal void LetGo(IReadOnlyCollection<PageEdit.PlacedAppearance> drawn)
+    {
+        foreach (var one in drawn)
+        {
+            if (one.IsOwn)
+            {
+                RemoveObject(one.Form.Id);
+            }
         }
     }
 

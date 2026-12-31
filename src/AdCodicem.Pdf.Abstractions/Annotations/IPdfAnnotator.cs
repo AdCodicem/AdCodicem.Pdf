@@ -272,6 +272,7 @@ public interface IPdfAnnotator
     /// not seen where <see cref="PdfFlattenOptions.Mode"/> asks stays (<see cref="PdfOperationCode.FlattenHiddenSkipped"/>), and so does one without an
     /// appearance the library draws none for (<see cref="PdfOperationCode.FlattenNoAppearance"/>).
     /// </para>
+    /// <para>A mark that is an annotation (<see cref="PdfMark.Visibility"/>) is the page's from then on: <see cref="IPdfStamper.Find"/> does not give it, and <see cref="IPdfStamper.Remove"/> leaves it.</para>
     /// <para>On a signed document, this changes the pages, as a stamp does: a certification forbids it, where it may allow annotations.</para>
     /// </remarks>
     /// <param name="document">The document, opened by the library's own reader.</param>

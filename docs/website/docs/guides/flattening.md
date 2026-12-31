@@ -44,6 +44,8 @@ annotator.Flatten(document, options => options
 An annotation in a layer is drawn in that layer, which goes on showing or hiding it. With `ApplyLayers()`, the layers decide now: what they show is
 drawn for good, and what they hide leaves the document. They decide as for a print with `AsPrinted()`, and as for a screen otherwise.
 
+A mark [printed without being shown](add-layers.md#print-a-mark-without-showing-it), where it is an annotation, becomes part of the page: the stamper no longer finds, replaces or removes it.
+
 An annotation whose file does not say what it looks like is given a drawing first, but for a stamp, which stays an annotation. With `LeaveMissingAppearances()`, it stays an annotation.
 
 ## Know what a drawing does not keep

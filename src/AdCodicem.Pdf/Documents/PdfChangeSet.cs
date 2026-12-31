@@ -358,7 +358,12 @@ internal sealed class PdfChangeSet
     }
 
     /// <summary>Gets the marks the appearances of annotations are: a save writes those of a page removed since as well, and what they draw with them.</summary>
-    internal IEnumerable<PageEdit.PlacedMark> MarksOfAnnotations => _appearances?.Values.OfType<PendingAppearance.OfMark>().Select(static appearance => appearance.Placed) ?? [];
+    internal IEnumerable<PageEdit.PlacedMark> MarksOfAnnotations => _appearances?.Values.Select(static PageEdit.PlacedMark? (appearance) => appearance switch
+    {
+        PendingAppearance.OfMark mark => mark.Placed,
+        PendingAppearance.OfPageMark mark => mark.Placed,
+        PendingAppearance.Drawing => null,
+    }).OfType<PageEdit.PlacedMark>() ?? [];
 
     /// <summary>
     /// Gives the marks put on the pages <paramref name="listed"/> holds, or on every one, those of pages marked alike once, then those annotations are.
@@ -480,6 +485,17 @@ internal sealed class PdfChangeSet
         if (InfoChanged && Info is { } info)
         {
             pending.Push(info);
+        }
+
+        // Annotations drawn into pages, which name them once saved.
+        foreach (var placed in PageEdits.Values.SelectMany(static edit => edit.Drawn))
+        {
+            pending.Push(placed.Form);
+
+            if (placed.Layer is { } layer)
+            {
+                pending.Push(layer);
+            }
         }
 
         Reach(pending, reached);
@@ -617,6 +633,19 @@ internal sealed class PdfChangeSet
             _pageEdits[page] = edit;
         }
         else if (_pageEdits.Remove(page) && _pageEdits.Count == 0)
+        {
+            _pageEdits = null;
+        }
+    }
+
+    /// <summary>Has the save add <paramref name="edit"/> to the page whose object <paramref name="page"/> numbers, which another edit is put in the place of; nothing for null.</summary>
+    internal void Replace(int page, PageEdit? edit)
+    {
+        if (edit is not null)
+        {
+            _pageEdits![page] = edit;
+        }
+        else if (_pageEdits!.Remove(page) && _pageEdits.Count == 0)
         {
             _pageEdits = null;
         }

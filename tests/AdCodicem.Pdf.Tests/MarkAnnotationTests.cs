@@ -519,6 +519,47 @@ public sealed class MarkAnnotationTests
         }
     }
 
+    /// <summary>A document tagged with a mark of the library's, then certified to take annotations: its structure is as signed once the mark is taken out, and the certification holds.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_mark_leaves_a_certified_document_with_its_structure(bool isReplaced)
+    {
+        var file = SignedFiles.Builder("/AcroForm << /Fields [4 0 R] /SigFlags 3 >> /Perms << /DocMDP 5 0 R >> /StructTreeRoot 50 0 R /MarkInfo << /Marked true >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Annots [4 0 R 9 0 R] >>")
+            .WithObject(5, SignedFiles.Dictionary(entries: "/Reference [<< /Type /SigRef /TransformMethod /DocMDP /TransformParams << /Type /TransformParams /P 3 /V /1.2 >> >>]"))
+            .WithObject(9, "<< /Type /Annot /Subtype /Watermark /Rect [0 0 10 10] /F 100 /P 3 0 R /StructParent 0 /ADCP_Marks << /Version 1 /Part /Annotation /Id (a) /Layers [] >> >>")
+            .WithObject(50, "<< /Type /StructTreeRoot /K 51 0 R /ParentTree << /Nums [0 51 0 R] >> >>")
+            .WithObject(51, "<< /Type /StructElem /S /Annot /P 50 0 R /K << /Type /OBJR /Obj 9 0 R /Pg 3 0 R >> >>")
+            .BuildClassic(1);
+        using var document = (PdfDocument)new PdfReader().Open(SignedFiles.Cover(file, file.Length));
+        var stamper = new PdfStamper();
+
+        if (isReplaced)
+        {
+            stamper.Stamp(document, PdfStamp.CreateBuilder().Drawing(5, 5, static canvas => canvas.Content.Rectangle(0, 0, 5, 5).Fill()).KnownAs("a").OnlyWhenPrinted().Build());
+        }
+        else
+        {
+            stamper.Remove(document, (PdfMarkId)"a").Should().Be(1);
+        }
+
+        foreach (var number in (int[])[1, 50, 51])
+        {
+            document.Changes!.TryGet(number, out _).Should().BeFalse();
+        }
+
+        var (saved, result) = OverlaidDocument.Save(document, PdfSaveMode.Incremental);
+
+        using (saved)
+        {
+            result.Report.Entries.Select(static entry => entry.Code).Should().Equal(isReplaced
+                ? [PdfOperationCode.AnnotateTagKept, PdfOperationCode.AnnotateTagOmitted, PdfOperationCode.ChangedAfterSignature]
+                : [PdfOperationCode.AnnotateTagKept, PdfOperationCode.ChangedAfterSignature]);
+            stamper.Find(saved).Should().HaveCount(isReplaced ? 1 : 0);
+        }
+    }
+
     private static void Put(PdfStamper stamper, PdfDocument document, string kind, PdfVisibility visibility, PdfTextStyle? style = null)
     {
         style ??= PdfTextStyle.Default;

@@ -148,17 +148,25 @@ internal static class AnnotationFlattener
         }
 
         var count = 0;
+        using var weighed = new MarksInFile(document);
+        var marks = TakenMarks.Of(document, pages, weighed);
+        marks.DrawInPages(keepsLayers: hidden is null);
         var listed = AnnotationRemover.ListedElsewhere(document, pages);
         HashSet<PdfObjectId> gone = [.. pages.SelectMany(static page => page.Removed).Where(id => !listed.Contains(id))];
         var placed = new List<(PdfObjectId Page, (PageEdit.PlacedAppearance Appearance, PdfObject Entry)[] Appearances)>(pages.Count);
-        using var weighed = new MarksInFile(document);
         var pass = new AnnotationPass(document, weighed);
         var layers = new Dictionary<PdfObjectId, PdfReference>();
         var tags = new FlattenedTags(document, gone, size => weighed.Weigh(size, "The lists the elements of the document's structure share, gone through again for each, are more than may be read."));
 
+        // Another page may list the same annotation, whose form is then not one page's; one written in a list was given its form in a list of its page's own.
+        HashSet<PdfObjectId> met = [];
+        HashSet<PdfObjectId> alone = [.. gone];
+        alone.ExceptWith(pages.SelectMany(static page => page.Removed).Where(id => !met.Add(id)));
+        var named = OrphanedAdditions.NamedOnce(document, document.Annotations.Made);
+
         foreach (var page in pages)
         {
-            var appearances = AppearancesOf(document, page, options.Mode, pass, layers, hidden, tags);
+            var appearances = AppearancesOf(document, page, options.Mode, pass, layers, hidden, tags, alone, named);
             count += appearances.Length;
 
             if (appearances.Length > 0)
@@ -178,11 +186,14 @@ internal static class AnnotationFlattener
             document.Mark([page.Number], before => new PageEdit.PlacedAppearances(before, drawn, since));
         }
 
+        // Once the pages draw them: a layer one brought is used still.
+        marks.Settle();
+
         return count;
     }
 
     /// <summary>Gives what the annotations taken out of a page are drawn as, in their order, and reports what of them no drawing shows.</summary>
-    private static (PageEdit.PlacedAppearance Appearance, PdfObject Entry)[] AppearancesOf(PdfDocument document, PageAnnotations taken, PdfFlattenMode mode, AnnotationPass pass, Dictionary<PdfObjectId, PdfReference> layers, HiddenLayers? hidden, FlattenedTags tags)
+    private static (PageEdit.PlacedAppearance Appearance, PdfObject Entry)[] AppearancesOf(PdfDocument document, PageAnnotations taken, PdfFlattenMode mode, AnnotationPass pass, Dictionary<PdfObjectId, PdfReference> layers, HiddenLayers? hidden, FlattenedTags tags, HashSet<PdfObjectId> alone, HashSet<PdfObjectId> named)
     {
         // As the drawing of those that had none left it. The list of pages is not asked: each edit has it made again.
         var array = document.GetObject(taken.Id).AsDictionary().GetArray(AnnotationKeys.Annots)!;
@@ -208,7 +219,7 @@ internal static class AnnotationFlattener
                 continue;
             }
 
-            if (IsSeen(annotation, mode) && Place(document, annotation, dictionary, taken.Rotation, hidden is null ? layers : null) is { } appearance)
+            if (IsSeen(annotation, mode) && Place(document, annotation, dictionary, taken.Rotation, hidden is null ? layers : null, annotation.Id is not { } id || alone.Contains(id) ? named : []) is { } appearance)
             {
                 appearances.Add((appearance, array[i]));
                 tags.Note(taken.Id, annotation, array[i], dictionary);
@@ -262,7 +273,7 @@ internal static class AnnotationFlattener
         && (!string.IsNullOrEmpty(annotation.Contents) || annotation is PdfMarkupAnnotation { RichText: not null } or PdfMarkupAnnotation { State: not null });
 
     /// <summary>Gives where the appearance of <paramref name="annotation"/> goes on its page, in its layer unless <paramref name="layers"/> is null; null where nothing of it shows.</summary>
-    private static PageEdit.PlacedAppearance? Place(PdfDocument document, PdfAnnotation annotation, PdfDictionary dictionary, PdfPageRotation rotation, Dictionary<PdfObjectId, PdfReference>? layers)
+    private static PageEdit.PlacedAppearance? Place(PdfDocument document, PdfAnnotation annotation, PdfDictionary dictionary, PdfPageRotation rotation, Dictionary<PdfObjectId, PdfReference>? layers, HashSet<PdfObjectId> own)
     {
         // One the save draws has its box alone until then.
         PendingAppearance? pending = null;
@@ -288,8 +299,8 @@ internal static class AnnotationFlattener
         }
 
         // Named by the page from now on, and by nothing the change set holds.
-        _ = document.Annotations.Made.Remove(form.Target());
-        return new PageEdit.PlacedAppearance(document.ReferenceTo(form.Target()), placement, layers is null ? null : LayerOf(document, annotation.Id, dictionary.GetRaw(AnnotationKeys.OC), layers), Mark: null);
+        var isMade = document.Annotations.Made.Remove(form.Target());
+        return new PageEdit.PlacedAppearance(document.ReferenceTo(form.Target()), placement, layers is null ? null : LayerOf(document, annotation.Id, dictionary.GetRaw(AnnotationKeys.OC), layers), Mark: null, IsOwn: isMade && own.Contains(form.Target()));
     }
 
     /// <summary>Gives the box of an appearance the save draws; null for one that is written.</summary>
@@ -298,6 +309,7 @@ internal static class AnnotationFlattener
         null => null,
         PendingAppearance.Drawing { Appearance.Box: var box } => box,
         PendingAppearance.OfMark { Box: var box } => box,
+        PendingAppearance.OfPageMark { Page.CropBox: var box } => box,
     };
 
     /// <summary>Gives the form an annotation is drawn as, in the state it is in; null for none.</summary>

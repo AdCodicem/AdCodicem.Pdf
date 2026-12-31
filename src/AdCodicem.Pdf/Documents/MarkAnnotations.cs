@@ -165,11 +165,18 @@ internal sealed class MarkAnnotations
     /// <param name="record">What names the mark.</param>
     public static PdfDictionary Written(PdfDictionary annotation, PdfReference appearance, PdfRectangle area, PdfDictionary record)
     {
-        var written = annotation.Clone();
-        written.Set(AnnotationKeys.Rect, ToArray(area));
-        written.Set(AnnotationKeys.AP, AppearanceOf(appearance));
+        var written = Placed(annotation, appearance, area);
         written.Set(PageMarks.Key, record);
         return written;
+    }
+
+    /// <summary>Gives <paramref name="annotation"/> with what draws it, and what it covers.</summary>
+    public static PdfDictionary Placed(PdfDictionary annotation, PdfReference appearance, PdfRectangle area)
+    {
+        var placed = annotation.Clone();
+        placed.Set(AnnotationKeys.Rect, ToArray(area));
+        placed.Set(AnnotationKeys.AP, AppearanceOf(appearance));
+        return placed;
     }
 
     /// <summary>Gives the flags of a mark seen where <paramref name="visibility"/> says, on paper or on the screen: one seen everywhere is no annotation.</summary>
