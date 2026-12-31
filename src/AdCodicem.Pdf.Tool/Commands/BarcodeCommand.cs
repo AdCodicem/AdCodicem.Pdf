@@ -73,23 +73,24 @@ internal sealed class BarcodeCommand(IPdfGenerator generator) : IToolCommand
     private static BarcodeSpecification SpecificationOf(string symbology, ToolArguments arguments)
     {
         var text = new StringBuilder(BarcodeMarks.Escaped(symbology));
-        var starts = new List<(int Start, ToolOption Option)>();
+        var starts = new List<(int Start, int Value, ToolOption Option)>();
 
         foreach (var (option, name, value) in Specified)
         {
             if (arguments.Has(option.Name))
             {
                 text.Append(starts.Count == 0 ? '?' : '&');
-                starts.Add((text.Length, option));
+                starts.Add((text.Length, text.Length + name.Length + 1, option));
                 text.Append(name).Append('=').Append(value ?? BarcodeMarks.Escaped(arguments.Required(option)));
             }
         }
 
-        return BarcodeMarks.Read(text.ToString(), fault => new ToolUsageException(starts.FindLast(part => part.Start <= fault.Position).Option switch
+        return BarcodeMarks.Read(text.ToString(), fault => new ToolUsageException(starts.FindLast(part => part.Start <= fault.Position) switch
         {
-            null => $"Invalid symbology '{symbology.Printable()}': {fault.Message}",
-            { TakesValue: true } option => $"Invalid value '{arguments.Required(option).Printable()}' of {option.Name}: {fault.Message}",
-            var flag => $"Option '{flag.Name}' does not go with '{symbology.Printable()}'.",
+            { Option: null } => $"Invalid symbology '{symbology.Printable()}': {fault.Message}",
+            { Option: { TakesValue: true } option, Value: var start } =>
+                $"Invalid value '{arguments.Required(option).Printable()}' of {option.Name}{BarcodeMarks.At(arguments.Required(option), fault.Position - start)}: {fault.Message}",
+            { Option: var flag } => $"Option '{flag.Name}' does not go with '{symbology.Printable()}'.",
         }));
     }
 

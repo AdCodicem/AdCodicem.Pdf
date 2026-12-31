@@ -50,7 +50,11 @@ public class ToolBarcodeTests
     [InlineData("Invalid symbology 'QR': The symbology is one of code128, ean13, ", "QR", "--data", "A")]
     [InlineData("Invalid symbology 'qr?data=B': The symbology is one of", "qr?data=B", "--data", "A")]
     [InlineData("Invalid value '400638133393' of --data: These 12 digits lack their check digit, ", "ean13", "--data", "400638133393")]
-    [InlineData("Invalid value '(01)1' of --data: GTIN (01): the value has 14 characters", "qr", "--data", "(01)1", "--gs1")]
+    [InlineData("Invalid value '(01)1' of --data, at position 5: GTIN (01): the value has 14 characters", "qr", "--data", "(01)1", "--gs1")]
+    [InlineData("Invalid value 'ABCDEFGHI\u00E9' of --data, at position 9: A Code 128 holds ASCII characters alone, and U+00E9 is none.", "code128", "--data", "ABCDEFGHI\u00E9")]
+    [InlineData("Invalid value '%&?A\u00E9' of --data, at position 4: A Code 128 holds", "code128", "--data", "%&?A\u00E9")]
+    [InlineData("Invalid value '\u00E9' of --data: A Code 128 holds", "code128", "--data", "\u00E9")]
+    [InlineData("Invalid value '(91)%&?\u00E9' of --data, at position 7: INTERNAL (91)", "qr", "--data", "(91)%&?\u00E9", "--gs1")]
     [InlineData("Invalid value '1&text=hide' of --width: A width is a number of points", "code128", "--data", "A", "--width", "1&text=hide")]
     [InlineData("Invalid value '10' of --height: The symbology qr does not take height.", "qr", "--data", "A", "--height", "10")]
     [InlineData("Invalid value '9' of --correct: The correction of a pdf417", "pdf417", "--data", "A", "--correct", "9")]
@@ -187,8 +191,23 @@ public class ToolBarcodeTests
         var run = ToolRun.Of("bates", input, "-o", folder, "--prefix", "(01)", "--digits", "14", "--start", "9506000134352", "--barcode", "qr?gs1=yes");
 
         run.ExitCode.Should().Be(ToolExitCode.Usage, run.Error);
-        run.Error.Should().StartWith("adpdf: Invalid value 'qr?gs1=yes' of --barcode: it cannot say '(01)09506000134353'. GTIN (01): the check digit");
+        run.Error.Should().StartWith("adpdf: Invalid value 'qr?gs1=yes' of --barcode: it cannot say '(01)09506000134353', at position 17. GTIN (01): the check digit");
         Directory.Exists(folder).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("A%&?\u00E9", "code128", ", at position 4. A Code 128 holds ASCII")]
+    [InlineData("(91)%&?\u00E9", "qr?gs1=yes", ", at position 7. INTERNAL (91)")]
+    [InlineData("\u00E9", "code128?height=20", ". A Code 128 holds ASCII")]
+    public void Bates_says_where_in_a_number_what_a_code_cannot_say_is(string prefix, string specification, string message)
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, ToolStampTests.ThreePages());
+
+        var run = ToolRun.Of("bates", input, "-o", Path.Combine(directory.Path, "out"), "--prefix", prefix, "--digits", "2", "--barcode", specification);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage, run.Error);
+        run.Error.Should().StartWith($"adpdf: Invalid value '{specification}' of --barcode: it cannot say '{prefix}01'{message}");
     }
 
     private static byte[] Drawn(string text)
