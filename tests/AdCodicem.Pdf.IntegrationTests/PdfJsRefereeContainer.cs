@@ -7,16 +7,16 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// <remarks>
 /// Node comes from Alpine 3.21's packages, and <c>pdfjs-dist</c> from npm at the exact version
 /// <c>Referees/pdfjs/package.json</c> pins, every file as <c>package-lock.json</c> locks it: <c>npm ci</c> installs nothing
-/// the lock does not name, runs no install script, and leaves out the optional canvas binding, which only rendering wants.
-/// The script the helper runs, <c>Referees/pdfjs/pdfjs_referee.mjs</c>, is mounted read-only at <see cref="ScriptsMount"/>
-/// and copied beside the installed package at start-up, where Node resolves its import.
+/// the lock does not name and runs no install script; the canvas binding it installs, <c>@napi-rs/canvas</c>, is what pages are drawn with.
+/// The scripts the helpers run, <c>Referees/pdfjs/*.mjs</c>, are mounted read-only at <see cref="ScriptsMount"/>
+/// and copied beside the installed package at start-up, where Node resolves their imports.
 /// </remarks>
 public sealed class PdfJsRefereeContainer(RefereeOutput output) : RefereeContainerBase(output)
 {
     /// <summary>Where the pinned package and the referee script are mounted, read-only.</summary>
     public const string ScriptsMount = "/referee";
 
-    /// <summary>Where the package is installed and the script copied.</summary>
+    /// <summary>Where the package is installed and the scripts copied.</summary>
     public const string Home = "/pdfjs";
 
     /// <summary>The image the container runs: the packages it installs follow its stable branch.</summary>
@@ -46,8 +46,8 @@ public sealed class PdfJsRefereeContainer(RefereeOutput output) : RefereeContain
         .WithEntrypoint("/bin/sh", "-c")
         .WithCommand(
             $"apk add --no-cache nodejs npm >/dev/null 2>&1 && mkdir -p {Home} && " +
-            $"cp {ScriptsMount}/package.json {ScriptsMount}/package-lock.json {ScriptsMount}/pdfjs_referee.mjs {Home}/ && " +
-            $"cd {Home} && npm ci --ignore-scripts --omit=optional --no-audit --no-fund --loglevel=error >/dev/null && " +
+            $"cp {ScriptsMount}/package.json {ScriptsMount}/package-lock.json {ScriptsMount}/*.mjs {Home}/ && " +
+            $"cd {Home} && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null && " +
             "touch /ready && sleep infinity")
         .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted(["test", "-f", "/ready"], wait => wait.WithTimeout(StartTimeout)));
 }

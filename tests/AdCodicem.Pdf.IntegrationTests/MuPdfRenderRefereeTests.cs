@@ -8,7 +8,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// the pixels differ, and no region of touching ones holds more than 144, a square of 2 mm.
 /// </summary>
 [Collection(PythonRefereeCollection.Name)]
-public class MuPdfRenderRefereeTests(PythonRefereeContainer referee, RefereeOutput output)
+public partial class MuPdfRenderRefereeTests(PythonRefereeContainer referee, PdfJsRefereeContainer viewer, RefereeOutput output) : IClassFixture<PdfJsRefereeContainer>
 {
     private const double MostDiffering = 0.01;
     private const int LargestRegion = 144;
