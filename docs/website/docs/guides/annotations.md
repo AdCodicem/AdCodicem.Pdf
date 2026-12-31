@@ -1,6 +1,6 @@
 ---
 title: Read and add annotations
-description: List a document's comments, highlights and other annotations, export them as JSON, and draw shapes and lines on its pages.
+description: List a document's comments, highlights and other annotations, export them as JSON, draw shapes, write on a page and put a stamp a reviewer can move.
 ---
 
 # Read and add annotations
@@ -89,6 +89,53 @@ annotator.Add(document, page, PdfLine.Between(new(72, 400), new(272, 400), line 
 The caption stands in the line, or above it and its endings where the line is too short. It is also what the annotation says, the
 text a viewer shows as its comment: give a line `Captioned` or `Saying`, not both, the last one replacing the other's text. The leaders put the line to the left of the way from
 its start to its end; a negative length puts it to the right.
+
+## Write on a page
+
+A free text shows its words on the page, without a click. It is wrapped to its area, and stands upright as the page is shown:
+
+```csharp
+using AdCodicem.Pdf.Annotations;
+using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Documents;
+
+using var document = new PdfReader().Open("contract.pdf");
+var annotator = new PdfAnnotator();
+var page = (PdfPageIndex)0;
+
+annotator.Add(document, page, PdfFreeText.In(new PdfRectangle(72, 700, 252, 750), "To check before signing", text => text
+    .Framed(frame => frame.Filled(new PdfRgbColor(1, 1, 0.6)))
+    .AlignedCenter()
+    .By("Me Martin")));
+
+// With a line to what it is about.
+annotator.Add(document, page, PdfFreeText.In(new PdfRectangle(72, 600, 172, 640), "Which amount?", text => text
+    .PointingAt(new PdfPoint(300, 560))));
+
+// As on a form filled with a typewriter.
+annotator.Add(document, page, PdfFreeText.In(new PdfRectangle(200, 100, 400, 120), "Paris, 3 March", text => text.Typewritten()));
+
+document.Save("commented.pdf");
+```
+
+`StyledAs(style => style.Colored(…))` colors the letters, and `Framed(frame => frame.Filled(…))` the box; `Colored` is the color of a
+callout's line.
+
+A text longer than its area is drawn as far as it fits: the save's report says so
+([`annotate.text-cut`](../reference/stamp-report-codes.md#codes-of-an-annotation)).
+
+## Put a stamp a reviewer can move
+
+`Stamp` puts a [mark](stamps-and-watermarks.md) over the pages as an annotation, which a viewer lists among the comments, and
+lets a reviewer move or delete:
+
+```csharp
+var approved = PdfStamp.CreateBuilder().Line("APPROVED").Framed(PdfLineFrame.Default).OnPages(0).Build();
+annotator.Stamp(document, approved, stamp => stamp.Meaning(PdfStampName.Approved).By("Me Martin").At(DateTimeOffset.Now));
+```
+
+A mark that is part of the page, which no reviewer removes, is put by the
+[stamper](stamps-and-watermarks.md) instead.
 
 ## Find comments whose links are broken
 

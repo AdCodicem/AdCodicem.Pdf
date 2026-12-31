@@ -305,7 +305,7 @@ public sealed class AnnotatorTests
         var added = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line));
         var appearance = new AnnotationAppearance.Saved(Line, static canvas => canvas.DrawText("Seen", 20, 200, PdfTextStyle.Default));
         var form = ((PdfReference)Dictionary(document, added).GetDictionary(PdfName.Get("AP"))!.GetRaw(PdfName.Get("N"))!).Id;
-        document.Changes!.Draw(form.Number, new PendingAppearance(appearance, new PdfFontRegistry()));
+        document.Changes!.Draw(form.Number, new PendingAppearance.Drawing(appearance, new PdfFontRegistry()));
 
         FluentActions.Invoking(() => document.Pages.Extract(Stream.Null, [(PdfPageIndex)0])).Should().Throw<InvalidOperationException>().WithMessage("Annotations were put*");
 

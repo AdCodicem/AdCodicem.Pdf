@@ -1400,7 +1400,7 @@ public sealed class StampConformanceTests
     }
 
     /// <summary>A document of one page that claims <paramref name="claim"/>, whose output intent has as many components as said, none for 0.</summary>
-    private static byte[] Claiming(string claim, int components, string language = "/Lang (en)", bool parses = true, string? intents = null, string comment = "", int others = 0, string array = "null", int pages = 1)
+    internal static byte[] Claiming(string claim, int components, string language = "/Lang (en)", bool parses = true, string? intents = null, string comment = "", int others = 0, string array = "null", int pages = 1)
     {
         var packet = $"""
             <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>

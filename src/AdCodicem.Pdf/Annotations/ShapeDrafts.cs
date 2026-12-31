@@ -24,6 +24,11 @@ internal static class ShapeDrafts
             PdfInk => (PdfAnnotationSubtype.Ink, "an ink annotation"),
         };
 
+        if (shape is PdfPolygon or PdfPolyline)
+        {
+            judge.Polygon();
+        }
+
         var pen = PenOf(shape);
         var figure = FigureOf(shape, pen, fonts);
         var area = shape switch

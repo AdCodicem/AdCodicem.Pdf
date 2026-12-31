@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Annotations;
@@ -18,6 +19,9 @@ internal sealed record AnnotationDraft(PdfAnnotationSubtype Subtype, PdfRectangl
     /// <summary>Gets what stands for it where it is read aloud, written as its <c>/Contents</c> in a tagged document where the caller says nothing.</summary>
     public string Description { get; init; } = Subtype.Value;
 
+    /// <summary>Gets what putting it reports.</summary>
+    public IReadOnlyList<PdfOperationEntry> Reports { get; init; } = [];
+
     /// <summary>Gets the version it needs, ten times its value, and what needs it, as a report says it: <c>a highlight annotation</c>.</summary>
     public required (int Version, string Cause) Need { get; init; }
 
@@ -27,11 +31,13 @@ internal sealed record AnnotationDraft(PdfAnnotationSubtype Subtype, PdfRectangl
     /// <param name="annotation">The annotation.</param>
     /// <param name="judge">What judges what is drawn by what the document claims.</param>
     /// <param name="document">The document, which a link leads to places of.</param>
-    /// <param name="fonts">What measures its texts.</param>
-    public static AnnotationDraft Of(PdfAnnotationSpec annotation, ClaimJudge judge, PdfDocument document, AnnotationFonts fonts) => annotation switch
+    /// <param name="page">The page it goes on.</param>
+    /// <param name="fonts">The fonts its texts are drawn with, read only where there is one.</param>
+    public static AnnotationDraft Of(PdfAnnotationSpec annotation, ClaimJudge judge, PdfDocument document, PdfPage page, Lazy<PdfFontRegistry> fonts) => annotation switch
     {
         PdfHighlight highlight => TextMarkupDrafts.Of(highlight, judge),
         PdfLink link => LinkDrafts.Of(link, judge, document),
-        PdfShape shape => ShapeDrafts.Of(shape, judge, fonts),
+        PdfShape shape => ShapeDrafts.Of(shape, judge, new AnnotationFonts(fonts)),
+        PdfFreeText text => FreeTextDrafts.Of(text, document, page, fonts.Value, judge),
     };
 }

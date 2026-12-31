@@ -124,10 +124,34 @@ public sealed class PdfFontRegistry : IPdfFontRegistry, IFontProgramSource
 
     private double MeasureStandard(string text, PdfStandardTextFont font, PdfTextStyle style)
     {
-        var line = new StandardText();
-        line.Begin(text.AsMemory(), new StandardFontResource(StandardFontMetrics.Find(font.Font.Value)!), this, style);
+        var line = Lay(text.AsMemory(), font, style);
         line.AddLine();
         return line.LineWidth(0);
+    }
+
+    /// <summary>Starts to lay a text of several lines as a document drawing with the registry would, without drawing it.</summary>
+    /// <exception cref="InvalidOperationException">The style asks for a family, and no font is registered.</exception>
+    internal SimpleText Lay(ReadOnlyMemory<char> text, PdfTextStyle style)
+    {
+        return style.Font switch
+        {
+            PdfStandardTextFont standard => Lay(text, standard, style),
+            PdfFamilyTextFont font => InFaces(font),
+        };
+
+        FaceText InFaces(PdfFamilyTextFont font)
+        {
+            var laid = new FaceText();
+            laid.Begin(text, this, font, style, drawsBoxes: true);
+            return laid;
+        }
+    }
+
+    private StandardText Lay(ReadOnlyMemory<char> text, PdfStandardTextFont font, PdfTextStyle style)
+    {
+        var laid = new StandardText();
+        laid.Begin(text, new StandardFontResource(StandardFontMetrics.Find(font.Font.Value)!), this, style);
+        return laid;
     }
 
     private double MeasureFaces(FontResolver resolver, string text, PdfTextStyle style)

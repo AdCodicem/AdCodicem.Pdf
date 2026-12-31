@@ -316,7 +316,12 @@ internal sealed class PdfChangeSet
         return layers;
     }
 
-    /// <summary>Gives the marks put on the pages <paramref name="listed"/> holds, or on every one, those of pages marked alike once.</summary>
+    /// <summary>Gets the marks the appearances of annotations are: a save writes those of a page removed since as well, and what they draw with them.</summary>
+    internal IEnumerable<PageEdit.PlacedMark> MarksOfAnnotations => _appearances?.Values.OfType<PendingAppearance.OfMark>().Select(static appearance => appearance.Placed) ?? [];
+
+    /// <summary>
+    /// Gives the marks put on the pages <paramref name="listed"/> holds, or on every one, those of pages marked alike once, then those annotations are.
+    /// </summary>
     private IEnumerable<PageEdit.PlacedMark> PlacedMarks(HashSet<int>? listed = null)
     {
         PageEdit? last = null;
@@ -334,6 +339,11 @@ internal sealed class PdfChangeSet
             {
                 yield return placed;
             }
+        }
+
+        foreach (var placed in MarksOfAnnotations)
+        {
+            yield return placed;
         }
     }
 

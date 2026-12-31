@@ -167,10 +167,13 @@ internal sealed class PageResources(PdfWriter writer, PdfFileReader reader, IPdf
     /// a page shows weigh far more, so that one title of megabytes is refused as many short ones are.
     /// </summary>
     /// <exception cref="PdfLimitExceededException">What was written again passed the limit.</exception>
-    public void WeighText(int before, int length)
+    public void WeighText(int before, int length) => Weigh(WeightOfText(before, length));
+
+    /// <summary>Gives what <paramref name="length"/> characters of a mark's text weigh after the <paramref name="before"/> it says already (<see cref="WeighText"/>).</summary>
+    public static long WeightOfText(int before, int length)
     {
         var past = Math.Min(length, Math.Max(0, (long)before + length - LongText));
-        Weigh((length * (long)ValueCost) + (past * LongTextCost));
+        return (length * (long)ValueCost) + (past * LongTextCost);
     }
 
     /// <summary>Gives about how many bytes <paramref name="value"/> takes, the containers written in it included.</summary>
