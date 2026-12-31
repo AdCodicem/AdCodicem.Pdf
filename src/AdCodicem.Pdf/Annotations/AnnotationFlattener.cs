@@ -168,7 +168,7 @@ internal static class AnnotationFlattener
         }
 
         tags.Write();
-        AnnotationRemover.TakeOut(document, pages, listed);
+        AnnotationRemover.TakeOut(document, pages, listed, drawn: placed.Count > 0 ? tags.Elements : null);
         tags.WriteKeys();
 
         foreach (var (page, appearances) in placed)

@@ -162,7 +162,8 @@ internal static class AnnotationRemover
     /// <param name="pages">The pages.</param>
     /// <param name="listed">What <see cref="ListedElsewhere"/> gives of them.</param>
     /// <param name="asked">The one that pins a file the caller asked to remove, as its page lists it; null for none.</param>
-    public static void TakeOut(PdfDocument document, List<PageAnnotations> pages, HashSet<PdfObjectId> listed, PdfObject? asked = null)
+    /// <param name="drawn">Where the pages now show what they did, which no certification allows, so that the structure follows, certified or not: the elements that hold that in their place. Null where they do not.</param>
+    public static void TakeOut(PdfDocument document, List<PageAnnotations> pages, HashSet<PdfObjectId> listed, PdfObject? asked = null, HashSet<int>? drawn = null)
     {
         var pins = PinsOf(document, pages, listed);
 
@@ -170,11 +171,11 @@ internal static class AnnotationRemover
         {
             if (pins.Count > 0)
             {
-                document.Attachments.Unpin(pins, () => Edit(document, pages, listed), asked);
+                document.Attachments.Unpin(pins, () => Edit(document, pages, listed, drawn), asked);
             }
             else
             {
-                Edit(document, pages, listed);
+                Edit(document, pages, listed, drawn);
             }
 
             return true;
@@ -247,7 +248,7 @@ internal static class AnnotationRemover
     }
 
     /// <summary>Takes the annotations out: the edits of <see cref="Remove(PdfDocument, PdfAnnotationFilter)"/> but for the files pinned, undone by the caller where one throws.</summary>
-    private static void Edit(PdfDocument document, List<PageAnnotations> pages, HashSet<PdfObjectId> listed)
+    private static void Edit(PdfDocument document, List<PageAnnotations> pages, HashSet<PdfObjectId> listed, HashSet<int>? drawn)
     {
         var removed = new HashSet<PdfObjectId>();
 
@@ -266,7 +267,15 @@ internal static class AnnotationRemover
         }
 
         removed.ExceptWith(listed);
-        AnnotationStructure.Remove(document, removed);
+
+        if (drawn is null && AnnotationTag.Holds(document))
+        {
+            AnnotationStructure.Keep(document, removed);
+        }
+        else
+        {
+            AnnotationStructure.Remove(document, removed, drawn ?? new(SeededComparer.Instance));
+        }
 
         // Before what the session gave them is let go: a change of theirs would hold it.
         foreach (var id in removed)

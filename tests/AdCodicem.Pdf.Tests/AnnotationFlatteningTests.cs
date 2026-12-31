@@ -103,6 +103,40 @@ public sealed partial class AnnotationFlatteningTests
         root.GetInteger(PdfName.Get("ParentTreeNextKey")).Should().Be(first == 0 ? 6 : 3);
     }
 
+    /// <summary>No certification lets what a page shows change: the structure of a document flattened all the same follows it.</summary>
+    [Fact]
+    public void The_structure_of_a_certified_document_follows_what_is_drawn()
+    {
+        using var document = Open("/Annots [40 0 R]", file => file
+            .WithObject(40, $"<< /Subtype /Square /StructParent 0 {Appearance} >>")
+            .WithObject(50, "<< /Type /StructTreeRoot /K 51 0 R /ParentTree << /Nums [0 51 0 R] >> >>")
+            .WithObject(51, "<< /Type /StructElem /S /Annot /P 50 0 R /K << /Type /OBJR /Obj 40 0 R /Pg 10 0 R >> >>"),
+            "/StructTreeRoot 50 0 R /Perms << /DocMDP << /Type /Sig >> >>");
+
+        Annotator.Flatten(document).Should().Be(1);
+
+        document.GetObject(51).Should().BeOfType<PdfNull>();
+        document.PendingReport.Entries.Should().NotContain(static entry => entry.Code == PdfOperationCode.AnnotateTagKept);
+    }
+
+    /// <summary>Where all that is asked for is in a hidden layer, no page shows anything else, and the structure stays as when the annotation is taken out.</summary>
+    [Fact]
+    public void The_structure_of_a_certified_document_stays_where_nothing_is_drawn()
+    {
+        using var document = Open("/Annots [40 0 R]", file => file
+            .WithObject(40, $"<< /Subtype /Square /StructParent 0 /OC 70 0 R {Appearance} >>")
+            .WithObject(50, "<< /Type /StructTreeRoot /K 51 0 R /ParentTree << /Nums [0 51 0 R] >> >>")
+            .WithObject(51, "<< /Type /StructElem /S /Annot /P 50 0 R /K << /Type /OBJR /Obj 40 0 R /Pg 10 0 R >> >>")
+            .WithObject(70, "<< /Type /OCG /Name (Hidden) >>"),
+            "/StructTreeRoot 50 0 R /Perms << /DocMDP << /Type /Sig >> >> /OCProperties << /OCGs [70 0 R] /D << /OFF [70 0 R] >> >>");
+
+        Annotator.Flatten(document, options => options.ApplyLayers()).Should().Be(0);
+
+        document.GetObject(40).Should().BeOfType<PdfNull>();
+        document.GetObject(51).Should().BeOfType<PdfDictionary>();
+        document.PendingReport.Entries.Should().Contain(static entry => entry.Code == PdfOperationCode.AnnotateTagKept);
+    }
+
     /// <summary>What a structure lacks for the words to stay in it leaves them an artifact, and the structure without the annotation.</summary>
     [Theory]
     [InlineData("", "/ParentTree << /Nums [7 52 0 R] >>", "/K << /Type /OBJR /Obj 40 0 R >>")]

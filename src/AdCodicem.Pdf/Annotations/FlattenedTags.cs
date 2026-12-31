@@ -73,6 +73,9 @@ internal sealed class FlattenedTags
         public List<PdfObject> Added { get; } = [];
     }
 
+    /// <summary>Gets the numbers of the elements that hold marked content in place of an annotation.</summary>
+    public HashSet<int> Elements { get; } = new(SeededComparer.Instance);
+
     /// <summary>Notes that <paramref name="annotation"/> is drawn into <paramref name="page"/>, where its drawing shows what it says.</summary>
     /// <param name="page">The page.</param>
     /// <param name="annotation">What it is.</param>
@@ -242,6 +245,7 @@ internal sealed class FlattenedTags
             changed.Set(S, Span);
         }
 
+        _ = Elements.Add(id.Number);
         _document.SetObject(id, changed);
     }
 

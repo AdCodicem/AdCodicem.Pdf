@@ -18,6 +18,11 @@ it can vouch for —, which is what an incremental update must leave as it was.
                        stamp is validated as one
     attached PATH      each file of the document's /EmbeddedFiles name tree, as pikepdf reads it, with the integrity of
                        each signature it embeds
+    certify PATH       the file certified at DocMDP P=3 in an invisible field, "Certification", with a key made for it, in
+                       base64: what a test changes afterwards
+    unexplained PATH   for each embedded signature, the numbers of the objects its difference analysis finds changed after
+                       it without an explanation: no rule of its default policy explains a change of annotations, so those
+                       that change alone are what the update did
 """
 
 import json
@@ -97,6 +102,55 @@ def integrity(path):
         return {"signatures": validated(PdfFileReader(stream, strict=False))}
 
 
+def certify(path):
+    import base64
+    import datetime
+    import io
+
+    from asn1crypto import keys, x509
+    from cryptography import x509 as certificates
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+    from pyhanko.sign import fields, signers
+    from pyhanko_certvalidator.registry import SimpleCertificateStore
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = certificates.Name([certificates.NameAttribute(certificates.NameOID.COMMON_NAME, "Test signer")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    certificate = (
+        certificates.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(1)
+        .not_valid_before(now - datetime.timedelta(days=1)).not_valid_after(now + datetime.timedelta(days=1))
+        .add_extension(certificates.KeyUsage(True, True, False, False, False, False, False, False, False), critical=True)
+        .sign(key, hashes.SHA256()))
+    der = serialization.Encoding.DER
+    signer = signers.SimpleSigner(
+        signing_cert=x509.Certificate.load(certificate.public_bytes(der)),
+        signing_key=keys.PrivateKeyInfo.load(key.private_bytes(der, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())),
+        cert_registry=SimpleCertificateStore())
+    meta = signers.PdfSignatureMetadata(field_name="Certification", md_algorithm="sha256", certify=True, docmdp_permissions=fields.MDPPerm.ANNOTATE)
+    with open(path, "rb") as stream:
+        writer = IncrementalPdfFileWriter(io.BytesIO(stream.read()), strict=False)
+    signed = signers.sign_pdf(writer, meta, signer=signer, new_field_spec=fields.SigFieldSpec(sig_field_name="Certification"))
+    return {"file": base64.b64encode(signed.getvalue()).decode("ascii")}
+
+
+def unexplained(path):
+    import re
+
+    from pyhanko.sign.diff_analysis import DEFAULT_DIFF_POLICY
+    from pyhanko.sign.diff_analysis.policy_api import SuspiciousModification
+
+    with open(path, "rb") as stream:
+        signatures = []
+        for signature in PdfFileReader(stream, strict=False).embedded_signatures:
+            signature.coverage = signature.evaluate_signature_coverage()
+            result = signature.evaluate_modifications(DEFAULT_DIFF_POLICY)
+            found = re.findall(r"Reference\(idnum=(\d+)", str(result)) if isinstance(result, SuspiciousModification) else []
+            signatures.append({"field": signature.field_name, "objects": sorted({int(number) for number in found})})
+        return {"signatures": signatures}
+
+
 def attached(path):
     import io
 
@@ -144,6 +198,10 @@ def main(arguments):
         answer = integrity(arguments[1])
     elif command == "attached":
         answer = attached(arguments[1])
+    elif command == "certify":
+        answer = certify(arguments[1])
+    elif command == "unexplained":
+        answer = unexplained(arguments[1])
     else:
         raise SystemExit(f"unknown command {command}")
     json.dump(answer, sys.stdout)

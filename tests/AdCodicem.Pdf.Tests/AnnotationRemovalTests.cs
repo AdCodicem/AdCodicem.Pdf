@@ -713,13 +713,17 @@ public sealed class AnnotationRemovalTests
     }
 
     [Theory]
-    [InlineData(2, false)]
-    [InlineData(3, true)]
-    public void A_certified_document_loses_an_annotation_where_it_permits_it(int permission, bool allowed)
+    [InlineData(2, false, false)]
+    [InlineData(3, false, true)]
+    [InlineData(2, true, false)]
+    [InlineData(3, true, true)]
+    public void A_certified_document_loses_an_annotation_where_it_permits_it(int permission, bool isTagged, bool allowed)
     {
-        var file = SignedFiles.Builder("/AcroForm << /Fields [4 0 R] /SigFlags 3 >> /Perms << /DocMDP 5 0 R >>")
+        var file = SignedFiles.Builder($"/AcroForm << /Fields [4 0 R] /SigFlags 3 >> /Perms << /DocMDP 5 0 R >>{(isTagged ? " /StructTreeRoot 50 0 R /MarkInfo << /Marked true >>" : "")}")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Annots [4 0 R 9 0 R] >>")
-            .WithObject(9, "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /P 3 0 R >>")
+            .WithObject(9, "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /P 3 0 R /StructParent 0 >>")
+            .WithObject(50, "<< /Type /StructTreeRoot /K 51 0 R /ParentTree << /Nums [0 51 0 R] >> >>")
+            .WithObject(51, "<< /Type /StructElem /S /Annot /P 50 0 R /K << /Type /OBJR /Obj 9 0 R /Pg 3 0 R >> >>")
             .WithObject(5, SignedFiles.Dictionary(entries: $"/Reference [<< /Type /SigRef /TransformMethod /DocMDP /TransformParams << /Type /TransformParams /P {permission} /V /1.2 >> >>]"))
             .BuildClassic(1);
         using var document = (PdfDocument)new PdfReader().Open(SignedFiles.Cover(file, file.Length));
@@ -728,12 +732,98 @@ public sealed class AnnotationRemovalTests
 
         if (allowed)
         {
-            save.Should().NotThrow();
+            save.Should().NotThrow().Which.Report.Entries.Select(static entry => entry.Code).Should().Equal(
+                isTagged ? [PdfOperationCode.AnnotateTagKept, PdfOperationCode.ChangedAfterSignature] : [PdfOperationCode.ChangedAfterSignature]);
         }
         else
         {
             save.Should().Throw<PdfSignatureInvalidationException>().WithMessage("*a change of class Annotation*");
         }
+    }
+
+    /// <summary>What the parent tree has for the key of an annotation taken out goes where it leads to its element alone: files merged give the same key to another's.</summary>
+    [Theory]
+    [InlineData("0 [51 0 R]", "0 [51 0 R]")]
+    [InlineData("0 57 0 R", "0 57 0 R")]
+    [InlineData("0 54 0 R", "")]
+    [InlineData("0 55 0 R", "")]
+    [InlineData("0 58 0 R", "")]
+    [InlineData("0 59 0 R", "")]
+    [InlineData("0 << /S /Annot >>", "")]
+    [InlineData("0 (a)", "")]
+    public void A_key_that_leads_to_another_element_stays(string entry, string left)
+    {
+        // 54 holds the annotation alone, 55 with another, 57 another, 59 the first; 58 is not in the structure.
+        using var document = OpenWith(
+            file => file
+                .WithObject(40, "<< /Subtype /Text /StructParent 0 >>")
+                .WithObject(41, "<< /Subtype /Link /StructParent 0 >>")
+                .WithObject(50, $"<< /Type /StructTreeRoot /K 51 0 R /ParentTree << /Nums [{entry}] >> >>")
+                .WithObject(51, "<< /Type /StructElem /S /Document /P 50 0 R /K [0 59 0 R 55 0 R 57 0 R] /Pg 10 0 R >>")
+                .WithObject(54, "<< /Type /StructElem /S /Annot /P 59 0 R /K << /Type /OBJR /Obj 40 0 R /Pg 10 0 R >> >>")
+                .WithObject(59, "<< /Type /StructElem /S /Sect /P 51 0 R /K 54 0 R >>")
+                .WithObject(55, "<< /Type /StructElem /S /Annot /P 51 0 R /K [<< /Type /OBJR /Obj 40 0 R /Pg 10 0 R >> << /Type /OBJR /Obj 41 0 R /Pg 10 0 R >>] >>")
+                .WithObject(57, "<< /Type /StructElem /S /Link /P 51 0 R /K << /Type /OBJR /Obj 41 0 R /Pg 10 0 R >> >>")
+                .WithObject(58, "<< /Type /StructElem /S /Annot /P 51 0 R /K << /Type /OBJR /Obj 40 0 R /Pg 10 0 R >> >>"),
+            "/StructTreeRoot 50 0 R /MarkInfo << /Marked true >>",
+            "/Annots [40 0 R 41 0 R]");
+
+        Annotator.Remove(document, PdfAnnotationFilter.Default).Should().Be(1);
+
+        var tree = ((PdfDictionary)document.GetObject(50)).GetDictionary(PdfName.Get("ParentTree"))!.GetArray(PdfName.Get("Nums"))!;
+        tree.Count.Should().Be(left.Length == 0 ? 0 : 2);
+        Named(document, 50).Should().Be(left.Length == 0 ? "51" : left.Contains("57", StringComparison.Ordinal) ? "51 57" : "51");
+    }
+
+    /// <summary>The structure of a certified document stays as signed: what it held of an annotation taken out leads to nothing, and no save writes the file it pinned.</summary>
+    [Theory]
+    [InlineData(PdfSaveMode.Incremental)]
+    [InlineData(PdfSaveMode.FullRewrite)]
+    public void A_certified_document_keeps_its_structure(PdfSaveMode mode)
+    {
+        using var document = OpenWith(
+            file => file
+                .WithObject(40, "<< /Subtype /FileAttachment /FS 60 0 R /StructParent 1 >>")
+                .WithObject(41, "<< /Subtype /Text /IRT 40 0 R /StructParent 2 >>")
+                .WithObject(42, "<< /Subtype /Text >>")
+                .WithObject(50, "<< /Type /StructTreeRoot /K 51 0 R /ParentTree << /Nums [1 54 0 R 2 55 0 R] >> >>")
+                .WithObject(51, "<< /Type /StructElem /S /Document /P 50 0 R /K [54 0 R 55 0 R] >>")
+                .WithObject(54, "<< /Type /StructElem /S /Annot /P 51 0 R /K << /Type /OBJR /Obj 40 0 R /Pg 10 0 R >> >>")
+                .WithObject(55, "<< /Type /StructElem /S /Annot /P 51 0 R /K << /Type /OBJR /Obj 41 0 R /Pg 10 0 R >> >>")
+                .WithObject(60, "<< /Type /Filespec /F (a.txt) /EF << /F 61 0 R >> >>").Stream(61, "/Type /EmbeddedFile", "confidential"),
+            "/StructTreeRoot 50 0 R /MarkInfo << /Marked true >> /Perms << /DocMDP << /Type /Sig >> >>",
+            "/Annots [40 0 R 41 0 R 42 0 R]");
+        document.Attachments.Remove(document.Attachments.Single());
+
+        foreach (var number in (int[])[50, 51, 54, 55])
+        {
+            document.Changes!.TryGet(number, out _).Should().BeFalse();
+        }
+
+        Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.AnnotateTagKept).Which.Message.Should().Contain("2 annotation(s)");
+        var (written, _) = OverlaidDocument.Save(document, mode);
+
+        using (written)
+        {
+            written.Attachments.Should().BeEmpty();
+            Said(written).Should().ContainSingle();
+
+            // An update leaves it in the revision before, out of reach.
+            Holds(written, "confidential").Should().Be(mode == PdfSaveMode.Incremental);
+        }
+    }
+
+    [Fact]
+    public void A_certified_document_whose_structure_names_nothing_taken_out_reports_nothing()
+    {
+        using var document = OpenWith(
+            file => file.WithObject(40, "<< /Subtype /Text >>").WithObject(50, "<< /Type /StructTreeRoot >>"),
+            "/StructTreeRoot 50 0 R /Perms << /DocMDP << /Type /Sig >> >>",
+            "/Annots [40 0 R]");
+
+        Annotator.Remove(document, PdfAnnotationFilter.Default).Should().Be(1);
+
+        Report(document).Entries.Should().BeEmpty();
     }
 
     /// <summary>The objects a value names, in order.</summary>
