@@ -102,7 +102,7 @@ jobs:
       # OIDC token, and uploads tokenless, which Codecov accepts for a public repository. Codecov merges this report
       # with `timing`'s, and waits for both before it judges the pull request (codecov.yml).
       - name: Upload coverage
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           use_oidc: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) }}
           files: TestResults/coverage.cobertura.xml
@@ -236,7 +236,7 @@ jobs:
             --results-directory TestResults --show-slowest-tests 20
 
       - name: Upload coverage
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           use_oidc: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) }}
           files: TestResults/coverage.cobertura.xml
