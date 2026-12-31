@@ -776,6 +776,60 @@
       }
     },
     {
+      "file": "documents/signed/pyhanko-contract-certified-p3.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The contract certified at DocMDP P=3, nothing added since",
+      "useCase": "contract",
+      "producer": "pyHanko 0.38.2 over a fictitious test PKI, over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "certify_p3"
+      },
+      "features": [
+        "incremental-update",
+        "acroform",
+        "signed-adbe-pkcs7-detached",
+        "certification-signature",
+        "docmdp",
+        "docmdp-p3",
+        "invisible-signature"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "signatures": [
+          {
+            "field": "Certification",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              39369,
+              47039,
+              614
+            ],
+            "coverage": "ENTIRE_FILE",
+            "docMdp": 3,
+            "modificationLevel": "NONE"
+          }
+        ],
+        "formFields": [
+          "Client",
+          "Montant",
+          "Notes",
+          "Mention",
+          "Certification"
+        ]
+      }
+    },
+    {
       "file": "documents/signed/pyhanko-contract-certified-p3-annotated.pdf",
       "builtBy": "build_corpus.py",
       "title": "The contract certified at DocMDP P=3, then a comment added, which P=3 allows",
@@ -4418,6 +4472,205 @@
         ],
         "refereeCheckSucceeds": true,
         "revisions": 1
+      }
+    },
+    {
+      "file": "documents/contract/pypdf-contract-fr-annotated-without-appearances.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The contract annotated through each of pypdf's annotation classes, none with an appearance: two highlights, a note with its popup, a reply and a grouped note, two free texts, a line, a polyline, a square, a circle, a polygon, two links",
+      "useCase": "contract",
+      "producer": "pypdf 7.4.2 over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "derive_annotated_with_pypdf"
+      },
+      "features": [
+        "annotations-without-appearance",
+        "highlight-annotation-quadpoints",
+        "text-annotation-with-popup",
+        "reply-annotation",
+        "group-annotation",
+        "freetext-annotation",
+        "line-annotation",
+        "polyline-annotation",
+        "square-annotation",
+        "circle-annotation",
+        "polygon-annotation-cloud-intent",
+        "link-annotations"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Article 1",
+          "Droit applicable"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/report/qpdf-reader10-annotated-without-appearances.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The page annotated in Reader X, its note and its highlight without their appearances",
+      "useCase": "report",
+      "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
+      "origin": "derived",
+      "license": "CC0 1.0 (derived from a document of the Open Preservation Foundation format-corpus)",
+      "derivedFrom": {
+        "file": "vendor/opf-format-corpus/reader10-openoffice32-annotated-object-streams.pdf",
+        "transformation": "derive_without_appearances"
+      },
+      "features": [
+        "object-streams",
+        "xref-stream",
+        "annotations-without-appearance",
+        "text-annotation-with-popup",
+        "highlight-annotation-quadpoints",
+        "annotation-rich-text-rc"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "This is simple document"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/contract/qpdf-word-file-attachment-without-appearance.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The Word document with a worksheet pinned on its page, the pin without its appearance",
+      "useCase": "contract",
+      "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
+      "origin": "derived",
+      "license": "CC0 1.0 (derived from a document of the Open Preservation Foundation format-corpus)",
+      "derivedFrom": {
+        "file": "vendor/opf-format-corpus/pdfmaker10-word-file-attachment-annotation.pdf",
+        "transformation": "derive_without_appearances"
+      },
+      "features": [
+        "object-streams",
+        "xref-stream",
+        "annotations-without-appearance",
+        "fileattachment-annotation",
+        "attachment-in-annotation-only",
+        "tagged-structure"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "attachments": [
+          "PF.WK1"
+        ],
+        "textContains": [
+          "file attachment that is attached to this"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/form/qpdf-uscis-ar11-xfa-form-decrypted.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "USCIS Form AR-11 in the clear: a layer only printed and one only viewed, off by /BaseState, and two links on the latter",
+      "useCase": "form",
+      "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1, over Designer 6.5's form",
+      "origin": "derived",
+      "license": "Public domain (derived from a US federal government work, 17 U.S.C. 105)",
+      "derivedFrom": {
+        "file": "vendor/us-federal/livecycle-uscis-ar11-xfa-form.pdf",
+        "transformation": "derive_decrypted"
+      },
+      "features": [
+        "object-streams",
+        "xref-stream",
+        "optional-content",
+        "layers-print-and-view-usage",
+        "layer-base-state-off",
+        "annotation-on-layer",
+        "link-annotations",
+        "xfa",
+        "acroform",
+        "ur3-usage-rights",
+        "tagged"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Alien's Change of Address Card",
+          "Form AR-11 Edition 11/02/22"
+        ],
+        "findings": [
+          "object.key-missing",
+          "object.value-type-wrong",
+          "font.not-embedded",
+          "signature.byte-range-malformed"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1,
+        "signatures": [
+          {
+            "field": null,
+            "kind": "usage-rights",
+            "permsKey": "UR3",
+            "referee": "eof-positions",
+            "byteRange": [
+              0,
+              1465,
+              13307,
+              278384
+            ],
+            "coverage": "UNCLEAR",
+            "notAnalyzed": "pyHanko analyzes what follows a signature that covers a whole revision only"
+          }
+        ],
+        "formFields": [
+          "form1[0].#subform[0].S2A_CityOrTown[0]",
+          "form1[0].#subform[0].S1_MiddleName[0]",
+          "form1[0].#subform[0].S1_GivenName[0]",
+          "form1[0].#subform[0].S1_FamilyName[0]",
+          "form1[0].#subform[0].S1_DateOfBirth[0]",
+          "form1[0].#subform[0].S2B_State[0]",
+          "form1[0].#subform[0].S2B_ZipCode[0]",
+          "form1[0].#subform[0].S2B__Unit[0]",
+          "form1[0].#subform[0].S2B_AptSteFlrNumber[0]",
+          "form1[0].#subform[0].S2B__Unit[1]",
+          "form1[0].#subform[0].S2B__Unit[2]",
+          "form1[0].#subform[0].S2B_StreetNumberName[0]",
+          "form1[0].#subform[0].S2B_CityOrTown[0]",
+          "form1[0].#subform[0].S2C_State[0]",
+          "form1[0].#subform[0].S2C_ZipCode[0]",
+          "form1[0].#subform[0].S2C_Unit[0]",
+          "form1[0].#subform[0].S2C_AptSteFlrNumber[0]",
+          "form1[0].#subform[0].S2C_Unit[1]",
+          "form1[0].#subform[0].S2C_Unit[2]",
+          "form1[0].#subform[0].S2C_StreetNumberName[0]",
+          "form1[0].#subform[0].S2C_CityOrTown[0]",
+          "form1[0].#subform[0].AlienNumber[0]",
+          "form1[0].#subform[0].S3_SignatureApplicant[0]",
+          "form1[0].#subform[0].S3_DateofSignature[0]",
+          "form1[0].#subform[0].S2A_State[0]",
+          "form1[0].#subform[0].S2A_ZipCode[0]",
+          "form1[0].#subform[0].S2A_Unit[0]",
+          "form1[0].#subform[0].S2A_AptSteFlrNumber[0]",
+          "form1[0].#subform[0].S2A_Unit[1]",
+          "form1[0].#subform[0].S2A_Unit[2]",
+          "form1[0].#subform[0].S2A_StreetNumberName[0]"
+        ]
       }
     },
     {

@@ -43,8 +43,9 @@ public class CorpusImagePageTests
         }
 
         // The 56 of the milestone's table, the three of the variant made of one of its documents by damaging it, the one of
-        // the scans parted by blank sheets, and the one of the signed invoice, which the invoice it is made of holds too.
-        images.Should().Be(61);
+        // the scans parted by blank sheets, the one of the signed invoice, which the invoice it is made of holds too, and the
+        // seal of the form decrypted for M11, whose original is encrypted.
+        images.Should().Be(62);
         wrapped.Should().Be(5, "a producer's layer over a JPEG, Flate or ASCII85, is taken off first");
     }
 
