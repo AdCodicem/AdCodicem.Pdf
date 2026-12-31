@@ -109,4 +109,28 @@ public sealed class PdfAnnotator : IPdfAnnotator
             throw new ArgumentException("The annotation is of a kind that is not answered: a link, a window, a form field, or one no one makes about a page.", nameof(annotation));
         }
     }
+
+    /// <inheritdoc/>
+    public int Remove(IPdfDocument document, PdfAnnotation annotation)
+    {
+        var annotated = PdfDocument.Of(document);
+        ArgumentNullException.ThrowIfNull(annotation);
+        return AnnotationRemover.Remove(annotated, annotation);
+    }
+
+    /// <inheritdoc/>
+    public int Remove(IPdfDocument document, PdfAnnotationFilter filter)
+    {
+        var annotated = PdfDocument.Of(document);
+        ArgumentNullException.ThrowIfNull(filter);
+        return AnnotationRemover.Remove(annotated, filter);
+    }
+
+    /// <inheritdoc/>
+    public int DrawMissingAppearances(IPdfDocument document, PdfAnnotationFilter filter)
+    {
+        var annotated = PdfDocument.Of(document);
+        ArgumentNullException.ThrowIfNull(filter);
+        return MissingAppearances.Draw(annotated, filter, Options.Conformance, _fonts);
+    }
 }

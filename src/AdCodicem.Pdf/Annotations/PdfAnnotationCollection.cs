@@ -36,7 +36,16 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     /// <summary>What reads where links lead, while nothing they lead to changes.</summary>
     private (OutlineReader Reader, long State, bool Rebuilt)? _targets;
 
+    /// <summary>
+    /// The objects annotators added for the annotations they put — each annotation, what it looks like —, which alone a removal withdraws
+    /// (<see cref="OrphanedAdditions"/>): an object the caller added stays the caller's.
+    /// </summary>
+    internal HashSet<PdfObjectId> Made { get; } = [];
+
     internal PdfAnnotationCollection(PdfDocument document) => _document = document;
+
+    /// <summary>Gives what reads the values that annotations share, for an edit that reads several annotations.</summary>
+    internal AnnotationValues ValuesToEdit() => new(_document, AnnotationUse.Edited);
 
     /// <summary>Gives the annotations of every page, read one at a time.</summary>
     /// <returns>An enumerator over the annotations.</returns>
@@ -326,6 +335,10 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
                 break;
         }
     }
+
+    /// <summary>Forgets the objects of <see cref="Made"/> an edit undone added, whose numbers the next objects added take, the caller's among them.</summary>
+    internal void ForgetUnmade() =>
+        Made.RemoveWhere(id => _document.Changes is not { } changes || !changes.TryGet(id.Number, out var change) || change.Kind != PdfChangeKind.Added);
 
     private void ThrowIfUnreadable()
     {

@@ -20,13 +20,10 @@ namespace AdCodicem.Pdf.Documents;
 /// and writes none of its bytes, and no later save reads the content it held.
 /// </para>
 /// <para>
-/// An object the edit took out keeps its number, unless the editor added it: an annotation off its page, the file's or one
-/// the user added. Where the editor changed it, or the array of associated files it holds, and nothing changed it since,
-/// the editor names it released: what its value reaches is let go too, and it keeps nothing unless another value reaches
-/// it. Where none does, it keeps its change, every other edit made to it included, but the objects withdrawn are taken out
-/// of it — by the editor, which knows what each took the place of. An object of the file the change set does not hold, which nothing here reads, may still refer to it
-/// — a structure element's object reference, a pop-up's parent —, and finds it so: what is kept whatever else is what the
-/// editor says the document still holds.
+/// An object the edit released — the array of associated files of an annotation taken out, which the editor changed and nothing did since — keeps its
+/// number: what its value reaches is let go too, and it keeps nothing unless another value reaches it. Where none does, it keeps its change, every other
+/// edit made to it included, but the objects withdrawn are taken out of it by the editor. An object of the file the change set does not hold, which
+/// nothing here reads, may still refer to it, and finds it so: what is kept whatever else is what the editor says the document still holds.
 /// </para>
 /// <para>
 /// Nothing is read from the file: every value walked is held in memory, the user's or the library's. Each value's direct

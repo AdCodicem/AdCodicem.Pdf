@@ -204,8 +204,7 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
 
     /// <summary>
     /// Removes an attachment from where it is held: its key from the name tree and its file from the catalog's <c>/AF</c>, its
-    /// file from a page's or an annotation's <c>/AF</c>, or its <c>FileAttachment</c> annotation from its page, with its
-    /// pop-ups there and its place in the logical structure, where no other page lists it.
+    /// file from a page's or an annotation's <c>/AF</c>, or its <c>FileAttachment</c> annotation from its page.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -213,15 +212,16 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// embedded file and its parameters, its annotation — are taken out of the document with it, unless an object the session
     /// added or changed still refers to them, or the document still lists the file: an incremental update, which writes every
     /// object the session added, then writes none of the file's bytes, as a full rewrite does, and no later save reads its
-    /// content. <see cref="Replace"/> takes the file it replaces out alike. An object the caller added is never taken out. An
-    /// annotation the session did not make, the file's or one the caller added, whose change is still the one an edit of this
-    /// collection made — its file replaced, a file associated with it —, and the array of associated files it names, keep
-    /// their number, that change and every edit made in it, the caller's among them: only the files taken out leave them, unless the document still lists
-    /// the annotation or another holder of the array — the files leave the arrays, and a file a <see cref="Replace"/> gave a
-    /// <c>FileAttachment</c> annotation gives its place back to the one it replaced, with the text the replacement wrote. An
-    /// object of the file that still refers to the annotation — an answer given to it —
-    /// finds it so, and one that shares the array finds it without those files. One the caller recorded again since is the
-    /// caller's: what it names stays.
+    /// content. <see cref="Replace"/> takes the file it replaces out alike. An object the caller added is never taken out, but an
+    /// annotation that pins the file. An array of associated files the annotation names as an object of its own keeps its number, and every edit made in
+    /// it but the files taken out, for what shares it.
+    /// </para>
+    /// <para>
+    /// A <c>FileAttachment</c> annotation leaves as <see cref="Annotations.IPdfAnnotator.Remove(IPdfDocument, Annotations.PdfAnnotation)"/> has one leave: with its pop-up, its answers
+    /// and their review states, and its place in the structure, reported alike, the file asked for excepted. It is an object no more, unless another page
+    /// lists it, which keeps it and its file.
+    /// </para>
+    /// <para>
     /// The nodes of the name tree the collection writes are its own: each edit of the tree writes it anew and takes out the
     /// nodes it wrote before, which a reference another object was given to one of them then reads as null.
     /// </para>

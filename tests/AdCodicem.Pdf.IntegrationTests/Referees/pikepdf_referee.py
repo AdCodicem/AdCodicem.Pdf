@@ -34,6 +34,11 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
     navigation PATH... for each document, where its bookmarks and links lead: every outline item depth first, with its
                        title, depth and the page it opens; every link annotation of every page, with the page it opens or
                        the URI it follows; each page's /Rotate; and the problems qpdf's --check finds in it
+    annotation-ties PATH...
+                       for each document, every annotation its pages list, with its page, subtype and author; what still
+                       names an annotation no page lists: an annotation's /Popup, /IRT or /Parent, and an object reference
+                       of the structure tree or the parent tree's element of one; the parent tree's entries that no page,
+                       form or annotation has the key of; and how many problems qpdf's --check finds
     signature-dictionaries PATH...
                        for each document, how many signature dictionaries its objects hold, direct ones included, whatever
                        reaches them
@@ -783,6 +788,67 @@ def navigation(paths):
     return {"documents": [_navigation_of(path) for path in paths]}
 
 
+def _object_references(root):
+    """Each object reference the structure tree reaches, as (the element that holds it, the object it names)."""
+    found, pending, seen = [], [(root.get("/K"), None)], set()
+    while pending:
+        value, element = pending.pop()
+        if isinstance(value, pikepdf.Array):
+            pending.extend((kid, element) for kid in value)
+        elif isinstance(value, pikepdf.Dictionary):
+            if value.get("/Type") == pikepdf.Name("/OBJR"):
+                found.append((element, value.get("/Obj")))
+                continue
+            if value.is_indirect:
+                if value.objgen in seen:
+                    continue
+                seen.add(value.objgen)
+            pending.append((value.get("/K"), value.objgen))
+    return found
+
+
+def _annotation_ties_of(path):
+    pdf, said = open_saying(path)
+    with pdf:
+        listed, annotations = set(), []
+        for index, page in enumerate(pdf.pages):
+            array = page.obj.get("/Annots")
+            for annotation in array if isinstance(array, pikepdf.Array) else []:
+                if not isinstance(annotation, pikepdf.Dictionary):
+                    continue
+                if annotation.is_indirect:
+                    listed.add(annotation.objgen)
+                subtype = annotation.get("/Subtype")
+                annotations.append((annotation, {"page": index, "subtype": str(subtype)[1:] if subtype is not None else None,
+                                                 "author": _text(annotation.get("/T"))}))
+        dangling, keys = [], set()
+        for annotation, _ in annotations:
+            if "/StructParent" in annotation:
+                keys.add(int(annotation.StructParent))
+            for name in ("/Popup", "/IRT", "/Parent"):
+                # A widget's /Parent is its field.
+                named = annotation.get(name) if annotation.get("/Subtype") != pikepdf.Name.Widget else None
+                if isinstance(named, pikepdf.Object) and named.is_indirect and named.objgen not in listed:
+                    dangling.append(f"{name} of {annotation.objgen}")
+        unowned = 0
+        root = pdf.Root.get("/StructTreeRoot")
+        if isinstance(root, pikepdf.Dictionary):
+            for element, named in _object_references(root):
+                if is_null(named) or (named.get("/Type") == pikepdf.Name.Annot and named.objgen not in listed):
+                    dangling.append(f"object reference of {element}")
+            for obj in pdf.objects:
+                if isinstance(obj, (pikepdf.Dictionary, pikepdf.Stream)):
+                    keys.update(int(obj[name]) for name in ("/StructParents", "/StructParent") if name in obj)
+            unowned = sum(key not in keys for key in _parent_tree(root))
+        return {"annotations": [described for _, described in annotations], "dangling": dangling, "unowned": unowned,
+                "problems": len(pdf.check_pdf_syntax()), "warnings": said + pdf.get_warnings()}
+
+
+def annotation_ties(paths):
+    """The annotations of each document, and what names one no page lists: what taking some out must leave nothing of."""
+    return {"documents": [_annotation_ties_of(path) for path in paths]}
+
+
 def _signature_dictionaries_of(path):
     count = 0
     with pikepdf.open(path) as pdf:
@@ -1030,6 +1096,8 @@ def main(arguments):
         answer = fields(arguments[1])
     elif command == "navigation":
         answer = navigation(arguments[1:])
+    elif command == "annotation-ties":
+        answer = annotation_ties(arguments[1:])
     elif command == "signature-dictionaries":
         answer = signature_dictionaries(arguments[1:])
     elif command == "unreferenced":
