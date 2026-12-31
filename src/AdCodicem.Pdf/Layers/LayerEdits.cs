@@ -74,6 +74,11 @@ internal static class LayerEdits
         {
             LayerRemoval.Unlist(document, marks, unlisted);
         }
+
+        if (unlisted.Count > 0)
+        {
+            new LayerMentions(document, unlisted, marks.Weigh).Drop();
+        }
     }
 
     /// <summary>
@@ -125,6 +130,7 @@ internal static class LayerEdits
         }
 
         LayerRemoval.Unlist(document, marks, unused);
+        new LayerMentions(document, unused, marks.Weigh).Drop();
 
         foreach (var layer in reader.Layers.Where(layer => unused.Contains(layer.Id)))
         {
