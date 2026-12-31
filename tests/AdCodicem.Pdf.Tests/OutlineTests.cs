@@ -193,7 +193,7 @@ public class OutlineTests
     {
         var target = TargetOf("/Dest [4 0 R /XYZ 10 700 1.5]");
 
-        target.Should().Be(PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.Create("XYZ"), Left = 10, Top = 700, Zoom = 1.5 }));
+        target.Should().Be(PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.Create("XYZ"), Left = 10, Top = 700, Zoom = (PdfMagnification)1.5 }));
     }
 
     [Fact]
@@ -255,7 +255,7 @@ public class OutlineTests
         using var document = Viewing($"[4 0 R {view}]");
 
         document.Outline.Items[0].Target.Should().Be(
-            PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.Create(fit), Left = left, Top = top, Zoom = zoom }));
+            PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.Create(fit), Left = left, Top = top, Zoom = (PdfMagnification?)zoom }));
         document.OpenAction!.Destination.Should().Be(((PdfPageTarget)document.Outline.Items[0].Target!).Destination);
         document.Diagnostics.Should().BeEmpty();
     }

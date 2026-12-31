@@ -1439,7 +1439,7 @@ public class SetOutlineTests
     [
         new PdfOutlineItem("Open") { IsOpen = true, Children = [new PdfOutlineItem("Below", PdfOutlineTarget.ToPage((PdfPageIndex)1))] },
         new PdfOutlineItem("Closed (é)") { Children = [new PdfOutlineItem("Hidden") { IsBold = true, IsItalic = true }] },
-        new PdfOutlineItem("Смета", PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)2) { Fit = PdfDestinationFit.XYZ, Left = 10.5, Top = 20, Zoom = 0 })) { Color = new PdfRgbColor(1, 0.25, 0) },
+        new PdfOutlineItem("Смета", PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)2) { Fit = PdfDestinationFit.XYZ, Left = 10.5, Top = 20 })) { Color = new PdfRgbColor(1, 0.25, 0) },
         new PdfOutlineItem("Rectangle", PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.FitR, Left = 1, Bottom = 2, Right = 3, Top = 4 })) { IsItalic = true },
         new PdfOutlineItem("Named", PdfOutlineTarget.ToNamedDestination("nowhere")),
         new PdfOutlineItem("File", PdfOutlineTarget.ToRemote("pièce.pdf", new PdfDestination((PdfPageIndex)7) { Fit = PdfDestinationFit.FitH, Top = 5 })),

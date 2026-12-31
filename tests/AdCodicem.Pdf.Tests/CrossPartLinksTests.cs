@@ -20,7 +20,7 @@ public class CrossPartLinksTests
         var (parts, result) = Split(document);
 
         Led(parts[0], 0).Should().Equal("3-Page 3.pdf#page-3", "here");
-        Named(parts[2], "page-3").Should().Be(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.XYZ, Left = 1, Top = 2, Zoom = 0 });
+        Named(parts[2], "page-3").Should().Be(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.XYZ, Left = 1, Top = 2 });
         parts[1].Catalog!.ContainsKey(PdfName.Names).Should().BeFalse("no link leads to it");
         result.Parts[0].Report.Entries.Should().ContainSingle().Which.Should().Match<PdfOperationEntry>(entry =>
             entry.Code == PdfOperationCode.LinkMadeRemote && entry.PageIndex == (PdfPageIndex)0 && entry.ObjectId == new PdfObjectId(90, 0)
@@ -90,7 +90,7 @@ public class CrossPartLinksTests
         var (parts, _) = Split(document);
 
         Led(parts[0], 0).Should().Equal("2-Page 2.pdf#page-2");
-        Named(parts[1], "page-2").Should().Be(new PdfDestination(default) { Fit = PdfDestinationFit.XYZ, Left = 7, Zoom = 0 });
+        Named(parts[1], "page-2").Should().Be(new PdfDestination(default) { Fit = PdfDestinationFit.XYZ, Left = 7 });
     }
 
     [Fact]

@@ -31,7 +31,7 @@ public class OutlineJsonTests
                 IsBold = true,
                 IsItalic = true,
                 Color = new PdfRgbColor(1, 0.5, 0),
-                Children = [new PdfOutlineItem("Below", PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.XYZ, Left = 1.5, Top = 2, Zoom = 0 }))],
+                Children = [new PdfOutlineItem("Below", PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.XYZ, Left = 1.5, Top = 2, Zoom = (PdfMagnification)1.25 }))],
             },
             new PdfOutlineItem("Group"),
             new PdfOutlineItem("Named", PdfOutlineTarget.ToNamedDestination("chapter")),
@@ -67,7 +67,7 @@ public class OutlineJsonTests
                       "fit": "XYZ",
                       "left": 1.5,
                       "top": 2,
-                      "zoom": 0,
+                      "zoom": 1.25,
                       "label": "ii"
                     }
                   ]
@@ -133,7 +133,7 @@ public class OutlineJsonTests
             from right in number
             from bottom in number
             from zoom in number
-            select new PdfDestination((PdfPageIndex)page) { Fit = PdfDestinationFit.Create(fit), Left = left, Top = top, Right = right, Bottom = bottom, Zoom = zoom is { } z ? Math.Abs(z) : null };
+            select new PdfDestination((PdfPageIndex)page) { Fit = PdfDestinationFit.Create(fit), Left = left, Top = top, Right = right, Bottom = bottom, Zoom = PdfMagnification.TryCreate(Math.Abs(zoom ?? 0), out var z) ? z : null };
         var remote = Gen.OneOf(Gen.Constant(default(PdfRemoteDestination)), destination.Select(static page => (PdfRemoteDestination)page), filled.Select(static name => (PdfRemoteDestination)name));
         var target = Gen.OneOf(
             Gen.Constant((PdfOutlineTarget?)null),
@@ -247,6 +247,15 @@ public class OutlineJsonTests
     [InlineData("""{"version":1,"items":[[]]}""")]
     public void What_is_no_outline_is_refused(string json) =>
         Refused(Encoding.UTF8.GetBytes(json), PdfOutlineJsonOptions.Default).Should().NotBeEmpty().And.NotContain("not valid Unicode", "the refusal says what is wrong");
+
+    [Fact]
+    public void A_magnification_of_zero_keeps_the_viewer_s_and_is_not_written_again()
+    {
+        var read = PdfOutline.FromJson("""{"version":1,"items":[{"title":"A","page":1,"fit":"XYZ","left":2,"zoom":0}]}"""u8, out _);
+
+        read.Should().Be(new PdfOutline([new PdfOutlineItem("A", PdfOutlineTarget.ToPage(new PdfDestination(default) { Fit = PdfDestinationFit.XYZ, Left = 2 }))]));
+        read.ToJson().Should().NotContain("zoom");
+    }
 
     [Theory]
     [InlineData("")]

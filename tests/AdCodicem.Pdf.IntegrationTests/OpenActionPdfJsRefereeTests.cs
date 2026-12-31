@@ -83,7 +83,7 @@ public class OpenActionPdfJsRefereeTests(PdfJsRefereeContainer referee, RefereeO
         PdfOpenAction[] given =
         [
             new(new PdfDestination((PdfPageIndex)3) { Fit = PdfDestinationFit.FitH, Top = 612.5 }),
-            new(new PdfDestination((PdfPageIndex)4) { Fit = PdfDestinationFit.XYZ, Left = 20, Zoom = 2 }),
+            new(new PdfDestination((PdfPageIndex)4) { Fit = PdfDestinationFit.XYZ, Left = 20, Zoom = (PdfMagnification)2 }),
             new(new PdfDestination((PdfPageIndex)2) { Fit = PdfDestinationFit.FitR, Left = 10, Bottom = 20, Right = 300, Top = 400 }),
         ];
         var paths = new List<string>();
