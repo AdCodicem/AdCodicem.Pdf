@@ -72,7 +72,7 @@ internal sealed class LayerContents
     private readonly List<Names> _affected = [];
 
     /// <summary>What becomes of each stream something draws, by number.</summary>
-    private readonly Dictionary<int, LayerVerdict> _drawn = new(SeededComparer.Instance);
+    private readonly Dictionary<int, (PdfObjectId Id, LayerVerdict Verdict)> _drawn = new(SeededComparer.Instance);
 
     /// <summary>The streams that have no resources, and draw with those of what draws them, by number.</summary>
     private readonly Dictionary<int, Heir> _inheriting = new(SeededComparer.Instance);
@@ -86,14 +86,8 @@ internal sealed class LayerContents
     /// <summary>What was made of the content of pages, by the object that holds it and where the resources are.</summary>
     private readonly Dictionary<(PdfObjectId Contents, PdfObjectId Resources, string Path), Edited?> _pages = [];
 
-    /// <summary>What the library drew around contents, by their streams, as it was before an edit changed what the last of them says.</summary>
-    private readonly Dictionary<string, PageMarkReader.Ours> _ours = new(StringComparer.Ordinal);
-
-    /// <summary>What was made of those contents, by their streams and where the resources are.</summary>
+    /// <summary>What was made of the contents the library drew around, by their streams and where the resources are.</summary>
     private readonly Dictionary<(string Streams, PdfObjectId Resources, string Path), Edited?> _marked = [];
-
-    /// <summary>The last streams of those contents that an edit changed, by number: they say what one page has.</summary>
-    private readonly HashSet<int> _suffixes = new(SeededComparer.Instance);
 
     /// <summary>What is left to go through of what the page draws, rather than gone through at once: how deep a file nests it is the file's to say.</summary>
     private readonly Stack<Action> _pending = new();
@@ -245,7 +239,11 @@ internal sealed class LayerContents
         /// <summary>Gets or sets it as it was before an edit; null where it is not gone through.</summary>
         public PdfStream? Original { get; set; }
 
-        public bool IsEdited { get; set; }
+        /// <summary>Gets or sets the marked content its edit left nothing of; null where it was not edited.</summary>
+        public IReadOnlyList<int>? Emptied { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether it was left as it is, for what the first resources name.</summary>
+        public bool IsLeft { get; set; }
 
         public bool IsShared => Givers.Count > 1 || Givers[0].All.Count > 1;
 
@@ -370,12 +368,16 @@ internal sealed class LayerContents
 
         place.Edit(_document, held => held.Set(PdfName.Contents, edited.Contents), keepsCopy: true);
 
+        Empty(id.Number, edited.Emptied);
+        return true;
+    }
+
+    private void Empty(int holder, IReadOnlyList<int> marks)
+    {
         if (_isTagged)
         {
-            Emptied.UnionWith(edited.Emptied.Select(mark => ((long)id.Number, mark)));
+            Emptied.UnionWith(marks.Select(mark => ((long)holder, mark)));
         }
-
-        return true;
     }
 
     /// <summary>Gives what a page's content becomes; null where it stays as it is.</summary>
@@ -392,13 +394,12 @@ internal sealed class LayerContents
             return known;
         }
 
-        if ((_ours.TryGetValue(streams, out var ours) ? ours : _markReader.Of(contents) as PageMarkReader.Ours) is { } around)
+        if (_markReader.Of(contents) is PageMarkReader.Ours ours)
         {
-            var made = Marked(around, pieces, contents, source);
+            var made = Marked(ours, pieces, contents, source);
 
             if (streams.Length > 0)
             {
-                _ours[streams] = around;
                 _marked.Add(named, made);
             }
 
@@ -429,50 +430,43 @@ internal sealed class LayerContents
     /// </summary>
     private Edited? Marked(PageMarkReader.Ours ours, PdfArray? pieces, PdfObject contents, Source source)
     {
-        var last = pieces is null ? contents : pieces[^1];
-        var isCopy = pieces is not null && last is PdfReference { Id.Number: var number } && _suffixes.Contains(number);
-
-        if (isCopy)
-        {
-            // It says what another page has, whose resources are not these.
-            var suffixOf = (PdfStream)last.Resolve();
-            var copied = suffixOf.Dictionary.Clone();
-            copied.Set(PageMarks.Key, ours.Marks.ToRecord());
-            last = _document.AddObject(new PdfStream(copied, suffixOf.Data));
-            contents = pieces = new PdfArray([.. pieces!.Take(pieces!.Count - 1), last]);
-        }
-
-        // The resources the page has once its marks are removed name the same things.
-        var sources = new List<Source> { source };
-
-        if (last is PdfReference suffix && ours.Marks.Resources is { } recorded
-            && SourceOf(new ObjectPlace(suffix.Target(), [PageMarks.Key]).EndBelow(PdfName.Resources, recorded), isShared: true) is { } without)
-        {
-            sources.Add(without);
-        }
-
-        var edited = Edit(contents, sources, out var use);
-        Follow(use, number => _roots.Add(number));
-
-        if (edited is not { } made)
-        {
-            return isCopy ? new Edited(contents, []) : null;
-        }
+        var edited = Edit(contents, [source], out var use);
 
         // Each stream is followed by a line of its own; the white space before an operation taken out goes with it, and is the page's where the first stream ends.
-        if (pieces is { Count: > 2 } && last is PdfReference { Id: var id } && _document.GetObject(id) is PdfStream drawn
+        if (edited is { } made && pieces is { Count: > 2 } && pieces[^1].Resolve() is PdfStream suffix
             && made.Patch.Without(ours.Prefix.Span.TrimEnd("\0\t\n\f\r "u8).Length, ours.Suffix.Length + 1) is { } between)
         {
+            // The last stream says what the page has: another page that names it, and is not edited, has what it had.
             var written = Written(contents, between);
-            var dictionary = drawn.Dictionary.Clone();
+            var dictionary = suffix.Dictionary.Clone();
             dictionary.Set(PageMarks.Key, (ours.Marks with { Contents = written }).ToRecord());
-            _document.SetObject(id, new PdfStream(dictionary, drawn.Data));
-            _ = _suffixes.Add(id.Number);
+            var last = _document.AddObject(new PdfStream(dictionary, suffix.Data));
+            FollowWithout(ours, last, use);
             return new Edited(new PdfArray([pieces[0], written, last]), made.EmptiedMarks);
         }
 
+        if (edited is not { } joined)
+        {
+            FollowWithout(ours, pieces is null ? contents : pieces[^1], use);
+            return null;
+        }
+
+        Follow(use, number => _roots.Add(number));
         Report(PdfOperationCode.LayerMarksJoined, "holds marks of the library that a layer taken out held a part of: they are its content now, and can no longer be removed or replaced.");
-        return new Edited(Written(contents, made.Patch), made.EmptiedMarks);
+        return new Edited(Written(contents, joined.Patch), joined.EmptiedMarks);
+    }
+
+    /// <summary>Follows what a content uses, by the resources its page has, and by those it has once its marks are removed, which <paramref name="last"/> says.</summary>
+    private void FollowWithout(PageMarkReader.Ours ours, PdfObject last, Use use)
+    {
+        if (last is PdfReference suffix && ours.Marks.Resources is { } recorded && use is Use.Named { Sources: var sources }
+            && SourceOf(new ObjectPlace(suffix.Target(), [PageMarks.Key]).EndBelow(PdfName.Resources, recorded), isShared: true) is { } without)
+        {
+            sources.Add(without);
+            List(without);
+        }
+
+        Follow(use, number => _roots.Add(number));
     }
 
     /// <summary>Goes through a form, a pattern or a glyph, which draws with its own resources, or with those of what draws it where it has none.</summary>
@@ -493,50 +487,56 @@ internal sealed class LayerContents
         var heir = raw is null ? _inheriting[id.Number] : null;
         heir?.Original = stream;
         var edited = Edit(stream, [source], out var use);
+        heir?.IsLeft = source.Scope.IsAffected && use is Use.Whole;
+        heir?.Emptied = edited?.EmptiedMarks;
         _uses.Add(id.Number, use);
 
         if (edited is { } made)
         {
-            heir?.IsEdited = true;
             _document.SetObject(id, PatchedContent.Stream(stream.Dictionary, stream, made.Patch, _document.Reader.Guard));
 
-            if (_isTagged)
+            if (heir is null)
             {
-                Emptied.UnionWith(made.EmptiedMarks.Select(mark => ((long)id.Number, mark)));
+                Empty(id.Number, made.EmptiedMarks);
             }
         }
     }
 
     /// <summary>
-    /// Leaves as they were the streams that have no resources and that those they draw with have wait on layers of different fates: one edit cannot hold for all.
+    /// Leaves as they were the streams that have no resources and that those they draw with have wait on layers of different fates: one edit cannot hold for all. Where one was left
+    /// already, so is what all of those name.
     /// </summary>
     private void LeaveUndecided()
     {
         foreach (var (number, heir) in _inheriting)
         {
-            if (!heir.IsShared || heir.Original is not { } stream || Undecided(heir) is not { Count: > 0 } names || !Writes(stream, names))
+            var isUndecided = !heir.IsLeft && heir is { IsShared: true, Original: { } stream } && Undecided(heir) is { Count: > 0 } names && Writes(stream, names);
+
+            if (!isUndecided && !(heir.IsLeft && heir.IsShared))
             {
+                Empty(number, heir.Emptied ?? []);
                 continue;
             }
 
-            if (heir.IsEdited)
+            if (isUndecided)
             {
-                _document.SetObject(new PdfObjectId(number, 0), stream);
-                _ = Emptied.RemoveWhere(mark => mark.Holder == number);
-            }
+                if (heir.Emptied is not null)
+                {
+                    _document.SetObject(_drawn[number].Id, heir.Original!);
+                }
 
-            _page = heir.Givers[0].All[0].Page;
-            Report(
-                PdfOperationCode.LayerContentUnreadable,
-                "draws a form, a pattern or a glyph that has no resources, where others draw it with a layer of another fate under the same name: it was left as it is, and the layers stay.");
+                _page = heir.Givers[0].All[0].Page;
+                Report(
+                    PdfOperationCode.LayerContentUnreadable,
+                    "draws a form, a pattern or a glyph that has no resources, where others draw it with a layer of another fate under the same name: it was left as it is, and the layers stay.");
+                _uses[number] = new Use.Whole(heir.Givers[0].All[0].Source);
+            }
 
             foreach (var givers in heir.Givers.Where(static givers => !givers.IsKept))
             {
                 givers.IsKept = true;
                 givers.All.ForEach(of => Keep([of.Source]));
             }
-
-            _uses[number] = new Use.Whole(heir.Givers[0].All[0].Source);
         }
     }
 
@@ -592,10 +592,7 @@ internal sealed class LayerContents
             return null;
         }
 
-        foreach (var names in sources.SelectMany(static source => source.Scope.All))
-        {
-            List(names);
-        }
+        sources.ForEach(List);
 
         var data = PdfContentSequence.JoinAndMeasure(contents, _document.Reader.Guard, reader: null, new PdfDiagnostics(), _read, out var extent, out var weight);
         _marks.Weigh(Math.Max(0, weight));
@@ -638,6 +635,14 @@ internal sealed class LayerContents
         }
 
         return rewritten;
+    }
+
+    private void List(Source source)
+    {
+        foreach (var names in source.Scope.All)
+        {
+            List(names);
+        }
     }
 
     private void List(Names names)
@@ -909,12 +914,12 @@ internal sealed class LayerContents
         {
             // It draws with these as well, and was gone through with others.
             _inheriting.GetValueOrDefault(id.Number)?.Add(givers);
-            return known;
+            return known.Verdict;
         }
 
         var stream = _document.GetObject(id) as PdfStream;
         var verdict = _reduction.Of(stream?.Dictionary.GetRaw(LayerKeys.OC));
-        _drawn.Add(id.Number, verdict);
+        _drawn.Add(id.Number, (id, verdict));
 
         if (stream is null || verdict is LayerVerdict.Hidden)
         {
@@ -996,7 +1001,7 @@ internal sealed class LayerContents
 
         while (pending.TryPop(out var number))
         {
-            if (_drawn.GetValueOrDefault(number) is not (null or LayerVerdict.Hidden) && reached.Add(number) && _uses.TryGetValue(number, out var use))
+            if (_drawn.GetValueOrDefault(number).Verdict is not (null or LayerVerdict.Hidden) && reached.Add(number) && _uses.TryGetValue(number, out var use))
             {
                 Follow(use, pending.Push);
 
@@ -1073,11 +1078,11 @@ internal sealed class LayerContents
     /// <param name="reached">What is drawn, by number.</param>
     private void Forget(HashSet<int> reached)
     {
-        var pending = new Stack<int>(_drawn.Keys.Where(number => !reached.Contains(number)));
+        var pending = new Stack<PdfObjectId>(_drawn.Where(drawn => !reached.Contains(drawn.Key)).Select(static drawn => drawn.Value.Id));
 
-        while (pending.TryPop(out var number))
+        while (pending.TryPop(out var id))
         {
-            if (_document.GetObject(number) is not PdfStream { Dictionary: var dictionary } || dictionary.GetRaw(PdfName.Resources) is not { } raw || raw.AsDictionary() is not { } resources)
+            if (_document.GetObject(id) is not PdfStream { Dictionary: var dictionary } || dictionary.GetRaw(PdfName.Resources) is not { } raw || raw.AsDictionary() is not { } resources)
             {
                 continue;
             }
@@ -1085,7 +1090,7 @@ internal sealed class LayerContents
             foreach (var category in (PdfName[])[Properties, PdfName.XObject, Pattern, ExtGState])
             {
                 var entries = Entries(resources.GetRaw(category));
-                var place = new ObjectPlace(new PdfObjectId(number, 0), []).EndBelow(PdfName.Resources, raw).EndBelow(category, resources.GetRaw(category));
+                var place = new ObjectPlace(id, []).EndBelow(PdfName.Resources, raw).EndBelow(category, resources.GetRaw(category));
 
                 if (_names.GetValueOrDefault((place.Holder, PathOf(place))) is { } names)
                 {
@@ -1095,9 +1100,9 @@ internal sealed class LayerContents
 
                 foreach (var (_, value) in category == PdfName.XObject ? entries : [])
                 {
-                    if (value is PdfReference drawn && _drawn.TryAdd(drawn.Target().Number, LayerVerdict.Hidden.Instance))
+                    if (value is PdfReference drawn && _drawn.TryAdd(drawn.Target().Number, (drawn.Target(), LayerVerdict.Hidden.Instance)))
                     {
-                        pending.Push(drawn.Target().Number);
+                        pending.Push(drawn.Target());
                     }
                 }
             }
