@@ -61,13 +61,7 @@ internal static class AnnotationWriter
                 document.Require(15, "an annotation in a layer");
             }
 
-            if (AppearanceOf(document, draft.Appearance, fonts) is { } appearance)
-            {
-                var appearances = new PdfDictionary(1);
-                appearances.Set(AnnotationKeys.N, appearance);
-                written.Set(AnnotationKeys.AP, appearances);
-            }
-
+            Dress(document, written, draft, fonts);
             var added = document.AddObject(written);
 
             // The page as the edits so far leave it, with an array written in it: one another page shares would put the annotation on that page too.
@@ -86,12 +80,30 @@ internal static class AnnotationWriter
 
             document.Changes!.Note(PageChanges.Annotations);
             document.Annotations.Named(pageId, name);
+            _ = document.Annotations.Made.Add(added.Id);
             return document.Annotations.Read(index, pageId, added, annotations.Count - 1)!;
         }
         catch when (mark is not null)
         {
             document.RestoreChanges(mark.Value);
+            document.Annotations.ForgetUnmade();
             throw;
+        }
+    }
+
+    /// <summary>Gives an annotation the appearance its draft has, in place of any it had.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="annotation">The annotation.</param>
+    /// <param name="draft">Its draft.</param>
+    /// <param name="fonts">The fonts its text is drawn with.</param>
+    internal static void Dress(PdfDocument document, PdfDictionary annotation, AnnotationDraft draft, Lazy<PdfFontRegistry> fonts)
+    {
+        if (AppearanceOf(document, draft.Appearance, fonts) is { } appearance)
+        {
+            var appearances = new PdfDictionary(1);
+            appearances.Set(AnnotationKeys.N, appearance);
+            annotation.Set(AnnotationKeys.AP, appearances);
+            _ = document.Annotations.Made.Add(appearance.Id);
         }
     }
 
@@ -116,8 +128,7 @@ internal static class AnnotationWriter
         var entries = new PdfDictionary(16);
         entries.Set(PdfName.Type, AnnotationKeys.Annot);
         entries.Set(PdfName.Subtype, PdfName.Get(draft.Subtype.Value));
-        entries.Set(AnnotationKeys.Rect, new PdfArray([
-            PdfPageCollection.Number(draft.Area.Left), PdfPageCollection.Number(draft.Area.Bottom), PdfPageCollection.Number(draft.Area.Right), PdfPageCollection.Number(draft.Area.Top)]));
+        entries.Set(AnnotationKeys.Rect, CornersOf(draft.Area));
         entries.Set(AnnotationKeys.F, PdfInteger.Create((int)(draft.Flags | FlagsOf(annotation))));
         Text(AnnotationKeys.Contents, annotation.Contents);
 
@@ -158,6 +169,10 @@ internal static class AnnotationWriter
             }
         }
     }
+
+    /// <summary>Gives <paramref name="area"/> as a <c>/Rect</c> writes it.</summary>
+    internal static PdfArray CornersOf(PdfRectangle area) => new([
+        PdfPageCollection.Number(area.Left), PdfPageCollection.Number(area.Bottom), PdfPageCollection.Number(area.Right), PdfPageCollection.Number(area.Top)]);
 
     private static PdfAnnotationFlags FlagsOf(PdfAnnotationSpec annotation) =>
         (annotation.IsLocked ? PdfAnnotationFlags.Locked : PdfAnnotationFlags.None) | annotation.Visibility switch

@@ -20,6 +20,12 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     /// <summary>The names of the annotations of the page one was last added to, while no other edit is made: many are put on one page in a row.</summary>
     private (PdfObjectId Page, long State, HashSet<string> Names)? _names;
 
+    /// <summary>
+    /// The objects annotators added for the annotations they put — each annotation, what it looks like —, which alone a removal withdraws
+    /// (<see cref="OrphanedAdditions"/>): an object the caller added stays the caller's.
+    /// </summary>
+    internal HashSet<PdfObjectId> Made { get; } = [];
+
     internal PdfAnnotationCollection(PdfDocument document) => _document = document;
 
     /// <summary>Gives the annotations of every page, read one at a time.</summary>
@@ -146,6 +152,10 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
                 break;
         }
     }
+
+    /// <summary>Forgets the objects of <see cref="Made"/> an edit undone added, whose numbers the next objects added take, the caller's among them.</summary>
+    internal void ForgetUnmade() =>
+        Made.RemoveWhere(id => _document.Changes is not { } changes || !changes.TryGet(id.Number, out var change) || change.Kind != PdfChangeKind.Added);
 
     private void ThrowIfUnreadable()
     {
