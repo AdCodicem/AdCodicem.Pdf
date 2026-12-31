@@ -56,4 +56,17 @@ internal closed record PendingAppearance
             return (form.Finish(), scale);
         }
     }
+
+    /// <summary>
+    /// A mark that was an annotation of a page (<see cref="MarkAnnotations"/>), drawn into it for good: where it goes on the page as that was then, what moves the page since moving the
+    /// drawing, and saying what the save finds.
+    /// </summary>
+    /// <param name="Placed">The mark, with what its call brought.</param>
+    /// <param name="Page">The page, as it was.</param>
+    internal sealed record OfPageMark(PageEdit.PlacedMark Placed, PdfPage Page) : PendingAppearance
+    {
+        /// <summary>Gives the mark as it is drawn on the page, now at <paramref name="index"/>.</summary>
+        /// <param name="index">The index; the one it had for a page the document no longer lists.</param>
+        public OfMark At(int index) => new(Page.CropBox, Placed, new PdfPage(index, Page.Dictionary, Page.Values, Page.Id), null);
+    }
 }

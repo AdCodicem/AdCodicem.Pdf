@@ -151,7 +151,22 @@ internal static class AnnotationRemover
     {
         if (pages.Count > 0)
         {
-            TakeOut(document, pages, ListedElsewhere(document, pages));
+            using var weighed = new MarksInFile(document);
+            var marks = TakenMarks.Of(document, pages, weighed);
+
+            if (marks.IsEmpty)
+            {
+                TakeOut(document, pages, ListedElsewhere(document, pages));
+            }
+            else
+            {
+                _ = AsOne(document, () =>
+                {
+                    TakeOut(document, pages, ListedElsewhere(document, pages));
+                    marks.Settle();
+                    return true;
+                });
+            }
         }
 
         return pages.Sum(static page => page.Count);
@@ -292,6 +307,10 @@ internal static class AnnotationRemover
     }
 
     /// <summary>Writes a page without the annotations taken out of it, and those that stay without what names one: each once, by <paramref name="read"/>, however many pages list it.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="page">The page.</param>
+    /// <param name="references">Takes what names those taken out of the others.</param>
+    /// <param name="read">The annotations looked at already.</param>
     private static void Unlist(PdfDocument document, PageAnnotations page, AnnotationReferences references, HashSet<PdfObjectId> read)
     {
         var kept = new PdfArray(page.Array.Count - page.Count);
@@ -333,6 +352,11 @@ internal static class AnnotationRemover
         else
         {
             changed.Set(AnnotationKeys.Annots, kept);
+        }
+
+        if (PageMarks.HasAnnotations(changed) && !kept.Any(static entry => entry.AsDictionary() is { } left && PageMarks.IsAnnotation(left)))
+        {
+            _ = changed.Remove(PageMarks.Key);
         }
 
         document.SetObject(page.Id, changed);

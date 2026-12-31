@@ -143,6 +143,9 @@ internal sealed class LayerContents
     /// <summary>Gets the keys in the parent tree of the annotations removed.</summary>
     public HashSet<long> Keys { get; } = new(SeededComparer.Instance);
 
+    /// <summary>Gets the annotations drawn into pages, and not saved yet, that the pages draw no more.</summary>
+    public List<PageEdit.PlacedAppearance> Undrawn { get; } = [];
+
     /// <summary>What a dictionary names that contents draw with.</summary>
     /// <param name="place">Where it is.</param>
     private sealed class Names(ObjectPlace place)
@@ -306,17 +309,14 @@ internal sealed class LayerContents
             }
 
             // The marks a save has still to draw bring forms no page names yet.
-            foreach (var form in (_document.Changes?.PageEdits.GetValueOrDefault(id.Number)?.InOrder() ?? []).OfType<PageEdit.PlacedMark>().SelectMany(static mark => mark.Forms.Forms))
-            {
-                if (form.Target is { Reference: var reference })
-                {
-                    Shown(reference);
-                }
-            }
-
+            ShowForms((_document.Changes?.PageEdits.GetValueOrDefault(id.Number)?.InOrder() ?? []).OfType<PageEdit.PlacedMark>());
+            GoThroughDrawn(id);
             Drain();
         }
 
+        // Those annotations are, whatever page has them.
+        ShowForms(_document.Changes?.MarksOfAnnotations ?? []);
+        Drain();
         LeaveUndecided();
         WriteStreams(list);
         FindUsed();
@@ -366,6 +366,51 @@ internal sealed class LayerContents
         {
             goThrough();
         }
+    }
+
+    private void ShowForms(IEnumerable<PageEdit.PlacedMark> marks)
+    {
+        foreach (var form in marks.SelectMany(static mark => mark.Forms.Forms))
+        {
+            if (form.Target is { Reference: var reference })
+            {
+                Shown(reference);
+            }
+        }
+    }
+
+    /// <summary>Goes through the annotations drawn into a page, and not saved yet, each in the layer it was in.</summary>
+    private void GoThroughDrawn(PdfObjectId page)
+    {
+        if (_document.Changes?.PageEdits.GetValueOrDefault(page.Number) is not { } edit || !edit.Drawn.Any())
+        {
+            return;
+        }
+
+        _document.Changes.Replace(page.Number, edit.WithAppearances(drawn =>
+        {
+            // The form may be in a layer of its own.
+            var verdict = _reduction.Of((drawn.Form.Resolve() as PdfStream)?.Dictionary.GetRaw(PdfName.Get("OC"))) is LayerVerdict.Hidden hidden ? hidden : _reduction.Of(drawn.Layer);
+
+            if (verdict is LayerVerdict.Hidden)
+            {
+                Undrawn.Add(drawn);
+                _ = XObjects.Add(drawn.Form.Target());
+                Empty(page.Number, drawn.Mark is { } mark ? [mark] : []);
+            }
+            else
+            {
+                Shown(drawn.Form);
+            }
+
+            return verdict switch
+            {
+                LayerVerdict.Kept => drawn,
+                LayerVerdict.Shown => drawn with { Layer = null },
+                LayerVerdict.Reduced { Condition: var condition } => drawn with { Layer = condition },
+                LayerVerdict.Hidden => (PageEdit.PlacedAppearance?)null,
+            };
+        }));
     }
 
     // ---- Contents ----
