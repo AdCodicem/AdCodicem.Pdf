@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Annotations;
 
@@ -40,7 +41,7 @@ public sealed record PdfLink : PdfAnnotationSpec
     /// <param name="target">Where it leads.</param>
     /// <returns>The link.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="quads"/> or <paramref name="target"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="quads"/> is empty, or one covers no area.</exception>
+    /// <exception cref="ArgumentException"><paramref name="quads"/> is empty, or one covers no area, or has a corner farther than a number a reader holds.</exception>
     public static PdfLink Over(IReadOnlyList<PdfQuad> quads, PdfLinkTarget target) => OfQuads(quads, target);
 
     /// <summary>Makes pieces of lines of text a link.</summary>
@@ -49,7 +50,7 @@ public sealed record PdfLink : PdfAnnotationSpec
     /// <param name="configure">Says the rest.</param>
     /// <returns>The link.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="quads"/>, <paramref name="target"/> or <paramref name="configure"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="quads"/> is empty, or one covers no area.</exception>
+    /// <exception cref="ArgumentException"><paramref name="quads"/> is empty, or one covers no area, or has a corner farther than a number a reader holds.</exception>
     public static PdfLink Over(IReadOnlyList<PdfQuad> quads, PdfLinkTarget target, Action<PdfLinkBuilder> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
@@ -63,7 +64,7 @@ public sealed record PdfLink : PdfAnnotationSpec
     /// <param name="target">Where it leads.</param>
     /// <returns>The builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="quads"/> or <paramref name="target"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="quads"/> is empty, or one covers no area.</exception>
+    /// <exception cref="ArgumentException"><paramref name="quads"/> is empty, or one covers no area, or has a corner farther than a number a reader holds.</exception>
     public static PdfLinkBuilder CreateBuilder(IReadOnlyList<PdfQuad> quads, PdfLinkTarget target) => new(OfQuads(quads, target));
 
     /// <summary>Makes an upright area a link.</summary>
@@ -71,7 +72,7 @@ public sealed record PdfLink : PdfAnnotationSpec
     /// <param name="target">Where it leads.</param>
     /// <returns>The link.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="area"/> is empty.</exception>
+    /// <exception cref="ArgumentException"><paramref name="area"/> is empty, or has a corner farther than a number a reader holds.</exception>
     public static PdfLink In(PdfRectangle area, PdfLinkTarget target) => OfArea(area, target);
 
     /// <summary>Makes an upright area a link.</summary>
@@ -80,7 +81,7 @@ public sealed record PdfLink : PdfAnnotationSpec
     /// <param name="configure">Says the rest.</param>
     /// <returns>The link.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="configure"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="area"/> is empty.</exception>
+    /// <exception cref="ArgumentException"><paramref name="area"/> is empty, or has a corner farther than a number a reader holds.</exception>
     public static PdfLink In(PdfRectangle area, PdfLinkTarget target, Action<PdfLinkBuilder> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
@@ -94,7 +95,7 @@ public sealed record PdfLink : PdfAnnotationSpec
     /// <param name="target">Where it leads.</param>
     /// <returns>The builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="area"/> is empty.</exception>
+    /// <exception cref="ArgumentException"><paramref name="area"/> is empty, or has a corner farther than a number a reader holds.</exception>
     public static PdfLinkBuilder CreateBuilder(PdfRectangle area, PdfLinkTarget target) => new(OfArea(area, target));
 
     /// <summary>Starts a link from this one.</summary>
@@ -104,9 +105,30 @@ public sealed record PdfLink : PdfAnnotationSpec
     private static PdfLink OfQuads(IReadOnlyList<PdfQuad> quads, PdfLinkTarget target)
     {
         var held = PdfTextMarkup.Checked(quads);
+
+        foreach (var quad in held)
+        {
+            foreach (var corner in (ReadOnlySpan<PdfPoint>)[quad.UpperLeft, quad.UpperRight, quad.LowerLeft, quad.LowerRight])
+            {
+                ThrowIfFar(corner, nameof(quads));
+            }
+        }
+
         return new(PdfTextMarkup.BoundsOf(held), held, target);
     }
 
-    private static PdfLink OfArea(PdfRectangle area, PdfLinkTarget target) =>
-        area.IsEmpty ? throw new ArgumentException("The area is empty.", nameof(area)) : new(area, ValueList<PdfQuad>.Empty, target);
+    private static PdfLink OfArea(PdfRectangle area, PdfLinkTarget target)
+    {
+        ThrowIfFar(new PdfPoint(area.Left, area.Bottom), nameof(area));
+        ThrowIfFar(new PdfPoint(area.Right, area.Top), nameof(area));
+        return area.IsEmpty ? throw new ArgumentException("The area is empty.", nameof(area)) : new(area, ValueList<PdfQuad>.Empty, target);
+    }
+
+    private static void ThrowIfFar(PdfPoint corner, string name)
+    {
+        if (!ContentNumber.IsWritable(corner.X) || !ContentNumber.IsWritable(corner.Y))
+        {
+            throw new ArgumentException($"The corner {corner} is farther than a number a reader holds.", name);
+        }
+    }
 }
