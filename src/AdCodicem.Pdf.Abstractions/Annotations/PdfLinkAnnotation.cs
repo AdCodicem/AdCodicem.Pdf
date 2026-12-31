@@ -18,7 +18,7 @@ public sealed record PdfLinkAnnotation : PdfAnnotation
     /// <summary>
     /// Gets where the link leads, its <c>/Dest</c> or its <c>/A</c>, read as <see cref="PdfOutlineItem.Target"/> is; null where the file does not say,
     /// says it as ISO 32000 does not define, or names a place on no page of the document, and past <see cref="PdfReaderLimits.MaxOutlineLength"/>
-    /// for a long one, which is reported.
+    /// for a long one, which is reported. An action whose place cannot be read is a <see cref="PdfOtherTarget"/>.
     /// </summary>
     public PdfLinkTarget? Target { get; internal init; }
 }

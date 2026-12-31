@@ -455,12 +455,20 @@ internal sealed class OutlineReader
     /// <summary>Gives how many characters the texts of <paramref name="target"/> hold.</summary>
     private long TextLength(PdfLinkTarget? target = null) => target switch
     {
+        PdfOtherTarget other => (Scalar(other.Action, S) as PdfName)?.Value.Length ?? 0,
+        null => 0,
+        _ => LengthOf(target),
+    };
+
+    /// <summary>Gives how many characters the texts of <paramref name="target"/> hold, the type of another action read again.</summary>
+    internal static long LengthOf(PdfLinkTarget target) => target switch
+    {
         PdfNamedDestinationTarget named => named.Name.Length,
         PdfRemoteTarget remote => remote.File.Length + NameLength(remote.Destination),
         PdfEmbeddedTarget embedded => embedded.Attachment.Length + NameLength(embedded.Destination),
         PdfUriTarget link => link.Uri.Length,
-        PdfOtherTarget other => (Scalar(other.Action, S) as PdfName)?.Value.Length ?? 0,
-        PdfPageTarget or null => 0,
+        PdfOtherTarget other => other.Action.GetName(S)?.Value.Length ?? 0,
+        PdfPageTarget => 0,
     };
 
     private static long NameLength(PdfRemoteDestination destination) => destination.Value is string name ? name.Length : 0;

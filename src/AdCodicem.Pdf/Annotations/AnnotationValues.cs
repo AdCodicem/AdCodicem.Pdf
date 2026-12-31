@@ -71,6 +71,9 @@ internal sealed class AnnotationValues(PdfDocument document, AnnotationUse use)
     /// <summary>Weighs what the reader loaded since it had loaded <paramref name="before"/>, by the byte, and tells whether to go on.</summary>
     public bool TakeLoaded(long before) => TakesWeighed((document.Reader.LoadingCost - before) / PdfFileReader.ParsingCost);
 
+    /// <summary>Weighs where a link leads, as it is written for each link though many may share it, and tells whether to go on.</summary>
+    public bool TakeTarget(PdfLinkTarget target) => use != AnnotationUse.Written || Takes(OutlineReader.LengthOf(target));
+
     /// <summary>Reads the text of an entry.</summary>
     public string? Text(PdfDictionary? holder, PdfName key) => Once(holder.GetRaw(key), "text", static value => value.AsText());
 

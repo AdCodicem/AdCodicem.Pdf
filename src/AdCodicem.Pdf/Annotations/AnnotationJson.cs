@@ -23,9 +23,6 @@ internal static class AnnotationJson
     /// <summary>What the writer holds before it is flushed, in bytes.</summary>
     private const int FlushedLength = 1 << 16;
 
-    /// <summary>What a text is written by, in characters.</summary>
-    private const int SegmentLength = 1 << 20;
-
     private static readonly (PdfAnnotationFlags Flag, string Name)[] Flags =
     [
         .. Enum.GetValues<PdfAnnotationFlags>().Where(static flag => flag != PdfAnnotationFlags.None).Select(static flag => (flag, flag.ToString())),
@@ -277,6 +274,14 @@ internal static class AnnotationJson
                 break;
             case PdfLinkAnnotation link:
                 Quads(writer, link.Quads);
+
+                if (link.Target is { } target)
+                {
+                    writer.WriteStartObject("target");
+                    OutlineJson.Write(target, writer);
+                    writer.WriteEndObject();
+                }
+
                 break;
             case PdfPopupAnnotation popup:
                 if (popup.Parent is { } parent)
@@ -426,24 +431,9 @@ internal static class AnnotationJson
 
     private static void Text(Utf8JsonWriter writer, string name, string? text)
     {
-        if (text is null)
+        if (text is not null)
         {
-            return;
-        }
-
-        if (text.Length <= SegmentLength)
-        {
-            writer.WriteString(name, text);
-            return;
-        }
-
-        // The writer takes no value of more than some 166 million characters at once, and holds what it is given.
-        writer.WritePropertyName(name);
-
-        for (var at = 0; at < text.Length; at += SegmentLength)
-        {
-            writer.WriteStringValueSegment(text.AsSpan(at, Math.Min(SegmentLength, text.Length - at)), isFinalSegment: text.Length - at <= SegmentLength);
-            writer.Flush();
+            LongJsonText.Write(writer, name, text);
         }
     }
 }

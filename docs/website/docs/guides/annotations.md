@@ -42,7 +42,7 @@ An entry of a page that is no annotation is left out and reported in the documen
 ## Export them as JSON
 
 `ToJson` gives the annotations as [`annotations-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/annotations-1.json)
-describes them, the replies to a comment below it:
+describes them, the replies to a comment below it and where a link leads under its `target`:
 
 ```csharp
 File.WriteAllText("comments.json", document.Annotations.ToJson());
