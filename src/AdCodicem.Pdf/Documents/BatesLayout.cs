@@ -17,7 +17,7 @@ internal sealed class BatesLayout(PdfBatesNumbering numbering, PageNumbers numbe
     private readonly PdfDictionary _artifact = MarkArtifact.Of(numbering, forms.Version);
 
     /// <inheritdoc/>
-    public void Draw(PdfPage page, MarkFields fields, ClaimJudge judge, PdfContentWriter content)
+    public double Draw(PdfPage page, MarkFields fields, ClaimJudge judge, PdfContentWriter content)
     {
         // A page marked is an object of its own.
         var text = _numbers.TextOf(page.Id!.Value.Number);
@@ -25,7 +25,7 @@ internal sealed class BatesLayout(PdfBatesNumbering numbering, PageNumbers numbe
         var drawing = _numbering.Drawing;
         var width = Math.Max(_fonts.WidthOf(text, _numbering.Style), drawing?.Width ?? 0);
         var height = line + (drawing?.Height ?? 0);
-        var place = StampLayout.MatrixOn(page, _numbering.Place, PdfMarkAngle.None, width, height);
+        var (place, scale) = StampLayout.MatrixOn(page, _numbering.Place, PdfMarkAngle.None, width, height);
 
         // Taken as one object where there is more than the number: drawn apart, what overlaps would show through.
         var whole = drawing is not null && _numbering.Opacity != PdfOpacity.Opaque ? Whole() : null;
@@ -43,6 +43,7 @@ internal sealed class BatesLayout(PdfBatesNumbering numbering, PageNumbers numbe
 
         _ = content.Restore().EndMarkedContent();
         _ = content.Finish();
+        return drawing is null ? 1 : scale;
 
         PdfFormReference Whole()
         {

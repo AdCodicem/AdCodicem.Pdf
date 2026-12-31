@@ -780,6 +780,16 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode MarkPlacedUnder = Known(PdfOperationCodes.MarkPlacedUnder);
 
     /// <summary>
+    /// A mark that holds a drawing — of a <see cref="PdfStamp"/>, a <see cref="PdfExhibitStamp"/> or a <see cref="PdfBatesNumbering"/>, the same on every page
+    /// or made for each — was larger than the room its place leaves it, and was scaled down to it, the drawing with the rest: a barcode may be too small for its scanner. One
+    /// entry a mark in a save, however many calls put that one object, where two built alike have one each: it names the first page concerned, and says how many pages are, and the smallest
+    /// scale among them. Counted are the pages where the drawing is, and is a thousandth smaller or more. A mark without a drawing has no
+    /// entry, nor has one of pages or images alone (<see cref="PdfStampPage"/>, <see cref="PdfStampImage"/>).
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode MarkScaledDown = Known(PdfOperationCodes.MarkScaledDown);
+
+    /// <summary>
     /// A page's content has a stream that says it draws marks of this library, but the page is not as the library leaves one: another program
     /// added to its content since, or changed it, or the file says what is not. Its marks are no mark <see cref="IPdfStamper"/> finds, and
     /// stay where they are, whatever is stamped or removed. The entry names the page.

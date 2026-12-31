@@ -13,7 +13,7 @@ namespace AdCodicem.Pdf.Documents;
 /// Its texts take the fields of every mark, and the piece's own (<see cref="PdfStampText"/>): <c>{piece}</c>, <c>{piece-page}</c>,
 /// <c>{piece-pages}</c>. The library assumes no wording: what is not written is not drawn.
 /// </para>
-/// <para>It stands, reads and is scaled as a <see cref="PdfStamp"/> does.</para>
+/// <para>It stands, reads and is scaled as a <see cref="PdfStamp"/> does, and its drawing scaled down is reported alike (<see cref="PdfOperationCode.MarkScaledDown"/>).</para>
 /// </remarks>
 /// <example>
 /// <code>

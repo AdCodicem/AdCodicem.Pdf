@@ -79,6 +79,9 @@ A stamp and an exhibit stamp take it too: `Barcode(page => Code128.Create($"P-{p
 The size is that of the place, the same on every page. A linear code fills it: allow for the longest content, whose bars are the thinnest: `Code128.Create("ABC999999").WidthAt(1.2)` is a width for it. A two-dimensional code
 is as large as fits, in the middle. [Choose a size a scanner reads](barcodes.md#choose-a-size-a-scanner-reads) says what is large enough.
 
+A mark larger than its room, for a long line beside the code or a small page, is scaled down, and the code with it. The save's report then has a
+[`stamp.scaled-down`](../reference/stamp-report-codes.md#codes-of-a-mark) entry: check it before you print.
+
 ## Draw text in it
 
 `canvas.DrawText` draws with the fonts of the stamper, and `canvas.Fonts` gives them: to measure a text, or to choose a face, before

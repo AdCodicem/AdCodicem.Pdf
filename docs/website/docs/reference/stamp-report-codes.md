@@ -18,9 +18,13 @@ by its index in the document read. The codes are named values of
 | `stamp.field-empty` | A mark's text has a field the document has nothing for: `{title}`, once for the document, or `{label}`, on each page whose label is empty; a document without labels gives the page's number. Nothing is written in its place ([`StampFieldEmpty`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StampFieldEmpty)) |
 | `stamp.conformance-claim-removed` | A mark broke the document's PDF/A or PDF/UA claim, which was taken out of its metadata, as the stamper was asked to ([`StampConformanceClaimRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StampConformanceClaimRemoved)) |
 | `stamp.bates-widened` | A Bates number has more digits than its numbering writes; the entry names the first page concerned ([`BatesWidened`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_BatesWidened)) |
+| `stamp.scaled-down` | A mark that holds a drawing, a barcode for one, was larger than its room, and was scaled down with it; one entry a mark, which names the first page concerned and says how many are, and the smallest scale ([`MarkScaledDown`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_MarkScaledDown)) |
 | `stamp.page-labels-replaced` | Bates numbers mirrored in the page labels replaced labels the document had ([`PageLabelsReplaced`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PageLabelsReplaced)) |
 
 `stamp.conformance-claim-removed` comes once for each claim, and says what broke it: the document saved no longer says that it conforms.
+
+`stamp.scaled-down` asks for a look where the drawing's size matters: a code may be too small for its scanner. Shorten the line that is wider than the page, choose a place
+with more room, or [give the code a size that stays readable](../guides/barcodes.md#choose-a-size-a-scanner-reads).
 
 ## Codes of a page's content
 
