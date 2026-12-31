@@ -296,7 +296,7 @@ foreach (var entry in result.Report.Entries.Where(entry =>
 }
 ```
 
-A drawing scaled down with its mark is reported once for the mark, under `PdfOperationCode.MarkScaledDown`: look for it where you stamp a code.
+A drawing scaled down with its mark is reported once, however many pages are concerned, under `PdfOperationCode.MarkScaledDown`: look for it where you stamp a code.
 
 An entry whose `Part` is 1 is about a page or an image a stamp draws, and its index is in that document.
 [Page content and geometry report codes](../reference/stamp-report-codes.md) lists the others. A character none of the fonts has is drawn as a box, and said

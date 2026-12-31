@@ -105,7 +105,7 @@ public sealed class ScaledMarkTests
     }
 
     [Fact]
-    public void Each_mark_has_its_entry_and_one_put_by_several_calls_a_single_one()
+    public void Each_stamp_and_each_call_has_its_entry()
     {
         using var document = Open(Small, Small, Small);
         var exhibit = PdfExhibitStamp.CreateBuilder().Line("{piece}").AtTopRight(0, 0).Drawing(200, 10, static (_, _) => { }).Build();
@@ -115,7 +115,8 @@ public sealed class ScaledMarkTests
 
         Reported(document).Select(entry => $"{entry.PageIndex}: {entry.Message.Split(':')[0]}{entry.Message[entry.Message.IndexOf(", to ", StringComparison.Ordinal)..].Split('%')[0]}%").Should().Equal(
             "0: A mark was larger than its room on 3 pages, the first at index 0, to 25%",
-            "1: A mark was larger than its room on 2 pages, the first at index 1, to 50%");
+            "1: A mark was larger than its room on 1 page, the first at index 1, to 50%",
+            "2: A mark was larger than its room on 1 page, the first at index 2, to 50%");
     }
 
     private static void Put(PdfDocument document, string mark)
