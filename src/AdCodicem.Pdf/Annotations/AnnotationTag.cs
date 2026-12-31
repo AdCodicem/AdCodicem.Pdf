@@ -114,6 +114,9 @@ internal sealed class AnnotationTag
     /// <summary>Tells whether <paramref name="document"/> has a logical structure that what is added is placed in.</summary>
     public static bool Places(PdfDocument document) => IsTagged(document) && !IsCertified(document);
 
+    /// <summary>Tells whether <paramref name="document"/> has a logical structure its certification lets nothing change.</summary>
+    public static bool Holds(PdfDocument document) => IsTagged(document) && IsCertified(document);
+
     private static bool IsCertified(PdfDocument document) => document.Catalog.GetDictionary(Perms).GetDictionary(DocMdp) is not null;
 
     /// <summary>Finds the place of an annotation about to be put on a page; null in a document without structure.</summary>

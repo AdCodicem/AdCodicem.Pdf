@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.IntegrationTests;
 
@@ -62,5 +63,53 @@ public partial class CorpusAnnotationTests
             (await hanko.IntegrityAsync(path)).Should().NotBeEmpty().And.OnlyContain(static signature => signature.Intact && signature.Valid, path);
             (await hanko.CoverageAsync(path)).Should().OnlyContain(static signature => signature.Coverage != PyHankoCoverage.EntireFile && signature.Coverage != PyHankoCoverage.Unclear, path);
         }
+    }
+
+    /// <summary>Of a tagged document certified for annotations alone, a pin taken out with its answer changes nothing else, and its file is out of reach.</summary>
+    [Fact]
+    public async Task Removing_a_tagged_pin_keeps_the_certification()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var hanko = new PyHankoReferee(referee);
+        var annotator = new PdfAnnotator();
+        var cancellation = TestContext.Current.CancellationToken;
+        var pinned = output.PathOf("tagged-pin.pdf");
+        var certified = output.PathOf("tagged-pin-certified.pdf");
+        var removed = output.PathOf("tagged-pin-removed.pdf");
+
+        using (var document = new PdfReader().Open(Corpus.PathOf("documents/contract/chromium-contract-fr.pdf"), cancellationToken: cancellation))
+        {
+            document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(500, 700, 516, 716), new PdfAttachmentSpec("note.txt", static () => new MemoryStream([1])));
+            _ = annotator.Reply(document, document.Annotations.OfType<PdfFileAttachmentAnnotation>().Single(), static reply => reply.Saying("Seen."));
+            document.Save(pinned, cancellationToken: cancellation);
+        }
+
+        await File.WriteAllBytesAsync(certified, await hanko.CertifiedAsync(pinned), cancellation);
+        HashSet<int> changed;
+
+        using (var document = new PdfReader().Open(certified, cancellationToken: cancellation))
+        {
+            changed = [.. document.Annotations.Where(static annotation => annotation is not PdfWidgetAnnotation).Select(static annotation => annotation.Id!.Value.Number), document.Pages[(PdfPageIndex)0].Id!.Value.Number];
+
+            if (document.Pages[(PdfPageIndex)0].Dictionary.GetRaw(PdfName.Get("Annots")) is PdfReference list)
+            {
+                _ = changed.Add(list.Id.Number);
+            }
+
+            annotator.Remove(document, PdfAnnotationFilter.Default).Should().BeGreaterThanOrEqualTo(2);
+            var saved = document.Save(removed, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: cancellation);
+            saved.Report.Entries.Select(static entry => entry.Code).Should().Contain(PdfOperationCode.AnnotateTagKept);
+            saved.Diagnostics.Should().NotContain(static entry => entry.Code == PdfDiagnosticCode.WriteSignatureInvalidated);
+        }
+
+        using (var document = new PdfReader().Open(removed, cancellationToken: cancellation))
+        {
+            document.Attachments.Should().BeEmpty();
+            document.ClassifyChanges(document.GetSignatures(cancellationToken: cancellation).Single(), cancellationToken: cancellation).Verdict.Should().Be(PdfChangeVerdict.AllowedChanges);
+        }
+
+        (await hanko.IntegrityAsync(removed)).Should().Equal(("Certification", true, true));
+        (await hanko.CoverageAsync(removed)).Should().ContainSingle().Which.Coverage.Should().Be(PyHankoCoverage.EntireRevision);
+        (await hanko.UnexplainedAsync(removed)).Should().NotBeEmpty().And.BeSubsetOf(changed, "the structure is as it was signed");
     }
 }

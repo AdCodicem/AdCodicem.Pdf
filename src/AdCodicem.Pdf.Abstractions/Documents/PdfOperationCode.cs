@@ -847,6 +847,13 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode AnnotateTagOmitted = Known(PdfOperationCodes.AnnotateTagOmitted);
 
     /// <summary>
+    /// Annotations were taken out of a tagged document that is certified, and the document's structure still has their place, which leads to nothing: a
+    /// certification that lets annotations be taken out lets nothing else change. An entry for each call, which gives how many.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode AnnotateTagKept = Known(PdfOperationCodes.AnnotateTagKept);
+
+    /// <summary>
     /// A free text did not fit in its area (<see cref="Annotations.PdfFreeText"/>): as many whole lines as do were drawn, and the annotation says it
     /// whole. The entry names the page, and says how many characters are not drawn.
     /// </summary>
