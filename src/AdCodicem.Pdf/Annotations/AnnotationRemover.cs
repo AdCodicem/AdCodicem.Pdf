@@ -34,7 +34,7 @@ internal static class AnnotationRemover
         return Reading(document, () =>
         {
             var place = document.Annotations.Locate(annotation);
-            return Remove(document, [PageAnnotations.Of(document, place.Page.Index.Value, read => read.Source!.Position == place.Position, takesPopups: true, cascades: true)!]);
+            return Remove(document, [PageAnnotations.Of(document, place.Page.Index.Value, read => read.Source!.Position == place.Position, takesPopups: true, static _ => true)!]);
         });
     }
 
@@ -43,7 +43,7 @@ internal static class AnnotationRemover
     public static int Remove(PdfDocument document, PdfAnnotationFilter filter)
     {
         ThrowIfUnwritable(document, Encrypted);
-        return Reading(document, () => Remove(document, Chosen(document, filter, filter.Takes, cascades: true)));
+        return Reading(document, () => Remove(document, Chosen(document, filter, filter.Takes, static _ => true)));
     }
 
     /// <summary>Has <paramref name="edit"/> read the document as one walk, whose object streams are decoded again within the reader's guard.</summary>
@@ -75,23 +75,23 @@ internal static class AnnotationRemover
 
     /// <summary>Refuses a filter that names the faces of form fields.</summary>
     /// <exception cref="ArgumentException">It names them.</exception>
-    public static void ThrowIfWidgets(PdfAnnotationFilter filter)
+    private static void ThrowIfWidgets(PdfAnnotationFilter filter, string parameter)
     {
         if (filter.Subtypes.Contains(PdfAnnotationSubtype.Widget))
         {
-            throw new ArgumentException("The filter names the faces of form fields (Widget), which a field cannot do without: name other subtypes.", nameof(filter));
+            throw new ArgumentException("The filter names the faces of form fields (Widget), which a field cannot do without: name other subtypes.", parameter);
         }
     }
 
     /// <summary>
-    /// Gives the pages of <paramref name="filter"/> with annotations <paramref name="choice"/> takes, and, where it <paramref name="cascades"/>, what goes
-    /// with those.
+    /// Gives the pages of <paramref name="filter"/> with annotations <paramref name="choice"/> takes, and what of the
+    /// others <paramref name="goesAlong"/> has go with those; nothing where it is null.
     /// </summary>
     /// <exception cref="InvalidOperationException">A page with some is no object of its own, or the filter's condition changed the document.</exception>
     /// <exception cref="PdfLimitExceededException">Pages share arrays of annotations, for more than may be gone through again.</exception>
-    public static List<PageAnnotations> Chosen(PdfDocument document, PdfAnnotationFilter filter, Func<PdfAnnotation, bool> choice, bool cascades)
+    public static List<PageAnnotations> Chosen(PdfDocument document, PdfAnnotationFilter filter, Func<PdfAnnotation, bool> choice, Func<PdfAnnotation, bool>? goesAlong, string parameter = "filter")
     {
-        ThrowIfWidgets(filter);
+        ThrowIfWidgets(filter, parameter);
         var pages = new List<PageAnnotations>();
         var walked = new HashSet<PdfObjectId>();
         var arrays = new HashSet<PdfObjectId>();
@@ -99,7 +99,7 @@ internal static class AnnotationRemover
         var takesPopups = filter.Subtypes.Contains(PdfAnnotationSubtype.Popup);
         var state = document.ChangeState;
 
-        foreach (var index in filter.Pages.Resolve(document, "The filter", nameof(filter), out _))
+        foreach (var index in filter.Pages.Resolve(document, "The filter", parameter, out _))
         {
             // A page the tree lists twice holds its annotations once.
             if (document.Pages[(PdfPageIndex)index].Id is { } id && !walked.Add(id))
@@ -115,7 +115,7 @@ internal static class AnnotationRemover
                     "The arrays of annotations the document's pages share, each written again for each page, are more than may be read.");
             }
 
-            if (PageAnnotations.Of(document, index, choice, takesPopups, cascades) is { } taken)
+            if (PageAnnotations.Of(document, index, choice, takesPopups, goesAlong) is { } taken)
             {
                 pages.Add(taken);
             }
@@ -130,29 +130,71 @@ internal static class AnnotationRemover
     {
         if (pages.Count > 0)
         {
-            TakeOut(document, pages);
+            TakeOut(document, pages, ListedElsewhere(document, pages));
         }
 
         return pages.Sum(static page => page.Count);
     }
 
     /// <summary>Takes out the annotations taken on some pages, with the files they pin: one edit, undone whole where it throws.</summary>
-    public static void TakeOut(PdfDocument document, List<PageAnnotations> pages)
+    /// <param name="document">The document.</param>
+    /// <param name="pages">The pages.</param>
+    /// <param name="listed">What <see cref="ListedElsewhere"/> gives of them.</param>
+    public static void TakeOut(PdfDocument document, List<PageAnnotations> pages, HashSet<PdfObjectId> listed)
     {
         var pins = PinsOf(pages);
 
-        if (pins.Count > 0)
+        _ = AsOne(document, () =>
         {
-            document.Attachments.Unpin(pins, () => Edit(document, pages));
-        }
-        else
-        {
-            _ = AsOne(document, () =>
+            if (pins.Count > 0)
             {
-                Edit(document, pages);
-                return true;
-            });
+                document.Attachments.Unpin(pins, () => Edit(document, pages, listed));
+            }
+            else
+            {
+                Edit(document, pages, listed);
+            }
+
+            // Once nothing reads them any more: what still names one, from another page or from the catalog, names nothing, and no full rewrite writes it.
+            foreach (var id in pages.SelectMany(static page => page.Removed).Where(id => !listed.Contains(id)))
+            {
+                document.RemoveObject(id);
+            }
+
+            return true;
+        });
+    }
+
+    /// <summary>Gives the annotations taken that a page they are not taken out of lists as well, which stay there.</summary>
+    public static HashSet<PdfObjectId> ListedElsewhere(PdfDocument document, List<PageAnnotations> pages)
+    {
+        var removed = pages.SelectMany(static page => page.Removed).ToHashSet();
+        var walked = pages.Select(static page => page.Id).ToHashSet();
+        var arrays = new HashSet<PdfObjectId>();
+        var listed = new HashSet<PdfObjectId>();
+
+        if (removed.Count == 0)
+        {
+            return listed;
         }
+
+        foreach (var page in document.Pages)
+        {
+            if ((page.Id is { } id && !walked.Add(id)) || (page.Dictionary.GetRaw(AnnotationKeys.Annots) is PdfReference shared && !arrays.Add(shared.Target())))
+            {
+                continue;
+            }
+
+            foreach (var entry in page.Dictionary.GetArray(AnnotationKeys.Annots) ?? [])
+            {
+                if (entry is PdfReference reference && removed.Contains(reference.Target()))
+                {
+                    _ = listed.Add(reference.Target());
+                }
+            }
+        }
+
+        return listed;
     }
 
     /// <summary>Makes an edit of several objects one: undone whole where any part of it throws.</summary>
@@ -173,7 +215,7 @@ internal static class AnnotationRemover
     }
 
     /// <summary>Takes the annotations out: the edits of <see cref="Remove(PdfDocument, PdfAnnotationFilter)"/> but for the files pinned, undone by the caller where one throws.</summary>
-    private static void Edit(PdfDocument document, List<PageAnnotations> pages)
+    private static void Edit(PdfDocument document, List<PageAnnotations> pages, HashSet<PdfObjectId> listed)
     {
         var removed = new HashSet<PdfObjectId>();
 
@@ -190,12 +232,13 @@ internal static class AnnotationRemover
             Unlist(document, page, references);
         }
 
-        AnnotationStructure.Remove(document, removed);
-
         foreach (var id in removed)
         {
             letGo.Add(new PdfReference(id));
         }
+
+        removed.ExceptWith(listed);
+        AnnotationStructure.Remove(document, removed);
 
         OrphanedAdditions.Withdraw(document, letGo, [], document.Annotations.Made, static () => [], static (_, _) => { });
         document.Changes!.Note(PageChanges.Annotations);

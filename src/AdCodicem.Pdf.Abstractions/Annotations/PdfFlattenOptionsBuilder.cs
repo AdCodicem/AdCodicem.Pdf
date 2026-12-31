@@ -57,11 +57,11 @@ public sealed class PdfFlattenOptionsBuilder
     }
 
     /// <summary>Sets <see cref="PdfFlattenOptions.Filter"/> to the filter <paramref name="configure"/> builds.</summary>
-    /// <param name="configure">Sets which annotations are drawn, from <see cref="PdfAnnotationFilter.Default"/>.</param>
+    /// <param name="configure">Sets which annotations are drawn, from the filter this builder holds.</param>
     /// <returns>This builder, to chain another call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
     public PdfFlattenOptionsBuilder Only(Action<PdfAnnotationFilterBuilder> configure) =>
-        Only(PdfAnnotationFilterBuilder.Apply(PdfAnnotationFilter.Default, configure));
+        Only(PdfAnnotationFilterBuilder.Apply(_options.Filter, configure));
 
     /// <summary>Has an annotation without an appearance given one first (<see cref="PdfFlattenOptions.DrawsMissingAppearances"/>).</summary>
     /// <returns>This builder, to chain another call.</returns>

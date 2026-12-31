@@ -5,7 +5,7 @@ description: Draw the comments and stamps of a document into its pages, as print
 
 # Flatten annotations
 
-Flattening draws an annotation into the page it is on, where viewers show it, and takes the annotation out. The page looks the same, and nobody can move,
+Flattening draws an annotation into the page it is on, where viewers show it, and takes the annotation out. What was seen of it stays, and nobody can move,
 open or delete the comment or the stamp any more.
 
 ## Flatten a document
@@ -29,7 +29,7 @@ An annotation says whether it is printed and whether a screen shows it. Choose w
 
 | To draw | Call |
 |---|---|
-| Every annotation that is not hidden, the default | `Everything()` |
+| Those a printer or a screen shows, the default | `Everything()` |
 | Those a printer shows | `AsPrinted()` |
 | Those a screen shows | `AsShown()` |
 

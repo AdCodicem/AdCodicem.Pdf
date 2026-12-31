@@ -24,7 +24,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     private static readonly PdfName F = PdfName.Get("F");
     private static readonly PdfName FileAttachment = PdfName.Get("FileAttachment");
     private static readonly PdfName Filespec = PdfName.Get("Filespec");
-    private static readonly PdfName FS = PdfName.Get("FS");
+    internal static readonly PdfName FS = PdfName.Get("FS");
     private static readonly PdfName Mac = PdfName.Get("Mac");
     private static readonly PdfName ModDate = PdfName.Get("ModDate");
     private static readonly PdfName Params = PdfName.Get("Params");
@@ -478,6 +478,9 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         });
     }
 
+    /// <summary>Gives the name of the file <paramref name="pin"/>, an annotation, pins, for a message.</summary>
+    internal static string NameOf(PdfDictionary pin) => pin.GetDictionary(FS).GetText(UF) ?? pin.GetDictionary(FS).GetText(F) ?? "without a name";
+
     /// <summary>Reports each file of <paramref name="pins"/> the document lists nowhere any more.</summary>
     private void Report(List<Pin> pins)
     {
@@ -493,13 +496,12 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
 
         foreach (var (page, entry) in pins)
         {
-            var file = entry.AsDictionary().GetDictionary(FS);
-
-            if (entry.AsDictionary().GetRaw(FS) is not PdfReference reference || !listed.Contains(reference.Id))
+            // Several annotations may pin one.
+            if (entry.AsDictionary().GetRaw(FS) is not PdfReference reference || listed.Add(reference.Id))
             {
                 _document.Report(new PdfOperationEntry(
                     PdfOperationCode.AnnotationAttachmentRemoved,
-                    $"The file {file.GetText(UF) ?? file.GetText(F) ?? "without a name"} is no more in the document: the annotation that pinned it was taken out.",
+                    $"The file {NameOf(entry.AsDictionary()!)} is no more in the document: the annotation that pinned it was taken out.",
                     page,
                     (entry as PdfReference)?.Target()));
             }

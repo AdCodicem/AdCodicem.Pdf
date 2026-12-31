@@ -253,6 +253,57 @@ public sealed class AnnotationRemovalTests
         Report(document).Entries.Should().ContainSingle().Which.Message.Should().StartWith("4 annotation(s) or action(s)");
     }
 
+    /// <summary>What another page, or the document, says of an annotation taken out keeps nothing of it in a full rewrite.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_annotation_taken_out_is_not_written_whatever_still_names_it(bool flattens)
+    {
+        using var document = Open(
+            file => file
+                .WithObject(40, "<< /Subtype /Text /Contents (confidential) /Rect [0 0 9 9] /AP << /N 90 0 R >> >>")
+                .WithObject(41, "<< /Subtype /Link /A << /S /Hide /T 40 0 R >> >>")
+                .Stream(90, "/Subtype /Form /BBox [0 0 9 9]", ""),
+            "/Annots [40 0 R]",
+            "/Annots [41 0 R]");
+
+        (flattens ? Annotator.Flatten(document) : Annotator.Remove(document, PdfAnnotationFilter.Default)).Should().Be(1);
+
+        using var written = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
+        Holds(written, "confidential").Should().BeFalse();
+        written.Annotations.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void One_another_page_lists_stays_in_the_structure(bool flattens)
+    {
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(["/Annots [40 0 R]", "/Annots [40 0 R]"], "/StructTreeRoot 50 0 R", file => file
+            .WithObject(40, "<< /Subtype /Stamp /StructParent 0 /Rect [0 0 9 9] /AP << /N 90 0 R >> >>")
+            .WithObject(50, "<< /Type /StructTreeRoot /K 51 0 R /ParentTree << /Nums [0 51 0 R] >> >>")
+            .WithObject(51, "<< /Type /StructElem /S /Annot /P 50 0 R /K << /Type /OBJR /Obj 40 0 R >> >>")
+            .Stream(90, "/Subtype /Form /BBox [0 0 9 9]", "")));
+
+        _ = flattens ? Annotator.Flatten(document, options => options.Only(filter => filter.OnPages(0))) : Annotator.Remove(document, filter => filter.OnPages(0));
+
+        document.Annotations.Should().ContainSingle();
+        document.Changes!.TryGet(50, out _).Should().BeFalse();
+        document.Changes.TryGet(51, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_file_two_annotations_pin_is_reported_once()
+    {
+        using var document = Open(
+            file => file.WithObject(60, "<< /Type /Filespec /F (a.txt) /EF << /F 61 0 R >> >>").Stream(61, "/Type /EmbeddedFile", "text"),
+            "/Annots [<< /Subtype /FileAttachment /FS 60 0 R >> << /Subtype /FileAttachment /FS 60 0 R >>]");
+
+        Annotator.Remove(document, PdfAnnotationFilter.Default).Should().Be(2);
+
+        Report(document).Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.AnnotationAttachmentRemoved);
+    }
+
     [Fact]
     public void An_annotation_leaves_the_structure_with_the_elements_that_held_nothing_else()
     {

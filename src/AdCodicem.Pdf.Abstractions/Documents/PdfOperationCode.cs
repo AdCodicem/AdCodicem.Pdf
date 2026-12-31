@@ -837,7 +837,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A file a page's annotation pinned is no more in the document, since the annotation was taken out and nothing else of the document lists the
-    /// file. An entry for each file, which names it.
+    /// file; or is not on the sheets of an imposition, which drew the annotation. An entry for each file, which names it.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode AnnotationAttachmentRemoved = Known(PdfOperationCodes.AnnotationAttachmentRemoved);
@@ -851,7 +851,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// Annotations without an appearance were left without one: the library draws none of their kind, or the file does not say enough of them. Each
-    /// viewer draws them in its own way, or not at all. An entry for each page and each kind.
+    /// viewer draws them in its own way, or not at all. An entry for each page and each kind, those of kinds PDF does not name together.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode AnnotationNotDrawn = Known(PdfOperationCodes.AnnotationNotDrawn);

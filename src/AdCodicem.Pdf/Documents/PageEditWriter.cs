@@ -28,7 +28,9 @@ namespace AdCodicem.Pdf.Documents;
 internal sealed class PageEditWriter : IDisposable
 {
     private static readonly PdfName FlateDecode = PdfName.Get("FlateDecode");
+    private static readonly PdfName Mcid = PdfName.Get("MCID");
     private static readonly PdfName OC = PdfName.Get("OC");
+    private static readonly PdfName Span = PdfName.Get("Span");
 
     private readonly PdfDocument _document;
     private readonly PdfWriter _writer;
@@ -539,21 +541,31 @@ internal sealed class PageEditWriter : IDisposable
         return mark.Resources;
     }
 
-    /// <summary>Draws annotations where the page's content went since they were drawn into it: each an artifact, in the layer it was in.</summary>
+    /// <summary>Draws annotations where the page's content went since they were drawn into it: each in the layer it was in, an artifact unless an element of the structure holds it.</summary>
     private void Draw(PageEdit.PlacedAppearances placed, PageTransform moved, PdfResourceScope scope)
     {
         var content = new PdfContentWriter(_buffer, scope);
         _ = content.Save();
         Move(moved.Since(placed.Since));
 
-        foreach (var (form, placement, layer) in placed.Appearances)
+        foreach (var (form, placement, layer, mark) in placed.Appearances)
         {
             if (layer is not null)
             {
                 _ = content.BeginMarkedContent(OC, layer);
             }
 
-            _ = content.BeginMarkedContent(MarkArtifact.Tag).Save();
+            if (mark is { } number)
+            {
+                var properties = new PdfDictionary(1);
+                properties.Set(Mcid, PdfInteger.Create(number));
+                _ = content.BeginMarkedContent(Span, properties).Save();
+            }
+            else
+            {
+                _ = content.BeginMarkedContent(MarkArtifact.Tag).Save();
+            }
+
             placement.ApplyTo(content);
             _ = content.DrawForm(new PdfFormReference(form)).Restore().EndMarkedContent();
 

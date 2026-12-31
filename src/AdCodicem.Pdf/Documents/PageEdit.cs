@@ -101,7 +101,8 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
     /// <param name="Form">The form that draws it.</param>
     /// <param name="Placement">Where the form goes on the page.</param>
     /// <param name="Layer">The layer, or the membership of layers, that shows or hides it, as the annotation named it; null for none.</param>
-    internal readonly record struct PlacedAppearance(PdfReference Form, PageMatrix Placement, PdfReference? Layer);
+    /// <param name="Mark">The number of the marked content it is in the page, for the element of the document's structure that holds it; null for an artifact.</param>
+    internal readonly record struct PlacedAppearance(PdfReference Form, PageMatrix Placement, PdfReference? Layer, int? Mark);
 
     /// <summary>The mark the page has in the file under an identifier removed, after what was done before.</summary>
     /// <param name="Before">What was done before.</param>

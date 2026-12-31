@@ -15,7 +15,7 @@ internal static class MissingAppearances
         AnnotationRemover.ThrowIfUnwritable(document, "The document is encrypted: no annotation of it is drawn, since the library cannot save it yet.");
         return AnnotationRemover.Reading(document, () =>
         {
-            var pages = AnnotationRemover.Chosen(document, filter, annotation => Lacks(annotation) && filter.Takes(annotation), cascades: false);
+            var pages = AnnotationRemover.Chosen(document, filter, annotation => Lacks(annotation) && filter.Takes(annotation), goesAlong: null);
             return pages.Count == 0 ? 0 : AnnotationRemover.AsOne(document, () => Draw(document, pages, policy, fonts, reports: true));
         });
     }

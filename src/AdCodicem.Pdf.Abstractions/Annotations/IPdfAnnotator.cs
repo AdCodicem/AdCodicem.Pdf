@@ -51,14 +51,15 @@ public interface IPdfAnnotator
     /// A file it pinned goes with it, unless the document lists the file elsewhere (<see cref="PdfOperationCode.AnnotationAttachmentRemoved"/>), and so
     /// does its place in the document's logical structure, with an element that held nothing else. What stays on the page names it no more
     /// (<see cref="PdfOperationCode.AnnotationReferenceDropped"/>), but for a script, which is not read. An incremental update leaves it in the bytes
-    /// of the revisions before it, as it does anything taken out; a full rewrite does not write it.
+    /// of the revisions before it, as it does anything taken out; a full rewrite does not write it, unless another page lists it too. What names it from
+    /// another page, or from the document, names nothing from then on.
     /// </remarks>
     /// <param name="document">The document, opened by the library's own reader.</param>
     /// <param name="annotation">The annotation, as <see cref="IPdfDocument.Annotations"/> or <see cref="Add"/> gave it.</param>
     /// <returns>How many annotations are taken out, those that go with it included.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="annotation"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// <paramref name="document"/> is not one the library's reader opened; or the annotation is another document's, is no longer where it was read, or is
+    /// <paramref name="document"/> is not one the library's reader opened; or the annotation is another document's, is no longer in the document, or is
     /// the face of a form field (<see cref="PdfWidgetAnnotation"/>), which the field cannot do without.
     /// </exception>
     /// <exception cref="InvalidOperationException">
@@ -107,8 +108,8 @@ public interface IPdfAnnotator
     /// Draws the annotations of a filter that have no appearance (<see cref="PdfAnnotation.HasAppearance"/>), so that every viewer draws them the same.
     /// </summary>
     /// <remarks>
-    /// Each is drawn as <see cref="Add"/> draws one of its kind, from what the file says of it, and is otherwise left as it was; its area grows where
-    /// the drawing needs it. One of a kind the library does not draw, or that the file says too little of, is left without
+    /// Each is drawn as <see cref="Add"/> draws one of its kind, from what the file says of it, and is otherwise left as it was, but for its area, which
+    /// becomes what the drawing covers. One of a kind the library does not draw, or that the file says too little of, is left without
     /// (<see cref="PdfOperationCode.AnnotationNotDrawn"/>); a link and a popup have none to draw, and are passed over.
     /// </remarks>
     /// <param name="document">The document, opened by the library's own reader.</param>
@@ -140,8 +141,9 @@ public interface IPdfAnnotator
     /// keeps its size and stays upright in a viewer, is drawn as it is seen at 100 %. Links and the faces of form fields stay as they are.
     /// </para>
     /// <para>
-    /// Its popup goes with it, and so does what answers it, whoever wrote that; what they said is reported, since no drawing shows it
-    /// (<see cref="PdfOperationCode.FlattenContentsLost"/>). A file it pinned leaves as <see cref="Remove(IPdfDocument, PdfAnnotation)"/> says. One that is
+    /// Its popup goes with it, and so does what answers it or is grouped with it, whoever wrote that, even where the filter leaves it: drawn as well where
+    /// it is seen. An answer that is not is taken out alone; another part of a group stays, and is no longer part of it. What they said that no drawing shows is reported (<see cref="PdfOperationCode.FlattenContentsLost"/>).
+    /// A popup is never drawn, and a filter that names popups alone draws nothing. A file it pinned leaves as <see cref="Remove(IPdfDocument, PdfAnnotation)"/> says. One that is
     /// not seen where <see cref="PdfFlattenOptions.Mode"/> asks stays (<see cref="PdfOperationCode.FlattenHiddenSkipped"/>), and so does one without an
     /// appearance the library draws none for (<see cref="PdfOperationCode.FlattenNoAppearance"/>).
     /// </para>

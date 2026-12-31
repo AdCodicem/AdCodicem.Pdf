@@ -55,6 +55,32 @@ public sealed class ImposedAnnotationTests
     }
 
     [Fact]
+    public void Pages_that_share_an_array_of_annotations_each_show_them_and_its_links_are_carried_once()
+    {
+        var (sheet, report) = Impose("/Annots 50 0 R", "/Annots 50 0 R");
+
+        using (sheet)
+        {
+            Content(sheet.Pages[(PdfPageIndex)0]).Split("re W n").Should().HaveCount(3);
+            sheet.Annotations.Should().ContainSingle();
+            report.Entries.Should().ContainSingle().Which.Should().Match<PdfOperationEntry>(entry => entry.Code == PdfOperationCode.ImposedAnnotationsDropped && entry.PageIndex == (PdfPageIndex)1);
+        }
+    }
+
+    [Fact]
+    public void A_file_pinned_by_what_is_drawn_is_reported_once()
+    {
+        var (sheet, report) = Impose($"/Annots [<< /Subtype /FileAttachment /FS 60 0 R {Drawn} >> << /Subtype /FileAttachment /FS 60 0 R {Drawn} >>]", "");
+
+        using (sheet)
+        {
+            var entry = report.Entries.Should().ContainSingle().Subject;
+            entry.Code.Should().Be(PdfOperationCode.AnnotationAttachmentRemoved);
+            entry.Message.Should().StartWith("The file a.txt ");
+        }
+    }
+
+    [Fact]
     public void A_drawing_of_no_size_is_no_loss_and_what_played_is_reported()
     {
         var (sheet, report) = Impose("/Annots [<< /Subtype /Screen /F 4 /Rect [9 9 9 9] /AP << /N 90 0 R >> >>]", "");
@@ -97,6 +123,9 @@ public sealed class ImposedAnnotationTests
         .WithObject(40, $"<< /Subtype /Text /Contents (said) {Drawn} >>")
         .WithObject(41, "<< /Subtype /Popup /Parent 40 0 R >>")
         .WithObject(42, "<< /Subtype /Square /F 4 /OC 80 0 R /Rect [0 0 2 2] /AP << /N << /On 91 0 R >> >> /AS /On >>")
+        .WithObject(50, $"[<< /Subtype /Square {Drawn} >> << /Subtype /Link /Rect [0 0 9 9] /A << /S /URI /URI (https://example.org) >> >>]")
+        .WithObject(60, "<< /Type /Filespec /F (a.txt) /EF << /F 61 0 R >> >>")
+        .Stream(61, "/Type /EmbeddedFile", "text")
         .WithObject(80, "<< /Type /OCG /Name (A) >>")
         .Stream(90, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]", "% first")
         .Stream(91, "/BBox [0 0 2 2]", "% second"));

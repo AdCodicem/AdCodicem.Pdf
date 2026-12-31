@@ -72,7 +72,7 @@ options, under the names of their properties; a section you leave out keeps its 
 options that describe an application's policy — the reader's options its parts are opened under, and what becomes of
 signed and certified parts, colliding fields and the structure —; those that describe the documents it makes, such as the
 save options or the page labels, are set in code. The `Splitter` section likewise sets the names of the files, the
-attachments, the structure, the front matter, the links across parts, what becomes of separator pages and the signed and certified documents' policies; where a part starts is set in code. The `Imposer` section sets `Margin`, `CellSpacing`, `Borders` and `TurnPages`; the layout, the sheet
+attachments, the structure, the front matter, the links across parts, what becomes of separator pages and the signed and certified documents' policies; where a part starts is set in code. The `Imposer` section sets `Margin`, `CellSpacing`, `Borders`, `TurnPages` and `FlattenAnnotations`; the layout, the sheet
 and the save options are set in code. The assembler opens its parts under its own `ReaderOptions`, never under
 the `Reader` section's: give the limits in both where both read untrusted files. The `Unpacker` section names every option of
 the unpacker: `ScratchStorage` is the path of a directory, and `AssemblyOptions` a section with the keys of `Assembler`,

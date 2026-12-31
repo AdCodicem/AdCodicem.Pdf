@@ -69,10 +69,10 @@ internal sealed class PageAnnotations
     /// <param name="index">The page.</param>
     /// <param name="choice">Says whether an annotation is chosen. A popup it chooses that shows another annotation of the page goes with that one alone, unless <paramref name="takesPopups"/>.</param>
     /// <param name="takesPopups">Whether a popup is chosen as any other annotation.</param>
-    /// <param name="cascades">Whether what goes with an annotation is taken along.</param>
+    /// <param name="goesAlong">Says whether what answers an annotation taken, or is grouped with it, is taken along, as its popup is; null where nothing is.</param>
     /// <returns>The page's annotations; null where none is taken.</returns>
     /// <exception cref="InvalidOperationException">One is taken, and the page is no object of its own.</exception>
-    public static PageAnnotations? Of(PdfDocument document, int index, Func<PdfAnnotation, bool> choice, bool takesPopups, bool cascades)
+    public static PageAnnotations? Of(PdfDocument document, int index, Func<PdfAnnotation, bool> choice, bool takesPopups, Func<PdfAnnotation, bool>? goesAlong)
     {
         var page = document.Pages[(PdfPageIndex)index];
 
@@ -83,7 +83,7 @@ internal sealed class PageAnnotations
 
         // A page that is no object of its own is refused only where there is something to take out of it.
         var annotations = new PageAnnotations((PdfPageIndex)index, page.Id ?? default, page.Dictionary, array);
-        annotations.Choose(document, page.Id, choice, takesPopups, cascades);
+        annotations.Choose(document, page.Id, choice, takesPopups, goesAlong);
 
         return annotations.Count == 0 ? null
             : page.Id is null || document.GetObject(annotations.Id) is not PdfDictionary ? throw new InvalidOperationException(string.Create(
@@ -91,7 +91,7 @@ internal sealed class PageAnnotations
             : annotations;
     }
 
-    private void Choose(PdfDocument document, PdfObjectId? holder, Func<PdfAnnotation, bool> choice, bool takesPopups, bool cascades)
+    private void Choose(PdfDocument document, PdfObjectId? holder, Func<PdfAnnotation, bool> choice, bool takesPopups, Func<PdfAnnotation, bool>? goesAlong)
     {
         List<int>? popups = null;
         var values = new AnnotationValues();
@@ -118,7 +118,7 @@ internal sealed class PageAnnotations
                 _ = _byId.TryAdd(id, i);
             }
 
-            if (tiedTo is { } other)
+            if (tiedTo is { } other && (isPopup || goesAlong?.Invoke(annotation) == true))
             {
                 _nextTied[i] = _tied.TryGetValue(other, out var next) ? next : -1;
                 _tied[other] = i;
@@ -148,7 +148,7 @@ internal sealed class PageAnnotations
             }
         }
 
-        if (cascades)
+        if (goesAlong is not null)
         {
             TakeAlong();
         }

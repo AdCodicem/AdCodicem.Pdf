@@ -65,9 +65,9 @@ public class CorpusFlatteningTests(PythonRefereeContainer referee, RefereeOutput
 
         foreach (var (file, answer) in files.Zip(answers))
         {
-            // MuPDF shows a screen and leaves out what no screen shows, which everything draws.
+            // MuPDF shows a screen and leaves out what is printed alone, which everything draws.
             using var document = Open(file);
-            var hidden = document.Annotations.Any(static annotation => annotation.Flags.HasFlag(PdfAnnotationFlags.NoView) && !annotation.Flags.HasFlag(PdfAnnotationFlags.Hidden));
+            var hidden = document.Annotations.Any(static annotation => annotation.Flags.HasFlag(PdfAnnotationFlags.NoView) && annotation.Flags.HasFlag(PdfAnnotationFlags.Print) && !annotation.Flags.HasFlag(PdfAnnotationFlags.Hidden));
             Differing(answer.Shown).Should().HaveCount(hidden ? 1 : 0, $"{file} is shown as before");
             Differing(answer.Qpdf).Should().HaveCount(file == Turned ? 1 : 0, $"{file} is shown as qpdf flattens it");
 
@@ -98,7 +98,8 @@ public class CorpusFlatteningTests(PythonRefereeContainer referee, RefereeOutput
             _ = Save(document, flagged);
         }
 
-        foreach (var (mode, theirs) in new[] { (PdfFlattenMode.Everything, "all"), (PdfFlattenMode.AsPrinted, "print"), (PdfFlattenMode.AsShown, "screen") })
+        // Its "all" draws what neither shows, as nothing of ours does.
+        foreach (var (mode, theirs) in new[] { (PdfFlattenMode.AsPrinted, "print"), (PdfFlattenMode.AsShown, "screen") })
         {
             using var document = new PdfReader().Open(flagged, cancellationToken: TestContext.Current.CancellationToken);
             new PdfAnnotator().Flatten(document, new PdfFlattenOptions { Mode = mode }).Should().BeGreaterThan(0);
@@ -108,7 +109,7 @@ public class CorpusFlatteningTests(PythonRefereeContainer referee, RefereeOutput
 
         var answers = await AskAsync([.. pages]);
         answers.Should().OnlyContain(static answer => Differing(answer.Qpdf).Count == 0, "each mode draws what qpdf's draws");
-        Differing(answers[2].Shown).Should().BeEmpty("a screen shows the page as before");
+        Differing(answers[1].Shown).Should().BeEmpty("a screen shows the page as before");
     }
 
     private static PdfDocument Open(string file) =>

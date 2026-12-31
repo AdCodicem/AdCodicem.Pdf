@@ -76,6 +76,9 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
 
     /// <summary>What the annotations drawn of a page had that no drawing shows.</summary>
     private (int Silenced, int Stilled) _lost;
+
+    /// <summary>The files pinned by what was drawn, each reported once.</summary>
+    private readonly HashSet<PdfObjectId> _files = [];
     private PdfObject? _group;
 
     /// <summary>Lays <paramref name="page"/> in <paramref name="cell"/> of the sheet being written.</summary>
@@ -204,7 +207,7 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
         var kept = copier.Destinations!.KeptOf(annotations, page.Index.Value, out var given);
         var dropped = 0;
 
-        if (given)
+        if (given && !pages.Flattens)
         {
             Report(page.Index, "has its annotations in an array another page has too: the sheet holds them once, where that page lies.");
             return;
@@ -215,10 +218,17 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
         _lost = default;
         _seen.Clear();
 
+        if (given && annotations.AsArray() is { } shared)
+        {
+            // Its links are on the sheet of the page that had it first: what is drawn is drawn on each.
+            kept = shared;
+            _ = _forms.Read(_ends.Of((PdfReference)annotations), (long)CoordinateCost * shared.Count);
+        }
+
         foreach (var element in kept ?? [])
         {
             copier.Check();
-            dropped += Carry(element, page.Index, placement) || (pages.Flattens && Draws(element, page, placement, values, buffer)) ? 0 : 1;
+            dropped += (!given && Carry(element, page.Index, placement)) || (pages.Flattens && Draws(element, page, placement, values, buffer)) ? 0 : 1;
         }
 
         foreach (var (code, message) in AnnotationFlattener.Losses(_lost.Silenced, _lost.Stilled))
@@ -335,6 +345,15 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
         }
 
         _lost = (_lost.Silenced + (AnnotationFlattener.Says(annotation) ? 1 : 0), _lost.Stilled + (AnnotationFlattener.Plays(annotation, dictionary) ? 1 : 0));
+
+        if (PdfAttachmentCollection.IsPin(dictionary) && (dictionary.GetRaw(PdfAttachmentCollection.FS) is not PdfReference pinned || _files.Add(pinned.Target())))
+        {
+            entries.Add(new PdfOperationEntry(
+                PdfOperationCode.AnnotationAttachmentRemoved,
+                $"The file {PdfAttachmentCollection.NameOf(dictionary)} is not on the sheets: the annotation that pinned it is drawn.",
+                page.Index,
+                (element as PdfReference)?.Target()));
+        }
 
         if (AnnotationFlattener.PlacementOf(annotation, dictionary, form, page.Rotate) is not { } drawing)
         {

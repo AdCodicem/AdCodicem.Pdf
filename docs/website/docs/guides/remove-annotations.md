@@ -22,7 +22,7 @@ document.Save("final.pdf");
 
 `PdfAnnotationFilter.Default` takes every annotation but links and the faces of form fields. `Remove` gives how many were taken out.
 
-A full rewrite, which is what `Save` does by default, writes nothing of them. An incremental update leaves them in the bytes of the revisions before it, where
+A full rewrite, which is what `Save` does by default, writes nothing of them, whatever named them. An incremental update leaves them in the bytes of the revisions before it, where
 [an earlier revision](revisions.md) still shows them: do not send one to someone who must not read the comments.
 
 ## Choose which ones

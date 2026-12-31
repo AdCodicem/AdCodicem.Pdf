@@ -248,7 +248,9 @@ public sealed class OptionsCallbackTests
         Refuses(() => _ = new PdfAnnotator((IPdfFontRegistry)null!, _ => { }), "fonts");
         Refuses(() => new PdfAnnotator().Remove(_document, (Action<PdfAnnotationFilterBuilder>)null!), "configure");
         Refuses(() => new PdfAnnotator().DrawMissingAppearances(_document, (Action<PdfAnnotationFilterBuilder>)null!), "configure");
+        Refuses(() => new PdfAnnotator().Flatten(_document, (Action<PdfFlattenOptionsBuilder>)null!), "configure");
         Refuses(() => ((IPdfAnnotator)null!).Remove(_document, _ => { }), "annotator");
+        Refuses(() => ((IPdfAnnotator)null!).Flatten(_document, _ => { }), "annotator");
         Refuses(() => ((IPdfAnnotator)null!).DrawMissingAppearances(_document, _ => { }), "annotator");
         Refuses(() => _ = new PdfStamper((Action<PdfStampOptionsBuilder>)null!), "configure");
         Refuses(() => _ = new PdfStamper(new PdfFontRegistry(), (Action<PdfStampOptionsBuilder>)null!), "configure");

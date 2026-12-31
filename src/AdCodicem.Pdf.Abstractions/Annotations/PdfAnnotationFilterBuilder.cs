@@ -26,6 +26,14 @@ public sealed class PdfAnnotationFilterBuilder
         return this;
     }
 
+    /// <summary>Takes the annotations of every page (<see cref="PdfAnnotationFilter.Pages"/>).</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfAnnotationFilterBuilder OnEveryPage()
+    {
+        _filter = _filter with { Pages = PdfPageSelection.EveryPage };
+        return this;
+    }
+
     /// <summary>Takes the annotations of these kinds alone (<see cref="PdfAnnotationFilter.Subtypes"/>), links included where they are named.</summary>
     /// <param name="subtypes">The kinds.</param>
     /// <returns>This builder, to chain another call.</returns>
@@ -34,6 +42,14 @@ public sealed class PdfAnnotationFilterBuilder
     {
         ThrowIfEmpty(subtypes.IsEmpty, "No subtype is given: a filter takes every kind of annotation unless some are named.", nameof(subtypes));
         _filter = _filter with { Subtypes = subtypes.ToArray() };
+        return this;
+    }
+
+    /// <summary>Takes the annotations of every kind but links and the faces of form fields (<see cref="PdfAnnotationFilter.Subtypes"/>).</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfAnnotationFilterBuilder OfAnySubtype()
+    {
+        _filter = _filter with { Subtypes = [] };
         return this;
     }
 
@@ -46,6 +62,14 @@ public sealed class PdfAnnotationFilterBuilder
     {
         ThrowIfEmpty(authors.IsEmpty, "No author is given: a filter takes every author's annotations unless some are named.", nameof(authors));
         _filter = _filter with { Authors = authors.ToArray() };
+        return this;
+    }
+
+    /// <summary>Takes the annotations of every author, and those that name none (<see cref="PdfAnnotationFilter.Authors"/>).</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfAnnotationFilterBuilder ByAnyone()
+    {
+        _filter = _filter with { Authors = [] };
         return this;
     }
 
@@ -67,6 +91,14 @@ public sealed class PdfAnnotationFilterBuilder
         return this;
     }
 
+    /// <summary>Takes the annotations whenever they were changed, and those that do not say (<see cref="PdfAnnotationFilter.Before"/>, <see cref="PdfAnnotationFilter.After"/>).</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfAnnotationFilterBuilder AtAnyTime()
+    {
+        _filter = _filter with { Before = null, After = null };
+        return this;
+    }
+
     /// <summary>Takes the annotations a condition of the caller's holds for alone (<see cref="PdfAnnotationFilter.Condition"/>).</summary>
     /// <param name="condition">Says whether an annotation that meets the other conditions is taken. It changes nothing in the document.</param>
     /// <returns>This builder, to chain another call.</returns>
@@ -75,6 +107,14 @@ public sealed class PdfAnnotationFilterBuilder
     {
         ArgumentNullException.ThrowIfNull(condition);
         _filter = _filter with { Condition = condition };
+        return this;
+    }
+
+    /// <summary>Asks no condition of the caller's (<see cref="PdfAnnotationFilter.Condition"/>).</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfAnnotationFilterBuilder WithoutCondition()
+    {
+        _filter = _filter with { Condition = null };
         return this;
     }
 

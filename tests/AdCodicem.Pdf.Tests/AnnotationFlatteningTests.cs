@@ -40,6 +40,81 @@ public sealed partial class AnnotationFlatteningTests
     }
 
     [Fact]
+    public void An_annotation_the_page_lists_again_is_drawn_once()
+    {
+        using var document = Open("/Annots [40 0 R 40 0 R]", file => file.WithObject(40, $"<< /Subtype /Text /Contents (note) {Appearance} >>"));
+
+        Annotator.Flatten(document).Should().Be(1);
+
+        var (written, saved) = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite);
+
+        using (written)
+        {
+            Drawn(written).Should().ContainSingle();
+            saved.Report.Entries.Should().ContainSingle().Which.Message.Should().StartWith("1 ");
+        }
+    }
+
+    /// <summary>
+    /// The words of a stamp and of a free text stay in the structure, under the element that held the annotation, whatever the parent tree is like; the
+    /// others are artifacts, as is a text no element holds.
+    /// </summary>
+    [Theory]
+    [InlineData("/StructParents 0", "/Nums [0 [51 0 R null] 1 52 0 R 2 52 0 R 3 53 0 R 4 53 0 R]", 2)]
+    [InlineData("/StructParents 0", "/Nums [0 60 0 R 1 52 0 R 2 52 0 R 3 53 0 R 4 53 0 R]", 1)]
+    [InlineData("/StructParents 9", "/Nums [1 52 0 R 2 52 0 R 3 53 0 R 4 53 0 R]", 0)]
+    [InlineData("", "/Nums 61 0 R", 0)]
+    [InlineData("", "/Kids [62 0 R]", 0)]
+    public void Words_drawn_stay_in_the_structure_of_a_tagged_document(string page, string tree, int first)
+    {
+        const string Nums = "[1 52 0 R 2 52 0 R 3 53 0 R 4 53 0 R]";
+
+        using var document = Open($"{page} /Annots [40 0 R 41 0 R 42 0 R 43 0 R]", file => file
+            .WithObject(40, $"<< /Subtype /Stamp /StructParent 1 {Appearance} >>")
+            .WithObject(41, $"<< /Subtype /FreeText /StructParent 2 {Appearance} >>")
+            .WithObject(42, $"<< /Subtype /Square /StructParent 3 {Appearance} >>")
+            .WithObject(43, $"<< /Subtype /FreeText /StructParent 4 {Appearance} >>")
+            .WithObject(50, $"<< /Type /StructTreeRoot /K 51 0 R /ParentTree << {tree} >> /ParentTreeNextKey 3 >>")
+            .WithObject(51, "<< /Type /StructElem /S /Document /P 50 0 R /K [52 0 R 53 0 R] /Pg 10 0 R >>")
+            .WithObject(52, "<< /Type /StructElem /S /Annot /P 51 0 R /Alt (Approved) /K [<< /Type /OBJR /Obj 40 0 R /Pg 10 0 R >> << /Type /OBJR /Obj 41 0 R /Pg 10 0 R >>] >>")
+            .WithObject(53, "<< /Type /StructElem /S /Annot /P 51 0 R /K << /Type /OBJR /Obj 42 0 R /Pg 10 0 R >> >>")
+            .WithObject(60, "[51 0 R]")
+            .WithObject(61, Nums)
+            .WithObject(62, $"<< /Limits [1 4] /Nums {Nums} >>"), "/StructTreeRoot 50 0 R /MarkInfo << /Marked true >>");
+
+        Annotator.Flatten(document).Should().Be(4);
+
+        using var written = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
+        Drawn(written).Select(drawn => drawn[..drawn.IndexOf('q', StringComparison.Ordinal)].Trim()).Should().Equal(
+            $"/Span <</MCID {first}>> BDC", $"/Span <</MCID {first + 1}>> BDC", "/Artifact BMC", "/Artifact BMC");
+        var root = written.Catalog.GetDictionary(PdfName.StructTreeRoot)!;
+        var element = root.GetDictionary(K)!.GetArray(K)!.Should().ContainSingle("the element of the square held nothing else").Which.AsDictionary()!;
+        element.GetName(PdfName.Get("S")).Should().Be(PdfName.Get("Span"));
+        element.GetText(PdfName.Get("Alt")).Should().Be("Approved");
+        element.GetArray(K)!.Select(kid => (kid.AsDictionary()!.GetName(PdfName.Type)!.Value, kid.AsDictionary()!.GetInteger(PdfName.Get("MCID")))).Should().Equal(("MCR", first), ("MCR", first + 1));
+        var entries = new Entries([]);
+        NumberTree.Read(root.GetRaw(PdfName.Get("ParentTree")), ref entries);
+        var key = written.Pages[(PdfPageIndex)0].Dictionary.GetInteger(PdfName.Get("StructParents"));
+        var (held, value) = entries.Read.Should().ContainSingle("the annotations' are gone").Which;
+        held.Should().Be(key!.Value);
+        value.AsArray()!.Skip(first).Select(parent => parent.AsDictionary()!.GetName(PdfName.Get("S"))!.Value).Should().Equal("Span", "Span");
+        root.GetInteger(PdfName.Get("ParentTreeNextKey")).Should().Be(first == 0 ? 6 : 3);
+    }
+
+    private static readonly PdfName K = PdfName.Get("K");
+
+    private readonly struct Entries(List<(long Key, PdfObject Value)> read) : NumberTree.IVisitor
+    {
+        public List<(long Key, PdfObject Value)> Read => read;
+
+        public bool Visit(long key, PdfObject value)
+        {
+            read.Add((key, value));
+            return true;
+        }
+    }
+
+    [Fact]
     public void Annotations_that_share_an_appearance_name_one_resource()
     {
         using var document = Open($"/Annots [{string.Concat(Enumerable.Repeat($"<< /Subtype /Square {Appearance} >>", 3))}]");
@@ -51,7 +126,7 @@ public sealed partial class AnnotationFlatteningTests
         written.Pages[(PdfPageIndex)0].Resources.GetDictionary(PdfName.XObject)!.Count.Should().Be(1);
     }
 
-    /// <summary>The flags as PDF numbers them, and where each mode draws: qpdf's table but for Invisible, which says nothing of a subtype PDF names.</summary>
+    /// <summary>The flags as PDF numbers them, and where each mode draws: qpdf's table, but Invisible says nothing of a subtype PDF names, and what is seen nowhere is never drawn.</summary>
     [Fact]
     public void Every_combination_of_flags_is_drawn_where_it_is_seen_and_stays_an_annotation_elsewhere()
     {
@@ -68,6 +143,7 @@ public sealed partial class AnnotationFlatteningTests
                 using var document = Open($"/Annots [{string.Concat(flags.Select(flag => $"<< /Subtype /{subtype} /F {flag} {Appearance} >>"))}]");
                 var stay = flags.Where(flag => (flag & Hidden) != 0
                     || (subtype == "Unheard" && (flag & Invisible) != 0)
+                    || (mode == PdfFlattenMode.Everything && (flag & Print) == 0 && (flag & NoView) != 0)
                     || (mode == PdfFlattenMode.AsPrinted && (flag & Print) == 0)
                     || (mode == PdfFlattenMode.AsShown && (flag & NoView) != 0)).ToArray();
 
@@ -101,6 +177,27 @@ public sealed partial class AnnotationFlatteningTests
             (PdfOperationCode.FlattenActiveContentRemoved, "1"),
             (PdfOperationCode.AnnotationRepliesRemoved, "1"),
         ]);
+    }
+
+    /// <summary>A mark grouped with one drawn stays where it is not: it is seen by itself, which an answer is not.</summary>
+    [Theory]
+    [InlineData("/RT /Group", 41)]
+    [InlineData("/RT /R", null)]
+    public void A_part_of_a_group_that_is_not_drawn_stays_and_an_answer_does_not(string relation, int? left)
+    {
+        using var document = Open("/Annots [40 0 R 41 0 R 42 0 R 43 0 R]", file => file
+            .WithObject(40, $"<< /Subtype /Caret /F 4 /T (A) {Appearance} >>")
+            .WithObject(41, $"<< /Subtype /Unheard /F 4 /Rect [0 0 9 9] >>")
+            .WithObject(42, $"<< /Subtype /StrikeOut /F 4 /T (B) /IRT 40 0 R {relation} /Rect [0 0 9 9] >>")
+            .WithObject(43, $"<< /Subtype /Square /F 0 /IRT 40 0 R {relation} {Appearance} >>"));
+
+        Annotator.Flatten(document, options => options.AsPrinted().LeaveMissingAppearances()).Should().Be(1);
+
+        document.Annotations.Select(static annotation => annotation.Id!.Value.Number).Should().Equal(left is null ? [41] : [41, 42, 43]);
+        document.Annotations.OfType<PdfMarkupAnnotation>().Should().OnlyContain(static mark => mark.Parent == null);
+        document.Save(Stream.Null).Report.Entries.Select(static entry => (entry.Code, entry.Message.Split(' ')[0])).Should().BeEquivalentTo<(PdfOperationCode, string)>(left is null
+            ? [(PdfOperationCode.FlattenNoAppearance, "1"), (PdfOperationCode.AnnotationRepliesRemoved, "2")]
+            : [(PdfOperationCode.FlattenNoAppearance, "2"), (PdfOperationCode.FlattenHiddenSkipped, "1"), (PdfOperationCode.AnnotationReferenceDropped, "2")]);
     }
 
     [Theory]
@@ -216,10 +313,9 @@ public sealed partial class AnnotationFlatteningTests
     {
         using var document = Open("/Annots [<< /Subtype /Link >>]");
 
-        FluentActions.Invoking(() => Annotator.Flatten(document, options => options.Only(filter => filter.OfSubtype(PdfAnnotationSubtype.Link)))).Should().Throw<ArgumentException>().WithParameterName("filter");
-        FluentActions.Invoking(() => Annotator.Flatten(document, options => options.Only(filter => filter.OfSubtype(PdfAnnotationSubtype.Widget)))).Should().Throw<ArgumentException>().WithParameterName("filter");
+        FluentActions.Invoking(() => Annotator.Flatten(document, options => options.Only(filter => filter.OfSubtype(PdfAnnotationSubtype.Link)))).Should().Throw<ArgumentException>().WithParameterName("options");
+        FluentActions.Invoking(() => Annotator.Flatten(document, options => options.Only(filter => filter.OfSubtype(PdfAnnotationSubtype.Widget)))).Should().Throw<ArgumentException>().WithParameterName("options");
         FluentActions.Invoking(() => Annotator.Flatten(null!)).Should().Throw<ArgumentNullException>().WithParameterName("document");
-        FluentActions.Invoking(() => PdfAnnotatorExtensions.Flatten(null!, document, static _ => { })).Should().Throw<ArgumentNullException>().WithParameterName("annotator");
         Annotator.Flatten(document).Should().Be(0);
         document.Changes?.IsEmpty.Should().NotBe(false);
     }
@@ -271,7 +367,7 @@ public sealed partial class AnnotationFlatteningTests
         return text.Replace('\n', ' ').ToString();
     }
 
-    [GeneratedRegex("(/OC /\\w+ BDC )?/Artifact BMC.*?EMC( EMC)?")]
+    [GeneratedRegex("(/OC /\\w+ BDC )?(/Artifact BMC|/Span <<.*?>> ?BDC).*?EMC( EMC)?")]
     private static partial Regex DrawnRegex();
 
     private static PdfDocument Open(string page, Action<TestPdfBuilder>? more = null, string catalog = "") => (PdfDocument)new PdfReader().Open(ImposedDocument.Of([page], catalog, file =>

@@ -34,11 +34,11 @@ internal static class AnnotationFlattener
     public static int Flatten(PdfDocument document, PdfFlattenOptions options, PdfConformancePolicy policy, Lazy<PdfFontRegistry> fonts)
     {
         AnnotationRemover.ThrowIfUnwritable(document, "The document is encrypted: no annotation of it is flattened, since the library cannot save it yet.");
-        ThrowIfLinks(options.Filter);
+        ThrowIfLinks(options);
         return AnnotationRemover.Reading(document, () =>
         {
             var left = new SortedDictionary<(int Page, int Position), bool>();
-            var pages = AnnotationRemover.Chosen(document, options.Filter, annotation => Draws(annotation, options, left), cascades: true);
+            var pages = AnnotationRemover.Chosen(document, options.Filter, annotation => Draws(annotation, options, left), annotation => GoesAlong(annotation, options), nameof(options));
 
             return AnnotationRemover.AsOne(document, () =>
             {
@@ -59,17 +59,17 @@ internal static class AnnotationFlattener
             {
                 PdfFlattenMode.AsPrinted => flags.HasFlag(PdfAnnotationFlags.Print),
                 PdfFlattenMode.AsShown => !flags.HasFlag(PdfAnnotationFlags.NoView),
-                _ => true,
+                _ => flags.HasFlag(PdfAnnotationFlags.Print) || !flags.HasFlag(PdfAnnotationFlags.NoView),
             };
     }
 
     /// <summary>Refuses a filter that names links, which have nothing to draw and stay as they are.</summary>
     /// <exception cref="ArgumentException">It names them.</exception>
-    private static void ThrowIfLinks(PdfAnnotationFilter filter)
+    private static void ThrowIfLinks(PdfFlattenOptions options)
     {
-        if (filter.Subtypes.Contains(PdfAnnotationSubtype.Link))
+        if (options.Filter.Subtypes.Contains(PdfAnnotationSubtype.Link))
         {
-            throw new ArgumentException("The filter names links, which have no drawing to leave on the page: take them out with Remove, or name other subtypes.", nameof(filter));
+            throw new ArgumentException("The filter names links, which have no drawing to leave on the page: take them out with Remove, or name other subtypes.", nameof(options));
         }
     }
 
@@ -82,16 +82,24 @@ internal static class AnnotationFlattener
             return false;
         }
 
-        var isSeen = IsSeen(annotation, options.Mode);
-
-        if (isSeen && (annotation.HasAppearance || (options.DrawsMissingAppearances && AnnotationRestatement.Of(annotation) is not null)))
+        if (CanDraw(annotation, options))
         {
             return true;
         }
 
-        left[(annotation.Page.Value, annotation.Source!.Position)] = !isSeen;
+        left[(annotation.Page.Value, annotation.Source!.Position)] = !IsSeen(annotation, options.Mode);
         return false;
     }
+
+    private static bool CanDraw(PdfAnnotation annotation, PdfFlattenOptions options) => IsSeen(annotation, options.Mode)
+        && (annotation.HasAppearance || (options.DrawsMissingAppearances && AnnotationRestatement.Of(annotation) is not null));
+
+    /// <summary>
+    /// Tells whether <paramref name="annotation"/> goes with the one it is tied to: an answer does, which says nothing without it; another part of a group
+    /// is a mark of its own, which stays where it is not drawn.
+    /// </summary>
+    private static bool GoesAlong(PdfAnnotation annotation, PdfFlattenOptions options) =>
+        annotation is not PdfMarkupAnnotation { Parent.Relation: PdfAnnotationRelation.Group } || CanDraw(annotation, options);
 
     /// <summary>Reports the annotations the filter takes that stay, but for those that go with another.</summary>
     private static void ReportLeft(PdfDocument document, SortedDictionary<(int Page, int Position), bool> left, List<PageAnnotations> pages)
@@ -128,11 +136,14 @@ internal static class AnnotationFlattener
         }
 
         var count = 0;
-        var placed = new List<(int Page, PageEdit.PlacedAppearance[] Appearances)>(pages.Count);
+        var listed = AnnotationRemover.ListedElsewhere(document, pages);
+        var placed = new List<(int Page, (PageEdit.PlacedAppearance Appearance, PdfObject Entry)[] Appearances)>(pages.Count);
+        using var weighed = new MarksInFile(document);
+        var tags = new FlattenedTags(document, listed, size => weighed.Weigh(size, "The lists the elements of the document's structure share, gone through again for each, are more than may be read."));
 
         foreach (var page in pages)
         {
-            var appearances = AppearancesOf(document, page, options.Mode);
+            var appearances = AppearancesOf(document, page, options.Mode, tags);
             count += appearances.Length;
 
             if (appearances.Length > 0)
@@ -141,31 +152,36 @@ internal static class AnnotationFlattener
             }
         }
 
-        AnnotationRemover.TakeOut(document, pages);
+        tags.Write();
+        AnnotationRemover.TakeOut(document, pages, listed);
+        tags.WriteKeys();
 
         foreach (var (page, appearances) in placed)
         {
             var since = document.Changes!.PageEdits.GetValueOrDefault(page, PageEdit.None).Transform;
-            document.Mark([page], before => new PageEdit.PlacedAppearances(before, appearances, since));
+            var drawn = Array.ConvertAll(appearances, one => one.Appearance with { Mark = tags.MarkOf(one.Entry) });
+            document.Mark([page], before => new PageEdit.PlacedAppearances(before, drawn, since));
         }
 
         return count;
     }
 
     /// <summary>Gives what the annotations taken out of a page are drawn as, in their order, and reports what of them no drawing shows.</summary>
-    private static PageEdit.PlacedAppearance[] AppearancesOf(PdfDocument document, PageAnnotations taken, PdfFlattenMode mode)
+    private static (PageEdit.PlacedAppearance Appearance, PdfObject Entry)[] AppearancesOf(PdfDocument document, PageAnnotations taken, PdfFlattenMode mode, FlattenedTags tags)
     {
         var page = document.Pages[taken.Index];
 
         // As the drawing of those that had none left it.
         var array = page.Dictionary.GetArray(AnnotationKeys.Annots)!;
         var values = new AnnotationValues();
-        var appearances = new List<PageEdit.PlacedAppearance>(taken.Count);
+        var appearances = new List<(PageEdit.PlacedAppearance Appearance, PdfObject Entry)>(taken.Count);
+        var met = new HashSet<PdfObjectId>();
         var (silenced, stilled) = (0, 0);
 
         for (var i = 0; i < array.Count; i++)
         {
-            if (!taken.IsTaken(i) || array[i].Resolve() is not PdfDictionary dictionary || document.Annotations.Read(taken.Index, taken.Id, array[i], i, values) is not { } annotation
+            // One the page lists again is one.
+            if (!taken.IsTaken(i) || (array[i] is PdfReference listed && !met.Add(listed.Target())) || array[i].Resolve() is not PdfDictionary dictionary || document.Annotations.Read(taken.Index, taken.Id, array[i], i, values) is not { } annotation
                 || annotation is PdfPopupAnnotation)
             {
                 continue;
@@ -176,7 +192,8 @@ internal static class AnnotationFlattener
 
             if (IsSeen(annotation, mode) && Place(document, annotation, dictionary, page.Rotate) is { } appearance)
             {
-                appearances.Add(appearance);
+                appearances.Add((appearance, array[i]));
+                tags.Note(taken.Id, annotation, array[i], dictionary);
             }
         }
 
@@ -238,7 +255,7 @@ internal static class AnnotationFlattener
 
         // Named by the page from now on, and by nothing the change set holds.
         _ = document.Annotations.Made.Remove(form.Target());
-        return new PageEdit.PlacedAppearance(document.ReferenceTo(form.Target()), placement, LayerOf(document, dictionary.GetRaw(AnnotationKeys.OC)));
+        return new PageEdit.PlacedAppearance(document.ReferenceTo(form.Target()), placement, LayerOf(document, dictionary.GetRaw(AnnotationKeys.OC)), Mark: null);
     }
 
     /// <summary>Gives the form an annotation is drawn as, in the state it is in; null for none.</summary>

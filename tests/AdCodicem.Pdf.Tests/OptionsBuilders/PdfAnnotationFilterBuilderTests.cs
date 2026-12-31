@@ -5,11 +5,16 @@ namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
 public sealed class PdfAnnotationFilterBuilderTests() : OptionsBuilderTests<PdfAnnotationFilter, PdfAnnotationFilterBuilder>(
     new("OnPages", builder => builder.OnPages(0..2, 5), filter => filter with { Pages = [0..2, 5] }),
+    new("OnEveryPage", builder => builder.OnPages(5).OnEveryPage(), filter => filter with { Pages = PdfPageSelection.EveryPage }),
     new("OfSubtype", builder => builder.OfSubtype(PdfAnnotationSubtype.Link, PdfAnnotationSubtype.Text), filter => filter with { Subtypes = [PdfAnnotationSubtype.Link, PdfAnnotationSubtype.Text] }),
+    new("OfAnySubtype", builder => builder.OfSubtype(PdfAnnotationSubtype.Link).OfAnySubtype(), filter => filter with { Subtypes = [] }),
     new("By", builder => builder.By("Me Martin", "Me Durand"), filter => filter with { Authors = ["Me Martin", "Me Durand"] }),
+    new("ByAnyone", builder => builder.By("Me Martin").ByAnyone(), filter => filter with { Authors = [] }),
     new("Before", builder => builder.Before(Noon), filter => filter with { Before = Noon }),
     new("After", builder => builder.After(Noon), filter => filter with { After = Noon }),
-    new("Matching", builder => builder.Matching(Condition), filter => filter with { Condition = Condition }))
+    new("AtAnyTime", builder => builder.Before(Noon).After(Noon).AtAnyTime(), filter => filter with { Before = null, After = null }),
+    new("Matching", builder => builder.Matching(Condition), filter => filter with { Condition = Condition }),
+    new("WithoutCondition", builder => builder.Matching(Condition).WithoutCondition(), filter => filter with { Condition = null }))
 {
     private static readonly DateTimeOffset Noon = new(2026, 12, 31, 12, 0, 0, TimeSpan.FromHours(1));
     private static readonly Func<PdfAnnotation, bool> Condition = static annotation => annotation.Contents is null;
