@@ -49,7 +49,7 @@ internal static class Measures
             : throw new ArgumentOutOfRangeException(name, width, FormattableString.Invariant(
                 $"This code is from {modules * RetailNominal * 0.8:0.##} to {modules * RetailNominal * 2:0.##} points wide, 80 % to 200 % of its nominal size."));
 
-    /// <summary>Gives the part of a module bars are narrowed by, refusing more than half of one.</summary>
-    public static double Narrowing(double value, string name) =>
-        value is >= 0 and <= 0.5 ? value : throw new ArgumentOutOfRangeException(name, value, "Bars are narrowed by 0 to 0.5 of a module.");
+    /// <summary>Gives what bars are narrowed by, refusing what was made unchecked and is no part of a module there is.</summary>
+    public static BarcodeNarrowing Narrowing(BarcodeNarrowing value, string name) =>
+        value.Value is >= 0 and <= 0.5 ? value : throw new ArgumentOutOfRangeException(name, value.Value, "Bars are narrowed by 0 to 0.5 of a module.");
 }

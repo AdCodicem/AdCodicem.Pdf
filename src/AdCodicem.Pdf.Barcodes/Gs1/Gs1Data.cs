@@ -91,7 +91,7 @@ public sealed record Gs1Data
             }
         }
 
-        return Gs1Associations.Check(all) is { } wrong ? throw new Gs1DataException(wrong) : data;
+        return Gs1Associations.Check(all) is { } wrong ? throw new Gs1DataException(wrong) : Array.AsReadOnly(data);
     }
 
     /// <summary>Reads GS1 data that may be wrong.</summary>

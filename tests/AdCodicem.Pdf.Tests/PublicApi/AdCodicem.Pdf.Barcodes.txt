@@ -68,6 +68,64 @@ namespace AdCodicem.Pdf.Barcodes
         public static AdCodicem.Pdf.Documents.PdfExhibitStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfExhibitStampBuilder builder, System.Func<AdCodicem.Pdf.Documents.PdfExhibitPage, AdCodicem.Pdf.Barcodes.MatrixBarcode> code, double width, double height, AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle? style = null) { }
         public static AdCodicem.Pdf.Documents.PdfExhibitStampBuilder Barcode(this AdCodicem.Pdf.Documents.PdfExhibitStampBuilder builder, System.Func<AdCodicem.Pdf.Documents.PdfExhibitPage, AdCodicem.Pdf.Barcodes.MatrixBarcode> code, double width, double height, System.Action<AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder> style) { }
     }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<double>(AllowDefault=true, Description="The part of a module the bars of a code are narrowed by, from 0 to 0.5.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Barcodes.BarcodeNarrowing.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Barcodes.BarcodeNarrowing.ValueJsonConverter))]
+    public readonly struct BarcodeNarrowing : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectMaximum<double>, AdCodicem.ValueObjects.IValueObjectMinimum<double>, AdCodicem.ValueObjects.IValueObject<double>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Barcodes.BarcodeNarrowing, double>, System.IComparable, System.IComparable<AdCodicem.Pdf.Barcodes.BarcodeNarrowing>, System.IEquatable<AdCodicem.Pdf.Barcodes.BarcodeNarrowing>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Barcodes.BarcodeNarrowing>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Barcodes.BarcodeNarrowing>
+    {
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Barcodes.BarcodeNarrowing None;
+        public double Value { get; }
+        public static System.Collections.Immutable.ImmutableArray<AdCodicem.Pdf.Barcodes.BarcodeNarrowing> KnownValues { get; }
+        public static double Maximum { get; }
+        public static double Minimum { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Barcodes.BarcodeNarrowing other) { }
+        public bool Equals(AdCodicem.Pdf.Barcodes.BarcodeNarrowing other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.BarcodeNarrowing Create(double value) { }
+        public static AdCodicem.Pdf.Barcodes.BarcodeNarrowing CreateUnchecked(double value) { }
+        public static double Normalize(double value) { }
+        public static AdCodicem.Pdf.Barcodes.BarcodeNarrowing Parse(string s) { }
+        public static AdCodicem.Pdf.Barcodes.BarcodeNarrowing Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Barcodes.BarcodeNarrowing Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(double value, out AdCodicem.Pdf.Barcodes.BarcodeNarrowing result) { }
+        public static bool TryCreate(double value, out AdCodicem.Pdf.Barcodes.BarcodeNarrowing result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Barcodes.BarcodeNarrowing result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Barcodes.BarcodeNarrowing result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.BarcodeNarrowing result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.BarcodeNarrowing result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Barcodes.BarcodeNarrowing result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in double value) { }
+        public static AdCodicem.Pdf.Barcodes.BarcodeNarrowing op_Explicit(double value) { }
+        public static double op_Implicit(AdCodicem.Pdf.Barcodes.BarcodeNarrowing valueObject) { }
+        public static bool operator !=(AdCodicem.Pdf.Barcodes.BarcodeNarrowing left, AdCodicem.Pdf.Barcodes.BarcodeNarrowing right) { }
+        public static bool operator <(AdCodicem.Pdf.Barcodes.BarcodeNarrowing left, AdCodicem.Pdf.Barcodes.BarcodeNarrowing right) { }
+        public static bool operator <=(AdCodicem.Pdf.Barcodes.BarcodeNarrowing left, AdCodicem.Pdf.Barcodes.BarcodeNarrowing right) { }
+        public static bool operator ==(AdCodicem.Pdf.Barcodes.BarcodeNarrowing left, AdCodicem.Pdf.Barcodes.BarcodeNarrowing right) { }
+        public static bool operator >(AdCodicem.Pdf.Barcodes.BarcodeNarrowing left, AdCodicem.Pdf.Barcodes.BarcodeNarrowing right) { }
+        public static bool operator >=(AdCodicem.Pdf.Barcodes.BarcodeNarrowing left, AdCodicem.Pdf.Barcodes.BarcodeNarrowing right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Barcodes.BarcodeNarrowing>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Barcodes.BarcodeNarrowing Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Barcodes.BarcodeNarrowing ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.BarcodeNarrowing value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Barcodes.BarcodeNarrowing value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
+    }
     public sealed record BarcodeNoBackground : AdCodicem.Pdf.Barcodes.BarcodeBackground, System.IEquatable<AdCodicem.Pdf.Barcodes.BarcodeNoBackground>
     {
         public BarcodeNoBackground() { }
@@ -442,7 +500,7 @@ namespace AdCodicem.Pdf.Barcodes
         public LinearBarcodeStyle() { }
         public AdCodicem.Pdf.Barcodes.BarcodeBackground Background { get; init; }
         public AdCodicem.Pdf.Documents.PdfColor Color { get; init; }
-        public double Narrowing { get; init; }
+        public AdCodicem.Pdf.Barcodes.BarcodeNarrowing Narrowing { get; init; }
         public AdCodicem.Pdf.Barcodes.BarcodeText Text { get; init; }
         public static AdCodicem.Pdf.Barcodes.LinearBarcodeStyle Default { get; }
         public AdCodicem.Pdf.Barcodes.LinearBarcodeStyleBuilder ToBuilder() { }
@@ -473,7 +531,7 @@ namespace AdCodicem.Pdf.Barcodes
         public MatrixBarcodeStyle() { }
         public AdCodicem.Pdf.Barcodes.BarcodeBackground Background { get; init; }
         public AdCodicem.Pdf.Documents.PdfColor Color { get; init; }
-        public double Narrowing { get; init; }
+        public AdCodicem.Pdf.Barcodes.BarcodeNarrowing Narrowing { get; init; }
         public static AdCodicem.Pdf.Barcodes.MatrixBarcodeStyle Default { get; }
         public AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder ToBuilder() { }
         public static AdCodicem.Pdf.Barcodes.MatrixBarcodeStyleBuilder CreateBuilder() { }
@@ -909,7 +967,7 @@ namespace AdCodicem.Pdf.Barcodes
     {
         public object? Value { get; }
     }
-    public sealed class SwissQrBillException : AdCodicem.Pdf.Diagnostics.PdfException
+    public sealed class SwissQrBillException : System.FormatException
     {
         public AdCodicem.Pdf.Barcodes.SwissQrBillFaults Faults { get; }
     }
