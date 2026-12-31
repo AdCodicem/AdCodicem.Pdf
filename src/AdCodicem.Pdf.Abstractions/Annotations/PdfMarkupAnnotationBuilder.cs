@@ -17,17 +17,6 @@ public abstract class PdfMarkupAnnotationBuilder<TBuilder> : PdfAnnotationBuilde
 
     private PdfMarkupAnnotationSpec Markup => (PdfMarkupAnnotationSpec)Spec;
 
-    /// <summary>Sets <see cref="PdfMarkupAnnotationSpec.Color"/>.</summary>
-    /// <param name="color">The color.</param>
-    /// <returns>This builder, to chain another call.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="color"/> is null.</exception>
-    public TBuilder Colored(PdfColor color)
-    {
-        ArgumentNullException.ThrowIfNull(color);
-        Spec = Markup with { Color = color };
-        return Self;
-    }
-
     /// <summary>Sets <see cref="PdfMarkupAnnotationSpec.Author"/>.</summary>
     /// <param name="author">Who made the annotation.</param>
     /// <returns>This builder, to chain another call.</returns>

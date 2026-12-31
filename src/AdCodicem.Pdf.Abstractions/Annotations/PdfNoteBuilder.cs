@@ -2,7 +2,7 @@ namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>Builds a <see cref="PdfNote"/> a call at a time (<see cref="PdfNote.CreateBuilder"/>), or from an instance (<see cref="PdfNote.ToBuilder"/>).</summary>
 /// <inheritdoc cref="PdfAnnotationBuilder{TBuilder}" path="/remarks"/>
-public sealed class PdfNoteBuilder : PdfMarkupAnnotationBuilder<PdfNoteBuilder>
+public sealed class PdfNoteBuilder : PdfColoredAnnotationBuilder<PdfNoteBuilder>
 {
     internal PdfNoteBuilder(PdfNote note)
         : base(note)

@@ -4,7 +4,7 @@ namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>The mark of a text to insert, a caret under the line: red by default.</summary>
 /// <remarks>It needs PDF 1.5: the save raises the document to it, and PDF/A-1 forbids it.</remarks>
-public sealed record PdfCaret : PdfMarkupAnnotationSpec
+public sealed record PdfCaret : PdfColoredAnnotationSpec
 {
     private static readonly PdfColor Red = new PdfRgbColor(1, 0, 0);
 

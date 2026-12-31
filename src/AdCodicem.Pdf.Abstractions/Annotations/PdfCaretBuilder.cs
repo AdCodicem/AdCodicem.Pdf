@@ -2,7 +2,7 @@ namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>Builds a <see cref="PdfCaret"/> a call at a time (<see cref="PdfCaret.CreateBuilder"/>), or from an instance (<see cref="PdfCaret.ToBuilder"/>).</summary>
 /// <inheritdoc cref="PdfAnnotationBuilder{TBuilder}" path="/remarks"/>
-public sealed class PdfCaretBuilder : PdfMarkupAnnotationBuilder<PdfCaretBuilder>
+public sealed class PdfCaretBuilder : PdfColoredAnnotationBuilder<PdfCaretBuilder>
 {
     internal PdfCaretBuilder(PdfCaret caret)
         : base(caret)

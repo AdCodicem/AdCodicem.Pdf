@@ -4,7 +4,7 @@ using AdCodicem.Pdf.IO;
 namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>An annotation drawn with a line, red by default: a rectangle, an ellipse, a line, a polygon, a polyline or freehand strokes.</summary>
-public closed record PdfShape : PdfMarkupAnnotationSpec
+public closed record PdfShape : PdfColoredAnnotationSpec
 {
     private static readonly PdfColor Red = new PdfRgbColor(1, 0, 0);
 

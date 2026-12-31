@@ -366,7 +366,7 @@ public sealed class FreeTextTests
     public void A_callout_leads_from_the_side_nearest_to_its_tip(double x, double y, string line)
     {
         using var document = Open("");
-        var added = (PdfFreeTextAnnotation)Annotator.Add(document, default, PdfFreeText.In(Area, "here", text => text.PointingAt(new PdfPoint(x, y)).Colored(new PdfRgbColor(0, 0, 1))));
+        var added = (PdfFreeTextAnnotation)Annotator.Add(document, default, PdfFreeText.In(Area, "here", text => text.PointingAt(new PdfPoint(x, y), callout => callout.Colored(new PdfRgbColor(0, 0, 1)))));
 
         added.CalloutEnding.Should().Be(PdfLineEnding.OpenArrow);
         var entries = Dictionary(document, added);
@@ -394,7 +394,7 @@ public sealed class FreeTextTests
     public void The_line_of_a_callout_stops_before_an_ending_that_is_hollow(double x, string line)
     {
         using var document = Open("");
-        _ = Annotator.Add(document, default, PdfFreeText.In(Area, "here", text => text.PointingAt(new PdfPoint(x, 230), PdfLineEnding.Circle)));
+        _ = Annotator.Add(document, default, PdfFreeText.In(Area, "here", text => text.PointingAt(new PdfPoint(x, 230), callout => callout.EndedBy(PdfLineEnding.Circle))));
 
         using var written = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
 
@@ -464,7 +464,7 @@ public sealed class FreeTextTests
             PdfFreeText.In(Area, "x", text => text.StyledAs(style => style.Colored(new PdfCmykColor(1, 0, 0, 0)))),
             PdfFreeText.In(Area, "x", text => text.Framed(frame => frame.Colored(new PdfCmykColor(1, 0, 0, 0)))),
             PdfFreeText.In(Area, "x", text => text.Framed(frame => frame.Filled(new PdfCmykColor(1, 0, 0, 0)))),
-            PdfFreeText.In(Area, "x", text => text.PointingAt(new PdfPoint(0, 0)).Colored(new PdfCmykColor(1, 0, 0, 0))),
+            PdfFreeText.In(Area, "x", text => text.PointingAt(new PdfPoint(0, 0), callout => callout.Colored(new PdfCmykColor(1, 0, 0, 0)))),
         ];
 
         foreach (var text in refused)
@@ -473,12 +473,6 @@ public sealed class FreeTextTests
             FluentActions.Invoking(() => Annotator.Add(document, default, text)).Should().Throw<PdfConformanceException>();
             document.Changes.Should().BeNull();
         }
-
-        // The line's color is of no callout here, and is not written.
-        using var kept = (PdfDocument)new PdfReader().Open(StampConformanceTests.Claiming(A2, 3));
-        _ = Annotator.Add(kept, default, PdfFreeText.In(Area, "x", text => text.Colored(new PdfCmykColor(1, 0, 0, 0))));
-        using var written = OverlaidDocument.Save(kept, PdfSaveMode.FullRewrite).Written;
-        written.Annotations.Should().ContainSingle();
     }
 
     [Fact]
@@ -499,6 +493,7 @@ public sealed class FreeTextTests
 #pragma warning disable VO0010 // The default instance is what is refused.
         FluentActions.Invoking(() => new PdfCalloutFreeText(default) { Ending = default }).Should().Throw<ArgumentException>().WithParameterName("Ending");
 #pragma warning restore VO0010
+        FluentActions.Invoking(() => new PdfCalloutFreeText(default) { Color = null! }).Should().Throw<ArgumentNullException>().WithParameterName("Color");
         var plain = PdfFreeText.In(Area, "x");
         FluentActions.Invoking(() => plain with { Style = null! }).Should().Throw<ArgumentNullException>().WithParameterName("Style");
         FluentActions.Invoking(() => plain with { Frame = null! }).Should().Throw<ArgumentNullException>().WithParameterName("Frame");

@@ -2,7 +2,7 @@ namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>Builds a <see cref="PdfUnderline"/> a call at a time (<see cref="PdfUnderline.CreateBuilder"/>), or from an instance (<see cref="PdfUnderline.ToBuilder"/>).</summary>
 /// <inheritdoc cref="PdfAnnotationBuilder{TBuilder}" path="/remarks"/>
-public sealed class PdfUnderlineBuilder : PdfMarkupAnnotationBuilder<PdfUnderlineBuilder>
+public sealed class PdfUnderlineBuilder : PdfColoredAnnotationBuilder<PdfUnderlineBuilder>
 {
     internal PdfUnderlineBuilder(PdfUnderline underline)
         : base(underline)

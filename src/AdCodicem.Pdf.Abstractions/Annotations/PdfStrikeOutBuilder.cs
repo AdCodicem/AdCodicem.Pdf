@@ -2,7 +2,7 @@ namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>Builds a <see cref="PdfStrikeOut"/> a call at a time (<see cref="PdfStrikeOut.CreateBuilder"/>), or from an instance (<see cref="PdfStrikeOut.ToBuilder"/>).</summary>
 /// <inheritdoc cref="PdfAnnotationBuilder{TBuilder}" path="/remarks"/>
-public sealed class PdfStrikeOutBuilder : PdfMarkupAnnotationBuilder<PdfStrikeOutBuilder>
+public sealed class PdfStrikeOutBuilder : PdfColoredAnnotationBuilder<PdfStrikeOutBuilder>
 {
     internal PdfStrikeOutBuilder(PdfStrikeOut strikeOut)
         : base(strikeOut)
