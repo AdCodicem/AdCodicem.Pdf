@@ -13,6 +13,10 @@ internal static class LinearPainter
     /// <summary>The part of the height the text's size is at most.</summary>
     private const double TextShare = 0.25;
 
+    /// <summary>The sizes a text has at least and at most, in points (<see cref="PdfLength"/>).</summary>
+    private const double SmallestText = 0.0001;
+    private const double LargestText = 1e9;
+
     /// <summary>How high the text's baseline is, as a part of its size: what the letters of common faces go under it by.</summary>
     private const double Baseline = 0.22;
 
@@ -93,20 +97,23 @@ internal static class LinearPainter
         }
     }
 
+    /// <summary>Gives the size a text is drawn at, the nearest a text has: bars go larger than a text does, and a font wide enough has its text brought under the least.</summary>
+    private static PdfLength SizeOf(double points) => (PdfLength)double.Clamp(points, SmallestText, LargestText);
+
     /// <summary>Gives a text the size it is drawn at, smaller where it would be wider than the bars, in their middle.</summary>
     private static Label Fit(IPdfFontRegistry fonts, string text, int left, int modules, PdfTextFont font, double module, double height, PdfColor color)
     {
-        var style = new PdfTextStyle { Font = font, Color = color, Size = (PdfLength)double.Min(module * TextModules, height * TextShare) };
+        var style = new PdfTextStyle { Font = font, Color = color, Size = SizeOf(double.Min(module * TextModules, height * TextShare)) };
         var room = modules * module;
         var width = fonts.Measure(text, style);
-        (style, width) = width > room ? (style with { Size = (PdfLength)(style.Size * room / width) }, room) : (style, width);
+        (style, width) = width > room ? (style with { Size = SizeOf(style.Size * room / width) }, room) : (style, width);
         return new(text, style, (left * module) + ((room - width) / 2));
     }
 
     /// <summary>Gives the digits of a retail code their places, and one size, which the group with the least room for its digits sets.</summary>
     internal static Label[] Fit(IPdfFontRegistry fonts, string digits, DigitLayout layout, PdfTextFont font, double module, double height, PdfColor color)
     {
-        var style = new PdfTextStyle { Font = font, Color = color, Size = (PdfLength)double.Min(module * TextModules, height * TextShare) };
+        var style = new PdfTextStyle { Font = font, Color = color, Size = SizeOf(double.Min(module * TextModules, height * TextShare)) };
         var shrink = 1.0;
 
         foreach (var group in layout.Groups)
@@ -120,7 +127,7 @@ internal static class LinearPainter
         {
             var group = layout.Groups[index];
             var left = (group.Left * module) + ((Room(group) - (Width(group) * shrink)) * group.Side);
-            labels[index] = new(digits[group.Digits], style with { Size = (PdfLength)(style.Size * shrink * group.Scale) }, left);
+            labels[index] = new(digits[group.Digits], style with { Size = SizeOf(style.Size * shrink * group.Scale) }, left);
         }
 
         return labels;

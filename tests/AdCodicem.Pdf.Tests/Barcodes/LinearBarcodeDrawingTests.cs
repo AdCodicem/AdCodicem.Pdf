@@ -40,6 +40,16 @@ public class LinearBarcodeDrawingTests
     }
 
     [Fact]
+    public void The_text_of_a_code_larger_than_a_text_goes_is_as_large_as_one_does()
+    {
+        // The bars of a banner no page holds, whose text would be of 1.25 billion points.
+        var style = LinearBarcodeStyle.CreateBuilder().TextInFont(Helvetica).Build();
+        var lines = GeneratedText.Content(page => page.DrawBarcode(Code, 0, 0, 2e10, 5e9, style));
+
+        lines.Should().Contain(line => line.EndsWith(" 1000000000 Tf", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void The_text_is_centered_under_the_bars_within_the_height_and_in_their_color()
     {
         // The text is a quarter of the height, 10 points, and "A" is 6.67 points wide; the bars' middle is at 33 modules of 2 points.

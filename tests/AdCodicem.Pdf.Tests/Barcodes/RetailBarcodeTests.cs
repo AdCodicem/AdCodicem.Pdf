@@ -297,6 +297,18 @@ public class RetailBarcodeTests
         labels.Select(label => double.Round(label.Left, 4)).Should().Equal(0, 25);
     }
 
+    [Fact]
+    public void Digits_too_wide_for_any_size_have_the_least_a_text_has()
+    {
+        var fonts = Substitute.For<IPdfFontRegistry>();
+        fonts.Measure(Arg.Any<string>(), Arg.Any<PdfTextStyle>()).Returns(1e9);
+        var labels = LinearPainter.Fit(
+            fonts, "7351", new([new(..4, 0, 10)], FirstGuard: 0, Center: 0..0, LastGuard: 0),
+            PdfTextFont.Standard(PdfStandardFont.Courier), module: 1, height: 100, PdfColor.Black);
+
+        labels.Single().Style.Size.Should().Be((PdfLength)0.0001);
+    }
+
     [Theory]
     [InlineData(0.8)]
     [InlineData(1)]
