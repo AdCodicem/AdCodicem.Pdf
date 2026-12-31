@@ -7,6 +7,21 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-31 — M11: annotations read and written, and layers removed
+
+- **Six parallel sessions wrote seven slices on one frame**, assembled and landed as one group: reading and marked text ([#1433], [#1434]), notes, replies and pins ([#1435]), free
+  texts and stamps ([#1436]), shapes ([#1437]), links and tagging ([#1438]), layers removed ([#1443]). They pay [#956], [#959] and [#974].
+- **An annotation is drawn in the file**, whatever its kind, so that every viewer shows it alike: pdf.js and MuPDF are compared on what each annotation changes of its page.
+- **The assembly found what no branch could**: an element `Annot`, right on a tagged PDF/A-2, is no type PDF 1.4 has, and veraPDF refused it on the PDF/A-1a journal once links' tagging
+  met the frame's claims.
+- **What annotations share is read once.** Each review found it anew: a list of points, a text, a layer or an appearance named by thousands of annotations, read again for each — a
+  file of 3.2 MB took 50 seconds and 75 GB of allocations. One table of values read, weighed against `MaxContentCheckLength`, now serves every kind.
+- **Listing and putting are weighed alike**: a page whose annotations a guard cut takes no new one, since writing the array back would lose those left out.
+- **A reply is no annotation a caller places**: it has no rectangle to choose, so `Reply` takes a `PdfReply`, and what a viewer shows of it is its comment's window.
+- **pdf.js is no witness of what a file says where it draws instead**: a shape without appearance is given the area pdf.js draws, and a grouped annotation the text of the one it is
+  grouped with. The listing is held to pikepdf on those.
+- **One type says where a mark and an annotation are seen**, `PdfVisibility`, before slice 10 gives it to stamps.
+
 ## 2026-12-31 — M11: the layers of a document, and the corpus of annotations
 
 - **`document.Layers` reads the layers** ([#1441]): what each configuration shows, for a screen, paper or an export, and what a content waits on. A usage counts where the
@@ -7596,6 +7611,13 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1428]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1428
 [#1430]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1430
 [#1432]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1432
+[#1433]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1433
+[#1434]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1434
+[#1435]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1435
+[#1436]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1436
+[#1437]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1437
+[#1438]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1438
 [#1441]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1441
+[#1443]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1443
 [#1445]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1445
 [#73]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/73
