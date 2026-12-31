@@ -102,6 +102,10 @@ internal static class PdfOperationCodes
     internal const string AnnotationAttachmentRemoved = "annotate.attachment-removed";
     internal const string AnnotationReferenceDropped = "annotate.reference-dropped";
     internal const string AnnotationNotDrawn = "annotate.appearance-not-drawn";
+    internal const string FlattenNoAppearance = "flatten.no-appearance";
+    internal const string FlattenContentsLost = "flatten.contents-lost";
+    internal const string FlattenActiveContentRemoved = "flatten.active-content-removed";
+    internal const string FlattenHiddenSkipped = "flatten.hidden-skipped";
     internal const string BatesWidened = "stamp.bates-widened";
     internal const string PageLabelsReplaced = "stamp.page-labels-replaced";
     internal const string ContentsJoined = "geometry.contents-joined";

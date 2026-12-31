@@ -128,11 +128,17 @@ internal static class AnnotationRemover
 
     private static int Remove(PdfDocument document, List<PageAnnotations> pages)
     {
-        if (pages.Count == 0)
+        if (pages.Count > 0)
         {
-            return 0;
+            TakeOut(document, pages);
         }
 
+        return pages.Sum(static page => page.Count);
+    }
+
+    /// <summary>Takes out the annotations taken on some pages, with the files they pin: one edit, undone whole where it throws.</summary>
+    public static void TakeOut(PdfDocument document, List<PageAnnotations> pages)
+    {
         var pins = PinsOf(pages);
 
         if (pins.Count > 0)
@@ -147,8 +153,6 @@ internal static class AnnotationRemover
                 return true;
             });
         }
-
-        return pages.Sum(static page => page.Count);
     }
 
     /// <summary>Makes an edit of several objects one: undone whole where any part of it throws.</summary>

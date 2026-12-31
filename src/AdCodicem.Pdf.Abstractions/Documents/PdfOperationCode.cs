@@ -857,6 +857,34 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode AnnotationNotDrawn = Known(PdfOperationCodes.AnnotationNotDrawn);
 
     /// <summary>
+    /// Annotations to draw into a page stay annotations: they have no appearance, and the library draws none of their kind, or was asked not to. An
+    /// entry for each page. Name them to <c>Remove</c> where they are not to stay.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode FlattenNoAppearance = Known(PdfOperationCodes.FlattenNoAppearance);
+
+    /// <summary>
+    /// Annotations drawn into a page, or taken out with one that was, said what no drawing shows: a note's text, an answer, a review state. An entry
+    /// for each page. List the annotations first (<c>ToJson</c>) where what they said is to be kept.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode FlattenContentsLost = Known(PdfOperationCodes.FlattenContentsLost);
+
+    /// <summary>
+    /// Annotations drawn into a page played a sound, a film or a model, or did something when used: the page shows what they looked like, and does
+    /// nothing. An entry for each page.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode FlattenActiveContentRemoved = Known(PdfOperationCodes.FlattenActiveContentRemoved);
+
+    /// <summary>
+    /// Annotations stay annotations since they are not seen where the page was to be drawn as: hidden, or not printed, or not shown on a screen. An
+    /// entry for each page. Name them to <c>Remove</c> where nobody is to find them.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode FlattenHiddenSkipped = Known(PdfOperationCodes.FlattenHiddenSkipped);
+
+    /// <summary>
     /// A Bates number has more digits than its numbering writes (<see cref="PdfBatesNumbering.Digits"/>), and so have those after it: they
     /// are written with the digits they need, and no longer sort as text with those before. One entry a call, which names the first page concerned
     /// as it stood then; a numbering can refuse it instead (<see cref="PdfBatesOverflow.Refuse"/>).
@@ -879,7 +907,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode ContentsJoined = Known(PdfOperationCodes.ContentsJoined);
 
     /// <summary>
-    /// A page laid on a sheet (<see cref="IPdfImposer"/>) had annotations that are no links — form fields, comments, stamps —, or links
+    /// A page laid on a sheet (<see cref="IPdfImposer"/>) had annotations that are no links — form fields, and comments and stamps unless they are drawn (<see cref="PdfImpositionOptions.FlattenAnnotations"/>) —, or links
     /// another page has too, that lie outside what the page shows, or whose place could not be read: the sheet does not hold them, nor what they show. One entry a page.
     /// A page of another document drawn over or under a document's pages leaves every annotation behind, its links included: the entry
     /// names the page in the document it comes from, and part 1.

@@ -16,15 +16,15 @@ internal static class MissingAppearances
         return AnnotationRemover.Reading(document, () =>
         {
             var pages = AnnotationRemover.Chosen(document, filter, annotation => Lacks(annotation) && filter.Takes(annotation), cascades: false);
-            return pages.Count == 0 ? 0 : AnnotationRemover.AsOne(document, () => Draw(document, pages, policy, fonts));
+            return pages.Count == 0 ? 0 : AnnotationRemover.AsOne(document, () => Draw(document, pages, policy, fonts, reports: true));
         });
     }
 
     /// <summary>Tells whether <paramref name="annotation"/> has no appearance, and is of a kind that has one to have.</summary>
     public static bool Lacks(PdfAnnotation annotation) => !annotation.HasAppearance && annotation is not (PdfPopupAnnotation or PdfLinkAnnotation or PdfWidgetAnnotation);
 
-    /// <summary>Draws those taken on some pages, one edit the caller undoes where it throws.</summary>
-    public static int Draw(PdfDocument document, List<PageAnnotations> pages, PdfConformancePolicy policy, Lazy<PdfFontRegistry> fonts)
+    /// <summary>Draws those taken on some pages, one edit the caller undoes where it throws, and, where it <paramref name="reports"/>, reports those left without.</summary>
+    public static int Draw(PdfDocument document, List<PageAnnotations> pages, PdfConformancePolicy policy, Lazy<PdfFontRegistry> fonts, bool reports)
     {
         var judge = document.Claims.JudgeOf(policy, ClaimSubject.Annotation);
         var need = (Version: 0, Cause: string.Empty);
@@ -77,7 +77,7 @@ internal static class MissingAppearances
                 document.SetObject(page.Id, changed);
             }
 
-            foreach (var (kind, number) in left)
+            foreach (var (kind, number) in reports ? left : [])
             {
                 document.Report(new PdfOperationEntry(
                     PdfOperationCode.AnnotationNotDrawn,

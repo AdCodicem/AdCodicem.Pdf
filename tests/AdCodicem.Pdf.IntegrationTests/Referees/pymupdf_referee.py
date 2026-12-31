@@ -11,6 +11,9 @@ Run inside the Python referee container (PythonRefereeContainer.cs); every answe
                        parted by tabs -, each page of the two drawn at the same size, the first at DPI scaled alike: the share of the pixels that differ, and how many the
                        largest region of touching ones holds. The cross-engine threshold of docs/milestones/M09.md: a pixel differs
                        when a channel does by more than FAR, and none within a pixel of it in the other drawing matches it
+    flattened LIST     for each line of LIST - a document, what its annotations were flattened to, and one of qpdf's modes, all, print or
+                       screen, parted by tabs -, how each page differs, as compare says it, from the document's own and from the
+                       page qpdf flattens in that mode, its annotations left out of both; and the subtypes of the annotations left
     marks PATH WORD... for each page, its size as it is shown, where each word is on it and whether it reads level from left to
                        right, and what is painted magenta: boxes in points, from the top left corner of the page as it is shown
     trace PATH...      for each document, the characters of each page but its spaces, in the order MuPDF draws them
@@ -139,6 +142,24 @@ def compare(line):
     return pages
 
 
+def flattened(line):
+    import pikepdf
+
+    source, target, mode = line.split("\t")
+    theirs = f"{target}.qpdf"
+    job = pikepdf.Job(["pikepdf", f"--flatten-annotations={mode}", "--deterministic-id", source, theirs])
+    job.run()
+
+    with pikepdf.open(target) as document:
+        left = [str(annotation.get("/Subtype")) for page in document.pages for annotation in page.get("/Annots", [])]
+
+    return {
+        "shown": compare(f"{source}\t{target}\t1\t1"),
+        "qpdf": compare(f"{theirs}\t{target}\t1\t0"),
+        "left": left,
+    }
+
+
 def marks_of(path, words):
     with pymupdf.open(path) as document:
         return [marks_on(page, words) for page in document]
@@ -216,6 +237,9 @@ def main(arguments):
     elif command == "compare":
         with open(paths[0], encoding="utf-8") as lines:
             answer = [compare(line) for line in lines.read().splitlines()]
+    elif command == "flattened":
+        with open(paths[0], encoding="utf-8") as lines:
+            answer = [flattened(line) for line in lines.read().splitlines()]
     else:
         raise SystemExit(f"unknown command: {command}")
 

@@ -130,7 +130,8 @@ internal static class AnnotationReader
 
     private static double? Finite(double? value) => value is { } number && double.IsFinite(number) ? number : null;
 
-    private static PdfRectangle? AreaOf(PdfArray? corners) =>
+    /// <summary>Gives the rectangle four numbers write; null for anything else.</summary>
+    internal static PdfRectangle? AreaOf(PdfArray? corners) =>
         PointsOf(corners) is { Count: 2 } points && corners!.Count == 4 ? new PdfRectangle(points[0].X, points[0].Y, points[1].X, points[1].Y) : null;
 
     private static DateTimeOffset? DateOf(PdfDictionary source, PdfName key) => source.Get(key) is PdfString { Length: <= LongestDate } text ? PdfAttachmentCollection.DateOf(text.ToText()) : null;

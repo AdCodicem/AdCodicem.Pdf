@@ -14,6 +14,8 @@ public sealed class PdfImpositionOptionsBuilderTests() : OptionsBuilderTests<Pdf
     new("DrawBorders", builder => builder.DrawBorders(), options => options with { Borders = true }),
     new("TurnPagesToFit", builder => builder.TurnPagesToFit(), options => options with { TurnPages = true }),
     new("KeepPagesUpright", builder => builder.KeepPagesUpright(), options => options with { TurnPages = false }),
+    new("DropAnnotations", builder => builder.FlattenAnnotations().DropAnnotations(), options => options with { FlattenAnnotations = false }),
+    new("FlattenAnnotations", builder => builder.FlattenAnnotations(), options => options with { FlattenAnnotations = true }),
     new("SaveWith", builder => builder.SaveWith(save => save.WritePdf20()), options => options with { SaveOptions = options.SaveOptions with { Version = PdfOutputVersion.Pdf20 } }))
 {
     protected override PdfImpositionOptionsBuilder Create() => PdfImpositionOptions.CreateBuilder();

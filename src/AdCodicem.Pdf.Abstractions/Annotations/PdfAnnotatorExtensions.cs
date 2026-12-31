@@ -31,4 +31,16 @@ public static class PdfAnnotatorExtensions
         ArgumentNullException.ThrowIfNull(annotator);
         return annotator.DrawMissingAppearances(document, PdfAnnotationFilterBuilder.Apply(PdfAnnotationFilter.Default, configure));
     }
+
+    /// <summary>Draws annotations into the pages of a document, as <see cref="IPdfAnnotator.Flatten"/> does.</summary>
+    /// <param name="annotator">The annotator.</param>
+    /// <param name="document">The document.</param>
+    /// <param name="configure">Sets what is drawn, from <see cref="PdfFlattenOptions.Default"/>.</param>
+    /// <returns>How many annotations are drawn into the pages.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="annotator"/>, <paramref name="document"/> or <paramref name="configure"/> is null.</exception>
+    public static int Flatten(this IPdfAnnotator annotator, IPdfDocument document, Action<PdfFlattenOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(annotator);
+        return annotator.Flatten(document, PdfFlattenOptionsBuilder.Apply(PdfFlattenOptions.Default, configure));
+    }
 }

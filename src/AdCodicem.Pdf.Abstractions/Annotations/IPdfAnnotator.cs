@@ -132,4 +132,43 @@ public interface IPdfAnnotator
     /// Pages share arrays of annotations, for more than <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be gone through again: nothing changed.
     /// </exception>
     int DrawMissingAppearances(IPdfDocument document, PdfAnnotationFilter filter);
+
+    /// <summary>Draws annotations into the pages they are on, where a viewer shows them, and takes them out: what is seen stays seen, and is no longer an annotation.</summary>
+    /// <remarks>
+    /// <para>
+    /// Each is drawn over the page's content as its appearance shows it, in the layer it is in, whose state goes on deciding. A note, or another icon that
+    /// keeps its size and stays upright in a viewer, is drawn as it is seen at 100 %. Links and the faces of form fields stay as they are.
+    /// </para>
+    /// <para>
+    /// Its popup goes with it, and so does what answers it, whoever wrote that; what they said is reported, since no drawing shows it
+    /// (<see cref="PdfOperationCode.FlattenContentsLost"/>). A file it pinned leaves as <see cref="Remove(IPdfDocument, PdfAnnotation)"/> says. One that is
+    /// not seen where <see cref="PdfFlattenOptions.Mode"/> asks stays (<see cref="PdfOperationCode.FlattenHiddenSkipped"/>), and so does one without an
+    /// appearance the library draws none for (<see cref="PdfOperationCode.FlattenNoAppearance"/>).
+    /// </para>
+    /// <para>On a signed document, this changes the pages, as a stamp does: a certification forbids it, where it may allow annotations.</para>
+    /// </remarks>
+    /// <param name="document">The document, opened by the library's own reader.</param>
+    /// <param name="options">What is drawn; <see cref="PdfFlattenOptions.Default"/> when null.</param>
+    /// <returns>How many annotations are drawn into the pages; one that shows nothing, as an answer to a note, is taken out and not counted.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="document"/> is not one the library's reader opened; or the filter names <see cref="PdfAnnotationSubtype.Widget"/>, the faces of form
+    /// fields, or <see cref="PdfAnnotationSubtype.Link"/>; or its pages name a label or a bookmark the document lacks.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The filter's pages name one the document does not have.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A page with an annotation to draw is no object of its own, which a repair of the document's page tree makes it (<c>IPdfRepairer</c>); or the
+    /// document is a revision's view, or is being read or saved, or was changed by the filter's condition.
+    /// </exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
+    /// <exception cref="PdfConformanceException">
+    /// The drawing of an annotation without an appearance breaks the PDF/A or PDF/UA claim of the document, and
+    /// <see cref="PdfAnnotatorOptions.Conformance"/> refuses it; or the document claims PDF/A-3, and would still embed a file an annotation taken out alone
+    /// associated with it: nothing changed.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Pages share arrays of annotations, or elements of the logical structure the same lists, for more than
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be gone through again: nothing changed.
+    /// </exception>
+    int Flatten(IPdfDocument document, PdfFlattenOptions? options = null);
 }
