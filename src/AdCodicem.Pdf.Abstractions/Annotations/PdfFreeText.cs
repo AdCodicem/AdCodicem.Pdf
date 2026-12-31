@@ -18,17 +18,14 @@ namespace AdCodicem.Pdf.Annotations;
 /// <para>
 /// How the text looks is also written for the viewers that edit it (<c>/DA</c>, <c>/DS</c>, <c>/RC</c>), as far as those entries can say it: its family,
 /// size, weight, slope, color and alignment, and not its spacings. They draw it again with their own fonts once it is edited. The color of the inside
-/// of its frame is its <c>/C</c>, what a reader gives as <see cref="PdfAnnotation.Color"/>; <see cref="PdfMarkupAnnotationSpec.Color"/> is that of the
-/// line of a callout, red by default.
+/// of its frame is its <c>/C</c>, what a reader gives as <see cref="PdfAnnotation.Color"/>: the letters are colored by <see cref="Style"/>, and the line of
+/// a callout by <see cref="PdfCalloutFreeText.Color"/>.
 /// </para>
 /// <para>It needs PDF 1.6, which the save raises the document to.</para>
 /// </remarks>
 public sealed record PdfFreeText : PdfMarkupAnnotationSpec
 {
-    private static readonly PdfColor Red = new PdfRgbColor(1, 0, 0);
-
     private PdfFreeText(PdfRectangle area, string text)
-        : base(Red)
     {
         ArgumentNullException.ThrowIfNull(text);
 

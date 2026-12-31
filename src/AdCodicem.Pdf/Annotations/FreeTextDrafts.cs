@@ -36,7 +36,7 @@ internal static class FreeTextDrafts
 
         if (callout is not null)
         {
-            judge.Color(text.Color, "the callout's line");
+            judge.Color(callout.Color, "the callout's line");
         }
 
         var area = callout?.Bounds ?? text.Area;
@@ -71,7 +71,7 @@ internal static class FreeTextDrafts
 
         if (callout is not null)
         {
-            _ = content.Save().SetStrokeColor(text.Color).SetLineWidth(Line);
+            _ = content.Save().SetStrokeColor(callout.Color).SetLineWidth(Line);
             callout.Draw(content);
             _ = content.Restore();
         }
@@ -178,7 +178,7 @@ internal static class FreeTextDrafts
 
     private static Callout? CalloutOf(PdfFreeText text)
     {
-        if (text.Kind is not PdfCalloutFreeText { Tip: var tip, Ending: var ending })
+        if (text.Kind is not PdfCalloutFreeText { Tip: var tip } drawn)
         {
             return null;
         }
@@ -196,7 +196,7 @@ internal static class FreeTextDrafts
                 ? (new PdfPoint(middleX, box.Bottom), new PdfPoint(middleX, box.Bottom - reach))
                 : (new PdfPoint(middleX, box.Top), new PdfPoint(middleX, box.Top + reach));
         var isStraight = across >= along ? tip.Y == middleY : tip.X == middleX;
-        return new Callout(isStraight ? [tip, start] : [tip, bend, start], ending, box);
+        return new Callout(isStraight ? [tip, start] : [tip, bend, start], drawn, box);
     }
 
     /// <summary>Where a free text is laid: in its area, as the page shows it.</summary>
@@ -230,20 +230,20 @@ internal static class FreeTextDrafts
     /// <summary>The line of a callout.</summary>
     private sealed class Callout
     {
-        public Callout(PdfPoint[] points, PdfLineEnding ending, PdfRectangle box)
+        public Callout(PdfPoint[] points, PdfCalloutFreeText drawn, PdfRectangle box)
         {
-            (Points, Ending) = (points, ending);
+            (Points, Ending, Color) = (points, drawn.Ending, drawn.Color);
             var bounds = new DrawnBounds();
             bounds.Include(new PdfPoint(box.Left, box.Bottom), 0);
             bounds.Include(new PdfPoint(box.Right, box.Top), 0);
             bounds.Include(points, isClosed: false, Line);
-            LineEndings.Include(ref bounds, ending, points[0], points[1], Line);
-            var drawn = bounds.ToRectangle();
+            LineEndings.Include(ref bounds, Ending, points[0], points[1], Line);
+            var held = bounds.ToRectangle();
 
             // As far above the box as under it: ISO 32000 writes the sides of /RD from the left, the top, the right and the bottom, and MuPDF and PDFBox
             // read them from the left, the bottom, the right and the top.
-            var past = Math.Max(box.Bottom - drawn.Bottom, drawn.Top - box.Top);
-            Bounds = new PdfRectangle(drawn.Left, PageMatrix.Held(box.Bottom - past), drawn.Right, PageMatrix.Held(box.Top + past));
+            var past = Math.Max(box.Bottom - held.Bottom, held.Top - box.Top);
+            Bounds = new PdfRectangle(held.Left, PageMatrix.Held(box.Bottom - past), held.Right, PageMatrix.Held(box.Top + past));
         }
 
         /// <summary>Gets the points the line goes through, its tip first.</summary>
@@ -251,6 +251,9 @@ internal static class FreeTextDrafts
 
         /// <summary>Gets what it is ended with at its tip.</summary>
         public PdfLineEnding Ending { get; }
+
+        /// <summary>Gets what color it is.</summary>
+        public PdfColor Color { get; }
 
         /// <summary>Gets what holds the line and the box.</summary>
         public PdfRectangle Bounds { get; }

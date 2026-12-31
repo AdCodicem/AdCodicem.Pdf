@@ -2,7 +2,7 @@ namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>Builds a <see cref="PdfHighlight"/> a call at a time (<see cref="PdfHighlight.CreateBuilder"/>), or from an instance (<see cref="PdfHighlight.ToBuilder"/>).</summary>
 /// <inheritdoc cref="PdfAnnotationBuilder{TBuilder}" path="/remarks"/>
-public sealed class PdfHighlightBuilder : PdfMarkupAnnotationBuilder<PdfHighlightBuilder>
+public sealed class PdfHighlightBuilder : PdfColoredAnnotationBuilder<PdfHighlightBuilder>
 {
     internal PdfHighlightBuilder(PdfHighlight highlight)
         : base(highlight)

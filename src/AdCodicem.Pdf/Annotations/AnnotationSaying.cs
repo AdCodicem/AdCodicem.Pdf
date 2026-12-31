@@ -59,7 +59,11 @@ internal sealed record AnnotationSaying
     };
 
     /// <summary>Gives the color <c>/C</c> says: for a free text, viewers take it for that of the inside of its box.</summary>
-    private static PdfColor? ColorOf(PdfMarkupAnnotationSpec markup) => markup is PdfFreeText text ? (text.Frame as PdfLineFrame)?.Fill : markup.Color;
+    private static PdfColor? ColorOf(PdfMarkupAnnotationSpec markup) => markup switch
+    {
+        PdfColoredAnnotationSpec colored => colored.Color,
+        PdfFreeText text => (text.Frame as PdfLineFrame)?.Fill,
+    };
 
     /// <summary>What an annotation someone makes says.</summary>
     /// <param name="Color">Its color; null for none.</param>

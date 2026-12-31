@@ -1,23 +1,12 @@
 using AdCodicem.Pdf.Content;
-using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>An annotation someone makes about a page, which has an author and can be answered: every one we write but a link.</summary>
 public closed record PdfMarkupAnnotationSpec : PdfAnnotationSpec
 {
-    private protected PdfMarkupAnnotationSpec(PdfColor color) => Color = color;
-
-    /// <summary>Gets the annotation's color: yellow for a highlight and a note, red for the others by default.</summary>
-    /// <exception cref="ArgumentNullException">The value is null.</exception>
-    public PdfColor Color
+    private protected PdfMarkupAnnotationSpec()
     {
-        get;
-        init
-        {
-            ArgumentNullException.ThrowIfNull(value, nameof(Color));
-            field = value;
-        }
     }
 
     /// <summary>Gets who made the annotation, its <c>/T</c>; null to say nothing of it.</summary>

@@ -3,7 +3,7 @@ namespace AdCodicem.Pdf.Annotations;
 /// <summary>What the builders of every shape have (<see cref="PdfShape"/>).</summary>
 /// <inheritdoc cref="PdfAnnotationBuilder{TBuilder}" path="/remarks"/>
 /// <typeparam name="TBuilder">The builder, which each call gives back.</typeparam>
-public abstract class PdfShapeBuilder<TBuilder> : PdfMarkupAnnotationBuilder<TBuilder>
+public abstract class PdfShapeBuilder<TBuilder> : PdfColoredAnnotationBuilder<TBuilder>
     where TBuilder : PdfShapeBuilder<TBuilder>
 {
     private protected PdfShapeBuilder(PdfShape shape)

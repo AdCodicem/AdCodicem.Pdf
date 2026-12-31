@@ -3,7 +3,7 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>An annotation drawn over pieces of lines of text, where they lie: a highlight, an underline, a strike-out or a zigzag underline.</summary>
-public closed record PdfTextMarkup : PdfMarkupAnnotationSpec
+public closed record PdfTextMarkup : PdfColoredAnnotationSpec
 {
     private protected PdfTextMarkup(IReadOnlyList<PdfQuad> quads, PdfColor color)
         : base(color)

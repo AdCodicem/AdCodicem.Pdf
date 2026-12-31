@@ -78,7 +78,7 @@ public sealed class PdfFreeTextBuilder : PdfMarkupAnnotationBuilder<PdfFreeTextB
     /// <returns>This builder, to chain another call.</returns>
     public PdfFreeTextBuilder Plain() => With(Text with { Kind = PdfFreeTextKind.Plain });
 
-    /// <summary>Makes it a callout, whose line leads to a point and is ended there by an open arrow (<see cref="PdfFreeText.Kind"/>).</summary>
+    /// <summary>Makes it a callout, whose line, red, leads to a point and is ended there by an open arrow (<see cref="PdfFreeText.Kind"/>).</summary>
     /// <param name="tip">The point, out of the text's area, in default user space units.</param>
     /// <returns>This builder, to chain another call.</returns>
     /// <exception cref="ArgumentException"><paramref name="tip"/> is within the area.</exception>
@@ -87,11 +87,18 @@ public sealed class PdfFreeTextBuilder : PdfMarkupAnnotationBuilder<PdfFreeTextB
 
     /// <summary>Makes it a callout, whose line leads to a point (<see cref="PdfFreeText.Kind"/>).</summary>
     /// <param name="tip">The point, out of the text's area, in default user space units.</param>
-    /// <param name="ending">What the line is ended with there.</param>
+    /// <param name="configure">Sets how the line looks.</param>
     /// <returns>This builder, to chain another call.</returns>
-    /// <exception cref="ArgumentException"><paramref name="tip"/> is within the area, or <paramref name="ending"/> is its type's default.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="tip"/> is within the area.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A coordinate of <paramref name="tip"/> is no number a reader holds.</exception>
-    public PdfFreeTextBuilder PointingAt(PdfPoint tip, PdfLineEnding ending) => With(Text with { Kind = new PdfCalloutFreeText(tip) { Ending = ending } });
+    public PdfFreeTextBuilder PointingAt(PdfPoint tip, Action<PdfCalloutFreeTextBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        var builder = PdfCalloutFreeText.CreateBuilder(tip);
+        configure(builder);
+        return With(Text with { Kind = builder.Build() });
+    }
 
     /// <summary>Makes it a text typed on the page (<see cref="PdfFreeText.Kind"/>).</summary>
     /// <returns>This builder, to chain another call.</returns>

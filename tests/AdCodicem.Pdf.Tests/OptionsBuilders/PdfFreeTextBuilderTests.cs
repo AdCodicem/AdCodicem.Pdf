@@ -14,9 +14,6 @@ public sealed class PdfFreeTextBuilderTests() : OptionsBuilderTests<PdfFreeText,
     new("EverywhereAlike", builder => builder.EverywhereAlike(), text => text with { Visibility = PdfVisibility.EverywhereAlike }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), text => text with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), text => text with { Visibility = PdfVisibility.OnlyOnScreen }),
-    new("Colored", builder => builder.Colored(new PdfGrayColor(0.5)), text => text with { Color = new PdfGrayColor(0.5) }),
-    new("Colored", builder => builder.Colored(new PdfRgbColor(0, 0, 1)), text => text with { Color = new PdfRgbColor(0, 0, 1) }),
-    new("Colored", builder => builder.Colored(new PdfCmykColor(1, 0, 0, 0)), text => text with { Color = new PdfCmykColor(1, 0, 0, 0) }),
     new("By", builder => builder.By("Me Martin"), text => text with { Author = "Me Martin" }),
     new("About", builder => builder.About("Clause 4"), text => text with { Subject = "Clause 4" }),
     new("Faded", builder => builder.Faded(0.5), text => text with { Opacity = PdfOpacity.Create(0.5) }),
@@ -30,7 +27,7 @@ public sealed class PdfFreeTextBuilderTests() : OptionsBuilderTests<PdfFreeText,
     new("Framed", builder => builder.Framed(frame => frame.Padded(2)), text => text with { Frame = PdfLineFrame.Default with { Padding = 2 } }),
     new("Plain", builder => builder.Plain(), text => text with { Kind = PdfFreeTextKind.Plain }),
     new("PointingAt", builder => builder.PointingAt(Tip), text => text with { Kind = new PdfCalloutFreeText(Tip) }),
-    new("PointingAt", builder => builder.PointingAt(Tip, PdfLineEnding.Circle), text => text with { Kind = new PdfCalloutFreeText(Tip) { Ending = PdfLineEnding.Circle } }),
+    new("PointingAt", builder => builder.PointingAt(Tip, callout => callout.EndedBy(PdfLineEnding.Circle)), text => text with { Kind = new PdfCalloutFreeText(Tip) { Ending = PdfLineEnding.Circle } }),
     new("Typewritten", builder => builder.Typewritten(), text => text with { Kind = PdfFreeTextKind.Typewritten }))
 {
     private static readonly DateTimeOffset Noon = new(2026, 12, 31, 12, 0, 0, TimeSpan.FromHours(1));

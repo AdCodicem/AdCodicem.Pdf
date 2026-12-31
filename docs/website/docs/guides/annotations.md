@@ -135,7 +135,7 @@ annotator.Add(document, page, PdfFreeText.In(new PdfRectangle(72, 700, 252, 750)
 
 // With a line to what it is about.
 annotator.Add(document, page, PdfFreeText.In(new PdfRectangle(72, 600, 172, 640), "Which amount?", text => text
-    .PointingAt(new PdfPoint(300, 560))));
+    .PointingAt(new PdfPoint(300, 560), callout => callout.Colored(new PdfRgbColor(0, 0, 1)))));
 
 // As on a form filled with a typewriter.
 annotator.Add(document, page, PdfFreeText.In(new PdfRectangle(200, 100, 400, 120), "Paris, 3 March", text => text.Typewritten()));
@@ -143,8 +143,8 @@ annotator.Add(document, page, PdfFreeText.In(new PdfRectangle(200, 100, 400, 120
 document.Save("commented.pdf");
 ```
 
-`StyledAs(style => style.Colored(…))` colors the letters, and `Framed(frame => frame.Filled(…))` the box; `Colored` is the color of a
-callout's line.
+`StyledAs(style => style.Colored(…))` colors the letters, and `Framed(frame => frame.Filled(…))` the box. The
+line of a callout is red and ends in an open arrow, unless its own `Colored` and `EndedBy` say otherwise.
 
 A text longer than its area is drawn as far as it fits: the save's report says so
 ([`annotate.text-cut`](../reference/annotation-and-layer-codes.md#codes-of-an-annotation)).

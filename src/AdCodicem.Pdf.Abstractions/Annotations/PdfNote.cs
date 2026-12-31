@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.Annotations;
 /// <remarks>
 /// The icon is 20 points wide and high. Viewers keep it at that size and upright, whatever the zoom and the page's rotation, by its upper left corner.
 /// </remarks>
-public sealed record PdfNote : PdfMarkupAnnotationSpec
+public sealed record PdfNote : PdfColoredAnnotationSpec
 {
     /// <summary>How wide and high the icon is.</summary>
     internal const double IconSize = 20;
