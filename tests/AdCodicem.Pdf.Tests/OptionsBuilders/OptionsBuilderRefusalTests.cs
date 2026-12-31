@@ -3,6 +3,7 @@ using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
+using AdCodicem.ValueObjects;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -67,9 +68,9 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().UseStandardFont(default), "font");
         Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().OfWeight(default), "Weight");
         Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().OfWidth(default), "Width");
-        Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().OfSize(0), "Size");
-        Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().OfSize(0.00004), "Size");
-        Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().OfSize(double.NaN), "Size");
+        FluentActions.Invoking(() => PdfTextStyle.CreateBuilder().OfSize(0)).Should().Throw<ValueObjectException>();
+        FluentActions.Invoking(() => PdfTextStyle.CreateBuilder().OfSize(0.00004)).Should().Throw<ValueObjectException>();
+        FluentActions.Invoking(() => PdfTextStyle.CreateBuilder().OfSize(double.NaN)).Should().Throw<ValueObjectException>();
         Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().SpaceCharactersBy(double.PositiveInfinity), "CharacterSpacing");
         Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().SpaceWordsBy(double.NaN), "WordSpacing");
         Refuses<ArgumentOutOfRangeException>(() => PdfTextStyle.CreateBuilder().ScaleHorizontallyTo(-1), "HorizontalScale");

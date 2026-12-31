@@ -102,6 +102,7 @@ anything is drawn:
 
 ```csharp
 using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Documents;
 
 var inter = PdfTextFont.OfFamily((PdfFontFamily)"Inter") with { Weight = PdfFontWeight.Bold };
 
@@ -110,7 +111,7 @@ foreach (var run in fonts.Resolve(text, inter))
     Console.WriteLine($"{run.Face.Family} {run.Face.StyleName}: {text[run.Range]}{(run.IsMissing ? " (no font has it)" : "")}");
 }
 
-var width = fonts.Measure(text, new PdfTextStyle { Font = inter, Size = 11 });
+var width = fonts.Measure(text, new PdfTextStyle { Font = inter, Size = (PdfLength)11 });
 ```
 
 Give the registry to a `PdfGenerator` to draw with its fonts: [Generate a document](generating-a-document.md#draw-with-your-own-fonts).

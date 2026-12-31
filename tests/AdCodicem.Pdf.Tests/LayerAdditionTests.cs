@@ -4,6 +4,7 @@ using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Layers;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
+using AdCodicem.ValueObjects;
 using static AdCodicem.Pdf.Tests.LayeredDocument;
 
 namespace AdCodicem.Pdf.Tests;
@@ -187,8 +188,8 @@ public sealed class LayerAdditionTests
         using var document = Open($"{Declared} /D << >>");
 
         FluentActions.Invoking(() => document.Layers.Add("A")).Should().Throw<ArgumentException>().WithMessage("*named \"A\" already*").WithParameterName("name");
-        FluentActions.Invoking(() => document.Layers.Add("")).Should().Throw<ArgumentException>().WithParameterName("name");
-        FluentActions.Invoking(() => document.Layers.Add("\uD800")).Should().Throw<ArgumentException>().WithParameterName("name");
+        FluentActions.Invoking(() => document.Layers.Add("")).Should().Throw<ValueObjectException>();
+        FluentActions.Invoking(() => document.Layers.Add("\uD800")).Should().Throw<ValueObjectException>();
         FluentActions.Invoking(() => document.Layers.Add(null!)).Should().Throw<ArgumentNullException>().WithParameterName("name");
         FluentActions.Invoking(() => document.Layers.Add("a", (Action<PdfLayerOptionsBuilder>)null!)).Should().Throw<ArgumentNullException>().WithParameterName("configure");
         FluentActions.Invoking(() => ((IPdfLayerCollection)null!).Add("a", static l => l.Hidden())).Should().Throw<ArgumentNullException>().WithParameterName("layers");

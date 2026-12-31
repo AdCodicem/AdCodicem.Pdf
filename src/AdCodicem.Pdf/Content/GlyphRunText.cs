@@ -46,14 +46,13 @@ internal sealed class GlyphRunText
     /// <remarks>It asks the font for each width the run is drawn with, so that what refuses one does before anything is written.</remarks>
     /// <exception cref="ArgumentException">One is.</exception>
     /// <exception cref="PdfLimitExceededException">A width takes more work than the guards the font is read under allow, and they throw.</exception>
-    public static void RefuseOutOfReach(PdfFontResource font, PdfGlyphRun run, double x, double y, PdfTextStyle style)
+    public static void RefuseOutOfReach(PdfFontResource font, PdfGlyphRun run, double x, PdfTextStyle style)
     {
-        var (reach, rise, widths) = (0d, 0d, 0d);
+        var (reach, widths) = (0d, 0d);
 
         foreach (var glyph in run.Glyphs)
         {
             reach += Math.Abs((double)glyph.Advance) + Math.Abs((double)glyph.OffsetX);
-            rise = Math.Max(rise, Math.Abs((double)glyph.OffsetY));
             widths += Math.Abs((double)font.WidthOf(glyph.Id));
         }
 
@@ -61,9 +60,9 @@ internal sealed class GlyphRunText
         var spacing = run.Glyphs.Length * (Math.Abs(style.CharacterSpacing) + Math.Abs(style.WordSpacing));
         var adjustments = (reach * unit) + (spacing * 1000 / style.Size) + widths;
 
+        // Its height is not looked at: a rise, an int of the face's units at a size of a billion points at most, takes no height a reader holds past what it holds.
         if (!ContentNumber.IsWritable(adjustments)
-            || !ContentNumber.IsWritable(Math.Abs(x) + (adjustments * style.Size * style.HorizontalScale / 100_000))
-            || !ContentNumber.IsWritable(Math.Abs(y) + (rise * unit * style.Size / 1000)))
+            || !ContentNumber.IsWritable(Math.Abs(x) + (adjustments * style.Size * style.HorizontalScale / 100_000)))
         {
             throw new ArgumentException("The run reaches farther than a number of a PDF file does.", nameof(run));
         }

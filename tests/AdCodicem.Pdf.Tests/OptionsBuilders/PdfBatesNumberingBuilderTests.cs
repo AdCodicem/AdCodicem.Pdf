@@ -1,5 +1,6 @@
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -14,13 +15,13 @@ public sealed class PdfBatesNumberingBuilderTests() : OptionsBuilderTests<PdfBat
     new("Drawing", builder => builder.Drawing(10, 20, Draw), numbering => numbering with { Drawing = new PdfBatesDrawing(10, 20, Draw) }),
     new("WithoutDrawing", builder => builder.WithoutDrawing(), numbering => numbering with { Drawing = null }),
     new("StyledAs", builder => builder.StyledAs(Large), numbering => numbering with { Style = Large }),
-    new("StyledAs", builder => builder.StyledAs(style => style.OfSize(31)), numbering => numbering with { Style = numbering.Style with { Size = 31 } }),
+    new("StyledAs", builder => builder.StyledAs(style => style.OfSize(31)), numbering => numbering with { Style = numbering.Style with { Size = (PdfLength)31 } }),
     new("OnEveryPage", builder => builder.OnEveryPage(), numbering => numbering with { Pages = PdfPageSelection.EveryPage }),
     new("OnPages", builder => builder.OnPages(0..3, 5), numbering => numbering with { Pages = PdfPageSelection.Create(0..3, 5) }),
     new("KnownAs", builder => builder.KnownAs("second"), numbering => numbering with { Id = PdfMarkId.Create("second") }),
     new("Over", builder => builder.Over(), numbering => numbering with { Depth = PdfMarkDepth.Over }),
     new("Under", builder => builder.Under(), numbering => numbering with { Depth = PdfMarkDepth.Under }),
-    new("InLayer", builder => builder.InLayer("Mentions"), numbering => numbering with { Layer = "Mentions" }),
+    new("InLayer", builder => builder.InLayer("Mentions"), numbering => numbering with { Layer = (PdfLayerName)"Mentions" }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), numbering => numbering with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), numbering => numbering with { Visibility = PdfVisibility.OnlyOnScreen }),
     new("EverywhereAlike", builder => builder.EverywhereAlike(), numbering => numbering with { Visibility = PdfVisibility.EverywhereAlike }),

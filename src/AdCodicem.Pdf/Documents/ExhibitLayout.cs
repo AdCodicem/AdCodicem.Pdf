@@ -10,10 +10,10 @@ namespace AdCodicem.Pdf.Documents;
 internal sealed class ExhibitLayout : IMarkLayout
 {
     /// <summary>The size of a separator's text, in points.</summary>
-    private const double SeparatorSize = 36;
+    private static readonly PdfLength SeparatorSize = (PdfLength)36;
 
     /// <summary>The size of the title under it.</summary>
-    private const double TitleSize = 18;
+    private static readonly PdfLength TitleSize = (PdfLength)18;
 
     /// <summary>What part of a separator page's width a line of the title takes at most.</summary>
     private const double TitleWidth = 0.8;

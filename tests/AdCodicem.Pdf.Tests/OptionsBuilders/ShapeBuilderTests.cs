@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -18,7 +19,7 @@ public abstract class ShapeBuilderTests<TShape, TBuilder>(params OptionsBuilderT
         Of("At", builder => builder.At(Noon), shape => shape with { Date = Noon }),
         Of("Unlocked", builder => builder.Unlocked(), shape => shape with { IsLocked = false }),
         Of("Locked", builder => builder.Locked(), shape => shape with { IsLocked = true }),
-        Of("InLayer", builder => builder.InLayer("Review"), shape => shape with { Layer = "Review" }),
+        Of("InLayer", builder => builder.InLayer("Review"), shape => shape with { Layer = (PdfLayerName)"Review" }),
         Of("EverywhereAlike", builder => builder.EverywhereAlike(), shape => shape with { Visibility = PdfVisibility.EverywhereAlike }),
         Of("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), shape => shape with { Visibility = PdfVisibility.OnlyWhenPrinted }),
         Of("OnlyOnScreen", builder => builder.OnlyOnScreen(), shape => shape with { Visibility = PdfVisibility.OnlyOnScreen }),

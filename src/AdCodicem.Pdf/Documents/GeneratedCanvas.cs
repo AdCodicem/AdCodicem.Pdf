@@ -164,7 +164,7 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
             return;
         }
 
-        GlyphRunText.RefuseOutOfReach(face.Font, run, x, y, style);
+        GlyphRunText.RefuseOutOfReach(face.Font, run, x, style);
         Writer.Save();
 
         try

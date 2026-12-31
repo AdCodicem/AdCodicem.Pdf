@@ -59,7 +59,7 @@ public sealed class CorpusAnnotationTests
                 PdfPolygon.Through(points), PdfPolyline.Through(points), PdfInk.Along([points]), PdfLink.In(over, PdfLinkTarget.ToPage(new PdfDestination(page))) with { Contents = "First page" },
             ])
             {
-                _ = annotator.Add(document, page, annotation with { Layer = "Review" });
+                _ = annotator.Add(document, page, annotation with { Layer = (PdfLayerName)"Review" });
             }
 
             var note = annotator.Add(document, page, PdfNote.At(20, 100) with { Contents = "To be checked" });
@@ -115,7 +115,7 @@ public sealed class CorpusAnnotationTests
                 for (var page = 0; page < document.Pages.Count; page++)
                 {
                     _ = annotator.Add(document, (PdfPageIndex)page, PdfNote.At(20, 800) with { Contents = "To be checked" });
-                    _ = annotator.Add(document, (PdfPageIndex)page, PdfHighlight.Over(new PdfRectangle(72, 700, 300, 712)) with { Layer = "Review" });
+                    _ = annotator.Add(document, (PdfPageIndex)page, PdfHighlight.Over(new PdfRectangle(72, 700, 300, 712)) with { Layer = (PdfLayerName)"Review" });
                 }
 
                 annotator.Flatten(document).Should().Be(2000);

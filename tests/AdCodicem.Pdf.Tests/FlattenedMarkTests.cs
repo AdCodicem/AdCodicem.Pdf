@@ -709,7 +709,7 @@ public sealed class FlattenedMarkTests
     }
 
     private static PdfStamp Printed(string id, string? layer) =>
-        PdfStamp.CreateBuilder().Drawing(20, 20, static (canvas, page) => canvas.Content.Rectangle(page.Number, 2, 3, 4).Fill()).KnownAs(id).OnlyWhenPrinted().Build() with { Layer = layer };
+        PdfStamp.CreateBuilder().Drawing(20, 20, static (canvas, page) => canvas.Content.Rectangle(page.Number, 2, 3, 4).Fill()).KnownAs(id).OnlyWhenPrinted().Build() with { Layer = layer is null ? null : (PdfLayerName)layer };
 
     private static string Square(string entries, int form) => $"<< /Subtype /Square /F 4 /Rect [0 0 10 10] {entries} /AP << /N {form} 0 R >> >>";
 

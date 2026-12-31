@@ -4,6 +4,7 @@ using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Layers;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
 using AwesomeAssertions.Execution;
@@ -401,7 +402,7 @@ public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJs
 
                 foreach (var kind in Kinds)
                 {
-                    _ = new PdfAnnotator().Add(document, (PdfPageIndex)0, kind([new PdfQuad(new PdfRectangle(80, 80, 180, 92))]) with { Layer = "Review" });
+                    _ = new PdfAnnotator().Add(document, (PdfPageIndex)0, kind([new PdfQuad(new PdfRectangle(80, 80, 180, 92))]) with { Layer = (PdfLayerName)"Review" });
                 }
 
                 using var saved = new MemoryStream();

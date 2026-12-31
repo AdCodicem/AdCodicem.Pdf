@@ -3,6 +3,7 @@ using AdCodicem.Pdf.Cli;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Layers;
 using Json.Schema;
 
 namespace AdCodicem.Pdf.Tests;
@@ -81,11 +82,11 @@ public class ToolStampPlanTests
         File.WriteAllText(plan, Text);
         using var json = JsonDocument.Parse(Text);
         Schema.Value.Evaluate(json.RootElement).IsValid.Should().BeTrue();
-        var style = PdfTextStyle.Default with { Size = 10 };
+        var style = PdfTextStyle.Default with { Size = (PdfLength)10 };
 
         var marks = StampPlan.Read(plan, sources).Should().AllBeOfType<PlannedExhibit>().Subject.ToArray();
 
-        marks[0].Exhibit.Should().Be(PdfExhibitStamp.CreateBuilder().Line("Exhibit {piece}").Line("b", style with { Size = 8 }).NumberPages("{piece-page} of {piece-pages}")
+        marks[0].Exhibit.Should().Be(PdfExhibitStamp.CreateBuilder().Line("Exhibit {piece}").Line("b", style with { Size = (PdfLength)8 }).NumberPages("{piece-page} of {piece-pages}")
             .OnEveryPage().InsertSeparators("Exhibit {piece}").StyledAs(style).Framed(PdfLineFrame.Default with { Lines = PdfFrameLines.Two }).AtBottomLeft().KnownAs("ours").Under().Faded(0.5).Build());
         marks[0].Pieces.Should().Equal(
             new PdfPiece(PdfExhibitNumber.Create("2.1"), PdfPageSelection.Parse("1-2")) { Title = "Contrat {1}" },
@@ -152,7 +153,7 @@ public class ToolStampPlanTests
         image.Size.Should().Be(PdfStampSize.FitPage);
         stamp.Should().Be(new PdfStamp(
             [
-                new PdfStampLine((PdfStampText)"Page {page}", style with { Size = 20, Painting = PdfTextPainting.Outlined }),
+                new PdfStampLine((PdfStampText)"Page {page}", style with { Size = (PdfLength)20, Painting = PdfTextPainting.Outlined }),
                 new PdfStampLine((PdfStampText)"as the stamp"),
                 new PdfStampRule(2, new PdfRgbColor(0x33 / 255d, 0x66 / 255d, 0x99 / 255d)),
                 new PdfStampPage(document, (PdfPageIndex)1, PdfStampSize.Wide(100)),
@@ -179,7 +180,7 @@ public class ToolStampPlanTests
             SkipFirstPage = true,
             Pages = PdfPageSelection.Parse("1,3"),
             Id = (PdfMarkId)"pagination",
-            Layer = "Office use",
+            Layer = (PdfLayerName)"Office use",
             Visibility = PdfVisibility.OnlyWhenPrinted,
         });
         marks[2].Mark.Should().Be(PdfStamp.CreateBuilder().Rule().Line("x").Framed(PdfLineFrame.Default).AtBottomLeft().Build());

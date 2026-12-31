@@ -1,5 +1,6 @@
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 using AdCodicem.ValueObjects;
 using NSubstitute;
 
@@ -13,7 +14,7 @@ public sealed class PdfStampBuilderTests() : OptionsBuilderTests<PdfStamp, PdfSt
     new("Drawing", builder => builder.Drawing(10, 20, Draw), stamp => With(stamp, new PdfStampDrawing(10, 20, Draw))),
     new("Drawing", builder => builder.Drawing(10, 20, DrawPage), stamp => With(stamp, new PdfStampPerPageDrawing(10, 20, DrawPage))),
     new("StyledAs", builder => builder.StyledAs(Large), stamp => stamp with { Style = Large }),
-    new("StyledAs", builder => builder.StyledAs(style => style.OfSize(31)), stamp => stamp with { Style = stamp.Style with { Size = 31 } }),
+    new("StyledAs", builder => builder.StyledAs(style => style.OfSize(31)), stamp => stamp with { Style = stamp.Style with { Size = (PdfLength)31 } }),
     new("Unframed", builder => builder.Unframed(), stamp => stamp with { Frame = PdfStampFrame.None }),
     new("Framed", builder => builder.Framed(PdfLineFrame.Default), stamp => stamp with { Frame = PdfLineFrame.Default }),
     new("Framed", builder => builder.Framed(frame => frame.Rounded()), stamp => stamp with { Frame = PdfLineFrame.Default with { Corners = PdfFrameCorners.Rounded } }),
@@ -29,7 +30,7 @@ public sealed class PdfStampBuilderTests() : OptionsBuilderTests<PdfStamp, PdfSt
     new("KnownAs", builder => builder.KnownAs("copy"), stamp => stamp with { Id = PdfMarkId.Create("copy") }),
     new("Over", builder => builder.Over(), stamp => stamp with { Depth = PdfMarkDepth.Over }),
     new("Under", builder => builder.Under(), stamp => stamp with { Depth = PdfMarkDepth.Under }),
-    new("InLayer", builder => builder.InLayer("Mentions"), stamp => stamp with { Layer = "Mentions" }),
+    new("InLayer", builder => builder.InLayer("Mentions"), stamp => stamp with { Layer = (PdfLayerName)"Mentions" }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), stamp => stamp with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), stamp => stamp with { Visibility = PdfVisibility.OnlyOnScreen }),
     new("EverywhereAlike", builder => builder.EverywhereAlike(), stamp => stamp with { Visibility = PdfVisibility.EverywhereAlike }),
@@ -164,7 +165,7 @@ public sealed class PdfStampBuilderTests() : OptionsBuilderTests<PdfStamp, PdfSt
     {
         var watermark = PdfStamp.Watermark("COPY");
         watermark.Elements.Should().Equal(new PdfStampLine((PdfStampText)"COPY"));
-        watermark.Style.Size.Should().Be(144);
+        watermark.Style.Size.Value.Should().Be(144);
         watermark.Angle.Value.Should().Be(45);
         watermark.Opacity.Value.Should().Be(0.3);
         watermark.Id.Should().Be(PdfMarkId.Stamp);

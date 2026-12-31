@@ -6,6 +6,7 @@ using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Cli;
 
@@ -332,7 +333,7 @@ internal sealed class StampCommand(IDocumentOpener opener, Func<PdfStampOptions,
         where TMark : PdfMark
     {
         var layer = arguments.Value(Layer.Name);
-        PdfMark given = layer is null ? mark : arguments.Made(Layer, string.Empty, name => mark with { Layer = name });
+        PdfMark given = layer is null ? mark : arguments.Made(Layer, string.Empty, name => mark with { Layer = PdfLayerName.Create(name) });
         return (TMark)(given with
         {
             Visibility = arguments.Has(PrintOnly.Name) ? PdfVisibility.OnlyWhenPrinted : arguments.Has(ScreenOnly.Name) ? PdfVisibility.OnlyOnScreen : PdfVisibility.EverywhereAlike,

@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Annotations;
 
@@ -46,13 +47,11 @@ public closed record PdfAnnotationSpec
     /// Gets the name of the layer the annotation is in, which is created, shown, in a document that has none of that name; null for none. Of several
     /// layers of that name, the first is taken.
     /// </summary>
-    /// <exception cref="ArgumentException">The value is empty, or has a lone surrogate, which no text of a file writes.</exception>
-    public string? Layer
+    /// <exception cref="ArgumentException">The value is its type's default, which names nothing.</exception>
+    public PdfLayerName? Layer
     {
         get;
-        init => field = value is { Length: 0 }
-            ? throw new ArgumentException("A layer's name is not empty.", nameof(Layer))
-            : SpecText.Checked(value, nameof(Layer));
+        init => field = value?.Made(nameof(Layer));
     }
 
     /// <summary>Gets where the annotation is seen; <see cref="PdfVisibility.EverywhereAlike"/> by default, the only one PDF/A allows.</summary>

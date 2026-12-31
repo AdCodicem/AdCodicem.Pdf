@@ -2,6 +2,7 @@ using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Layers;
 using AdCodicem.Pdf.Objects;
 using AwesomeAssertions;
 using Xunit;
@@ -268,7 +269,7 @@ public sealed class MarkAnnotationHostileTests
         using var document = Open(ImposedDocument.Of(
             ["/ADCP_Marks true /Annots [6 0 R]"], more: static file => file.WithObject(6, $"<< /Subtype /Watermark /ADCP_Marks << {Record} /Id (stamp) >> >>"),
             trailer: "/Root << /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> >>"));
-        var stamp = PdfStamp.CreateBuilder().Line("COPY").Build() with { Visibility = visibility, Layer = layer };
+        var stamp = PdfStamp.CreateBuilder().Line("COPY").Build() with { Visibility = visibility, Layer = layer is null ? null : (PdfLayerName)layer };
 
         FluentActions.Invoking(() => Stamper.Stamp(document, stamp)).Should().Throw<InvalidOperationException>().WithMessage("*catalog*");
 

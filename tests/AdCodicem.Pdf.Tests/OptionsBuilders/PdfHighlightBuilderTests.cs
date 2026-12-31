@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -10,7 +11,7 @@ public sealed class PdfHighlightBuilderTests() : OptionsBuilderTests<PdfHighligh
     new("At", builder => builder.At(Noon), highlight => highlight with { Date = Noon }),
     new("Unlocked", builder => builder.Unlocked(), highlight => highlight with { IsLocked = false }),
     new("Locked", builder => builder.Locked(), highlight => highlight with { IsLocked = true }),
-    new("InLayer", builder => builder.InLayer("Review"), highlight => highlight with { Layer = "Review" }),
+    new("InLayer", builder => builder.InLayer("Review"), highlight => highlight with { Layer = (PdfLayerName)"Review" }),
     new("EverywhereAlike", builder => builder.EverywhereAlike(), highlight => highlight with { Visibility = PdfVisibility.EverywhereAlike }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), highlight => highlight with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), highlight => highlight with { Visibility = PdfVisibility.OnlyOnScreen }),

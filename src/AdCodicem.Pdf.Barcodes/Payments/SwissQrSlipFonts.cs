@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 
 namespace AdCodicem.Pdf.Barcodes;
@@ -40,7 +41,7 @@ internal sealed class SwissQrSlipFonts
     }
 
     /// <summary>Gives the style of a text.</summary>
-    public PdfTextStyle Style(double size, bool bold) => new() { Font = bold ? _bold : _regular, Size = size };
+    public PdfTextStyle Style(double size, bool bold) => new() { Font = bold ? _bold : _regular, Size = (PdfLength)size };
 
     /// <summary>Gives how wide a text is, in points.</summary>
     public double Measure(string text, double size, bool bold = false) => text.Length == 0 ? 0 : _registry.Measure(text, Style(size, bold));

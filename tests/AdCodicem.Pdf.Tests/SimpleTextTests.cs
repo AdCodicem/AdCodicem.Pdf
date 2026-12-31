@@ -28,7 +28,7 @@ public class SimpleTextTests
         GeneratedText.Content(page => page.DrawText("a", 0, 0, style => style
                 .UseStandardFont(PdfStandardFont.Helvetica).OfSize(9).Colored(new PdfRgbColor(1, 0, 0)).SpaceCharactersBy(0.5).SpaceWordsBy(-1).ScaleHorizontallyTo(80)))
             .Should().Equal("q", "1 0 0 rg", "/F1 9 Tf", "0.5 Tc", "-1 Tw", "80 Tz", "BT", "0 0 Td", "(a) Tj", "ET", "Q");
-        GeneratedText.Content(page => page.DrawText("a", 0, 0, Helvetica with { Painting = PdfTextPainting.Outlined, Size = 30 }))
+        GeneratedText.Content(page => page.DrawText("a", 0, 0, Helvetica with { Painting = PdfTextPainting.Outlined, Size = (PdfLength)30 }))
             .Should().Equal("q", "0 G", "1 w", "/F1 30 Tf", "1 Tr", "BT", "0 0 Td", "(a) Tj", "ET", "Q");
         GeneratedText.Content(page => page.DrawText("a", 0, 0, Helvetica with { Painting = PdfTextPainting.Invisible, Color = new PdfGrayColor(0.5) }))
             .Should().Equal("q", "/F1 10 Tf", "3 Tr", "BT", "0 0 Td", "(a) Tj", "ET", "Q");
@@ -112,7 +112,7 @@ public class SimpleTextTests
     public void Each_white_space_has_its_width(char space, double width, string font)
     {
         var text = new StandardText();
-        text.Begin(space.ToString().AsMemory(), new StandardFontResource(StandardFontMetrics.Find(font)!), null, PdfTextStyle.Default with { Size = 1000 });
+        text.Begin(space.ToString().AsMemory(), new StandardFontResource(StandardFontMetrics.Find(font)!), null, PdfTextStyle.Default with { Size = (PdfLength)1000 });
 
         text.AddLine();
 
@@ -126,7 +126,7 @@ public class SimpleTextTests
     public void A_line_is_as_wide_as_the_sum_of_its_characters(string font)
     {
         var metrics = StandardFontMetrics.Find(font)!;
-        var style = PdfTextStyle.Default with { Size = 7, CharacterSpacing = 0.25, WordSpacing = 1.5, HorizontalScale = 90 };
+        var style = PdfTextStyle.Default with { Size = (PdfLength)7, CharacterSpacing = 0.25, WordSpacing = 1.5, HorizontalScale = 90 };
         const string Line = "Pièce n° 2 — « Été »";
         var text = new StandardText();
         text.Begin(Line.AsMemory(), new StandardFontResource(metrics), null, style);
@@ -288,9 +288,9 @@ public class SimpleTextTests
     {
         GeneratedText.Content(page =>
         {
-            FluentActions.Invoking(() => page.DrawText("aa", 3.4e38, 0, Helvetica with { Size = 1e37 })).Should().Throw<ArgumentException>().WithMessage("The text reaches farther*");
-            FluentActions.Invoking(() => page.DrawText("a", 0, 3.4e38, Helvetica with { Size = 1e37 })).Should().Throw<ArgumentException>().WithMessage("The text reaches farther*");
-            FluentActions.Invoking(() => page.DrawText("a", 0, 0, Helvetica with { HorizontalScale = 3e38, Size = 1e-3 })).Should().Throw<ArgumentException>().WithMessage("The text reaches farther*");
+            FluentActions.Invoking(() => page.DrawText("aa", 3.4e38, 0, Helvetica with { Size = (PdfLength)1e9, HorizontalScale = 1e30 })).Should().Throw<ArgumentException>().WithMessage("The text reaches farther*");
+            FluentActions.Invoking(() => page.DrawText("a\nb", new PdfRectangle(0, 0, 1e10, 3.4e38), Helvetica with { Size = (PdfLength)1e9 }, PdfTextBlockOptions.Default with { LineSpacing = 1e28 })).Should().Throw<ArgumentException>().WithMessage("The text reaches farther*");
+            FluentActions.Invoking(() => page.DrawText("a", 0, 0, Helvetica with { HorizontalScale = 3e38, Size = (PdfLength)1e-3 })).Should().Throw<ArgumentException>().WithMessage("The text reaches farther*");
         }).Should().BeEmpty();
     }
 
@@ -305,7 +305,7 @@ public class SimpleTextTests
     public void The_room_added_after_a_character_is_not_part_of_a_line_s_width()
     {
         // The seven letters of INVOICE are 49.344 points wide at 12, and six gaps of 6 lie between them.
-        var tracked = Helvetica with { Size = 12, CharacterSpacing = 6 };
+        var tracked = Helvetica with { Size = (PdfLength)12, CharacterSpacing = 6 };
         const double Width = 49.344 + 36;
 
         Start(new PdfRectangle(100, 0, 300, 20), PdfTextAlignment.Right).Should().BeApproximately(300 - Width, 0.001);

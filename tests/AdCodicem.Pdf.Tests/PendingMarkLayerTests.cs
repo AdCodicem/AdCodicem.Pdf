@@ -306,7 +306,7 @@ public sealed class PendingMarkLayerTests
         PageText(bare).Should().Be("0 0 5 5 re f");
 
         static void Put(PdfDocument to, string id, int width, string? layer) =>
-            Stamper.Stamp(to, PdfStamp.CreateBuilder().Drawing(20, 20, canvas => canvas.Content.Rectangle(0, 0, width, 1).Fill()).KnownAs(id).Build() with { Layer = layer });
+            Stamper.Stamp(to, PdfStamp.CreateBuilder().Drawing(20, 20, canvas => canvas.Content.Rectangle(0, 0, width, 1).Fill()).KnownAs(id).Build() with { Layer = layer is null ? null : (PdfLayerName)layer });
     }
 
     /// <summary>A record may list marks in any order, one that draws nothing where another starts.</summary>
@@ -438,7 +438,7 @@ public sealed class PendingMarkLayerTests
     }
 
     private static void Stamp(PdfDocument document, PdfVisibility visibility, string? layer) =>
-        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("DRAFT").Build() with { Visibility = visibility, Layer = layer });
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Line("DRAFT").Build() with { Visibility = visibility, Layer = layer is null ? null : (PdfLayerName)layer });
 
     private static string PageText(PdfDocument document) => string.Concat(document.Pages.Select(ContentOf));
 

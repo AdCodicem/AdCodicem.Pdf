@@ -170,7 +170,7 @@ namespace AdCodicem.Pdf.Annotations
         public string? Contents { get; init; }
         public System.DateTimeOffset? Date { get; init; }
         public bool IsLocked { get; init; }
-        public string? Layer { get; init; }
+        public AdCodicem.Pdf.Layers.PdfLayerName? Layer { get; init; }
         public AdCodicem.Pdf.Annotations.PdfAnnotationName? Name { get; init; }
         public AdCodicem.Pdf.Documents.PdfVisibility Visibility { get; init; }
     }
@@ -1591,7 +1591,7 @@ namespace AdCodicem.Pdf.Content
         public double HorizontalScale { get; init; }
         public AdCodicem.Pdf.Content.PdfLanguage? Language { get; init; }
         public AdCodicem.Pdf.Content.PdfTextPainting Painting { get; init; }
-        public double Size { get; init; }
+        public AdCodicem.Pdf.Documents.PdfLength Size { get; init; }
         public double WordSpacing { get; init; }
         public static AdCodicem.Pdf.Content.PdfTextStyle Default { get; }
         public AdCodicem.Pdf.Content.PdfTextStyleBuilder ToBuilder() { }
@@ -3528,16 +3528,16 @@ namespace AdCodicem.Pdf.Documents
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
     }
-    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type?[]?[] {
-            typeof(AdCodicem.Pdf.Documents.PdfBatesNumbering?),
-            typeof(AdCodicem.Pdf.Documents.PdfExhibitStamp?),
-            typeof(AdCodicem.Pdf.Documents.PdfHeaderFooter?),
-            typeof(AdCodicem.Pdf.Documents.PdfStamp?)})]
+    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
+            typeof(AdCodicem.Pdf.Documents.PdfBatesNumbering),
+            typeof(AdCodicem.Pdf.Documents.PdfExhibitStamp),
+            typeof(AdCodicem.Pdf.Documents.PdfHeaderFooter),
+            typeof(AdCodicem.Pdf.Documents.PdfStamp)})]
     public abstract record PdfMark : System.IEquatable<AdCodicem.Pdf.Documents.PdfMark>
     {
         public AdCodicem.Pdf.Documents.PdfMarkDepth Depth { get; init; }
         public AdCodicem.Pdf.Documents.PdfMarkId Id { get; init; }
-        public string? Layer { get; init; }
+        public AdCodicem.Pdf.Layers.PdfLayerName? Layer { get; init; }
         public AdCodicem.Pdf.Content.PdfOpacity Opacity { get; init; }
         public AdCodicem.Pdf.Documents.PdfVisibility Visibility { get; init; }
     }
@@ -6876,6 +6876,59 @@ namespace AdCodicem.Pdf.Layers
         public PdfLayerLanguage(AdCodicem.Pdf.Content.PdfLanguage Language, bool IsPreferred) { }
         public bool IsPreferred { get; init; }
         public AdCodicem.Pdf.Content.PdfLanguage Language { get; init; }
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="What a layer is named, such as Office use.", ExplicitConversionFromValue=true)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Layers.PdfLayerName.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Layers.PdfLayerName.ValueJsonConverter))]
+    public readonly struct PdfLayerName : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Layers.PdfLayerName, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Layers.PdfLayerName>, System.IEquatable<AdCodicem.Pdf.Layers.PdfLayerName>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Layers.PdfLayerName>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Layers.PdfLayerName>
+    {
+        public string Value { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Layers.PdfLayerName other) { }
+        public bool Equals(AdCodicem.Pdf.Layers.PdfLayerName other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Layers.PdfLayerName Create(string value) { }
+        public static AdCodicem.Pdf.Layers.PdfLayerName CreateUnchecked(string value) { }
+        public static string Normalize(string value) { }
+        public static AdCodicem.Pdf.Layers.PdfLayerName Parse(string s) { }
+        public static AdCodicem.Pdf.Layers.PdfLayerName Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Layers.PdfLayerName Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Layers.PdfLayerName result) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Layers.PdfLayerName result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Layers.PdfLayerName result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Layers.PdfLayerName result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Layers.PdfLayerName result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Layers.PdfLayerName result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Layers.PdfLayerName result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in string value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in string value) { }
+        public static AdCodicem.Pdf.Layers.PdfLayerName op_Explicit(string value) { }
+        public static bool operator !=(AdCodicem.Pdf.Layers.PdfLayerName left, AdCodicem.Pdf.Layers.PdfLayerName right) { }
+        public static bool operator <(AdCodicem.Pdf.Layers.PdfLayerName left, AdCodicem.Pdf.Layers.PdfLayerName right) { }
+        public static bool operator <=(AdCodicem.Pdf.Layers.PdfLayerName left, AdCodicem.Pdf.Layers.PdfLayerName right) { }
+        public static bool operator ==(AdCodicem.Pdf.Layers.PdfLayerName left, AdCodicem.Pdf.Layers.PdfLayerName right) { }
+        public static bool operator >(AdCodicem.Pdf.Layers.PdfLayerName left, AdCodicem.Pdf.Layers.PdfLayerName right) { }
+        public static bool operator >=(AdCodicem.Pdf.Layers.PdfLayerName left, AdCodicem.Pdf.Layers.PdfLayerName right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Layers.PdfLayerName>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Layers.PdfLayerName Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Layers.PdfLayerName ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Layers.PdfLayerName value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Layers.PdfLayerName value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
     }
     public sealed record PdfLayerOptions : System.IEquatable<AdCodicem.Pdf.Layers.PdfLayerOptions>
     {

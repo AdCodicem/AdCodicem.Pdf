@@ -3,6 +3,7 @@ using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Cli;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -618,8 +619,8 @@ public class ToolStampTests
     {
         using var directory = new TempDirectory();
         var (input, output) = Files(directory);
-        var stamp = PdfStamp.CreateBuilder().Line("COPY").Build() with { Visibility = visibility, Layer = layer };
-        var footer = PdfHeaderFooter.CreateBuilder().Footer(static footer => footer.Center("COPY")).Build() with { Visibility = visibility, Layer = layer };
+        var stamp = PdfStamp.CreateBuilder().Line("COPY").Build() with { Visibility = visibility, Layer = layer is null ? null : (PdfLayerName)layer };
+        var footer = PdfHeaderFooter.CreateBuilder().Footer(static footer => footer.Center("COPY")).Build() with { Visibility = visibility, Layer = layer is null ? null : (PdfLayerName)layer };
 
         ToolRun.Of(["stamp", input, "-o", output, "--text", "COPY", .. options]).ExitCode.Should().Be(ToolExitCode.Success);
         Written(input, stamper => document => stamper.Stamp(document, stamp)).Should().Equal(File.ReadAllBytes(output));

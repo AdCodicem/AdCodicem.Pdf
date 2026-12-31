@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -10,7 +11,7 @@ public sealed class PdfNoteBuilderTests() : OptionsBuilderTests<PdfNote, PdfNote
     new("At", builder => builder.At(Noon), note => note with { Date = Noon }),
     new("Unlocked", builder => builder.Unlocked(), note => note with { IsLocked = false }),
     new("Locked", builder => builder.Locked(), note => note with { IsLocked = true }),
-    new("InLayer", builder => builder.InLayer("Review"), note => note with { Layer = "Review" }),
+    new("InLayer", builder => builder.InLayer("Review"), note => note with { Layer = (PdfLayerName)"Review" }),
     new("EverywhereAlike", builder => builder.EverywhereAlike(), note => note with { Visibility = PdfVisibility.EverywhereAlike }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), note => note with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), note => note with { Visibility = PdfVisibility.OnlyOnScreen }),

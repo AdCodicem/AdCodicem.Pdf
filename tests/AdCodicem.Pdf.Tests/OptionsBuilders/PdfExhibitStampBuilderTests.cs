@@ -1,5 +1,6 @@
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -16,14 +17,14 @@ public sealed class PdfExhibitStampBuilderTests() : OptionsBuilderTests<PdfExhib
     new("InsertSeparators", builder => builder.InsertSeparators(), stamp => stamp with { Separators = (PdfStampText)"{piece}" }),
     new("InsertSeparators", builder => builder.InsertSeparators("Exhibit {piece}"), stamp => stamp with { Separators = (PdfStampText)"Exhibit {piece}" }),
     new("StyledAs", builder => builder.StyledAs(Large), stamp => stamp with { Style = Large }),
-    new("StyledAs", builder => builder.StyledAs(style => style.OfSize(31)), stamp => stamp with { Style = stamp.Style with { Size = 31 } }),
+    new("StyledAs", builder => builder.StyledAs(style => style.OfSize(31)), stamp => stamp with { Style = stamp.Style with { Size = (PdfLength)31 } }),
     new("Unframed", builder => builder.Unframed(), stamp => stamp with { Frame = PdfStampFrame.None }),
     new("Framed", builder => builder.Framed(PdfLineFrame.Default), stamp => stamp with { Frame = PdfLineFrame.Default }),
     new("Framed", builder => builder.Framed(frame => frame.Rounded()), stamp => stamp with { Frame = PdfLineFrame.Default with { Corners = PdfFrameCorners.Rounded } }),
     new("KnownAs", builder => builder.KnownAs("other"), stamp => stamp with { Id = PdfMarkId.Create("other") }),
     new("Over", builder => builder.Over(), stamp => stamp with { Depth = PdfMarkDepth.Over }),
     new("Under", builder => builder.Under(), stamp => stamp with { Depth = PdfMarkDepth.Under }),
-    new("InLayer", builder => builder.InLayer("Mentions"), stamp => stamp with { Layer = "Mentions" }),
+    new("InLayer", builder => builder.InLayer("Mentions"), stamp => stamp with { Layer = (PdfLayerName)"Mentions" }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), stamp => stamp with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), stamp => stamp with { Visibility = PdfVisibility.OnlyOnScreen }),
     new("EverywhereAlike", builder => builder.EverywhereAlike(), stamp => stamp with { Visibility = PdfVisibility.EverywhereAlike }),
@@ -114,7 +115,7 @@ public sealed class PdfExhibitStampBuilderTests() : OptionsBuilderTests<PdfExhib
             stamp with { Depth = PdfMarkDepth.Under },
             stamp with { Lines = [stamp.Lines[0]] },
             stamp with { Lines = [.. stamp.Lines, stamp.Lines[0]] },
-            stamp with { Style = stamp.Style with { Size = 40 } },
+            stamp with { Style = stamp.Style with { Size = (PdfLength)40 } },
             stamp with { Frame = PdfStampFrame.None },
             stamp with { Place = PdfMarkPlace.Center },
             stamp with { Extent = PdfExhibitExtent.EveryPage },

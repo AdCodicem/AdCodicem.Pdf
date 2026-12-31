@@ -191,20 +191,24 @@ public class GlyphRunTests
     private static PdfGlyphRun RunOf(int[] clusters) => new(Noto.Face, "abc", [.. clusters.Select(cluster => new PdfGlyph(1, cluster, 0))]);
 
     [Theory]
-    [InlineData(1e38, 0, 0, 500, 10_000, 0)]
-    [InlineData(1e38, 0, 0, 500, 0, 10_000)]
-    [InlineData(1e38, 0, 0, 500, 0, -10_000)]
-    [InlineData(1e38, 0, 0, 10_000, 0, 0)]
-    [InlineData(1e38, 0, 0, -10_000, 10_000, 0)]
-    [InlineData(0.001, 1e38, 0, 500, 0, 0)]
-    [InlineData(0.001, 0, 1e38, 500, 0, 0)]
-    public void A_place_no_file_holds_is_refused(double size, double spacing, double wordSpacing, int advance, int offset, int rise)
+    [InlineData(1e9, 1e31, 0, 0, 500, 10_000)]
+    [InlineData(1e9, 1e31, 0, 0, 10_000, 0)]
+    [InlineData(1e9, 1e31, 0, 0, -10_000, 10_000)]
+    [InlineData(0.001, 100, 1e38, 0, 500, 0)]
+    [InlineData(0.001, 100, 0, 1e38, 500, 0)]
+    public void A_place_no_file_holds_is_refused(double size, double scale, double spacing, double wordSpacing, int advance, int offset)
     {
-        var style = Ten.ToBuilder().OfSize(size).SpaceCharactersBy(spacing).SpaceWordsBy(wordSpacing).Build();
+        var style = Ten.ToBuilder().OfSize(size).ScaleHorizontallyTo(scale).SpaceCharactersBy(spacing).SpaceWordsBy(wordSpacing).Build();
 
-        FluentActions.Invoking(() => Draw(Noto.Run("A", Noto.Glyph('A', 0) with { Advance = advance, OffsetX = offset, OffsetY = rise }), style))
+        FluentActions.Invoking(() => Draw(Noto.Run("A", Noto.Glyph('A', 0) with { Advance = advance, OffsetX = offset }), style))
             .Should().Throw<ArgumentException>().WithMessage("*farther*").WithParameterName("run");
     }
+
+    [Theory]
+    [InlineData(int.MaxValue)]
+    [InlineData(int.MinValue)]
+    public void The_farthest_rise_of_the_largest_text_is_one_a_file_holds(int rise) =>
+        Draw(Noto.Run("A", Noto.Glyph('A', 0) with { OffsetY = rise }), Ten.ToBuilder().OfSize(1e9).Build()).Lines.Should().ContainSingle(static line => line.EndsWith(" Ts", StringComparison.Ordinal));
 
     [Fact]
     public void A_long_run_is_shown_by_several_operators_and_stays_in_its_place()

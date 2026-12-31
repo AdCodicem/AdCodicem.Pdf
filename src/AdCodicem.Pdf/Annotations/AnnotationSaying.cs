@@ -18,7 +18,7 @@ internal sealed record AnnotationSaying
     /// <inheritdoc cref="PdfAnnotationSpec.IsLocked"/>
     public bool IsLocked { get; init; }
 
-    /// <inheritdoc cref="PdfAnnotationSpec.Layer"/>
+    /// <summary>Gets the name of the layer the annotation is in; null for none.</summary>
     public string? Layer { get; init; }
 
     /// <inheritdoc cref="PdfAnnotationSpec.Visibility"/>
@@ -34,7 +34,7 @@ internal sealed record AnnotationSaying
         Contents = annotation.Contents,
         Date = annotation.Date,
         IsLocked = annotation.IsLocked,
-        Layer = annotation.Layer,
+        Layer = annotation.Layer?.Value,
         Visibility = annotation.Visibility,
         Markup = annotation is PdfMarkupAnnotationSpec markup ? new OfMarkup(ColorOf(markup), markup.Author, markup.Subject, markup.Opacity) : null,
     };
@@ -46,7 +46,7 @@ internal sealed record AnnotationSaying
         Contents = options.Contents,
         Date = options.Date,
         IsLocked = options.IsLocked,
-        Layer = stamp.Layer,
+        Layer = stamp.Layer?.Value,
         Visibility = stamp.Visibility,
         Markup = new OfMarkup(null, options.Author, options.Subject, stamp.Opacity),
     };

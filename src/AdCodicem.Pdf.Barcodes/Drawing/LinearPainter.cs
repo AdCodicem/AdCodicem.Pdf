@@ -96,17 +96,17 @@ internal static class LinearPainter
     /// <summary>Gives a text the size it is drawn at, smaller where it would be wider than the bars, in their middle.</summary>
     private static Label Fit(IPdfFontRegistry fonts, string text, int left, int modules, PdfTextFont font, double module, double height, PdfColor color)
     {
-        var style = new PdfTextStyle { Font = font, Color = color, Size = double.Min(module * TextModules, height * TextShare) };
+        var style = new PdfTextStyle { Font = font, Color = color, Size = (PdfLength)double.Min(module * TextModules, height * TextShare) };
         var room = modules * module;
         var width = fonts.Measure(text, style);
-        (style, width) = width > room ? (style with { Size = style.Size * room / width }, room) : (style, width);
+        (style, width) = width > room ? (style with { Size = (PdfLength)(style.Size * room / width) }, room) : (style, width);
         return new(text, style, (left * module) + ((room - width) / 2));
     }
 
     /// <summary>Gives the digits of a retail code their places, and one size, which the group with the least room for its digits sets.</summary>
     internal static Label[] Fit(IPdfFontRegistry fonts, string digits, DigitLayout layout, PdfTextFont font, double module, double height, PdfColor color)
     {
-        var style = new PdfTextStyle { Font = font, Color = color, Size = double.Min(module * TextModules, height * TextShare) };
+        var style = new PdfTextStyle { Font = font, Color = color, Size = (PdfLength)double.Min(module * TextModules, height * TextShare) };
         var shrink = 1.0;
 
         foreach (var group in layout.Groups)
@@ -120,7 +120,7 @@ internal static class LinearPainter
         {
             var group = layout.Groups[index];
             var left = (group.Left * module) + ((Room(group) - (Width(group) * shrink)) * group.Side);
-            labels[index] = new(digits[group.Digits], style with { Size = style.Size * shrink * group.Scale }, left);
+            labels[index] = new(digits[group.Digits], style with { Size = (PdfLength)(style.Size * shrink * group.Scale) }, left);
         }
 
         return labels;

@@ -4,6 +4,7 @@ using AdCodicem.Pdf.Barcodes;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Cli;
 
@@ -241,7 +242,7 @@ internal static class StampPlan
             "id" => given with { Id = reader.Made(name, reader.String(value, name), PdfMarkId.Create) },
             "under" => given with { Depth = reader.Boolean(value, name) ? PdfMarkDepth.Under : PdfMarkDepth.Over },
             "opacity" => given with { Opacity = reader.Made(name, reader.Number(value, name), PdfOpacity.Create) },
-            "layer" => reader.Made(name, reader.String(value, name), layer => given with { Layer = layer }),
+            "layer" => reader.Made(name, reader.String(value, name), layer => given with { Layer = PdfLayerName.Create(layer) }),
             "visibility" => given with { Visibility = reader.Choice(value, name, Visibilities) },
             _ => throw reader.Unknown(member.Name, where),
         });
@@ -495,7 +496,7 @@ internal static class StampPlan
             style = member.Name switch
             {
                 "font" => style with { Font = Font(reader, member.Value, name) },
-                "size" => reader.Made(name, reader.Measure(member.Value, name), size => style with { Size = size }),
+                "size" => reader.Made(name, reader.Measure(member.Value, name), size => style with { Size = PdfLength.Create(size) }),
                 "color" => style with { Color = Color(reader, member.Value, name) },
                 "painting" => style with { Painting = reader.Choice(member.Value, name, Paintings) },
                 "characterSpacing" => reader.Made(name, reader.Measure(member.Value, name), spacing => style with { CharacterSpacing = spacing }),

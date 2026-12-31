@@ -372,8 +372,8 @@ public class FaceTextTests
     {
         var (shown, _) = Draw(RegistryOf(("Latin", "a ")), page =>
         {
-            FluentActions.Invoking(() => page.DrawText("aa", 3.4e38, 0, Latin with { Size = 1e37 })).Should().Throw<ArgumentException>().WithMessage("The text reaches farther*");
-            FluentActions.Invoking(() => page.DrawText("a a", 0, 0, Latin with { WordSpacing = 1e35, Size = 1e-3 })).Should().Throw<ArgumentException>().WithMessage("The text reaches farther*");
+            FluentActions.Invoking(() => page.DrawText("aa", 3.4e38, 0, Latin with { Size = (PdfLength)1e9, HorizontalScale = 1e30 })).Should().Throw<ArgumentException>().WithMessage("The text reaches farther*");
+            FluentActions.Invoking(() => page.DrawText("a a", 0, 0, Latin with { WordSpacing = 1e35, Size = (PdfLength)1e-3 })).Should().Throw<ArgumentException>().WithMessage("The text reaches farther*");
             page.DrawText("a", 0, 0, Latin);
         });
 
@@ -461,7 +461,7 @@ public class FaceTextTests
                 var page = document.AddPage(PdfPageSize.A4);
                 page.DrawText("в", 0, 0, style);
                 page.DrawText("в", 0, 50, style);
-                page.DrawText("в", 0, 99, style with { Size = 9 });
+                page.DrawText("в", 0, 99, style with { Size = (PdfLength)9 });
             },
             fonts: registry);
 
@@ -490,7 +490,7 @@ public class FaceTextTests
                 var page = document.AddPage(PdfPageSize.A4);
                 FluentActions.Invoking(() => page.DrawText("aв漢", 0, 0, GeneratedText.Helvetica)).Should().Throw<ArgumentException>()
                     .WithMessage("Neither the font Helvetica nor one registered has a glyph for U+6F22,*");
-                FluentActions.Invoking(() => page.DrawText("в", 0, 0, GeneratedText.Helvetica with { WordSpacing = 1e36, Size = 0.001 })).Should().Throw<ArgumentException>()
+                FluentActions.Invoking(() => page.DrawText("в", 0, 0, GeneratedText.Helvetica with { WordSpacing = 1e36, Size = (PdfLength)0.001 })).Should().Throw<ArgumentException>()
                     .WithMessage("The text reaches farther*");
                 page.DrawText("aв", 0, 0, GeneratedText.Helvetica);
             },
@@ -507,7 +507,7 @@ public class FaceTextTests
     public void An_outlined_text_a_bold_is_imitated_for_has_a_line_twice_as_wide()
     {
         var (file, _) = GeneratedText.Generate(
-            document => document.AddPage(PdfPageSize.A4).DrawText("a", 0, 0, Latin with { Font = LatinFont with { Weight = PdfFontWeight.Bold }, Painting = PdfTextPainting.Outlined, Size = 10 }),
+            document => document.AddPage(PdfPageSize.A4).DrawText("a", 0, 0, Latin with { Font = LatinFont with { Weight = PdfFontWeight.Bold }, Painting = PdfTextPainting.Outlined, Size = (PdfLength)10 }),
             fonts: RegistryOf(("Latin", "a")));
 
         GeneratedText.Content(file).Where(line => line.EndsWith(" w", StringComparison.Ordinal)).Should().Equal("0.3333 w", "0.6667 w");
@@ -547,7 +547,7 @@ public class FaceTextTests
         Draw(RegistryOf(("Latin", "a\u0327\u0316\u0317")), page =>
         {
             // Each fits a number of a file; the three between four glyphs do not.
-            var style = Latin with { CharacterSpacing = ContentNumber.Largest / 2 / 1e6, Size = 0.001 };
+            var style = Latin with { CharacterSpacing = ContentNumber.Largest / 2 / 1e6, Size = (PdfLength)0.001 };
             FluentActions.Invoking(() => page.DrawText("a\u0327\u0316\u0317", 0, 0, style)).Should().Throw<ArgumentException>().WithMessage("The text reaches farther*");
             page.DrawText("a", 0, 0, Latin);
         }).Shown.Should().ContainSingle();
@@ -605,7 +605,7 @@ public class FaceTextTests
     [Fact]
     public void Word_spacing_a_registered_font_could_not_have_is_drawn_where_none_is_needed() =>
         GeneratedText.Generate(
-            document => document.AddPage(PdfPageSize.A4).DrawText("a", 0, 0, GeneratedText.Helvetica with { WordSpacing = 1e36, Size = 0.001 }),
+            document => document.AddPage(PdfPageSize.A4).DrawText("a", 0, 0, GeneratedText.Helvetica with { WordSpacing = 1e36, Size = (PdfLength)0.001 }),
             fonts: RegistryOf(("Other", "в"))).Report.Diagnostics.Should().BeEmpty();
 
     [Fact]
@@ -673,7 +673,7 @@ public class FaceTextTests
     [Fact]
     public void A_box_whose_mark_would_be_stretched_past_what_a_file_holds_has_it_as_wide_as_the_text()
     {
-        var style = Latin with { HorizontalScale = ContentNumber.Largest * 0.9, Size = 0.001 };
+        var style = Latin with { HorizontalScale = ContentNumber.Largest * 0.9, Size = (PdfLength)0.001 };
 
         var font = FaceFile.Of("Latin", " a").With("hmtx", [.. Enumerable.Range(0, FontFile.GlyphCount).SelectMany(glyph => FontFile.Words(glyph == 1 ? 100 : 500, 0))]);
 
@@ -686,7 +686,7 @@ public class FaceTextTests
         var registry = RegistryOf(("Latin", "x\u0308\u0301"));
 
         Draw(registry, page => page.DrawText("x\u0344", 0, 0, Latin)).Shown.Should().ContainSingle().Which.Codes.Should().HaveCount(3);
-        registry.Measure("x\u0344", Latin with { Size = 1000 }).Should().Be(501);
+        registry.Measure("x\u0344", Latin with { Size = (PdfLength)1000 }).Should().Be(501);
     }
 
     [Fact]
@@ -819,7 +819,7 @@ public class FaceTextTests
         var (file, _) = GeneratedText.Generate(
             document =>
             {
-                document.AddPage(PdfPageSize.A4).DrawText("ab \u0301", new PdfRectangle(0, 0, 12.4, 700), GeneratedText.Helvetica with { Size = 10 });
+                document.AddPage(PdfPageSize.A4).DrawText("ab \u0301", new PdfRectangle(0, 0, 12.4, 700), GeneratedText.Helvetica with { Size = (PdfLength)10 });
             },
             fonts: RegistryOf(("Other", " \u0301")));
 
@@ -832,14 +832,14 @@ public class FaceTextTests
     public void A_line_breaks_at_a_space_with_what_shows_nothing_after_it(char silent)
     {
         var text = $"aa {silent}aa";
-        var style = Latin with { Size = 10 };
+        var style = Latin with { Size = (PdfLength)10 };
 
         var (file, _) = GeneratedText.Generate(
             document =>
             {
                 var page = document.AddPage(PdfPageSize.A4);
                 page.DrawText(text, new PdfRectangle(0, 0, 17, 700), style);
-                page.DrawText(text, new PdfRectangle(0, 0, 17, 300), GeneratedText.Helvetica with { Size = 10 });
+                page.DrawText(text, new PdfRectangle(0, 0, 17, 300), GeneratedText.Helvetica with { Size = (PdfLength)10 });
             },
             fonts: RegistryOf(("Latin", "a ")));
 
@@ -907,7 +907,7 @@ public class FaceTextTests
             .With("cmap", FontFile.Cmap((3, 10, FaceFile.Characters("a\u0903"))));
         var registry = new PdfFontRegistry(options => options.AddFont(wide.ToArray()));
 
-        registry.Measure("a" + new string('\u0903', 600), Latin with { Size = 1 }).Should().BeGreaterThan(600 * 4095d);
+        registry.Measure("a" + new string('\u0903', 600), Latin with { Size = (PdfLength)1 }).Should().BeGreaterThan(600 * 4095d);
     }
 
     /// <summary>A long text, in the timing collection: a test beside it would count in its time.</summary>
@@ -946,7 +946,7 @@ public class FaceTextTests
     public void Spacing_too_large_for_the_size_is_refused_before_anything_is_written() =>
         Draw(RegistryOf(("Latin", "a\u0327")), page =>
         {
-            FluentActions.Invoking(() => page.DrawText("a\u0327", 0, 0, Latin with { CharacterSpacing = 1e36, Size = 0.001 })).Should().Throw<ArgumentException>().WithMessage("The text reaches farther*");
+            FluentActions.Invoking(() => page.DrawText("a\u0327", 0, 0, Latin with { CharacterSpacing = 1e36, Size = (PdfLength)0.001 })).Should().Throw<ArgumentException>().WithMessage("The text reaches farther*");
             page.DrawText("a", 0, 0, Latin);
         }).Shown.Should().ContainSingle();
 

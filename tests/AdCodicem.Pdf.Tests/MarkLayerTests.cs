@@ -6,6 +6,7 @@ using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Layers;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
+using AdCodicem.ValueObjects;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -304,15 +305,14 @@ public sealed class MarkLayerTests
     [Fact]
     public void A_mark_names_a_layer_by_a_text_a_file_writes_and_is_seen_in_one_of_three_ways()
     {
-        FluentActions.Invoking(() => new PdfBatesNumbering { Layer = "" }).Should().Throw<ArgumentException>().WithParameterName("Layer");
-        FluentActions.Invoking(() => new PdfBatesNumbering { Layer = "\uDC00" }).Should().Throw<ArgumentException>().WithParameterName("Layer");
         FluentActions.Invoking(() => new PdfBatesNumbering { Visibility = (PdfVisibility)(-1) }).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("Visibility");
-        FluentActions.Invoking(() => PdfStamp.CreateBuilder().InLayer("")).Should().Throw<ArgumentException>().WithParameterName("name");
+        FluentActions.Invoking(() => PdfStamp.CreateBuilder().InLayer("")).Should().Throw<ValueObjectException>();
+        FluentActions.Invoking(() => PdfStamp.CreateBuilder().InLayer("\uDC00")).Should().Throw<ValueObjectException>();
         FluentActions.Invoking(() => PdfStamp.CreateBuilder().InLayer(null!)).Should().Throw<ArgumentNullException>().WithParameterName("name");
         new PdfBatesNumbering { Layer = null }.Layer.Should().BeNull();
     }
 
-    private static PdfStamp Stamp(string? layer, PdfVisibility visibility) => PdfStamp.CreateBuilder().Line("COPY").Build() with { Layer = layer, Visibility = visibility };
+    private static PdfStamp Stamp(string? layer, PdfVisibility visibility) => PdfStamp.CreateBuilder().Line("COPY").Build() with { Layer = layer is null ? null : (PdfLayerName)layer, Visibility = visibility };
 
     private static void Put(PdfStamper stamper, PdfDocument document, string kind, string? layer, PdfVisibility visibility, bool embedded = false)
     {
@@ -321,17 +321,17 @@ public sealed class MarkLayerTests
         switch (kind)
         {
             case "stamp":
-                stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").StyledAs(style).Build() with { Layer = layer, Visibility = visibility });
+                stamper.Stamp(document, PdfStamp.CreateBuilder().Line("COPY").StyledAs(style).Build() with { Layer = layer is null ? null : (PdfLayerName)layer, Visibility = visibility });
                 break;
             case "lines":
-                stamper.Stamp(document, PdfHeaderFooter.CreateBuilder().Header(line => line.Center("Header")).StyledAs(style).Build() with { Layer = layer, Visibility = visibility });
+                stamper.Stamp(document, PdfHeaderFooter.CreateBuilder().Header(line => line.Center("Header")).StyledAs(style).Build() with { Layer = layer is null ? null : (PdfLayerName)layer, Visibility = visibility });
                 break;
             case "exhibit":
-                var exhibit = PdfExhibitStamp.CreateBuilder().Line("Exhibit {piece}").OnEveryPage().StyledAs(style).Build() with { Layer = layer, Visibility = visibility };
+                var exhibit = PdfExhibitStamp.CreateBuilder().Line("Exhibit {piece}").OnEveryPage().StyledAs(style).Build() with { Layer = layer is null ? null : (PdfLayerName)layer, Visibility = visibility };
                 _ = stamper.Stamp(document, exhibit, [new PdfPiece(PdfExhibitNumber.Create("1"))]);
                 break;
             default:
-                _ = stamper.Number(document, PdfBatesNumbering.CreateBuilder().StyledAs(style).Build() with { Layer = layer, Visibility = visibility }, (PdfBatesNumber)1);
+                _ = stamper.Number(document, PdfBatesNumbering.CreateBuilder().StyledAs(style).Build() with { Layer = layer is null ? null : (PdfLayerName)layer, Visibility = visibility }, (PdfBatesNumber)1);
                 break;
         }
     }

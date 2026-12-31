@@ -258,7 +258,7 @@ public class LiberationFontTests
                 var face = fonts.Faces.Should().ContainSingle().Which;
                 (face.Family, face.Weight, face.Slope).Should().Be(((PdfFontFamily)"Liberation Sans", PdfFontWeight.Regular, PdfFontSlope.Upright));
                 fonts.Resolve("Été", PdfTextFont.OfFamily(PdfFontFamily.SansSerif)).Should().ContainSingle().Which.Face.Should().BeSameAs(face);
-                fonts.Measure("A", PdfTextStyle.Default with { Size = 1000 }).Should().BeApproximately(667, 0.5);
+                fonts.Measure("A", PdfTextStyle.Default with { Size = (PdfLength)1000 }).Should().BeApproximately(667, 0.5);
                 fonts.Diagnostics.Should().BeEmpty();
             }
         }
@@ -273,7 +273,7 @@ public class LiberationFontTests
     {
         var fonts = new PdfFontRegistry(options => options.Limit(limits => limits.CapFontLength(1).CapCharstringOperations(1)));
 
-        fonts.Measure("A", PdfTextStyle.Default with { Size = 1000 }).Should().BeApproximately(667, 0.5);
+        fonts.Measure("A", PdfTextStyle.Default with { Size = (PdfLength)1000 }).Should().BeApproximately(667, 0.5);
         fonts.Diagnostics.Should().BeEmpty();
     }
 

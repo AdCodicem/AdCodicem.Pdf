@@ -86,6 +86,7 @@ public sealed class DefaultLengthTests
         FluentActions.Invoking(() => PdfSquare.In(new PdfRectangle(0, 0, 9, 9)) with { LineWidth = none }).Should().Throw<ArgumentException>().WithParameterName("LineWidth");
         FluentActions.Invoking(() => PdfCaret.At(0, 0) with { Height = none }).Should().Throw<ArgumentException>().WithParameterName("Height");
         FluentActions.Invoking(() => new PdfLinkFrame(none, PdfColor.Black)).Should().Throw<ArgumentException>().WithParameterName("width");
+        FluentActions.Invoking(() => PdfTextStyle.Default with { Size = none }).Should().Throw<ArgumentException>().WithParameterName("Size");
     }
 }
 
