@@ -12,8 +12,8 @@ M11 opened; what this record adds to them is listed under *Added here*. To be im
 [ADR 70](0070-an-invalid-state-is-not-written.md) (an invalid state is not written) and
 [ADR 74](0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md) (marks), to which it adds a layer and an audience.
 
-Amended the same day, by the maintainer, as the slices were written: points 12 to 15 of *Added here*, the names the first slices needed; then points 16 to 18,
-the names of what the next ones write, the color of a free text and the lines a file gives.
+Amended the same day, by the maintainer, as the slices were written: points 12 to 15 of *Added here*, the names the first slices needed; then points 16 to 20,
+the names of what the next ones write, the color of a free text, the lines a file gives, the lengths and what a certified document keeps.
 
 ## Context
 
@@ -206,12 +206,14 @@ reported.
 17. **A free text has no color but its letters'** (2026-12-31), `StyledAs(s => s.Colored(red))`. The line of a callout is colored with the callout, red by
     default: `PointingAt(tip, c => c.EndedBy(PdfLineEnding.OpenArrow).Colored(red))`, by a builder of its own.
 18. **What a file does not give is null, once** (2026-12-31): `PdfFreeTextAnnotation.Callout` is a `PdfCallout`, its `Points` and `Ending`, and `PdfLineAnnotation.Ends` a
-    `PdfLineEnds`, `Start`, `StartEnding`, `End` and `EndEnding`. The JSON ends with `"isComplete": false` where a limit of the reader left annotations out, known
-    once they are written, and says nothing otherwise.
+    `PdfLineEnds`, `Start`, `StartEnding`, `End` and `EndEnding`. The JSON ends with `"isComplete": false` where a limit of the reader may have kept annotations
+    out of the list, known once they are written, and says nothing otherwise.
 19. **`PdfLength`, a value object** (2026-12-31), wherever something drawn has a length: the `LineWidth` of a shape, written or read, the width of a link's frame, the
     height of a caret, `On` and `Off` of a dashed line, and M09's `PdfWideStampSize.Width` and `PdfHighStampSize.Height`. It is above 0 as it is written and a billion
     points at most, the farthest an annotation is placed. The verbs take the number, as ADR 74 says. A page's size and a rectangle keep their own rules; a leader's
     length stays a number, which has a sign and is 0 for none. A line's width a file gives as 0 is read as none.
+20. **A certified document that allows annotations keeps its structure and its certification** (2026-12-31): an annotation put in one is not tagged, and
+    `annotate.tag-omitted` says so.
 
 ## Rejected
 
