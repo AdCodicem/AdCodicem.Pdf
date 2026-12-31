@@ -111,7 +111,11 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
             Source = new AnnotationSource(this, holder, position),
         };
 
-        return annotation is PdfLinkAnnotation link ? link with { Target = Targets().TargetOf(dictionary, link.Id, holder is { } listing ? (listing, position) : null, isAdded) } : annotation;
+        return annotation is PdfLinkAnnotation link
+            && Targets().TargetOf(dictionary, link.Id, holder is { } listing ? (listing, position) : null, isAdded) is { } target
+            && values.TakeTarget(target)
+                ? link with { Target = target }
+                : annotation;
     }
 
     /// <summary>Gives what placing an annotation in the document's structure asks of its pages, as they stand.</summary>

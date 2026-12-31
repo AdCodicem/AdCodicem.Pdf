@@ -72,40 +72,19 @@ internal static class OutlineJson
     {
         writer.WriteString("title", item.Title);
 
-        switch (item.Target)
+        if (item.Target is { } target)
         {
-            case PdfPageTarget page:
-                Write(page.Destination, writer);
+            Write(target, writer);
 
-                if (labels.Ranges.Count > 0)
-                {
-                    writer.WriteString("label", Cut(labels.GetLabel(page.Destination.Page)));
-                }
-
-                break;
-            case PdfNamedDestinationTarget named:
-                writer.WriteString("destination", named.Name);
-                break;
-            case PdfRemoteTarget remote:
-                writer.WriteString("file", remote.File);
-                Write(remote.Destination, writer);
-                break;
-            case PdfEmbeddedTarget embedded:
-                writer.WriteString("attachment", embedded.Attachment);
-                Write(embedded.Destination, writer);
-                break;
-            case PdfUriTarget link:
-                writer.WriteString("uri", link.Uri);
-                break;
-            case PdfOtherTarget other:
-                writer.WriteString("action", other.Action.GetName(S)?.Value ?? string.Empty);
-                break;
-            case null when item.Origin is { IsUnread: true }:
-                // A destination does what a go-to action does (ISO 32000-1, 12.6.4.2), and is lost as one not read is.
-                writer.WriteString("action", "GoTo");
-                break;
-            case null:
-                break;
+            if (target is PdfPageTarget page && labels.Ranges.Count > 0)
+            {
+                writer.WriteString("label", Cut(labels.GetLabel(page.Destination.Page)));
+            }
+        }
+        else if (item.Origin is { IsUnread: true })
+        {
+            // A destination does what a go-to action does (ISO 32000-1, 12.6.4.2), and is lost as one not read is.
+            writer.WriteString("action", "GoTo");
         }
 
         if (item.Origin is { HoldsMore: true } && item.Target is not (null or PdfOtherTarget))
@@ -143,6 +122,34 @@ internal static class OutlineJson
         }
     }
 
+    /// <summary>Writes where <paramref name="target"/> leads, as the members of an object the caller has begun: an item's, or a link's.</summary>
+    internal static void Write(PdfLinkTarget target, Utf8JsonWriter writer)
+    {
+        switch (target)
+        {
+            case PdfPageTarget page:
+                Write(page.Destination, writer);
+                break;
+            case PdfNamedDestinationTarget named:
+                LongJsonText.Write(writer, "destination", named.Name);
+                break;
+            case PdfRemoteTarget remote:
+                LongJsonText.Write(writer, "file", remote.File);
+                Write(remote.Destination, writer);
+                break;
+            case PdfEmbeddedTarget embedded:
+                LongJsonText.Write(writer, "attachment", embedded.Attachment);
+                Write(embedded.Destination, writer);
+                break;
+            case PdfUriTarget link:
+                LongJsonText.Write(writer, "uri", link.Uri);
+                break;
+            case PdfOtherTarget other:
+                LongJsonText.Write(writer, "action", other.Action.GetName(S)?.Value ?? string.Empty);
+                break;
+        }
+    }
+
     private static ReadOnlySpan<char> Cut(string label) => label.Length <= LabelLength
         ? label
         : label.AsSpan(0, char.IsHighSurrogate(label[LabelLength - 1]) ? LabelLength - 1 : LabelLength);
@@ -155,7 +162,7 @@ internal static class OutlineJson
                 Write(page, writer);
                 break;
             case string name:
-                writer.WriteString("destination", name);
+                LongJsonText.Write(writer, "destination", name);
                 break;
             case null:
                 break;

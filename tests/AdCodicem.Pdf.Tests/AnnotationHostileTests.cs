@@ -311,6 +311,32 @@ public sealed class AnnotationHostileTests
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitObject);
     }
 
+    [Theory]
+    [InlineData("/A 40 0 R", "<< /S /URI /URI 41 0 R >>")]
+    [InlineData("/A 40 0 R", "<< /S /GoToR /F 41 0 R >>")]
+    [InlineData("/A 40 0 R", "<< /S /GoTo /D 41 0 R >>")]
+    [InlineData("/Dest 41 0 R", "null")]
+    [InlineData("/A 40 0 R", "<< /S /GoToR /F (a.pdf) /D 41 0 R >>")]
+    [InlineData("/A 40 0 R", "<< /S /GoToE /T << /R /C /N 41 0 R >> >>")]
+    [InlineData("/A 40 0 R", "<< /S 42 0 R >>")]
+    public void A_text_many_links_lead_by_is_written_for_each_within_the_limit(string leads, string shared)
+    {
+        const int Length = 100_000;
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 4_000_000 } };
+        using var document = OpenPages(1, _ => $"/Annots [{string.Concat(Enumerable.Repeat($"<< /Subtype /Link {leads} >>", 200))}]", options, file => file
+            .WithObject(40, shared)
+            .WithObject(41, $"({new string('a', Length)})")
+            .WithObject(42, $"/{new string('a', Length)}"));
+
+        var json = document.Annotations.ToJson();
+
+        AnnotationJsonTests.Follows(json);
+        json.Should().Contain("\"isComplete\": false");
+        json.Length.Should().BeInRange(Length, 6 * Length);
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck);
+        document.Annotations.OfType<PdfLinkAnnotation>().Count(link => link.Target is not null).Should().Be(200, "each is let go once read");
+    }
+
     [Fact]
     public void A_list_the_file_leaves_open_is_not_said_to_be_cut_by_a_guard()
     {

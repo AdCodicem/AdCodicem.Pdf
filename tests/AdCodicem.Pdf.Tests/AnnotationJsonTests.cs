@@ -125,6 +125,16 @@ public sealed class AnnotationJsonTests
     [InlineData("/Subtype /FileAttachment /FS (a.txt)", """{"icon":"PushPin","file":"a.txt"}""")]
     [InlineData("/Subtype /Redact /OverlayText (gone)", """{"overlay":"gone"}""")]
     [InlineData("/Subtype /Link /OC << /Name (L) >>", """{"layer":"L"}""")]
+    [InlineData("/Subtype /Link /Dest [10 0 R /XYZ 5 6 1.5]", """{"target":{"page":1,"fit":"XYZ","left":5,"top":6,"zoom":1.5}}""")]
+    [InlineData("/Subtype /Link /A << /S /GoTo /D (chapter) >>", """{"target":{"destination":"chapter"}}""")]
+    [InlineData("/Subtype /Link /A << /S /GoToR /F (other.pdf) /D [2 /Fit] >>", """{"target":{"file":"other.pdf","page":3}}""")]
+    [InlineData("/Subtype /Link /A << /S /URI /URI (https://example.com/) >>", """{"target":{"uri":"https://example.com/"}}""")]
+    [InlineData("/Subtype /Link /A << /S /Launch /F (a.exe) >>", """{"target":{"action":"Launch"}}""")]
+    [InlineData("/Subtype /Link /Dest 99 0 R", "{}")]
+    [InlineData("/Subtype /Link /A << /S /GoTo /D [99 0 R /Fit] >>", """{"target":{"action":"GoTo"}}""")]
+    [InlineData("/Subtype /Link /A << /URI (a) >>", """{"target":{"action":""}}""")]
+    [InlineData("/Subtype /Link /A << /S /GoToE /T << /R /C /N (a.pdf) >> /D (chapter) >>", """{"target":{"attachment":"a.pdf","destination":"chapter"}}""")]
+    [InlineData("/Subtype /Link /A << /S /GoTo /D <FEFFD8000061> >>", """{"target":{"destination":"\uFFFDa"}}""")]
     [InlineData("/Subtype /Popup /Parent 40 0 R", """{"parent":{"number":40,"generation":0},"open":false}""")]
     [InlineData("/Subtype /Popup", """{"open":false}""")]
     [InlineData("/Subtype /Widget", "{}")]
@@ -204,6 +214,19 @@ public sealed class AnnotationJsonTests
         using var writer = new Utf8JsonWriter(output);
         document.Annotations.WriteJson(writer);
         output.Count.Should().BeGreaterThan(2);
+    }
+
+    [Fact]
+    public void Where_a_link_leads_is_written_whole_and_piece_by_piece_however_long_it_is()
+    {
+        var uri = new string('a', 1 << 20) + new string('b', 1 << 20) + "c";
+        using var document = Open($"/Annots [<< /Subtype /Link /A << /S /URI /URI ({uri}) >> >>]");
+
+        JsonNode.Parse(document.Annotations.ToJson())!["annotations"]![0]!["target"]!["uri"]!.GetValue<string>().Should().Be(uri);
+        var output = new Written();
+        using var writer = new Utf8JsonWriter(output);
+        document.Annotations.WriteJson(writer);
+        output.Count.Should().BeGreaterThanOrEqualTo(3, "it is given to the output as it goes");
     }
 
     [Fact]
