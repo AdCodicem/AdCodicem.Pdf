@@ -84,13 +84,17 @@ internal sealed class MarksInFile : IDisposable
 
     /// <summary>Weighs what is read for the document's pages, which many may share.</summary>
     /// <exception cref="PdfLimitExceededException">It is more than may be read.</exception>
-    public void Weigh(long size)
+    public void Weigh(long size) => Weigh(size, "What the document's pages name, the same streams again and again, is more than may be read.");
+
+    /// <summary>Weighs what is read, as the other overload does, for a refusal that says <paramref name="refusal"/>.</summary>
+    /// <exception cref="PdfLimitExceededException">It is more than may be read.</exception>
+    public void Weigh(long size, string refusal)
     {
         _weighed += size;
 
         if (_weighed + _document.Reader.ReloadingCost - _reloaded > PageContentScan.Most(_document.Reader.Guard))
         {
-            throw _document.Reader.Guard.Refusal(PdfLimit.ContentCheck, "What the document's pages name, the same streams again and again, is more than may be read.");
+            throw _document.Reader.Guard.Refusal(PdfLimit.ContentCheck, refusal);
         }
     }
 }

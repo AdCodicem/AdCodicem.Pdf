@@ -4,9 +4,7 @@
   "title": "AdCodicem.Pdf annotations, version 1",
   "description": "What IPdfAnnotationCollection.WriteJson writes: the annotations of a document, page after page, each page's in the order they are drawn in. What an annotation does not say, or writes wrong, is absent. A later version of the format is a new schema, under a new name.",
   "type": "object",
-  "additionalProperties": false,
   "required": [
-    "$schema",
     "version",
     "annotations"
   ],
@@ -31,11 +29,8 @@
     "annotation": {
       "description": "An annotation.",
       "type": "object",
-      "additionalProperties": false,
       "required": [
-        "page",
-        "flags",
-        "appearance"
+        "page"
       ],
       "properties": {
         "page": {
@@ -49,7 +44,7 @@
         },
         "object": {
           "description": "The object it is; absent for one written in its page.",
-          "$ref": "#/$defs/object"
+          "$ref": "#/$defs/objectId"
         },
         "name": {
           "description": "What it is known by on its page.",
@@ -91,12 +86,12 @@
           "format": "date-time"
         },
         "repliesTo": {
-          "description": "The annotation it answers, where it is not among the replies of that one: its page does not list that one, that one answers it in turn, or it is more than 16 levels deep.",
-          "$ref": "#/$defs/object"
+          "description": "The annotation it answers, where it is not among the replies of that one: its page does not list that one, its thread closes in a circle, or it is more than 16 levels deep.",
+          "$ref": "#/$defs/objectId"
         },
         "groupedWith": {
           "description": "The annotation at the head of the group it belongs to.",
-          "$ref": "#/$defs/object"
+          "$ref": "#/$defs/objectId"
         },
         "state": {
           "description": "The state of a review it gives to what it answers, such as Accepted.",
@@ -226,29 +221,11 @@
         },
         "parent": {
           "description": "The annotation a popup is the window of.",
-          "$ref": "#/$defs/object"
+          "$ref": "#/$defs/objectId"
         },
         "replies": {
           "description": "The annotations that answer it.",
           "$ref": "#/$defs/annotations"
-        }
-      }
-    },
-    "object": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "number",
-        "generation"
-      ],
-      "properties": {
-        "number": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "generation": {
-          "type": "integer",
-          "minimum": 0
         }
       }
     },
@@ -289,6 +266,24 @@
           "maxItems": 4
         }
       ]
+    },
+    "objectId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "generation"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
     }
   }
 }

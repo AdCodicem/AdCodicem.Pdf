@@ -4,6 +4,7 @@ using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.Objects;
 
@@ -124,10 +125,19 @@ internal static class AnnotationWriter
     {
         var held = document.Pages[index];
 
-        return held.Id is { } pageId && document.GetObject(pageId) is PdfDictionary page
-            ? (held, pageId, page)
-            : throw new InvalidOperationException(string.Create(
+        if (held.Id is not { } pageId || document.GetObject(pageId) is not PdfDictionary page)
+        {
+            throw new InvalidOperationException(string.Create(
                 CultureInfo.InvariantCulture, $"Page {index} is no page object of its own, and is given no annotation: repair the document's page tree first."));
+        }
+
+        if (document.Reader.IsLeftByGuard(pageId.Number) || (page.GetRaw(AnnotationKeys.Annots) is PdfReference listed && document.Reader.LeftByGuard(listed)))
+        {
+            throw document.Reader.Guard.Refusal(PdfLimit.Object, string.Create(
+                CultureInfo.InvariantCulture, $"Page {index} lists its annotations in more than was read: one added to those read would take the place of the others."));
+        }
+
+        return (held, pageId, page);
     }
 
     private static PdfAnnotation Put(
@@ -225,7 +235,7 @@ internal static class AnnotationWriter
                 document.Report(entry);
             }
 
-            return document.Annotations.Read(index, pageId, added, annotations.Count - (draft.Window is null ? 1 : 2), new AnnotationValues(), isAdded: true)!;
+            return document.Annotations.Read(index, pageId, added, annotations.Count - (draft.Window is null ? 1 : 2), new AnnotationValues(document, AnnotationUse.Edited), isAdded: true)!;
         }
         catch when (mark is not null)
         {
@@ -371,8 +381,8 @@ internal static class AnnotationWriter
     private static PdfAnnotationFlags FlagsOf(AnnotationSaying annotation) =>
         (annotation.IsLocked ? PdfAnnotationFlags.Locked : PdfAnnotationFlags.None) | annotation.Visibility switch
         {
-            PdfAnnotationVisibility.OnlyWhenPrinted => PdfAnnotationFlags.Print | PdfAnnotationFlags.NoView,
-            PdfAnnotationVisibility.OnlyOnScreen => PdfAnnotationFlags.None,
+            PdfVisibility.OnlyWhenPrinted => PdfAnnotationFlags.Print | PdfAnnotationFlags.NoView,
+            PdfVisibility.OnlyOnScreen => PdfAnnotationFlags.None,
             _ => PdfAnnotationFlags.Print,
         };
 

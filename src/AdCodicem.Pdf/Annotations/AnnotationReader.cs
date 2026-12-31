@@ -41,7 +41,7 @@ internal static class AnnotationReader
         {
             Subtype = subtype,
             Area = AreaOf(source.GetArray(AnnotationKeys.Rect)),
-            Name = values.Text(source, AnnotationKeys.NM) is { } text && PdfAnnotationName.TryCreate(text, out var identified) ? identified : null,
+            Name = NameOf(source, values),
             Contents = values.Text(source, AnnotationKeys.Contents),
             Modified = DateOf(source, AnnotationKeys.M),
             Color = ColorOf(source.GetArray(AnnotationKeys.C)),
@@ -69,9 +69,10 @@ internal static class AnnotationReader
             IsOpen = source.GetBoolean(AnnotationKeys.Open, false),
         },
         "Caret" => new PdfCaretAnnotation { IsParagraph = source.GetName(AnnotationKeys.Sy)?.Value == "P" },
+        // ISO 32000 writes FreeTextTypeWriter, and some producers Typewriter.
         "FreeText" => new PdfFreeTextAnnotation
         {
-            IsTypewritten = source.GetName(IT)?.Value == "FreeTextTypeWriter",
+            IsTypewritten = string.Equals(source.GetName(IT)?.Value, "FreeTextTypeWriter", StringComparison.OrdinalIgnoreCase),
             Callout = PointsOf(source.GetRaw(CL), values) is { Count: 2 or 3 } line ? line : ValueList<PdfPoint>.Empty,
             CalloutEnding = EndingOf(source.Get(LE)),
         },
@@ -120,12 +121,16 @@ internal static class AnnotationReader
         Subject = values.Text(source, AnnotationKeys.Subj),
         Created = DateOf(source, AnnotationKeys.CreationDate),
         Opacity = Finite(source.GetNumber(AnnotationKeys.CA)) is { } opacity ? PdfOpacity.Create(Math.Clamp(opacity, 0, 1)) : PdfOpacity.Opaque,
-        RichText = values.Once(source.GetRaw(AnnotationKeys.RC), "rich text", static value => AnnotationRichText.Read(value?.Resolve())),
+        RichText = values.RichText(source, AnnotationKeys.RC),
         Parent = source.GetRaw(AnnotationKeys.IRT) is PdfReference parent
             ? new PdfAnnotationParent(parent.Target(), IsGrouped(source) ? PdfAnnotationRelation.Group : PdfAnnotationRelation.Reply)
             : null,
-        State = values.Text(source, AnnotationKeys.State) is { } state && PdfReviewState.TryCreate(state, out var said) ? said : null,
+        State = source.GetRaw(AnnotationKeys.IRT) is PdfReference && !IsGrouped(source) && values.Text(source, AnnotationKeys.State) is { } state && PdfReviewState.TryCreate(state, out var said) ? said : null,
     };
+
+    /// <summary>Gives the name of an annotation: checked whole, so once where many share it.</summary>
+    private static PdfAnnotationName? NameOf(PdfDictionary source, AnnotationValues values) => (PdfAnnotationName?)values.Once(
+        source.GetRaw(AnnotationKeys.NM), "name", static value => value.AsText() is { } text && PdfAnnotationName.TryCreate(text, out var name) ? (object)name : null);
 
     private static double? Finite(double? value) => value is { } number && double.IsFinite(number) ? number : null;
 
@@ -176,7 +181,7 @@ internal static class AnnotationReader
     });
 
     private static string? LayerNameOf(PdfObject group, AnnotationValues values) =>
-        values.Once(group, "layer", value => values.Text(value.AsDictionary(), AnnotationKeys.Name));
+        values.Once(group, "layer's name", value => values.Text(value.AsDictionary(), AnnotationKeys.Name));
 
     private static string? FileNameOf(PdfObject? specification, AnnotationValues values) => values.Once(specification, "file", value =>
         value.AsDictionary() is { } file ? values.Text(file, UF) ?? values.Text(file, AnnotationKeys.F) : value.AsText());
@@ -220,7 +225,7 @@ internal static class AnnotationReader
     }
 
     internal static ValueList<PdfPoint> PointsOf(PdfObject? numbers, AnnotationValues values) =>
-        values.Once(numbers, "points", static value => PointsOf(value.AsArray()))!;
+        values.Once(numbers, "points", static value => PointsOf(value.AsArray())) ?? ValueList<PdfPoint>.Empty;
 
     private static ValueList<PdfQuad> QuadsOf(PdfDictionary source, AnnotationValues values) => values.Once(source.GetRaw(QuadPoints), "quads", static value =>
     {
@@ -233,7 +238,7 @@ internal static class AnnotationReader
         }
 
         return new ValueList<PdfQuad>(quads);
-    })!;
+    }) ?? ValueList<PdfQuad>.Empty;
 
     private static ValueList<IReadOnlyList<PdfPoint>> StrokesOf(PdfObject? list, AnnotationValues values) => values.Once(list, "strokes", value =>
     {
@@ -241,9 +246,9 @@ internal static class AnnotationReader
 
         for (var i = 0; i < strokes.Length; i++)
         {
-            strokes[i] = PointsOf(value.AsArray()![i], values);
+            strokes[i] = values.TakeEntry() ? PointsOf(value.AsArray()![i], values) : ValueList<PdfPoint>.Empty;
         }
 
         return new ValueList<IReadOnlyList<PdfPoint>>(strokes);
-    })!;
+    }) ?? ValueList<IReadOnlyList<PdfPoint>>.Empty;
 }

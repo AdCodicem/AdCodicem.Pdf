@@ -23,13 +23,16 @@ internal static class AnnotationJson
     /// <summary>What the writer holds before it is flushed, in bytes.</summary>
     private const int FlushedLength = 1 << 16;
 
+    /// <summary>What a text is written by, in characters.</summary>
+    private const int SegmentLength = 1 << 20;
+
     private static readonly (PdfAnnotationFlags Flag, string Name)[] Flags =
     [
         .. Enum.GetValues<PdfAnnotationFlags>().Where(static flag => flag != PdfAnnotationFlags.None).Select(static flag => (flag, flag.ToString())),
     ];
 
-    /// <summary>Writes the annotations of <paramref name="pages"/>.</summary>
-    public static void Write(PdfAnnotationCollection annotations, IEnumerable<PdfPage> pages, Utf8JsonWriter writer)
+    /// <summary>Writes the annotations of <paramref name="pages"/>, whose values <paramref name="values"/> reads.</summary>
+    public static void Write(PdfAnnotationCollection annotations, IEnumerable<PdfPage> pages, AnnotationValues values, Utf8JsonWriter writer)
     {
         writer.WriteStartObject();
         writer.WriteString("$schema", SchemaUri);
@@ -38,18 +41,23 @@ internal static class AnnotationJson
 
         foreach (var page in pages)
         {
-            Write(annotations, page, writer);
+            values.Clear();
+            Write(annotations, page, values, writer);
+
+            if (values.IsSpent)
+            {
+                break;
+            }
         }
 
         writer.WriteEndArray();
         writer.WriteEndObject();
     }
 
-    private static void Write(PdfAnnotationCollection annotations, PdfPage page, Utf8JsonWriter writer)
+    private static void Write(PdfAnnotationCollection annotations, PdfPage page, AnnotationValues values, Utf8JsonWriter writer)
     {
-        var entries = annotations.EntriesOf(page).ToList();
+        var entries = annotations.EntriesOf(page, values).ToList();
         var (parents, replies) = ThreadsOf(entries);
-        var values = new AnnotationValues();
         var written = new bool[entries.Count];
         var pending = new Stack<(int Entry, bool IsOpened)>();
 
@@ -76,8 +84,14 @@ internal static class AnnotationJson
                         continue;
                     }
 
-                    var annotation = annotations.Read(page.Index, page.Id, entries[next.Entry].Entry, entries[next.Entry].Position, values)!;
                     written[next.Entry] = true;
+
+                    if (annotations.Read(page.Index, page.Id, entries[next.Entry].Entry, entries[next.Entry].Position, values) is not { } annotation)
+                    {
+                        // There is no room for more: what is open is closed.
+                        continue;
+                    }
+
                     writer.WriteStartObject();
                     Write(annotation, writer, isNested: level > 0);
                     var open = false;
@@ -109,10 +123,7 @@ internal static class AnnotationJson
                         writer.WriteEndObject();
                     }
 
-                    if (writer.BytesPending > FlushedLength)
-                    {
-                        writer.Flush();
-                    }
+                    Flush(writer);
                 }
             }
         }
@@ -307,10 +318,19 @@ internal static class AnnotationJson
                 foreach (var stroke in ink.Strokes)
                 {
                     Points(writer, null, stroke);
+                    Flush(writer);
                 }
 
                 writer.WriteEndArray();
                 break;
+        }
+    }
+
+    private static void Flush(Utf8JsonWriter writer)
+    {
+        if (writer.BytesPending > FlushedLength)
+        {
+            writer.Flush();
         }
     }
 
@@ -354,6 +374,7 @@ internal static class AnnotationJson
             writer.WriteNumberValue(point.X);
             writer.WriteNumberValue(point.Y);
             writer.WriteEndArray();
+            Flush(writer);
         }
 
         writer.WriteEndArray();
@@ -394,9 +415,24 @@ internal static class AnnotationJson
 
     private static void Text(Utf8JsonWriter writer, string name, string? text)
     {
-        if (text is not null)
+        if (text is null)
+        {
+            return;
+        }
+
+        if (text.Length <= SegmentLength)
         {
             writer.WriteString(name, text);
+            return;
+        }
+
+        // The writer takes no value of more than some 166 million characters at once, and holds what it is given.
+        writer.WritePropertyName(name);
+
+        for (var at = 0; at < text.Length; at += SegmentLength)
+        {
+            writer.WriteStringValueSegment(text.AsSpan(at, Math.Min(SegmentLength, text.Length - at)), isFinalSegment: text.Length - at <= SegmentLength);
+            writer.Flush();
         }
     }
 }

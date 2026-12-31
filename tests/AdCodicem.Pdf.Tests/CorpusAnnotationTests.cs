@@ -17,8 +17,8 @@ public sealed class CorpusAnnotationTests
 
         var counts = document.Annotations.GroupBy(annotation => annotation.Subtype?.Value ?? string.Empty).ToDictionary(group => group.Key, group => group.Count());
 
-        // A damaged file pikepdf cannot open has no count: what the library recovers of it, no referee says.
-        if (Corpus.Get(file).Expect is { Annotations: not null } or { RefereeCheckSucceeds: not false })
+        // A damaged file pikepdf cannot open has no count: what the library recovers of it, no referee says. Nor has a remote one that was not at hand when they were counted.
+        if (Corpus.Get(file) is { Expect.Annotations: not null } or { Origin: not "remote", Expect.RefereeCheckSucceeds: not false })
         {
             counts.Should().BeEquivalentTo(Corpus.Get(file).Expect.Annotations ?? [], file);
         }

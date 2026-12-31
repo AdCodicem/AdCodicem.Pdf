@@ -21,6 +21,10 @@ namespace AdCodicem.Pdf.Annotations;
 /// what no viewer shows: both are left out of that of a PDF 2.0 document.
 /// </para>
 /// <para>
+/// The element of an annotation that is no link is an <c>Annot</c>, which PDF has since 1.5. A document that claims PDF/A-1a, of PDF 1.4, has it a
+/// <c>Note</c>, a text the page refers to: ISO 19005-1, 6.8.3.4, takes no type PDF 1.4 lacks that the document maps to none.
+/// </para>
+/// <para>
 /// A certified document keeps its structure: where its certification lets annotations be added (DocMDP, P 3), it lets nothing else change, and the
 /// annotation is put beside the structure, which is reported.
 /// </para>
@@ -51,6 +55,7 @@ internal sealed class AnnotationTag
     private static readonly PdfName DocMdp = PdfName.Get("DocMDP");
     private static readonly PdfName K = PdfName.Get("K");
     private static readonly PdfName Link = PdfName.Get("Link");
+    private static readonly PdfName Note = PdfName.Get("Note");
     private static readonly PdfName NS = PdfName.Get("NS");
     private static readonly PdfName Obj = PdfName.Get("Obj");
     private static readonly PdfName ObjectReference = PdfName.Get("OBJR");
@@ -179,7 +184,7 @@ internal sealed class AnnotationTag
         var isWindowIn = window is not null && !_isPdf20;
         var element = new PdfDictionary(6);
         element.Set(PdfName.Type, StructElem);
-        element.Set(S, isLink ? Link : AnnotationKeys.Annot);
+        element.Set(S, isLink ? Link : _document.Claims.Read().Claims.LacksAnnot ? Note : AnnotationKeys.Annot);
         element.Set(AnnotationKeys.P, _place.Holder is { } above ? _document.ReferenceTo(above) : top.Reference!);
         element.Set(Pg, _document.ReferenceTo(_page));
         element.Set(K, new PdfArray(isWindowIn ? [To(annotation), To(window!)] : [To(annotation)]));
@@ -256,13 +261,14 @@ internal sealed class AnnotationTag
     /// Takes the element <see cref="Put"/> gave <paramref name="annotation"/>, which was taken off its page, out of the structure; nothing where it has
     /// none, or where the document had it.
     /// </summary>
-    public static void Take(PdfDocument document, PdfObjectId annotation)
+    /// <returns>Whether it was taken out.</returns>
+    public static bool Take(PdfDocument document, PdfObjectId annotation)
     {
         if (document.GetObject(annotation).AsDictionary() is not { } dictionary
             || dictionary.GetRaw(StructParent).AsInteger() is not { } key
             || Root.Of(document) is not { Reference: not null } root)
         {
-            return;
+            return false;
         }
 
         var tree = new ParentTree(document, root.Dictionary.GetRaw(ParentTreeKey));
@@ -272,7 +278,7 @@ internal sealed class AnnotationTag
             || change.Value is not PdfDictionary element
             || KidsOf(element) is not [var content] || (content.AsDictionary().GetRaw(Obj) as PdfReference)?.Target() != annotation)
         {
-            return;
+            return false;
         }
 
         var changed = root.Dictionary.Clone();
@@ -312,6 +318,7 @@ internal sealed class AnnotationTag
         }
 
         document.RemoveObject(reference.Id);
+        return true;
     }
 
     private static PdfArray KidsOf(PdfDictionary element) => element.GetRaw(K) switch
@@ -469,12 +476,15 @@ internal sealed class AnnotationTag
     /// <summary>Tells whether <paramref name="kid"/> is the element of an annotation of the page, or of one before it, which is read first.</summary>
     private bool IsOfAnnotation(PdfObject kid) =>
         kid.AsDictionary() is { } element
-        && element.GetName(S)?.Value is "Annot" or "Link"
+        && element.GetName(S)?.Value is "Annot" or "Link" or "Note"
         && element.GetRaw(Pg) is PdfReference page && _pages.IsUpTo(page.Target(), _page)
-        && KidsOf(element) is [var content, ..] && content.AsDictionary().GetRaw(Obj) is not null;
+        && StartsWithObject(element);
+
+    private static bool StartsWithObject(PdfDictionary element) => KidsOf(element) is [var content, ..] && content.AsDictionary().GetRaw(Obj) is not null;
 
     private Holding HoldingOf(PdfDictionary element) => element.ContainsKey(Alt) || element.ContainsKey(ActualText) ? Holding.Nothing : TypeOf(element) switch
     {
+        "Note" when StartsWithObject(element) => Holding.Nothing,
         "Document" or "DocumentFragment" or "Part" or "Art" or "Sect" or "Div" or "NonStruct" or "BlockQuote" or "Aside" or "P" or "Note" or "FENote" or "Caption"
             or "LBody" or "TH" or "TD" => Holding.Annotations,
         "Link" or "Annot" or "Form" or "Figure" or "Formula" or "Artifact" => Holding.Nothing,

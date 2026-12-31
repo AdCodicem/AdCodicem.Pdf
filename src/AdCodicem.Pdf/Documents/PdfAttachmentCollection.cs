@@ -397,7 +397,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                     }
 
                     // The text the library writes follows the file; an author's stays, unless a description takes its place.
-                    var written = spec.Description is not null || Describes(held, listed) ? Describe(spec) : null;
+                    var written = !string.IsNullOrEmpty(spec.Description) || Describes(held, listed) ? Describe(spec) : null;
 
                     if (listed.Annotation is { } own)
                     {
@@ -462,10 +462,9 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                     array.RemoveAt(place.Annotation);
                 });
 
-                if (listed.Annotation is { } pin && _made.Contains(pin))
+                if (listed.Annotation is { } pin && !Annotated(pin))
                 {
-                    // The element the pin was given holds it, and the file with it.
-                    AnnotationTag.Take(_document, pin);
+                    TakeWithIt(pin, place.Holder);
                 }
 
                 Release(listed.Annotation, taken);
@@ -475,6 +474,53 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             Withdraw();
             return listed;
         });
+    }
+
+    /// <summary>
+    /// Takes what else holds the annotation <paramref name="pin"/>, which no page lists any more, and its file with it: its windows, off the page
+    /// <paramref name="holder"/>, and its element of the structure, or its place in one that holds something else.
+    /// </summary>
+    private void TakeWithIt(PdfObjectId pin, PdfObjectId holder)
+    {
+        var windows = new List<PdfObjectId>();
+
+        // A window no page lists may be in the structure still.
+        if (_document.GetObject(pin).AsDictionary().GetRaw(AnnotationKeys.Popup) is PdfReference named && IsWindow(named))
+        {
+            windows.Add(named.Target());
+        }
+
+        if (((PdfDictionary)_document.GetObject(holder)).GetArray(Annots) is { } annotations && annotations.Any(IsWindow))
+        {
+            EditArray(new Place(holder), Annots, array =>
+            {
+                for (var at = array.Count - 1; at >= 0; at--)
+                {
+                    if (!IsWindow(array[at]))
+                    {
+                        continue;
+                    }
+
+                    if (array[at] is PdfReference window)
+                    {
+                        windows.Add(window.Target());
+                    }
+
+                    array.RemoveAt(at);
+                }
+            });
+        }
+
+        // An element of the session leaves nothing; one of the file's, whoever wrote it, is found from the root, as is what holds a window.
+        if (windows.Count > 0 || !AnnotationTag.Take(_document, pin))
+        {
+            // A window another page lists too is in the structure for it.
+            AnnotationStructure.Remove(_document, [pin, .. windows.Where(window => !Annotated(window))]);
+        }
+
+        bool IsWindow(PdfObject entry) =>
+            entry.AsDictionary() is { } annotation && annotation.GetName(PdfName.Subtype) == AnnotationKeys.Popup
+            && (annotation.GetRaw(PdfName.Parent) as PdfReference)?.Target() == pin;
     }
 
     /// <summary>
@@ -1148,17 +1194,17 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         return Make(specification);
     }
 
-    /// <summary>The text a <c>FileAttachment</c> annotation gives its file: the file's description, or its name.</summary>
-    private static PdfString Describe(PdfAttachmentSpec spec) => PdfString.FromText(spec.Description ?? spec.FileName);
+    /// <summary>The text a <c>FileAttachment</c> annotation gives its file: the file's description, or its name where that says nothing.</summary>
+    private static PdfString Describe(PdfAttachmentSpec spec) => PdfString.FromText(string.IsNullOrEmpty(spec.Description) ? spec.FileName : spec.Description);
 
     /// <summary>
     /// Says whether <paramref name="annotation"/>'s <c>/Contents</c> is what <see cref="Describe"/> wrote for
-    /// <paramref name="file"/> — its description or its name — or is missing: text an author wrote is neither.
+    /// <paramref name="file"/> — its description or its name — or says nothing: text an author wrote is neither.
     /// </summary>
     private static bool Describes(PdfDictionary annotation, PdfAttachment file) => annotation[Contents] switch
     {
         null => true,
-        PdfString text => text.ToText() is var written && (written == file.Description || written == file.FileName),
+        PdfString text => text.ToText() is var written && (written.Length == 0 || written == file.Description || written == file.FileName),
         _ => false,
     };
 

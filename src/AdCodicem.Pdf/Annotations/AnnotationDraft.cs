@@ -44,5 +44,8 @@ internal sealed record AnnotationDraft(PdfAnnotationSubtype Subtype, PdfRectangl
         PdfFreeText text => FreeTextDrafts.Of(text, document, page, fonts.Value, judge),
         PdfNote note => NoteDrafts.Of(note, judge),
         PdfCaret caret => NoteDrafts.Of(caret, judge),
+        PdfUnderline underline => TextMarkupDrafts.Of(underline, judge),
+        PdfStrikeOut strikeOut => TextMarkupDrafts.Of(strikeOut, judge),
+        PdfSquiggly squiggly => TextMarkupDrafts.Of(squiggly, judge),
     };
 }

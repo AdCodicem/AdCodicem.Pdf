@@ -3,6 +3,7 @@ using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
 
@@ -217,6 +218,7 @@ public sealed class LinkAnnotationTests
     [InlineData("/Dest 4999 0 R /A << /S /URI /URI (x:LONG) >>")]
     [InlineData("/Dest [ARRAY]")]
     [InlineData("/Dest [NESTED]")]
+    [InlineData("/A << /S /URI KEYS >>")]
     [InlineData("/Dest (LONG)")]
     [InlineData("/Dest OWN 0 R")]
     public void Past_the_limit_nothing_long_is_read_again(string leads)
@@ -226,12 +228,13 @@ public sealed class LinkAnnotationTests
         var text = new string('a', Length);
         var array = string.Join(' ', Enumerable.Repeat("0", Length));
         var nested = string.Concat(Enumerable.Repeat("[]", 100_000));
+        var keys = string.Concat(Enumerable.Range(0, 100_000).Select(at => $"/K{at}[]"));
         using var document = Open(
             "",
             file =>
             {
                 _ = file
-                    .WithObject(4000, $"<< /Subtype /Link {leads.Replace("LONG", text, StringComparison.Ordinal).Replace("ARRAY", array, StringComparison.Ordinal).Replace("NESTED", nested, StringComparison.Ordinal)} >>")
+                    .WithObject(4000, $"<< /Subtype /Link {leads.Replace("LONG", text, StringComparison.Ordinal).Replace("ARRAY", array, StringComparison.Ordinal).Replace("NESTED", nested, StringComparison.Ordinal).Replace("KEYS", keys, StringComparison.Ordinal)} >>")
                     .WithObject(4001, $"(x:{text})").WithObject(4002, $"<< /S /URI /URI (x:{text}) >>").WithObject(4003, $"[{array}]");
 
                 for (var page = 0; page < Pages; page++)
@@ -328,10 +331,24 @@ public sealed class LinkAnnotationTests
     public void Past_the_limit_an_action_as_long_as_a_short_link_leads_another_link()
     {
         using var document = PastTheLimit(
-            file => file.WithObject(103, $"<< /S /GoTo /D [20 0 R /Fit] /P ({new string('p', 3_990)}) >>"), // 106, and what it is padded with.
+            file => file.WithObject(103, $"<< /S /Launch /P ({new string('p', 4_040)}) >>"), // 56, and what it is padded with.
             $"<< /Subtype /Link /Dest 103 0 R /A << /X ({new string('x', 3_000)}) >> >>", "<< /Subtype /Link /A 103 0 R >>");
 
-        document.Annotations.Cast<PdfLinkAnnotation>().Skip(1).Select(link => link.Target?.GetType()).Should().Equal(null, typeof(PdfPageTarget));
+        document.Annotations.Cast<PdfLinkAnnotation>().Skip(1).Select(link => link.Target?.GetType()).Should().Equal(null, typeof(PdfOtherTarget));
+    }
+
+    [Fact]
+    public void Past_the_limit_a_link_added_leads_where_the_long_action_it_is_given_does()
+    {
+        using var document = Open(
+            "/Outlines 43 0 R", file => file.WithObject(43, "<< /First 44 0 R /Last 44 0 R >>").WithObject(44, "<< /Title (a) /Parent 43 0 R /A 103 0 R >>")
+                .WithObject(103, $"<< /S /Launch /F (a.exe) /X ({new string('x', 5_000)}) >>"),
+            new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxOutlineLength = 30_000 } },
+            $"/Annots [<< /Subtype /Link /A << /S /URI /URI (x:{new string('b', 40_000)}) >> >> << /Subtype /Link /A 103 0 R >>]");
+        var target = document.Outline.Items[0].Target!;
+        document.Annotations.Cast<PdfLinkAnnotation>().Last().Target.Should().BeNull();
+
+        ((PdfLinkAnnotation)Annotator.Add(document, (PdfPageIndex)0, PdfLink.In(Line, target))).Target.Should().BeOfType<PdfOtherTarget>();
     }
 
     [Fact]
@@ -373,6 +390,59 @@ public sealed class LinkAnnotationTests
         string[] addresses = [.. document.Annotations.Cast<PdfLinkAnnotation>().Select(link => ((PdfUriTarget)link.Target!).Uri)];
 
         addresses[51].Should().BeSameAs(addresses[50]);
+    }
+
+    [Fact]
+    public void An_address_that_holds_as_much_as_the_limit_is_kept_for_the_next_link()
+    {
+        // 55 for the action, and the address twice.
+        using var document = Open(
+            "", file => file.WithObject(101, $"<< /S /URI /URI (x:{new string('a', 9_998)}) >>"),
+            new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxOutlineLength = 20_055 } }, "/Annots [<< /Subtype /Link /A 101 0 R >> << /Subtype /Link /A 101 0 R >>]");
+
+        document.Annotations.Cast<PdfLinkAnnotation>().Select(link => link.Target).Should().HaveCount(2).And.AllBeOfType<PdfUriTarget>();
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitOutline);
+    }
+
+    [Fact]
+    public void Past_the_limit_names_read_by_the_source_while_a_link_is_read_do_not_leave_the_link_out()
+    {
+        var names = string.Join(' ', Enumerable.Range(0, 400).Select(at => $"/name{at:D4} [20 0 R /Fit]"));
+        var far = $"({new string('z', 3_000_000)})";
+        var file = ImposedDocument.Of(
+            [$"/Annots [<< /Subtype /Link /A << /S /URI /URI (x:{new string('b', 40_000)}) >> >> << /Subtype /Link /A << /S /GoTo /D 5001 0 R >> >>]", "/Annots [<< /Subtype /Link /Dest (name0100) >>]"],
+            $"/Dests << {names} >>", more => more.WithObject(5_000, far).WithObject(5_001, "[20 0 R /Fit]").WithObject(5_002, far));
+        var source = new CallingSource(file, file.AsSpan().IndexOf("\n5001 0 obj"u8));
+        using var document = (PdfDocument)new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxOutlineLength = 30_000 } }).Open(source, true);
+        _ = document.Pages.Select(page => page.Dictionary).ToList();
+        PdfAnnotation? within = null;
+        source.Call = () => within = document.Annotations.OnPage((PdfPageIndex)1).Single();
+
+        var links = document.Annotations.OnPage((PdfPageIndex)0).Cast<PdfLinkAnnotation>().ToList();
+
+        within.Should().NotBeNull();
+        links[1].Target.Should().BeOfType<PdfPageTarget>();
+    }
+
+    /// <summary>A file whose reading at a place calls the caller, once.</summary>
+    private sealed class CallingSource(byte[] file, long at) : PdfFileSource
+    {
+        public Action? Call { get; set; }
+
+        public override long Length => file.Length;
+
+        public override int Read(long offset, Span<byte> buffer)
+        {
+            if (Call is { } call && offset <= at && at < offset + buffer.Length)
+            {
+                Call = null;
+                call();
+            }
+
+            var read = (int)Math.Clamp(file.Length - offset, 0, buffer.Length);
+            file.AsSpan((int)offset, read).CopyTo(buffer);
+            return read;
+        }
     }
 
     /// <summary>Gives a document whose first link passes a limit of 30,000 characters by itself, and that has <paramref name="links"/> after it.</summary>

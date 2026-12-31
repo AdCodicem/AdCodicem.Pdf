@@ -54,19 +54,29 @@ public readonly struct PdfQuad : IEquatable<PdfQuad>
 
     /// <summary>
     /// Reads the four points of a file in either order: row by row, as Acrobat writes them and viewers read them, or around the quad, as
-    /// ISO 32000 describes them; the upper row first or the lower. The corners are named so that the text is not mirrored.
+    /// ISO 32000 describes them; the upper row first or the lower. The corners are
+    /// named so that the text is not mirrored.
     /// </summary>
     internal static PdfQuad Of(PdfPoint first, PdfPoint second, PdfPoint third, PdfPoint fourth)
     {
-        if (Cross(first, third, second, fourth))
+        var around = Cross(first, third, second, fourth);
+
+        if (around)
         {
             // Around: the diagonals join every other point.
             (third, fourth) = (fourth, third);
         }
 
-        return Turn(first, second, fourth, third) > 0
-            ? new PdfQuad(third, fourth, first, second)
-            : new PdfQuad(first, second, third, fourth);
+        if (Turn(first, second, fourth, third) <= 0)
+        {
+            return new PdfQuad(first, second, third, fourth);
+        }
+
+        // The lower row was first; or, where rows are given and the first is plainly the upper, each is from right to left, as Hebrew reads.
+        var rise = first.Y + second.Y - third.Y - fourth.Y;
+        return !around && rise > Math.Abs(first.X + second.X - third.X - fourth.X)
+            ? new PdfQuad(second, first, fourth, third)
+            : new PdfQuad(third, fourth, first, second);
     }
 
     /// <inheritdoc/>

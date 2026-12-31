@@ -89,7 +89,8 @@ public sealed class StampAnnotationTests
             foreach (var anchor in new[] { PdfMarkAnchor.TopLeft, PdfMarkAnchor.Center, PdfMarkAnchor.BottomRight })
             {
                 var stamp = PdfStamp.CreateBuilder().Drawing(60, 20, static canvas => canvas.Content.Rectangle(0, 0, 60, 20).Fill()).Turned(angle).Build()
-                    with { Place = new PdfMarkPlace { Anchor = anchor, HorizontalOffset = 11, VerticalOffset = 7 } };
+                    with
+                { Place = new PdfMarkPlace { Anchor = anchor, HorizontalOffset = 11, VerticalOffset = 7 } };
                 using var annotated = Open(page);
                 using var stamped = Open(page);
                 var added = Annotator.Stamp(annotated, stamp).Should().ContainSingle().Subject;
@@ -295,10 +296,20 @@ public sealed class StampAnnotationTests
         written.Annotations.Should().ContainSingle();
     }
 
+    [Fact]
+    public void A_stamp_that_covers_nothing_at_the_edge_of_a_page_stays_on_it()
+    {
+        // As narrow as a page goes: the middle of it is its left edge.
+        using var document = Open($"/MediaBox [0 0 0.{new string('0', 323)}5 400]");
+
+        Annotator.Stamp(document, Stating("PAID")).Single().Area!.Value.Left.Should().Be(0);
+    }
+
     [Theory]
     [InlineData(1e20)]
     [InlineData(-1e20)]
     [InlineData(float.MaxValue)]
+    [InlineData(-float.MaxValue)]
     public void A_stamp_as_far_as_numbers_go_is_saved(double away)
     {
         using var document = Open("");
@@ -310,19 +321,19 @@ public sealed class StampAnnotationTests
     }
 
     [Theory]
-    [InlineData(999, true)]
-    [InlineData(1001, false)]
-    public void The_annotations_pages_share_are_given_to_each_within_a_limit(int entries, bool isPut)
+    [InlineData(64_000, true)]
+    [InlineData(63_999, false)]
+    public void The_annotations_pages_share_are_given_to_each_within_a_limit(int limit, bool isPut)
     {
-        // Three pages and one array: two copies more than the file holds, of 32 bytes an entry.
-        using var document = (PdfDocument)new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.CreateBuilder().CapContentCheckLength(64_000).Build() }).Open(new TestPdfBuilder()
+        // Three pages and one array of a thousand: two copies more than the file holds, of 32 bytes an entry.
+        using var document = (PdfDocument)new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.CreateBuilder().CapContentCheckLength(limit).Build() }).Open(new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 300 400] >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /Annots 7 0 R >>")
             .WithObject(4, "<< /Type /Page /Parent 2 0 R /Annots 7 0 R >>")
             .WithObject(5, "<< /Type /Page /Parent 2 0 R /Annots 6 0 R >>")
             .WithObject(6, "7 0 R")
-            .WithObject(7, $"[{string.Concat(Enumerable.Repeat("8 0 R ", entries))}]")
+            .WithObject(7, $"[{string.Concat(Enumerable.Repeat("8 0 R ", 1000))}]")
             .WithObject(8, "<< /Type /Annot /Subtype /Text /Rect [0 0 9 9] >>")
             .BuildClassic(1));
         var put = () => Annotator.Stamp(document, Stating("PAID"));
@@ -330,13 +341,44 @@ public sealed class StampAnnotationTests
         if (isPut)
         {
             put().Should().HaveCount(3);
-            document.Annotations.Count(annotation => annotation is PdfStampAnnotation).Should().Be(3);
+            // Counted in the pages' arrays: listing the annotations is weighed against the same limit, and three thousand pass it.
+            document.Pages.Select(page => page.Dictionary.GetArray(AnnotationKeys.Annots)!.Count).Should().Equal(1001, 1001, 1001);
         }
         else
         {
             put.Should().Throw<PdfLimitExceededException>().Which.Message.Should().Contain("share").And.Contain(nameof(PdfReaderLimits.MaxContentCheckLength));
             document.Changes?.IsEmpty.Should().NotBe(false);
         }
+    }
+
+    [Fact]
+    public void What_a_stamp_brings_goes_with_it_where_its_name_is_taken()
+    {
+        using var source = Open("");
+        using var document = Open("");
+        void Put(PdfStamp stamp) => Annotator.Stamp(document, stamp, options => options.KnownAs("one"));
+        Put(Stating("PAID"));
+        var before = document.Changes!.Count;
+
+        FluentActions.Invoking(() => Put(PdfStamp.CreateBuilder().Page(source).Build())).Should().Throw<InvalidOperationException>();
+
+        document.Changes.Count.Should().Be(before);
+    }
+
+    [Fact]
+    public void A_claim_stays_where_the_name_of_what_breaks_it_is_taken()
+    {
+        using var document = (PdfDocument)new PdfReader().Open(StampConformanceTests.Claiming("pdfaid:part=\"1\" pdfaid:conformance=\"B\"", 3));
+        var annotator = new PdfAnnotator(options => options.RemoveBrokenClaims());
+        void Put(PdfStamp stamp) => annotator.Stamp(document, stamp, options => options.KnownAs("one"));
+        Put(Stating("PAID"));
+        var before = document.Changes!.Count;
+
+        FluentActions.Invoking(() => Put(PdfStamp.CreateBuilder().Line("PAID").Faded(0.5).Build())).Should().Throw<InvalidOperationException>();
+
+        document.Changes.Count.Should().Be(before);
+        using var written = Saved(document, out var report);
+        report.Entries.Should().BeEmpty();
     }
 
     [Fact]

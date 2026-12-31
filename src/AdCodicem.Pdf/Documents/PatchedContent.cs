@@ -36,6 +36,22 @@ internal sealed class PatchedContent : PdfStreamData
     /// <inheritdoc/>
     public override int Length => _length >= 0 ? _length : GetBytes().Length;
 
+    /// <summary>Gives a stream of what <paramref name="stream"/> draws as the content of a page: nothing else its dictionary says is a content's, but that the library put it there.</summary>
+    public static PdfStream Copy(PdfStream stream)
+    {
+        var dictionary = new PdfDictionary(2);
+
+        foreach (var key in (ReadOnlySpan<PdfName>)[PdfName.Filter, .. Encoding, PageMarks.Key])
+        {
+            if (stream.Dictionary.GetRaw(key) is { } value)
+            {
+                dictionary.Set(key, value);
+            }
+        }
+
+        return new PdfStream(dictionary, stream.Data);
+    }
+
     /// <summary>Gives a stream of what an edit made of a content, with the entries of <paramref name="dictionary"/> but for those that say how its data was encoded.</summary>
     /// <param name="dictionary">The entries.</param>
     /// <param name="contents">The content edited: a stream, or an array of them, or a reference to either.</param>

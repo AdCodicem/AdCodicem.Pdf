@@ -34,6 +34,7 @@ public class ShownFontTests
     [InlineData("/Subtype /Type0 /Encoding /Identity-H", "\0A", 1000)]
     [InlineData("/Subtype /Type0 /Encoding /Identity-V", "\0A", -1000)]
     [InlineData("/Subtype /Type0 /Encoding /Identity-V /DescendantFonts [<< /DW2 [880 -700] /W2 [65 [-500 1 2 -400 3 4] 70 72 -100 5 6] >>]", "\0A\0B\0F\0C", -1700)]
+    [InlineData("/Subtype /Type0 /Encoding /Identity-V /DescendantFonts [<< /DW2 [880 -700] /W2 [65 [-500 1 2 -400]] >>]", "\0A\0B", -1200, "a character has three numbers or none")]
     public void A_font_s_dictionaries_say_how_far_its_text_goes(string font, string codes, double thousandths, string because = "")
     {
         var advance = Measure(font, codes);
@@ -62,6 +63,8 @@ public class ShownFontTests
     [InlineData("1 begincodespacerange <000000> <00FFFF> endcodespacerange 1 begincidchar <000041> 5 endcidchar", "\0\0A", 1, 500)]
     [InlineData("2 begincodespacerange <8000> <8FFF> <80> <80> endcodespacerange 1 begincidchar <80> 5 endcidchar", "\u0080A", 2, 500 + 200, false, "the shortest code space that has a code wins, and what none has is as short as the shortest")]
     [InlineData("1 begincodespacerange <80FF> <8F00> endcodespacerange 1 begincidchar <8042> 5 endcidchar", "\u0080B", 1, 500, true, "a code space whose range is empty has nothing")]
+    [InlineData("2 begincodespacerange <0000> <FFFF> <9000> <20FF> endcodespacerange", "\u0030A", 1, 200, true, "nor does it take from another: its first bytes run backwards")]
+    [InlineData("2 begincodespacerange <0000> <FFFF> <00F0> <FF20> endcodespacerange", "\u0010\u0080", 1, 200, true, "or its second ones")]
     [InlineData("begincodespacerange <0000000000> <11> endcodespacerange begincidrange <00> <01> /X", "A", 1, 200, false)]
     [InlineData("", "AB", 2, 400, false)]
     public void A_cmap_of_the_file_says_what_its_codes_are(string program, string codes, int characters, double thousandths, bool isKnown = true, string because = "")
@@ -134,11 +137,40 @@ public class ShownFontTests
 
         given.ForEach(font => fonts.Of(font));
         weighed.Count.Should().BeInRange(61, 120, "the first were let go");
+        var most = weighed.Count;
+        fonts.Of(given[0]);
+        fonts.Of(given[1]);
+        fonts.Of(given[0]);
+        weighed.Count.Should().BeInRange(most, most + 2, "those read since the others were let go are kept");
         given.Count(font => ReferenceEquals(fonts.Of(font), fonts.Of(font))).Should().Be(60);
     }
 
     [Fact]
-    public void A_cmap_is_read_as_far_as_a_font_may_be()
+    public void Fonts_that_weigh_all_that_is_kept_are_kept()
+    {
+        const int Widths = 121_553;
+        var weighed = new List<long>();
+        var fonts = new ShownFonts(weighed.Add);
+        var given = Enumerable.Range(0, 23).Select(font =>
+        {
+            var descendant = new PdfDictionary();
+            descendant.Set(PdfName.W, new PdfArray([PdfInteger.Create(0), new PdfArray(Enumerable.Repeat((PdfObject)PdfInteger.Create(500), font == 0 ? Widths - 7 : Widths))]));
+            var composite = Parse("/Subtype /Type0 /Encoding /Identity-H").Clone();
+            composite.Set(PdfName.Get("DescendantFonts"), new PdfArray([descendant]));
+            return (PdfObject)composite;
+        }).ToList();
+
+        given.ForEach(font => fonts.Of(font));
+        weighed.Sum().Should().Be(1L << 26);
+
+        given.ForEach(font => fonts.Of(font));
+        weighed.Should().HaveCount(23);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_cmap_is_read_as_far_as_a_font_may_be(bool isWhole)
     {
         const string program = "1 begincodespacerange <00> <7F> endcodespacerange 1 begincidchar <41> 5 endcidchar 1 begincidchar <42> 5 endcidchar";
         var file = new TestPdfBuilder()
@@ -146,14 +178,20 @@ public class ShownFontTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .Stream(3, "/Type /CMap", program)
             .BuildClassic(1);
-        var limits = PdfReaderLimits.Default with { MaxFontLength = program.IndexOf("<42>", StringComparison.Ordinal) };
+        var limits = PdfReaderLimits.Default with { MaxFontLength = isWhole ? program.Length : program.IndexOf("<42>", StringComparison.Ordinal) };
         using var document = new PdfReader(PdfReaderOptions.Default with { Limits = limits }).Open(file);
         var font = ShownFont.Of(document.Catalog.GetDictionary(PdfName.Font)!);
 
         font.Measure("A"u8).IsKnown.Should().BeTrue();
-        font.Measure("B"u8).IsKnown.Should().BeFalse("what the rest gives is not known");
-        document.Diagnostics.Should().ContainSingle().Which.Should().Match<PdfDiagnostic>(told => told.Code == PdfDiagnosticCode.LimitFontLength && told.Message.Contains(nameof(PdfReaderLimits.MaxFontLength)));
+        font.Measure("B"u8).IsKnown.Should().Be(isWhole, "what the rest gives is not known");
+        document.Diagnostics.Where(static told => told.Code == PdfDiagnosticCode.LimitFontLength && told.Message.Contains(nameof(PdfReaderLimits.MaxFontLength)))
+            .Should().HaveCount(isWhole ? 0 : 1);
+        document.Diagnostics.Should().HaveCount(isWhole ? 0 : 1);
     }
+
+    [Fact]
+    public void A_cmap_weighs_the_table_its_code_spaces_make() =>
+        Composite("2 begincodespacerange <00> <7F> <8140> <9FFC> endcodespacerange", "").Weight.Should().BeGreaterThan(256 * 256 * 4);
 
     [Fact]
     public void A_million_code_spaces_cost_what_reading_them_does()
@@ -177,6 +215,17 @@ public class ShownFontTests
 
         read.Measure("\0\u0001"u8).Should().Match<TextAdvance>(static advance => advance.Glyphs == 0.5 && !advance.IsKnown);
         read.Weight.Should().BeLessThan(4_000_000);
+    }
+
+    [Fact]
+    public void Ranges_of_widths_are_read_no_further_than_a_font_has_characters()
+    {
+        var descendant = new PdfDictionary();
+        descendant.Set(PdfName.W, new PdfArray(Enumerable.Repeat((PdfObject)PdfInteger.Create(5), 3 * 200_000)));
+        var font = Parse("/Subtype /Type0 /Encoding /Identity-H").Clone();
+        font.Set(PdfName.Get("DescendantFonts"), new PdfArray([descendant]));
+
+        ShownFont.Of(font).Weight.Should().BeLessThan(4_000_000);
     }
 
     private static TextAdvance Measure(string font, string codes) => ShownFont.Of(Parse(font)).Measure(Encoding.Latin1.GetBytes(codes));

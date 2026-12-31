@@ -1378,14 +1378,27 @@ public sealed class StampConformanceTests
     }
 
     [Theory]
-    [InlineData(PdfAnnotationVisibility.OnlyOnScreen)]
-    [InlineData(PdfAnnotationVisibility.OnlyWhenPrinted)]
-    public void An_annotation_of_a_pdfa_document_is_shown_everywhere_alike(PdfAnnotationVisibility visibility)
+    [InlineData(PdfVisibility.OnlyOnScreen)]
+    [InlineData(PdfVisibility.OnlyWhenPrinted)]
+    public void An_annotation_of_a_pdfa_document_is_shown_everywhere_alike(PdfVisibility visibility)
     {
         using var document = Open(Claiming(A2, 3));
 
         FluentActions.Invoking(() => new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(20, 30, 100, 42)) with { Visibility = visibility }))
             .Should().Throw<PdfConformanceException>().WithMessage("*on the screen and on paper alike*");
+    }
+
+    [Fact]
+    public void A_line_under_text_is_kept_by_pdfa_1_where_nothing_shows_through_it()
+    {
+        using var document = Open(Claiming(A1, 3));
+        var line = new PdfRectangle(20, 30, 100, 42);
+
+        FluentActions.Invoking(() => new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfUnderline.Over(line, underline => underline.Faded(0.5))))
+            .Should().Throw<PdfConformanceException>().WithMessage("*the annotation's opacity*");
+        document.Changes.Should().BeNull();
+
+        new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfUnderline.Over(line)).Should().BeOfType<PdfUnderlineAnnotation>();
     }
 
     [Theory]

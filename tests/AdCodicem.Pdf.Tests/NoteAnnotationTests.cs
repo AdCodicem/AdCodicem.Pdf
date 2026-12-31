@@ -62,7 +62,7 @@ public sealed class NoteAnnotationTests
     {
         using var document = Open("");
 
-        _ = Annotator.Add(document, First, PdfNote.At(50, 120) with { Visibility = PdfAnnotationVisibility.OnlyWhenPrinted });
+        _ = Annotator.Add(document, First, PdfNote.At(50, 120) with { Visibility = PdfVisibility.OnlyWhenPrinted });
 
         var popup = document.Annotations.OfType<PdfPopupAnnotation>().Single();
         popup.Flags.Should().HaveFlag(PdfAnnotationFlags.NoView).And.HaveFlag(PdfAnnotationFlags.Print);
