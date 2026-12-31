@@ -28,6 +28,14 @@ public sealed class PdfStampAnnotationOptionsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfStampAnnotationOptions.Name"/> to null: the annotator derives one.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfStampAnnotationOptionsBuilder WithoutName()
+    {
+        _options = _options with { Name = null };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfStampAnnotationOptions.Meaning"/>.</summary>
     /// <param name="name">What a viewer may take the stamp for, such as <see cref="PdfStampName.Approved"/>.</param>
     /// <returns>This builder, to chain another call.</returns>
@@ -35,6 +43,14 @@ public sealed class PdfStampAnnotationOptionsBuilder
     public PdfStampAnnotationOptionsBuilder Meaning(PdfStampName name)
     {
         _options = _options with { Meaning = name };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfStampAnnotationOptions.Meaning"/> to null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfStampAnnotationOptionsBuilder WithoutMeaning()
+    {
+        _options = _options with { Meaning = null };
         return this;
     }
 
@@ -50,12 +66,28 @@ public sealed class PdfStampAnnotationOptionsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfStampAnnotationOptions.Contents"/> to null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfStampAnnotationOptionsBuilder WithoutContents()
+    {
+        _options = _options with { Contents = null };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfStampAnnotationOptions.Date"/>.</summary>
     /// <param name="date">When the stamp was put.</param>
     /// <returns>This builder, to chain another call.</returns>
     public PdfStampAnnotationOptionsBuilder At(DateTimeOffset date)
     {
         _options = _options with { Date = date };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfStampAnnotationOptions.Date"/> to null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfStampAnnotationOptionsBuilder WithoutDate()
+    {
+        _options = _options with { Date = null };
         return this;
     }
 
@@ -71,6 +103,14 @@ public sealed class PdfStampAnnotationOptionsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfStampAnnotationOptions.Author"/> to null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfStampAnnotationOptionsBuilder WithoutAuthor()
+    {
+        _options = _options with { Author = null };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfStampAnnotationOptions.Subject"/>.</summary>
     /// <param name="subject">What the stamp is about, in a few words.</param>
     /// <returns>This builder, to chain another call.</returns>
@@ -80,6 +120,14 @@ public sealed class PdfStampAnnotationOptionsBuilder
     {
         ArgumentNullException.ThrowIfNull(subject);
         _options = _options with { Subject = subject };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfStampAnnotationOptions.Subject"/> to null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfStampAnnotationOptionsBuilder WithoutSubject()
+    {
+        _options = _options with { Subject = null };
         return this;
     }
 

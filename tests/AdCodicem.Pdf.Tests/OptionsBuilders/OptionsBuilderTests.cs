@@ -135,6 +135,19 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
         }
     }
 
+    [Fact]
+    public void Every_property_that_may_be_null_has_a_verb_that_goes_back_to_it()
+    {
+        var nullability = new NullabilityInfoContext();
+
+        foreach (var property in Properties.Where(property => nullability.Create(property).ReadState == NullabilityState.Nullable))
+        {
+            Starts().Where(start => property.GetValue(start) is not null)
+                .SelectMany(start => _verbs.Where(verb => verb.IsTaken(start)).Select(verb => property.GetValue(Build(verb.Call(ToBuilder(start))))))
+                .Should().Contain((object?)null, $"a verb of {typeof(TBuilder).Name} takes {property.Name} back (ADR 69)");
+        }
+    }
+
     /// <summary>The builder's own methods, and those it has of a base builder of ours, but for those that refuse a caller as it compiles.</summary>
     private static IEnumerable<MethodInfo> Methods() =>
         typeof(TBuilder).GetMethods(BindingFlags.Public | BindingFlags.Instance).Where(method => method.DeclaringType != typeof(object) && method.GetCustomAttribute<ObsoleteAttribute>() is null);

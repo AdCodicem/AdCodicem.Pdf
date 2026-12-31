@@ -29,6 +29,14 @@ public abstract class PdfMarkupAnnotationBuilder<TBuilder> : PdfAnnotationBuilde
         return Self;
     }
 
+    /// <summary>Sets <see cref="PdfMarkupAnnotationSpec.Author"/> to null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public TBuilder WithoutAuthor()
+    {
+        Spec = Markup with { Author = null };
+        return Self;
+    }
+
     /// <summary>Sets <see cref="PdfMarkupAnnotationSpec.Subject"/>.</summary>
     /// <param name="subject">What the annotation is about, in a few words.</param>
     /// <returns>This builder, to chain another call.</returns>
@@ -38,6 +46,14 @@ public abstract class PdfMarkupAnnotationBuilder<TBuilder> : PdfAnnotationBuilde
     {
         ArgumentNullException.ThrowIfNull(subject);
         Spec = Markup with { Subject = subject };
+        return Self;
+    }
+
+    /// <summary>Sets <see cref="PdfMarkupAnnotationSpec.Subject"/> to null.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public TBuilder WithoutSubject()
+    {
+        Spec = Markup with { Subject = null };
         return Self;
     }
 

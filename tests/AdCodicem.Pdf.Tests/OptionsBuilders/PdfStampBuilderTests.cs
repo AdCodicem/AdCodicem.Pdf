@@ -31,6 +31,7 @@ public sealed class PdfStampBuilderTests() : OptionsBuilderTests<PdfStamp, PdfSt
     new("Over", builder => builder.Over(), stamp => stamp with { Depth = PdfMarkDepth.Over }),
     new("Under", builder => builder.Under(), stamp => stamp with { Depth = PdfMarkDepth.Under }),
     new("InLayer", builder => builder.InLayer("Mentions"), stamp => stamp with { Layer = (PdfLayerName)"Mentions" }),
+    new("WithoutLayer", builder => builder.WithoutLayer(), stamp => stamp with { Layer = null }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), stamp => stamp with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), stamp => stamp with { Visibility = PdfVisibility.OnlyOnScreen }),
     new("EverywhereAlike", builder => builder.EverywhereAlike(), stamp => stamp with { Visibility = PdfVisibility.EverywhereAlike }),
