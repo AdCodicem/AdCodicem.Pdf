@@ -837,26 +837,76 @@ public sealed class LayerEditTests
         Resources(left).GetDictionary(PdfName.XObject)!.Select(static entry => entry.Key.Value).Should().Equal("K");
     }
 
-    [Fact]
-    public void A_record_of_marks_many_streams_name_is_not_copied_for_each()
+    [Theory]
+    [InlineData(100_000, true)]
+    [InlineData(1_000_000_000, false)]
+    public void A_record_of_marks_many_streams_name_is_weighed_for_each(int limit, bool isReached)
     {
         const int Pages = 300;
-        using var document = Open(
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = limit } }).Open(Bytes(
             Declared,
             [
                 (2, $"<< /Type /Pages /Kids [{string.Concat(Enumerable.Range(1000, Pages).Select(static page => $"{page} 0 R "))}] /Count {Pages} >>"),
                 (6, Stream("/OC /A BDC f EMC f", $"/Subtype /Form /Resources << {Named} >>")),
-                (9, $"<< /Part /Suffix /Contents 6 0 R {string.Concat(Enumerable.Range(0, 3000).Select(static key => $"/K{key} 0 "))} >>"),
+                (9, $"<< /Part /Suffix /Contents 6 0 R {string.Concat(Enumerable.Range(0, 300).Select(static key => $"/K{key} 0 "))} >>"),
                 .. Enumerable.Range(1000, Pages).Select(static page => (page, $"<< /Type /Page /Parent 2 0 R /Contents [6 0 R {page + 1000} 0 R] /Resources << /XObject << /F 6 0 R >> >> >>")),
                 .. Enumerable.Range(2000, Pages).Select(static suffix => (suffix, Stream("", "/ADCP_Marks 9 0 R"))),
-            ]);
-        var layer = document.Layers.First();
-        var before = GC.GetAllocatedBytesForCurrentThread();
+            ]));
 
-        document.Layers.Remove(layer);
+        var remove = document.Invoking(static document => document.Layers.Remove(document.Layers.First()));
 
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(20_000_000);
-        Content(document, 1).Should().Be("/OC /A BDC|f|EMC|f");
+        if (isReached)
+        {
+            remove.Should().Throw<PdfLimitExceededException>();
+        }
+        else
+        {
+            remove.Should().NotThrow();
+        }
+    }
+
+    [Theory]
+    [InlineData("/Type /OCMD /OCGs 10 0 R", "/Properties 9 0 R", "f", "a membership no content uses")]
+    [InlineData("/Type /OCMD /OCGs [10 0 R 11 0 R] /P /AnyOn", "/Properties 9 0 R", "/OC /ADCP_Marks BDC f EMC", "one that waits on another layer now")]
+    [InlineData("/Type /OCMD /OCGs 10 0 R", "/Properties 9 0 R", "/OC /ADCP_Marks BDC f EMC", "one whose section goes")]
+    public void A_record_of_marks_that_is_a_name_of_resources_as_well_goes_with_the_layer(string record, string resources, string content, string because)
+    {
+        using var document = Open(
+            Declared,
+            (2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>"),
+            (3, "<< /Type /Page /Parent 2 0 R /Contents [6 0 R 9 0 R] /Resources << >> >>"),
+            (4, "<< /Type /Page /Parent 2 0 R /Contents 7 0 R /Resources << /XObject << /F 6 0 R >> >> >>"),
+            (5, $"<< /Type /Page /Parent 2 0 R /Contents 8 0 R /Resources << {resources} >> >>"),
+            (6, Stream("/OC /A BDC f EMC f", $"/Subtype /Form /Resources << {Named} >>")),
+            (7, Stream("/F Do")),
+            (8, Stream(content)),
+            (9, Stream("f", $"/ADCP_Marks << {record} /Contents 6 0 R >>")));
+
+        document.Layers.Remove(document.Layers.First());
+
+        using var saved = Reopened(document);
+        Content(saved, 0).Should().Be("/OC /A BDC|f|EMC|f|f", because);
+        saved.Layers.Select(static layer => layer.Name).Should().NotContain("A");
+    }
+
+    [Theory]
+    [InlineData("4 0 R 5 0 R")]
+    [InlineData("5 0 R 4 0 R")]
+    public void Resources_that_are_a_membership_of_the_layer_as_well_go_with_it(string pages)
+    {
+        using var document = Open(
+            Declared,
+            (2, $"<< /Type /Pages /Kids [{pages}] /Count 2 >>"),
+            (4, "<< /Type /Page /Parent 2 0 R /Contents 7 0 R /Resources << /XObject << /F 9 0 R >> >> >>"),
+            (5, "<< /Type /Page /Parent 2 0 R /Contents 8 0 R /Resources << /Properties 9 0 R >> >>"),
+            (7, Stream("/F Do")),
+            (8, Stream("f")),
+            (9, Stream("/OC /A BDC f EMC 1 0 0 rg", "/Subtype /Form /Resources << /Type /OCMD /OCGs 10 0 R /Properties << /A 10 0 R >> >>")));
+
+        document.Layers.Remove(document.Layers.First());
+
+        using var saved = Reopened(document);
+        Texts(saved).Should().NotContain("BDC").And.Contain("1 0 0 rg");
     }
 
     [Fact]
