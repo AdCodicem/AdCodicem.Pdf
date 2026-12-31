@@ -961,6 +961,16 @@ public sealed partial class PdfDocument : IPdfDocument
         return edited;
     }
 
+    /// <summary>Refuses an edit of a revision's view: an update of an old revision would fork the history (M04).</summary>
+    internal void ThrowIfReadOnly()
+    {
+        if (IsReadOnly)
+        {
+            throw new InvalidOperationException(
+                "A revision opened with PdfRevision.Open is read-only: open the document itself to change it.");
+        }
+    }
+
     /// <summary>
     /// Readies the change set for an edit: refuses one once the document is disposed, or while an operation or a read of it is
     /// under way; and before the first, settles the index reading the file alone, so that no rebuild after it reads an edit
@@ -969,13 +979,7 @@ public sealed partial class PdfDocument : IPdfDocument
     private PdfChangeSet StartEdit()
     {
         ThrowIfDisposed();
-
-        // An update of an old revision would fork the history: a revision's view takes no change (M04).
-        if (IsReadOnly)
-        {
-            throw new InvalidOperationException(
-                "A revision opened with PdfRevision.Open is read-only: open the document itself to change it.");
-        }
+        ThrowIfReadOnly();
 
         // An operation or a read under way reads the document as it was when it began — a save writes it, a validation and a
         // read take the file alone, a rebuild's index is not whole —: a change made then would be read in part, or not at all,
