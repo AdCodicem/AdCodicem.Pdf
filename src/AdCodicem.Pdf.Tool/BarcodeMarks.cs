@@ -10,6 +10,21 @@ internal static class BarcodeMarks
     public static string Escaped(string text) =>
         text.Replace("%", "%25", StringComparison.Ordinal).Replace("&", "%26", StringComparison.Ordinal).Replace("?", "%3F", StringComparison.Ordinal);
 
+    /// <summary>Says where a fault is in a text, or nothing where it is at its start: a fault of the whole text is there too.</summary>
+    /// <param name="text">The text, as it was typed.</param>
+    /// <param name="place">The place of the fault in what <see cref="Escaped"/> makes of it; negative where the fault is not of the text.</param>
+    public static string At(string text, int place)
+    {
+        var typed = 0;
+
+        for (var escaped = 0; escaped < place && typed < text.Length; typed++)
+        {
+            escaped += text[typed] is '%' or '&' or '?' ? 3 : 1;
+        }
+
+        return typed == 0 ? string.Empty : FormattableString.Invariant($", at position {typed}");
+    }
+
     /// <summary>Reads a specification made of what the command line says.</summary>
     /// <param name="text">The specification.</param>
     /// <param name="refusal">Makes the error of a fault, which names the option at fault.</param>
@@ -69,7 +84,7 @@ internal static class BarcodeMarks
 
         Barcode Of(PdfBatesPage page) => Read(lead + Escaped(page.Bates), fault => Unsaid(page.Bates, fault)).Code;
 
-        ToolUsageException Unsaid(string number, BarcodeSpecificationFault fault) => Refused($"it cannot say '{number.Printable()}'. {fault.Message}");
+        ToolUsageException Unsaid(string number, BarcodeSpecificationFault fault) => Refused($"it cannot say '{number.Printable()}'{At(number, fault.Position - lead.Length)}. {fault.Message}");
 
         ToolUsageException Refused(string why) => new($"Invalid value '{given.Printable()}' of {option.Name}: {why}");
     }

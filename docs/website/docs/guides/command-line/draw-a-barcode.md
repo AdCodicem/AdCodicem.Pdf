@@ -25,6 +25,8 @@ adpdf barcode datamatrix --gs1 --data "(01)09506000134352(17)271231(10)ABC123" -
 
 The number of an EAN or a UPC is given with its check digit. Without it, the code is refused, and the message says which digit it would be.
 
+A character a code does not hold is refused with its position in what you typed, counted from 0, unless it is the first.
+
 To put a code on the pages of a document, give it to `stamp` as a [barcode specification](../../reference/barcode-specification.md); to give each page the code of its
 own number, use `bates`:
 
