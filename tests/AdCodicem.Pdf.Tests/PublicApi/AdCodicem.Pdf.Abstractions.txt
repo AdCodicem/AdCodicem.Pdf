@@ -3528,16 +3528,18 @@ namespace AdCodicem.Pdf.Documents
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
     }
-    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
-            typeof(AdCodicem.Pdf.Documents.PdfBatesNumbering),
-            typeof(AdCodicem.Pdf.Documents.PdfExhibitStamp),
-            typeof(AdCodicem.Pdf.Documents.PdfHeaderFooter),
-            typeof(AdCodicem.Pdf.Documents.PdfStamp)})]
+    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type?[]?[] {
+            typeof(AdCodicem.Pdf.Documents.PdfBatesNumbering?),
+            typeof(AdCodicem.Pdf.Documents.PdfExhibitStamp?),
+            typeof(AdCodicem.Pdf.Documents.PdfHeaderFooter?),
+            typeof(AdCodicem.Pdf.Documents.PdfStamp?)})]
     public abstract record PdfMark : System.IEquatable<AdCodicem.Pdf.Documents.PdfMark>
     {
         public AdCodicem.Pdf.Documents.PdfMarkDepth Depth { get; init; }
         public AdCodicem.Pdf.Documents.PdfMarkId Id { get; init; }
+        public string? Layer { get; init; }
         public AdCodicem.Pdf.Content.PdfOpacity Opacity { get; init; }
+        public AdCodicem.Pdf.Documents.PdfVisibility Visibility { get; init; }
     }
     public enum PdfMarkAnchor
     {
@@ -3618,8 +3620,12 @@ namespace AdCodicem.Pdf.Documents
     public abstract class PdfMarkBuilder<TBuilder>
         where TBuilder : AdCodicem.Pdf.Documents.PdfMarkBuilder<TBuilder>
     {
+        public TBuilder EverywhereAlike() { }
         public TBuilder Faded(double opacity) { }
+        public TBuilder InLayer(string name) { }
         public TBuilder KnownAs(string id) { }
+        public TBuilder OnlyOnScreen() { }
+        public TBuilder OnlyWhenPrinted() { }
         public TBuilder Over() { }
         public TBuilder Under() { }
     }
@@ -3901,6 +3907,8 @@ namespace AdCodicem.Pdf.Documents
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LayerInlineImageGuessed;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LayerMarksJoined;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LayerNameAmbiguous;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LayerStructureContentRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -6654,6 +6662,7 @@ namespace AdCodicem.Pdf.Layers
     {
         System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Layers.PdfLayerConfiguration> Configurations { get; }
         AdCodicem.Pdf.Layers.PdfLayerConfiguration Default { get; }
+        AdCodicem.Pdf.Layers.PdfLayer Add(string name, AdCodicem.Pdf.Layers.PdfLayerOptions? options = null);
         void Flatten(AdCodicem.Pdf.Layers.PdfLayerEvent @event);
         void Flatten(AdCodicem.Pdf.Layers.PdfLayer layer, AdCodicem.Pdf.Layers.PdfLayerEvent @event);
         void Remove(AdCodicem.Pdf.Layers.PdfLayer layer);
@@ -6685,6 +6694,7 @@ namespace AdCodicem.Pdf.Layers
     }
     public static class PdfLayerCollectionExtensions
     {
+        public static AdCodicem.Pdf.Layers.PdfLayer Add(this AdCodicem.Pdf.Layers.IPdfLayerCollection layers, string name, System.Action<AdCodicem.Pdf.Layers.PdfLayerOptionsBuilder> configure) { }
         public static AdCodicem.Pdf.Layers.PdfLayerVisibility VisibilityFor(this AdCodicem.Pdf.Layers.IPdfLayerCollection layers, AdCodicem.Pdf.Layers.PdfLayerEvent @event, System.Action<AdCodicem.Pdf.Layers.PdfLayerContextBuilder> configure) { }
         public static AdCodicem.Pdf.Layers.PdfLayerVisibility VisibilityFor(this AdCodicem.Pdf.Layers.IPdfLayerCollection layers, AdCodicem.Pdf.Layers.PdfLayerEvent @event, AdCodicem.Pdf.Layers.PdfLayerConfiguration configuration, System.Action<AdCodicem.Pdf.Layers.PdfLayerContextBuilder> configure) { }
     }
@@ -6864,6 +6874,30 @@ namespace AdCodicem.Pdf.Layers
         public PdfLayerLanguage(AdCodicem.Pdf.Content.PdfLanguage Language, bool IsPreferred) { }
         public bool IsPreferred { get; init; }
         public AdCodicem.Pdf.Content.PdfLanguage Language { get; init; }
+    }
+    public sealed record PdfLayerOptions : System.IEquatable<AdCodicem.Pdf.Layers.PdfLayerOptions>
+    {
+        public PdfLayerOptions() { }
+        public bool IsListedInPanel { get; init; }
+        public bool IsLocked { get; init; }
+        public bool IsVisible { get; init; }
+        public AdCodicem.Pdf.Documents.PdfVisibility Visibility { get; init; }
+        public static AdCodicem.Pdf.Layers.PdfLayerOptions Default { get; }
+        public AdCodicem.Pdf.Layers.PdfLayerOptionsBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Layers.PdfLayerOptionsBuilder CreateBuilder() { }
+    }
+    public sealed class PdfLayerOptionsBuilder
+    {
+        public AdCodicem.Pdf.Layers.PdfLayerOptions Build() { }
+        public AdCodicem.Pdf.Layers.PdfLayerOptionsBuilder Everywhere() { }
+        public AdCodicem.Pdf.Layers.PdfLayerOptionsBuilder Hidden() { }
+        public AdCodicem.Pdf.Layers.PdfLayerOptionsBuilder LeftOutOfPanel() { }
+        public AdCodicem.Pdf.Layers.PdfLayerOptionsBuilder ListedInPanel() { }
+        public AdCodicem.Pdf.Layers.PdfLayerOptionsBuilder Locked() { }
+        public AdCodicem.Pdf.Layers.PdfLayerOptionsBuilder PrintedOnly() { }
+        public AdCodicem.Pdf.Layers.PdfLayerOptionsBuilder ShownOnly() { }
+        public AdCodicem.Pdf.Layers.PdfLayerOptionsBuilder Unlocked() { }
+        public AdCodicem.Pdf.Layers.PdfLayerOptionsBuilder Visible() { }
     }
     public enum PdfLayerPageElement
     {
@@ -9156,6 +9190,12 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Layers.PdfLayerLanguage.ToString() : System.String
 // AdCodicem.Pdf.Layers.PdfLayerLanguage.op_Equality(AdCodicem.Pdf.Layers.PdfLayerLanguage left, AdCodicem.Pdf.Layers.PdfLayerLanguage right) : System.Boolean
 // AdCodicem.Pdf.Layers.PdfLayerLanguage.op_Inequality(AdCodicem.Pdf.Layers.PdfLayerLanguage left, AdCodicem.Pdf.Layers.PdfLayerLanguage right) : System.Boolean
+// AdCodicem.Pdf.Layers.PdfLayerOptions.Equals(AdCodicem.Pdf.Layers.PdfLayerOptions other) : System.Boolean
+// AdCodicem.Pdf.Layers.PdfLayerOptions.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Layers.PdfLayerOptions.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Layers.PdfLayerOptions.ToString() : System.String
+// AdCodicem.Pdf.Layers.PdfLayerOptions.op_Equality(AdCodicem.Pdf.Layers.PdfLayerOptions left, AdCodicem.Pdf.Layers.PdfLayerOptions right) : System.Boolean
+// AdCodicem.Pdf.Layers.PdfLayerOptions.op_Inequality(AdCodicem.Pdf.Layers.PdfLayerOptions left, AdCodicem.Pdf.Layers.PdfLayerOptions right) : System.Boolean
 // AdCodicem.Pdf.Layers.PdfLayerPanelItem.Equals(AdCodicem.Pdf.Layers.PdfLayerPanelItem other) : System.Boolean
 // AdCodicem.Pdf.Layers.PdfLayerPanelItem.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Layers.PdfLayerPanelItem.GetHashCode() : System.Int32

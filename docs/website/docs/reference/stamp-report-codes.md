@@ -20,8 +20,12 @@ by its index in the document read. The codes are named values of
 | `stamp.bates-widened` | A Bates number has more digits than its numbering writes; the entry names the first page concerned ([`BatesWidened`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_BatesWidened)) |
 | `stamp.scaled-down` | A mark that holds a drawing, a barcode for one, was larger than its room, and was scaled down with it; one entry for each stamp, or call that puts an exhibit stamp or numbers pages, which names the first page concerned and says how many are, and the smallest scale ([`MarkScaledDown`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_MarkScaledDown)) |
 | `stamp.page-labels-replaced` | Bates numbers mirrored in the page labels replaced labels the document had ([`PageLabelsReplaced`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PageLabelsReplaced)) |
+| `optional-content.name-ambiguous` | A mark names a layer, and the document has several of that name: it is in the first of them ([`LayerNameAmbiguous`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_LayerNameAmbiguous)) |
 
 `stamp.conformance-claim-removed` comes once for each claim, and says what broke it: the document saved no longer says that it conforms.
+
+A mark for paper or the screen only may be written as an annotation. In a tagged document, [`annotate.tag-appended` or `annotate.tag-omitted`](annotation-and-layer-codes.md#codes-of-an-annotation)
+then says where its element is.
 
 `stamp.scaled-down` asks for a look where the drawing's size matters: a code may be too small for its scanner. Shorten the line that is wider than the page, choose a place
 with more room, or [give the code a size that stays readable](../guides/barcodes.md#choose-a-size-a-scanner-reads).

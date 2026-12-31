@@ -182,6 +182,11 @@ background, as a scan does, hides it.
 stamper.Stamp(document, PdfStamp.CreateBuilder().Line("DRAFT").Under().Build());
 ```
 
+## Show it on paper only, or in a layer
+
+`OnlyWhenPrinted`, `OnlyOnScreen` and `InLayer` say where a mark is seen, and what lets a reader hide it: see
+[Add layers, and marks for paper or the screen only](add-layers.md).
+
 ## Put a letterhead under a letter
 
 `Page` draws a page of another document, as text and lines, at its own size. Under the content, it is a letterhead:

@@ -108,6 +108,10 @@ public sealed class ParentTreeTests
         Limits(node.GetArray(PdfName.Kids)![0].AsDictionary()!).Should().Equal(2, 12);
         Tree(document).Find(12)!.AsInteger().Should().Be(12);
         Tree(document).Find(1)!.AsInteger().Should().Be(1);
+        Remove(document, 12);
+        Tree(document).Find(12).Should().BeNull();
+        Tree(document).Find(9)!.AsInteger().Should().Be(9);
+        Remove(document, 77);
     }
 
     [Theory]
@@ -216,6 +220,8 @@ public sealed class ParentTreeTests
     }
 
     private static void Add(PdfDocument document, long key) => Write(document, tree => tree.Append(key, PdfInteger.Create(key)));
+
+    private static void Remove(PdfDocument document, long key) => Write(document, tree => tree.Remove(key));
 
     private static void Write(PdfDocument document, Func<ParentTree, PdfDictionary?> edit)
     {

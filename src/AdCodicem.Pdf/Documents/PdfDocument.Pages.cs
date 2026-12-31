@@ -20,6 +20,22 @@ public sealed partial class PdfDocument
     /// <summary>Records what an edit reported beyond what was asked of it, unless one before reported the same.</summary>
     internal void ReportOnce(PdfOperationEntry entry) => StartEdit().ReportOnce(entry);
 
+    /// <summary>
+    /// Refuses an edit that gives pages copies of lists of annotations that weigh <paramref name="weight"/>, where they are too large with those edits before it gave pages: a
+    /// list that thousands of pages name would be written for each.
+    /// </summary>
+    /// <exception cref="PdfLimitExceededException">They are.</exception>
+    internal void ThrowIfListsWeigh(long weight)
+    {
+        if (weight + (_changes?.CopiedLists ?? 0) > PageContentScan.Most(_reader.Guard))
+        {
+            throw _reader.Guard.Refusal(PdfLimit.ContentCheck, "The list of annotations that the document's pages share, each to be given a copy of its own to change, is more than may be written.");
+        }
+    }
+
+    /// <summary>Notes that a page is given a copy of <paramref name="list"/>, a list of annotations in an object of its own (<see cref="ThrowIfListsWeigh"/>).</summary>
+    internal void CopyList(PdfArray list) => StartEdit().CopyList(list);
+
     /// <summary>Records what came with a page or an image brought for a mark.</summary>
     internal void Carry(PageEdit.Carried carried) => StartEdit().Carry(carried);
 
@@ -27,16 +43,22 @@ public sealed partial class PdfDocument
     internal void Mark(ReadOnlySpan<int> pages, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks> put)
     {
         StartEdit().Mark(pages, put);
+        var before = ChangeState;
         Changed();
+
+        // No page is another for it, nor what it lists.
+        Annotations.Placed(before);
     }
 
     /// <summary>Removes the mark known as <paramref name="id"/> from pages.</summary>
     /// <param name="pages">The number of each page's object, and whether the file has the mark on it.</param>
     /// <param name="id">The identifier.</param>
     /// <param name="layers">The layers the file says that mark brought.</param>
-    internal void Unmark(Dictionary<int, bool> pages, PdfMarkId id, HashSet<PdfObjectId> layers)
+    /// <param name="annotations">The annotations of the file that mark is, and the page each is on.</param>
+    internal void Unmark(Dictionary<int, bool> pages, PdfMarkId id, HashSet<PdfObjectId> layers, IReadOnlyCollection<(PdfObjectId Page, PdfObjectId Annotation)> annotations)
     {
-        ChangesMark? before = layers.Count > 0 || Changes?.Layers.Any() == true ? MarkChanges() : null;
+        var put = AnnotationsOf(pages.Keys, id);
+        ChangesMark? before = layers.Count + annotations.Count + put.Count > 0 || Changes?.Layers.Any() == true ? MarkChanges() : null;
 
         try
         {
@@ -47,8 +69,15 @@ public sealed partial class PdfDocument
                 edit.Unmark(page, id, isInFile);
             }
 
+            if (annotations.Count > 0)
+            {
+                edit.Note(PageChanges.Annotations);
+            }
+
             edit.SettleMarks();
             Changed();
+            MarkAnnotations.Remove(this, [.. annotations, .. put.Select(static pair => (pair.Page, pair.Annotation))]);
+            Withdraw(put);
             LetGoUndrawn(edit, layers);
         }
         catch
@@ -70,10 +99,14 @@ public sealed partial class PdfDocument
     /// <exception cref="PdfLimitExceededException">A limit was reached, and the document was opened to throw on one: the layers stay listed.</exception>
     internal void ForgetMarks(ReadOnlySpan<PdfObjectId> removed)
     {
+        var put = AnnotationsOf([.. removed.ToArray().Select(static page => page.Number)], id: null);
+
         if (_changes is not { } edit || !edit.ForgetEdits(removed))
         {
             return;
         }
+
+        Withdraw(put);
 
         try
         {
@@ -82,6 +115,76 @@ public sealed partial class PdfDocument
         catch (PdfLimitExceededException) when (!_reader.Guard.ThrowsOnLimit)
         {
             _reader.Guard.Reach(PdfLimit.ContentCheck, "The document's pages hold more than may be read to find the layers still used: those that the marks of pages removed brought stay listed.", 0);
+        }
+    }
+
+    /// <summary>Gives the annotations that the marks put on pages since the document was opened are.</summary>
+    /// <param name="pages">The numbers of the pages' objects.</param>
+    /// <param name="id">What the mark is known by; null for all of them.</param>
+    private List<MarkAnnotations.Pair> AnnotationsOf(IEnumerable<int> pages, PdfMarkId? id)
+    {
+        var put = new List<MarkAnnotations.Pair>();
+
+        foreach (var page in pages)
+        {
+            foreach (var placed in _changes?.PageEdits.GetValueOrDefault(page)?.InOrder().OfType<PageEdit.PlacedMark>() ?? [])
+            {
+                if ((id is null || placed.Mark.Id == id) && placed.Annotations.TryGet(page, out var pair))
+                {
+                    put.Add(pair);
+                }
+            }
+        }
+
+        return put;
+    }
+
+    /// <summary>Takes back the objects of annotations no page lists any longer.</summary>
+    private void Withdraw(List<MarkAnnotations.Pair> put)
+    {
+        foreach (var pair in put)
+        {
+            // Added since the document was opened, and named by nothing: no save has to say they are free.
+            _changes!.Forget(pair.Annotation.Number);
+            _changes.Forget(pair.Appearance.Number);
+        }
+
+        if (put.Count > 0)
+        {
+            Changed();
+        }
+    }
+
+    /// <summary>Takes back the marks no save drew yet that are in a layer hidden for good, and has the others say no more that they are in one shown for good.</summary>
+    /// <param name="hidden">The number of each page's object, what the mark is known by, and whether the file has one of that name on the page.</param>
+    /// <param name="decided">Whether each layer is shown.</param>
+    internal void TakeOffLayers(List<(int Page, PdfMarkId Mark, bool IsInFile)> hidden, Dictionary<PdfObjectId, bool> decided)
+    {
+        if (_changes is not { } edit)
+        {
+            return;
+        }
+
+        foreach (var (page, mark, isInFile) in hidden)
+        {
+            var put = AnnotationsOf([page], mark);
+            edit.Unmark(page, mark, isInFile);
+
+            // The layer's content is gone from the page already, those among it.
+            Withdraw(put);
+        }
+
+        edit.Ungroup(decided);
+        edit.SettleMarks();
+        Changed();
+    }
+
+    /// <summary>Lets go of what no mark of a page listed draws any longer.</summary>
+    internal void LetGoUndrawn()
+    {
+        if (_changes is { } edit)
+        {
+            LetGoUndrawn(edit, []);
         }
     }
 

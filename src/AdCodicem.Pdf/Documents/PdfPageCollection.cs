@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Globalization;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Fonts;
@@ -161,8 +162,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
     }
 
     /// <summary>Puts what <paramref name="bring"/> gives on the pages <paramref name="pages"/> names, which gives what is put on a page after what was put on it before; not on its first page with <paramref name="skipFirst"/>.</summary>
-    /// <remarks>Everything that refuses it comes before the first page is marked; <paramref name="bring"/> is called once the pages are known to take it. A page that has a mark in the file known as <paramref name="id"/>, where one is given, refuses it, or, with <paramref name="replaces"/>, has it replaced.</remarks>
-    internal void Mark(PdfPageSelection pages, Func<ReadOnlyMemory<int>, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks>> bring, PdfMarkId? id = null, bool replaces = false, bool skipFirst = false)
+    /// <remarks>Everything that refuses it comes before the first page is marked; <paramref name="settle"/>, which may refuse it as well and gives its form, is called once the pages are known to take it, and <paramref name="bring"/> then. A page that has a mark in the file known as <paramref name="mark"/>, where one is given, refuses it, or, with <paramref name="replaces"/>, has it replaced.</remarks>
+    internal void Mark(PdfPageSelection pages, Func<ReadOnlyMemory<int>, MarkForm> settle, Func<ReadOnlyMemory<int>, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks>> bring, PdfMark? mark = null, bool replaces = false, bool skipFirst = false)
     {
         var named = Markable(pages, skipFirst);
 
@@ -172,10 +173,10 @@ public sealed class PdfPageCollection : IPdfPageCollection
             return;
         }
 
-        var layers = InFile(named, id, replaces);
+        var replaced = InFile(named, mark, replaces);
         var numbers = NumbersOf(named);
         Array.Sort(numbers);
-        WithoutLayers(layers, named[0].Index, () => _document.Mark(numbers, bring(numbers)));
+        Replace(replaced, named[0].Index, mark, settle(numbers), named.Length, () => _document.Mark(numbers, bring(numbers)));
     }
 
     /// <summary>
@@ -209,20 +210,22 @@ public sealed class PdfPageCollection : IPdfPageCollection
         }
 
         var numbers = new PageNumbers(NumbersOf(pages), range);
-        var layers = InFile(pages, numbering.Id, replaces);
+        var replaced = InFile(pages, numbering, replaces);
         _document.ThrowIfMarkedAs(numbering.Id, numbers.Pages);
         var judge = _document.Claims.JudgeOf(conformance);
         judge.Judge(numbering);
+        var form = MarkLayers.Judge(_document, numbering, judge);
         var (labeled, isReplaced) = numbering.PageLabels == PdfBatesPageLabels.Mirror ? LabelsNumbered(numbers) : (null, false);
         var labels = LabelWrite(labeled);
         var widened = isWidened ? Widened(numbering, first, range, pages) : null;
-        var forms = widened is null ? PageEdit.BroughtForms.None : new PageEdit.BroughtForms([], [widened]);
-        WithoutLayers(layers, pages[0].Index, () => _document.Mark(
-            numbers.Pages, before => new PageEdit.PlacedMark(before, numbering, forms, fonts, conformance, numbers, PiecePages.None)));
+        Replace(replaced, pages[0].Index, numbering, form, pages.Length, () =>
+        {
+            var forms = MarkLayers.Bring(_document, numbering, form, widened is null ? PageEdit.BroughtForms.None : new PageEdit.BroughtForms([], [widened], []));
+            _document.Claims.Settle(judge, draws: PageEdit.Draws(numbering));
+            var annotations = MarkAnnotations.Put(_document, numbering, form, forms.Groups, numbers.Pages);
+            _document.Mark(numbers.Pages, before => new PageEdit.PlacedMark(before, numbering, forms, fonts, conformance, numbers, PiecePages.None, annotations));
+        });
         Write(labels);
-
-        // After the labels, whose catalog the claim may have to be taken out of.
-        _document.Claims.Settle(judge, draws: PageEdit.Draws(numbering));
 
         if (labeled is not null)
         {
@@ -298,13 +301,11 @@ public sealed class PdfPageCollection : IPdfPageCollection
         var lost = selected.SelectMany(NumbersOf).Where(page => inFile.Contains(page) && !separators.ContainsKey(page)).ToHashSet(SeededComparer.Instance);
         int[] named = [.. owners.Keys, .. lost, .. exhibit.Separators is null ? Enumerable.Empty<int>() : separators.Keys];
         _document.ThrowIfMarkedAs(exhibit.Id, named);
-        var layers = InFile(Array.ConvertAll(named, page => new ListedPage(page, indexes[page])), exhibit.Id, options.ReplacesMarks);
+        var replaced = InFile(Array.ConvertAll(named, page => new ListedPage(page, indexes[page])), exhibit, options.ReplacesMarks);
         var judge = _document.Claims.JudgeOf(options.Conformance);
         judge.Judge(exhibit);
-
-        WithoutLayers(layers, starts[0], Edit);
-
-        _document.Claims.Settle(judge, draws: PageEdit.Draws(exhibit));
+        var form = MarkLayers.Judge(_document, exhibit, judge);
+        Replace(replaced, starts[0], exhibit, form, exhibit.Separators is null ? owners.Count : 2 * owners.Count, Edit);
 
         Settle();
         return Located(pieces, owners, separators);
@@ -332,10 +333,13 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
             if (stale.Count > 0)
             {
-                _document.Unmark(stale, exhibit.Id, []);
+                _document.Unmark(stale, exhibit.Id, [], []);
             }
 
-            _document.Mark(marked.Pages, before => new PageEdit.PlacedMark(before, exhibit, PageEdit.BroughtForms.None, fonts, options.Conformance, PageNumbers.None, marked));
+            var forms = MarkLayers.Bring(_document, exhibit, form, PageEdit.BroughtForms.None);
+            _document.Claims.Settle(judge, draws: PageEdit.Draws(exhibit));
+            var annotations = MarkAnnotations.Put(_document, exhibit, form, forms.Groups, marked.Pages);
+            _document.Mark(marked.Pages, before => new PageEdit.PlacedMark(before, exhibit, forms, fonts, options.Conformance, PageNumbers.None, marked, annotations));
         }
     }
 
@@ -524,25 +528,32 @@ public sealed class PdfPageCollection : IPdfPageCollection
     }
 
     /// <summary>
-    /// Refuses a mark where one of <paramref name="pages"/> has one in the file known as <paramref name="id"/>, unless it
-    /// <paramref name="replaces"/> it, and gives the layers the marks replaced brought; none where it is null.
+    /// Refuses a mark where one of <paramref name="pages"/> has one in the file known as <paramref name="mark"/> is, unless it
+    /// <paramref name="replaces"/> it, and gives what goes with the marks replaced beside the page's content; nothing where it is null.
     /// </summary>
     /// <exception cref="InvalidOperationException">A page has one.</exception>
-    private HashSet<PdfObjectId> InFile(ListedPage[] pages, PdfMarkId? id, bool replaces)
+    private Replaced InFile(ListedPage[] pages, PdfMark? mark, bool replaces)
     {
-        var layers = new HashSet<PdfObjectId>();
+        var replaced = new Replaced([], [], new(SeededComparer.Instance));
 
-        if (id is not { } known || (replaces && !LayerRemoval.HasLayers(_document)))
+        if (mark is not { Id: var known })
         {
-            return layers;
+            return replaced;
         }
+
+        // The save replaces one in a page's content by one there: only the layers it brought are to be known.
+        var isRead = !replaces || mark.Visibility != PdfVisibility.EverywhereAlike || LayerRemoval.HasLayers(_document);
 
         using var file = new MarksInFile(_document);
 
         // Those alone: a caller that marks each page by a call of its own would otherwise have every page read at each. In the document's order.
         foreach (var index in pages.Select(static page => page.Index).Order())
         {
-            foreach (var mark in file.On(this[(PdfPageIndex)index]).Where(mark => mark.Id == known))
+            var page = this[(PdfPageIndex)index];
+            var annotations = Array.FindAll(file.AnnotationsOn(page, isAddedTo: mark.Visibility != PdfVisibility.EverywhereAlike), annotation => annotation.Mark.Id == known);
+            var inContent = isRead ? file.InContentOf(page).Where(mark => mark.Id == known).ToArray() : [];
+
+            foreach (var had in inContent.Concat(annotations.Select(static annotation => annotation.Mark)))
             {
                 if (!replaces)
                 {
@@ -550,11 +561,18 @@ public sealed class PdfPageCollection : IPdfPageCollection
                         $"The page at index {index} has a mark known as \"{known.Value}\" already, which the options do not let another take the place of: remove it, name the other (KnownAs), or replace it (ReplaceMarks).");
                 }
 
-                file.AddLayers(mark, layers);
+                file.AddLayers(had, replaced.Layers);
             }
+
+            if (inContent.Length > 0)
+            {
+                replaced.InContent[page.Id!.Value.Number] = true;
+            }
+
+            replaced.Annotations.AddRange(annotations.Select(annotation => (page.Id!.Value, annotation.Annotation)));
         }
 
-        return layers;
+        return replaced;
     }
 
     /// <summary>
@@ -626,8 +644,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         _document.SettleIndex();
         var count = 0;
-        var changed = new Dictionary<int, bool>(SeededComparer.Instance);
-        var layers = new HashSet<PdfObjectId>();
+        var replaced = new Replaced([], [], new(SeededComparer.Instance));
 
         using (var file = new MarksInFile(_document))
         {
@@ -639,24 +656,32 @@ public sealed class PdfPageCollection : IPdfPageCollection
                     continue;
                 }
 
-                var inFile = file.On(page).Where(mark => mark.Id == id).ToArray();
+                var inContent = file.InContentOf(page).Where(mark => mark.Id == id).ToArray();
+                var annotations = Array.FindAll(file.AnnotationsOn(page), annotation => annotation.Mark.Id == id);
+                var isPut = Put(page).Contains(id);
 
-                if (inFile.Length > 0 || Put(page).Contains(id))
+                if (inContent.Length > 0 || isPut)
+                {
+                    replaced.InContent[own.Number] = inContent.Length > 0;
+                }
+
+                if (inContent.Length + annotations.Length > 0 || isPut)
                 {
                     count++;
-                    changed[own.Number] = inFile.Length > 0;
-
-                    foreach (var mark in inFile)
-                    {
-                        file.AddLayers(mark, layers);
-                    }
                 }
+
+                foreach (var mark in inContent.Concat(annotations.Select(static annotation => annotation.Mark)))
+                {
+                    file.AddLayers(mark, replaced.Layers);
+                }
+
+                replaced.Annotations.AddRange(annotations.Select(annotation => (own, annotation.Annotation)));
             }
         }
 
         if (count > 0)
         {
-            _document.Unmark(changed, id, layers);
+            _document.Unmark(replaced.InContent, id, replaced.Layers, replaced.Annotations);
             Settle();
         }
 
@@ -666,7 +691,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// <summary>Gives the names of the marks put on <paramref name="page"/> since the document was opened.</summary>
     private IEnumerable<PdfMarkId> Put(PdfPage page) =>
         page.Id is { } id && _document.Changes?.PageEdits.GetValueOrDefault(id.Number) is { } edit
-            ? edit.InOrder().OfType<PageEdit.PlacedMark>().Select(static placed => placed.Mark.Id)
+            ? edit.InOrder().OfType<PageEdit.PlacedMark>().Where(placed => !placed.Annotations.TryGet(id.Number, out var put) || _document.GetObject(put.Annotation) is PdfDictionary).Select(static placed => placed.Mark.Id)
             : [];
 
     /// <inheritdoc/>
@@ -1093,17 +1118,77 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// <summary>Keeps the list as the edit left it: the change it recorded is the list's own.</summary>
     private void Settle() => _state = _document.ChangeState;
 
-    /// <summary>Makes <paramref name="edit"/>, which marks pages, and takes <paramref name="layers"/> out (<see cref="LayerRemoval.WithAll"/>).</summary>
-    private void WithoutLayers(HashSet<PdfObjectId> layers, int near, Action edit)
+    /// <summary>
+    /// Makes <paramref name="edit"/>, which puts <paramref name="mark"/> in the place of what is <paramref name="replaced"/>, and takes out what went with that; neither
+    /// where either fails.
+    /// </summary>
+    /// <param name="replaced">What goes.</param>
+    /// <param name="near">The first page marked, from which the layers still used are looked for.</param>
+    /// <param name="mark">The mark; null for what a caller draws.</param>
+    /// <param name="form">The form it is put in.</param>
+    /// <param name="count">How many pages it goes on.</param>
+    /// <param name="edit">The edit.</param>
+    private void Replace(Replaced replaced, int near, PdfMark? mark, MarkForm form, int count, Action edit)
     {
-        LayerRemoval.WithAll(_document, layers, near, () =>
-        {
-            edit();
+        var isElsewhere = mark is { Visibility: not PdfVisibility.EverywhereAlike };
 
-            // Before the layers still used are looked for, which reads pages: the tree would be walked again for each call.
+        var isTagged = form == MarkForm.Annotation && AnnotationTag.IsTagged(_document);
+
+        // What may refuse a page once another was changed: a structure that takes no element more, a file that brings a page or an image, pages put in to separate.
+        // The change set is copied for those alone, and one page is asked before anything is changed: a caller that marks each page by a call of its own would
+        // otherwise have it copied at each.
+        var isTakenFirst = replaced.Annotations.Count > 0 || (isElsewhere && replaced.InContent.Count > 0);
+
+        if (isTakenFirst)
+        {
+            // An annotation of a page, its appearance, its element and what a list of its page becomes, beside the layers and what they are listed in.
+            _document.ThrowIfNotNumbered((8L * count) + 1000);
+        }
+
+        var mayFail = (isTagged && count > 1)
+            || (isTakenFirst && _document.Reader.Guard.ThrowsOnLimit)
+            || (isTakenFirst
+                && (mark is PdfExhibitStamp || (mark is PdfStamp stamp && stamp.Elements.Any(static element => element is PdfStampPage or PdfStampImage))));
+        PdfDocument.ChangesMark? before = mayFail ? _document.MarkChanges() : null;
+
+        if (isTagged && !mayFail && this[(PdfPageIndex)near] is { Id: { } id } page)
+        {
+            _ = AnnotationTag.For(_document, id, page.Dictionary);
+        }
+
+        try
+        {
+            LayerRemoval.WithAll(_document, replaced.Layers, near, () =>
+            {
+                if (replaced.Annotations.Count > 0)
+                {
+                    var state = _document.ChangeState;
+                    MarkAnnotations.Remove(_document, replaced.Annotations);
+                    _document.Changes!.Note(PageChanges.Annotations);
+
+                    // The pages are those they were, and what their annotations ask of the structure no more than it was: both would be read again for what comes.
+                    Settle();
+                    _document.Annotations.Placed(state);
+                }
+
+                if (isElsewhere && replaced.InContent.Count > 0)
+                {
+                    // Not replaced in its place: what comes may be no part of the content.
+                    _document.Unmark(replaced.InContent, mark!.Id, [], []);
+                }
+
+                edit();
+
+                // Before the layers still used are looked for, which reads pages: the tree would be walked again for each call.
+                Settle();
+            });
             Settle();
-        });
-        Settle();
+        }
+        catch when (before is not null)
+        {
+            _document.RestoreChanges(before.Value);
+            throw;
+        }
     }
 
     /// <summary>Settles the list after an edit that moved, removed or added a page: a full rewrite writes a fresh tree.</summary>
@@ -1256,6 +1341,12 @@ public sealed class PdfPageCollection : IPdfPageCollection
                 PdfStream stream => stream.Dictionary,
                 _ => null,
             };
+
+    /// <summary>What the marks of the file that are removed or replaced are.</summary>
+    /// <param name="Layers">The layers they brought.</param>
+    /// <param name="Annotations">The annotations they are, and the page each is on.</param>
+    /// <param name="InContent">The pages, by the number of each one's object, and whether the mark is in the content the file gives it.</param>
+    private sealed record Replaced(HashSet<PdfObjectId> Layers, List<(PdfObjectId Page, PdfObjectId Annotation)> Annotations, Dictionary<int, bool> InContent);
 
     /// <summary>A page of the document a mark goes on.</summary>
     /// <param name="Number">The number of its object.</param>

@@ -31,6 +31,9 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
         PdfHeaderFooter => false,
     };
 
+    /// <summary>Gets whether a mark was put in the page's content, or removed from it: one that is an annotation leaves it as it is.</summary>
+    public bool ChangesContent => InOrder().Any(static done => done is not PlacedMark placed || placed.Annotations == MarkAnnotations.None);
+
     /// <summary>What was done to a page's marks, the last first.</summary>
     internal closed record PlacedMarks;
 
@@ -45,29 +48,41 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
     /// <param name="Conformance">What is done where what a drawing in it draws breaks a claim of the document's.</param>
     /// <param name="Numbers">The numbers its call gave the pages; <see cref="PageNumbers.None"/> for a mark that numbers none.</param>
     /// <param name="Pieces">The place its call gave the pages in the pieces of a case file; <see cref="PiecePages.None"/> for a mark that names no piece.</param>
+    /// <param name="Annotations">The annotations its call put it on the pages as; <see cref="MarkAnnotations.None"/> for a mark drawn in their content.</param>
     internal sealed record PlacedMark(
-        PlacedMarks Before, PdfMark Mark, BroughtForms Forms, PdfFontRegistry Fonts, PdfConformancePolicy Conformance, PageNumbers Numbers, PiecePages Pieces) : PlacedMarks;
+        PlacedMarks Before,
+        PdfMark Mark,
+        BroughtForms Forms,
+        PdfFontRegistry Fonts,
+        PdfConformancePolicy Conformance,
+        PageNumbers Numbers,
+        PiecePages Pieces,
+        MarkAnnotations Annotations) : PlacedMarks;
 
     /// <summary>What one stamping brought of other files: by itself, not by what it holds, it names that stamping.</summary>
     /// <param name="forms">The form each of the stamp's pages and images became, in their order.</param>
     /// <param name="carried">What came with them.</param>
-    internal sealed class BroughtForms(PageForm[] forms, Carried[] carried)
+    /// <param name="groups">The layers the mark is written in, the outermost first.</param>
+    internal sealed class BroughtForms(PageForm[] forms, Carried[] carried, PdfObjectId[] groups)
     {
         /// <summary>Gets what a stamp that draws no other file brings.</summary>
-        public static BroughtForms None { get; } = new([], []);
+        public static BroughtForms None { get; } = new([], [], []);
 
         /// <summary>Gets the form each of the stamp's pages and images became, in their order.</summary>
         public PageForm[] Forms { get; } = forms;
 
         /// <summary>Gets what came with them: the save drops it with the last mark that has it.</summary>
         public Carried[] Carried { get; } = carried;
+
+        /// <summary>Gets the layers the mark is written in, the outermost first: brought with it, or the document's.</summary>
+        public PdfObjectId[] Groups { get; } = groups;
     }
 
     /// <summary>What came with a page of another document, or an image, beside its form: by itself, not by what it holds, it names what was brought.</summary>
     /// <param name="entries">What was reported of it.</param>
     /// <param name="need">The version it needs, and what needs it; null for none.</param>
     /// <param name="sources">The documents its streams' data is read from when the document is saved.</param>
-    /// <param name="layers">The layers its document has, as they are listed in the document's catalog.</param>
+    /// <param name="layers">The layers its document has, or that a mark was put in, as they are listed in the document's catalog.</param>
     internal sealed class Carried(PdfOperationEntry[] entries, (int Version, string Cause)? need, PdfDocument[] sources, PdfObjectId[] layers)
     {
         /// <summary>Gets what was reported of it.</summary>
@@ -148,6 +163,26 @@ internal sealed record PageEdit(PageEdit.PlacedMarks Marks, PageTransform Transf
         }
 
         return marks is NoMark && Transform == PageTransform.None ? null : this with { Marks = marks };
+    }
+
+    /// <summary>Gives this edit with what each mark brought as <paramref name="become"/> makes of it.</summary>
+    public PageEdit WithForms(Func<BroughtForms, BroughtForms> become)
+    {
+        PlacedMarks marks = new NoMark();
+
+        foreach (var done in InOrder())
+        {
+            marks = done switch
+            {
+                PlacedMark placed => placed with { Before = marks, Forms = become(placed.Forms) },
+                RemovedMark removed => removed with { Before = marks },
+                PlacedDrawing drawing => drawing with { Before = marks },
+                PlacedAppearances appearances => appearances with { Before = marks },
+                NoMark => marks,
+            };
+        }
+
+        return this with { Marks = marks };
     }
 
     private static PlacedMarks Before(PlacedMarks marks) => marks switch

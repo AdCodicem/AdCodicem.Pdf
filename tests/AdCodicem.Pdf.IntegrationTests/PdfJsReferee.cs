@@ -60,6 +60,10 @@ public sealed class PdfJsReferee(PdfJsRefereeContainer container)
             .Select(static page => (IReadOnlyList<string>)[.. page.EnumerateArray().Select(static drawn => drawn.GetString()!)]).ToList()),
     ];
 
+    /// <summary>Draws each document's first page as on a screen and as on paper, and gives what tells the pixels of one from those of another.</summary>
+    public async Task<IReadOnlyList<(string OnScreen, string Printed)>> DrawnAsync(params string[] paths) =>
+        [.. (await AnswerAsync("drawn", paths).ConfigureAwait(false)).Select(static answer => (answer.GetProperty("display").GetString()!, answer.GetProperty("print").GetString()!))];
+
     /// <summary>Reads each document's page labels as <c>getPageLabels()</c> returns them: one per page, or null.</summary>
     public async Task<IReadOnlyList<IReadOnlyList<string>?>> PageLabelsAsync(params string[] paths)
     {

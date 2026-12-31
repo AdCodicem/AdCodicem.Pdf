@@ -174,5 +174,5 @@ public sealed class PdfBatesNumberingBuilder : PdfPlacedMarkBuilder<PdfBatesNumb
 
     /// <summary>Gives the numbering as this builder holds it; a later call on the builder changes nothing in it.</summary>
     /// <returns>The immutable record.</returns>
-    public PdfBatesNumbering Build() => _numbering with { Id = Id, Depth = Depth, Opacity = Opacity, Place = Place };
+    public PdfBatesNumbering Build() => _numbering with { Id = Id, Depth = Depth, Opacity = Opacity, Layer = Layer, Visibility = Visibility, Place = Place };
 }

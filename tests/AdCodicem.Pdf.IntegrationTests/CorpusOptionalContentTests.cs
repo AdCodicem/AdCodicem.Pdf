@@ -140,6 +140,36 @@ public class CorpusOptionalContentTests(PdfJsRefereeContainer container, Referee
         }
     }
 
+    /// <summary>
+    /// A stamp printed only, on a document without a structure, where it is an annotation, on one that claims PDF/UA-1, where it is one too, and on two tagged that
+    /// claim nothing, where it is in a layer; and one shown only. The page is drawn as the original to the pixel where the stamp is not to be seen.
+    /// </summary>
+    [Fact]
+    public async Task A_print_only_stamp_prints_and_does_not_show()
+    {
+        Assert.SkipWhen(container.Unavailable is not null, container.Unavailable ?? string.Empty);
+        (string File, bool IsAnnotation)[] marked =
+        [
+            ("documents/invoice/pdf24-invoice-fr.pdf", true),
+            ("documents/contract/chromium-contract-fr.pdf", false),
+            ("vendor/pdf-association/indesign13-pdfua1-german-book-chapter.pdf", true),
+            ("vendor/uk-ogl/pdfmaker21-ozev-sample-invoice.pdf", false),
+        ];
+        var printed = marked.Select(mark => SeenOnlyStamp.Write(output, mark.File, PdfVisibility.OnlyWhenPrinted, mark.IsAnnotation)).ToArray();
+        var shown = marked.Select(mark => SeenOnlyStamp.Write(output, mark.File, PdfVisibility.OnlyOnScreen, mark.IsAnnotation)).ToArray();
+
+        var drawn = await new PdfJsReferee(container).DrawnAsync([.. marked.Select(static mark => mark.File), .. printed, .. shown]);
+
+        for (var at = 0; at < marked.Length; at++)
+        {
+            var (original, onPaper, onScreen) = (drawn[at], drawn[at + marked.Length], drawn[at + (2 * marked.Length)]);
+            onPaper.OnScreen.Should().Be(original.OnScreen, $"the stamp of {marked[at].File} is printed only");
+            onPaper.Printed.Should().NotBe(original.Printed, $"the stamp of {marked[at].File} is printed");
+            onScreen.OnScreen.Should().NotBe(original.OnScreen, $"the stamp of {marked[at].File} is shown");
+            onScreen.Printed.Should().Be(original.Printed, $"the stamp of {marked[at].File} is shown only");
+        }
+    }
+
     /// <summary>A page with a content for each rule: the eight, one or several layers under each policy, then expressions.</summary>
     private static byte[] EveryRule()
     {

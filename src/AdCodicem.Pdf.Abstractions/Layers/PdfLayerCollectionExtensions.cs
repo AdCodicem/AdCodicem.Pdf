@@ -1,8 +1,20 @@
 namespace AdCodicem.Pdf.Layers;
 
-/// <summary>Evaluates layers for a context described in place, by the method of <see cref="IPdfLayerCollection"/> that takes one.</summary>
+/// <summary>Adds layers, and evaluates them for a context, described in place, by the methods of <see cref="IPdfLayerCollection"/> that take the options and the context.</summary>
 public static class PdfLayerCollectionExtensions
 {
+    /// <summary>Adds a layer as <see cref="IPdfLayerCollection.Add"/> does, with the options <paramref name="configure"/> builds.</summary>
+    /// <param name="layers">The document's layers.</param>
+    /// <param name="name">The layer's name.</param>
+    /// <param name="configure">Says how it is added, from <see cref="PdfLayerOptions.Default"/>.</param>
+    /// <returns>The layer, as the document now has it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="layers"/>, <paramref name="name"/> or <paramref name="configure"/> is null.</exception>
+    public static PdfLayer Add(this IPdfLayerCollection layers, string name, Action<PdfLayerOptionsBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        return layers.Add(name, PdfLayerOptionsBuilder.Apply(PdfLayerOptions.Default, configure));
+    }
+
     /// <summary>Tells what is shown as <see cref="IPdfLayerCollection.VisibilityFor"/> does, for the context <paramref name="configure"/> builds.</summary>
     /// <param name="layers">The document's layers.</param>
     /// <param name="event">What the document is opened for.</param>

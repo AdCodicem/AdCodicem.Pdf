@@ -45,7 +45,7 @@ internal sealed class StampDrafts
     public StampDrafts(PdfDocument document, PdfStamp stamp, PdfStampAnnotationOptions options, PageEdit.BroughtForms forms, PdfFontRegistry fonts, PdfConformancePolicy policy)
     {
         (_document, _options, _fonts) = (document, options, fonts);
-        _placed = new PageEdit.PlacedMark(new PageEdit.NoMark(), stamp, forms, fonts, policy, PageNumbers.None, PiecePages.None);
+        _placed = new PageEdit.PlacedMark(new PageEdit.NoMark(), stamp, forms, fonts, policy, PageNumbers.None, PiecePages.None, MarkAnnotations.None);
         _look = StampLook.Of(stamp);
         _fields = new MarkFields(document, _entries, Weigh);
         _scaled = new ScaledMarks(_entries);

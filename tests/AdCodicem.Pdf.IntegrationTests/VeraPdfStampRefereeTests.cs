@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 
@@ -89,6 +90,122 @@ public class VeraPdfStampRefereeTests(VeraPdfContainer referee, RefereeOutput ou
         }
 
         failed[1].Keys.Should().BeSubsetOf(allowed);
+    }
+
+    /// <summary>
+    /// A mark in a layer added for it keeps the claim of a part that has layers, and of PDF/UA-1, which ask a name of the configuration and every layer in its order; one printed
+    /// only keeps that of part 4, which alone lets the configuration follow the usages.
+    /// </summary>
+    [Fact]
+    public async Task A_mark_in_a_layer_keeps_the_claims_that_allow_it()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        (string File, PdfVisibility Visibility)[] marked =
+        [
+            ("vendor/eu-publications/pdflib-oj-exchange-rates-greek.pdf", PdfVisibility.EverywhereAlike),
+            ("vendor/zugferd/mustang-zugferd2-en16931-invoice.pdf", PdfVisibility.EverywhereAlike),
+            ("vendor/verapdf/pdfa4-metadata-pass.pdf", PdfVisibility.EverywhereAlike),
+            ("vendor/verapdf/pdfa4-metadata-pass.pdf", PdfVisibility.OnlyWhenPrinted),
+            ("vendor/verapdf/pdfa4-metadata-pass.pdf", PdfVisibility.OnlyOnScreen),
+        ];
+
+        var verdicts = await _veraPdf.VerdictsAsync([.. marked.Select(mark => InLayer(mark.File, mark.Visibility))]);
+        var chapter = await _veraPdf.FailedUaRulesAsync(InLayer("vendor/pdf-association/indesign13-pdfua1-german-book-chapter.pdf", PdfVisibility.EverywhereAlike));
+
+        verdicts.Should().Equal(marked.Select(static mark => new VeraPdfVerdict(Corpus.Get(mark.File).Expect.ClaimsConformance!, true)));
+        chapter.Should().BeEmpty();
+    }
+
+    /// <summary>A layer added to a document that has another configuration, whose order is an object, is in the order of both, as PDF/A asks.</summary>
+    [Fact]
+    public async Task A_layer_added_beside_configurations_keeps_the_claim()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        string[] files = ["vendor/eu-publications/pdflib-oj-exchange-rates-greek.pdf", "vendor/verapdf/pdfa4-metadata-pass.pdf"];
+
+        var verdicts = await _veraPdf.VerdictsAsync([.. files.Select(BesideConfiguration)]);
+
+        verdicts.Should().Equal(files.Select(static file => new VeraPdfVerdict(Corpus.Get(file).Expect.ClaimsConformance!, true)));
+    }
+
+    /// <summary>
+    /// A stamp printed only breaks a claim of PDF/A before part 4, in a clause for each form: it is refused, unless the claim may go, and veraPDF, which runs the profile of the
+    /// claim all the same, then finds the clauses the report names, and no other but those of what a document that claims nothing is written without: the claim, and in part 1 what lists the glyphs of a font.
+    /// </summary>
+    [Fact]
+    public async Task A_print_only_stamp_on_pdfa_is_refused_unless_the_claim_may_go()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        (string File, bool IsAnnotation, string Flavour, string Clauses, string[] Unclaimed)[] claiming =
+        [
+            ("vendor/eu-publications/pdflib-oj-exchange-rates-greek.pdf", false, "2a", "6.9", ["6.6.4"]),
+            ("vendor/zugferd/mustang-zugferd2-en16931-invoice.pdf", false, "3u", "6.9", ["6.6.4"]),
+            ("vendor/verapdf/pdfa3b-embedded-pass.pdf", true, "3b", "6.3.2", ["6.6.4"]),
+            ("vendor/verapdf/pdfa1b-annotations-pass.pdf", true, "1b", "6.5.2 and 6.5.3", ["6.7.11", "6.3.5"]),
+        ];
+
+        foreach (var (file, isAnnotation, flavour, clauses, unclaimed) in claiming)
+        {
+            var stamp = PdfStamp.CreateBuilder().Line("COPIE").OnlyWhenPrinted().Build();
+            using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+            document.Invoking(refusing => new PdfStamper().Stamp(refusing, stamp)).Should().Throw<PdfConformanceException>();
+            new PdfStamper(static options => options.RemoveBrokenClaims()).Stamp(document, stamp);
+            document.PendingReport.Entries.Should().ContainSingle(file).Which.Message.Should().Contain($", {clauses})");
+
+            var path = SeenOnlyStamp.Write(output, file, PdfVisibility.OnlyWhenPrinted, isAnnotation, new PdfStamper(static options => options.RemoveBrokenClaims()));
+            var failed = await _veraPdf.FailedRulesAsync(path, flavour);
+
+            failed.Keys.Select(static rule => rule[..rule.LastIndexOf('-')]).Distinct().Should().BeEquivalentTo([.. clauses.Split(" and "), .. unclaimed], file);
+        }
+    }
+
+    /// <summary>A stamp printed only of a document that claims PDF/UA-1 has its place in the structure, and breaks no rule.</summary>
+    [Fact]
+    public async Task A_print_only_stamp_keeps_the_claim_of_pdfua()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        const string Chapter = "vendor/pdf-association/indesign13-pdfua1-german-book-chapter.pdf";
+
+        var printed = await _veraPdf.FailedUaRulesAsync(SeenOnlyStamp.Write(output, Chapter, PdfVisibility.OnlyWhenPrinted, isAnnotation: true));
+        var shown = await _veraPdf.FailedUaRulesAsync(SeenOnlyStamp.Write(output, Chapter, PdfVisibility.OnlyOnScreen, isAnnotation: true));
+
+        printed.Should().BeEmpty();
+        shown.Should().BeEmpty();
+    }
+
+    private string InLayer(string file, PdfVisibility visibility)
+    {
+        var path = output.PathOf($"in-layer-{visibility}-{Path.GetFileName(file)}");
+        using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+        var mark = PdfStamp.CreateBuilder().Drawing(80, 20, static canvas => canvas.Content.Rectangle(0, 0, 80, 4).Fill()).InLayer("Mentions").Build() with { Visibility = visibility };
+        new PdfStamper().Stamp(document, mark);
+        document.Save(path, cancellationToken: TestContext.Current.CancellationToken);
+        return path;
+    }
+
+    private string BesideConfiguration(string file)
+    {
+        var path = output.PathOf($"beside-configuration-{Path.GetFileName(file)}");
+        using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+        var first = document.Layers.Add("Notes");
+        var order = new PdfArray(1);
+        order.Add(document.ReferenceTo(first.Id));
+        var other = new PdfDictionary(2);
+        other.Set(PdfName.Get("Name"), PdfString.FromText("Reading"));
+        other.Set(PdfName.Get("Order"), document.AddObject(order));
+        var configurations = new PdfArray(1);
+        configurations.Add(document.AddObject(other));
+        var catalog = document.Catalog!.Clone();
+        var properties = catalog.GetDictionary(PdfName.Get("OCProperties"))!.Clone();
+        properties.Set(PdfName.Get("Configs"), configurations);
+        catalog.Set(PdfName.Get("OCProperties"), properties);
+        document.SetObject(((PdfReference)document.Trailer.GetRaw(PdfName.Root)!).Id, catalog);
+
+        _ = document.Layers.Add("Mentions");
+
+        document.Layers.Configurations.Should().ContainSingle().Which.Panel.Should().HaveCount(2);
+        document.Save(path, cancellationToken: TestContext.Current.CancellationToken);
+        return path;
     }
 
     /// <summary>

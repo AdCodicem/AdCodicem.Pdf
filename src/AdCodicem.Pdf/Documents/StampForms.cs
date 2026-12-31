@@ -110,6 +110,6 @@ internal static class StampForms
             document.Own(image);
         }
 
-        return new PageEdit.BroughtForms([.. forms], [.. carried]);
+        return new PageEdit.BroughtForms([.. forms], [.. carried], []);
     }
 }

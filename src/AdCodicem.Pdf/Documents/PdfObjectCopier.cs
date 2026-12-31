@@ -199,6 +199,14 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         _keys = new StructuralKeys(this);
     }
 
+    /// <summary>Whether the source says it is signed; null until a page is copied.</summary>
+    private bool? _isSigned;
+
+    /// <summary>Whether the lists of annotations met have marks, by number: pages may share one.</summary>
+    private readonly Dictionary<int, bool> _marked = new(SeededComparer.Instance);
+
+    private bool IsSigned => _isSigned ??= PageMarks.IsSigned(_document);
+
     /// <summary>The pages of the source not copied that a value copied referred to.</summary>
     private readonly HashSet<PdfObjectId> _droppedPages = [];
 
@@ -416,6 +424,12 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             }
         }
 
+        // A signed document's pages say nothing of the marks some annotations are, which the output may no more be known to have (PageMarks).
+        if (IsSigned && !written.ContainsKey(PageMarks.Key) && HasMarks(annotations))
+        {
+            written.Set(PageMarks.Key, PdfBoolean.True);
+        }
+
         if (Resources?.Prune(written, annotations, index) is { } pruned)
         {
             written.Set(PdfName.Resources, pruned);
@@ -429,6 +443,27 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         _shared = false;
         _writer.WriteObject(target, Rewritten(written), this, _objectStreams);
         Drain(buffer);
+    }
+
+    /// <summary>Whether <paramref name="annotations"/>, what a page lists, has a mark of this library.</summary>
+    private bool HasMarks(PdfObject annotations)
+    {
+        if (annotations is not PdfReference reference)
+        {
+            return Any(annotations);
+        }
+
+        var number = reference.Target().Number;
+
+        if (!_marked.TryGetValue(number, out var isMarked))
+        {
+            _marked[number] = isMarked = Any(annotations.Resolve());
+        }
+
+        return isMarked;
+
+        static bool Any(PdfObject? list) =>
+            list is PdfArray entries && entries.Any(static entry => entry.AsDictionary() is { } annotation && PageMarks.IsAnnotation(annotation));
     }
 
     /// <summary>

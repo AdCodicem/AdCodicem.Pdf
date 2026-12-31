@@ -154,6 +154,8 @@ public sealed class PdfHeaderFooterBuilder : PdfMarkBuilder<PdfHeaderFooterBuild
             Id = Id,
             Depth = Depth,
             Opacity = Opacity,
+            Layer = Layer,
+            Visibility = Visibility,
             Style = _rest.Style,
             SideMargin = _rest.SideMargin,
             EdgeMargin = _rest.EdgeMargin,

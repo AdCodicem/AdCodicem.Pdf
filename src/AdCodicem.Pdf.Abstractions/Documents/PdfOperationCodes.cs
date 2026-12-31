@@ -111,6 +111,7 @@ internal static class PdfOperationCodes
     internal const string FlattenActiveContentRemoved = "flatten.active-content-removed";
     internal const string FlattenHiddenSkipped = "flatten.hidden-skipped";
     internal const string FlattenHiddenLayerDropped = "flatten.hidden-layer-dropped";
+    internal const string LayerNameAmbiguous = "optional-content.name-ambiguous";
     internal const string BatesWidened = "stamp.bates-widened";
     internal const string PageLabelsReplaced = "stamp.page-labels-replaced";
     internal const string ContentsJoined = "geometry.contents-joined";

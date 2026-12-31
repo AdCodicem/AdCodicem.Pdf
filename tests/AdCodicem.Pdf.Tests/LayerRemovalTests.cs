@@ -324,13 +324,13 @@ public sealed class LayerRemovalTests
     [InlineData(true)]
     public void A_document_not_read_whole_keeps_its_layers(bool throws)
     {
-        // Annotations of 50 KB in turn in two object streams, which looking at them decodes again and again.
+        // Appearances of 50 KB in turn in two object streams, which looking at them decodes again and again.
         var junk = new string('x', 50_000);
         (int, string)[] members =
         [
             (14, "<< /Type /Pages /Kids [16 0 R] /Count 1 /MediaBox [0 0 200 300] >>"),
-            (16, "<< /Type /Page /Parent 14 0 R /Annots [20 0 R 21 0 R 22 0 R 23 0 R 24 0 R 25 0 R 26 0 R 27 0 R] >>"),
-            .. Enumerable.Range(20, 8).Select(number => (number, $"<< /Type /Annot /Subtype /Text /Contents ({junk}) >>")),
+            (16, $"<< /Type /Page /Parent 14 0 R /Annots [{string.Concat(Enumerable.Range(20, 8).Select(number => $"<< /AP {number} 0 R >> "))}] >>"),
+            .. Enumerable.Range(20, 8).Select(number => (number, $"<< /N << /Junk ({junk}) >> >>")),
         ];
         using var document = Open(SaveTests.Alternating(members, "<< /Type /Catalog /Pages 14 0 R >>", "/Root 1 0 R"));
         using var letterhead = Open(Layered(Letterhead));

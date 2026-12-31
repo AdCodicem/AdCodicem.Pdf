@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Layers;
 using AdCodicem.ValueObjects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -14,13 +15,18 @@ public abstract class PdfMarkBuilder<TBuilder>
 {
     private protected PdfMarkBuilder(PdfMarkId id) => Id = id;
 
-    private protected PdfMarkBuilder(PdfMark mark) => (Id, Depth, Opacity) = (mark.Id, mark.Depth, mark.Opacity);
+    private protected PdfMarkBuilder(PdfMark mark) =>
+        (Id, Depth, Opacity, Layer, Visibility) = (mark.Id, mark.Depth, mark.Opacity, mark.Layer, mark.Visibility);
 
     private protected PdfMarkId Id { get; private set; }
 
     private protected PdfMarkDepth Depth { get; private set; }
 
     private protected PdfOpacity Opacity { get; private set; } = PdfOpacity.Opaque;
+
+    private protected string? Layer { get; private set; }
+
+    private protected PdfVisibility Visibility { get; private set; }
 
     private protected TBuilder Self => (TBuilder)this;
 
@@ -59,6 +65,42 @@ public abstract class PdfMarkBuilder<TBuilder>
     public TBuilder Faded(double opacity)
     {
         Opacity = PdfOpacity.Create(opacity);
+        return Self;
+    }
+
+    /// <summary>Sets <see cref="PdfMark.Layer"/>.</summary>
+    /// <param name="name">The layer's name.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a lone surrogate.</exception>
+    public TBuilder InLayer(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        Layer = LayerName.Checked(name, nameof(name));
+        return Self;
+    }
+
+    /// <summary>Sets <see cref="PdfMark.Visibility"/> to <see cref="PdfVisibility.EverywhereAlike"/>.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public TBuilder EverywhereAlike()
+    {
+        Visibility = PdfVisibility.EverywhereAlike;
+        return Self;
+    }
+
+    /// <summary>Sets <see cref="PdfMark.Visibility"/> to <see cref="PdfVisibility.OnlyWhenPrinted"/>.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public TBuilder OnlyWhenPrinted()
+    {
+        Visibility = PdfVisibility.OnlyWhenPrinted;
+        return Self;
+    }
+
+    /// <summary>Sets <see cref="PdfMark.Visibility"/> to <see cref="PdfVisibility.OnlyOnScreen"/>.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public TBuilder OnlyOnScreen()
+    {
+        Visibility = PdfVisibility.OnlyOnScreen;
         return Self;
     }
 }

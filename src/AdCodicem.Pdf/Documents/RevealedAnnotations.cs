@@ -11,7 +11,8 @@ namespace AdCodicem.Pdf.Documents;
 /// is no more than the file holds, whatever number of pages name it.
 /// </remarks>
 /// <param name="entries">Receives the entries.</param>
-internal sealed class RevealedAnnotations(List<PdfOperationEntry> entries)
+/// <param name="isMark">Whether an object is a mark the save is to place on the page, which no crop box left out.</param>
+internal sealed class RevealedAnnotations(List<PdfOperationEntry> entries, Func<int, bool> isMark)
 {
     /// <summary>The most annotations that have an entry each, in a save.</summary>
     internal const int Most = 10_000;
@@ -35,7 +36,7 @@ internal sealed class RevealedAnnotations(List<PdfOperationEntry> entries)
 
         foreach (var raw in annotations)
         {
-            if (IsNew(raw, out var id) && raw.AsDictionary() is { } annotation && reveal.Shows(annotation) && ++_count <= Most)
+            if (IsNew(raw, out var id) && !(id is { Number: var number } && isMark(number)) && raw.AsDictionary() is { } annotation && reveal.Shows(annotation) && ++_count <= Most)
             {
                 _entries.Add(new PdfOperationEntry(PdfOperationCode.AnnotationRevealed, Message, index, id));
             }

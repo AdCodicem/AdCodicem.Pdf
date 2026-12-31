@@ -5,6 +5,7 @@ using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Layers;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
 
@@ -190,14 +191,14 @@ public sealed class AnnotatorTests
     }
 
     [Fact]
-    public void Layers_no_configuration_orders_stay_unordered()
+    public void Layers_no_configuration_orders_are_listed_with_the_one_made()
     {
         using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(
             [""], "/OCProperties << /OCGs [30 0 R] /D << /Name (A) >> >>", more: file => file.WithObject(30, "<< /Type /OCG /Name (Old) >>")));
 
         _ = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line, highlight => highlight.InLayer("Review")));
 
-        document.Catalog!.GetDictionary(PdfName.Get("OCProperties"))!.GetDictionary(PdfName.Get("D"))!.GetArray(PdfName.Get("Order")).Should().BeNull();
+        document.Catalog!.GetDictionary(PdfName.Get("OCProperties"))!.GetDictionary(PdfName.Get("D"))!.GetArray(PdfName.Get("Order"))!.Count.Should().Be(2, "a viewer that lists none without an order would not list the one made");
     }
 
     [Fact]
@@ -322,9 +323,9 @@ public sealed class AnnotatorTests
         var properties = document.Catalog!.GetDictionary(PdfName.Get("OCProperties"))!;
         properties.GetArray(PdfName.Get("OCGs"))!.Count.Should().Be(2);
         var configuration = properties.GetDictionary(PdfName.Get("D"))!;
-        configuration.GetArray(PdfName.Get("ON"))!.Count.Should().Be(2);
         configuration.GetArray(PdfName.Get("Order"))!.Count.Should().Be(2);
         configuration.GetText(PdfName.Get("Name")).Should().Be("Layers");
+        document.Layers.VisibilityFor(PdfLayerEvent.View).Shows(document.Layers.First()).Should().BeTrue();
 
         PdfObjectId LayerOf(PdfAnnotation annotation) => ((PdfReference)Dictionary(document, annotation).GetRaw(PdfName.Get("OC"))!).Id;
     }

@@ -28,7 +28,8 @@ each one's meaning.
 `annotate.conformance-claim-removed` comes once for each claim, and says what broke it: the document saved no longer says that it conforms. After
 `annotate.text-cut`, give the text a larger area or a smaller size.
 
-A stamp put as an annotation is also reported by [`stamp.field-empty` and `stamp.scaled-down`](stamp-report-codes.md), as a mark is.
+A stamp put as an annotation is also reported by [`stamp.field-empty` and `stamp.scaled-down`](stamp-report-codes.md), as a mark is, and an annotation
+put in a layer by `optional-content.name-ambiguous`.
 
 ## Codes of annotations flattened
 

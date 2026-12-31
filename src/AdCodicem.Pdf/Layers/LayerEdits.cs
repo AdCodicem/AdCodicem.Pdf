@@ -23,6 +23,7 @@ internal static class LayerEdits
         var cuts = file.WalkCuts;
         var reduction = new LayerReduction(document, reader, decided);
         var contents = new LayerContents(document, reduction, marks);
+        var hidden = WithPendingMarks(document, decided, marks);
         contents.Run();
 
         if (reduction.Reduced > 0)
@@ -37,9 +38,19 @@ internal static class LayerEdits
             Prune(document, contents, marks);
         }
 
+        document.TakeOffLayers(hidden, decided);
+        Leave(document, reader, decided, contents, marks, isCut: file.WalkCuts != cuts);
+
+        // Last: a mark taken out may have brought other layers.
+        document.LetGoUndrawn();
+    });
+
+    /// <summary>Has the document no longer list the layers <paramref name="decided"/>, but for those something unread may still wait on.</summary>
+    private static void Leave(PdfDocument document, LayerReader reader, Dictionary<PdfObjectId, bool> decided, LayerContents contents, MarksInFile marks, bool isCut)
+    {
         var unlisted = new HashSet<PdfObjectId>(decided.Keys);
 
-        if (file.WalkCuts != cuts)
+        if (isCut)
         {
             // Something was not read: the layers stay, for what may still wait on them.
             LayerStates.Fix(document, decided);
@@ -62,12 +73,43 @@ internal static class LayerEdits
         {
             LayerRemoval.Unlist(document, marks, unlisted);
         }
-    });
+    }
+
+    /// <summary>
+    /// Gives the pages that have a mark no save drew yet in a layer <paramref name="decided"/> hides, by number, with what each such mark is known by and whether the file has one of that
+    /// name on the page, which comes back no more than the other.
+    /// </summary>
+    private static List<(int Page, PdfMarkId Mark, bool IsInFile)> WithPendingMarks(PdfDocument document, Dictionary<PdfObjectId, bool> decided, MarksInFile marks)
+    {
+        var hidden = new List<(int, PdfMarkId, bool)>();
+
+        if (document.Changes?.PageEdits is not { Count: > 0 } edits)
+        {
+            return hidden;
+        }
+
+        foreach (var page in document.Pages)
+        {
+            if (page.Id is not { Number: var number } || !edits.TryGetValue(number, out var edit))
+            {
+                continue;
+            }
+
+            foreach (var mark in edit.InOrder().OfType<PageEdit.PlacedMark>().Where(placed => Array.Exists(placed.Forms.Groups, layer => decided.TryGetValue(layer, out var isShown) && !isShown)))
+            {
+                hidden.Add((number, mark.Mark.Id, marks.InContentOf(page).Any(held => held.Id == mark.Mark.Id)));
+            }
+        }
+
+        return hidden;
+    }
 
     /// <summary>Removes the layers no page uses, by its resources or its annotations, nor a mark a save has still to draw.</summary>
     public static void RemoveUnused(PdfDocument document, LayerReader reader) => AsOne(document, marks =>
     {
         var unused = new HashSet<PdfObjectId>(reader.Layers.Select(static layer => layer.Id));
+
+        document.Changes?.LeaveMarked(unused);
 
         foreach (var mark in (document.Changes?.PageEdits.Values ?? []).SelectMany(static edit => edit.InOrder().OfType<PageEdit.PlacedMark>()))
         {
