@@ -113,7 +113,8 @@ public interface IPdfDocument : IDisposable
     /// signing; 3 adds annotations. A metadata change is allowed beside another change made after the signature, the
     /// revisions after it judged together, and breaks DocMDP alone: a catalog's <c>/Version</c> or <c>/Extensions</c> raised
     /// does not count as that other change, and beside a forbidden change, the forbidden change is the one that breaks the
-    /// permission.
+    /// permission. A metadata change left alone because a later revision took out what an earlier one made beside it is
+    /// allowed still, as long as no revision wrote the metadata again once nothing else stood.
     /// A lock forbids filling in, or otherwise changing, the fields it names, named as the signed revision names them: renaming
     /// a locked field or a field above it, moving either under another, or taking either out of the form, breaks the lock
     /// too. A placeholder, a signature never made, declares nothing in force. A signature without a certification before it,

@@ -112,6 +112,32 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
+    /// Gives the newest revision whose sections give one of <paramref name="numbers"/> a row
+    /// (<see cref="RevisionDefinitions.NewestNaming"/>), from inside an operation begun under <paramref name="monitor"/>.
+    /// </summary>
+    internal int? NewestRevisionNaming(HashSet<int> numbers, ref OperationMonitor monitor)
+    {
+        // The reading checks the reader's monitor, which may be the operation's itself: a copy stands in for it meanwhile.
+        var held = _reader.Monitor;
+        _reader.Monitor = monitor.WithoutProgress();
+        long checks;
+        int? newest;
+
+        try
+        {
+            newest = new RevisionDefinitions(_reader, GetRevisionBoundaries()).NewestNaming(numbers);
+        }
+        finally
+        {
+            checks = _reader.Monitor.Checks;
+            _reader.Monitor = held;
+        }
+
+        monitor.CountOn(checks);
+        return newest;
+    }
+
+    /// <summary>
     /// Gets where each revision of the file ends, which a signature's coverage is placed against: the revision history
     /// (<see cref="GetRevisions"/>), read and kept if no call has, an end it could not find given as -1.
     /// </summary>

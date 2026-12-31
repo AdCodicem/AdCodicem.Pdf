@@ -125,6 +125,39 @@ public partial class CorpusAnnotationTests
         (await hanko.CoverageAsync(annotated)).Should().ContainSingle().Which.Coverage.Should().Be(PyHankoCoverage.EntireRevision);
     }
 
+    /// <summary>
+    /// The one comment added to a certified contract, whose revision wrote the metadata again, is taken out and the certification
+    /// kept (#1488): what pyHanko's policy, which has no rule for annotations, leaves unexplained is the comment and its page's list.
+    /// </summary>
+    [Fact]
+    public async Task Removing_the_last_comment_keeps_the_certification()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        const string Commented = "documents/signed/pyhanko-contract-certified-p3-annotated.pdf";
+        var hanko = new PyHankoReferee(referee);
+        var cancellation = TestContext.Current.CancellationToken;
+        var removed = output.PathOf("certified-last-comment-removed.pdf");
+        HashSet<int> changed;
+
+        using (var document = new PdfReader().Open(Corpus.PathOf(Commented), cancellationToken: cancellation))
+        {
+            var comment = document.Annotations.Single(static annotation => annotation is not PdfWidgetAnnotation);
+            changed = [comment.Id!.Value.Number, ((PdfReference)document.Pages[comment.Page].Dictionary.GetRaw(PdfName.Get("Annots"))!).Id.Number];
+            new PdfAnnotator().Remove(document, comment).Should().Be(1);
+            document.Save(removed, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: cancellation);
+        }
+
+        using (var document = new PdfReader().Open(removed, cancellationToken: cancellation))
+        {
+            document.Annotations.Should().AllBeOfType<PdfWidgetAnnotation>();
+            document.ClassifyChanges(document.GetSignatures(cancellationToken: cancellation).Single(), cancellationToken: cancellation).Verdict.Should().Be(PdfChangeVerdict.AllowedChanges);
+        }
+
+        (await hanko.IntegrityAsync(removed)).Should().Equal(("Certification", true, true));
+        (await hanko.CoverageAsync(removed)).Should().ContainSingle().Which.Coverage.Should().Be(PyHankoCoverage.EntireRevision);
+        (await hanko.UnexplainedAsync(removed)).Should().BeSubsetOf(changed, "pyHanko explains the metadata the comment's revision wrote");
+    }
+
     /// <summary>Of a tagged document certified for annotations alone, a pin taken out with its answer changes nothing else, and its file is out of reach.</summary>
     [Fact]
     public async Task Removing_a_tagged_pin_keeps_the_certification()

@@ -20,7 +20,8 @@ namespace AdCodicem.Pdf.Documents;
 /// standing alone, say —, and a further forbidden change to an object an earlier update already broke the same permission
 /// with is not told apart from it — the signature's verdict is
 /// already that. The revision judged is the one written, the objects the update writes of its own included — the metadata a
-/// plan brings in step —, and whether a metadata change stands alone is judged over every revision after the signature.
+/// plan brings in step —, and whether a metadata change stands alone is judged over every revision after the signature,
+/// one an earlier revision made beside a change the update takes out not standing alone (<see cref="MetadataOrigin"/>).
 /// </para>
 /// <para>
 /// Every update that writes a revision is judged, one with no edits included: a version raised to PDF 2.0 writes the
@@ -103,9 +104,9 @@ internal static class SignatureGuard
             var signed = history.Revisions[signature.Revision!.Value];
             using var older = signed.OpenUnder(monitor);
             monitor.CountOn(older.Reader.LastOperationChecks);
-            var before = signed.Index == history.Revisions.Count - 1 ? null : Classify(document, signature, older, signed.End, history.Revisions[^1], ref monitor);
+            var before = signed.Index == history.Revisions.Count - 1 ? null : Classify(document, signature, older, signed.End, history, ref monitor);
             var diff = RevisionComparer.Compare(document, older, signed.End, updated, olderBytesAreOlder: false, ref monitor);
-            var after = ChangeClassifier.Classify(signature, older, updated, diff, ref monitor);
+            var after = ChangeClassifier.Classify(signature, older, updated, diff, ref monitor, new MetadataOrigin(document, history, ofUpdate: true));
             RevisionComparer.ReportLimits(older.Diagnostics, document);
             var added = NewlyBroken(before, after);
 
@@ -126,16 +127,16 @@ internal static class SignatureGuard
     }
 
     /// <summary>
-    /// Classifies the changes the document's newest revision, <paramref name="newest"/>, makes after <paramref name="older"/>, the
+    /// Classifies the changes the newest revision of <paramref name="history"/> makes after <paramref name="older"/>, the
     /// view of the revision <paramref name="signature"/> closes, ending at <paramref name="end"/>: what the update is set against.
     /// </summary>
     private static PdfSignatureChanges Classify(
-        PdfDocument document, PdfSignatureInfo signature, PdfDocument older, long? end, PdfRevision newest, ref OperationMonitor monitor)
+        PdfDocument document, PdfSignatureInfo signature, PdfDocument older, long? end, PdfRevisionHistory history, ref OperationMonitor monitor)
     {
-        using var newer = newest.OpenNewestUnder(monitor);
+        using var newer = history.Revisions[^1].OpenNewestUnder(monitor);
         monitor.CountOn(newer.Reader.LastOperationChecks);
         var diff = RevisionComparer.Compare(document, older, end, newer, olderBytesAreOlder: false, ref monitor);
-        var changes = ChangeClassifier.Classify(signature, older, newer, diff, ref monitor);
+        var changes = ChangeClassifier.Classify(signature, older, newer, diff, ref monitor, new MetadataOrigin(document, history, ofUpdate: false));
         RevisionComparer.ReportLimits(newer.Diagnostics, document);
         return changes;
     }
