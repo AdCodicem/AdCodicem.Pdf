@@ -13,6 +13,9 @@ internal static class AnnotationRichText
         // No entity but XML's own, and nothing of another file: what is read is no longer than what is written.
         DtdProcessing = DtdProcessing.Prohibit,
         XmlResolver = null,
+
+        // Some producers write the paragraphs with no body around them.
+        ConformanceLevel = ConformanceLevel.Fragment,
         IgnoreComments = true,
         IgnoreProcessingInstructions = true,
         CheckCharacters = false,

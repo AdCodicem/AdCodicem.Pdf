@@ -114,6 +114,8 @@ public sealed class ValidationProfile
             PdfValidationRuleId.LayerGroupUndeclared,
             PdfValidationRuleId.LayerConfigurationUnknownGroup,
             PdfValidationRuleId.LayerGroupUnused,
+            PdfValidationRuleId.AnnotationReplyCycle,
+            PdfValidationRuleId.AnnotationPopupParentMismatch,
             PdfValidationRuleId.DestinationTargetInvalid,
             PdfValidationRuleId.DestinationNameUnresolved,
             PdfValidationRuleId.MetadataIdMissing,

@@ -68,6 +68,9 @@ public sealed record CorpusExpectation
     /// <summary>Interactive form fields the document declares (M16).</summary>
     public string[]? FormFields { get; init; }
 
+    /// <summary>How many annotations of each subtype the pages list, as pikepdf finds them (M11); null where they list none.</summary>
+    public Dictionary<string, int>? Annotations { get; init; }
+
     /// <summary>
     /// The document's layers, in the order it declares them, as pikepdf lists them, each with whether the default configuration shows it (M11); null where it has
     /// none.

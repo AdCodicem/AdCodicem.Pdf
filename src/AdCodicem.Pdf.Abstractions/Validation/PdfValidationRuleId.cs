@@ -514,6 +514,20 @@ public readonly partial struct PdfValidationRuleId : IValueObjectValidator<strin
     public static readonly PdfValidationRuleId LayerGroupUnused = Known(PdfValidationRuleIds.LayerGroupUnused);
 
     /// <summary>
+    /// An annotation a page lists answers another (<c>/IRT</c>) that, from one to the next, answers it: no viewer can tell which began the thread. One
+    /// finding for each circle. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfValidationRuleId AnnotationReplyCycle = Known(PdfValidationRuleIds.AnnotationReplyCycle);
+
+    /// <summary>
+    /// A popup annotation, the window a text is shown in, names as what opens it (<c>/Parent</c>) another annotation than the one that names it
+    /// (<c>/Popup</c>), or itself. One that names none is not reported. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfValidationRuleId AnnotationPopupParentMismatch = Known(PdfValidationRuleIds.AnnotationPopupParentMismatch);
+
+    /// <summary>
     /// A destination an outline item, an action or a link annotation goes to names no page of the page tree, or a view ISO
     /// 32000 does not define, or gives that view parameters it does not take. <see cref="PdfValidationSeverity.Warning"/>.
     /// </summary>

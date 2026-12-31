@@ -74,6 +74,8 @@ internal static class ValidationProfileRules
         new LayerGroupUndeclaredRule(),
         new LayerConfigurationUnknownGroupRule(),
         new LayerGroupUnusedRule(),
+        new AnnotationReplyCycleRule(),
+        new AnnotationPopupParentMismatchRule(),
         new DestinationTargetInvalidRule(),
         new DestinationNameUnresolvedRule(),
         new IdMissingRule(),

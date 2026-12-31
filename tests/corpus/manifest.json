@@ -110,7 +110,10 @@
           "Annexe"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 8
+        }
       }
     },
     {
@@ -215,7 +218,10 @@
           "societe",
           "courriel",
           "newsletter"
-        ]
+        ],
+        "annotations": {
+          "Widget": 5
+        }
       }
     },
     {
@@ -292,6 +298,9 @@
         "revisionsDisagreement": {
           "revisions": 1,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Link": 8
         }
       }
     },
@@ -317,7 +326,10 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 8
+        }
       }
     },
     {
@@ -567,7 +579,10 @@
         ],
         "formFields": [
           "Signature1"
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -638,7 +653,10 @@
           "Mention",
           "Certification",
           "Contreseing"
-        ]
+        ],
+        "annotations": {
+          "Widget": 6
+        }
       }
     },
     {
@@ -709,7 +727,10 @@
           "Mention",
           "Certification",
           "Horodatage"
-        ]
+        ],
+        "annotations": {
+          "Widget": 6
+        }
       }
     },
     {
@@ -772,7 +793,11 @@
           "Notes",
           "Mention",
           "Certification"
-        ]
+        ],
+        "annotations": {
+          "Text": 1,
+          "Widget": 5
+        }
       }
     },
     {
@@ -826,7 +851,10 @@
           "Notes",
           "Mention",
           "Certification"
-        ]
+        ],
+        "annotations": {
+          "Widget": 5
+        }
       }
     },
     {
@@ -886,7 +914,11 @@
           "Notes",
           "Mention",
           "Certification"
-        ]
+        ],
+        "annotations": {
+          "Text": 1,
+          "Widget": 5
+        }
       }
     },
     {
@@ -949,7 +981,10 @@
           "Notes",
           "Mention",
           "Signature1"
-        ]
+        ],
+        "annotations": {
+          "Widget": 5
+        }
       }
     },
     {
@@ -1011,7 +1046,10 @@
           "Notes",
           "Mention",
           "Certification"
-        ]
+        ],
+        "annotations": {
+          "Widget": 5
+        }
       }
     },
     {
@@ -1073,7 +1111,10 @@
           "Notes",
           "Mention",
           "Certification"
-        ]
+        ],
+        "annotations": {
+          "Widget": 5
+        }
       }
     },
     {
@@ -1132,7 +1173,10 @@
           "Notes",
           "Mention",
           "Certification"
-        ]
+        ],
+        "annotations": {
+          "Widget": 5
+        }
       }
     },
     {
@@ -1246,7 +1290,10 @@
         ],
         "formFields": [
           "Signature1"
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -1304,7 +1351,10 @@
         ],
         "formFields": [
           "Signature1"
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -1362,7 +1412,10 @@
         ],
         "formFields": [
           "Signature1"
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -1421,7 +1474,10 @@
         ],
         "formFields": [
           "Signature1"
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -1475,7 +1531,10 @@
         ],
         "formFields": [
           "Signature1"
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -1660,7 +1719,10 @@
         ],
         "refereeCheckSucceeds": true,
         "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
-        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "annotations": {
+          "Link": 1
+        }
       }
     },
     {
@@ -1727,7 +1789,12 @@
         ],
         "refereeCheckSucceeds": false,
         "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
-        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "annotations": {
+          "Highlight": 1,
+          "Popup": 2,
+          "Text": 1
+        }
       }
     },
     {
@@ -1838,7 +1905,10 @@
         "signaturesNotListed": "pyHanko cannot read the file: KeyError: '/Type'",
         "formFields": [
           "Signature1"
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -1889,7 +1959,10 @@
         ],
         "formFields": [
           "Signature1"
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -1922,7 +1995,10 @@
           "societe",
           "courriel",
           "newsletter"
-        ]
+        ],
+        "annotations": {
+          "Widget": 5
+        }
       }
     },
     {
@@ -1955,7 +2031,10 @@
           "societe",
           "courriel",
           "newsletter"
-        ]
+        ],
+        "annotations": {
+          "Widget": 5
+        }
       }
     },
     {
@@ -1980,7 +2059,10 @@
           "Annexe financière"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 6
+        }
       }
     },
     {
@@ -2010,7 +2092,10 @@
           "Annexe financière"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 6
+        }
       }
     },
     {
@@ -4105,7 +4190,10 @@
           "object.key-missing"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 5
+        }
       }
     },
     {
@@ -4132,7 +4220,10 @@
           "Article 7"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 2
+        }
       }
     },
     {
@@ -4158,7 +4249,10 @@
           "Mise en demeure"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 3
+        }
       }
     },
     {
@@ -4190,7 +4284,10 @@
           "object.key-missing"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 5
+        }
       }
     },
     {
@@ -4226,7 +4323,10 @@
           "Conclusions.pdf"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 6
+        }
       }
     },
     {
@@ -4440,7 +4540,14 @@
           "societe",
           "courriel",
           "newsletter"
-        ]
+        ],
+        "annotations": {
+          "Highlight": 1,
+          "Link": 8,
+          "Popup": 2,
+          "Text": 1,
+          "Widget": 5
+        }
       }
     },
     {
@@ -4510,7 +4617,19 @@
           "Droit applicable"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Circle": 1,
+          "FreeText": 2,
+          "Highlight": 2,
+          "Line": 1,
+          "Link": 2,
+          "PolyLine": 1,
+          "Polygon": 1,
+          "Popup": 1,
+          "Square": 1,
+          "Text": 3
+        }
       }
     },
     {
@@ -4542,7 +4661,12 @@
           "This is simple document"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Highlight": 1,
+          "Popup": 2,
+          "Text": 1
+        }
       }
     },
     {
@@ -4577,7 +4701,10 @@
           "file attachment that is attached to this"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "FileAttachment": 1
+        }
       }
     },
     {
@@ -4681,7 +4808,11 @@
             "name": "ViewOnly Layer",
             "shown": true
           }
-        ]
+        ],
+        "annotations": {
+          "Link": 4,
+          "Widget": 31
+        }
       }
     },
     {
@@ -4712,7 +4843,11 @@
           "object.key-missing"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Popup": 3,
+          "Text": 3
+        }
       }
     },
     {
@@ -4745,7 +4880,13 @@
           "Droit applicable"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 2
+        "revisions": 2,
+        "annotations": {
+          "FreeText": 1,
+          "Highlight": 1,
+          "Ink": 2,
+          "Stamp": 1
+        }
       }
     },
     {
@@ -4796,7 +4937,26 @@
           "annexe.txt"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Caret": 1,
+          "Circle": 1,
+          "FileAttachment": 1,
+          "FreeText": 3,
+          "Highlight": 1,
+          "Ink": 1,
+          "Line": 1,
+          "PolyLine": 1,
+          "Polygon": 1,
+          "Popup": 3,
+          "Redact": 1,
+          "Square": 1,
+          "Squiggly": 1,
+          "Stamp": 2,
+          "StrikeOut": 1,
+          "Text": 2,
+          "Underline": 1
+        }
       }
     },
     {
@@ -4831,7 +4991,14 @@
           "Droit applicable"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Caret": 1,
+          "Highlight": 1,
+          "Popup": 1,
+          "StrikeOut": 1,
+          "Text": 6
+        }
       }
     },
     {
@@ -4903,7 +5070,11 @@
             "name": "Fond verrouillé",
             "shown": true
           }
-        ]
+        ],
+        "annotations": {
+          "Link": 1,
+          "Watermark": 1
+        }
       }
     },
     {
@@ -4932,7 +5103,13 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Highlight": 1,
+          "Squiggly": 1,
+          "StrikeOut": 1,
+          "Underline": 1
+        }
       }
     },
     {
@@ -4958,7 +5135,10 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Ink": 2
+        }
       }
     },
     {
@@ -4985,7 +5165,10 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Line": 2
+        }
       }
     },
     {
@@ -5011,7 +5194,10 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Polygon": 2
+        }
       }
     },
     {
@@ -5040,7 +5226,10 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Highlight": 1
+        }
       }
     },
     {
@@ -5065,7 +5254,10 @@
         "revisions": 1,
         "formFields": [
           "Button"
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -5090,7 +5282,10 @@
         "revisions": 1,
         "formFields": [
           "Text1"
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -5140,7 +5335,10 @@
         "revisions": 1,
         "formFields": [
           "Button2"
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -5429,7 +5627,10 @@
           "f1-33",
           "f1-34",
           "c1-2"
-        ]
+        ],
+        "annotations": {
+          "Widget": 34
+        }
       }
     },
     {
@@ -5559,7 +5760,10 @@
           "page1-18-2",
           "page1-18-3",
           "page1-18-4"
-        ]
+        ],
+        "annotations": {
+          "Widget": 83
+        }
       }
     },
     {
@@ -5647,6 +5851,9 @@
         "revisionsDisagreement": {
           "revisions": 1,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Link": 1
         }
       }
     },
@@ -5690,6 +5897,9 @@
         "revisionsDisagreement": {
           "revisions": 7,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Link": 1
         }
       }
     },
@@ -5735,6 +5945,9 @@
         "revisionsDisagreement": {
           "revisions": 1,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Link": 1
         }
       }
     },
@@ -5850,7 +6063,11 @@
             "name": "ViewOnly Layer",
             "shown": true
           }
-        ]
+        ],
+        "annotations": {
+          "Link": 4,
+          "Widget": 31
+        }
       }
     },
     {
@@ -5918,7 +6135,10 @@
         ],
         "formFields": [
           "USGPOSignature"
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -6039,7 +6259,10 @@
           "Model Version: v1.0 PA"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 2
+        "revisions": 2,
+        "annotations": {
+          "Link": 1
+        }
       }
     },
     {
@@ -6144,7 +6367,11 @@
         ],
         "findings": [
           "layer.group-unused"
-        ]
+        ],
+        "annotations": {
+          "Link": 2,
+          "Widget": 29
+        }
       }
     },
     {
@@ -6352,7 +6579,10 @@
           "205_28",
           "205_05A",
           "205_05B"
-        ]
+        ],
+        "annotations": {
+          "Widget": 124
+        }
       }
     },
     {
@@ -6394,7 +6624,10 @@
           "Multi-stakeholder cooperation"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 2
+        "revisions": 2,
+        "annotations": {
+          "Link": 5
+        }
       }
     },
     {
@@ -6431,7 +6664,10 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": true,
-        "revisions": 2
+        "revisions": 2,
+        "annotations": {
+          "Link": 8
+        }
       }
     },
     {
@@ -6531,7 +6767,10 @@
           "Je soussigné(e) (nom et prénom",
           "Fait le",
           "Signature1"
-        ]
+        ],
+        "annotations": {
+          "Widget": 20
+        }
       }
     },
     {
@@ -6575,6 +6814,9 @@
         "revisionsDisagreement": {
           "revisions": 1,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Link": 2
         }
       }
     },
@@ -6711,6 +6953,9 @@
         "revisionsDisagreement": {
           "revisions": 1,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Link": 55
         }
       }
     },
@@ -6790,7 +7035,10 @@
         "formFields": [
           "Signature1",
           "Signature2"
-        ]
+        ],
+        "annotations": {
+          "Widget": 2
+        }
       }
     },
     {
@@ -6910,7 +7158,10 @@
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
         "revisionsNotCounted": "pyHanko cannot read the file: KeyError: '/Size'",
-        "signaturesNotListed": "pyHanko cannot read the file: KeyError: '/Size'"
+        "signaturesNotListed": "pyHanko cannot read the file: KeyError: '/Size'",
+        "annotations": {
+          "Link": 1
+        }
       }
     },
     {
@@ -7095,7 +7346,10 @@
         "formFields": [
           "Signature2",
           "Signature3"
-        ]
+        ],
+        "annotations": {
+          "Widget": 2
+        }
       }
     },
     {
@@ -7555,7 +7809,10 @@
         ],
         "formFields": [
           "DILA"
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -7815,7 +8072,10 @@
           "Keep it simple"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 4
+        "revisions": 4,
+        "annotations": {
+          "Link": 49
+        }
       }
     },
     {
@@ -7886,7 +8146,10 @@
           "example.checkbox.B",
           "example.checkbox.C",
           "example.checkbox.D"
-        ]
+        ],
+        "annotations": {
+          "Widget": 9
+        }
       }
     },
     {
@@ -8360,7 +8623,10 @@
           "topmostSubform[0].Page1[0].f1_54[0]",
           "topmostSubform[0].Page1[0].f1_55[0]",
           "topmostSubform[0].Page1[0].f1_56[0]"
-        ]
+        ],
+        "annotations": {
+          "Widget": 136
+        }
       }
     },
     {
@@ -8541,7 +8807,11 @@
           "form1[0].page2[0].#subform[0].TextField1[0]",
           "form1[0].page2[0].#subform[0].TextField1[1]",
           "form1[0].page2[0].#subform[0].TextField1[2]"
-        ]
+        ],
+        "annotations": {
+          "Link": 9,
+          "Widget": 102
+        }
       }
     },
     {
@@ -9511,7 +9781,11 @@
           "Check Box15",
           "Check Box16",
           "Check Box17"
-        ]
+        ],
+        "annotations": {
+          "Link": 1,
+          "Widget": 419
+        }
       }
     },
     {
@@ -9563,6 +9837,9 @@
         "revisionsDisagreement": {
           "revisions": 3,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Link": 3
         }
       }
     },
@@ -9756,7 +10033,10 @@
           "Signature1",
           "Signature2",
           "Signature3"
-        ]
+        ],
+        "annotations": {
+          "Widget": 3
+        }
       }
     },
     {
@@ -9910,7 +10190,10 @@
           "Liqu_dam",
           "FillText77",
           "FillText88"
-        ]
+        ],
+        "annotations": {
+          "Widget": 216
+        }
       }
     },
     {
@@ -10046,7 +10329,10 @@
           "topmostSubform[0].Page1[0].cac_renouvell[0]",
           "topmostSubform[0].Page1[0].cac_apres[0]",
           "topmostSubform[0].Page1[0].Réinitialiser1[0]"
-        ]
+        ],
+        "annotations": {
+          "Widget": 62
+        }
       }
     },
     {
@@ -10231,7 +10517,11 @@
           "CB_Alt",
           "Additional Information",
           "Telephone Number"
-        ]
+        ],
+        "annotations": {
+          "Link": 8,
+          "Widget": 130
+        }
       }
     },
     {
@@ -10336,7 +10626,12 @@
           "created in Open Office."
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Highlight": 1,
+          "Popup": 2,
+          "Text": 1
+        }
       }
     },
     {
@@ -10455,7 +10750,11 @@
         ],
         "formFields": [
           "Signature1"
-        ]
+        ],
+        "annotations": {
+          "Link": 2,
+          "Widget": 1
+        }
       }
     },
     {
@@ -10513,7 +10812,10 @@
         ],
         "formFields": [
           "Signature1"
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -10620,6 +10922,9 @@
         "revisionsDisagreement": {
           "revisions": 1,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Link": 6
         }
       }
     },
@@ -10739,7 +11044,10 @@
         ],
         "formFields": [
           "ENVELOPEID_5E4F270B11D14A558FB6141F027EE088"
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -16595,7 +16903,11 @@
           "Line"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Line": 1,
+          "Popup": 1
+        }
       }
     },
     {
@@ -16636,7 +16948,12 @@
           "xref.entry-broken"
         ],
         "refereeCheckSucceeds": false,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "PolyLine": 1,
+          "Polygon": 1,
+          "Popup": 2
+        }
       }
     },
     {
@@ -16677,7 +16994,12 @@
           "xref.entry-broken"
         ],
         "refereeCheckSucceeds": false,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Circle": 1,
+          "Popup": 2,
+          "Square": 1
+        }
       }
     },
     {
@@ -16712,7 +17034,11 @@
           "Lorem ipsum"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Popup": 1,
+          "Squiggly": 1
+        }
       }
     },
     {
@@ -16747,7 +17073,11 @@
           "Lorem ipsum"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Popup": 1,
+          "StrikeOut": 1
+        }
       }
     },
     {
@@ -16782,7 +17112,11 @@
           "Lorem ipsum"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Popup": 1,
+          "Underline": 1
+        }
       }
     },
     {
@@ -16817,7 +17151,11 @@
           "Stamp"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Popup": 1,
+          "Stamp": 1
+        }
       }
     },
     {
@@ -16849,7 +17187,10 @@
           "without appearance stream"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 2
+        "revisions": 2,
+        "annotations": {
+          "Line": 1
+        }
       }
     },
     {
@@ -16882,7 +17223,11 @@
           "without appearance stream"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 2
+        "revisions": 2,
+        "annotations": {
+          "Circle": 2,
+          "Square": 2
+        }
       }
     },
     {
@@ -16922,7 +17267,11 @@
           "font.not-embedded"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 2
+        "revisions": 2,
+        "annotations": {
+          "FreeText": 6,
+          "Popup": 1
+        }
       }
     },
     {
@@ -16965,7 +17314,11 @@
             "name": "Adobe Fill & Sign",
             "shown": true
           }
-        ]
+        ],
+        "annotations": {
+          "Ink": 15,
+          "Popup": 6
+        }
       }
     },
     {
@@ -17004,6 +17357,10 @@
         "revisionsDisagreement": {
           "revisions": 1,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Highlight": 1,
+          "Popup": 1
         }
       }
     },
@@ -17036,7 +17393,11 @@
         "requiredDiagnostics": [],
         "hasExtractableText": false,
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Ink": 1,
+          "Popup": 1
+        }
       }
     },
     {
@@ -17070,7 +17431,11 @@
         "requiredDiagnostics": [],
         "hasExtractableText": false,
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Popup": 1,
+          "Stamp": 1
+        }
       }
     },
     {
@@ -17139,7 +17504,10 @@
             "name": "7",
             "shown": true
           }
-        ]
+        ],
+        "annotations": {
+          "Link": 7
+        }
       }
     },
     {
@@ -23392,7 +23760,10 @@
           "tincidunt tempor nisl sit amet porta"
         ],
         "refereeCheckSucceeds": false,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 2
+        }
       }
     },
     {
@@ -23429,7 +23800,10 @@
           "tincidunt tempor nisl sit amet porta"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 2
+        }
       }
     },
     {
@@ -23465,7 +23839,10 @@
           "viverra nulla felis pharetra metus"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 2
+        }
       }
     },
     {
@@ -23509,7 +23886,10 @@
           "viverra nulla felis pharetra metus"
         ],
         "refereeCheckSucceeds": false,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 2
+        }
       }
     },
     {
@@ -23554,7 +23934,10 @@
           "tincidunt tempor nisl sit amet porta"
         ],
         "refereeCheckSucceeds": false,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 2
+        }
       }
     },
     {
@@ -23591,7 +23974,10 @@
           "tincidunt tempor nisl sit amet porta"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 2
+        }
       }
     },
     {
@@ -24198,6 +24584,9 @@
         "revisionsDisagreement": {
           "revisions": 2,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "FileAttachment": 1
         }
       }
     },
@@ -24645,7 +25034,10 @@
             "name": "HeaderFooter",
             "shown": true
           }
-        ]
+        ],
+        "annotations": {
+          "Link": 94
+        }
       }
     },
     {
@@ -24711,7 +25103,10 @@
             "name": "HeaderFooter",
             "shown": true
           }
-        ]
+        ],
+        "annotations": {
+          "Link": 1
+        }
       }
     },
     {
@@ -24789,7 +25184,10 @@
             "name": "HeaderFooter",
             "shown": true
           }
-        ]
+        ],
+        "annotations": {
+          "Link": 22
+        }
       }
     },
     {
@@ -25102,6 +25500,9 @@
         "revisionsDisagreement": {
           "revisions": 2,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Screen": 1
         }
       }
     },
@@ -25152,6 +25553,9 @@
         "revisionsDisagreement": {
           "revisions": 1,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Link": 1
         }
       }
     },

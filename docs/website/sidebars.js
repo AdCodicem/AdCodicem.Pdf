@@ -41,6 +41,7 @@ const sidebars = {
         'guides/crop-and-fit-pages',
         'guides/outlines',
         'guides/attachments',
+        'guides/annotations',
         'guides/assemble-documents',
         'guides/portfolios',
         'guides/images-to-pdf',
