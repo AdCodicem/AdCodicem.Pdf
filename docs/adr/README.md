@@ -82,6 +82,7 @@ A settled decision is not reopened without new evidence — that is what writing
 | [73](0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md) | The Liberation fonts in a package of their own, and one of them in the core | — |
 | [74](0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md) | The API of marks, page geometry and imposition of M09: `IPdfStamper`, `PdfMark`, `IPdfPageGeometry`, `IPdfImposer` | — |
 | [75](0075-the-barcode-and-payment-code-api-of-m10.md) | The barcode and payment code API of M10: codes as checked values, `DrawBarcode`, a drawing that knows its page, `SepaTransfer`, `SwissQrBill` | — |
+| [76](0076-the-api-of-annotations-and-layers-of-m11.md) | The API of annotations and layers of M11: `document.Annotations` read, `IPdfAnnotator` writes, removes and flattens, `document.Layers`, a mark's layer and audience, `PdfLinkTarget` | — |
 
 ## Decisions too small for a record of their own
 

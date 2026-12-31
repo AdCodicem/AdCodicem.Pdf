@@ -7,6 +7,16 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-31 — M11 opens: its public API and its slices
+
+- **The maintainer settled the API of annotations and layers** in four rounds of questions, then read the text of [ADR 76](adr/0076-the-api-of-annotations-and-layers-of-m11.md):
+  `document.Annotations` reads one closed family, `IPdfAnnotator` writes another, removes and flattens; `document.Layers` reads and changes the layers; being printed only,
+  or in a layer, is an option of every mark rather than a stamp of its own.
+- **Seven value objects**: the name of an annotation, its subtype, two icons, the name of a stamp, a review state, a line's ending. An author and a layer's name have no rule and
+  stay text.
+- **The milestone file follows the record**, and gains a slice for the corpus ([#1445]): the maintainer allowed reading public repositories for files annotated by others.
+  What Acrobat writes is still wanted ([#73]).
+
 ## 2026-12-31 — M10: what its review found is paid, and the milestone closed
 
 - **M10 is closed without SIX's portal**, by the maintainer's decision: only a person can use it, SwissQRBill's validator accepts every payload in CI, and [#1432] keeps the
@@ -7572,3 +7582,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1428]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1428
 [#1430]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1430
 [#1432]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1432
+[#1445]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1445
+[#73]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/73
