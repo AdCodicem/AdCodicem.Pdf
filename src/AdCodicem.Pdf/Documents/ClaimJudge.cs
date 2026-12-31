@@ -125,6 +125,11 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
             BreakPdfA("the annotation is in a layer, and PDF/A-1 has none", "6.1.13", "", "", "put it in no layer");
         }
 
+        if (annotation is PdfPolygon or PdfPolyline && _claims.PdfAPart == 1)
+        {
+            BreakPdfA("the annotation is a polygon or a polyline, kinds PDF 1.5 brought, and PDF/A-1 is PDF 1.4", "6.5.2", "", "", "draw it as lines or as ink");
+        }
+
         if (annotation is PdfMarkupAnnotationSpec markup)
         {
             if (markup.Opacity != PdfOpacity.Opaque)

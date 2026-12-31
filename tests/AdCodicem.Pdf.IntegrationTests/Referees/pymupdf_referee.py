@@ -11,6 +11,9 @@ Run inside the Python referee container (PythonRefereeContainer.cs); every answe
                        parted by tabs -, each page of the two drawn at the same size, the first at DPI scaled alike: the share of the pixels that differ, and how many the
                        largest region of touching ones holds. The cross-engine threshold of docs/milestones/M09.md: a pixel differs
                        when a channel does by more than FAR, and none within a pixel of it in the other drawing matches it
+    uncut PATH...      for each document, how many pixels of its first page change where each annotation's rectangle and its appearance's box
+                       are grown alike by 40 points, which draws what they cut, and how many of each annotation's do where they are two points smaller,
+                       which cuts it; and the text each draws
     marks PATH WORD... for each page, its size as it is shown, where each word is on it and whether it reads level from left to
                        right, and what is painted magenta: boxes in points, from the top left corner of the page as it is shown
     trace PATH...      for each document, the characters of each page but its spaces, in the order MuPDF draws them
@@ -19,6 +22,7 @@ Run inside the Python referee container (PythonRefereeContainer.cs); every answe
 """
 
 import json
+import re
 import sys
 
 import numpy
@@ -139,6 +143,41 @@ def compare(line):
     return pages
 
 
+def corners_of(document, number, key):
+    return [float(corner) for corner in document.xref_get_key(number, key)[1].strip("[]").split()]
+
+
+def boxes_of(document, form):
+    """Gives a form and those its resources name, whose boxes cut what it draws."""
+    named = re.findall(r"(\d+) 0 R", document.xref_get_key(form, "Resources/XObject")[1])
+    return [form] + [box for inner in named for box in boxes_of(document, int(inner))]
+
+
+def resized(path, by):
+    """Draws a page with each annotation's rectangle, and its appearance's boxes, larger by so many points on each side."""
+    with pymupdf.open(path) as document:
+        for annotation in list(document[0].annots()):
+            form = int(document.xref_get_key(annotation.xref, "AP/N")[1].split()[0])
+
+            for number, key in [(annotation.xref, "Rect")] + [(box, "BBox") for box in boxes_of(document, form)]:
+                left, bottom, right, top = corners_of(document, number, key)
+                document.xref_set_key(number, key, f"[{left - by} {bottom - by} {right + by} {top + by}]")
+
+        return drawing(document.reload_page(document[0]), DPI / 72, True)
+
+
+def uncut(path):
+    before = resized(path, 0)
+    grown_by, cut = (numpy.abs(before - resized(path, by)).max(axis=2) > FAR for by in (40, -2))
+
+    with pymupdf.open(path) as document:
+        page = document[0]
+        texts = [" ".join(annotation.get_text().split()) for annotation in page.annots()]
+        areas = [(annotation.rect * page.rotation_matrix).normalize() * (DPI / 72) for annotation in page.annots()]
+
+    return {"grown": int(grown_by.sum()), "cut": [int(cut[int(area.y0) : int(area.y1) + 1, int(area.x0) : int(area.x1) + 1].sum()) for area in areas], "texts": texts}
+
+
 def marks_of(path, words):
     with pymupdf.open(path) as document:
         return [marks_on(page, words) for page in document]
@@ -211,6 +250,8 @@ def main(arguments):
         answer = [layout_of(path) for path in paths]
     elif command == "trace":
         answer = [trace_of(path) for path in paths]
+    elif command == "uncut":
+        answer = [uncut(path) for path in paths]
     elif command == "flatten":
         answer = flatten(*paths)
     elif command == "compare":

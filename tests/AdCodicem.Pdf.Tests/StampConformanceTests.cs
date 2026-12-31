@@ -1316,6 +1316,48 @@ public sealed class StampConformanceTests
         document.Save(output).Report.Entries.Should().Contain(entry => entry.Code == PdfOperationCode.AnnotateConformanceClaimRemoved && entry.Message.Contains(named, StringComparison.Ordinal));
     }
 
+    /// <summary>What the save draws of a captioned line is judged as the line is added, its language and the color inside its endings included.</summary>
+    [Fact]
+    public void A_captioned_line_is_judged_before_it_is_drawn()
+    {
+        var line = PdfLine.Between(new(20, 50), new(180, 50), line => line.EndingIn(PdfLineEnding.ClosedArrow).Captioned("Width"));
+        using var archived = Open(Claiming(A2, 3));
+        FluentActions.Invoking(() => new PdfAnnotator().Add(archived, (PdfPageIndex)0, line with { Fill = new PdfCmykColor(0, 1, 0, 0) }))
+            .Should().Throw<PdfConformanceException>().WithMessage("*CMYK*");
+        archived.Changes.Should().BeNull();
+
+        using var accessible = (PdfDocument)Open(Claiming(UA1, 3, language: ""));
+        var figure = new ShapeFigure.Line(line.Start, line.End, line.StartEnding, line.EndEnding);
+        var pen = new ShapePen(1, line.Color, null, []);
+        var captioned = ShapeDrafts.Captioned(figure, "Width", line.Color, pen, new AnnotationFonts(new Lazy<PdfFontRegistry>(Fonts)));
+        FluentActions.Invoking(() => ShapeDrafts.AppearanceOf(
+                captioned, pen, new PdfRectangle(0, 0, 200, 100), PdfOpacity.Opaque, accessible.Claims.JudgeOf(PdfConformancePolicy.RefuseConformanceLoss, ClaimSubject.Annotation)))
+            .Should().Throw<PdfConformanceException>().WithMessage("*caption*language*");
+    }
+
+    [Theory]
+    [InlineData(A1, true)]
+    [InlineData(A2, false)]
+    public void A_polygon_and_a_polyline_are_no_annotations_of_pdfa1(string claim, bool isRefused)
+    {
+        PdfPoint[] points = [new(20, 30), new(100, 30), new(60, 80)];
+
+        foreach (var shape in (PdfShape[])[PdfPolygon.Through(points), PdfPolyline.Through(points)])
+        {
+            using var document = Open(Claiming(claim, 3));
+            var add = FluentActions.Invoking(() => new PdfAnnotator().Add(document, (PdfPageIndex)0, shape));
+
+            if (isRefused)
+            {
+                add.Should().Throw<PdfConformanceException>().WithMessage("*polygon or a polyline*ISO 19005-1, 6.5.2*");
+            }
+            else
+            {
+                add.Should().NotThrow();
+            }
+        }
+    }
+
     [Theory]
     [InlineData(A2, 3, true)]
     [InlineData(A2, 0, false)]

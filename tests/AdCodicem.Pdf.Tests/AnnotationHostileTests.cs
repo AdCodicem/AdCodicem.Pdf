@@ -15,35 +15,6 @@ public sealed class AnnotationHostileTests
     /// <summary>What no test here comes near, on the slowest machine: what each would take without its defense is hours.</summary>
     private static readonly TimeSpan Ample = TimeSpan.FromMinutes(1);
 
-    [Fact]
-    public void A_page_of_a_million_annotations_is_listed_without_keeping_them()
-    {
-        const int Count = 1_000_000;
-        var annotations = new StringBuilder("[", Count * 9);
-
-        for (var i = 0; i < Count; i++)
-        {
-            _ = annotations.Append("<</F 4>>");
-        }
-
-        using var document = Open("/Annots 40 0 R", file => file.WithObject(40, annotations.Append(']').ToString()));
-        _ = document.Annotations.OnPage((PdfPageIndex)0).First();
-        var before = GC.GetTotalMemory(forceFullCollection: true);
-        var count = 0;
-
-        foreach (var annotation in document.Annotations)
-        {
-            count++;
-
-            if (count == Count / 2)
-            {
-                (GC.GetTotalMemory(forceFullCollection: true) - before).Should().BeLessThan(16L << 20, "the annotations given are not kept");
-            }
-        }
-
-        count.Should().Be(Count);
-    }
-
     [Theory]
     [InlineData("/Subtype /Text /Contents 41 0 R /T 41 0 R /NM 41 0 R")]
     [InlineData("/Subtype /Highlight /QuadPoints 42 0 R")]
@@ -54,6 +25,7 @@ public sealed class AnnotationHostileTests
     [InlineData("/Subtype /Text /OC << /OCGs [44 0 R] >>")]
     [InlineData("/Subtype /FileAttachment /FS 45 0 R")]
     [InlineData("/Subtype /Text /M 41 0 R")]
+    [InlineData("/Subtype /Square /Rect 42 0 R")]
     public void A_long_value_many_annotations_share_is_read_once(string entries)
     {
         const int Count = 20_000;
@@ -140,6 +112,40 @@ public sealed class AnnotationHostileTests
         new PdfValidator(new PdfValidatorOptions { IncludeContentRules = false }).Validate(document).Findings
             .Should().Contain(finding => finding.RuleId == PdfValidationRuleId.AnnotationReplyCycle || finding.RuleId == PdfValidationRuleId.AnnotationPopupParentMismatch);
         clock.Elapsed.Should().BeLessThan(Ample);
+    }
+
+    /// <summary>What reads the memory of the whole process, which no other test may allocate in meanwhile.</summary>
+    [Collection(TimingCollection.Name)]
+    public sealed class Budgets
+    {
+        [Fact]
+        public void A_page_of_a_million_annotations_is_listed_without_keeping_them()
+        {
+            const int Count = 1_000_000;
+            var annotations = new StringBuilder("[", Count * 9);
+
+            for (var i = 0; i < Count; i++)
+            {
+                _ = annotations.Append("<</F 4>>");
+            }
+
+            using var document = Open("/Annots 40 0 R", file => file.WithObject(40, annotations.Append(']').ToString()));
+            _ = document.Annotations.OnPage((PdfPageIndex)0).First();
+            var before = GC.GetTotalMemory(forceFullCollection: true);
+            var count = 0;
+
+            foreach (var annotation in document.Annotations)
+            {
+                count++;
+
+                if (count == Count / 2)
+                {
+                    (GC.GetTotalMemory(forceFullCollection: true) - before).Should().BeLessThan(16L << 20, "the annotations given are not kept");
+                }
+            }
+
+            count.Should().Be(Count);
+        }
     }
 
     private static PdfDocument Open(string page, Action<TestPdfBuilder> more) => (PdfDocument)new PdfReader().Open(ImposedDocument.Of([page], more: more));

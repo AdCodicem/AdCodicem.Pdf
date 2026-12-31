@@ -15,6 +15,7 @@ namespace AdCodicem.Pdf.Annotations;
 /// </summary>
 internal static class AnnotationWriter
 {
+    private static readonly PdfName BBox = PdfName.Get("BBox");
     private static readonly PdfRectangle Placeholder = new(0, 0, 1, 1);
 
     /// <summary>Puts <paramref name="annotation"/> on a page.</summary>
@@ -42,7 +43,7 @@ internal static class AnnotationWriter
 
         var judge = document.Claims.JudgeOf(policy, ClaimSubject.Annotation);
         judge.Judge(annotation);
-        var draft = AnnotationDraft.Of(annotation, judge);
+        var draft = AnnotationDraft.Of(annotation, judge, new AnnotationFonts(fonts));
         var written = Entries(annotation, draft);
         var name = document.Annotations.NameOf(index, pageId, page, annotation.Name, written);
         written.Set(AnnotationKeys.NM, PdfString.FromText(name.Value));
@@ -98,9 +99,25 @@ internal static class AnnotationWriter
     private static PdfReference? AppearanceOf(PdfDocument document, AnnotationAppearance appearance, Lazy<PdfFontRegistry> fonts) => appearance switch
     {
         AnnotationAppearance.None => null,
-        AnnotationAppearance.Drawn(var form) => document.AddObject(form),
-        AnnotationAppearance.Saved saved => Reserved(document, new PendingAppearance(saved, fonts.Value)),
+        AnnotationAppearance.Drawn drawn => Faded(document, document.AddObject(drawn.Form), PdfPage.Box(drawn.Form.Dictionary.Get(BBox))!.Value, drawn.Opacity),
+        AnnotationAppearance.Saved saved => Faded(document, Reserved(document, new PendingAppearance(saved, fonts.Value)), saved.Box, saved.Opacity),
     };
+
+    /// <summary>
+    /// Gives <paramref name="group"/> where it is opaque, and otherwise a form that draws it, a transparency group, at its opacity: a viewer does not
+    /// apply <c>/CA</c> to an appearance it is given.
+    /// </summary>
+    private static PdfReference Faded(PdfDocument document, PdfReference group, PdfRectangle box, PdfOpacity opacity)
+    {
+        if (opacity == PdfOpacity.Opaque)
+        {
+            return group;
+        }
+
+        var form = new PdfFormWriter(box);
+        _ = form.Content.UseGraphicsState(new PdfGraphicsState { FillOpacity = opacity }).DrawForm(new PdfFormReference(group));
+        return document.AddObject(form.Finish());
+    }
 
     /// <summary>Gives an object the save draws <paramref name="appearance"/> in place of.</summary>
     private static PdfReference Reserved(PdfDocument document, PendingAppearance appearance)
