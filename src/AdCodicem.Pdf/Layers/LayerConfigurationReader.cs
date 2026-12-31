@@ -40,6 +40,9 @@ internal sealed class LayerConfigurationReader(LayerReader reader, PdfDictionary
     /// <summary>Gets what reads the document's layers.</summary>
     public LayerReader Reader => reader;
 
+    /// <summary>Gets how many entries the lists read hold, each list one more.</summary>
+    public long Entries { get; private set; }
+
     /// <summary>Gets a value indicating whether it is the document's default configuration.</summary>
     public bool IsDefault => standard is null;
 
@@ -51,6 +54,7 @@ internal sealed class LayerConfigurationReader(LayerReader reader, PdfDictionary
             HashSet<PdfObjectId> hidden = [.. Hidden()];
             Consider(hidden);
             _shown = reader.Layers.Where(layer => !hidden.Contains(layer.Id)).ToList().AsReadOnly();
+            Count(_shown.Count);
         }
 
         return _shown;
@@ -58,7 +62,16 @@ internal sealed class LayerConfigurationReader(LayerReader reader, PdfDictionary
 
     /// <inheritdoc/>
     public IReadOnlyList<PdfLayer> ReadLocked() =>
-        Read(() => _locked ??= LayersOf(dictionary.GetArray(LayerKeys.Locked)).Distinct(EqualityComparer<PdfLayer>.Default).ToList().AsReadOnly());
+        Read(() =>
+        {
+            if (_locked is null)
+            {
+                _locked = LayersOf(dictionary.GetArray(LayerKeys.Locked)).Distinct(EqualityComparer<PdfLayer>.Default).ToList().AsReadOnly();
+                Count(_locked.Count);
+            }
+
+            return _locked;
+        });
 
     /// <inheritdoc/>
     public IReadOnlyList<IReadOnlyList<PdfLayer>> ReadRadioGroups() => Read(RadioGroups);
@@ -67,7 +80,7 @@ internal sealed class LayerConfigurationReader(LayerReader reader, PdfDictionary
     public IReadOnlyList<PdfLayerPanelItem> ReadPanel() => Read(Panel);
 
     /// <summary>Lets go of what was read of the lists, which is read again if it is asked for.</summary>
-    public void Forget() => (_hidden, _shown, _locked, _radioGroups, _panel) = (null, null, null, null, null);
+    public void Forget() => (_hidden, _shown, _locked, _radioGroups, _panel, Entries) = (null, null, null, null, null, 0);
 
     /// <summary>Gives the layers hidden where the document is opened for <paramref name="event"/>.</summary>
     public HashSet<PdfObjectId> HiddenFor(PdfLayerEvent @event, PdfLayerContext context) => Read(() =>
@@ -85,9 +98,20 @@ internal sealed class LayerConfigurationReader(LayerReader reader, PdfDictionary
 
     private T Read<T>(Func<T> read)
     {
-        reader.Keep(this);
-        return reader.Walk(WalkName, read);
+        var before = Entries;
+
+        try
+        {
+            return reader.Walk(WalkName, read);
+        }
+        finally
+        {
+            reader.Keep(this, Entries - before);
+        }
     }
+
+    /// <summary>Counts a list just read, which is kept, and what it holds.</summary>
+    private void Count(int entries) => Entries += entries + 1L;
 
     private IReadOnlyList<IReadOnlyList<PdfLayer>> RadioGroups()
     {
@@ -102,12 +126,14 @@ internal sealed class LayerConfigurationReader(LayerReader reader, PdfDictionary
         }
 
         var met = new HashSet<PdfObjectId>();
-        return _radioGroups = (dictionary.GetArray(LayerKeys.RBGroups) ?? [])
+        _radioGroups = (dictionary.GetArray(LayerKeys.RBGroups) ?? [])
             .Select(set => reader.First(set, met))
             .OfType<PdfArray>()
             .Select(IReadOnlyList<PdfLayer> (set) => LayersOf(set).Distinct(EqualityComparer<PdfLayer>.Default).ToList().AsReadOnly())
             .ToList()
             .AsReadOnly();
+        Count(_radioGroups.Sum(static set => set.Count + 1));
+        return _radioGroups;
     }
 
     private IReadOnlyList<PdfLayerPanelItem> Panel()
@@ -158,6 +184,7 @@ internal sealed class LayerConfigurationReader(LayerReader reader, PdfDictionary
             }
         }
 
+        Count(lines.Count);
         return _panel = lines.AsReadOnly();
     }
 
@@ -185,6 +212,7 @@ internal sealed class LayerConfigurationReader(LayerReader reader, PdfDictionary
                 "A configuration of the layers shows two layers of one set, of which a viewer shows one at a time: both are read as shown.");
         }
 
+        Count(hidden.Count);
         return _hidden = hidden;
     }
 

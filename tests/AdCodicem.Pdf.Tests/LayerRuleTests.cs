@@ -106,6 +106,15 @@ public sealed class LayerRuleTests
         finding.Location.Object.Should().Be(new PdfObjectId(11, 0));
     }
 
+    /// <summary>What waits on a dictionary written in place that is no membership, or on what is no dictionary, waits on no layer.</summary>
+    [Theory]
+    [InlineData("<< /Type /OCG /Name (Loose) /OCGs [11 0 R] >>")]
+    [InlineData("<< /OCGs [11 0 R] >>")]
+    [InlineData("[11 0 R]")]
+    public void What_is_written_in_place_and_is_no_membership_names_no_layer(string written) =>
+        Validate("/OCGs [10 0 R 11 0 R] /D << >>", Page($"/Properties << /A 10 0 R /B {written} >> /XObject << /X 20 0 R >>"), (20, $"<< /OC {written} >>"))
+            .Should().ContainSingle().Which.RuleId.Should().Be(PdfValidationRuleId.LayerGroupUnused);
+
     [Fact]
     public void Nothing_is_judged_where_a_limit_cut_an_object()
     {
