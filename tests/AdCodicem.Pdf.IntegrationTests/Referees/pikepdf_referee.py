@@ -42,6 +42,9 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
                        remove_unreferenced_resources takes out, and how many it leaves
     remote-links PATH... for each document, every link annotation whose action opens another file: its page, the file and
                        the name it opens there; the page each name of the document's own name tree opens; and the problems
+    annotations LIST   for each document LIST names, one path a line, every annotation of every page's /Annots: its page,
+                       object, subtype, rectangle put in order, flags, author, contents, popup, what it answers and how, and
+                       the name of its layer
     content PATH... [--page N]
                        for each document, for each page, what parse_content_stream reads its content as: how many
                        operations, a digest of them written one a line (_operation_lines), and what a walk of them leaves
@@ -628,6 +631,59 @@ def attachments(list_path):
     return {"documents": answers}
 
 
+def _object(value):
+    return value.objgen[0] if isinstance(value, pikepdf.Object) and value.objgen[0] > 0 else None
+
+
+def _layer(group):
+    """The name of a layer, or of the only one a membership without an expression names."""
+    if not isinstance(group, pikepdf.Dictionary):
+        return None
+    members = group.get("/OCGs")
+    if members is None:
+        return _text(group.get("/Name"))
+    if isinstance(members, pikepdf.Array):
+        members = members[0] if len(members) == 1 else None
+    if "/VE" in group or str(group.get("/P", "/AnyOn")) not in ("/AnyOn", "/AllOn") or not isinstance(members, pikepdf.Dictionary):
+        return None
+    return _text(members.get("/Name"))
+
+
+def _annotations_of(path):
+    pdf, _ = open_saying(path)
+    with pdf:
+        listed = []
+        for index, page in enumerate(pdf.pages):
+            annotations = page.obj.get("/Annots")
+            if not isinstance(annotations, pikepdf.Array):
+                continue
+            for annotation in annotations:
+                if not isinstance(annotation, pikepdf.Dictionary):
+                    continue
+                rectangle = annotation.get("/Rect")
+                corners = [float(value) for value in rectangle] if isinstance(rectangle, pikepdf.Array) and len(rectangle) == 4 else None
+                listed.append({
+                    "page": index,
+                    "object": _object(annotation),
+                    "subtype": str(annotation.get("/Subtype", "/"))[1:],
+                    "area": corners and [min(corners[0], corners[2]), min(corners[1], corners[3]), max(corners[0], corners[2]), max(corners[1], corners[3])],
+                    "flags": int(annotation.get("/F", 0)),
+                    "by": _text(annotation.get("/T")),
+                    "contents": _text(annotation.get("/Contents")),
+                    "popup": _object(annotation.get("/Popup")),
+                    "answers": _object(annotation.get("/IRT")),
+                    "relation": str(annotation.get("/RT", "/R"))[1:],
+                    "layer": _layer(annotation.get("/OC")),
+                })
+        return {"annotations": listed}
+
+
+def annotations(list_path):
+    """The annotations of each document a list file names, one path a line: one run of the container for them all."""
+    with open(list_path, encoding="utf-8") as listed:
+        return {"documents": [_annotations_of(line.strip()) for line in listed if line.strip()]}
+
+
 def _named_destinations(pdf):
     """The named destinations a document holds: name objects in the catalog's /Dests, strings in its name tree."""
     names, strings = {}, {}
@@ -937,6 +993,8 @@ def main(arguments):
         answer = unreferenced(arguments[1:])
     elif command == "remote-links":
         answer = remote_links(arguments[1:])
+    elif command == "annotations":
+        answer = annotations(arguments[1])
     elif command == "content":
         answer = content(arguments[1:])
     else:

@@ -6,6 +6,8 @@ namespace AdCodicem.Pdf.Annotations
     public interface IPdfAnnotationCollection : System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Annotations.PdfAnnotation>, System.Collections.IEnumerable
     {
         System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Annotations.PdfAnnotation> OnPage(AdCodicem.Pdf.Documents.PdfPageIndex page);
+        string ToJson();
+        void WriteJson(System.Text.Json.Utf8JsonWriter writer);
     }
     public interface IPdfAnnotator
     {
@@ -6453,6 +6455,10 @@ namespace AdCodicem.Pdf.Validation
     [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Validation.PdfValidationRuleId.ValueJsonConverter))]
     public readonly struct PdfValidationRuleId : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Validation.PdfValidationRuleId, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Validation.PdfValidationRuleId>, System.IEquatable<AdCodicem.Pdf.Validation.PdfValidationRuleId>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Validation.PdfValidationRuleId>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Validation.PdfValidationRuleId>
     {
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId AnnotationPopupParentMismatch;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId AnnotationReplyCycle;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId AnnotationWidgetFieldMissing;
         [AdCodicem.ValueObjects.Annotations.KnownValue]

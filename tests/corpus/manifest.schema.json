@@ -895,6 +895,8 @@
               "stream.data-malformed",
               "stream.checked-in-part",
               "annotation.widget-field-missing",
+              "annotation.reply-cycle",
+              "annotation.popup-parent-mismatch",
               "destination.target-invalid",
               "destination.name-unresolved",
               "metadata.id-missing",
@@ -953,6 +955,18 @@
             "minLength": 1
           },
           "uniqueItems": true
+        },
+        "annotations": {
+          "type": "object",
+          "description": "How many annotations of each subtype the pages list, by the subtype's name, as pikepdf finds them (M11); absent where they list none, or where pikepdf cannot open the file. Written by build_corpus.py.",
+          "propertyNames": {
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minProperties": 1
         },
         "pageLabels": {
           "type": "array",

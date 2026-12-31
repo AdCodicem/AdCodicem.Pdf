@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 
@@ -26,4 +27,29 @@ public interface IPdfAnnotationCollection : IEnumerable<PdfAnnotation>
     /// <exception cref="PdfEncryptedException">The document is encrypted: what its annotations say needs the file key.</exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     IEnumerable<PdfAnnotation> OnPage(PdfPageIndex page);
+
+    /// <summary>
+    /// Writes the annotations as one JSON object, as <c>annotations-1.json</c> describes it: pages counted from 1, and each annotation with what it says,
+    /// where it lies and the replies made to it.
+    /// </summary>
+    /// <remarks>
+    /// They are read and written page after page. A reply is among the <c>replies</c> of what it answers, down to 16 levels; one deeper, or that answers an
+    /// annotation the page does not list or one that answers it in turn, is listed on its own and says what it answers (<c>repliesTo</c>).
+    /// </remarks>
+    /// <param name="writer">Where to write; its options decide the layout. It is flushed, not disposed.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="writer"/> is null.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="writer"/> is where no value can start.</exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: what its annotations say needs the file key.</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    void WriteJson(Utf8JsonWriter writer);
+
+    /// <summary>
+    /// Gives the annotations as JSON, as <see cref="WriteJson"/> writes it, indented by two spaces, each line ended by a line feed whatever the platform:
+    /// the same annotations give the same text everywhere.
+    /// </summary>
+    /// <remarks>More than 10,000 annotations are written on one line. The text is held whole: write those of a large document with <see cref="WriteJson"/>.</remarks>
+    /// <returns>The JSON text.</returns>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: what its annotations say needs the file key.</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    string ToJson();
 }
