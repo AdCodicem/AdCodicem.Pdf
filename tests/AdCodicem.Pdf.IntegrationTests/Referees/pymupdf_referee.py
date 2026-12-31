@@ -18,6 +18,7 @@ Run inside the Python referee container (PythonRefereeContainer.cs); every answe
                        page as it is shown that is painted magenta
 """
 
+import collections
 import json
 import sys
 
@@ -161,10 +162,10 @@ def marks_on(page, words):
 
 
 def magenta_of(page):
-    # The square the test paints in the middle of the page, two pixels a point.
+    # The square the test paints in the middle of the page, two pixels a point. It is the page's content, which annotations are drawn over.
     middle = pymupdf.Point(page.rect.width / 2, page.rect.height / 2)
-    pixels = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), clip=pymupdf.Rect(middle, middle) + (-20, -20, 20, 20), alpha=False)
-    rows, columns = [], []
+    pixels = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), clip=pymupdf.Rect(middle, middle) + (-20, -20, 20, 20), alpha=False, annots=False)
+    rows, columns = collections.Counter(), collections.Counter()
 
     for y in range(pixels.height):
         for x in range(pixels.width):
@@ -172,10 +173,12 @@ def magenta_of(page):
 
             # By its hue: a page whose transparency group is in CMYK shows every color as its inks do.
             if min(red, blue) - green >= 64:
-                rows.append(y + pixels.y)
-                columns.append(x + pixels.x)
+                rows[y + pixels.y] += 1
+                columns[x + pixels.x] += 1
 
-    return [min(columns) / 2, min(rows) / 2, (max(columns) + 1) / 2, (max(rows) + 1) / 2] if rows else None
+    # A blue line that crosses a red one blends into a pixel of that hue: a row or a column of the square holds more.
+    rows, columns = [[at for at, held in line.items() if held > 2] for line in (rows, columns)]
+    return [min(columns) / 2, min(rows) / 2, (max(columns) + 1) / 2, (max(rows) + 1) / 2] if rows and columns else None
 
 
 def trace_of(path):

@@ -82,8 +82,9 @@ LibreOffice, qpdf, Pango and the packages of both requirements files, and replac
 **Rebuilding the letterhead of M09 only** — `python3 tests/corpus/build/build_corpus.py --letterhead` — needs Chromium, qpdf and
 the packages of `requirements.txt`, and replaces its entry.
 
-**Rebuilding the annotated documents of M11 only** — `python3 tests/corpus/build/build_corpus.py --annotations` — needs qpdf and
-the packages of `requirements.txt` and `requirements-annotations.txt`, and replaces their entries. The same pins give the same bytes.
+**Rebuilding the annotated documents of M11 only** — `python3 tests/corpus/build/build_corpus.py --annotations` — needs qpdf,
+LibreOffice, Chromium with Playwright for Node, npm, and the packages of `requirements.txt` and `requirements-annotations.txt`, and
+replaces their entries. The same pins give the same bytes, but for LibreOffice's and pdf.js's documents, which hold the time.
 
 **Rebuilding the image files only** — `python3 tests/corpus/build/build_corpus.py --images` — writes the files of
 `corpus_images.py` under `documents/scan/` again, with libtiff's `tiffcp` (Debian's `libtiff-tools`) and the packages of

@@ -20,8 +20,8 @@ public partial class CorpusBarcodeTests(BarcodeRefereeContainer container, Refer
     private const string OfSwissQrBill = "vendor/swissqrbill/pdfbox-swiss-qr-bill-a4.pdf";
 
     /// <summary>
-    /// The documents with no code to read on their first page: two cut short of their pages, one whose first page is no object of its own, and one where the
-    /// rasterizers find no page.
+    /// The documents with no code to read on their first page: two cut short of their pages, one whose first page is no object of its own, one where the
+    /// rasterizers find no page, and one whose image stamp, an annotation shown over the page's content, covers the whole page.
     /// </summary>
     private static readonly string[] Unread =
     [
@@ -29,10 +29,16 @@ public partial class CorpusBarcodeTests(BarcodeRefereeContainer container, Refer
         "documents/damaged/finereader8-frb-sr0115-examiner-guidance-truncated-tail.pdf",
         "vendor/pdf-association/handwritten-dict-is-stream.pdf",
         "vendor/pikepdf/handwritten-cyclic-toc.pdf",
+        "vendor/pdfjs/acrobat24-image-stamp-locked.pdf",
     ];
 
-    /// <summary>The documents with a form field in the top right corner of their first page: viewers show it over the page, a stamp included.</summary>
-    private static readonly string[] FieldAtTopRight = ["vendor/pyhanko/acrobat-reader-signed-twice.pdf", "vendor/fr-licence-ouverte/livecycle-es9-cerfa-14880-xfa-form.pdf"];
+    /// <summary>The documents with a form field or an annotation in the top right corner of their first page: viewers show it over the page, a stamp included.</summary>
+    private static readonly string[] AnnotatedAtTopRight =
+    [
+        "vendor/pyhanko/acrobat-reader-signed-twice.pdf",
+        "vendor/fr-licence-ouverte/livecycle-es9-cerfa-14880-xfa-form.pdf",
+        "documents/contract/pdfjs-contract-fr-annotated-in-editor.pdf",
+    ];
 
     [Fact]
     public async Task The_swiss_qr_bill_is_rebuilt_from_its_own_code()
@@ -91,7 +97,7 @@ public partial class CorpusBarcodeTests(BarcodeRefereeContainer container, Refer
             using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
             var code = QrCode.Create(DigestOf(file));
             var stamp = PdfStamp.CreateBuilder().Barcode(code, code.WidthAt(1.2)).OnPages(PdfPageSelection.Create(0..1));
-            _ = FieldAtTopRight.Contains(file) ? stamp.AtBottomRight() : stamp.AtTopRight();
+            _ = AnnotatedAtTopRight.Contains(file) ? stamp.AtBottomRight() : stamp.AtTopRight();
             new PdfStamper(options => options.RemoveBrokenClaims()).Stamp(document, stamp.Build());
             _ = document.Save(path, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: TestContext.Current.CancellationToken);
             return path;

@@ -35,14 +35,14 @@ public class ImagePageRefereeTests(RefereeContainer referee, RefereeOutput outpu
 
         await CheckAsync(path);
         var (_, listing, listed) = await referee.RunAsync("pdfimages", "-list", referee.Map(path));
-        listed.Should().BeEmpty();
+        Said(listed).Should().BeEmpty();
         var rows = listing.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(2)
             .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToList();
         rows.Should().HaveSameCount(images);
         var assumed = report.Entries.Where(entry => entry.Code == PdfOperationCode.ImageResolutionAssumed).Select(entry => entry.Part!.Value).ToHashSet();
 
         var (code, _, errors) = await referee.RunAsync("pdfimages", "-all", referee.Map(path), $"{RefereeOutput.MountPoint}/{name}");
-        (code, errors).Should().Be((0, string.Empty));
+        (code, Said(errors)).Should().Be((0, string.Empty));
 
         for (var i = 0; i < images.Count; i++)
         {
@@ -63,6 +63,16 @@ public class ImagePageRefereeTests(RefereeContainer referee, RefereeOutput outpu
             }
         }
     }
+
+    /// <summary>
+    /// What <c>pdfimages</c> says, without the three lines it writes of a bare JPEG 2000 codestream, which it then opens as one:
+    /// <c>/JPXDecode</c> data that no JP2 file wraps, as Acrobat writes a stamp's image.
+    /// </summary>
+    private static string Said(string errors) => errors.Replace(
+        "Syntax Error: Malformed JP2 file format: first box must be JPEG 2000 signature box<0a>\n"
+        + "Syntax Warning: Unable to read header\nSyntax Warning: Did no succeed opening JPX Stream as JP2, trying as J2K.\n",
+        string.Empty,
+        StringComparison.Ordinal);
 
     [Theory]
     [InlineData("vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf", 4)]

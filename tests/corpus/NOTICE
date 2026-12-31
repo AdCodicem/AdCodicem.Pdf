@@ -175,6 +175,11 @@ vendor/node-signpdf/
     Copyright (c) 2019 The Authors. MIT licence (text below). The signing certificate and the
     signer's details are fictitious test credentials.
 
+vendor/pdfjs/
+    From the test files of pdf.js (https://github.com/mozilla/pdf.js, commit ba31bdb), each added by one of its
+    contributors for its tests, whom its manifest entry names with the commit, licensed under the Apache License 2.0
+    (LICENSES/Apache-2.0.txt).
+
 The MIT licence, as it applies to vendor/pyhanko/, vendor/docentric/, vendor/swissqrbill/ and
 vendor/node-signpdf/:
 
@@ -215,6 +220,39 @@ documents/scan/qpdf-scan-batch-blank-separators.pdf
     The pages of vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf, as above, the first page of
     vendor/us-federal/acrobat3-import-irs-1040-1988-scan.pdf, a work of the United States Government
     (17 U.S.C. 105), and a receipt of our own, assembled by build/build_corpus.py.
+
+sources/pdfium/
+documents/report/pdfium-*.pdf
+    Templates written by hand for the tests of PDFium (https://pdfium.googlesource.com/pdfium/, commit a843234),
+    unmodified, and the documents build/build_corpus.py makes of them by computing their offsets.
+
+    Copyright 2014 The PDFium Authors
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are
+    met:
+
+    * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+    copyright notice, this list of conditions and the following disclaimer
+    in the documentation and/or other materials provided with the
+    distribution.
+    * Neither the name of Google Inc. nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+    "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+    LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+    A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+    OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+    SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+    LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+    DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+    THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+    OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 documents/form/qpdf-uscis-ar11-xfa-form-decrypted.pdf
     vendor/us-federal/livecycle-uscis-ar11-xfa-form.pdf, a work of the United States Government (17 U.S.C. 105),

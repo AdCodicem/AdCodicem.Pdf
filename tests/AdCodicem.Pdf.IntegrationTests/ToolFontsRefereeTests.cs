@@ -36,6 +36,7 @@ public class ToolFontsRefereeTests(RefereeContainer referee)
     /// </summary>
     private static readonly HashSet<string> DrawnByPoppler = new(StringComparer.Ordinal)
     {
+        "acrobat22-arabic-free-text-without-appearance.pdf",
         "pypdf-contract-fr-annotated-without-appearances.pdf",
     };
 

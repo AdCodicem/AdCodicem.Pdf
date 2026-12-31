@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.text">
+  <office:meta><dc:title>Contrat de prestation commenté</dc:title></office:meta>
+  <office:styles>
+    <style:default-style style:family="paragraph"><style:text-properties style:font-name="Liberation Serif" fo:font-size="12pt" fo:language="fr" fo:country="FR"/></style:default-style>
+  </office:styles>
+  <office:automatic-styles>
+    <style:style style:name="Gras" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+  </office:automatic-styles>
+  <office:body>
+    <office:text>
+      <text:h text:outline-level="1">Contrat de prestation commenté</text:h>
+      <text:p>Le Prestataire livre <office:annotation office:name="delai" loext:resolved="false"><dc:creator>Me Martin</dc:creator><dc:date>2026-03-02T09:00:00</dc:date><meta:initials>MM</meta:initials><text:p>Le délai est-il ferme ?</text:p><text:p>À <text:span text:style-name="Gras">préciser</text:span> avant signature.</text:p></office:annotation>sous trente jours<office:annotation-end office:name="delai"/><office:annotation office:name="reponse" loext:resolved="false" loext:parent-name="delai"><dc:creator>Me Durand</dc:creator><dc:date>2026-03-03T10:30:00</dc:date><meta:initials>MD</meta:initials><text:p>Oui : trente jours calendaires.</text:p></office:annotation> l’ensemble des documents.</text:p>
+      <text:p>Le Client paie à réception de facture.<office:annotation loext:resolved="true"><dc:creator>Me Durand</dc:creator><dc:date>2026-03-04T14:00:00</dc:date><meta:initials>MD</meta:initials><text:p>Accord du 4 mars : point réglé.</text:p></office:annotation></text:p>
+      <text:p text:style-name="Standard"/>
+    </office:text>
+  </office:body>
+</office:document>
