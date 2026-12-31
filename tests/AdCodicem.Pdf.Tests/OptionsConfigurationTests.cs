@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Text;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
@@ -181,6 +182,19 @@ public class OptionsConfigurationTests
             .Should().Contain("'DocumentId' is not an option of PdfGenerationOptions").And.Contain("Version, Language, Compress, MissingCharacters");
         Refusal(services => services.AddPdfGenerator(Configuration(new() { ["Language"] = "French, of France" })))
             .Should().Be("'Language' is 'French, of France', which is not a language's BCP 47 tag, such as en or fr-FR.");
+    }
+
+    [Fact]
+    public void An_annotator_reads_its_keys_and_refuses_another()
+    {
+        using var provider = new ServiceCollection().AddAdCodicemPdf(Configuration(new() { ["Annotator:Conformance"] = "RemoveBrokenClaims" })).BuildServiceProvider();
+
+        provider.GetRequiredService<IPdfAnnotator>().Options.Should().Be(PdfAnnotatorOptions.CreateBuilder().RemoveBrokenClaims().Build());
+
+        // An option added later is either bound or listed here as code's to set.
+        InitProperties(typeof(PdfAnnotatorOptions)).Select(property => property.Name).Should().Equal(nameof(PdfAnnotatorOptions.Conformance));
+        Refusal(services => services.AddPdfAnnotator(Configuration(new() { ["Opacity"] = "0.5" })))
+            .Should().Contain("'Opacity' is not an option of PdfAnnotatorOptions");
     }
 
     [Fact]
@@ -502,6 +516,7 @@ public class OptionsConfigurationTests
             provider.GetService<IPdfUnpacker>();
             provider.GetService<IPdfGenerator>();
             provider.GetService<IPdfStamper>();
+            provider.GetService<IPdfAnnotator>();
             provider.GetService<IPdfFontRegistry>();
         }).Message;
     }

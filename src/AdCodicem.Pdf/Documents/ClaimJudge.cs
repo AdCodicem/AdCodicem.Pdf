@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.ExceptionServices;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Objects;
@@ -17,7 +18,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="claimed">What the document claims, and what it is judged by.</param>
 /// <param name="policy">What is done with what breaks a claim.</param>
 /// <param name="isHeld">Whether the claim cannot be taken out of the document, which refuses what breaks it whatever <paramref name="policy"/> says.</param>
-internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePolicy policy, bool isHeld = false) : IContentJudge
+/// <param name="subject">What is judged, as what is said of it names it; a mark where it is null.</param>
+internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePolicy policy, bool isHeld = false, ClaimSubject? subject = null) : IContentJudge
 {
     private static readonly PdfName ColorSpace = PdfName.Get("ColorSpace");
 
@@ -26,8 +28,7 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
     private readonly int _intent = claimed.IntentComponents;
     private readonly bool _statesLanguage = claimed.StatesLanguage;
 
-    /// <summary>What the drawing judged is called in what is said of it.</summary>
-    private const string Drawing = "the drawing";
+    private readonly ClaimSubject _subject = subject ?? ClaimSubject.Mark;
 
     private PdfConformanceException? _refused;
 
@@ -53,7 +54,7 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
         {
             if (broken is not null)
             {
-                yield return new PdfOperationEntry(PdfOperationCode.StampConformanceClaimRemoved, left
+                yield return new PdfOperationEntry(_subject.ClaimRemoved, left
                     ? $"The {claim} claim no longer holds: {broken}. The metadata makes it in a packet that does not parse, which it cannot be taken out of: the metadata was left out."
                     : $"The {claim} claim was removed: {broken}.");
             }
@@ -106,6 +107,43 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
         }
     }
 
+    /// <summary>Judges what an annotation says of itself: all but what its appearance draws, which is judged as it is drawn.</summary>
+    public void Judge(PdfAnnotationSpec annotation)
+    {
+        if (!_isClaiming)
+        {
+            return;
+        }
+
+        if (annotation.Visibility != PdfAnnotationVisibility.EverywhereAlike)
+        {
+            BreakPdfA("the annotation is not shown on the screen and on paper alike", "6.5.3", "6.3.2", "6.3.2", "show it everywhere");
+        }
+
+        if (annotation.Layer is not null && _claims.PdfAPart == 1)
+        {
+            BreakPdfA("the annotation is in a layer, and PDF/A-1 has none", "6.1.13", "", "", "put it in no layer");
+        }
+
+        if (annotation is PdfMarkupAnnotationSpec markup)
+        {
+            if (markup.Opacity != PdfOpacity.Opaque)
+            {
+                Transparency("the annotation's opacity");
+            }
+
+            Color(markup.Color, "the annotation");
+
+            // Its /C is of the device's RGB there, whatever the number of its components.
+            if (_claims.PdfAPart == 1 && _intent != 3)
+            {
+                BreakPdfA($"the annotation has a color, which PDF/A-1 has only where the colors are RGB, and the document {Intent()}", "6.5.3", "", "", "put it on a document whose output intent is of RGB");
+            }
+        }
+
+        BreakPdfUA("the annotation is in no element of the document's structure", _claims.PdfUAPart == 2 ? "8.9" : "7.18.1", "put none on it");
+    }
+
     private void Judge(IReadOnlyList<PdfStampElement> elements, PdfTextStyle style, PdfStampFrame around)
     {
         switch (around)
@@ -140,8 +178,10 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
     }
 
     /// <summary>Judges a text in <paramref name="style"/>, whose font a run of glyphs, as <paramref name="isShaped"/> says it is, leaves aside.</summary>
-    public void Text(PdfTextStyle style, string what = Drawing, bool isShaped = false)
+    public void Text(PdfTextStyle style, string? what = null, bool isShaped = false)
     {
+        what ??= _subject.Drawing;
+
         // What is said of a text is written only where a claim may break by it: a page has many.
         if (!_isClaiming)
         {
@@ -164,7 +204,7 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
     }
 
     /// <summary>Judges a color of the device's, which the file's output intent says how to show.</summary>
-    public void Color(PdfColor color, string what = Drawing)
+    public void Color(PdfColor color, string? what = null)
     {
         var (components, name) = color switch
         {
@@ -173,7 +213,7 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
             PdfCmykColor => (4, "CMYK"),
         };
 
-        Color(components, name, what);
+        Color(components, name, what ?? _subject.Drawing);
     }
 
     /// <summary>Judges a page of <paramref name="drawn"/>, another document, held to what that one claims, which is read only where it counts.</summary>
@@ -259,25 +299,25 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
             || state is { StrokeOpacity: { } stroke } && stroke != PdfOpacity.Opaque
             || state.BlendMode is { } mode && mode != PdfBlendMode.Normal)
         {
-            Transparency("what the drawing lets show through");
+            Transparency($"what {_subject.Drawing} lets show through");
         }
     }
 
     /// <inheritdoc/>
     void IContentJudge.InlineImage(PdfDictionary parameters)
     {
-        const string What = "an image the drawing holds";
+        var held = $"an image {_subject.Drawing} holds";
 
         if (_claims.PdfAPart == 0)
         {
             return;
         }
 
-        Space(parameters.Get(ColorSpace) ?? parameters.Get(PdfName.Get("CS")), What);
+        Space(parameters.Get(ColorSpace) ?? parameters.Get(PdfName.Get("CS")), held);
 
         if ((parameters.Get(PdfName.Get("Interpolate")) ?? parameters.Get(PdfName.Get("I"))) is PdfBoolean { Value: true })
         {
-            BreakPdfA($"{What} is to be interpolated, which PDF/A forbids", "6.2.4", "6.2.8", "6.2.7.1", "leave its /Interpolate out");
+            BreakPdfA($"{held} is to be interpolated, which PDF/A forbids", "6.2.4", "6.2.8", "6.2.7.1", "leave its /Interpolate out");
         }
 
         var filters = parameters.Get(PdfName.Filter) ?? parameters.Get(PdfName.Get("F"));
@@ -286,13 +326,13 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
         {
             if (filter.Resolve() is PdfName { Value: ("LZW" or "LZWDecode" or "Crypt") and var name })
             {
-                BreakPdfA($"{What} has the filter {name}, which PDF/A forbids", "6.1.10", "6.1.10", "6.1.9", "compress it with Flate");
+                BreakPdfA($"{held} has the filter {name}, which PDF/A forbids", "6.1.10", "6.1.10", "6.1.9", "compress it with Flate");
             }
         }
     }
 
     /// <summary>Judges the content of a drawing before it says a color, which is the device's black.</summary>
-    public void Start() => Color(1, "gray", Drawing);
+    public void Start() => Color(1, "gray", _subject.Drawing);
 
     /// <summary>Judges a color space: the device's own, or an indexed one's under it. Any other says itself how it shows.</summary>
     private void Space(PdfObject? space, string what)
@@ -333,7 +373,7 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
     {
         if (_claims.PdfAPart == 1)
         {
-            BreakPdfA($"{what} is transparency, which PDF/A-1 forbids", "6.4", "", "", "draw it opaque, under the page or in a lighter color");
+            BreakPdfA($"{what} is transparency, which PDF/A-1 forbids", "6.4", "", "", _subject.Opaque);
         }
         else if (_claims.PdfAPart > 0 && _intent == 0)
         {
@@ -391,9 +431,9 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
         }
 
         var otherwise = isHeld
-            ? "the claim cannot be taken out of this document as it is: put the mark on the file a full save writes of it"
-            : "to put the mark all the same, have the stamper take the claim out (RemoveBrokenClaims)";
-        _refused ??= new PdfConformanceException($"The document claims {claim}, which the mark breaks: {reason} ({clause}). To keep the claim, {remedy}; {otherwise}.");
+            ? $"the claim cannot be taken out of this document as it is: put {_subject.Noun} on the file a full save writes of it"
+            : $"to put {_subject.Noun} all the same, have {_subject.Service} take the claim out (RemoveBrokenClaims)";
+        _refused ??= new PdfConformanceException($"The document claims {claim}, which {_subject.Noun} breaks: {reason} ({clause}). To keep the claim, {remedy}; {otherwise}.");
         throw _refused;
     }
 }

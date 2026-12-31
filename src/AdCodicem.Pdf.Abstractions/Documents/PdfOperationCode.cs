@@ -821,6 +821,14 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode StampConformanceClaimRemoved = Known(PdfOperationCodes.StampConformanceClaimRemoved);
 
     /// <summary>
+    /// An annotation broke the PDF/A or PDF/UA claim of the document's metadata, and the claim was taken out of it, as
+    /// <see cref="PdfConformancePolicy.RemoveBrokenClaims"/> asks: the entry says what broke it. Where the metadata does not parse, and the
+    /// claim cannot be taken out of it, the metadata was left out whole.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode AnnotateConformanceClaimRemoved = Known(PdfOperationCodes.AnnotateConformanceClaimRemoved);
+
+    /// <summary>
     /// A Bates number has more digits than its numbering writes (<see cref="PdfBatesNumbering.Digits"/>), and so have those after it: they
     /// are written with the digits they need, and no longer sort as text with those before. One entry a call, which names the first page concerned
     /// as it stood then; a numbering can refuse it instead (<see cref="PdfBatesOverflow.Refuse"/>).

@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Layers;
 using AdCodicem.Pdf.Objects;
@@ -173,6 +174,13 @@ public interface IPdfDocument : IDisposable
     /// <summary>Gets the document's layers, and what they show on a screen and on paper.</summary>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     IPdfLayerCollection Layers { get; }
+
+    /// <summary>
+    /// Gets the annotations of the document's pages, read page after page as they are enumerated, never all at once. An <c>IPdfAnnotator</c>
+    /// writes them.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    IPdfAnnotationCollection Annotations { get; }
 
     /// <summary>
     /// Gets a value indicating whether the document is a revision's read-only view (<see cref="IPdfRevision.Open"/>):

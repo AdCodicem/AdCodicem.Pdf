@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Repair;
@@ -71,6 +72,14 @@ internal static class PdfServiceRegistration
         services.TryAddSingleton<IPdfStamper>(static provider => new PdfStamper(
             provider.GetService<IPdfFontRegistry>(),
             provider.GetRequiredService<IOptions<PdfStampOptions>>().Value));
+    }
+
+    public static void AddAnnotator(IServiceCollection services)
+    {
+        AddFactory(services, PdfAnnotatorOptions.Default, static (validation, name, options) => validation.Validate(name, options));
+        services.TryAddSingleton<IPdfAnnotator>(static provider => new PdfAnnotator(
+            provider.GetService<IPdfFontRegistry>(),
+            provider.GetRequiredService<IOptions<PdfAnnotatorOptions>>().Value));
     }
 
     public static void AddFontRegistry(IServiceCollection services)

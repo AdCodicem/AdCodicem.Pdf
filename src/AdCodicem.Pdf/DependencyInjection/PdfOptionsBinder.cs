@@ -1,4 +1,5 @@
 using System.Globalization;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
@@ -155,6 +156,12 @@ internal static class PdfOptionsBinder
         new(nameof(PdfStampOptions.ReplacesMarks), static (options, section) => options with { ReplacesMarks = Boolean(section) }),
     ];
 
+    /// <summary>The annotator's options configuration sets.</summary>
+    private static readonly OptionBinding<PdfAnnotatorOptions>[] AnnotatorBindings =
+    [
+        new(nameof(PdfAnnotatorOptions.Conformance), static (options, section) => options with { Conformance = Named<PdfConformancePolicy>(section) }),
+    ];
+
     /// <summary>The font registry's options configuration sets. Which fonts it holds, and what they stand for, code sets.</summary>
     private static readonly OptionBinding<PdfFontRegistryOptions>[] FontBindings =
     [
@@ -230,6 +237,13 @@ internal static class PdfOptionsBinder
     /// <returns>The options with the section's values.</returns>
     /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
     public static PdfStampOptions Bind(IConfiguration configuration, PdfStampOptions options) => Bind(configuration, options, StamperBindings);
+
+    /// <summary>Sets annotator options from a configuration section.</summary>
+    /// <param name="configuration">The section whose keys name the options.</param>
+    /// <param name="options">The options so far.</param>
+    /// <returns>The options with the section's values.</returns>
+    /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
+    public static PdfAnnotatorOptions Bind(IConfiguration configuration, PdfAnnotatorOptions options) => Bind(configuration, options, AnnotatorBindings);
 
     /// <summary>Sets font registry options from a configuration section.</summary>
     /// <param name="configuration">The section whose keys name the options.</param>
