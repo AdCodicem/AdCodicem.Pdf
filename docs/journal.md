@@ -7,8 +7,10 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
-## 2026-12-31 — M10: what its review found is paid
+## 2026-12-31 — M10: what its review found is paid, and the milestone closed
 
+- **M10 is closed without SIX's portal**, by the maintainer's decision: only a person can use it, SwissQRBill's validator accepts every payload in CI, and [#1432] keeps the
+  submission.
 - **Seven issues, by three parallel sessions**, landed as one group: [#1422] to [#1427], and [#1428], which the payment of [#1424] brought. The maintainer settled the names (ADR 75, points 24 to 27).
 - **A received Swiss bill faulty in its additional lines alone is given without them** ([#1422]), as `SwissQrBillWithFaults`: SIX asks not to reject it. A third case of the union was
   preferred to a looser rule, so that nothing is dropped in silence; `FromPayload` still throws.
@@ -7569,3 +7571,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1427]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1427
 [#1428]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1428
 [#1430]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1430
+[#1432]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1432

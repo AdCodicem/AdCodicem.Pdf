@@ -34,8 +34,8 @@ pull requests use is at the end of this file. What the library deliberately does
 | M07 | Case-file completion | M | M06 | done |
 | M08 | Fonts, text and content streams | L | M03 | done |
 | M09 | Content on existing documents | L | M06, M07, M08 | done |
-| M10 | Barcodes | M | M08, M09 | in progress |
-| M11 | Annotations and optional content | M | M09 | to do |
+| M10 | Barcodes | M | M08, M09 | done |
+| M11 | Annotations and optional content | M | M09 | in progress |
 | M12 | HTML → PDF engine | XL | M06, M07, M08, M09, M10, M11 | to do |
 | M13 | Tagged structure and accessibility | M | M12 | to do |
 | M14 | PDF/A-3 and Factur-X | L | M12, M13 | to do |
@@ -321,8 +321,8 @@ specification for the HTML engine (M12.5). A code's alternative text comes with 
 **Acceptance**
 - Every code generated from a reference set of payloads is read back to the same payload by an independent
   decoder (ZXing, in a container) from the rasterized page.
-- A Swiss QR-bill passes SwissQRBill's validator in CI, and the variant set passes SIX's validation portal,
-  submitted by hand once and recorded in `status.md`; a SEPA code is read with the exact
+- A Swiss QR-bill passes SwissQRBill's validator in CI; the variant set is to be given by hand to SIX's validation portal
+  ([#1432](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1432)); a SEPA code is read with the exact
   payload by two independent decoders (zxing-cpp and zbar) at 150 and 300 dpi, equal byte for byte to the
   payload segno builds for the same data.
 - Generating the same code twice produces identical bytes.

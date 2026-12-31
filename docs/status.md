@@ -8,8 +8,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: **M10 — Barcodes** (`docs/milestones/M10.md`), opened on 2026-12-30. The maintainer settled its public API
-  that day (ADR 75). Its slices are the issues of the [M10 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/11).
+- **Current milestone**: **M11 — Annotations and optional content** (`docs/milestones/M11.md`), opened on 2026-12-31. The maintainer is settling its public
+  API; no slice is written yet.
+- **Last milestone closed**: **M10 — Barcodes** (`docs/milestones/M10.md`), on 2026-12-31: its exit criteria ticked, and every issue filed under the
+  [M10 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/11) closed. It opened on 2026-12-30. The maintainer settled its public API
+  that day (ADR 75).
   - **What is there**: the package `AdCodicem.Pdf.Barcodes`, with its API baseline and one pack script for both releases ([#42]); Code 128, EAN-13, EAN-8,
     UPC-A and UPC-E ([#1398]), QR Code ([#1400]), Data Matrix ([#1401]) and PDF417 ([#1402]), drawn as vectors on any canvas; GS1 data, checked against GS1's
     own dictionary, in the three codes that take it ([#1403]); in the core, the drawing that knows its page ([#1399]);
@@ -18,10 +21,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     names a code and its size in a line of text; in the tool, `adpdf barcode`, `adpdf qrbill`, which checks a bill given as JSON and draws its slip, and the codes of
     `stamp` and `bates` ([#1408]).
   - **Its adversarial review** ([#1409], `docs/reviews/M10.md`), by a fresh session: 35 findings, none of them major. 24 were fixed with it, and the 11 others, in six
-    issues, [#1422] to [#1427], are paid, with [#1428], found on the way.
-  - **What is left**: its closing.
-  - **By the maintainer's hand**: the codes of the Swiss variants through SIX's validation portal, whose result is recorded here.
-- **Last milestone closed**: **M09 — Content on existing documents** (`docs/milestones/M09.md`), on 2026-12-30: its exit criteria ticked, the remote
+    issues, [#1422] to [#1427], are paid in one group, with [#1428], found on the way ([#1431]).
+  - **By the maintainer's hand**: the codes of the Swiss variants through SIX's validation portal ([#1432]), which the milestone was closed without.
+- **Closed before it**: **M09 — Content on existing documents** (`docs/milestones/M09.md`), on 2026-12-30: its exit criteria ticked, the remote
   rows on `Remote corpus` run 289, green on the closing group's branch at `cdf2011a`, with all 251 remote documents, and every issue filed under
   the [M09 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/10) closed. It opened on 2026-12-29. The
   maintainer settled its public API that day (ADR 74). Its fourteen slices of code, [#1313] to [#1326], were written in
@@ -51,7 +53,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   - **The cross-engine threshold**: rendered at 150 dpi, a pixel differs when a channel is more than 24 of 255 away, with no match within
     one pixel; at most 1 % of the pixels of the region compared may, and no region of them over 144 pixels. The pages straightened differ by 0.000 %. veraPDF upholds the
     claims of documents to conform after each of 111 marks and under 22 letterheads.
-- **Closed before it**: **M08 — Fonts, text and content streams** (`docs/milestones/M08.md`), on 2026-12-29: its exit criteria
+- **Closed before M09**: **M08 — Fonts, text and content streams** (`docs/milestones/M08.md`), on 2026-12-29: its exit criteria
   ticked, the remote rows on `Remote corpus` run 280, green on the closing group's branch at `0ea1ba0d`, with all 251 remote documents,
   and every issue filed under the [M08 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/9) closed. It opened on
   2026-12-28. The maintainer settled its public API that day (ADR 72): generation in sequence through `IPdfGenerator`, a font
@@ -1227,7 +1229,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   hand-made one; round 2, two lenses over the fixes, no blocker or major, 3 minors; round 3, one lens, no blocker or
   major, a minor the final pass fixed; the maintainer chose after rounds 1 and 2 to fix their minors in a further
   round; the rest filed as [#381] ([#382]).
-- **CI**: for M09's closing, green on the closing group's pull request, [#1396]. Before it, for M08's closing, green on the closing group's pull request, [#1309]. Before it, for M07's closing, green on `main` at `8cea3d9f`, [#1222] merged, macOS Arm64 included, and on the closing group's pull request. Before it, for M06's closing, green on `main` at `525aeef`, [#1063] merged, whose tree `Remote corpus` run 258 passed on the branch; run 259 there was cut by the referee step's bound ([#1064]). Before it, for M05's closing, green on `main` at `f90d8b5`, [#876] merged, where `Remote corpus` run 249 is green too. Before it, green on `main` at `0d3a2ee`, [#781] merged (CI run 2171), where `Remote corpus` run 241 is green too.
+- **CI**: for M10's closing, green on the closing group's pull request, [#1431]. Before it, for M09's closing, green on the closing group's pull request, [#1396]. Before it, for M08's closing, green on the closing group's pull request, [#1309]. Before it, for M07's closing, green on `main` at `8cea3d9f`, [#1222] merged, macOS Arm64 included, and on the closing group's pull request. Before it, for M06's closing, green on `main` at `525aeef`, [#1063] merged, whose tree `Remote corpus` run 258 passed on the branch; run 259 there was cut by the referee step's bound ([#1064]). Before it, for M05's closing, green on `main` at `f90d8b5`, [#876] merged, where `Remote corpus` run 249 is green too. Before it, green on `main` at `0d3a2ee`, [#781] merged (CI run 2171), where `Remote corpus` run 241 is green too.
   Before it, green on `main` at `a2bd2b4`, [#778] merged (CI run 2169), where `Remote corpus` run 240 is green too. Before it, green
   on `main` at `b4213f4`, [#692] merged (CI run 1986), where `Remote corpus` run 229 is green too. Before it, red on `main` at `950be49`, [#690] merged (CI run 1976): `Build and unit tests` ran past its 30 minutes
   twice, which [#692] paid; `Remote corpus` run 228 was green there. Before it, green on `main` at `c9c8628`, [#684]
@@ -1629,7 +1631,10 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M10 — barcodes (`docs/milestones/M10.md`): its closing, once SIX's validation portal has taken the codes of the Swiss variants.
+M11 — annotations and optional content (`docs/milestones/M11.md`): the record of its public API, which the maintainer is settling, then its slices.
+
+M10 — barcodes (`docs/milestones/M10.md`), closed on 2026-12-31: its slices, the adversarial review [#1409] (`docs/reviews/M10.md`) and the seven issues that
+followed it.
 
 M09 — content on existing documents (`docs/milestones/M09.md`), closed on 2026-12-30: its slices [#1313] to [#1326], the debts found on the
 way, the adversarial review [#1327] (`docs/reviews/M09.md`) and the ten issues that followed it.
@@ -2983,3 +2988,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1422]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1422
 [#1427]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1427
 [#1428]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1428
+[#1431]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1431
+[#1432]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1432
