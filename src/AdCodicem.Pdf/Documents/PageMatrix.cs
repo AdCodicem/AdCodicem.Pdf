@@ -117,6 +117,20 @@ internal readonly record struct PageMatrix(double A, double B, double C, double 
         return new PdfRectangle(Held(x1), Held(y1), Held(x2), Held(y2));
     }
 
+    /// <summary>Gives the smallest upright rectangle that holds <paramref name="box"/> once it went through this transformation, which may turn it by any angle.</summary>
+    public PdfRectangle BoundsOf(PdfRectangle box)
+    {
+        ReadOnlySpan<(double X, double Y)> corners = [Apply(box.Left, box.Bottom), Apply(box.Right, box.Bottom), Apply(box.Left, box.Top), Apply(box.Right, box.Top)];
+        var (left, bottom, right, top) = (double.MaxValue, double.MaxValue, double.MinValue, double.MinValue);
+
+        foreach (var (x, y) in corners)
+        {
+            (left, bottom, right, top) = (Math.Min(left, x), Math.Min(bottom, y), Math.Max(right, x), Math.Max(top, y));
+        }
+
+        return new PdfRectangle(Held(left), Held(bottom), Held(right), Held(top));
+    }
+
     /// <summary>Gives a coordinate no farther than a reader holds.</summary>
     public static double Held(double value) => Math.Clamp(value, -ContentNumber.Largest, ContentNumber.Largest);
 

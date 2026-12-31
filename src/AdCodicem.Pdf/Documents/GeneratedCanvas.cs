@@ -99,14 +99,19 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
         var layout = _document.TextOf(text, style);
         var step = style.Size * block.LineSpacing;
 
-        // A height the caller computed as so many lines holds them, whatever its last digits.
-        while (!layout.IsAtEnd && (layout.LineCount + 1) * step <= rectangle.Height * (1 + 1e-9))
-        {
-            layout.AddLine(rectangle.Width);
-        }
-
+        AddLines(layout, rectangle.Width, rectangle.Height, step);
         Draw(layout, rectangle.Left, rectangle.Top - BaselineOf(layout, step, style), step, rectangle.Width, block.Alignment);
         return new PdfTextFit(layout.LineCount * step, text[layout.Position..]);
+    }
+
+    /// <summary>Wraps a text to <paramref name="width"/>, as many whole lines, <paramref name="step"/> high each, as <paramref name="height"/> holds.</summary>
+    internal static void AddLines(SimpleText layout, double width, double height, double step)
+    {
+        // A height the caller computed as so many lines holds them, whatever its last digits.
+        while (!layout.IsAtEnd && (layout.LineCount + 1) * step <= height * (1 + 1e-9))
+        {
+            layout.AddLine(width);
+        }
     }
 
     /// <inheritdoc/>
@@ -180,7 +185,7 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
     /// Gives how far under the top of a line its baseline is: the letters stand in the middle of its height, from their highest to
     /// their lowest.
     /// </summary>
-    private static double BaselineOf(SimpleText layout, double step, PdfTextStyle style) =>
+    internal static double BaselineOf(SimpleText layout, double step, PdfTextStyle style) =>
         ((step - ((layout.Ascender - layout.Descender) * style.Size / 1000)) / 2) + (layout.Ascender * style.Size / 1000);
 
     private void Draw(SimpleText layout, double x, double y, double step, double width, PdfTextAlignment alignment)

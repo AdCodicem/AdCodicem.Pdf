@@ -847,6 +847,13 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode AnnotateTagOmitted = Known(PdfOperationCodes.AnnotateTagOmitted);
 
     /// <summary>
+    /// A free text did not fit in its area (<see cref="Annotations.PdfFreeText"/>): as many whole lines as do were drawn, and the annotation says it
+    /// whole. The entry names the page, and says how many characters are not drawn.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode AnnotateTextCut = Known(PdfOperationCodes.AnnotateTextCut);
+
+    /// <summary>
     /// A Bates number has more digits than its numbering writes (<see cref="PdfBatesNumbering.Digits"/>), and so have those after it: they
     /// are written with the digits they need, and no longer sort as text with those before. One entry a call, which names the first page concerned
     /// as it stood then; a numbering can refuse it instead (<see cref="PdfBatesOverflow.Refuse"/>).

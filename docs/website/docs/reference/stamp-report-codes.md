@@ -26,6 +26,19 @@ by its index in the document read. The codes are named values of
 `stamp.scaled-down` asks for a look where the drawing's size matters: a code may be too small for its scanner. Shorten the line that is wider than the page, choose a place
 with more room, or [give the code a size that stays readable](../guides/barcodes.md#choose-a-size-a-scanner-reads).
 
+## Codes of an annotation
+
+What an [`IPdfAnnotator`](api/AdCodicem.Pdf.Annotations.IPdfAnnotator.md) adds is reported in `PdfSaveResult.Report` too.
+
+| Code | Raised when |
+|---|---|
+| `annotate.text-cut` | A free text does not fit in its area: the lines that do are drawn, and the annotation says it whole ([`AnnotateTextCut`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AnnotateTextCut)) |
+| `annotate.conformance-claim-removed` | An annotation broke the document's PDF/A or PDF/UA claim, which was taken out of its metadata, as the annotator was asked to ([`AnnotateConformanceClaimRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AnnotateConformanceClaimRemoved)) |
+
+A stamp put as an annotation is also reported by `stamp.field-empty` and `stamp.scaled-down`, as a mark is.
+
+After `annotate.text-cut`, give the text a larger area or a smaller size.
+
 ## Codes of a page's content
 
 | Code | Raised when |

@@ -1056,6 +1056,6 @@ public class FaceTextTests
         return (ShownText.Of(file), report);
     }
 
-    private static PdfFontRegistry RegistryOf(params (string Family, string Characters)[] fonts) =>
+    internal static PdfFontRegistry RegistryOf(params (string Family, string Characters)[] fonts) =>
         new(options => _ = fonts.Aggregate(options, (builder, font) => builder.AddFont(FaceFile.Of(font.Family, font.Characters).ToArray())));
 }

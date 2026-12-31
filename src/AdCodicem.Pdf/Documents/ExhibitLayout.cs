@@ -42,7 +42,7 @@ internal sealed class ExhibitLayout : IMarkLayout
     }
 
     /// <inheritdoc/>
-    public double Draw(PdfPage page, MarkFields fields, ClaimJudge judge, PdfContentWriter content)
+    public double Draw(PdfPage page, IMarkFields fields, MarkRole role, ClaimJudge judge, PdfContentWriter content)
     {
         // A page marked is an object of its own.
         var place = _pieces.PlaceOf(page.Id!.Value.Number);
@@ -51,7 +51,7 @@ internal sealed class ExhibitLayout : IMarkLayout
             PiecePlace.Separator separator => LaySeparator(page, separator.Piece),
             PiecePlace.Page own => own.Place == 1 || _exhibit.Extent == PdfExhibitExtent.EveryPage ? _whole : _number!,
         };
-        return layout.Draw(page, fields, place, judge, content);
+        return layout.Draw(page, fields, place, role, judge, content);
     }
 
     private StampLook LookOf(StampPart[] parts, PdfStampFrame frame, PdfMarkPlace place) =>

@@ -1,4 +1,5 @@
 using System.Reflection;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Layers;
@@ -20,6 +21,9 @@ public class OptionsBuilderCoverageTests
 
         // Where a mark stands, which the verbs of its builder set.
         typeof(PdfMarkPlace),
+
+        // Where a free text points, which the verbs of its builder set.
+        typeof(PdfCalloutFreeText),
 
         // A piece of a case file, a value as an entry of an outline is: its number, its pages and its title.
         typeof(PdfPiece),

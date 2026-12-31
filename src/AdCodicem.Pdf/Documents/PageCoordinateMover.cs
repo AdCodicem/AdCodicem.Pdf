@@ -57,6 +57,7 @@ internal sealed class PageCoordinateMover
     private static readonly PdfName Pg = PdfName.Get("Pg");
     private static readonly PdfName Properties = PdfName.Get("Properties");
     private static readonly PdfName R = PdfName.Get("R");
+    private static readonly PdfName Rotate = PdfName.Get("Rotate");
     private static readonly PdfName Rect = PdfName.Get("Rect");
     private static readonly PdfName RectDifferences = PdfName.Get("RD");
     private static readonly PdfName RichContents = PdfName.Get("RC");
@@ -590,7 +591,8 @@ internal sealed class PageCoordinateMover
         {
             edit = edit
                 .Set(Appearances, TurnedAppearances(annotation.GetRaw(Appearances), quarters))
-                .Set(AppearanceCharacteristics, TurnedCharacteristics(annotation, quarters));
+                .Set(AppearanceCharacteristics, TurnedCharacteristics(annotation, quarters))
+                .Set(Rotate, TurnedText(annotation, quarters));
         }
 
         edit = edit.Set(Rect, Box(annotation.GetRaw(Rect), matrix));
@@ -690,9 +692,18 @@ internal sealed class PageCoordinateMover
             return edit.Result;
         }
 
-        PdfObject? Turned(PdfObject appearance) => appearance.Resolve() is PdfStream
-            ? _shared.Move(appearance, Shape.Appearance, turn, stream => Followed(stream, turn))
-            : null;
+        PdfObject? Turned(PdfObject appearance)
+        {
+            var turned = appearance.Resolve() is PdfStream ? _shared.Move(appearance, Shape.Appearance, turn, stream => Followed(stream, turn)) : null;
+
+            // One the save has yet to draw: it draws the copy too, and keeps the matrix the copy is given.
+            if (turned is PdfReference copy && appearance is PdfReference reference && _document.Changes?.TryGetAppearance(_ends.Of(reference).Number, out var pending) == true)
+            {
+                _document.Changes.Draw(copy.Id.Number, pending);
+            }
+
+            return turned;
+        }
     }
 
     /// <summary>
@@ -716,6 +727,15 @@ internal sealed class PageCoordinateMover
             return turned;
         }
     }
+
+    /// <summary>
+    /// Gives how far a viewer turns a free text it draws again, which counts as a field's <c>/R</c> does: of no edition of ISO 32000, it is what pdf.js,
+    /// MuPDF and the library write. Null where the text says nothing of it.
+    /// </summary>
+    private static PdfInteger? TurnedText(PdfDictionary annotation, int quarters) =>
+        annotation.GetName(PdfName.Subtype) == FreeText && annotation.Get(Rotate) is PdfInteger { Value: var degrees }
+            ? PdfInteger.Create((((degrees % 360) + 720) - (90 * quarters)) % 360)
+            : null;
 
     // ---- What does not move ----
 

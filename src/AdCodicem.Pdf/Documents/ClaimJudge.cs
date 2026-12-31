@@ -108,9 +108,9 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
     }
 
     /// <summary>Judges what an annotation says of itself: all but what its appearance draws, which is judged as it is drawn.</summary>
-    /// <param name="annotation">The annotation.</param>
+    /// <param name="annotation">What it says.</param>
     /// <param name="isPlaced">Whether it is given a place in the document's structure.</param>
-    public void Judge(PdfAnnotationSpec annotation, bool isPlaced)
+    public void Judge(AnnotationSaying annotation, bool isPlaced)
     {
         if (!_isClaiming)
         {
@@ -127,24 +127,30 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
             BreakPdfA("the annotation is in a layer, and PDF/A-1 has none", "6.1.13", "", "", "put it in no layer");
         }
 
-        if (annotation is PdfPolygon or PdfPolyline && _claims.PdfAPart == 1)
-        {
-            BreakPdfA("the annotation is a polygon or a polyline, kinds PDF 1.5 brought, and PDF/A-1 is PDF 1.4", "6.5.2", "", "", "draw it as lines or as ink");
-        }
-
-        if (annotation is PdfMarkupAnnotationSpec markup)
+        if (annotation.Markup is { } markup)
         {
             if (markup.Opacity != PdfOpacity.Opaque)
             {
                 Transparency("the annotation's opacity");
             }
 
-            Color(markup.Color, "the annotation");
-
-            Colored();
+            if (markup.Color is { } color)
+            {
+                Color(color, "the annotation");
+                Colored();
+            }
         }
 
         Structure(isPlaced);
+    }
+
+    /// <summary>Judges a polygon or a polyline, kinds PDF/A-1 does not have.</summary>
+    public void Polygon()
+    {
+        if (_isClaiming && _claims.PdfAPart == 1)
+        {
+            BreakPdfA("the annotation is a polygon or a polyline, kinds PDF 1.5 brought, and PDF/A-1 is PDF 1.4", "6.5.2", "", "", "draw it as lines or as ink");
+        }
     }
 
     /// <summary>Judges where a link leads, and its frame.</summary>
@@ -216,20 +222,7 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
 
     private void Judge(IReadOnlyList<PdfStampElement> elements, PdfTextStyle style, PdfStampFrame around)
     {
-        switch (around)
-        {
-            case PdfNoFrame:
-                break;
-            case PdfLineFrame frame:
-                Color(frame.Color, "the stamp's frame");
-
-                if (frame.Fill is { } fill)
-                {
-                    Color(fill, "the inside of the stamp's frame");
-                }
-
-                break;
-        }
+        Frame(around, "the stamp");
 
         foreach (var element in elements)
         {
@@ -244,6 +237,25 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
                 case PdfStampPage or PdfStampImage or PdfStampDrawing or PdfStampPerPageDrawing:
                     break;
             }
+        }
+    }
+
+    /// <summary>Judges the frame around <paramref name="what"/>.</summary>
+    public void Frame(PdfStampFrame around, string what)
+    {
+        switch (around)
+        {
+            case PdfNoFrame:
+                break;
+            case PdfLineFrame frame:
+                Color(frame.Color, $"{what}'s frame");
+
+                if (frame.Fill is { } fill)
+                {
+                    Color(fill, $"the inside of {what}'s frame");
+                }
+
+                break;
         }
     }
 

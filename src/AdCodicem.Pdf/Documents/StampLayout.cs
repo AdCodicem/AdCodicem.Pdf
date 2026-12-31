@@ -13,17 +13,8 @@ internal sealed class StampLayout : IMarkLayout
     /// <summary>The room above a rule, and under it.</summary>
     private const double RuleSpacing = 3;
 
-    /// <summary>How thick a line of a frame is.</summary>
-    private const double FrameLine = 1;
-
-    /// <summary>The room between the two lines of a frame.</summary>
-    private const double FrameGap = 1.5;
-
-    /// <summary>The radius of a frame's rounded corners, on its outer line.</summary>
-    private const double Radius = 8;
-
-    /// <summary>How far the points that bend a curve into a quarter of a circle are, for a radius of 1.</summary>
-    private const double Bend = 0.5522847498;
+    /// <summary>How far past its line a letter may reach, for its height: an accent over a capital, a tail, a slant.</summary>
+    private const double Overhang = 0.25;
 
     private readonly StampLook _stamp;
     private readonly MarkFonts _fonts;
@@ -69,11 +60,17 @@ internal sealed class StampLayout : IMarkLayout
 
         for (var i = 0; i < rows.Length; i++)
         {
-            var row = rows[i] = Lay(stamp.Parts[i], brought, ref next, judge);
+            var row = rows[i] = Lay(stamp.Parts[i], stamp.Style, brought, ref next, fonts.WidthOf);
+
+            if (row.Element is PdfStampDrawing drawing)
+            {
+                rows[i] = row with { Form = forms.FormOf(drawing, fonts, judge) };
+            }
+
             hasFields |= row.IsFilled;
             _isFitted |= row.IsFitted;
             _isDrawnByPage |= row.IsDrawnByPage;
-            _hasDrawing |= row.IsDrawnByPage || stamp.Parts[i] is PdfStampDrawing;
+            _hasDrawing |= row.IsDrawing;
             _reach = Math.Max(_reach, stamp.Parts[i] is PdfStampLine ? row.Height : 0);
         }
 
@@ -81,11 +78,7 @@ internal sealed class StampLayout : IMarkLayout
         _isSizedByPage = hasFields || _isFitted;
         _artifact = MarkArtifact.Of(stamp, _isFitted, forms.Version);
 
-        _border = stamp.Frame switch
-        {
-            PdfNoFrame => 0,
-            PdfLineFrame frame => frame.Padding + LinesOf(frame),
-        };
+        _border = FrameDrawing.BorderOf(stamp.Frame);
 
         // Without fields, all of it but what each page draws; with fields, what is as wide whatever they say; where there is any.
         if (_isSizedByPage
@@ -105,30 +98,19 @@ internal sealed class StampLayout : IMarkLayout
     }
 
     /// <inheritdoc/>
-    public double Draw(PdfPage page, MarkFields fields, ClaimJudge judge, PdfContentWriter content) => Draw(page, fields, PiecePlace.None, judge, content);
+    public double Draw(PdfPage page, IMarkFields fields, MarkRole role, ClaimJudge judge, PdfContentWriter content) => Draw(page, fields, PiecePlace.None, role, judge, content);
 
     /// <summary>Draws it on <paramref name="page"/>, whose place in a piece <paramref name="piece"/> is.</summary>
     /// <returns>As <see cref="IMarkLayout.Draw"/>.</returns>
-    public double Draw(PdfPage page, MarkFields fields, PiecePlace piece, ClaimJudge judge, PdfContentWriter content)
+    public double Draw(PdfPage page, IMarkFields fields, PiecePlace piece, MarkRole role, ClaimJudge judge, PdfContentWriter content)
     {
-        var laid = _isFitted ? _laid.FittedTo(page, _stamp.Angle) : _laid;
-        var texts = new string?[laid.Rows.Length];
-
-        for (var i = 0; i < texts.Length; i++)
-        {
-            if (laid.Rows[i] is { IsFilled: true, Element: PdfStampLine line })
-            {
-                texts[i] = fields.Fill(line.Text, page.Index, piece);
-                laid = laid with { Width = Math.Max(laid.Width, _fonts.WidthOf(texts[i]!, StyleOf(line))) };
-            }
-        }
-
+        var (laid, texts) = _laid.On(page, _stamp, fields, piece, _fonts.WidthOf);
         var drawings = _isDrawnByPage ? new Drawings(fields.PageOf(page.Index), piece, judge) : null;
         var isFaded = _stamp.Opacity != PdfOpacity.Opaque;
 
         // Taken as one object: drawn apart, what overlaps would show through.
         var whole = isFaded && (_isSizedByPage || _isDrawnByPage) ? Write(laid, canvas => DrawOn(canvas.On, canvas.Drawn, laid, texts, drawings, inherits: true)) : null;
-        _forms.Begin(content, _artifact, _stamp.Opacity);
+        _forms.Begin(content, role, _artifact, _stamp.Opacity);
 
         var (place, scale) = MatrixOn(page, _stamp.Place, _stamp.Angle, laid.Width + (2 * _border), laid.Height + (2 * _border));
         place.ApplyTo(content);
@@ -142,9 +124,43 @@ internal sealed class StampLayout : IMarkLayout
             DrawOn(new MarkCanvas(_fonts, content, inherits: false, ClaimJudge.None), content, laid, texts, drawings, inherits: false);
         }
 
-        _ = content.Restore().EndMarkedContent();
+        MarkForms.End(content, role);
         _ = content.Finish();
         return _hasDrawing ? scale : 1;
+    }
+
+    /// <summary>
+    /// Gives the upright box <paramref name="stamp"/> takes on <paramref name="page"/>, in the page's coordinates, with the room its letters may take
+    /// past their lines, and what its drawing is scaled by to fit there, as <see cref="Draw(PdfPage, IMarkFields, MarkRole, ClaimJudge, PdfContentWriter)"/> does.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <param name="stamp">The stamp.</param>
+    /// <param name="brought">The form each of its pages and images became, in their order.</param>
+    /// <param name="fields">What fills the fields.</param>
+    /// <param name="widthOf">Gives how wide a text is on one line.</param>
+    public static (PdfRectangle Box, double Scale) BoxOn(PdfPage page, StampLook stamp, PageForm[] brought, IMarkFields fields, Func<string, PdfTextStyle, double> widthOf)
+    {
+        var next = 0;
+        var rows = new Row[stamp.Parts.Count];
+        var reach = 0d;
+
+        for (var i = 0; i < rows.Length; i++)
+        {
+            rows[i] = Lay(stamp.Parts[i], stamp.Style, brought, ref next, widthOf);
+            reach = Math.Max(reach, stamp.Parts[i] is PdfStampLine ? rows[i].Height * Overhang : 0);
+        }
+
+        var (laid, _) = Laid.Of(rows).On(page, stamp, fields, PiecePlace.None, widthOf);
+        var border = FrameDrawing.BorderOf(stamp.Frame);
+        var (across, up) = ((laid.Width / 2) + border, (laid.Height / 2) + border);
+        var (matrix, scale) = MatrixOn(page, stamp.Place, stamp.Angle, 2 * across, 2 * up);
+
+        // What a frame leaves of the room around the lines is enough; a point is what a stroke at the edge may be smoothed over.
+        var past = Math.Max(1, reach - border);
+        (across, up) = (across + past, up + past);
+        return (
+            matrix.BoundsOf(new PdfRectangle(-across, -up, across, up)),
+            Array.Exists(rows, static row => row.IsDrawing) ? scale : 1);
     }
 
     /// <summary>
@@ -202,11 +218,12 @@ internal sealed class StampLayout : IMarkLayout
         return room > 0 ? room : length;
     }
 
-    private Row Lay(StampPart part, PageForm[] brought, ref int next, ClaimJudge judge) => part switch
+    /// <summary>Lays one part of a stamp whose lines look as <paramref name="style"/> says, but for what a drawing draws.</summary>
+    private static Row Lay(StampPart part, PdfTextStyle style, PageForm[] brought, ref int next, Func<string, PdfTextStyle, double> widthOf) => part switch
     {
-        PdfStampLine line => LayLine(line),
+        PdfStampLine line => LayLine(line, line.Style ?? style, widthOf),
         PdfStampRule rule => new Row(rule, 0, rule.Thickness + (2 * RuleSpacing)),
-        PdfStampDrawing drawing => new Row(drawing, drawing.Width, drawing.Height, Form: _forms.FormOf(drawing, _fonts, judge)),
+        PdfStampDrawing drawing => new Row(drawing, drawing.Width, drawing.Height),
         PdfStampPerPageDrawing drawing => new Row(drawing, drawing.Width, drawing.Height),
         PdfExhibitDrawing drawing => new Row(drawing, drawing.Width, drawing.Height),
         PdfStampPage page => LayForm(page, page.Size, brought[next++]),
@@ -218,13 +235,12 @@ internal sealed class StampLayout : IMarkLayout
     private static Row LayForm(PdfStampElement element, PdfStampSize size, PageForm form) =>
         size is PdfFittedStampSize ? new Row(element, 0, 0, Fitted: form) : new Row(element, 0, 0).With(form, form.ScaleAt(size, 0, 0));
 
-    private Row LayLine(PdfStampLine line)
+    private static Row LayLine(PdfStampLine line, PdfTextStyle style, Func<string, PdfTextStyle, double> widthOf)
     {
-        var style = StyleOf(line);
         var height = style.Size * PdfTextBlockOptions.Default.LineSpacing;
 
         return MarkFields.Constant(line.Text) is { } text
-            ? new Row(line, _fonts.WidthOf(text, style), height, text)
+            ? new Row(line, widthOf(text, style), height, text)
             : new Row(line, 0, height, IsFilled: true);
     }
 
@@ -303,26 +319,7 @@ internal sealed class StampLayout : IMarkLayout
     {
         if (_stamp.Frame is PdfLineFrame frame)
         {
-            var (right, top) = ((laid.Width / 2) + _border, (laid.Height / 2) + _border);
-            _ = content.Save();
-
-            if (frame.Fill is { } fill)
-            {
-                _ = content.SetFillColor(fill);
-                Outline(content, frame.Corners, right, top, Radius);
-                _ = content.Fill();
-            }
-
-            _ = content.SetStrokeColor(frame.Color).SetLineWidth(FrameLine);
-            Outline(content, frame.Corners, right - (FrameLine / 2), top - (FrameLine / 2), Radius);
-
-            if (frame.Lines == PdfFrameLines.Two)
-            {
-                const double Within = FrameLine + FrameGap;
-                Outline(content, frame.Corners, right - (FrameLine / 2) - Within, top - (FrameLine / 2) - Within, Radius - Within);
-            }
-
-            _ = content.Stroke().Restore();
+            FrameDrawing.Draw(content, frame, (laid.Width / 2) + _border, (laid.Height / 2) + _border);
         }
 
         var bottom = laid.Height / 2;
@@ -337,29 +334,6 @@ internal sealed class StampLayout : IMarkLayout
             }
         }
     }
-
-    /// <summary>Adds to the path a rectangle around the origin, as far as <paramref name="right"/> and <paramref name="top"/>.</summary>
-    private static void Outline(PdfContentWriter content, PdfFrameCorners corners, double right, double top, double radius)
-    {
-        if (corners == PdfFrameCorners.Squared)
-        {
-            _ = content.Rectangle(-right, -top, 2 * right, 2 * top);
-            return;
-        }
-
-        radius = Math.Min(radius, Math.Min(right, top));
-        var bend = radius * (1 - Bend);
-        _ = content
-            .MoveTo(-right + radius, -top)
-            .LineTo(right - radius, -top).CurveTo(right - bend, -top, right, -top + bend, right, -top + radius)
-            .LineTo(right, top - radius).CurveTo(right, top - bend, right - bend, top, right - radius, top)
-            .LineTo(-right + radius, top).CurveTo(-right + bend, top, -right, top - bend, -right, top - radius)
-            .LineTo(-right, -top + radius).CurveTo(-right, -top + bend, -right + bend, -top, -right + radius, -top)
-            .ClosePath();
-    }
-
-    /// <summary>Gives the room the lines of <paramref name="frame"/> take on each side.</summary>
-    private static double LinesOf(PdfLineFrame frame) => frame.Lines == PdfFrameLines.Two ? (2 * FrameLine) + FrameGap : FrameLine;
 
     /// <summary>What draws the rows each page draws, on one page.</summary>
     /// <param name="page">The page.</param>
@@ -403,6 +377,9 @@ internal sealed class StampLayout : IMarkLayout
         /// <summary>Gets whether it is drawn for each page.</summary>
         public bool IsDrawnByPage => Element is PdfStampPerPageDrawing or PdfExhibitDrawing;
 
+        /// <summary>Gets whether the caller draws it.</summary>
+        public bool IsDrawing => IsDrawnByPage || Element is PdfStampDrawing;
+
         /// <summary>Gives the row of <paramref name="form"/> scaled by <paramref name="scale"/>, of nothing where that is 0.</summary>
         public Row With(PageForm form, double scale) =>
             this with { Width = form.Width * scale, Height = form.Height * scale, Form = scale > 0 ? form.Target : null, Scale = scale };
@@ -425,6 +402,24 @@ internal sealed class StampLayout : IMarkLayout
             }
 
             return new Laid(rows, width, height);
+        }
+
+        /// <summary>Gives what it takes on <paramref name="page"/>, and what its lines whose fields <paramref name="fields"/> fills say there; null for the other rows.</summary>
+        public (Laid Laid, string?[] Texts) On(PdfPage page, StampLook stamp, IMarkFields fields, PiecePlace piece, Func<string, PdfTextStyle, double> widthOf)
+        {
+            var laid = Array.Exists(Rows, static row => row.IsFitted) ? FittedTo(page, stamp.Angle) : this;
+            var texts = new string?[laid.Rows.Length];
+
+            for (var i = 0; i < texts.Length; i++)
+            {
+                if (laid.Rows[i] is { IsFilled: true, Element: PdfStampLine line })
+                {
+                    texts[i] = fields.Fill(line.Text, page.Index, piece);
+                    laid = laid with { Width = Math.Max(laid.Width, widthOf(texts[i]!, line.Style ?? stamp.Style)) };
+                }
+            }
+
+            return (laid, texts);
         }
 
         /// <summary>Gives what it takes on <paramref name="page"/>, whose visible part some of its rows fill once turned by <paramref name="angle"/>.</summary>
