@@ -30,6 +30,9 @@ internal sealed class PageEditWriter : IDisposable
 {
     private static readonly PdfName Matrix = PdfName.Get("Matrix");
     private static readonly PdfName FlateDecode = PdfName.Get("FlateDecode");
+    private static readonly PdfName Mcid = PdfName.Get("MCID");
+    private static readonly PdfName OC = PdfName.Get("OC");
+    private static readonly PdfName Span = PdfName.Get("Span");
 
     private readonly PdfDocument _document;
     private readonly PdfWriter _writer;
@@ -483,6 +486,9 @@ internal sealed class PageEditWriter : IDisposable
                 case PageEdit.PlacedDrawing put:
                     marks.Add(new NewDrawing(put));
                     break;
+                case PageEdit.PlacedAppearances put:
+                    marks.Add(new NewAppearances(put));
+                    break;
                 case PageEdit.RemovedMark removed:
                     _ = marks.RemoveAll(mark => mark.Id == removed.Id);
                     break;
@@ -514,12 +520,13 @@ internal sealed class PageEditWriter : IDisposable
                         drawing.Page.Index,
                         _forms.LayoutOf(placed, FontsOf(placed.Fonts), JudgeOf(placed.Conformance)).Draw(drawing.Page, _fields, MarkRole.Artifact, JudgeOf(placed.Conformance), new PdfContentWriter(_buffer, scope)))),
                 NewDrawing { Placed: var placed } => Draw(drawing, scope => MarkCanvas.Draw(placed, drawing.Page, FontsOf(placed.Fonts), _buffer, scope, JudgeOf(placed.Conformance))),
+                NewAppearances { Placed: var placed } => Draw(drawing, scope => Draw(placed, drawing.Moved, scope)),
             };
             var (isSeparator, layers) = mark switch
             {
                 KeptMark kept => (kept.IsSeparator, Listed(kept.Layers)),
                 NewMark { Placed: var placed } => (placed.Pieces.IsSeparator(drawing.Page.Id!.Value.Number), LayersOf(placed.Forms)),
-                NewDrawing => (false, new PdfArray(0)),
+                NewDrawing or NewAppearances => (false, new PdfArray(0)),
             };
             drawing.Finish(i, new PageMarks.Mark(mark.Id, depth, new PageMarks.Section(isInPrefix, start, _buffer.Length - start), resources, isSeparator, layers));
         }
@@ -557,6 +564,43 @@ internal sealed class PageEditWriter : IDisposable
         _buffer.Write(mark.Content.Span);
         Repeat("Q\n"u8, isMoved ? 1 : 0);
         return mark.Resources;
+    }
+
+    /// <summary>Draws annotations where the page's content went since they were drawn into it: each in the layer it was in, an artifact unless an element of the structure holds it.</summary>
+    private void Draw(PageEdit.PlacedAppearances placed, PageTransform moved, PdfResourceScope scope)
+    {
+        var content = new PdfContentWriter(_buffer, scope);
+        _ = content.Save();
+        Move(moved.Since(placed.Since));
+
+        foreach (var (form, placement, layer, mark) in placed.Appearances)
+        {
+            if (layer is not null)
+            {
+                _ = content.BeginMarkedContent(OC, layer);
+            }
+
+            if (mark is { } number)
+            {
+                var properties = new PdfDictionary(1);
+                properties.Set(Mcid, PdfInteger.Create(number));
+                _ = content.BeginMarkedContent(Span, properties).Save();
+            }
+            else
+            {
+                _ = content.BeginMarkedContent(MarkArtifact.Tag).Save();
+            }
+
+            placement.ApplyTo(content);
+            _ = content.DrawForm(new PdfFormReference(form)).Restore().EndMarkedContent();
+
+            if (layer is not null)
+            {
+                _ = content.EndMarkedContent();
+            }
+        }
+
+        _ = content.Restore().Finish();
     }
 
     /// <summary>Gives what judges what is drawn under <paramref name="policy"/>.</summary>
@@ -737,6 +781,10 @@ internal sealed class PageEditWriter : IDisposable
     /// <summary>What a caller draws on the page.</summary>
     /// <param name="Placed">The drawing.</param>
     private sealed record NewDrawing(PageEdit.PlacedDrawing Placed) : DrawnMark(null, Placed.Depth);
+
+    /// <summary>Annotations drawn into the page since.</summary>
+    /// <param name="Placed">What they look like.</param>
+    private sealed record NewAppearances(PageEdit.PlacedAppearances Placed) : DrawnMark(null, PdfMarkDepth.Over);
 
     /// <summary>The marks of a page, as they are drawn.</summary>
     private sealed class MarkDrawing

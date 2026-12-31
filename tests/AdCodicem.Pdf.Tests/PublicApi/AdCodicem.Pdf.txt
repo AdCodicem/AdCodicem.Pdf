@@ -19,6 +19,7 @@ namespace AdCodicem.Pdf.Annotations
         public AdCodicem.Pdf.Annotations.PdfAnnotatorOptions Options { get; }
         public AdCodicem.Pdf.Annotations.PdfAnnotation Add(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Annotations.PdfAnnotationSpec annotation) { }
         public int DrawMissingAppearances(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Annotations.PdfAnnotationFilter filter) { }
+        public int Flatten(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Annotations.PdfFlattenOptions? options = null) { }
         public int Remove(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Annotations.PdfAnnotation annotation) { }
         public int Remove(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Annotations.PdfAnnotationFilter filter) { }
         public AdCodicem.Pdf.Annotations.PdfAnnotation Reply(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Annotations.PdfAnnotation annotation, AdCodicem.Pdf.Annotations.PdfReply reply) { }

@@ -128,7 +128,7 @@ public sealed class PdfImposer : IPdfImposer
     /// <para>
     /// Each page is drawn as a form XObject, its content as the file encodes it where it is one stream. Its links are carried to
     /// where it lies; its bookmarks, named destinations and links to its pages lead there. Its other annotations are left out
-    /// (<see cref="PdfOperationCode.ImposedAnnotationsDropped"/>), as are the document's form, page labels, article threads and logical structure
+    /// (<see cref="PdfOperationCode.ImposedAnnotationsDropped"/>) unless they are drawn (<see cref="PdfImpositionOptions.FlattenAnnotations"/>), as are the document's form, page labels, article threads and logical structure
     /// (<see cref="PdfOperationCode.ImposedStructureDropped"/>), with its claim of PDF/UA, or of a PDF/A part at level A. What a page asks of a viewer that turns pages goes too, unreported: its actions,
     /// its transition and how long it shows, its viewports and its applications' private data, and its trim, bleed and art boxes; and so does the side
     /// the document asks to be printed on. What else its catalog holds is carried as an extraction of every page
