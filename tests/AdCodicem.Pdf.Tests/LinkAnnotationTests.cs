@@ -123,6 +123,32 @@ public sealed class LinkAnnotationTests
         FluentActions.Invoking(() => Annotator.Add(document, (PdfPageIndex)0, PdfLink.In(Line, read[0]!))).Should().Throw<ArgumentException>();
     }
 
+    /// <summary>A corner no reader holds is refused as the link is made, whichever its form and its corner, not as the document is saved.</summary>
+    [Theory]
+    [InlineData(1e39)]
+    [InlineData(-1e39)]
+    public void A_link_no_file_can_hold_is_refused(double far)
+    {
+        var target = PdfLinkTarget.ToPage((PdfPageIndex)0);
+        PdfPoint[] corners = [new(10, 20), new(50, 20), new(10, 10), new(50, 10)];
+
+        for (var i = 0; i < 8; i++)
+        {
+            PdfPoint[] moved = [.. corners];
+            moved[i / 2] = i % 2 == 0 ? new(far, corners[i / 2].Y) : new(corners[i / 2].X, far);
+            PdfQuad[] quads = [new(new PdfRectangle(10, 10, 50, 20)), new(moved[0], moved[1], moved[2], moved[3])];
+
+            FluentActions.Invoking(() => PdfLink.Over(quads, target)).Should().Throw<ArgumentException>().WithParameterName("quads");
+            FluentActions.Invoking(() => PdfLink.CreateBuilder(quads, target)).Should().Throw<ArgumentException>().WithParameterName("quads");
+        }
+
+        FluentActions.Invoking(() => PdfLink.In(new PdfRectangle(-1e39, 10, 50, 20), target)).Should().Throw<ArgumentException>().WithParameterName("area").WithMessage("The corner*reader holds*");
+        FluentActions.Invoking(() => PdfLink.In(new PdfRectangle(10, -1e39, 50, 20), target)).Should().Throw<ArgumentException>().WithParameterName("area");
+        FluentActions.Invoking(() => PdfLink.In(new PdfRectangle(10, 10, 1e39, 20), target)).Should().Throw<ArgumentException>().WithParameterName("area");
+        FluentActions.Invoking(() => PdfLink.CreateBuilder(new PdfRectangle(10, 10, 50, 1e39), target)).Should().Throw<ArgumentException>().WithParameterName("area");
+        PdfLink.In(new PdfRectangle(-3.4e38, 10, 50, 3.4e38), target).Area.Top.Should().Be(3.4e38);
+    }
+
     [Fact]
     public void What_is_no_link_is_refused()
     {
