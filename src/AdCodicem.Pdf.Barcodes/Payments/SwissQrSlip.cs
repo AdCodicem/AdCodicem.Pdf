@@ -238,7 +238,7 @@ internal sealed class SwissQrSlip
         var arm = Points(3);
         var (x1, y1) = (_layout.X + left + half, _layout.Y + bottom + half);
         var (x2, y2) = (x1 + width - (2 * half), y1 + height - (2 * half));
-        var content = _canvas.Content.Save().SetStrokeColor(PdfColor.Black).SetLineWidth(SwissQrGuidelines.CornerWidth);
+        var content = SaveForLines(SwissQrGuidelines.CornerWidth);
         Corner(x1, y1, 1, 1);
         Corner(x2, y1, -1, 1);
         Corner(x2, y2, -1, -1);
@@ -254,7 +254,7 @@ internal sealed class SwissQrSlip
         var (x, y) = (_layout.X, _layout.Y);
         var (middle, right, top) = (x + Points(SwissQrGuidelines.ReceiptWidth), x + Points(SwissQrGuidelines.Width), y + Points(SwissQrGuidelines.Height));
         var (start, length) = (Points(SwissQrGuidelines.Margin), Points(SwissQrScissors.Length));
-        var content = _canvas.Content.Save().SetStrokeColor(PdfColor.Black).SetLineWidth(0.5)
+        var content = SaveForLines(0.5)
             .MoveTo(x, top).LineTo(x + start, top).MoveTo(x + start + length, top).LineTo(right, top)
             .MoveTo(middle, top).LineTo(middle, top - start).MoveTo(middle, top - start - length).LineTo(middle, y)
             .Stroke().SetFillColor(PdfColor.Black);
@@ -264,6 +264,10 @@ internal sealed class SwissQrSlip
         SwissQrScissors.Draw(content.Save().Transform(0, -millimeter, millimeter, 0, middle, top - start));
         content.Restore().Restore();
     }
+
+    /// <summary>Saves the graphics state, then sets a solid black line of a width, whatever line the page left set.</summary>
+    private PdfContentWriter SaveForLines(double width) => _canvas.Content.Save()
+        .SetStrokeColor(PdfColor.Black).SetLineWidth(width).SetLineCap(PdfLineCap.Butt).SetLineJoin(PdfLineJoin.Miter).SetMiterLimit(10).SetDash([]);
 
     private void Text(string text, double x, double y, double size, bool bold)
     {

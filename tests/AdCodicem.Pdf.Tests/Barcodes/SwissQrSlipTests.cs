@@ -198,6 +198,28 @@ public class SwissQrSlipTests
     }
 
     [Fact]
+    public void The_lines_of_a_slip_are_solid_and_square_whatever_line_the_page_left_set()
+    {
+        string[] line = ["0 G", "0 J", "0 j", "10 M", "[]0 d"];
+        var canvas = new RecordedCanvas(Fonts);
+        canvas.Content.SetDash([2, 6], 0).SetLineCap(PdfLineCap.Round).SetLineJoin(PdfLineJoin.Bevel).SetMiterLimit(1);
+        SwissQrSlip.Draw(canvas, Blank, SwissQrLanguage.English, SwissQrBillLayout.Default, Code);
+
+        // Each of the four boxes and the lines that part the slip are stroked once, each in a state of its own.
+        var operators = canvas.Operators();
+        var strokes = operators.Index().Where(entry => entry.Item == "S").Select(entry => entry.Index).ToArray();
+        strokes.Should().HaveCount(5);
+
+        foreach (var stroke in strokes)
+        {
+            var state = operators[Array.LastIndexOf(operators, "q", stroke)..stroke];
+            state.Should().Contain(line).And.Contain(text => text == "0.75 w" || text == "0.5 w");
+        }
+
+        operators[^1].Should().Be("Q", "the page has its own line back");
+    }
+
+    [Fact]
     public void A_slip_moves_as_a_whole()
     {
         var still = Draw(Blank);
