@@ -90,7 +90,7 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
         return annotation switch
         {
             PdfTextMarkupAnnotation markup => Marked(markup),
-            PdfShapeAnnotation shape => Shaped(shape, judge, fonts),
+            PdfShapeAnnotation shape => Shaped(shape, page, judge, fonts),
             PdfFreeTextAnnotation text => Written(text, page, judge, fonts),
             PdfNoteAnnotation { Area: { } area } note => Moved(Colored(PdfNote.At(area.Left, area.Top) with { Icon = note.Icon }, note)),
 
@@ -131,7 +131,7 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
         }
     }
 
-    private Redrawn Shaped(PdfShapeAnnotation shape, ClaimJudge judge, Lazy<PdfFontRegistry> fonts)
+    private Redrawn Shaped(PdfShapeAnnotation shape, PdfPage page, ClaimJudge judge, Lazy<PdfFontRegistry> fonts)
     {
         var source = ShapeOf(shape, SourceOf(shape))!;
         var figure = source.Figure;
@@ -150,7 +150,7 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
                 Weigh(strokes.Where(stroke => !_drawn.Add(new Part(stroke))).Sum(static stroke => 2L * stroke.Count), Shared);
                 break;
             case ShapeFigure.Line line when source.Caption is { } caption:
-                figure = ShapeDrafts.Captioned(line, caption, source.Pen.Color ?? PdfColor.Black, source.Pen, new AnnotationFonts(fonts));
+                figure = ShapeDrafts.Captioned(line, caption, source.Pen.Color ?? PdfColor.Black, source.Pen, new AnnotationFonts(fonts), page.Rotate);
                 break;
             case ShapeFigure.Line or ShapeFigure.Square or ShapeFigure.Circle:
                 break;

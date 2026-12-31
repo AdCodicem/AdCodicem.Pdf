@@ -193,6 +193,55 @@ public sealed class ShapeAnnotationTests
         Captioned(PdfLine.Between(new(50, 180), new(50, 20), line => line.Captioned("Width"))).Drawn.Should().Contain("0 1 -1 0 50 100 cm");
     }
 
+    /// <summary>The lines go right, left, up, down, and aslant: whatever the page's rotation, the text goes right as shown, or up where it stands on end.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    public void A_caption_reads_upright_and_stands_above_its_line_as_the_page_is_shown(int rotation)
+    {
+        foreach (var (x, y) in (ReadOnlySpan<(double, double)>)[(1, 0), (-1, 0), (0, 1), (0, -1), (3, 4), (-3, 4), (3, -4), (-3, -4)])
+        {
+            var line = PdfLine.Between(new(100, 150), new(100 + (4 * x), 150 + (4 * y)), line => line.Captioned("Width"));
+
+            var (entries, drawn) = Captioned(line, $"/Rotate {rotation}");
+
+            var turn = Regex.Match(drawn, @"([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) [-\d.]+ [-\d.]+ cm").Groups;
+            var shown = PageMatrix.Turn(rotation / 90).Apply(Number(turn[1]), Number(turn[2]));
+            (shown.X > 0 || (shown.X == 0 && shown.Y > 0)).Should().BeTrue($"{(x, y)} is read from left to right, or from below, not {shown}");
+            (Number(turn[3]), Number(turn[4])).Should().Be((-Number(turn[2]), Number(turn[1])), "it is turned, not mirrored");
+            Number(Regex.Match(drawn, @"[-\d.]+ ([-\d.]+) Td").Groups[1]).Should().BeInRange(3, 6, "what is over the text's own line is over it as shown");
+
+            // The rectangle holds the text on that side, and nothing but the line's own width on the other.
+            var middle = new PdfPoint(100 + (2 * x), 150 + (2 * y));
+            var above = PageMatrix.Turn((4 - (rotation / 90)) % 4).Apply(-shown.Y, shown.X);
+            var area = AnnotationReader.PointsOf(entries.GetArray(PdfName.Get("Rect")))!;
+            (above.X > 0 ? area[1].X - middle.X : middle.X - area[0].X).Should().BeGreaterThan(Math.Abs(above.X) * 12);
+            (above.Y > 0 ? area[1].Y - middle.Y : middle.Y - area[0].Y).Should().BeGreaterThan(Math.Abs(above.Y) * 12);
+        }
+
+        static double Number(Group group) => double.Parse(group.Value, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The leaders come from the left of the line, from its start to its end, however it is shown: the caption is past the side they do not come from.</summary>
+    [Theory]
+    [InlineData(0, 12, true)]
+    [InlineData(0, -12, false)]
+    [InlineData(90, 12, true)]
+    [InlineData(180, 12, false)]
+    [InlineData(180, -12, true)]
+    [InlineData(270, 12, false)]
+    public void The_caption_of_a_line_too_short_for_it_is_past_its_leaders_on_every_rotation(int rotation, double leaders, bool isAbove)
+    {
+        var end = rotation is 90 or 270 ? new PdfPoint(100, 160) : new PdfPoint(110, 150);
+
+        var (_, drawn) = Captioned(PdfLine.Between(new(100, 150), end, line => line.WithLeaders(leaders).Captioned("Width")), $"/Rotate {rotation}");
+
+        var baseline = double.Parse(Regex.Match(drawn, @"[-\d.]+ ([-\d.]+) Td").Groups[1].Value, CultureInfo.InvariantCulture);
+        baseline.Should().BeInRange(isAbove ? 3 : -11, isAbove ? 6 : -9);
+    }
+
     [Fact]
     public void The_rectangle_of_a_line_holds_its_caption()
     {
@@ -500,9 +549,9 @@ public sealed class ShapeAnnotationTests
     }
 
     /// <summary>Gives a line with a caption as a save writes it.</summary>
-    private static (PdfDictionary Entries, string Drawn) Captioned(PdfLine line)
+    private static (PdfDictionary Entries, string Drawn) Captioned(PdfLine line, string page = "")
     {
-        using var document = Open();
+        using var document = Open(page);
         _ = Annotator.Add(document, (PdfPageIndex)0, line);
         var (written, _) = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite);
 
@@ -529,5 +578,5 @@ public sealed class ShapeAnnotationTests
         return Encoding.ASCII.GetString(output.ToArray(), 0, 8);
     }
 
-    private static PdfDocument Open() => (PdfDocument)new PdfReader().Open(ImposedDocument.Of([""]));
+    private static PdfDocument Open(string page = "") => (PdfDocument)new PdfReader().Open(ImposedDocument.Of([page]));
 }

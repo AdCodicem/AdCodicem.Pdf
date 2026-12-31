@@ -3,12 +3,15 @@ using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Annotations;
 
-/// <summary>What is written along a line, in its middle or above it; under it where the lines that lead to it would strike it above.</summary>
+/// <summary>
+/// What is written along a line, in its middle or above it as the page is shown; under it where the lines that lead to it would strike it above.
+/// </summary>
 /// <param name="Text">The text, on one line.</param>
 /// <param name="Style">How it looks.</param>
 /// <param name="Width">How wide it is so.</param>
 /// <param name="IsInline">Whether the line leaves it room, rather than going under it.</param>
-internal sealed record LineCaption(string Text, PdfTextStyle Style, double Width, bool IsInline)
+/// <param name="Rotation">How far the page is shown turned, which says what is upright and what is above.</param>
+internal sealed record LineCaption(string Text, PdfTextStyle Style, double Width, bool IsInline, PdfPageRotation Rotation)
 {
     private static readonly PdfLength Size = (PdfLength)9;
 
@@ -32,9 +35,9 @@ internal sealed record LineCaption(string Text, PdfTextStyle Style, double Width
     public static PdfTextStyle StyleOf(PdfColor color) => PdfTextStyle.Default with { Size = Size, Color = color };
 
     /// <summary>Gives the caption of a line that has <paramref name="room"/> between its endings: in it where it leaves some of the line on both sides.</summary>
-    public static LineCaption In(string text, PdfTextStyle style, double width, double room)
+    public static LineCaption In(string text, PdfTextStyle style, double width, double room, PdfPageRotation rotation)
     {
-        var caption = new LineCaption(text, style, width, IsInline: true);
+        var caption = new LineCaption(text, style, width, IsInline: true, rotation);
         return caption.Gap + (2 * Stub) <= room ? caption : caption with { IsInline = false };
     }
 
@@ -86,6 +89,10 @@ internal sealed record LineCaption(string Text, PdfTextStyle Style, double Width
         return line.LeaderLength > 0 == (Upright(along) == along) ? rise + (Depth * Style.Size) : -rise - (Height * Style.Size);
     }
 
-    /// <summary>Gives the way the text reads: along the line, or against it where it would be upside down.</summary>
-    private static (double X, double Y) Upright((double X, double Y) along) => along.X < 0 || (along.X == 0 && along.Y < 0) ? (-along.X, -along.Y) : along;
+    /// <summary>Gives the way the text reads on the page: along the line, or against it where it would be shown upside down.</summary>
+    private (double X, double Y) Upright((double X, double Y) along)
+    {
+        var shown = PageMatrix.Turn(Rotation.Value / 90).Apply(along.X, along.Y);
+        return shown.X < 0 || (shown.X == 0 && shown.Y < 0) ? (-along.X, -along.Y) : along;
+    }
 }

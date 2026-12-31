@@ -12,7 +12,8 @@ internal static class ShapeDrafts
     /// <param name="shape">The shape.</param>
     /// <param name="judge">What judges what is drawn by what the document claims.</param>
     /// <param name="fonts">What measures the caption of a line.</param>
-    public static AnnotationDraft Of(PdfShape shape, ClaimJudge judge, AnnotationFonts fonts)
+    /// <param name="rotation">How far the page is shown turned, for a caption to read upright.</param>
+    public static AnnotationDraft Of(PdfShape shape, ClaimJudge judge, AnnotationFonts fonts, PdfPageRotation rotation)
     {
         var (subtype, noun) = shape switch
         {
@@ -30,7 +31,7 @@ internal static class ShapeDrafts
         }
 
         var pen = PenOf(shape);
-        var figure = FigureOf(shape, pen, fonts);
+        var figure = FigureOf(shape, pen, fonts, rotation);
         var area = shape switch
         {
             PdfSquare square => square.Area,
@@ -90,27 +91,27 @@ internal static class ShapeDrafts
         PdfInk => new ShapePen(shape.LineWidth, shape.Color, null, []),
     };
 
-    private static ShapeFigure FigureOf(PdfShape shape, ShapePen pen, AnnotationFonts fonts) => shape switch
+    private static ShapeFigure FigureOf(PdfShape shape, ShapePen pen, AnnotationFonts fonts, PdfPageRotation rotation) => shape switch
     {
         PdfSquare square => new ShapeFigure.Square(ShapeFigure.Within(square.Area, pen.Width)),
         PdfCircle circle => new ShapeFigure.Circle(ShapeFigure.Within(circle.Area, pen.Width)),
         PdfPolygon polygon => new ShapeFigure.Polygon(ShapeFigure.Written(polygon.Points)),
         PdfPolyline polyline => new ShapeFigure.Polyline(ShapeFigure.Written(polyline.Points), polyline.StartEnding, polyline.EndEnding),
         PdfInk ink => new ShapeFigure.Ink(ink.Strokes),
-        PdfLine line => FigureOf(line, pen, fonts),
+        PdfLine line => FigureOf(line, pen, fonts, rotation),
     };
 
-    private static ShapeFigure.Line FigureOf(PdfLine line, ShapePen pen, AnnotationFonts fonts)
+    private static ShapeFigure.Line FigureOf(PdfLine line, ShapePen pen, AnnotationFonts fonts, PdfPageRotation rotation)
     {
         var figure = new ShapeFigure.Line(ContentNumber.Written(line.Start), ContentNumber.Written(line.End), line.StartEnding, line.EndEnding) { LeaderLength = line.LeaderLength };
-        return line is { IsCaptioned: true, Contents: { } text } && !string.IsNullOrWhiteSpace(text) ? Captioned(figure, text, line.Color, pen, fonts) : figure;
+        return line is { IsCaptioned: true, Contents: { } text } && !string.IsNullOrWhiteSpace(text) ? Captioned(figure, text, line.Color, pen, fonts, rotation) : figure;
     }
 
-    /// <summary>Gives <paramref name="line"/> with <paramref name="text"/> along it.</summary>
-    internal static ShapeFigure.Line Captioned(ShapeFigure.Line line, string text, PdfColor color, ShapePen pen, AnnotationFonts fonts)
+    /// <summary>Gives <paramref name="line"/> with <paramref name="text"/> along it, upright on a page shown turned by <paramref name="rotation"/>.</summary>
+    internal static ShapeFigure.Line Captioned(ShapeFigure.Line line, string text, PdfColor color, ShapePen pen, AnnotationFonts fonts, PdfPageRotation rotation)
     {
         var style = LineCaption.StyleOf(color);
-        return line with { Caption = LineCaption.In(text, style, fonts.WidthOf(text, style), ShapeDrawing.RoomOf(line, pen.Width)) };
+        return line with { Caption = LineCaption.In(text, style, fonts.WidthOf(text, style), ShapeDrawing.RoomOf(line, pen.Width), rotation) };
     }
 
     /// <summary>Gives the version a shape needs, and what needs it: its kind, or the newest of its entries (ISO 32000-1, tables 164, 175 to 178).</summary>
