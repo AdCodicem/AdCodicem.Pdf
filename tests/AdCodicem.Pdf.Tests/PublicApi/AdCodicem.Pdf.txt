@@ -7,6 +7,8 @@ namespace AdCodicem.Pdf.Annotations
     {
         public System.Collections.Generic.IEnumerator<AdCodicem.Pdf.Annotations.PdfAnnotation> GetEnumerator() { }
         public System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Annotations.PdfAnnotation> OnPage(AdCodicem.Pdf.Documents.PdfPageIndex page) { }
+        public string ToJson() { }
+        public void WriteJson(System.Text.Json.Utf8JsonWriter writer) { }
     }
     public sealed class PdfAnnotator : AdCodicem.Pdf.Annotations.IPdfAnnotator
     {

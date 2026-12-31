@@ -86,7 +86,7 @@ internal static class AnnotationWriter
 
             document.Changes!.Note(PageChanges.Annotations);
             document.Annotations.Named(pageId, name);
-            return document.Annotations.Read(index, pageId, added, annotations.Count - 1)!;
+            return document.Annotations.Read(index, pageId, added, annotations.Count - 1, new AnnotationValues())!;
         }
         catch when (mark is not null)
         {

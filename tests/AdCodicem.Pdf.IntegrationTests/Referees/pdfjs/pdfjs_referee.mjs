@@ -21,6 +21,8 @@
 //                     the operands after it as written, or the named action it runs; null when pdf.js reads none
 //   places            each page's size as shown, and in points from its upper-left corner as shown, the corners of each link and
 //                     the point each link and each bookmark opens on its page, a coordinate its destination leaves out null
+//   annotations       every annotation of every page: its page, object, subtype, rectangle, flags, author, contents, popup, and
+//                     what it answers and how, each null where pdf.js says nothing of it
 import { readFile } from "node:fs/promises";
 import { AnnotationMode, getDocument, OPS, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
 
@@ -35,6 +37,7 @@ const commands = {
   outline: outlineItems,
   openaction: openAction,
   places,
+  annotations,
 };
 
 async function optionalContent(document) {
@@ -148,6 +151,30 @@ async function openAction(document) {
     operands: destination.slice(2),
     action: null,
   };
+}
+
+async function annotations(document) {
+  const listed = [];
+  const number = (id) => (/^\d+R/.test(id ?? "") ? Number.parseInt(id, 10) : null);
+
+  for (let page = 0; page < document.numPages; page++) {
+    for (const annotation of await (await document.getPage(page + 1)).getAnnotations({ intent: "any" })) {
+      listed.push({
+        page,
+        object: number(annotation.id),
+        subtype: annotation.subtype ?? "",
+        area: annotation.rect ?? null,
+        flags: annotation.annotationFlags ?? 0,
+        by: annotation.titleObj?.str ?? null,
+        contents: annotation.contentsObj?.str ?? null,
+        popup: number(annotation.popupRef),
+        answers: number(annotation.inReplyTo),
+        relation: annotation.replyType ?? "R",
+      });
+    }
+  }
+
+  return { annotations: listed };
 }
 
 // What places a point of a page where its viewer shows it, unscaled.

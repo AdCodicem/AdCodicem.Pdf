@@ -1,17 +1,23 @@
+using System.Buffers;
 using System.Collections;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.Validation;
 
 namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>The annotations of a document's pages (<see cref="IPdfAnnotationCollection"/>).</summary>
 public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
 {
+    /// <summary>How many annotations <see cref="ToJson"/> indents: more, and what indents them outweighs what they say.</summary>
+    private const int IndentedCount = 10_000;
+
     private readonly PdfDocument _document;
 
     /// <summary>The pages whose <c>/Annots</c> was reported (<see cref="PdfDiagnosticCode.AnnotationEntryIgnored"/>).</summary>
@@ -42,14 +48,45 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
         return On(_document.Pages[page]);
     }
 
+    /// <inheritdoc/>
+    public void WriteJson(Utf8JsonWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        ThrowIfUnreadable();
+        AnnotationJson.Write(this, Pages(), writer);
+        writer.Flush();
+    }
+
+    /// <inheritdoc/>
+    public string ToJson()
+    {
+        ThrowIfUnreadable();
+        var count = 0L;
+
+        foreach (var page in Pages())
+        {
+            count += page.Dictionary.GetArray(AnnotationKeys.Annots)?.Count ?? 0;
+        }
+
+        var buffer = new ArrayBufferWriter<byte>();
+
+        using (var writer = new Utf8JsonWriter(buffer, ValidationReportJson.Options with { Indented = count <= IndentedCount }))
+        {
+            WriteJson(writer);
+        }
+
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
     /// <summary>Gives the annotation <paramref name="entry"/> of a page's <c>/Annots</c> is; null for none.</summary>
     /// <param name="page">The page.</param>
     /// <param name="holder">The page's object; null for none.</param>
     /// <param name="entry">The entry, as the array has it.</param>
     /// <param name="position">Its place in the array.</param>
-    internal PdfAnnotation? Read(PdfPageIndex page, PdfObjectId? holder, PdfObject entry, int position) =>
+    /// <param name="values">What reads the values annotations of the page may share.</param>
+    internal PdfAnnotation? Read(PdfPageIndex page, PdfObjectId? holder, PdfObject entry, int position, AnnotationValues values) =>
         entry.AsDictionary() is { } dictionary
-            ? AnnotationReader.Read(dictionary) with
+            ? AnnotationReader.Read(dictionary, values) with
             {
                 Page = page,
                 Id = entry is PdfReference reference ? reference.Target() : null,
@@ -67,10 +104,11 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
         if (_names is not { } known || known.Page != id || known.State != _document.ChangeState)
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
+            var values = new AnnotationValues();
 
             foreach (var annotation in dictionary.GetArray(AnnotationKeys.Annots) ?? [])
             {
-                if (annotation.AsDictionary().GetText(AnnotationKeys.NM) is { } name)
+                if (values.Text(annotation.AsDictionary(), AnnotationKeys.NM) is { } name)
                 {
                     _ = names.Add(name);
                 }
@@ -159,18 +197,8 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
 
     private IEnumerable<PdfAnnotation> All()
     {
-        var walked = new HashSet<PdfObjectId>();
-
-        // By index, since what the caller does with an annotation may edit the document, whose pages are then listed anew.
-        for (var i = 0; i < _document.Pages.Count; i++)
+        foreach (var page in Pages())
         {
-            var page = _document.Pages[(PdfPageIndex)i];
-
-            if (page.Id is { } id && !walked.Add(id))
-            {
-                continue;
-            }
-
             foreach (var annotation in On(page))
             {
                 yield return annotation;
@@ -178,7 +206,37 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
         }
     }
 
+    /// <summary>Gives the pages, each once: by index, since what the caller does with an annotation may edit the document, whose pages are then listed anew.</summary>
+    private IEnumerable<PdfPage> Pages()
+    {
+        var walked = new HashSet<PdfObjectId>();
+
+        for (var i = 0; i < _document.Pages.Count; i++)
+        {
+            var page = _document.Pages[(PdfPageIndex)i];
+
+            if (page.Id is not { } id || walked.Add(id))
+            {
+                yield return page;
+            }
+        }
+    }
+
     private IEnumerable<PdfAnnotation> On(PdfPage page)
+    {
+        var values = new AnnotationValues();
+
+        foreach (var (position, entry) in EntriesOf(page))
+        {
+            if (Read(page.Index, page.Id, entry, position, values) is { } annotation)
+            {
+                yield return annotation;
+            }
+        }
+    }
+
+    /// <summary>Gives the entries of a page's <c>/Annots</c> that are annotations, each with its place in the array, and reports the others.</summary>
+    internal IEnumerable<(int Position, PdfObject Entry)> EntriesOf(PdfPage page)
     {
         var held = page.Dictionary.Get(AnnotationKeys.Annots);
 
@@ -191,6 +249,8 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
 
             yield break;
         }
+
+        var listed = new HashSet<PdfObjectId>();
 
         for (var i = 0; i < annotations.Count; i++)
         {
@@ -209,10 +269,13 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
                     continue;
             }
 
-            if (Read(page.Index, page.Id, entry, i) is { } annotation)
+            if (entry is PdfReference reference && !listed.Add(reference.Target()))
             {
-                yield return annotation;
+                Report(page.Index, "an entry of its /Annots is an annotation listed already, and is left out");
+                continue;
             }
+
+            yield return (i, entry);
         }
     }
 

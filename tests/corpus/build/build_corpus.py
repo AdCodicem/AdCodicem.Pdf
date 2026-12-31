@@ -65,7 +65,8 @@ The referees are qpdf, whose `qpdf --check` is the verdict the integration tests
 `--json` gives each page's label (M06, record_page_labels), and, from
 M04, pyHanko, pinned in requirements.txt: its count of revisions and, for each signature, the revision it closes, its
 coverage and the modification level of what follows (referee_signatures). From M06, qpdf through pikepdf names the
-form fields (record_form_fields), and, from M11, the layers (record_layers). From M07, Pillow reads the image files (record_image). No expectation comes from our own reader.
+form fields (record_form_fields), and, from M11, the layers (record_layers) and
+counts the annotations by subtype (record_annotations). From M07, Pillow reads the image files (record_image). No expectation comes from our own reader.
 """
 
 from __future__ import annotations
@@ -2114,6 +2115,32 @@ def record_layers(entry: dict, path: Path) -> None:
         expect["layers"] = layers
 
 
+def record_annotations(entry: dict, path: Path) -> None:
+    """
+    Writes into the entry's expectation how many annotations of each subtype pikepdf finds in the pages' /Annots, by
+    subtype in alphabetical order; none, and no entry, where it finds none or cannot open the file (M11).
+    """
+    import pikepdf
+
+    expect = entry.setdefault("expect", {})
+    expect.pop("annotations", None)
+    counts: dict[str, int] = {}
+    try:
+        with pikepdf.open(path, password=expect.get("password") or "") as pdf:
+            for page in pdf.pages:
+                annotations = page.obj.get("/Annots")
+                if not isinstance(annotations, pikepdf.Array):
+                    continue
+                for annotation in annotations:
+                    if isinstance(annotation, pikepdf.Dictionary):
+                        subtype = str(annotation.get("/Subtype", "/")).removeprefix("/")
+                        counts[subtype] = counts.get(subtype, 0) + 1
+    except (pikepdf.PdfError, pikepdf.PasswordError):
+        return
+    if counts:
+        expect["annotations"] = dict(sorted(counts.items()))
+
+
 def read_manifest() -> dict:
     """
     The manifest as committed. It is the only record of the entries this script does not build, so a missing
@@ -2194,8 +2221,8 @@ def record_image(entry: dict, path: Path) -> None:
 def refresh_verdicts(entries: list[dict]) -> None:
     """
     Gives each document the referees' verdicts: qpdf's, recorded by the same command the integration tests run, and its
-    page labels, and pyHanko's revisions and signatures; an image file, what Pillow reads in it. A file of any other
-    format keeps its expectations as written.
+    page labels, and pyHanko's revisions and signatures, and pikepdf's fields and annotations; an image file, what Pillow
+    reads in it. A file of any other format keeps its expectations as written.
     """
     for entry in entries:
         path = ROOT / entry["file"]
@@ -2210,6 +2237,7 @@ def refresh_verdicts(entries: list[dict]) -> None:
         record_signatures(entry, path)
         record_form_fields(entry, path)
         record_layers(entry, path)
+        record_annotations(entry, path)
 
 
 def clear_generated_documents(kept: list[dict]) -> None:
@@ -2317,6 +2345,7 @@ def make_entry(path: Path, table: bool = False, **fields) -> dict:
     record_signatures(entry, path)
     record_form_fields(entry, path)
     record_layers(entry, path)
+    record_annotations(entry, path)
     return entry
 
 
