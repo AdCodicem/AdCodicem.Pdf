@@ -24,7 +24,7 @@ public abstract class PdfMarkBuilder<TBuilder>
 
     private protected PdfOpacity Opacity { get; private set; } = PdfOpacity.Opaque;
 
-    private protected string? Layer { get; private set; }
+    private protected PdfLayerName? Layer { get; private set; }
 
     private protected PdfVisibility Visibility { get; private set; }
 
@@ -72,11 +72,11 @@ public abstract class PdfMarkBuilder<TBuilder>
     /// <param name="name">The layer's name.</param>
     /// <returns>This builder, to chain another call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a lone surrogate.</exception>
+    /// <exception cref="ValueObjectException"><paramref name="name"/> is empty, or has a lone surrogate.</exception>
     public TBuilder InLayer(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        Layer = LayerName.Checked(name, nameof(name));
+        Layer = PdfLayerName.Create(name);
         return Self;
     }
 

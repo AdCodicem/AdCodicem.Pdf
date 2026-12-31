@@ -84,7 +84,7 @@ public sealed class PdfLayerCollection : IPdfLayerCollection
     public PdfLayer Add(string name, PdfLayerOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(name);
-        _ = LayerName.Checked(name, nameof(name));
+        _ = PdfLayerName.Create(name);
         options ??= PdfLayerOptions.Default;
 
         if (!options.IsVisible && options.Visibility != PdfVisibility.EverywhereAlike)

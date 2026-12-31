@@ -12,7 +12,7 @@ public sealed class PdfTextStyleBuilderTests() : OptionsBuilderTests<PdfTextStyl
             ? new PdfFamilyTextFont(PdfFontFamily.Create("Lato"), PdfFontFamily.Serif) { Weight = weight, Width = width, Slope = slope, SynthesizeStyles = synthesizes }
             : new PdfFamilyTextFont(PdfFontFamily.Create("Lato"), PdfFontFamily.Serif),
     }),
-    new("OfSize", builder => builder.OfSize(9.5), options => options with { Size = 9.5 }),
+    new("OfSize", builder => builder.OfSize(9.5), options => options with { Size = (PdfLength)9.5 }),
     new("Regular", builder => builder.Regular(), options => Asking(options, font => font with { Weight = PdfFontWeight.Regular }, PdfStandardFont.TimesRoman)),
     new("Bold", builder => builder.Bold(), options => Asking(options, font => font with { Weight = PdfFontWeight.Bold }, PdfStandardFont.TimesBold)),
     .. Named<PdfFontWeight>().Select(weight => new Verb("OfWeight", builder => builder.OfWeight(weight), options => Asking(options, font => font with { Weight = weight }, weight == PdfFontWeight.Bold ? PdfStandardFont.TimesBold : PdfStandardFont.TimesRoman))

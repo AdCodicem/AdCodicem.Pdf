@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -10,7 +11,7 @@ public sealed class PdfUnderlineBuilderTests() : OptionsBuilderTests<PdfUnderlin
     new("At", builder => builder.At(Noon), underline => underline with { Date = Noon }),
     new("Unlocked", builder => builder.Unlocked(), underline => underline with { IsLocked = false }),
     new("Locked", builder => builder.Locked(), underline => underline with { IsLocked = true }),
-    new("InLayer", builder => builder.InLayer("Review"), underline => underline with { Layer = "Review" }),
+    new("InLayer", builder => builder.InLayer("Review"), underline => underline with { Layer = (PdfLayerName)"Review" }),
     new("EverywhereAlike", builder => builder.EverywhereAlike(), underline => underline with { Visibility = PdfVisibility.EverywhereAlike }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), underline => underline with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), underline => underline with { Visibility = PdfVisibility.OnlyOnScreen }),

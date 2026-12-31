@@ -28,7 +28,7 @@ internal static class MarkLayers
     /// <exception cref="InvalidOperationException">One is to be added, and the document has no catalog that could list it.</exception>
     public static MarkForm Judge(PdfDocument document, PdfMark mark, ClaimJudge judge)
     {
-        if (mark.Layer is { } name && Find(document, name) is null)
+        if (mark.Layer is { Value: var name } && Find(document, name) is null)
         {
             _ = LayerEditor.CatalogOf(document);
             judge.Layer(PdfLayerOptions.Default);
@@ -73,7 +73,7 @@ internal static class MarkLayers
         var groups = new List<PdfObjectId>(2);
         var brought = new List<PdfObjectId>(2);
 
-        if (mark.Layer is { } name)
+        if (mark.Layer is { Value: var name })
         {
             Take(FindReporting(document, name), () => Add(document, name, PdfLayerOptions.Default, Asked));
         }

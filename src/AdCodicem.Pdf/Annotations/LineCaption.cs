@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Annotations;
 /// <param name="IsInline">Whether the line leaves it room, rather than going under it.</param>
 internal sealed record LineCaption(string Text, PdfTextStyle Style, double Width, bool IsInline)
 {
-    private const double Size = 9;
+    private static readonly PdfLength Size = (PdfLength)9;
 
     /// <summary>How far above the baseline the middle of the capitals is, in sizes of the text.</summary>
     private const double Middle = 0.35;

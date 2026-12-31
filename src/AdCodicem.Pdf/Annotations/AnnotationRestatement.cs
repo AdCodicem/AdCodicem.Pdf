@@ -26,7 +26,7 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
     private const string Shared = "The shapes and the texts the document's annotations share, each drawn again for each, are more than may be drawn.";
 
     /// <summary>The size of a text that says none, as pdf.js takes it.</summary>
-    private const double DefaultSize = 10;
+    private static readonly PdfLength DefaultSize = (PdfLength)10;
 
     private static readonly PdfName BE = PdfName.Get("BE");
     private static readonly PdfName BS = PdfName.Get("BS");
@@ -192,7 +192,7 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
             Style = PdfTextStyle.Default with
             {
                 Font = PdfTextFont.OfFamily(FamilyOf(said?.Font?.Value)),
-                Size = said?.Size is { } size && size <= PdfLength.Longest && !ContentNumber.IsWrittenZero(size) ? size : DefaultSize,
+                Size = said?.Size is { } size && PdfLength.TryCreate(size, out var length) ? length : DefaultSize,
                 Color = color,
             },
             Alignment = source.GetInteger(Q) switch

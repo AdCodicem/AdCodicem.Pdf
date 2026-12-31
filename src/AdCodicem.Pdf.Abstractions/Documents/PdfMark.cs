@@ -45,11 +45,11 @@ public closed record PdfMark
     /// Gets the name of the layer the mark is in, null for none. It is created, seen everywhere, in a document that has none of that name, and then leaves with the last
     /// mark in it, where one the document had stays; where several have the name, the first is taken, which is reported (<see cref="PdfOperationCode.LayerNameAmbiguous"/>).
     /// </summary>
-    /// <exception cref="ArgumentException">The value is empty, or has a lone surrogate, which no text of a file writes.</exception>
-    public string? Layer
+    /// <exception cref="ArgumentException">The value is its type's default, which names nothing.</exception>
+    public PdfLayerName? Layer
     {
         get;
-        init => field = value is null ? null : LayerName.Checked(value, nameof(Layer));
+        init => field = value?.Made(nameof(Layer));
     }
 
     /// <summary>Gets where the mark is seen; <see cref="PdfVisibility.EverywhereAlike"/> by default.</summary>

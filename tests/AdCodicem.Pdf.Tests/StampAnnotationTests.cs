@@ -4,6 +4,7 @@ using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Layers;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Tests;
@@ -76,7 +77,7 @@ public sealed class StampAnnotationTests
         var stamp = PdfStamp.CreateBuilder().Drawing(20, 20, static canvas => canvas.Content.Rectangle(0, 0, 20, 20).Fill()).Build();
 
         FluentActions.Invoking(() => Annotator.Stamp(document, stamp with { Visibility = PdfVisibility.OnlyWhenPrinted })).Should().Throw<PdfConformanceException>();
-        FluentActions.Invoking(() => Annotator.Stamp(document, stamp with { Layer = "Office use" })).Should().Throw<PdfConformanceException>();
+        FluentActions.Invoking(() => Annotator.Stamp(document, stamp with { Layer = (PdfLayerName)"Office use" })).Should().Throw<PdfConformanceException>();
         document.Layers.Should().BeEmpty();
         Annotator.Stamp(document, stamp).Should().ContainSingle();
     }

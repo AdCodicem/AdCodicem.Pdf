@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -10,7 +11,7 @@ public sealed class PdfFreeTextBuilderTests() : OptionsBuilderTests<PdfFreeText,
     new("At", builder => builder.At(Noon), text => text with { Date = Noon }),
     new("Unlocked", builder => builder.Unlocked(), text => text with { IsLocked = false }),
     new("Locked", builder => builder.Locked(), text => text with { IsLocked = true }),
-    new("InLayer", builder => builder.InLayer("Review"), text => text with { Layer = "Review" }),
+    new("InLayer", builder => builder.InLayer("Review"), text => text with { Layer = (PdfLayerName)"Review" }),
     new("EverywhereAlike", builder => builder.EverywhereAlike(), text => text with { Visibility = PdfVisibility.EverywhereAlike }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), text => text with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), text => text with { Visibility = PdfVisibility.OnlyOnScreen }),
@@ -18,7 +19,7 @@ public sealed class PdfFreeTextBuilderTests() : OptionsBuilderTests<PdfFreeText,
     new("About", builder => builder.About("Clause 4"), text => text with { Subject = "Clause 4" }),
     new("Faded", builder => builder.Faded(0.5), text => text with { Opacity = PdfOpacity.Create(0.5) }),
     new("StyledAs", builder => builder.StyledAs(Large), text => text with { Style = Large }),
-    new("StyledAs", builder => builder.StyledAs(style => style.OfSize(30)), text => text with { Style = text.Style with { Size = 30 } }),
+    new("StyledAs", builder => builder.StyledAs(style => style.OfSize(30)), text => text with { Style = text.Style with { Size = (PdfLength)30 } }),
     new("AlignedLeft", builder => builder.AlignedLeft(), text => text with { Alignment = PdfTextAlignment.Left }),
     new("AlignedCenter", builder => builder.AlignedCenter(), text => text with { Alignment = PdfTextAlignment.Center }),
     new("AlignedRight", builder => builder.AlignedRight(), text => text with { Alignment = PdfTextAlignment.Right }),

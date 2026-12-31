@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -10,7 +11,7 @@ public sealed class PdfCaretBuilderTests() : OptionsBuilderTests<PdfCaret, PdfCa
     new("At", builder => builder.At(Noon), caret => caret with { Date = Noon }),
     new("Unlocked", builder => builder.Unlocked(), caret => caret with { IsLocked = false }),
     new("Locked", builder => builder.Locked(), caret => caret with { IsLocked = true }),
-    new("InLayer", builder => builder.InLayer("Review"), caret => caret with { Layer = "Review" }),
+    new("InLayer", builder => builder.InLayer("Review"), caret => caret with { Layer = (PdfLayerName)"Review" }),
     new("EverywhereAlike", builder => builder.EverywhereAlike(), caret => caret with { Visibility = PdfVisibility.EverywhereAlike }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), caret => caret with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), caret => caret with { Visibility = PdfVisibility.OnlyOnScreen }),

@@ -1,5 +1,6 @@
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -9,7 +10,7 @@ public sealed class PdfHeaderFooterBuilderTests() : OptionsBuilderTests<PdfHeade
     new("Footer", builder => builder.Footer(Draft), mark => With(mark, mark.Header, Draft)),
     new("Footer", builder => builder.Footer(footer => footer.Right("{pages}")), mark => With(mark, mark.Header, mark.Footer with { Right = (PdfStampText)"{pages}" })),
     new("StyledAs", builder => builder.StyledAs(Large), mark => mark with { Style = Large }),
-    new("StyledAs", builder => builder.StyledAs(style => style.OfSize(31)), mark => mark with { Style = mark.Style with { Size = 31 } }),
+    new("StyledAs", builder => builder.StyledAs(style => style.OfSize(31)), mark => mark with { Style = mark.Style with { Size = (PdfLength)31 } }),
     new("KeepMargins", builder => builder.KeepMargins(50, 0), mark => mark with { SideMargin = 50, EdgeMargin = 0 }),
     new("IncludeFirstPage", builder => builder.IncludeFirstPage(), mark => mark with { SkipFirstPage = false }),
     new("SkipFirstPage", builder => builder.SkipFirstPage(), mark => mark with { SkipFirstPage = true }),
@@ -18,7 +19,7 @@ public sealed class PdfHeaderFooterBuilderTests() : OptionsBuilderTests<PdfHeade
     new("KnownAs", builder => builder.KnownAs("odd"), mark => mark with { Id = PdfMarkId.Create("odd") }),
     new("Over", builder => builder.Over(), mark => mark with { Depth = PdfMarkDepth.Over }),
     new("Under", builder => builder.Under(), mark => mark with { Depth = PdfMarkDepth.Under }),
-    new("InLayer", builder => builder.InLayer("Mentions"), mark => mark with { Layer = "Mentions" }),
+    new("InLayer", builder => builder.InLayer("Mentions"), mark => mark with { Layer = (PdfLayerName)"Mentions" }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), mark => mark with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), mark => mark with { Visibility = PdfVisibility.OnlyOnScreen }),
     new("EverywhereAlike", builder => builder.EverywhereAlike(), mark => mark with { Visibility = PdfVisibility.EverywhereAlike }),

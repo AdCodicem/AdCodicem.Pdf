@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.ValueObjects;
 
 namespace AdCodicem.Pdf.Layers;
 
@@ -79,8 +80,9 @@ public interface IPdfLayerCollection : IReadOnlyCollection<PdfLayer>
     /// <param name="options">How it is added; <see cref="PdfLayerOptions.Default"/> where it is left out.</param>
     /// <returns>The layer, as the document now has it.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ValueObjectException"><paramref name="name"/> is empty, or has a lone surrogate (<see cref="PdfLayerName"/>).</exception>
     /// <exception cref="ArgumentException">
-    /// <paramref name="name"/> is empty, has a lone surrogate, or is that of a layer the document has; or <paramref name="options"/> hide a layer seen on the screen alone, or on paper alone.
+    /// <paramref name="name"/> is that of a layer the document has; or <paramref name="options"/> hide a layer seen on the screen alone, or on paper alone.
     /// </exception>
     /// <exception cref="PdfConformanceException">The layer would break the PDF/A or PDF/UA claim the document makes.</exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>

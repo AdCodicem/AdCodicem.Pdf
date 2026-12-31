@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -10,7 +11,7 @@ public sealed class PdfLinkBuilderTests() : OptionsBuilderTests<PdfLink, PdfLink
     new("At", builder => builder.At(Noon), link => link with { Date = Noon }),
     new("Unlocked", builder => builder.Unlocked(), link => link with { IsLocked = false }),
     new("Locked", builder => builder.Locked(), link => link with { IsLocked = true }),
-    new("InLayer", builder => builder.InLayer("Review"), link => link with { Layer = "Review" }),
+    new("InLayer", builder => builder.InLayer("Review"), link => link with { Layer = (PdfLayerName)"Review" }),
     new("EverywhereAlike", builder => builder.EverywhereAlike(), link => link with { Visibility = PdfVisibility.EverywhereAlike }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), link => link with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), link => link with { Visibility = PdfVisibility.OnlyOnScreen }),

@@ -4,6 +4,7 @@ using System.Text.Json;
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Cli;
 
@@ -491,7 +492,7 @@ internal sealed class AnnotationList
         var given = annotation with
         {
             Date = DateOf(at),
-            Layer = layer is { Length: 0 } ? null : layer,
+            Layer = layer is { Length: > 0 } ? PdfLayerName.Create(layer) : null,
             IsLocked = flags.HasFlag(PdfAnnotationFlags.Locked),
             Visibility = flags.HasFlag(PdfAnnotationFlags.NoView) ? PdfVisibility.OnlyWhenPrinted
                 : flags.HasFlag(PdfAnnotationFlags.Print) ? PdfVisibility.EverywhereAlike

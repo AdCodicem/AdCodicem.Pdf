@@ -26,14 +26,12 @@ public sealed record PdfTextStyle
     } = PdfTextFont.OfFamily(PdfFontFamily.SansSerif);
 
     /// <summary>Gets the size of the letters, in points; 12 by default.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not above 0, or no reader holds it.</exception>
-    public double Size
+    /// <exception cref="ArgumentException">The value is its type's default, which is no length.</exception>
+    public PdfLength Size
     {
         get;
-        init => field = ContentNumber.IsWritable(value) && !ContentNumber.IsWrittenZero(value)
-            ? value
-            : throw new ArgumentOutOfRangeException(nameof(Size), value, "A text's size is above 0.");
-    } = 12;
+        init => field = value.Made(nameof(Size));
+    } = (PdfLength)12;
 
     /// <summary>Gets the color of the letters; <see cref="PdfColor.Black"/> by default.</summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>

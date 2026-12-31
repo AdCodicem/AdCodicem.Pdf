@@ -4,6 +4,7 @@ using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Layers;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
 
@@ -1407,7 +1408,7 @@ public sealed class StampConformanceTests
     public void What_breaks_pdfa_1_of_an_annotation_is_said(bool isInLayer, string broken)
     {
         using var document = Open(Claiming(A1, 4));
-        var highlight = PdfHighlight.Over(new PdfRectangle(20, 30, 100, 42)) with { Layer = isInLayer ? "Review" : null, Color = new PdfCmykColor(0, 0, 1, 0) };
+        var highlight = PdfHighlight.Over(new PdfRectangle(20, 30, 100, 42)) with { Layer = isInLayer ? (PdfLayerName)"Review" : null, Color = new PdfCmykColor(0, 0, 1, 0) };
 
         FluentActions.Invoking(() => new PdfAnnotator().Add(document, (PdfPageIndex)0, highlight)).Should().Throw<PdfConformanceException>().WithMessage(broken);
     }

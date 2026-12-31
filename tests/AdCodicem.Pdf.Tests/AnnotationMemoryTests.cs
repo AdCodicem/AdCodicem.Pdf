@@ -91,7 +91,7 @@ public sealed class AnnotationMemoryTests
         for (var page = 0; page < document.Pages.Count; page++)
         {
             _ = annotator.Add(document, (PdfPageIndex)page, PdfNote.At(20, 800) with { Contents = "To be checked" });
-            _ = annotator.Add(document, (PdfPageIndex)page, PdfHighlight.Over(new PdfRectangle(72, 700, 300, 712)) with { Layer = "Review" });
+            _ = annotator.Add(document, (PdfPageIndex)page, PdfHighlight.Over(new PdfRectangle(72, 700, 300, 712)) with { Layer = (PdfLayerName)"Review" });
         }
     }
 }

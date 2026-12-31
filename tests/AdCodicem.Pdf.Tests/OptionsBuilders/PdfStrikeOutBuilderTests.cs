@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -10,7 +11,7 @@ public sealed class PdfStrikeOutBuilderTests() : OptionsBuilderTests<PdfStrikeOu
     new("At", builder => builder.At(Noon), strikeOut => strikeOut with { Date = Noon }),
     new("Unlocked", builder => builder.Unlocked(), strikeOut => strikeOut with { IsLocked = false }),
     new("Locked", builder => builder.Locked(), strikeOut => strikeOut with { IsLocked = true }),
-    new("InLayer", builder => builder.InLayer("Review"), strikeOut => strikeOut with { Layer = "Review" }),
+    new("InLayer", builder => builder.InLayer("Review"), strikeOut => strikeOut with { Layer = (PdfLayerName)"Review" }),
     new("EverywhereAlike", builder => builder.EverywhereAlike(), strikeOut => strikeOut with { Visibility = PdfVisibility.EverywhereAlike }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), strikeOut => strikeOut with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), strikeOut => strikeOut with { Visibility = PdfVisibility.OnlyOnScreen }),

@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -10,7 +11,7 @@ public sealed class PdfSquigglyBuilderTests() : OptionsBuilderTests<PdfSquiggly,
     new("At", builder => builder.At(Noon), squiggly => squiggly with { Date = Noon }),
     new("Unlocked", builder => builder.Unlocked(), squiggly => squiggly with { IsLocked = false }),
     new("Locked", builder => builder.Locked(), squiggly => squiggly with { IsLocked = true }),
-    new("InLayer", builder => builder.InLayer("Review"), squiggly => squiggly with { Layer = "Review" }),
+    new("InLayer", builder => builder.InLayer("Review"), squiggly => squiggly with { Layer = (PdfLayerName)"Review" }),
     new("EverywhereAlike", builder => builder.EverywhereAlike(), squiggly => squiggly with { Visibility = PdfVisibility.EverywhereAlike }),
     new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), squiggly => squiggly with { Visibility = PdfVisibility.OnlyWhenPrinted }),
     new("OnlyOnScreen", builder => builder.OnlyOnScreen(), squiggly => squiggly with { Visibility = PdfVisibility.OnlyOnScreen }),

@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 using AdCodicem.ValueObjects;
 
 namespace AdCodicem.Pdf.Annotations;
@@ -71,11 +72,11 @@ public abstract class PdfAnnotationBuilder<TBuilder>
     /// <param name="name">The layer's name.</param>
     /// <returns>This builder, to chain another call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a lone surrogate.</exception>
+    /// <exception cref="ValueObjectException"><paramref name="name"/> is empty, or has a lone surrogate.</exception>
     public TBuilder InLayer(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        Spec = Spec with { Layer = name };
+        Spec = Spec with { Layer = PdfLayerName.Create(name) };
         return Self;
     }
 

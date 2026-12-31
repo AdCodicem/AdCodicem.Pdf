@@ -307,7 +307,7 @@ public sealed class FontRegistryTests : IDisposable
 
         // Nor is it embedded where nothing of it was drawn.
         GeneratedText.Generate(
-            document => FluentActions.Invoking(() => document.AddPage(PdfPageSize.A4).DrawGlyphs(new PdfGlyphRun(taking.Faces[0], "a", [new PdfGlyph(1, 0, 500)]), 3.4e38, 0, style with { Size = 1e37 }))
+            document => FluentActions.Invoking(() => document.AddPage(PdfPageSize.A4).DrawGlyphs(new PdfGlyphRun(taking.Faces[0], "a", [new PdfGlyph(1, 0, 500)]), 3.4e38, 0, style with { Size = (PdfLength)1e9, HorizontalScale = 1e30 }))
                 .Should().Throw<ArgumentException>(),
             fonts: taking).Report.Diagnostics.Should().BeEmpty();
 
@@ -478,7 +478,7 @@ public sealed class FontRegistryTests : IDisposable
     {
         // a is 501 wide, b 502, the space 503 and the full stop 504; what no face has is the box, 500.
         var registry = new PdfFontRegistry(options => options.AddFont(FaceFile.Of("Test", "ab .").ToArray()));
-        var style = InFamily("Test") with { Size = 1000 };
+        var style = InFamily("Test") with { Size = (PdfLength)1000 };
 
         registry.Measure("ab", style).Should().BeApproximately(501 + 502, 1e-9);
         registry.Measure("a b", style with { CharacterSpacing = 10, WordSpacing = 100 }).Should().BeApproximately(501 + 503 + 502 + 20 + 100, 1e-9);
@@ -522,7 +522,7 @@ public sealed class FontRegistryTests : IDisposable
         ];
         var font = FaceFile.Of("Test", "ab").With("cmap", FontFile.Cmap((0, 5, selectors), (3, 10, FaceFile.Characters("ab"))));
         var registry = new PdfFontRegistry(options => options.AddFont(font.ToArray()));
-        var style = InFamily("Test") with { Size = 1000 };
+        var style = InFamily("Test") with { Size = (PdfLength)1000 };
 
         registry.Measure("a\uFE00", style).Should().BeApproximately(509, 1e-9);
         registry.Measure("b\uFE00a\uFE01", style).Should().BeApproximately(502 + 501, 1e-9);
@@ -539,7 +539,7 @@ public sealed class FontRegistryTests : IDisposable
             }
         });
 
-        Parallel.For(0, 2_000, i => registry.Measure("a", InFamily($"Font {i % 40}") with { Size = 1000 }).Should().BeApproximately(502, 1e-9));
+        Parallel.For(0, 2_000, i => registry.Measure("a", InFamily($"Font {i % 40}") with { Size = (PdfLength)1000 }).Should().BeApproximately(502, 1e-9));
         registry.Diagnostics.Should().BeEmpty();
     }
 
@@ -554,9 +554,9 @@ public sealed class FontRegistryTests : IDisposable
             registry.Faces.Should().ContainSingle();
         }
 
-        registry.Measure("a", InFamily("A") with { Size = 1000 }).Should().BeApproximately(501, 1e-9);
+        registry.Measure("a", InFamily("A") with { Size = (PdfLength)1000 }).Should().BeApproximately(501, 1e-9);
         File.Delete(Path.Combine(_folder, "a.ttf"));
-        registry.Measure("aa", InFamily("A") with { Size = 1000 }).Should().BeApproximately(1002, 1e-9);
+        registry.Measure("aa", InFamily("A") with { Size = (PdfLength)1000 }).Should().BeApproximately(1002, 1e-9);
     }
 
     [Fact]
@@ -570,7 +570,7 @@ public sealed class FontRegistryTests : IDisposable
         try
         {
             Environment.CurrentDirectory = Path.GetPathRoot(before)!;
-            registry.Measure("a", InFamily("A") with { Size = 1000 }).Should().BeApproximately(501, 1e-9);
+            registry.Measure("a", InFamily("A") with { Size = (PdfLength)1000 }).Should().BeApproximately(501, 1e-9);
         }
         finally
         {
@@ -654,7 +654,7 @@ public sealed class FontRegistryTests : IDisposable
         var bytes = File.ReadAllBytes(TestFonts.PathOf(TestFonts.NotoSansLatinWoff2));
         var registry = new PdfFontRegistry(options => options.AddFont(bytes));
 
-        registry.Measure("Aé", InFamily("Noto Sans") with { Size = 1000 }).Should().BeApproximately(639 + 564, 1e-9);
+        registry.Measure("Aé", InFamily("Noto Sans") with { Size = (PdfLength)1000 }).Should().BeApproximately(639 + 564, 1e-9);
 
         using var source = new DecodedFontSource(PdfFileSource.FromMemory(bytes));
         source.TryLend(0, 4, out _).Should().BeFalse();
