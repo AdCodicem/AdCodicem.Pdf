@@ -17,6 +17,10 @@
     },
     "annotations": {
       "$ref": "#/$defs/annotations"
+    },
+    "isComplete": {
+      "description": "Says that a limit of the reader cut what leads to the annotations, so that some may be missing; absent otherwise. It is written last, once they are read.",
+      "const": false
     }
   },
   "$defs": {

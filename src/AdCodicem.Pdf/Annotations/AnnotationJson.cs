@@ -51,6 +51,13 @@ internal static class AnnotationJson
         }
 
         writer.WriteEndArray();
+
+        if (values.IsSpent || values.IsCutByGuard || annotations.LacksPages)
+        {
+            // Last: what a guard cuts is known once it is met, and nothing is read twice nor held.
+            writer.WriteBoolean("isComplete", false);
+        }
+
         writer.WriteEndObject();
     }
 

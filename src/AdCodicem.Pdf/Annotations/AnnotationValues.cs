@@ -42,6 +42,12 @@ internal sealed class AnnotationValues(PdfDocument document, AnnotationUse use)
     /// <summary>Gets a value indicating whether no more is read: what was asked last may lack some of what it has.</summary>
     public bool IsSpent { get; private set; }
 
+    /// <summary>Gets a value indicating whether an annotation, or some of a page's list of them, was kept from the reader by one of its limits.</summary>
+    public bool IsCutByGuard { get; private set; }
+
+    /// <summary>Notes whether what <paramref name="value"/> leads to, once it is resolved, was kept from the reader by one of its limits.</summary>
+    public void Note(PdfObject? value) => IsCutByGuard |= value is PdfReference reference && document.Reader.LeftByGuard(reference);
+
     /// <summary>Lets go of what was read: another page is.</summary>
     public void Clear() => _read.Clear();
 

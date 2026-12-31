@@ -99,6 +99,9 @@ internal sealed class PageList
     /// <summary>Gets a value indicating whether the list stopped at its bound on pages listed again.</summary>
     public bool Cut { get; private set; }
 
+    /// <summary>Gets or sets a value indicating whether one of the reader's limits kept part of the tree, or of a page, from the walk that listed it.</summary>
+    public bool CutByGuard { get; set; }
+
     /// <summary>
     /// Gets a value indicating whether the tree is one a page edit can change in place: every page and node an object of its
     /// own, each listed once, none standing for a kid that is no page, the list whole.

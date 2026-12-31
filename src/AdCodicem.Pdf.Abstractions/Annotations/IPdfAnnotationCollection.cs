@@ -40,6 +40,9 @@ public interface IPdfAnnotationCollection : IEnumerable<PdfAnnotation>
     /// <remarks>
     /// They are read and written page after page. A reply is among the <c>replies</c> of what it answers, down to 16 levels; one deeper, or that answers an
     /// annotation the page does not list, or whose thread closes in a circle, is listed on its own and says what it answers (<c>repliesTo</c>).
+    /// Where a limit of the reader (<see cref="PdfReaderLimits"/>) cut what leads to the annotations, so that some may be missing, <c>isComplete</c> says it,
+    /// false; it is absent otherwise. It is the last member, since that is known only once they are read: a program that streams the JSON meets it after the
+    /// list. What a limit cut of an annotation that is listed is said by the document's diagnostics alone.
     /// </remarks>
     /// <param name="writer">Where to write; its options decide the layout. It is flushed, not disposed.</param>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is null.</exception>

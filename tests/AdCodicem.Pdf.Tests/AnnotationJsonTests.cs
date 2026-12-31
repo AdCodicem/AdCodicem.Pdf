@@ -197,7 +197,7 @@ public sealed class AnnotationJsonTests
 
         var json = document.Annotations.ToJson();
 
-        json.Should().NotContain("\n");
+        json.Should().NotContain("\n").And.NotContain("isComplete");
         Follows(json);
         var output = new Written();
         using var writer = new Utf8JsonWriter(output);

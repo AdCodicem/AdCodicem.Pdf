@@ -50,6 +50,9 @@ File.WriteAllText("comments.json", document.Annotations.ToJson());
 
 `WriteJson` writes the same to a `Utf8JsonWriter`, without holding it whole: use it for a document with many annotations.
 
+Where one of the reader's [limits](../reference/reader-limits.md) may have kept annotations out of the list, the JSON ends
+with `"isComplete": false`. The member is absent otherwise.
+
 ## Mark text
 
 An `IPdfAnnotator` puts an annotation on a page. Give it the area of the text, in points from the page's lower left corner:

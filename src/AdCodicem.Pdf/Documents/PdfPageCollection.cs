@@ -1149,6 +1149,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
         _rebuilt.List = rebuilt;
         _cutIn = reader.WalkCuts != cuts ? reader.WalkCutsAtBegin : -1;
 
+        list.CutByGuard = walk.CutByGuard;
+
         if (walk.Partial)
         {
             // A guard cut the tree, or lost a kid: an edit writing back what was read would drop what was not.
