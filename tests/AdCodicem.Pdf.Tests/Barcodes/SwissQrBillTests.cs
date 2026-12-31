@@ -249,6 +249,11 @@ public sealed class SwissQrBillTests
     }
 
     [Fact]
+    public void A_qr_iban_in_euros_breaks_the_section_that_pays_it_in_francs_alone() =>
+        Faults(Start.PaidTo(QrIban, Muster).Reference(QrReference).InEuros()).Should().ContainSingle().Which.Should().Match<SwissQrBillFault>(
+            fault => fault.Field == SwissQrBillField.Currency && fault.Section == "2.10");
+
+    [Fact]
     public void An_account_of_another_country_is_a_fault() =>
         Faults(SwissQrBill.CreateBuilder().PaidTo((Iban)"DE71110220330123456789", Muster).Reference(QrReference).InEuros())
             .Should().ContainSingle().Which.Field.Should().Be(SwissQrBillField.Account);
