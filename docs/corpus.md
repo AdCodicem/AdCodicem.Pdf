@@ -480,7 +480,7 @@ set, as in CI, a referee that cannot start fails it.
 | `BarcodeRefereeContainer` | zxing-cpp and zbar, which read the codes of a page; segno, which makes SEPA codes; poppler's `pdftoppm` and MuPDF's `mutool`, which render it | The `python` image, by tag and digest, zxing-cpp being built for glibc alone; `Referees/barcodes/requirements.txt` at exact versions, built wheels only; Debian's packages, a stable branch | `BarcodeReferee` |
 | `SwissQrBillRefereeContainer` | SwissQRBill, which reads and checks the text of a Swiss QR code | A JDK's image, `eclipse-temurin`, by tag and digest; the library at an exact version from Maven Central | `SwissQrBillReferee` |
 | `VeraPdfContainer` | veraPDF | The consortium's `verapdf/cli` image, by tag and digest | `VeraPdfReferee` |
-| `PdfJsRefereeContainer` | pdf.js (`pdfjs-dist` under Node) | `Referees/pdfjs/package.json` at an exact version and its lock, `npm ci` without scripts or the optional canvas binding, over Alpine 3.21's Node | `PdfJsReferee` |
+| `PdfJsRefereeContainer` | pdf.js (`pdfjs-dist` under Node) | `Referees/pdfjs/package.json` at an exact version and its lock, `npm ci` without scripts, the canvas binding pages are drawn with included, over Alpine 3.21's Node | `PdfJsReferee`, and `AnnotationRendering`, which compares its drawing of annotations with MuPDF's |
 | `Gs1RefereeContainer` | GS1's Barcode Syntax Engine (`gs1encoder` under Node), which reads what a scanner sends | `Referees/gs1/package.json` at an exact version and its lock, `npm ci` without scripts, over Alpine 3.21's Node | `Gs1Referee` |
 
 Each helper returns a typed answer: pikepdf's graph isomorphism between two documents — walked from the trailer's
