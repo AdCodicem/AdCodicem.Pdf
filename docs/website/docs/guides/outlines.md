@@ -43,18 +43,18 @@ it, so an edit further down replaces the bookmark that holds it. A page is count
 
 ```csharp
 var outline = document.Outline
-    .Insert(0, new PdfOutlineItem("Cover", PdfOutlineTarget.ToPage((PdfPageIndex)0)) { IsBold = true })
+    .Insert(0, new PdfOutlineItem("Cover", PdfLinkTarget.ToPage((PdfPageIndex)0)) { IsBold = true })
     .RemoveAt(2);
 
 // A bookmark below the second one.
-var chapter = outline.Items[1].Add(new PdfOutlineItem("Exhibits", PdfOutlineTarget.ToPage((PdfPageIndex)12)));
+var chapter = outline.Items[1].Add(new PdfOutlineItem("Exhibits", PdfLinkTarget.ToPage((PdfPageIndex)12)));
 outline = outline.Replace(1, chapter with { IsOpen = true });
 
 document.SetOutline(outline);
 document.Save("report-edited.pdf");
 ```
 
-`PdfOutlineTarget` makes each kind of target: `ToPage`, `ToNamedDestination`, `ToRemote` for another file, `ToEmbedded` for
+`PdfLinkTarget` makes each kind of target: `ToPage`, `ToNamedDestination`, `ToRemote` for another file, `ToEmbedded` for
 an attachment, `ToUri`. `PdfOutline.Empty` leaves the document without bookmarks.
 
 A bookmark read from the document keeps what the value does not show, such as the actions that follow its own. What an edit
@@ -70,8 +70,8 @@ var assembler = new PdfAssembler(new PdfAssemblyOptions
 {
     Outline = new PdfOutline(
     [
-        new PdfOutlineItem("Contract", PdfOutlineTarget.ToPage((PdfPageIndex)0)),
-        new PdfOutlineItem("Exhibits", PdfOutlineTarget.ToPage((PdfPageIndex)8)),
+        new PdfOutlineItem("Contract", PdfLinkTarget.ToPage((PdfPageIndex)0)),
+        new PdfOutlineItem("Exhibits", PdfLinkTarget.ToPage((PdfPageIndex)8)),
     ]),
 });
 ```

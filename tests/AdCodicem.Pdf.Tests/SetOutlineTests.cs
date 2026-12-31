@@ -109,9 +109,9 @@ public class SetOutlineTests
     {
         using var document = Bare();
 
-        document.SetOutline(new PdfOutline([new PdfOutlineItem("File", PdfOutlineTarget.ToRemote("é.pdf"))]));
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("File", PdfLinkTarget.ToRemote("é.pdf"))]));
 
-        document.Outline.Items[0].Target.Should().Be(PdfOutlineTarget.ToRemote("é.pdf", new PdfDestination((PdfPageIndex)0)));
+        document.Outline.Items[0].Target.Should().Be(PdfLinkTarget.ToRemote("é.pdf", new PdfDestination((PdfPageIndex)0)));
     }
 
     [Theory]
@@ -177,7 +177,7 @@ public class SetOutlineTests
         using var document = Document($"<< /Title (One) /Parent 6 0 R /A << /S /GoToR /F (b.pdf) /D [0 /Fit] {more} >> >>");
         var outline = document.Outline;
 
-        document.SetOutline(outline.Replace(0, outline.Items[0] with { Target = PdfOutlineTarget.ToPage((PdfPageIndex)2) }));
+        document.SetOutline(outline.Replace(0, outline.Items[0] with { Target = PdfLinkTarget.ToPage((PdfPageIndex)2) }));
 
         var item = (PdfDictionary)document.GetObject(7);
         item.ContainsKey(A).Should().BeFalse();
@@ -230,7 +230,7 @@ public class SetOutlineTests
         document.SetOutline(source.Outline);
 
         document.Outline.Items.Select(item => (item.Title, item.Target)).Should().Equal(
-            ("Script", null), ("Then", PdfOutlineTarget.ToPage((PdfPageIndex)1)), ("Plain", PdfOutlineTarget.ToPage((PdfPageIndex)2)));
+            ("Script", null), ("Then", PdfLinkTarget.ToPage((PdfPageIndex)1)), ("Plain", PdfLinkTarget.ToPage((PdfPageIndex)2)));
         document.PendingReport.Entries.Select(entry => (entry.Code, entry.ObjectId)).Should().Equal(
             (PdfOperationCode.OutlineActionDropped, null), (PdfOperationCode.OutlineActionShortened, null));
         ((PdfDictionary)document.GetObject(7)).ContainsKey(PdfName.Get("Private")).Should().BeTrue("an item of another document is written over none of this one's");
@@ -292,11 +292,11 @@ public class SetOutlineTests
         var stale = () => document.SetOutline(outline);
 
         stale.Should().Throw<ArgumentException>().WithParameterName("outline").WithMessage("Item 1 of the outline*page 2, counted from 0, of a document of 2 page(s)*");
-        document.Outline.Items[0].Target.Should().Be(PdfOutlineTarget.ToPage((PdfPageIndex)1));
+        document.Outline.Items[0].Target.Should().Be(PdfLinkTarget.ToPage((PdfPageIndex)1));
 
         document.Pages.RemoveAt((PdfPageIndex)0);
-        document.SetOutline(new PdfOutline([outline.Items[0] with { Target = PdfOutlineTarget.ToPage((PdfPageIndex)0) }]));
-        document.Outline.Items[0].Target.Should().Be(PdfOutlineTarget.ToPage((PdfPageIndex)0));
+        document.SetOutline(new PdfOutline([outline.Items[0] with { Target = PdfLinkTarget.ToPage((PdfPageIndex)0) }]));
+        document.Outline.Items[0].Target.Should().Be(PdfLinkTarget.ToPage((PdfPageIndex)0));
     }
 
     [Theory]
@@ -309,7 +309,7 @@ public class SetOutlineTests
         using var document = Document("<< /Title (One) /Parent 6 0 R >>");
         var rectangle = new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.FitR, Left = left, Bottom = bottom, Right = right, Top = top };
 
-        foreach (var target in (PdfOutlineTarget[])[PdfOutlineTarget.ToPage(rectangle), PdfOutlineTarget.ToRemote("b.pdf", rectangle), PdfOutlineTarget.ToEmbedded("b.pdf", rectangle)])
+        foreach (var target in (PdfLinkTarget[])[PdfLinkTarget.ToPage(rectangle), PdfLinkTarget.ToRemote("b.pdf", rectangle), PdfLinkTarget.ToEmbedded("b.pdf", rectangle)])
         {
             var outline = new PdfOutline([new PdfOutlineItem("Fine") { Children = [new PdfOutlineItem("Not", target)] }]);
 
@@ -330,7 +330,7 @@ public class SetOutlineTests
     {
         using var document = Open(PdfReaderOptions.Default, catalog, []);
 
-        document.SetOutline(new PdfOutline([new PdfOutlineItem("One", PdfOutlineTarget.ToNamedDestination("chapter"))]));
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("One", PdfLinkTarget.ToNamedDestination("chapter"))]));
 
         var item = (PdfDictionary)document.GetObject(document.Outline.Items[0].Origin!.Id);
         var expected = (PdfDictionary)Parsed(written);
@@ -391,7 +391,7 @@ public class SetOutlineTests
     {
         using var first = Bare();
         using var second = Bare();
-        var outline = new PdfOutline([.. Enumerable.Range(0, 6).Select(page => new PdfOutlineItem("Page", PdfOutlineTarget.ToPage((PdfPageIndex)page)))]);
+        var outline = new PdfOutline([.. Enumerable.Range(0, 6).Select(page => new PdfOutlineItem("Page", PdfLinkTarget.ToPage((PdfPageIndex)page)))]);
 
         foreach (var order in (PdfPageOrder[])[PdfPageOrder.Sequential, PdfPageOrder.Collate(), PdfPageOrder.Collate(2)])
         {
@@ -409,7 +409,7 @@ public class SetOutlineTests
     [InlineData(false, 14)]
     public void The_version_written_is_one_that_has_what_the_outline_holds(bool attachment, int version)
     {
-        var item = attachment ? new PdfOutlineItem("One", PdfOutlineTarget.ToEmbedded("a.pdf")) : new PdfOutlineItem("One") { IsItalic = true };
+        var item = attachment ? new PdfOutlineItem("One", PdfLinkTarget.ToEmbedded("a.pdf")) : new PdfOutlineItem("One") { IsItalic = true };
         var outline = new PdfOutline([new PdfOutlineItem("Top") { Children = [item] }]);
         var bytes = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(Bytes(string.Empty)).Replace("%PDF-1.7", "%PDF-1.3", StringComparison.Ordinal));
         using var document = new PdfReader().Open(bytes);
@@ -460,7 +460,7 @@ public class SetOutlineTests
             document.Outline.ToJson().Should().Be(outline.ToJson(), file);
             document.PendingReport.IsEmpty.Should().BeTrue(file);
 
-            var edited = outline.Insert(0, new PdfOutlineItem("Cover", document.Pages.Count > 0 ? PdfOutlineTarget.ToPage((PdfPageIndex)0) : null));
+            var edited = outline.Insert(0, new PdfOutlineItem("Cover", document.Pages.Count > 0 ? PdfLinkTarget.ToPage((PdfPageIndex)0) : null));
             document.SetOutline(edited);
             document.Outline.ToJson().Should().Be(edited.ToJson(), file);
         }
@@ -473,7 +473,7 @@ public class SetOutlineTests
     {
         using var first = Document("<< /Title (Part's) /Parent 6 0 R /Dest [4 0 R /Fit] >>");
         using var second = Bare();
-        var outline = Every().Add(new PdfOutlineItem("Second part", PdfOutlineTarget.ToPage((PdfPageIndex)5)));
+        var outline = Every().Add(new PdfOutlineItem("Second part", PdfLinkTarget.ToPage((PdfPageIndex)5)));
 
         var (report, merged) = Assemble(new PdfAssemblyOptions { Outline = outline }, first, second);
 
@@ -498,7 +498,7 @@ public class SetOutlineTests
         const string Names = "/Names << /Dests << /Names [<FEFF0061> [4 0 R /Fit]] >> >>";
         using var first = Open(PdfReaderOptions.Default, Names, []);
         using var second = Open(PdfReaderOptions.Default, Names, []);
-        var outline = new PdfOutline([new PdfOutlineItem("First", PdfOutlineTarget.ToNamedDestination("a")), new PdfOutlineItem("Second", PdfOutlineTarget.ToNamedDestination("a~2")), new PdfOutlineItem("None", PdfOutlineTarget.ToNamedDestination("b"))]);
+        var outline = new PdfOutline([new PdfOutlineItem("First", PdfLinkTarget.ToNamedDestination("a")), new PdfOutlineItem("Second", PdfLinkTarget.ToNamedDestination("a~2")), new PdfOutlineItem("None", PdfLinkTarget.ToNamedDestination("b"))]);
 
         var (_, merged) = Assemble(new PdfAssemblyOptions { Outline = outline }, first, second);
 
@@ -521,7 +521,7 @@ public class SetOutlineTests
 
         using (merged)
         {
-            merged.Outline.Items.Select(item => item.Target).Should().Equal(null, PdfOutlineTarget.ToPage((PdfPageIndex)1));
+            merged.Outline.Items.Select(item => item.Target).Should().Equal(null, PdfLinkTarget.ToPage((PdfPageIndex)1));
             report.Entries.Select(entry => entry.Code).Should().Equal(PdfOperationCode.OutlineActionDropped, PdfOperationCode.OutlineActionShortened);
         }
     }
@@ -530,7 +530,7 @@ public class SetOutlineTests
     public async Task An_assembly_refuses_an_outline_past_its_last_page_before_anything_is_written()
     {
         using var part = Bare();
-        var assembler = new PdfAssembler(new PdfAssemblyOptions { Outline = new PdfOutline([new PdfOutlineItem("Past", PdfOutlineTarget.ToPage((PdfPageIndex)3))]) });
+        var assembler = new PdfAssembler(new PdfAssemblyOptions { Outline = new PdfOutline([new PdfOutlineItem("Past", PdfLinkTarget.ToPage((PdfPageIndex)3))]) });
         var plan = assembler.Analyze([PdfAssemblyPart.FromDocument(part)]);
         using var output = new MemoryStream();
 
@@ -548,7 +548,7 @@ public class SetOutlineTests
             (90, "<< /Type /Outlines /First 91 0 R /Last 91 0 R /Count 1 >>"), (91, "<< /Title (A) /Parent 90 0 R /Dest [99 0 R /Fit] >>"));
         var read = document.Outline;
         read.Items[0].Origin!.IsUnread.Should().BeTrue();
-        document.SetOutline(new PdfOutline([read.Items[0] with { Target = PdfOutlineTarget.ToPage((PdfPageIndex)0) }]));
+        document.SetOutline(new PdfOutline([read.Items[0] with { Target = PdfLinkTarget.ToPage((PdfPageIndex)0) }]));
         var told = document.PendingReport.Entries.Count;
 
         document.SetOutline(read);
@@ -581,9 +581,9 @@ public class SetOutlineTests
 
         document.PendingReport.Entries.Should().BeEmpty();
         ((PdfDictionary)document.GetObject(7)).GetArray(PdfName.Get("Dest"))!.Count.Should().Be(1);
-        document.SetOutline(new PdfOutline([document.Outline.Items[1] with { Target = PdfOutlineTarget.ToPage((PdfPageIndex)0) }]));
+        document.SetOutline(new PdfOutline([document.Outline.Items[1] with { Target = PdfLinkTarget.ToPage((PdfPageIndex)0) }]));
         document.PendingReport.Entries.Should().BeEmpty("the caller gave the item another place");
-        document.Outline.Items[0].Target.Should().Be(PdfOutlineTarget.ToPage((PdfPageIndex)0));
+        document.Outline.Items[0].Target.Should().Be(PdfLinkTarget.ToPage((PdfPageIndex)0));
     }
 
     [Fact]
@@ -747,7 +747,7 @@ public class SetOutlineTests
             .WithObject(2, "<< /Type /Pages /Kids [<< /Type /Page >>] /Count 1 /MediaBox [0 0 10 10] >>")
             .BuildClassic(1));
 
-        document.SetOutline(new PdfOutline([new PdfOutlineItem("T", PdfOutlineTarget.ToPage((PdfPageIndex)0))]));
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("T", PdfLinkTarget.ToPage((PdfPageIndex)0))]));
 
         ((PdfArray)((PdfDictionary)document.GetObject(document.Outline.Items[0].Origin!.Id)).GetRaw(Dest)!)[0].Should().BeOfType<PdfInteger>().Which.Value.Should().Be(0);
     }
@@ -1062,7 +1062,7 @@ public class SetOutlineTests
         };
         file.CompressedCrossReferenceStream(12, First + Count, number => at.TryGetValue(number, out var offset) ? (1, (int)offset, 0) : number == 1 ? (2, 10, 0) : number >= First && number < First + Count ? (2, 11, number - First) : (0, 0, 0), "/Root 1 0 R");
         using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(file.Bytes);
-        var page = PdfOutlineTarget.ToPage((PdfPageIndex)0);
+        var page = PdfLinkTarget.ToPage((PdfPageIndex)0);
 
         document.SetOutline(new PdfOutline(document.Outline.Items.Select(item => item with { Target = page })));
 
@@ -1389,10 +1389,10 @@ public class SetOutlineTests
         var names = string.Concat(Enumerable.Range(0, 20).Select(at => $"({at:D2}{new string('k', 1000)}) [3 0 R /Fit] "));
         var limits = PdfReaderLimits.Default with { MaxOutlineLength = 10_000 };
         using var document = Open(new PdfReaderOptions { Limits = limits }, $"/Names << /Dests << /Names [{names}] >> >>", []);
-        var page = new PdfOutlineItem("Page", PdfOutlineTarget.ToPage((PdfPageIndex)0));
+        var page = new PdfOutlineItem("Page", PdfLinkTarget.ToPage((PdfPageIndex)0));
 
         document.SetOutline(new PdfOutline([page]));
-        var named = new PdfOutline([new PdfOutlineItem("Named", PdfOutlineTarget.ToNamedDestination("q"))]);
+        var named = new PdfOutline([new PdfOutlineItem("Named", PdfLinkTarget.ToNamedDestination("q"))]);
 
         ((Action)(() => document.SetOutline(named))).Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxOutlineLength));
         document.Outline.Items.Should().Equal(page);
@@ -1411,7 +1411,7 @@ public class SetOutlineTests
             $"({new string('d', 2000)})");
         document.Outline.Count.Should().Be(1);
 
-        document.SetOutline(document.Outline.Add(new PdfOutlineItem("Named", PdfOutlineTarget.ToNamedDestination("q"))));
+        document.SetOutline(document.Outline.Add(new PdfOutlineItem("Named", PdfLinkTarget.ToNamedDestination("q"))));
 
         // Read back under the default bound: the names the new item has the outline read weigh with it from here on.
         var output = new MemoryStream();
@@ -1437,14 +1437,14 @@ public class SetOutlineTests
     /// <summary>An outline with an item of every kind a caller makes.</summary>
     private static PdfOutline Every() => new(
     [
-        new PdfOutlineItem("Open") { IsOpen = true, Children = [new PdfOutlineItem("Below", PdfOutlineTarget.ToPage((PdfPageIndex)1))] },
+        new PdfOutlineItem("Open") { IsOpen = true, Children = [new PdfOutlineItem("Below", PdfLinkTarget.ToPage((PdfPageIndex)1))] },
         new PdfOutlineItem("Closed (é)") { Children = [new PdfOutlineItem("Hidden") { IsBold = true, IsItalic = true }] },
-        new PdfOutlineItem("Смета", PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)2) { Fit = PdfDestinationFit.XYZ, Left = 10.5, Top = 20 })) { Color = new PdfRgbColor(1, 0.25, 0) },
-        new PdfOutlineItem("Rectangle", PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.FitR, Left = 1, Bottom = 2, Right = 3, Top = 4 })) { IsItalic = true },
-        new PdfOutlineItem("Named", PdfOutlineTarget.ToNamedDestination("nowhere")),
-        new PdfOutlineItem("File", PdfOutlineTarget.ToRemote("pièce.pdf", new PdfDestination((PdfPageIndex)7) { Fit = PdfDestinationFit.FitH, Top = 5 })),
-        new PdfOutlineItem("Attachment", PdfOutlineTarget.ToEmbedded("Смета.pdf", "fin")),
-        new PdfOutlineItem("Site", PdfOutlineTarget.ToUri("https://example.org/(a)")),
+        new PdfOutlineItem("Смета", PdfLinkTarget.ToPage(new PdfDestination((PdfPageIndex)2) { Fit = PdfDestinationFit.XYZ, Left = 10.5, Top = 20 })) { Color = new PdfRgbColor(1, 0.25, 0) },
+        new PdfOutlineItem("Rectangle", PdfLinkTarget.ToPage(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.FitR, Left = 1, Bottom = 2, Right = 3, Top = 4 })) { IsItalic = true },
+        new PdfOutlineItem("Named", PdfLinkTarget.ToNamedDestination("nowhere")),
+        new PdfOutlineItem("File", PdfLinkTarget.ToRemote("pièce.pdf", new PdfDestination((PdfPageIndex)7) { Fit = PdfDestinationFit.FitH, Top = 5 })),
+        new PdfOutlineItem("Attachment", PdfLinkTarget.ToEmbedded("Смета.pdf", "fin")),
+        new PdfOutlineItem("Site", PdfLinkTarget.ToUri("https://example.org/(a)")),
     ]);
 
     private static PdfDocument Bare() => Open(PdfReaderOptions.Default, string.Empty, []);

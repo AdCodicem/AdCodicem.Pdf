@@ -20,7 +20,7 @@ public sealed record PdfOutlineItem
     /// <param name="target">Where the item leads; nowhere by default, as an item that only groups others does.</param>
     /// <exception cref="ArgumentNullException"><paramref name="title"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="title"/> holds a lone surrogate, which no text string encodes.</exception>
-    public PdfOutlineItem(string title, PdfOutlineTarget? target = null)
+    public PdfOutlineItem(string title, PdfLinkTarget? target = null)
     {
         _title = Checked(title, nameof(title));
         Target = target;
@@ -50,7 +50,7 @@ public sealed record PdfOutlineItem
     /// Gets where the item leads; null for nowhere: an item that only groups others, or, in a document read, one whose
     /// destination is none ISO 32000 defines or lands on no page of the document.
     /// </summary>
-    public PdfOutlineTarget? Target { get; init; }
+    public PdfLinkTarget? Target { get; init; }
 
     /// <summary>Gets a value indicating whether a viewer shows the items below this one as it opens the document; false by default.</summary>
     public bool IsOpen { get; init; }
@@ -257,7 +257,7 @@ public sealed record PdfOutlineItem
     private static string Checked(string title, string name)
     {
         ArgumentNullException.ThrowIfNull(title, name);
-        PdfOutlineTarget.ThrowIfLoneSurrogate(title, name);
+        PdfLinkTarget.ThrowIfLoneSurrogate(title, name);
         return title;
     }
 }

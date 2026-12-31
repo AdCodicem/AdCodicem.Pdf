@@ -297,7 +297,7 @@ internal sealed class OutlineEditor
     /// claim: a destination within the document is to name a structure element. One an item's object had already is the
     /// document's own, whatever it lacks. The claim is read once, for the first item that could break it.
     /// </summary>
-    private void Break(PdfOutlineTarget target, PdfObject value)
+    private void Break(PdfLinkTarget target, PdfObject value)
     {
         if (_claimsPdfUA2 == false || target is not (PdfPageTarget or PdfNamedDestinationTarget))
         {
@@ -321,7 +321,7 @@ internal sealed class OutlineEditor
     }
 
     /// <summary>Gives why an item written with <paramref name="value"/> names no structure element; null where it names one, or leads nowhere.</summary>
-    private string? Unnamed(PdfOutlineTarget target, PdfObject value) =>
+    private string? Unnamed(PdfLinkTarget target, PdfObject value) =>
         target is PdfPageTarget page ? Unstructured(page.Destination.Page)
         : _structuredNames.Add(value) && _reader.LacksElement(value) ? Unstructured(value)
         : null;
@@ -431,7 +431,7 @@ internal sealed class OutlineEditor
     /// Tells whether an object that leads to <paramref name="read"/> leads where an item does, one action the document holds being
     /// itself however often it was read: named by one reference, or held by one item whose action no edit has changed since.
     /// </summary>
-    private bool Same(PdfOutlineTarget? read = null, PdfOutlineTarget? target = null) =>
+    private bool Same(PdfLinkTarget? read = null, PdfLinkTarget? target = null) =>
         read == target || (read is PdfOtherTarget held && target is PdfOtherTarget given && ReferenceEquals(held.Document, given.Document)
             && (held.Reference is { } reference
                 ? given.Reference?.Id == reference.Id
