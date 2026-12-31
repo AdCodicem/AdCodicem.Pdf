@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.IO.Filters;
 /// </summary>
 /// <remarks>
 /// <para>
-/// It serves <see cref="LineEndingSearch"/> alone: every stream the library reads is decoded by the framework's inflater,
+/// It serves <see cref="LineEndingSearch"/>, and <see cref="Content.PdfInlineImageEnd"/>, which needs where the data ends and not what it decodes to: every stream the library reads is decoded by the framework's inflater,
 /// which is faster, and which checks what this one says. It takes and refuses the data that one does.
 /// </para>
 /// <para>

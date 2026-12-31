@@ -28,7 +28,7 @@ internal struct PdfInlineImageShape
         /// <summary>The samples themselves.</summary>
         None = 0,
 
-        /// <summary>Any bytes.</summary>
+        /// <summary>Any bytes, of a filter that does not say where they end.</summary>
         Binary = 1,
 
         /// <summary>Hexadecimal digits, which <c>&gt;</c> ends.</summary>
@@ -36,6 +36,18 @@ internal struct PdfInlineImageShape
 
         /// <summary>Digits of base 85, which <c>~&gt;</c> ends.</summary>
         Base85 = 3,
+
+        /// <summary>Flate data, whose last block says it is.</summary>
+        Flate = 4,
+
+        /// <summary>A JPEG, which a marker ends.</summary>
+        Jpeg = 5,
+
+        /// <summary>Run lengths, one of which ends them.</summary>
+        RunLength = 6,
+
+        /// <summary>A fax, which codes that end a line, one after the other, may end.</summary>
+        Fax = 7,
     }
 
     /// <summary>Gets what encodes the data as it is written.</summary>
@@ -142,6 +154,10 @@ internal struct PdfInlineImageShape
             _ when value.Kind == PdfContentOperandKind.Null => Encoding.None,
             _ when name.SequenceEqual("/AHx"u8) || name.SequenceEqual("/ASCIIHexDecode"u8) => Encoding.Hexadecimal,
             _ when name.SequenceEqual("/A85"u8) || name.SequenceEqual("/ASCII85Decode"u8) => Encoding.Base85,
+            _ when name.SequenceEqual("/Fl"u8) || name.SequenceEqual("/FlateDecode"u8) => Encoding.Flate,
+            _ when name.SequenceEqual("/DCT"u8) || name.SequenceEqual("/DCTDecode"u8) => Encoding.Jpeg,
+            _ when name.SequenceEqual("/RL"u8) || name.SequenceEqual("/RunLengthDecode"u8) => Encoding.RunLength,
+            _ when name.SequenceEqual("/CCF"u8) || name.SequenceEqual("/CCITTFaxDecode"u8) => Encoding.Fax,
             _ => Encoding.Binary,
         };
     }

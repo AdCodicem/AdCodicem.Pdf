@@ -36,6 +36,25 @@ public sealed class LayerMemoryTests
         GC.KeepAlive(document);
     }
 
+    /// <summary>A fax whose every code ends a line and is white space is read once, and not again at each.</summary>
+    [Fact]
+    public void A_fax_of_nothing_but_ends_of_lines_is_read_once()
+    {
+        // Read again to its end at each, this took 40 s.
+        var data = string.Concat(Enumerable.Repeat(" \0", 300_000));
+        var content = $"/OC /R BDC BI /W 9 /H 9 /F /CCF ID {data}A EI EMC";
+        using var document = Open(
+            "/OCGs [10 0 R] /D << >>",
+            (3, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Properties << /R 10 0 R >> >> >>"),
+            (6, $"<< /Length {content.Length} >>\nstream\n{content}\nendstream"),
+            (10, "<< /Type /OCG /Name (A) >>"));
+
+        var started = ThreadCpuTime.Used;
+        document.Layers.Remove(document.Layers.First());
+
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(5));
+    }
+
     /// <summary>The actions that follow one, half of them taken out, are listed again once.</summary>
     [Fact]
     public void Actions_taken_out_among_many_cost_the_actions_not_their_square()

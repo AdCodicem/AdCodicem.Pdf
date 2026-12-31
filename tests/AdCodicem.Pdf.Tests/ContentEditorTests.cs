@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
@@ -174,6 +175,125 @@ public class ContentEditorTests
     public void Content_is_left_alone_where_a_guess_would_tell_what_goes(string content, string because)
     {
         EditedContent.Edit(content).Should().BeSameAs(PdfContentEdited.Uncertain.Instance, because);
+    }
+
+    /// <summary>Data that says where it ends, by the filter that is read first, is no guess: hexadecimal here, but for the text ones.</summary>
+    public static TheoryData<string, string, bool> Endings => new()
+    {
+        { "/AHx", Text("0AB>"), true },
+        { "[/AHx /Fl]", Text("0A B > \n"), true },
+        { "/ASCIIHexDecode", Text("0AB"), false },
+        { "/A85", Text("ab EMC !>~>"), true },
+        { "/ASCII85Decode", Text("ab EMC ~ \n> "), true },
+        { "/A85", Text("ab~x>"), false },
+        { "/A85", Text("ab~"), false },
+        { "/A85", Text("ab>"), false },
+        { "/Fl", Deflated(5000, CompressionLevel.Optimal), true },
+        { "/FlateDecode", Deflated(5000, CompressionLevel.NoCompression), true },
+        { "/Fl", Deflated(3, CompressionLevel.Optimal), true },
+        { "/Fl", Deflated(0, CompressionLevel.Optimal), true },
+        { "/Fl", Deflated(5000, CompressionLevel.Optimal)[..^4], false },
+        { "/Fl", Deflated(5000, CompressionLevel.Optimal)[..^20], false },
+        { "/Fl", Deflated(5000, CompressionLevel.Optimal) + "2A", false },
+        { "/Fl", "79" + Deflated(5000, CompressionLevel.Optimal)[2..], false },
+        { "/Fl", "7821" + Deflated(5000, CompressionLevel.Optimal)[4..], false },
+        { "/Fl", "789D" + Deflated(5000, CompressionLevel.Optimal)[4..], false },
+        { "/Fl", "78", false },
+        { "/Fl", "7918" + Deflated(5000, CompressionLevel.Optimal)[4..], false },
+        { "/Fl", "7820" + Deflated(5000, CompressionLevel.Optimal)[4..], false },
+        { "/Fl", "7801" + "010000FFFF00000001", true },
+        { "/Fl", "7801" + "000000FFFF" + "010000FFFF00000001", false },
+        { "/Fl", "7801" + "004000BFFF" + new string('0', 128) + "010000FFFF00000001", true },
+        { "/Fl", "7801" + "004000BFFF" + new string('0', 128) + "000000FFFF" + "010000FFFF00000001", false },
+        { "/DCT", "FFD8 FFE0000400EE FFDA0002 1234FF00FFD0EEFFFF00 FFC40003AA FFDA0002 56 FFFFD9", true },
+        { "/DCTDecode", "FFD8 FFD9", true },
+        { "/DCT", "FFD8 FFE00004FFD9 FFD9", true },
+        { "/DCT", "FFD8 FFDA0002 1234", false },
+        { "/DCT", "FFD8 FFDA0002 1234FFFF", false },
+        { "/DCT", "FFD8 FFDA0002 1234FFD9 AA", false },
+        { "/DCT", "FFD8 AA FFD9", false },
+        { "/DCT", "FFD8 FFE00001 FFD9", false },
+        { "/DCT", "FFD8 FFE00005 FFD9", false },
+        { "/DCT", "FFD8 FFE000", false },
+        { "/DCT", "FFD8 FF00 FFD9", false },
+        { "/DCT", "FFD8", false },
+        { "/DCT", "FFD9", false },
+        { "/DCT", "1234 FFD9", false },
+        { "/DCT", "FFD8 FFDA0003D9", false },
+        { "/DCT", "FFD8 FFDA0001 FFD9", false },
+        { "/RL", "02 808080 FF80 80", true },
+        { "/RunLengthDecode", "80 0A", true },
+        { "/RL", "02 808080 FF80", false },
+        { "/RL", "05 80", false },
+        { "/RL", "80 41", false },
+        { "/CCF", "26A0 001001", true },
+        { "/CCITTFaxDecode", "26A0 0008008000 0A", true },
+        { "/CCF", "26A0 001001001001001001", true },
+        { "/CCF", "26A0 001C0070", false },
+        { "/CCF", "26A0 001001C0040040", false },
+        { "/CCF", "26A0 001800C00600300180", true },
+        { "/CCF", "26A0 001C00C0", false },
+        { "/CCF", "26A0 00100101", false },
+        { "/CCF", "26A0 001001 41", false },
+        { "/CCF", "26A0 001001 41 001001", false },
+        { "/CCF", "26A0 001 41 001 41", false },
+        { "/CCF", "26A0", false },
+        { "/CCF", "26A0 0010", false },
+        { "/CCF", "26A1 002004", false },
+        { "/CCF", "26F0 01001C", false },
+        { "/LZW", "800B6050220C0C8501", false },
+        { "null", "80", false },
+    };
+
+    [Theory]
+    [MemberData(nameof(Endings))]
+    public void An_image_whose_data_says_where_it_ends_goes_with_its_section(string filter, string data, bool isSure)
+    {
+        byte[] content = [.. Bytes($"/OC /R BDC BI /W 9 /H 9 /F {filter} ID "), .. Convert.FromHexString(data.Replace(" ", "", StringComparison.Ordinal)), .. Bytes("\nEI EMC /Im Do")];
+
+        var edited = EditedContent.Edit(content);
+
+        if (isSure)
+        {
+            EditedContent.Difference(content, edited).Should().BeNull();
+            ((PdfContentEdited.Rewritten)edited).Should().NotBeNull();
+        }
+        else
+        {
+            edited.Should().BeSameAs(PdfContentEdited.Uncertain.Instance);
+        }
+    }
+
+    [Fact]
+    public void An_image_that_says_where_it_ends_holds_no_section()
+    {
+        Written("BI /W 9 /H 1 /F /RL ID \u0002EMC\u0080 EI /Gone Do").Should().Be("BI /W 9 /H 1 /F /RL ID \u0002EMC\u0080 EI");
+        EditedContent.Edit("BI /W 9 /H 1 /F /RL ID\r\n\u0080 EMC EI /Gone Do").Should().BeSameAs(PdfContentEdited.Uncertain.Instance);
+        EditedContent.Edit("/OC /R BDC BI /W 9 /H 1 /F /RL ID\r\n\u0080 EI EMC").Should().BeSameAs(PdfContentEdited.Uncertain.Instance, "the line feed may be the first length");
+        EditedContent.Edit("/OC /R BDC BI /W 9 /H 1 /F /RL ID \u0080").Should().BeSameAs(PdfContentEdited.Uncertain.Instance, "nothing ends it");
+        EditedContent.Edit("/OC /R BDC BI /W 9 /H 1 /F /RL ID ").Should().BeSameAs(PdfContentEdited.Uncertain.Instance);
+        EditedContent.Edit("/OC /R BDC BI /W 9 /H 1 /F /Fl ID EI EMC").Should().BeSameAs(PdfContentEdited.Uncertain.Instance);
+        EditedContent.Edit("/OC /R BDC BI /W 9 /H 1 /F /A85 ID ab~A EI EMC").Should().BeSameAs(PdfContentEdited.Uncertain.Instance);
+        EditedContent.Edit("/OC /R BDC BI /W 1 /H 1 /F /Fl ID \u0078\u0001\u0001\u0001\0\u00FE\u00FF\u001F\0 \0 EI EMC").Should().BeOfType<PdfContentEdited.Rewritten>("the last byte of the sum is the space before the EI");
+        EditedContent.Edit("/OC /R BDC BI /W 9 /H 1 /F /RL ID EI EMC").Should().BeSameAs(PdfContentEdited.Uncertain.Instance);
+    }
+
+    private static string Text(string text) => Convert.ToHexString(Bytes(text));
+
+    private static byte[] Bytes(string text) => Encoding.Latin1.GetBytes(text);
+
+    private static string Deflated(int length, CompressionLevel level)
+    {
+        var data = new byte[length];
+        new Random(1).NextBytes(data.AsSpan(0, length / 2));
+        var output = new MemoryStream();
+
+        using (var deflate = new ZLibStream(output, level))
+        {
+            deflate.Write(data);
+        }
+
+        return Convert.ToHexString(output.ToArray());
     }
 
     [Fact]

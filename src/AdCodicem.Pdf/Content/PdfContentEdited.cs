@@ -11,7 +11,7 @@ internal closed record PdfContentEdited
     }
 
     /// <summary>
-    /// It cannot be edited for certain: where an inline image ends was guessed (<see cref="PdfContentImage.Guessed"/>), and what is to be taken out may start or end in it.
+    /// It cannot be edited for certain: where an inline image ends was guessed (<see cref="PdfContentImage.Guessed"/>) and its data does not say it (<see cref="PdfInlineImageEnd"/>), and what is to be taken out may start or end in it.
     /// </summary>
     public sealed record Uncertain : PdfContentEdited
     {

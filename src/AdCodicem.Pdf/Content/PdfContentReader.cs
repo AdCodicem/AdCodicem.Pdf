@@ -106,6 +106,9 @@ internal ref struct PdfContentReader
     /// <summary>Gets the inline image read last, where <see cref="Operator"/> is <c>BI</c>.</summary>
     public PdfContentImage Image { get; private set; }
 
+    /// <summary>Gets what encodes the data of that image as it is written.</summary>
+    public PdfInlineImageShape.Encoding ImageEncoding { get; private set; }
+
     /// <summary>
     /// Gets whether the content read so far ended inside a string, an array, a dictionary or an inline image, which takes in what
     /// a viewer reads after it.
@@ -330,6 +333,7 @@ internal ref struct PdfContentReader
             }
         }
 
+        ImageEncoding = shape.Encoded;
         var end = _lexer.Position;
         var keyword = _lexer.Read();
 
